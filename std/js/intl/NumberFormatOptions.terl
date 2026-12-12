@@ -17,20 +17,20 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type NumberFormatOptions.
 
-pub (receiver: NumberFormatOptions) currency(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) currency(): Option[std.js.String.JsString].
 
-pub (receiver: NumberFormatOptions) minimum_integer_digits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) minimum_integer_digits(): Option[JsNumber].
 
-pub (receiver: NumberFormatOptions) minimum_fraction_digits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) minimum_fraction_digits(): Option[JsNumber].
 
-pub (receiver: NumberFormatOptions) maximum_fraction_digits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) maximum_fraction_digits(): Option[JsNumber].
 
-pub (receiver: NumberFormatOptions) minimum_significant_digits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) minimum_significant_digits(): Option[JsNumber].
 
-pub (receiver: NumberFormatOptions) maximum_significant_digits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatOptions) maximum_significant_digits(): Option[JsNumber].

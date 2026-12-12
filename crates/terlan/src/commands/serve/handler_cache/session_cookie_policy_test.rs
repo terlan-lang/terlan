@@ -43,6 +43,7 @@ pub expire(session: Session): Response ->
                 .unwrap(),
         ),
         router: None,
+        router_startup: None,
         primary_request_projection: None,
         request_projections: HashMap::new(),
     };

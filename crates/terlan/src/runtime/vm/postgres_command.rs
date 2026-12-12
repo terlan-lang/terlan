@@ -14,7 +14,7 @@ use super::{
     actor::VmActorRuntime,
     postgres::{
         VmPostgresDeadline, VmPostgresDecodeType, VmPostgresDecodedValue, VmPostgresPool,
-        VmPostgresQueryTarget, VmPostgresReply, VmPostgresRow, VmPostgresTransaction,
+        VmPostgresQueryTarget, VmPostgresReply, VmPostgresRow,
     },
     process::{VmExitReason, VmProcessId},
 };
@@ -22,7 +22,10 @@ use super::{
     test,
     all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
 ))]
-use super::{postgres::VmPostgresConnectConfig, process::VmProcessSource};
+use super::{
+    postgres::{VmPostgresConnectConfig, VmPostgresTransaction},
+    process::VmProcessSource,
+};
 use crate::{
     terlan_native::{json, postgres, postgres::libpq::DriverReadinessPoller},
     terlan_native_boundary::request::RequestId,
@@ -96,6 +99,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Executes trusted multi-statement SQL through the VM-owned pool.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn batch_execute(&mut self, sql: &str) -> Result<(), String> {
         self.batch_execute_target(VmPostgresQueryTarget::Pool(self.pool()), sql)
     }
@@ -139,6 +146,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Queries at most one row through one typed VM transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn query_one_transaction(
         &mut self,
         transaction: VmPostgresTransaction,
@@ -155,6 +166,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Queries rows through one typed VM transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn query_transaction(
         &mut self,
         transaction: VmPostgresTransaction,
@@ -217,30 +232,11 @@ impl VmPostgresCommandClient {
         }
     }
 
-    /// Decodes one text column through the maintained driver worker.
-    pub(crate) fn decode_string(
-        &mut self,
-        row: VmPostgresRow,
-        column: &str,
-    ) -> Result<String, String> {
-        let request = self.runtime.postgres_decode(
-            self.owner,
-            row,
-            column,
-            VmPostgresDecodeType::String,
-            self.request_deadline(),
-        )?;
-        match self.await_reply(request)? {
-            #[cfg(any(
-                test,
-                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
-            ))]
-            VmPostgresReply::Decoded(VmPostgresDecodedValue::String(value)) => Ok(value),
-            reply => Err(unexpected_reply("decode", &reply)),
-        }
-    }
-
     /// Acquires one connection and starts a typed VM transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn begin(&mut self) -> Result<VmPostgresTransaction, String> {
         #[cfg(not(any(
             test,
@@ -283,6 +279,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Executes SQL through one typed VM transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn execute_transaction(
         &mut self,
         transaction: VmPostgresTransaction,
@@ -297,6 +297,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Executes a trusted multi-statement SQL batch in one typed transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn batch_execute_transaction(
         &mut self,
         transaction: VmPostgresTransaction,
@@ -306,6 +310,10 @@ impl VmPostgresCommandClient {
     }
 
     /// Commits or rolls back one typed VM transaction.
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn finish_transaction(
         &mut self,
         transaction: VmPostgresTransaction,
@@ -353,6 +361,10 @@ impl VmPostgresCommandClient {
         }
     }
 
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     fn batch_execute_target(
         &mut self,
         target: VmPostgresQueryTarget,

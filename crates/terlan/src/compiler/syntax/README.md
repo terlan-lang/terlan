@@ -45,8 +45,10 @@ Implementation layout:
 
 - `lexer`: tokenizes Terlan source/interface files.
 - `parser`: parses Terlan source/interface files into the internal parse tree.
-- `ebnf_lexer`: tokenizes canonical EBNF contract source for `ebnf`.
-- `ebnf`: parses and serializes the canonical EBNF grammar contract.
+- `terlan-grammar`: owns the EBNF lexer, reader, contract validation, and shared
+  source spans. The compiler's `ebnf` and `syntax_contract` modules reexport it.
+- `terlan-grammar-validation`: owns the independent test-only EBNF membership
+  oracle and executable generation checks; it is a compiler dev-dependency.
 - `syntax_output`: converts internal parse-tree nodes to stable syntax-output
   DTOs for downstream compiler phases.
   - `syntax_output::model`: syntax-output DTO structs and enums.

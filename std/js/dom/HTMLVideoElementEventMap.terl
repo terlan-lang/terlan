@@ -16,8 +16,8 @@ import std.js.Dom.{PictureInPictureEvent}.
 
 pub opaque type HTMLVideoElementEventMap.
 
-pub (receiver: HTMLVideoElementEventMap) enterpictureinpicture(): PictureInPictureEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLVideoElementEventMap) enterpictureinpicture(): PictureInPictureEvent.
 
-pub (receiver: HTMLVideoElementEventMap) leavepictureinpicture(): PictureInPictureEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLVideoElementEventMap) leavepictureinpicture(): PictureInPictureEvent.

@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-use crate::terlan_syntax::{format_interface_source_module, format_source_module};
+use crate::terlan_syntax::format_source_module;
 
 /// Content hash for one generated binding file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,9 +11,7 @@ pub(super) struct GeneratedBindingFileHash {
 
 /// Canonicalizes generated Terlan source before hashing or writing it.
 pub(super) fn canonicalize(path: &str, contents: String) -> Result<String, String> {
-    let formatted = if path.ends_with(".terli") {
-        format_interface_source_module(&contents)
-    } else if path.ends_with(".terl") {
+    let formatted = if path.ends_with(".terl") {
         format_source_module(&contents)
     } else {
         return Ok(contents);

@@ -237,8 +237,8 @@ surface_error(
 
 normalized_error(source: String, tokens: List[CanonicalToken]): Option[NormalizedError] ->
     let canonical = CanonicalParser.parse(source);
-    let surface = canonical#CanonicalParse.surface;
-    case canonical#CanonicalParse.lexical_errors {
+    let surface = canonical.surface;
+    case canonical.lexical_errors {
         [value | _] ->
             Some(
                 NormalizedError(
@@ -251,9 +251,9 @@ normalized_error(source: String, tokens: List[CanonicalToken]): Option[Normalize
             surface_error(
                 source,
                 tokens,
-                surface#SurfaceModule.errors,
-                surface#SurfaceModule.name,
-                canonical#CanonicalParse.has_unterminated_segment,
+                surface.errors,
+                surface.name,
+                canonical.has_unterminated_segment,
             )
     }.
 

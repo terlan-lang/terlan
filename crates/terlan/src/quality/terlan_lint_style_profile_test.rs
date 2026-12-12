@@ -277,8 +277,8 @@ fn write_fixture(root: &Path, profile: &str) {
 fn fixture_profile() -> &'static str {
     r#"# Terlan Lint Style Profile
 
-`terlc lint <file.terl|file.terli|dir>`
-`terlc lint --fix <file.terl|file.terli|dir>`
+`terlc lint <file.terl|dir>`
+`terlc lint --fix <file.terl|dir>`
 `terlc fmt`
 
 Every lint diagnostic must have stable rule ID, severity, file and span, short explanation, and fix availability marker.

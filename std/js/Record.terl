@@ -116,8 +116,8 @@ pub opaque type Partial[Shape].
 /**
  * Uses a record as a patch after checking the types of its supplied fields.
  */
-pub partial[Value => std.js.Record.Partial[Shape], Shape](value: Value): Partial[Shape] ->
-    native.
+@compiler.intrinsic
+pub partial[Value => std.js.Record.Partial[Shape], Shape](value: Value): Partial[Shape].
 
 /**
  * Evidence that a JavaScript payload needs no argument adapter.
@@ -140,23 +140,23 @@ pub trait NoRequiredFields[Value] {
 /**
  * Constructs a record from key-value pairs. Later entries replace earlier ones.
  */
-pub from_entries[Value](entries: List[{JsString, Value}]): Record[Value] ->
-    native.
+@compiler.intrinsic
+pub from_entries[Value](entries: List[{JsString, Value}]): Record[Value].
 
 /**
  * Reads an own property, returning None when the key is absent.
  */
-pub (record: Record[Value]) get(key: JsString): std.core.Option[Value] ->
-    native.
+@compiler.intrinsic
+pub (record: Record[Value]) get(key: JsString): std.core.Option[Value].
 
 /**
  * Inserts or replaces an own property.
  */
-pub (record: Record[Value]) put(key: JsString, value: Value): Unit ->
-    native.
+@compiler.intrinsic
+pub (record: Record[Value]) put(key: JsString, value: Value): Unit.
 
 /**
  * Provides the same JavaScript record as an object.
  */
-pub (record: Record[Value]) as_object(): Object ->
-    native.
+@compiler.intrinsic
+pub (record: Record[Value]) as_object(): Object.

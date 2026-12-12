@@ -1,5 +1,3 @@
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) mod api;
 #[cfg(any(
     test,
     not(feature = "serve-runtime-bin"),
@@ -90,8 +88,15 @@ pub(crate) mod semantic;
 pub(crate) mod serve;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod source_layout;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) mod source_libraries;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) mod source_router;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod sql_runtime;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

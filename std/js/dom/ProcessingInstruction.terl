@@ -19,13 +19,13 @@ module std.js.Dom.ProcessingInstruction.
  */
 pub opaque type ProcessingInstruction.
 
-pub (receiver: ProcessingInstruction) owner_document(): std.js.Dom.Document ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProcessingInstruction) owner_document(): std.js.Dom.Document.
 
 /**
  * The read-only **`target`** property of the ProcessingInstruction interface represent the application to which the `ProcessingInstruction` is targeted.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProcessingInstruction/target)
  */
-pub (receiver: ProcessingInstruction) target_(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProcessingInstruction) target_(): std.js.String.JsString.

@@ -105,7 +105,7 @@ pub retain(
         Err(reason) ->
             Json.object().put("decision", Json.string("invalid")).put("error", Json.string(reason))
     };
-(when {
+when {
     true <- publish(root, retained, snapshot);
     Ok(outputs) <- OwnerStorage.files(root, [retained]);
     true <-
@@ -117,4 +117,4 @@ pub retain(
 } else {
     _ -> Err("cannot seal retained native attempt evidence; scratch preserved")
 };
-Ok(report))).
+Ok(report)).

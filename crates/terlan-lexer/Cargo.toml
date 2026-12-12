@@ -1,0 +1,10 @@
+[package]
+name = "terlan-lexer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+terlan-grammar.workspace = true
+terlan-syntax-types.workspace = true
+regex = "1"

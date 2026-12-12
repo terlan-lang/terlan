@@ -578,6 +578,7 @@ fn infer_syntax_call_with_arg_types(
                         errors.push(message);
                     }
                 }
+                super::super::checked_receiver_calls::record_callable_field(expr);
                 return apply_subst(ret.as_ref(), subst);
             }
             if !matches!(callee_type, Type::Dynamic) {

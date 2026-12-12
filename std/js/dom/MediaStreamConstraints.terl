@@ -17,14 +17,14 @@ import std.js.Dom.{MediaTrackConstraints}.
 
 pub opaque type MediaStreamConstraints.
 
-pub (receiver: MediaStreamConstraints) audio(): Option[Bool | MediaTrackConstraints] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamConstraints) audio(): Option[Bool | MediaTrackConstraints].
 
-pub (receiver: MediaStreamConstraints) peer_identity(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamConstraints) peer_identity(): Option[std.js.String.JsString].
 
-pub (receiver: MediaStreamConstraints) prefer_current_tab(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamConstraints) prefer_current_tab(): Option[Bool].
 
-pub (receiver: MediaStreamConstraints) video(): Option[Bool | MediaTrackConstraints] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamConstraints) video(): Option[Bool | MediaTrackConstraints].

@@ -26,21 +26,21 @@ pub opaque type EncodedVideoChunk.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedVideoChunk/byteLength)
  */
-pub (receiver: EncodedVideoChunk) byte_length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedVideoChunk) byte_length(): JsNumber.
 
 /**
  * The **`duration`** read-only property of the EncodedVideoChunk interface returns an integer indicating the duration of the video in microseconds.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedVideoChunk/duration)
  */
-pub (receiver: EncodedVideoChunk) duration(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedVideoChunk) duration(): std.core.Option[JsNumber].
 
 /**
  * The **`timestamp`** read-only property of the EncodedVideoChunk interface returns an integer indicating the timestamp of the video in microseconds.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedVideoChunk/timestamp)
  */
-pub (receiver: EncodedVideoChunk) timestamp(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedVideoChunk) timestamp(): JsNumber.

@@ -9,6 +9,10 @@ use crate::terlan_typeck::{
 
 type Signatures = HashMap<(String, usize), (Vec<CoreType>, CoreType)>;
 
+#[cfg(test)]
+#[path = "nested_closure_lifting_test.rs"]
+mod tests;
+
 /// Stable source owner and callable signatures used while lifting closures.
 #[derive(Clone, Copy)]
 struct ClosureLiftEnvironment<'a> {
@@ -736,6 +740,23 @@ fn infer(
                 params: parameter_types,
                 return_type: Box::new(infer(body, &variables, signatures, module)?),
             })
+        }
+        CoreExpr::Case { scrutinee, clauses } => {
+            let scrutinee_type = infer(scrutinee, variables, signatures, module);
+            let mut types = clauses.iter().map(|clause| {
+                let mut scope = variables.clone();
+                for name in
+                    super::expression::free_variable_analysis::pattern_bound_names(&clause.pattern)
+                {
+                    scope.remove(&name);
+                }
+                if let Some(ty) = &scrutinee_type {
+                    bind_pattern_variables(&clause.pattern, ty, &mut scope);
+                }
+                infer(&clause.body, &scope, signatures, module)
+            });
+            let first = types.next()??;
+            types.all(|ty| ty.as_ref() == Some(&first)).then_some(first)
         }
         CoreExpr::If { clauses } => {
             let mut types = clauses

@@ -28,27 +28,27 @@ pub opaque type CanvasCaptureMediaStreamTrack.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasCaptureMediaStreamTrack/canvas)
  */
-pub (receiver: CanvasCaptureMediaStreamTrack) canvas(): std.js.Dom.HTMLCanvasElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasCaptureMediaStreamTrack) canvas(): std.js.Dom.HTMLCanvasElement.
 
 /**
  * The **`requestFrame()`** method of the CanvasCaptureMediaStreamTrack interface requests that a frame be captured from the canvas and sent to the stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasCaptureMediaStreamTrack/requestFrame)
  */
-pub (receiver: CanvasCaptureMediaStreamTrack) request_frame(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasCaptureMediaStreamTrack) request_frame(): Unit.
 
+@compiler.intrinsic
 pub (receiver: CanvasCaptureMediaStreamTrack) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: CanvasCaptureMediaStreamTrack) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

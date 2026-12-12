@@ -77,11 +77,7 @@ pub(crate) fn expected_module_name_for_source_path(
     let last = segments
         .last_mut()
         .ok_or_else(|| format!("source path `{}` has no module file name", file.display()))?;
-    let extension = if last.ends_with(".terli") {
-        ".terli"
-    } else {
-        ".terl"
-    };
+    let extension = ".terl";
     if !last.ends_with(extension) {
         return Err(format!(
             "source path `{}` is not a Terlan implementation source",

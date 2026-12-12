@@ -11,6 +11,7 @@ use crate::commands::build::project_manifest::{
 };
 use crate::{CliCommand, CliState};
 
+mod routes;
 mod semantic;
 
 use semantic::{build_semantic_deploy_plan, render_semantic_deploy_plan};

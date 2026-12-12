@@ -1,0 +1,9 @@
+[package]
+name = "terlan-syntax-types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+terlan-grammar.workspace = true
+serde.workspace = true

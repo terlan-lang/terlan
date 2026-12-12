@@ -27,53 +27,53 @@ pub opaque type Gamepad.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/axes)
  */
-pub (receiver: Gamepad) axes(): Array[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) axes(): Array[JsNumber].
 
 /**
  * The **`buttons`** property of the Gamepad interface returns an array of GamepadButton objects representing the buttons present on the device.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/buttons)
  */
-pub (receiver: Gamepad) buttons(): Array[std.js.Dom.GamepadButton] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) buttons(): Array[std.js.Dom.GamepadButton].
 
 /**
  * The **`Gamepad.connected`** property of the still connected to the system.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/connected)
  */
-pub (receiver: Gamepad) connected(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) connected(): Bool.
 
 /**
  * The **`Gamepad.id`** property of the Gamepad interface returns a string containing some information about the controller.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/id)
  */
-pub (receiver: Gamepad) id(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) id(): std.js.String.JsString.
 
 /**
  * The **`Gamepad.index`** property of the Gamepad interface returns an integer that is auto-incremented to be unique for each device currently connected to the system.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/index)
  */
-pub (receiver: Gamepad) index(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) index(): JsNumber.
 
 /**
  * The **`Gamepad.timestamp`** property of the representing the last time the data for this gamepad was updated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/timestamp)
  */
-pub (receiver: Gamepad) timestamp(): std.js.Dom.DOMHighResTimeStamp ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) timestamp(): std.js.Dom.DOMHighResTimeStamp.
 
 /**
  * The **`vibrationActuator`** read-only property of the Gamepad interface returns a GamepadHapticActuator object, which represents haptic feedback hardware available on the controller.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Gamepad/vibrationActuator)
  */
-pub (receiver: Gamepad) vibration_actuator(): std.js.Dom.GamepadHapticActuator ->
-    native.
+@compiler.intrinsic
+pub (receiver: Gamepad) vibration_actuator(): std.js.Dom.GamepadHapticActuator.

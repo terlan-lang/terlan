@@ -106,8 +106,7 @@ pub sha256_nul_separated(fields: List[String]): String.
  * Streams one regular file through SHA-256 without materializing it in an actor heap.
  */
 @compiler.intrinsic
-pub sha256_file(path: String): Result[String, FileError] ->
-    native.
+pub sha256_file(path: String): Result[String, FileError].
 
 /**
  * Streams and verifies a canonical SHA256SUMS manifest below one root.
@@ -118,8 +117,7 @@ pub sha256_file(path: String): Result[String, FileError] ->
  * file errors retain the ordinary typed `FileError` channel.
  */
 @compiler.intrinsic
-pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileError] ->
-    native.
+pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileError].
 
 /**
  * Computes a deterministic digest of every regular file below one directory.
@@ -129,8 +127,7 @@ pub verify_sha256_manifest(root: String, manifest: String): Result[Bool, FileErr
  * Symbolic links are ignored, matching recursive directory inventory APIs.
  */
 @compiler.intrinsic
-pub sha256_tree(root: String): Result[String, FileError] ->
-    native.
+pub sha256_tree(root: String): Result[String, FileError].
 
 /**
  * Streams a deterministic digest over selected files in caller order.
@@ -139,8 +136,7 @@ pub sha256_tree(root: String): Result[String, FileError] ->
  * contents, and one newline byte. Relative paths must remain below `root`.
  */
 @compiler.intrinsic
-pub sha256_selected_files(root: String, relative_paths: List[String]): Result[String, FileError] ->
-    native.
+pub sha256_selected_files(root: String, relative_paths: List[String]): Result[String, FileError].
 
 /**
  * Streams a deterministic digest over caller-ordered labeled files.
@@ -150,8 +146,7 @@ pub sha256_selected_files(root: String, relative_paths: List[String]): Result[St
  * relative paths. Files are streamed and never materialized in the actor heap.
  */
 @compiler.intrinsic
-pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileError] ->
-    native.
+pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileError].
 
 /**
  * Streams caller-ordered labeled files using the compilation-input contract.
@@ -163,8 +158,7 @@ pub sha256_labeled_file_digests(files: List[LabeledFile]): Result[String, FileEr
  * actor heap.
  */
 @compiler.intrinsic
-pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileError] ->
-    native.
+pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileError].
 
 /**
  * Streams each labeled file once while computing its deterministic digest and
@@ -178,8 +172,7 @@ pub sha256_labeled_file_contents(files: List[LabeledFile]): Result[String, FileE
 pub audit_labeled_files(
     files: List[LabeledFile],
     forbidden_fragments: List[String],
-): Result[LabeledFileAudit, FileError] ->
-    native.
+): Result[LabeledFileAudit, FileError].
 
 /**
  * Expands bounded repository-relative patterns and streams one artifact audit.
@@ -193,5 +186,4 @@ pub audit_labeled_file_patterns(
     root: String,
     patterns: List[LabeledFilePattern],
     forbidden_fragments: List[String],
-): Result[LabeledFileAudit, FileError] ->
-    native.
+): Result[LabeledFileAudit, FileError].

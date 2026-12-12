@@ -14,11 +14,11 @@ module std.js.Dom.Pbkdf2Params.
 
 pub opaque type Pbkdf2Params.
 
-pub (receiver: Pbkdf2Params) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: Pbkdf2Params) hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-pub (receiver: Pbkdf2Params) iterations(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Pbkdf2Params) iterations(): std.js.Number.JsNumber.
 
-pub (receiver: Pbkdf2Params) salt(): std.js.Dom.BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: Pbkdf2Params) salt(): std.js.Dom.BufferSource.

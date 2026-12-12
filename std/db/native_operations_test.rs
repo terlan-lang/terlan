@@ -14,6 +14,7 @@ fn database_contract_preserves_arities_and_rejects_unknown_names() {
         ("query", 3),
         ("query_one", 3),
         ("execute", 3),
+        ("batch_execute", 2),
     ] {
         assert_eq!(
             operation_arity(&format!("std.db.postgres.{operation}")),

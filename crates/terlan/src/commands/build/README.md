@@ -160,6 +160,12 @@ source must not call Erlang `io` directly.
   selected module's resolved project import closure plus standard-library
   implementations, not unrelated browser or CLI modules. Application source
   owns route composition, callbacks, middleware, and capture adapters.
+- Runtime-only `configure_router(environment: Map[String, String]): Router`
+  is never evaluated during discovery. Trusted server admission supplies one
+  Unicode environment snapshot and retains the returned immutable captures.
+  Configuration must preserve the offline route order, methods, paths, endpoint
+  kinds, and fallback presence. Startup does not permit capability, timer, or
+  receive waits; actor-owned database resources belong in a request or service.
 - Evaluate legacy WebSocket `route/0` and `protocol/0` through the same generic
   source-export evaluator, then let the HTTP package validate the values. Import
   resolution, helper calls, and computed strings follow ordinary Terlan semantics.

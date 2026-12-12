@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DOMRectInit.
 
-pub (receiver: DOMRectInit) height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMRectInit) height(): Option[JsNumber].
 
-pub (receiver: DOMRectInit) width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMRectInit) width(): Option[JsNumber].
 
-pub (receiver: DOMRectInit) x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMRectInit) x(): Option[JsNumber].
 
-pub (receiver: DOMRectInit) y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMRectInit) y(): Option[JsNumber].

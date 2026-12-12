@@ -1,4 +1,4 @@
-//! Project-wide checking with authoritative handwritten module interfaces.
+//! Project-wide checking from canonical `.terl` sources.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -18,8 +18,7 @@ use crate::CliState;
 
 use super::command::{effective_check_target_profile_from_input, finish_check};
 
-/// Checks contracts before clients and implementations. In interface-only mode,
-/// paired implementation files are not read, parsed, or required to exist.
+/// Checks project sources and publishes their binary interface bundle.
 pub(super) fn run(
     path: &str,
     state: CliState,
@@ -48,32 +47,11 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     };
-    if !interfaces_only
-        && !files.iter().any(|file| {
-            file.extension()
-                .is_some_and(|extension| extension == "terli")
-        })
-        && !std::fs::read_dir(&cache_dir).is_ok_and(|entries| {
-            entries.flatten().any(|entry| {
-                entry
-                    .path()
-                    .extension()
-                    .is_some_and(|extension| extension == "terli")
-            })
-        })
-    {
+    if !interfaces_only {
         return super::directory::run_check_dir(path, state, manifests, resolved_roots);
     }
     let mut inputs = Vec::new();
     for file in files {
-        if interfaces_only
-            && file
-                .extension()
-                .is_some_and(|extension| extension == "terl")
-            && file.with_extension("terli").is_file()
-        {
-            continue;
-        }
         let source = match crate::support::read_file(&file.to_string_lossy()) {
             Ok(source) => source,
             Err(message) => {
@@ -161,14 +139,7 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     }
-    // Check declarations before trusting them to typecheck clients. No generated
-    // implementation cache is published by this project-design operation.
-    inputs.sort_by_key(|(path, _, syntax)| {
-        (
-            syntax.source_kind != SyntaxSourceKind::Interface,
-            path.clone(),
-        )
-    });
+    inputs.sort_by_key(|(path, _, _)| path.clone());
     let mut failed = false;
     let mut publications = Vec::new();
     for (file, source, syntax) in inputs {
@@ -184,10 +155,7 @@ pub(super) fn run_with_roots(
             target,
             TargetProfileCheckOptions::default(),
         );
-        if !(interfaces_only
-            || syntax.source_kind == SyntaxSourceKind::Module
-                && file.with_extension("terli").is_file())
-        {
+        if !interfaces_only {
             let interface = result
                 .checked_interface
                 .as_ref()

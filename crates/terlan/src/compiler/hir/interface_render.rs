@@ -6,13 +6,13 @@ use crate::terlan_hir::{ModuleInterface, ParamSignature};
 use crate::terlan_syntax::{SyntaxExprKind, SyntaxExprOutput};
 
 impl ModuleInterface {
-    /// Renders this module interface as a full Terlan interface summary.
+    /// Renders this module interface as the compiler's internal interface payload.
     ///
     /// Inputs:
     /// - `self`: resolved module interface metadata.
     ///
     /// Output:
-    /// - Source-like `.terli` text containing docs and public interface items.
+    /// - Source-like interface text containing docs and public interface items.
     ///
     /// Transformation:
     /// - Delegates to the shared renderer with documentation emission enabled.
@@ -20,13 +20,13 @@ impl ModuleInterface {
         self.render_terlan_interface_text(true)
     }
 
-    /// Renders this module interface as type-checking summary text.
+    /// Renders this module interface as compact type-checking payload text.
     ///
     /// Inputs:
     /// - `self`: resolved module interface metadata.
     ///
     /// Output:
-    /// - Source-like `.typi` text without documentation payloads.
+    /// - Source-like interface text without documentation payloads.
     ///
     /// Transformation:
     /// - Delegates to the shared renderer with documentation emission disabled.

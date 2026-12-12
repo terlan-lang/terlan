@@ -16,89 +16,89 @@ import std.js.Dom.{HTMLElement, HTMLPreElement, HTMLUnknownElement}.
 
 pub opaque type HTMLElementDeprecatedTagNameMap.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) acronym(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) acronym(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) applet(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) applet(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) basefont(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) basefont(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) bgsound(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) bgsound(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) big(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) big(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) blink(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) blink(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) center(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) center(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) dir(): std.js.Dom.HTMLDirectoryElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) dir(): std.js.Dom.HTMLDirectoryElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) font(): std.js.Dom.HTMLFontElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) font(): std.js.Dom.HTMLFontElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) frame(): std.js.Dom.HTMLFrameElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) frame(): std.js.Dom.HTMLFrameElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) frameset(): std.js.Dom.HTMLFrameSetElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) frameset(): std.js.Dom.HTMLFrameSetElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) isindex(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) isindex(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) keygen(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) keygen(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) listing(): HTMLPreElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) listing(): HTMLPreElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) marquee(): std.js.Dom.HTMLMarqueeElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) marquee(): std.js.Dom.HTMLMarqueeElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) menuitem(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) menuitem(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) multicol(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) multicol(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) nextid(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) nextid(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) nobr(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) nobr(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) noembed(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) noembed(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) noframes(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) noframes(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) param(): std.js.Dom.HTMLParamElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) param(): std.js.Dom.HTMLParamElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) plaintext(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) plaintext(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) rb(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) rb(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) rtc(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) rtc(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) spacer(): HTMLUnknownElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) spacer(): HTMLUnknownElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) strike(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) strike(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) tt(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) tt(): HTMLElement.
 
-pub (receiver: HTMLElementDeprecatedTagNameMap) xmp(): HTMLPreElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementDeprecatedTagNameMap) xmp(): HTMLPreElement.

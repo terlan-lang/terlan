@@ -28,40 +28,40 @@ pub opaque type StorageEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/key)
  */
-pub (receiver: StorageEvent) key(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEvent) key(): Option[JsString].
 
 /**
  * The **`newValue`** property of the StorageEvent interface returns the new value of the storage item whose value was changed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/newValue)
  */
-pub (receiver: StorageEvent) new_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEvent) new_value(): Option[JsString].
 
 /**
  * The **`oldValue`** property of the StorageEvent interface returns the original value of the storage item whose value changed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/oldValue)
  */
-pub (receiver: StorageEvent) old_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEvent) old_value(): Option[JsString].
 
 /**
  * The **`storageArea`** property of the StorageEvent interface returns the storage object that was affected.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/storageArea)
  */
-pub (receiver: StorageEvent) storage_area(): Option[Storage] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEvent) storage_area(): Option[Storage].
 
 /**
  * The **`url`** property of the StorageEvent interface returns the URL of the document whose storage changed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/url)
  */
-pub (receiver: StorageEvent) url(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEvent) url(): JsString.
 
 /**
  * The **`StorageEvent.initStorageEvent()`** method is used to initialize the value of a StorageEvent.
@@ -69,6 +69,7 @@ pub (receiver: StorageEvent) url(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageEvent/initStorageEvent)
  */
+@compiler.intrinsic
 pub (receiver: StorageEvent) init_storage_event(
     type_: JsString,
     bubbles: Option[Bool],
@@ -78,5 +79,4 @@ pub (receiver: StorageEvent) init_storage_event(
     new_value: Option[Option[JsString]],
     url: Option[std.js.Dom.URL | JsString],
     storage_area: Option[Option[Storage]],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

@@ -29,65 +29,65 @@ pub opaque type WebTransport.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/closed)
  */
-pub (receiver: WebTransport) closed(): Promise[WebTransportCloseInfo] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) closed(): Promise[WebTransportCloseInfo].
 
 /**
  * The **`datagrams`** read-only property of the WebTransport interface returns a WebTransportDatagramDuplexStream instance that can be used to send and receive datagrams — unreliable data transmission.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/datagrams)
  */
-pub (receiver: WebTransport) datagrams(): std.js.Dom.WebTransportDatagramDuplexStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) datagrams(): std.js.Dom.WebTransportDatagramDuplexStream.
 
 /**
  * The **`incomingBidirectionalStreams`** read-only property of the WebTransport interface represents one or more bidirectional streams opened by the server.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingBidirectionalStreams)
  */
-pub (receiver: WebTransport) incoming_bidirectional_streams(): ReadableStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) incoming_bidirectional_streams(): ReadableStream.
 
 /**
  * The **`incomingUnidirectionalStreams`** read-only property of the WebTransport interface represents one or more unidirectional streams opened by the server.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/incomingUnidirectionalStreams)
  */
-pub (receiver: WebTransport) incoming_unidirectional_streams(): ReadableStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) incoming_unidirectional_streams(): ReadableStream.
 
 /**
  * The **`ready`** read-only property of the WebTransport interface returns a promise that resolves when the transport is ready to use.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/ready)
  */
-pub (receiver: WebTransport) ready(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) ready(): Promise[Unit].
 
 /**
  * The **`close()`** method of the WebTransport interface closes an ongoing WebTransport session.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/close)
  */
-pub (receiver: WebTransport) close(close_info: Option[WebTransportCloseInfo]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransport) close(close_info: Option[WebTransportCloseInfo]): Unit.
 
 /**
  * The **`createBidirectionalStream()`** method of the WebTransport interface asynchronously opens and returns a bidirectional stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createBidirectionalStream)
  */
+@compiler.intrinsic
 pub (receiver: WebTransport) create_bidirectional_stream(
     options: Option[WebTransportSendStreamOptions],
-): Promise[std.js.Dom.WebTransportBidirectionalStream] ->
-    native.
+): Promise[std.js.Dom.WebTransportBidirectionalStream].
 
 /**
  * The **`createUnidirectionalStream()`** method of the WebTransport interface asynchronously opens a unidirectional stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransport/createUnidirectionalStream)
  */
+@compiler.intrinsic
 pub (receiver: WebTransport) create_unidirectional_stream(
     options: Option[WebTransportSendStreamOptions],
-): Promise[std.js.Dom.WritableStream] ->
-    native.
+): Promise[std.js.Dom.WritableStream].

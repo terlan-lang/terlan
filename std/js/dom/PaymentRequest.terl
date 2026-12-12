@@ -30,8 +30,8 @@ pub opaque type PaymentRequest.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/id)
  */
-pub (receiver: PaymentRequest) id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequest) id(): JsString.
 
 /**
  * The **`shippingAddress`** read-only property of the PaymentRequest interface returns the shipping address provided by the user.
@@ -39,8 +39,8 @@ pub (receiver: PaymentRequest) id(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/shippingAddress)
  */
-pub (receiver: PaymentRequest) shipping_address(): Option[std.js.Dom.PaymentAddress] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequest) shipping_address(): Option[std.js.Dom.PaymentAddress].
 
 /**
  * The **`shippingOption`** read-only attribute of the PaymentRequest interface returns either the id of a selected shipping option, null (if no shipping option was set to be selected) or a shipping option selected by the user.
@@ -48,45 +48,45 @@ pub (receiver: PaymentRequest) shipping_address(): Option[std.js.Dom.PaymentAddr
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/shippingOption)
  */
-pub (receiver: PaymentRequest) shipping_option(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequest) shipping_option(): Option[JsString].
 
 /**
  * The `PaymentRequest.abort()` method of the PaymentRequest interface causes the user agent to end the payment request and to remove any user interface that might be shown.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/abort)
  */
-pub (receiver: PaymentRequest) abort(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequest) abort(): Promise[Unit].
 
 /**
  * The PaymentRequest method **`canMakePayment()`** determines whether or not the request is configured in a way that is compatible with at least one payment method supported by the user agent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/canMakePayment)
  */
-pub (receiver: PaymentRequest) can_make_payment(): Promise[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequest) can_make_payment(): Promise[Bool].
 
 /**
  * The **PaymentRequest** interface's **`show()`** method instructs the user agent to begin the process of showing and handling the user interface for the payment request to the user.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PaymentRequest/show)
  */
+@compiler.intrinsic
 pub (receiver: PaymentRequest) show(
     details_promise: Option[PaymentDetailsUpdate | std.js.PromiseLike[PaymentDetailsUpdate]],
-): Promise[std.js.Dom.PaymentResponse] ->
-    native.
+): Promise[std.js.Dom.PaymentResponse].
 
+@compiler.intrinsic
 pub (receiver: PaymentRequest) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: PaymentRequest) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

@@ -11,8 +11,10 @@ use super::*;
 /// Transformation:
 /// - Projects each declaration variant into syntax-output DTOs while preserving
 ///   names, visibility, spans, docs, typed annotations, and converted bodies.
-pub(super) fn declaration_payload(declaration: &Decl) -> SyntaxDeclarationPayload {
-    match declaration {
+pub(super) fn declaration_payload(
+    declaration: &Decl,
+) -> EbnfCompileResult<SyntaxDeclarationPayload> {
+    Ok(match declaration {
         Decl::Import(decl) => SyntaxDeclarationPayload::Import {
             import_kind: decl.kind.into(),
             module_name: decl.module_name.clone(),
@@ -212,14 +214,14 @@ pub(super) fn declaration_payload(declaration: &Decl) -> SyntaxDeclarationPayloa
                 name: decl.kind.clone(),
                 target: config_declaration_target(&decl.text),
                 text: decl.text.clone(),
-                entries: parse_config_entries(&decl.text),
+                entries: parse_config_entries(&decl.text, decl.span)?,
             }
         }
         Decl::Raw(decl) => SyntaxDeclarationPayload::Raw {
             raw_kind: decl.kind.clone(),
             text: decl.text.clone(),
         },
-    }
+    })
 }
 
 /// Extracts documentation comments attached to a parsed declaration.

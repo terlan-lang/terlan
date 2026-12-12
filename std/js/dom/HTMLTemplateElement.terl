@@ -28,51 +28,51 @@ pub opaque type HTMLTemplateElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTemplateElement/content)
  */
-pub (receiver: HTMLTemplateElement) content(): std.js.Dom.DocumentFragment ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLTemplateElement) content(): std.js.Dom.DocumentFragment.
 
 /**
  * The **`shadowRootClonable`** property reflects the value of the `shadowrootclonable` attribute of the associated `<template>` element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTemplateElement/shadowRootClonable)
  */
-pub (receiver: HTMLTemplateElement) shadow_root_clonable(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLTemplateElement) shadow_root_clonable(): Bool.
 
 /**
  * The **`shadowRootDelegatesFocus`** property of the HTMLTemplateElement interface reflects the value of the `shadowrootdelegatesfocus` attribute of the associated `<template>` element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTemplateElement/shadowRootDelegatesFocus)
  */
-pub (receiver: HTMLTemplateElement) shadow_root_delegates_focus(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLTemplateElement) shadow_root_delegates_focus(): Bool.
 
 /**
  * The **`shadowRootMode`** property of the HTMLTemplateElement interface reflects the value of the `shadowrootmode` attribute of the associated `<template>` element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTemplateElement/shadowRootMode)
  */
-pub (receiver: HTMLTemplateElement) shadow_root_mode(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLTemplateElement) shadow_root_mode(): JsString.
 
 /**
  * The **`shadowRootSerializable`** property reflects the value of the `shadowrootserializable` attribute of the associated `<template>` element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLTemplateElement/shadowRootSerializable)
  */
-pub (receiver: HTMLTemplateElement) shadow_root_serializable(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLTemplateElement) shadow_root_serializable(): Bool.
 
+@compiler.intrinsic
 pub (receiver: HTMLTemplateElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLTemplateElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

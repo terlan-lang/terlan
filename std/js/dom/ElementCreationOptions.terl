@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ElementCreationOptions.
 
-pub (receiver: ElementCreationOptions) custom_element_registry(): Option[std.js.Dom.CustomElementRegistry] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementCreationOptions) custom_element_registry(): Option[std.js.Dom.CustomElementRegistry].
 
-pub (receiver: ElementCreationOptions) is(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementCreationOptions) is(): Option[std.js.String.JsString].

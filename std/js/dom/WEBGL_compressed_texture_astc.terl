@@ -27,11 +27,11 @@ pub opaque type WEBGL_compressed_texture_astc.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WEBGL_compressed_texture_astc/getSupportedProfiles)
  */
-pub (receiver: WEBGL_compressed_texture_astc) get_supported_profiles(): Array[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WEBGL_compressed_texture_astc) get_supported_profiles(): Array[JsString].
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     get_supported_profiles: () -> Array[JsString],
-): BindingTarget ->
-    native.
+): BindingTarget.

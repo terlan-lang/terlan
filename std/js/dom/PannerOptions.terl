@@ -17,38 +17,38 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type PannerOptions.
 
-pub (receiver: PannerOptions) cone_inner_angle(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) cone_inner_angle(): Option[JsNumber].
 
-pub (receiver: PannerOptions) cone_outer_angle(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) cone_outer_angle(): Option[JsNumber].
 
-pub (receiver: PannerOptions) cone_outer_gain(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) cone_outer_gain(): Option[JsNumber].
 
-pub (receiver: PannerOptions) max_distance(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) max_distance(): Option[JsNumber].
 
-pub (receiver: PannerOptions) orientation_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) orientation_x(): Option[JsNumber].
 
-pub (receiver: PannerOptions) orientation_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) orientation_y(): Option[JsNumber].
 
-pub (receiver: PannerOptions) orientation_z(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) orientation_z(): Option[JsNumber].
 
-pub (receiver: PannerOptions) position_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) position_x(): Option[JsNumber].
 
-pub (receiver: PannerOptions) position_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) position_y(): Option[JsNumber].
 
-pub (receiver: PannerOptions) position_z(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) position_z(): Option[JsNumber].
 
-pub (receiver: PannerOptions) ref_distance(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) ref_distance(): Option[JsNumber].
 
-pub (receiver: PannerOptions) rolloff_factor(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PannerOptions) rolloff_factor(): Option[JsNumber].

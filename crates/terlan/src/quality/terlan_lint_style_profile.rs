@@ -23,8 +23,8 @@ const REQUIRED_FAMILIES: &[&str] = &[
 const REQUIRED_SEVERITIES: &[&str] = &["error", "warning", "suggestion"];
 
 const REQUIRED_COMMANDS: &[&str] = &[
-    "terlc lint <file.terl|file.terli|dir>",
-    "terlc lint --fix <file.terl|file.terli|dir>",
+    "terlc lint <file.terl|dir>",
+    "terlc lint --fix <file.terl|dir>",
     "terlc fmt",
 ];
 

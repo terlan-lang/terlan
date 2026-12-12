@@ -16,11 +16,11 @@ import std.js.Dom.{Event}.
 
 pub opaque type EventSourceEventMap.
 
-pub (receiver: EventSourceEventMap) error(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSourceEventMap) error(): Event.
 
-pub (receiver: EventSourceEventMap) message(): std.js.Dom.MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSourceEventMap) message(): std.js.Dom.MessageEvent.
 
-pub (receiver: EventSourceEventMap) open(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSourceEventMap) open(): Event.

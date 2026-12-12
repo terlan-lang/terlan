@@ -41,8 +41,8 @@ pub(super) fn run_validate_accepts_valid_migration_directory() {
 /// - Locks the public command shape without requiring a live database in unit
 ///   tests.
 #[test]
-pub(super) fn run_migrate_validates_then_reports_unreachable_executor() {
-    let directory = temp_db_dir("run_migrate_validates_then_reports_unreachable_executor");
+pub(super) fn run_migrate_validates_then_reports_missing_adapter() {
+    let directory = temp_db_dir("run_migrate_validates_then_reports_missing_adapter");
     fs::write(
         directory.join("20260619123000_create_users.sql"),
         "-- +terlan Up\nCREATE TABLE users (id BIGSERIAL PRIMARY KEY);\n",
@@ -115,8 +115,8 @@ pub(super) fn run_rebuild_rejects_missing_confirmation_before_migration_discover
 /// - Separates safety admission from live execution without requiring a
 ///   database in unit tests.
 #[test]
-pub(super) fn run_reset_with_dev_validates_then_reports_unreachable_executor() {
-    let directory = temp_db_dir("run_reset_with_dev_validates_then_reports_unreachable_executor");
+pub(super) fn run_reset_with_dev_validates_then_reports_missing_adapter() {
+    let directory = temp_db_dir("run_reset_with_dev_validates_then_reports_missing_adapter");
     fs::write(
         directory.join("20260619123000_create_users.sql"),
         "-- +terlan Up\nCREATE TABLE users (id BIGSERIAL PRIMARY KEY);\n",
@@ -315,10 +315,10 @@ pub(super) fn run_status_accepts_valid_migration_directory() {
 ///
 /// Transformation:
 /// - Covers the command path that loads `terlan_schema_migrations` through the
-///   live-history boundary without requiring a running test database.
+///   required-adapter boundary without requiring a running test database.
 #[test]
-pub(super) fn run_status_with_database_url_reports_unreachable_history_loader() {
-    let directory = temp_db_dir("run_status_with_database_url_reports_unreachable_history_loader");
+pub(super) fn run_status_with_database_url_reports_missing_adapter() {
+    let directory = temp_db_dir("run_status_with_database_url_reports_missing_adapter");
     fs::write(
         directory.join("20260619123000_create_users.sql"),
         "-- +terlan Up\nCREATE TABLE users (id BIGSERIAL PRIMARY KEY);\n",

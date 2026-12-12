@@ -54,11 +54,9 @@ pub(crate) fn prepare_source_root_interfaces(root: &Path, state: &CliState) -> R
 ///   or the first parse, layout, or filesystem diagnostic.
 ///
 /// Transformation:
-/// - Reuses current incremental interfaces, prefers explicit `.terli`
-///   contracts over sibling implementations, and applies the same interface
-///   graph validation as a complete source-root preparation. All output bytes
-///   are prepared before publication, so a failed graph leaves the prior cache
-///   generation unchanged.
+/// - Reuses current incremental interfaces and derives public contracts from
+///   the selected `.terl` implementations. All output bytes are prepared before
+///   publication, so a failed graph leaves the prior cache generation unchanged.
 pub(crate) fn prepare_source_interfaces(
     root: &Path,
     state: &CliState,
@@ -74,26 +72,11 @@ pub(crate) fn prepare_source_interfaces(
             cache_dir.display()
         )
     })?;
-    let mut parsed = Vec::new();
     let mut prepared_interfaces = BTreeMap::<String, String>::new();
     for file in files {
         let path_text = file.to_string_lossy().to_string();
         let source = crate::support::read_file(&path_text)?;
-        if file
-            .extension()
-            .is_some_and(|extension| extension == "terl")
-            && file.with_extension("terli").is_file()
-        {
-            // Publish the sibling contract independently, keeping extra
-            // implementation declarations out of generated dependency APIs.
-            continue;
-        }
-        if file
-            .extension()
-            .is_some_and(|extension| extension == "terl")
-            && state.incremental
-            && cached_interface_is_current(root, &file, &source, cache_dir)
-        {
+        if state.incremental && cached_interface_is_current(root, &file, &source, cache_dir) {
             continue;
         }
         let syntax_output = crate::formal_pipeline::parse_source_as_syntax_output(
@@ -114,47 +97,9 @@ pub(crate) fn prepare_source_interfaces(
             ));
         }
         validate_module_layout(root, &file, &syntax_output.module_name)?;
-        if syntax_output.source_kind != crate::terlan_syntax::SyntaxSourceKind::Interface {
-            let interface = syntax_module_output_to_interface(&syntax_output);
-            let interface_text = interface.to_terlan_interface_text();
-            prepared_interfaces.insert(syntax_output.module_name.clone(), interface_text);
-        }
-        parsed.push((file, source, syntax_output));
-    }
-    if parsed.iter().any(|(_, _, syntax)| {
-        syntax.source_kind == crate::terlan_syntax::SyntaxSourceKind::Interface
-    }) {
-        let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
-            parsed
-                .iter()
-                .map(|(path, _, syntax)| (path.as_path(), syntax)),
-            Some(cache_dir),
-        );
-        for (path, source, syntax) in &parsed {
-            if syntax.source_kind != crate::terlan_syntax::SyntaxSourceKind::Interface {
-                continue;
-            }
-            let result = crate::formal_pipeline::compile_syntax_module_with_interfaces(
-                &path.to_string_lossy(),
-                source,
-                state.diagnostic_format,
-                crate::formal_pipeline::InterfaceInputs {
-                    cache_dir: Some(cache_dir),
-                    source_graph: Some(&source_graph),
-                },
-                state.native_policy,
-                state.target_profile,
-                crate::validation::target_profile::TargetProfileCheckOptions::default(),
-            );
-            let Some(checked) = result.checked_interface else {
-                return Err(format!(
-                    "interface validation failed for {}",
-                    path.display()
-                ));
-            };
-            let interface_text = checked.interface.to_terlan_interface_text();
-            prepared_interfaces.insert(syntax.module_name.clone(), interface_text);
-        }
+        let interface = syntax_module_output_to_interface(&syntax_output);
+        let interface_text = interface.to_terlan_interface_text();
+        prepared_interfaces.insert(syntax_output.module_name.clone(), interface_text);
     }
     let publications = prepared_interfaces
         .into_iter()

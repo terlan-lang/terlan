@@ -23,9 +23,7 @@ pub(super) fn render_module_test(
     let mut output = render_module_header(module, manifest, manifest_path, "test");
     output.push_str(&format!("module {}Test.\n\n", module.module_path));
     let type_name = render_type_name(&module.type_name, &[]);
-    if module.is_esm_module() {
-        output.push_str(&format!("import {}.\n\n", module.module_path));
-    } else if module.module_path.rsplit('.').next() == Some(type_name.as_str()) {
+    if module.is_esm_module() || module.module_path.rsplit('.').next() == Some(type_name.as_str()) {
         output.push_str(&format!("import {}.\n\n", module.module_path));
     } else {
         output.push_str(&format!(

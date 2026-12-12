@@ -20,12 +20,13 @@ pub opaque type WebGL2RenderingContextOverloads.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bufferData)
  */
-pub (receiver: WebGL2RenderingContextOverloads) buffer_data(target_: GLenum, size: std.js.Dom.GLsizeiptr, usage: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextOverloads) buffer_data(target_: GLenum, size: std.js.Dom.GLsizeiptr, usage: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/compressedTexImage2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) compressed_tex_image2_d(
     target_: GLenum,
     level: GLint,
@@ -35,12 +36,12 @@ pub (receiver: WebGL2RenderingContextOverloads) compressed_tex_image2_d(
     border: GLint,
     image_size: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/compressedTexSubImage2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) compressed_tex_sub_image2_d(
     target_: GLenum,
     level: GLint,
@@ -51,9 +52,9 @@ pub (receiver: WebGL2RenderingContextOverloads) compressed_tex_sub_image2_d(
     format: GLenum,
     image_size: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) read_pixels(
     x: GLint,
     y: GLint,
@@ -62,9 +63,9 @@ pub (receiver: WebGL2RenderingContextOverloads) read_pixels(
     format: GLenum,
     type_: GLenum,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d(
     target_: GLenum,
     level: GLint,
@@ -72,9 +73,9 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d_overload_2(
     target_: GLenum,
     level: GLint,
@@ -85,9 +86,9 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d_overload_2(
     format: GLenum,
     type_: GLenum,
     pbo_offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d_overload_3(
     target_: GLenum,
     level: GLint,
@@ -98,9 +99,9 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_image2_d_overload_3(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d(
     target_: GLenum,
     level: GLint,
@@ -109,9 +110,9 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d_overload_2(
     target_: GLenum,
     level: GLint,
@@ -122,9 +123,9 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d_overload_2(
     format: GLenum,
     type_: GLenum,
     pbo_offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d_overload_3(
     target_: GLenum,
     level: GLint,
@@ -135,5 +136,4 @@ pub (receiver: WebGL2RenderingContextOverloads) tex_sub_image2_d_overload_3(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.

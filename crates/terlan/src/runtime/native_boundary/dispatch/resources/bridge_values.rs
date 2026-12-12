@@ -91,6 +91,7 @@ fn decode_bridge_arg(
                 "std.db.postgres.query"
                     | "std.db.postgres.query_one"
                     | "std.db.postgres.execute"
+                    | "std.db.postgres.batch_execute"
                     | "std.db.postgres.transaction"
             ) && index == 0 =>
         {

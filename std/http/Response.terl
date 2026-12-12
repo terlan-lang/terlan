@@ -10,7 +10,7 @@ module std.http.Response.
 import std.collections.List.
 import std.core.Int.{to_string}.
 import std.core.{String, Unit}.
-import std.data.Json.{Json, to_string as json_to_string}.
+import std.data.Json.{JsonEncodable, encode, to_string as json_to_string}.
 import std.http.Cookies.{Jar, delete_header, headers, set_header, set_header_with_options}.
 import std.template.Template.{to_string as html_to_string}.
 
@@ -164,6 +164,14 @@ pub struct Response {
     #max_pending_writes: Int,
 }.
 
+/**
+ * Builds an empty HTTP 200 response with the standard response headers.
+ */
+pub constructor Response {
+    (): Response ->
+        text("")
+}.
+
 new(kind: Int, payload: String, status: Int, content_type: String): Response ->
     Response {
         #kind: kind,
@@ -201,14 +209,34 @@ update(
 /**
  * Creates a JSON response.
  *
- * Input: one `Json` value and an optional HTTP status code.
+ * Input: a JSON-encodable value and an optional HTTP status code.
  * Output: a `Response` containing the serialized JSON body and the platform
  * default JSON content type.
  * Transformation: serializes through the JSON package and composes the text
  * response builder without inspecting the JSON resource representation.
  */
-pub json(value: Json, status: Int = 200): Response ->
-    json_text(json_to_string(value), status).
+pub json[T](value: T, status: Int = 200)[JsonEncodable[T]]: Response ->
+    json_text(json_to_string(encode(value)), status).
+
+/**
+ * Builds an integer JSON body directly from its decimal representation.
+ */
+pub json(response: Response, value: Int): Response ->
+    response.json_payload(to_string(value)).
+
+/**
+ * Replaces the body and content type while preserving the configured status and headers.
+ */
+pub (response: Response) json[T](value: T)[JsonEncodable[T]]: Response ->
+    response.json_payload(json_to_string(encode(value))).
+
+(response: Response) json_payload(payload: String): Response ->
+    update(
+        json_text(payload, response.#status),
+        response.#status,
+        response.#default_headers,
+        response.#headers,
+    ).
 
 /**
  * Creates a JSON response from already serialized JSON text.

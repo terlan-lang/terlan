@@ -67,6 +67,7 @@ pub expire(session: Session): Bool ->
             AotHandlerGeneration::load_with_shard_count(&fixture.image, services, 1).unwrap(),
         ),
         router: None,
+        router_startup: None,
         primary_request_projection: None,
         request_projections: HashMap::new(),
     };

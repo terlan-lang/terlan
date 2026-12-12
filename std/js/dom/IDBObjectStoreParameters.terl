@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type IDBObjectStoreParameters.
 
-pub (receiver: IDBObjectStoreParameters) auto_increment(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBObjectStoreParameters) auto_increment(): Option[Bool].
 
-pub (receiver: IDBObjectStoreParameters) key_path(): Option[std.js.Array[JsString] | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBObjectStoreParameters) key_path(): Option[std.js.Array[JsString] | JsString].

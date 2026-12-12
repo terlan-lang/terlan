@@ -31,8 +31,7 @@ pub constructor Set[T] {
  */
 @pure
 @compiler.intrinsic
-from_list[T](values: List[T]): Set[T] ->
-    native.
+from_list[T](values: List[T]): Set[T].
 
 /**
  * Returns whether a set contains no values.
@@ -79,8 +78,7 @@ pub (set: Set[T]) contains(value: T): Bool -> false.
  * preserving the portable value-yielding contract.
  */
 @compiler.intrinsic
-pub (set: Set[T]) iterator(): Iterator[T] ->
-    native.
+pub (set: Set[T]) iterator(): Iterator[T].
 
 /**
  * Adds a value to a set.

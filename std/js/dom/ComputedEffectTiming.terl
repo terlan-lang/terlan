@@ -18,20 +18,20 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ComputedEffectTiming.
 
-pub (receiver: ComputedEffectTiming) active_duration(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) active_duration(): Option[CSSNumberish].
 
-pub (receiver: ComputedEffectTiming) current_iteration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) current_iteration(): Option[JsNumber].
 
-pub (receiver: ComputedEffectTiming) end_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) end_time(): Option[CSSNumberish].
 
-pub (receiver: ComputedEffectTiming) local_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) local_time(): Option[CSSNumberish].
 
-pub (receiver: ComputedEffectTiming) progress(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) progress(): Option[JsNumber].
 
-pub (receiver: ComputedEffectTiming) start_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedEffectTiming) start_time(): Option[CSSNumberish].

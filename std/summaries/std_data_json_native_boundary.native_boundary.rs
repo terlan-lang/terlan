@@ -11,6 +11,7 @@ pub const NATIVE_MODULE: &str = "std_data_json_native_boundary";
 pub const SCHEDULER: &str = "normal";
 
 pub const FUNCTIONS: &[(&str, usize)] = &[
+    ("encode", 1),
     ("null", 0),
     ("bool", 1),
     ("int", 1),
@@ -47,6 +48,7 @@ pub const FUNCTIONS: &[(&str, usize)] = &[
 ];
 
 pub const OPERATIONS: &[(&str, &str, usize)] = &[
+    ("encode", "std.data.json.encode", 1),
     ("null", "std.data.json.null", 0),
     ("bool", "std.data.json.bool", 1),
     ("int", "std.data.json.int", 1),
@@ -207,6 +209,7 @@ fn worker_loop(rx: Receiver<NativeBoundaryCommand>, credit_window: usize) {
             NativeBoundaryCommand::Call { request_id, operation, args, reply } => {
                 let result = match validate_args(&resources, &args) {
                     Ok(()) => match operation {
+                        "std.data.json.encode" => native_unimplemented_operation(operation),
                         "std.data.json.null" => native_unimplemented_operation(operation),
                         "std.data.json.bool" => native_unimplemented_operation(operation),
                         "std.data.json.int" => native_unimplemented_operation(operation),

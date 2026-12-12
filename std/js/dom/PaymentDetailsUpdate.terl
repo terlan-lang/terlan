@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type PaymentDetailsUpdate.
 
-pub (receiver: PaymentDetailsUpdate) error(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsUpdate) error(): Option[std.js.String.JsString].
 
-pub (receiver: PaymentDetailsUpdate) shipping_address_errors(): Option[std.js.Dom.AddressErrors] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsUpdate) shipping_address_errors(): Option[std.js.Dom.AddressErrors].
 
-pub (receiver: PaymentDetailsUpdate) total(): Option[std.js.Dom.PaymentItem] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsUpdate) total(): Option[std.js.Dom.PaymentItem].

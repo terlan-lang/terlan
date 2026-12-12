@@ -57,8 +57,6 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
         SyntaxExprKind::BinaryLayout => core_binary_layout_expr_from_syntax(expr),
         SyntaxExprKind::RecordConstruct => core_record_construct_expr_from_syntax(expr),
         SyntaxExprKind::FieldAccess => core_field_access_expr_from_syntax(expr),
-        SyntaxExprKind::RecordAccess => core_record_access_expr_from_syntax(expr),
-        SyntaxExprKind::RecordUpdate => core_record_update_expr_from_syntax(expr),
         SyntaxExprKind::TemplateInstantiate => core_template_instantiate_expr_from_syntax(expr),
         SyntaxExprKind::ConstructorChain => core_constructor_chain_expr_from_syntax(expr),
         SyntaxExprKind::RemoteFunRef => core_remote_fun_ref_expr_from_syntax(expr),
@@ -286,6 +284,15 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
     let (callee, arguments) = expr.children.split_first()?;
     let captured = selected(expr)?;
     let (checked, argument_order, primitive, mutable) = match captured {
+        CapturedReceiverCall::CallableField => {
+            return Some(CoreExpr::FunctionCall {
+                callee: Box::new(core_expr_from_syntax(callee)?),
+                args: arguments
+                    .iter()
+                    .map(core_expr_from_syntax)
+                    .collect::<Option<Vec<_>>>()?,
+            });
+        }
         CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), false, false),
         CapturedReceiverCall::Overload(checked, order) => (checked, order, false, false),
         CapturedReceiverCall::Mutable(checked, order) => (checked, order, false, true),
@@ -791,68 +798,6 @@ fn core_field_access_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExp
         field: split_private_field_spelling(expr.text.as_deref()?)
             .0
             .to_string(),
-    })
-}
-
-/// Converts a syntax-output record access into typed Core.
-///
-/// Inputs:
-/// - `expr`: syntax-output record access with exactly one receiver child and
-///   `RecordName.field` text.
-///
-/// Output:
-/// - `Some(CoreExpr::RecordAccess)` when the receiver lowers into typed Core
-///   and both record name and field name are present.
-/// - `None` when the shape is not record access, has the wrong child count,
-///   carries malformed access text, or has an unsupported receiver.
-///
-/// Transformation:
-/// - Splits the syntax-output access label into record identity and field name,
-///   then preserves both with the recursively lowered receiver as
-///   backend-neutral CoreIR.
-fn core_record_access_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    if !matches!(expr.kind, SyntaxExprKind::RecordAccess) || expr.children.len() != 1 {
-        return None;
-    }
-
-    let text = expr.text.as_deref()?;
-    let (name, field) = text.split_once('.')?;
-    if name.is_empty() || field.is_empty() {
-        return None;
-    }
-
-    Some(CoreExpr::RecordAccess {
-        base: Box::new(core_expr_from_syntax(&expr.children[0])?),
-        name: name.to_string(),
-        field: split_private_field_spelling(field).0.to_string(),
-    })
-}
-
-/// Converts a syntax-output record update into typed Core.
-///
-/// Inputs:
-/// - `expr`: syntax-output record update with exactly one receiver child,
-///   record-name text, and expression-valued update fields.
-///
-/// Output:
-/// - `Some(CoreExpr::RecordUpdate)` when the receiver and every update value
-///   lower into typed Core and the record name is present.
-/// - `None` when the shape is not record update, has the wrong child count,
-///   lacks record identity, or contains unsupported receiver/field expressions.
-///
-/// Transformation:
-/// - Preserves update receiver, record identity, and field assignments as a
-///   backend-neutral CoreIR update node without lowering into construction or
-///   backend record syntax.
-fn core_record_update_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    if !matches!(expr.kind, SyntaxExprKind::RecordUpdate) || expr.children.len() != 1 {
-        return None;
-    }
-
-    Some(CoreExpr::RecordUpdate {
-        base: Box::new(core_expr_from_syntax(&expr.children[0])?),
-        name: expr.text.clone()?,
-        fields: core_record_expr_fields_from_syntax(expr)?,
     })
 }
 

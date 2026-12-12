@@ -315,18 +315,18 @@ pub imported_bound_origins_follow_resolver_aliases_despite_same_named_providers(
             source_fixture(
                 [
                     Input(
-                        path = "decoy.terli",
-                        contents = "module decoy.\npub trait Read[T] { read(value: T): String. }.\n",
+                        path = "decoy.terl",
+                        contents = "module decoy.\npub trait Read[T] { (value: T) read(): String. }.\n",
                         document_version = 0,
                     ),
                     Input(
-                        path = "provider.terli",
-                        contents = "module provider.\npub trait Read[T] { read(value: T): String. }.\n",
+                        path = "provider.terl",
+                        contents = "module provider.\npub trait Read[T] { (value: T) read(): String. }.\n",
                         document_version = 0,
                     ),
                     Input(
                         path = "sample.terl",
-                        contents = "module sample.\nimport provider.{Read as Alias}.\nimport decoy.{Read as Other}.\npub show[T](value: T)[Alias[T]]: String -> Alias.read(value).\n",
+                        contents = "module sample.\nimport provider.{Read as Alias}.\nimport decoy.{Read as Other}.\npub show[T](value: T)[Alias[T]]: String -> value.read().\n",
                         document_version = 0,
                     ),
                 ],
@@ -362,7 +362,7 @@ pub local_bound_origins_link_the_exact_checked_trait_entity(): Bool ->
     when {
         Ok(context) <-
             fixture(
-                "module sample.\npub trait Read[T] { read(value: T): String. }.\npub show[T](value: T)[Read[T]]: String -> Read.read(value).\n",
+                "module sample.\npub trait Read[T] { (value: T) read(): String. }.\npub show[T](value: T)[Read[T]]: String -> value.read().\n",
             );
         Ok(entity) <- selected(context, "function", "show", 0);
         Ok(provider) <- selected(context, "trait", "Read", 0);
@@ -507,12 +507,12 @@ pub imported_shape_alias_origins_follow_provider_identity_among_same_named_shape
             source_fixture(
                 [
                     Input(
-                        path = "decoy.terli",
+                        path = "decoy.terl",
                         contents = "module decoy.\npub shape Wrapped(value) = {Atom[\"other\"], value}.\npub shape Nested(value) = Wrapped(value).\n",
                         document_version = 0,
                     ),
                     Input(
-                        path = "provider.terli",
+                        path = "provider.terl",
                         contents = "module provider.\npub shape Wrapped(value) = {Atom[\"wrap\"], value}.\npub shape Nested(value) = Wrapped(value).\n",
                         document_version = 0,
                     ),

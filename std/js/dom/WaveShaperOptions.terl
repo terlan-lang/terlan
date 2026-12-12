@@ -14,5 +14,5 @@ module std.js.Dom.WaveShaperOptions.
 
 pub opaque type WaveShaperOptions.
 
-pub (receiver: WaveShaperOptions) curve(): std.core.Option[std.js.Float32Array | std.js.Array[std.js.Number.JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WaveShaperOptions) curve(): std.core.Option[std.js.Float32Array | std.js.Array[std.js.Number.JsNumber]].

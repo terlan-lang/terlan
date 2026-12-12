@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type ElementEventMap.
 
-pub (receiver: ElementEventMap) fullscreenchange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementEventMap) fullscreenchange(): Event.
 
-pub (receiver: ElementEventMap) fullscreenerror(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementEventMap) fullscreenerror(): Event.

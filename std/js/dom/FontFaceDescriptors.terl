@@ -17,26 +17,26 @@ import std.js.String.{JsString}.
 
 pub opaque type FontFaceDescriptors.
 
-pub (receiver: FontFaceDescriptors) ascent_override(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) ascent_override(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) descent_override(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) descent_override(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) feature_settings(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) feature_settings(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) line_gap_override(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) line_gap_override(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) stretch(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) stretch(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) style(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) style(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) unicode_range(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) unicode_range(): Option[JsString].
 
-pub (receiver: FontFaceDescriptors) weight(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceDescriptors) weight(): Option[JsString].

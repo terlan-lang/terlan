@@ -14,5 +14,5 @@ module std.js.Dom.GetComposedRangesOptions.
 
 pub opaque type GetComposedRangesOptions.
 
-pub (receiver: GetComposedRangesOptions) shadow_roots(): std.core.Option[std.js.Array[std.js.Dom.ShadowRoot]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GetComposedRangesOptions) shadow_roots(): std.core.Option[std.js.Array[std.js.Dom.ShadowRoot]].

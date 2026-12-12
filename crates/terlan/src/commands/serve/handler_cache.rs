@@ -107,6 +107,7 @@ pub(super) struct AotHandlerRuntime {
     module: String,
     generation: Arc<AotHandlerGeneration>,
     router: Option<Router<ReplValue>>,
+    router_startup: Option<source_router::RouterStartup>,
     primary_request_projection: Option<PrimaryRequestProjection>,
     request_projections: HashMap<String, HashMap<usize, AdmittedRequestProjection>>,
 }

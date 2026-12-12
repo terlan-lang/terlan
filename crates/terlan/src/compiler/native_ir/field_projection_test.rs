@@ -26,7 +26,7 @@ pub type Maybe[T] = Missing | Present[T].
 pub struct Snapshot {value: Maybe[Int]}.
 pub answer(): Int ->
     let base = Snapshot {value: Missing};
-    let updated = base#Snapshot{value: Present(42)};
+    let updated = Snapshot {value: Present(42)};
     case updated == Snapshot {value: Present(42)} and base == Snapshot {value: Missing} {
         true -> 42;
         false -> 0
@@ -68,7 +68,7 @@ pub answer(): Int ->
         enabled: false, count: 0, ratio: 0.0,
         label: "before", retained: "keep", tags: ["tag"]
     };
-    let updated = base#Snapshot {label: "after"};
+    let updated = Snapshot {enabled: base.enabled, count: base.count, ratio: base.ratio, label: "after", retained: base.retained, tags: base.tags};
     if {
         not updated.enabled and updated.count == 0 and updated.ratio == 0.0
             and updated.label == "after" and updated.retained == "keep"
@@ -110,11 +110,11 @@ fn projection_core() -> CoreModule {
              (left: Int, right: Int): Pair -> Pair {left: left, right: right}\n\
          }.\n\n\
          pub read(pair: Pair): Int -> pair.left + pair.right.\n\n\
-         pub read_record(pair: Pair): Int -> pair#Pair.left.\n\n\
+         pub read_record(pair: Pair): Int -> pair.left.\n\n\
          pub answer(): Int -> read(Pair(20, 22)).\n\n\
          pub record_answer(): Int -> read_record(Pair(42, 0)).\n\n\
          pub constructed_answer(): Int -> read(Pair {right: 22, left: 20}).\n\n\
-         pub updated_answer(): Int -> read(Pair {left: 2, right: 0}#Pair {right: 40}).\n\n\
+         pub updated_answer(): Int -> read(Pair {left: 2, right: 40}).\n\n\
          pub nested_title[T => {profile: {title: String}}](value: T): String -> value.profile.title.\n\n\
          pub nested_answer(): String -> nested_title(User {name: \"Ada\", profile: Profile {title: \"Engineer\"}}).\n",
     )
@@ -230,7 +230,8 @@ fn public_managed_fields_execute_through_bounded_operations() {
         .flat_map(|module| &module.functions)
         .find(|function| function.name == "updated_answer")
         .expect("record update answer");
-    assert_eq!(operation_count(&updated.body), 1);
+    // Reconstruction uses the ordinary constructor, without an update operation.
+    assert_eq!(operation_count(&updated.body), 0);
     let updated_answer = updated.export_id;
     let object = emit_native_application_object("managed_field_projection", &modules)
         .expect("emit managed projection object");
@@ -245,10 +246,10 @@ fn public_managed_fields_execute_through_bounded_operations() {
     assert_managed_projection_result("managed-record-update", &object, updated_answer, 42);
 }
 
-/// Verifies missing fields and explicit record-identity drift fail before
+/// Verifies missing fields and non-aggregate projection bases fail before
 /// native object emission.
 #[test]
-fn managed_field_projection_rejects_invalid_identity_and_shape() {
+fn managed_field_projection_rejects_invalid_base_and_shape() {
     let mut missing = projection_core();
     let read = missing
         .functions
@@ -278,13 +279,13 @@ fn managed_field_projection_rejects_invalid_identity_and_shape() {
         .and_then(|function| function.clauses.first_mut())
         .and_then(|clause| clause.body.core_expr.as_mut())
         .expect("record reader body");
-    let CoreExpr::RecordAccess { name, .. } = read_record else {
-        panic!("record reader must contain explicit record access");
+    let CoreExpr::FieldAccess { base, .. } = read_record else {
+        panic!("record reader must contain a field access");
     };
-    *name = "Other".to_string();
+    *base = Box::new(CoreExpr::Int(1));
     let error = NativeModule::lower_application(&[&mismatched]).unwrap_err();
     assert!(
-        error.starts_with("error[native_ir.record_identity]:"),
+        error.starts_with("error[native_ir.field_base]:"),
         "unexpected diagnostic: {error}"
     );
 }
@@ -318,46 +319,6 @@ fn managed_record_construction_rejects_invalid_fields() {
     );
 }
 
-/// Verifies persistent updates reject duplicate, unknown, and mistyped fields.
-#[test]
-fn managed_record_update_rejects_invalid_fields() {
-    let mut duplicate = projection_core();
-    let fields = updated_fields(&mut duplicate);
-    fields.push(fields[0].clone());
-    let error = NativeModule::lower_application(&[&duplicate]).unwrap_err();
-    assert!(
-        error.starts_with("error[native_ir.record_update_duplicate]:"),
-        "unexpected diagnostic: {error}"
-    );
-
-    let mut missing = projection_core();
-    updated_fields(&mut missing)[0].key = "missing".to_string();
-    let error = NativeModule::lower_application(&[&missing]).unwrap_err();
-    assert!(
-        error.starts_with("error[native_ir.record_update_missing]:"),
-        "unexpected diagnostic: {error}"
-    );
-
-    let mut mistyped = projection_core();
-    updated_fields(&mut mistyped)[0].value = CoreExpr::Atom("true".to_string());
-    let error = NativeModule::lower_application(&[&mistyped]).unwrap_err();
-    assert!(
-        error.starts_with("error[native_ir.record_update_type]:"),
-        "unexpected diagnostic: {error}"
-    );
-
-    let mut mismatched = projection_core();
-    let CoreExpr::RecordUpdate { name, .. } = updated_record(&mut mismatched) else {
-        unreachable!("updated record fixture shape")
-    };
-    *name = "Other".to_string();
-    let error = NativeModule::lower_application(&[&mismatched]).unwrap_err();
-    assert!(
-        error.starts_with("error[native_ir.record_update_identity]:"),
-        "unexpected diagnostic: {error}"
-    );
-}
-
 /// Returns the fields of the public named-record construction fixture.
 fn constructed_fields(module: &mut CoreModule) -> &mut Vec<CoreRecordExprField> {
     let body = module
@@ -374,29 +335,6 @@ fn constructed_fields(module: &mut CoreModule) -> &mut Vec<CoreRecordExprField> 
         panic!("read argument must be a named-record construction");
     };
     fields
-}
-
-/// Returns the changed fields of the public persistent-update fixture.
-fn updated_fields(module: &mut CoreModule) -> &mut Vec<CoreRecordExprField> {
-    let CoreExpr::RecordUpdate { fields, .. } = updated_record(module) else {
-        panic!("read argument must be a named-record update");
-    };
-    fields
-}
-
-/// Returns the public persistent-update fixture expression.
-fn updated_record(module: &mut CoreModule) -> &mut CoreExpr {
-    let body = module
-        .functions
-        .iter_mut()
-        .find(|function| function.name == "updated_answer")
-        .and_then(|function| function.clauses.first_mut())
-        .and_then(|clause| clause.body.core_expr.as_mut())
-        .expect("record update body");
-    let CoreExpr::Call { args, .. } = body else {
-        panic!("record update fixture must call read");
-    };
-    args.first_mut().expect("record update call argument")
 }
 
 /// Links one object with the bounded managed-operation callback and executes

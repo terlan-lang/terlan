@@ -21,18 +21,18 @@ pub opaque type AnimationFrameProvider.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/cancelAnimationFrame)
  */
-pub (receiver: AnimationFrameProvider) cancel_animation_frame(handle: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationFrameProvider) cancel_animation_frame(handle: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DedicatedWorkerGlobalScope/requestAnimationFrame)
  */
-pub (receiver: AnimationFrameProvider) request_animation_frame(callback: FrameRequestCallback): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationFrameProvider) request_animation_frame(callback: FrameRequestCallback): JsNumber.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     cancel_animation_frame: (JsNumber) -> Unit,
     request_animation_frame: (FrameRequestCallback) -> JsNumber,
-): BindingTarget ->
-    native.
+): BindingTarget.

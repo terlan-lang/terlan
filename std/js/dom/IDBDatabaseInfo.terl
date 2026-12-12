@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type IDBDatabaseInfo.
 
-pub (receiver: IDBDatabaseInfo) name(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseInfo) name(): Option[std.js.String.JsString].
 
-pub (receiver: IDBDatabaseInfo) version(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseInfo) version(): Option[std.js.Number.JsNumber].

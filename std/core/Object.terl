@@ -3,7 +3,7 @@
  *
  * `std.core.Object` represents language-neutral string-keyed dynamic data.
  * Structs remain fixed typed records; `Object[V]` is for JSON-like payloads,
- * configuration fragments, OpenAPI data, and other variable-key values.
+ * configuration fragments and other variable-key values.
  */
 module std.core.Object.
 

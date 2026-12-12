@@ -4,14 +4,14 @@ use super::{parse_stamp, render_stamp, NativeReuseStamp};
 
 #[test]
 #[cfg(feature = "native-codegen")]
-fn interface_first_warm_native_images_revalidate_qualified_dependencies_without_imports() {
+fn warm_native_images_revalidate_qualified_source_dependencies_without_imports() {
     let directory =
         crate::support::test_fs::TestDirectory::new("interfaces", "native_qualified_dependency");
     let path = directory.path().join("api.terl");
-    let dependency = directory.path().join("dep.terli");
+    let dependency = directory.path().join("dep.terl");
     std::fs::write(
         &path,
-        "module api. type Local = dep.Value. pub main(): Int -> 7.",
+        "module api. type Local = dep.Value. pub main(): Local -> 7.",
     )
     .unwrap();
     std::fs::write(&dependency, "module dep. pub type Value = Int.").unwrap();
@@ -23,15 +23,18 @@ fn interface_first_warm_native_images_revalidate_qualified_dependencies_without_
     };
     let policy = crate::compiler::native_ir::NativeCodegenPolicy::Development;
     let build = || {
+        // Match project builds: derive binary interfaces from the current source
+        // root before attempting to reuse an individual native image.
+        crate::commands::build::source_roots::prepare_source_root_interfaces(
+            directory.path(),
+            &state,
+        )
+        .expect("prepare source dependency interfaces");
         super::super::orchestration::build_one_vm_artifact(path.to_str().unwrap(), &state, policy)
     };
     build().expect("publish a valid native image and reuse stamp");
     assert!(state.out_dir.join("vm/api.tvm").is_file());
-    std::fs::write(
-        &dependency,
-        "module dep. pub type Value = Int. pub invalid(): Missing.",
-    )
-    .unwrap();
+    std::fs::write(&dependency, "module dep. pub type Value = String.").unwrap();
     assert!(
         build().is_err(),
         "warm native reuse bypassed source dependency validation"
@@ -39,7 +42,7 @@ fn interface_first_warm_native_images_revalidate_qualified_dependencies_without_
 }
 
 #[test]
-fn interface_first_native_reuse_identity_tracks_contract_presence_and_content() {
+fn native_reuse_identity_ignores_legacy_contracts_and_tracks_source() {
     let directory =
         crate::support::test_fs::TestDirectory::new("interfaces", "native_reuse_contract");
     let path = directory.path().join("api.terl");
@@ -53,15 +56,26 @@ fn interface_first_native_reuse_identity_tracks_contract_presence_and_content() 
     .unwrap();
     let present =
         super::source_identity(&path, source, policy, "pure", &super::compiler_identity());
-    assert_ne!(absent, present);
+    assert_eq!(absent, present);
     std::fs::write(
         path.with_extension("terli"),
         "module api. pub value(): String.",
     )
     .unwrap();
-    assert_ne!(
+    assert_eq!(
         present,
         super::source_identity(&path, source, policy, "pure", &super::compiler_identity())
+    );
+    assert_ne!(
+        absent,
+        super::source_identity(
+            &path,
+            "module api. pub value(): Int -> 2.",
+            policy,
+            "pure",
+            &super::compiler_identity()
+        ),
+        "implementation source changes must alter native reuse identity"
     );
     std::fs::remove_file(path.with_extension("terli")).unwrap();
     assert_eq!(

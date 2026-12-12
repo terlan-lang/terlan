@@ -76,20 +76,6 @@ pub(super) fn lower_expression(
                 field,
             })
         }
-        Kind::RecordAccess => {
-            require_children(context, node, 1)?;
-            let (name, field) = node
-                .text
-                .as_deref()
-                .and_then(|text| text.split_once('.'))
-                .ok_or_else(|| context.error(node, "record access is missing its identity"))?;
-            Ok(Expr::RecordAccess {
-                value: Box::new(lower_expression(context, &node.children[0])?),
-                name: name.to_string(),
-                field: field.to_string(),
-            })
-        }
-        Kind::RecordUpdate => lower_record_update(context, node),
         Kind::Sequence => Ok(scope_sequence(lower_expressions(context, &node.children)?)),
         Kind::Quote => Ok(Expr::Quote(Box::new(only_child(context, node)?))),
         Kind::Unquote => Ok(Expr::Unquote(Box::new(only_child(context, node)?))),
@@ -267,21 +253,6 @@ fn lower_index_assignment(
         collection: Box::new(lower_expression(context, &index.children[0])?),
         index: Box::new(lower_expression(context, &index.children[1])?),
         value: Box::new(lower_expression(context, &node.children[1])?),
-    })
-}
-
-fn lower_record_update(
-    context: &LalrpopLoweringContext<'_>,
-    node: &LalrpopSyntaxNode,
-) -> LalrpopLoweringResult<Expr> {
-    let value = node
-        .children
-        .first()
-        .ok_or_else(|| context.error(node, "record update is missing its value"))?;
-    Ok(Expr::RecordUpdate {
-        value: Box::new(lower_expression(context, value)?),
-        name: node.text.clone().unwrap_or_default(),
-        fields: lower_fields(context, &node.children[1..])?,
     })
 }
 
@@ -531,11 +502,18 @@ fn lower_lambda(
     let mut parameter_types = node.children[..body_index]
         .iter()
         .map(|pattern| {
-            let Some(annotation) = pattern
-                .children
-                .first()
-                .filter(|child| child.kind == LalrpopSyntaxNodeKind::Type)
-            else {
+            let Some(annotation) = pattern.children.first().filter(|child| {
+                matches!(
+                    child.kind,
+                    LalrpopSyntaxNodeKind::Type
+                        | LalrpopSyntaxNodeKind::TypeTuple
+                        | LalrpopSyntaxNodeKind::TypeMap
+                        | LalrpopSyntaxNodeKind::TypeList
+                        | LalrpopSyntaxNodeKind::TypeUnion
+                        | LalrpopSyntaxNodeKind::TypeArrow
+                        | LalrpopSyntaxNodeKind::TypeExistential
+                )
+            }) else {
                 return Ok(None);
             };
             super::super::lalrpop_boundary::parse_lalrpop_type(context.text(annotation.span))

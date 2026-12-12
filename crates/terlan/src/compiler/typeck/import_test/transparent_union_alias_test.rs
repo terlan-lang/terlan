@@ -53,7 +53,7 @@ fn imported_struct_constructor_and_function_return_share_provider_identity() {
 fn imported_struct_optional_field_preserves_dependency_types() {
     let option = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../std/summaries/std.core.Option.typi"
+        "/../../std/core/Option.terl"
     ));
     for (provider, expression) in [
         (
@@ -93,7 +93,7 @@ fn imported_struct_optional_field_preserves_dependency_types() {
 fn imported_struct_optional_field_rejects_wrong_payload_use() {
     let option = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../std/summaries/std.core.Option.typi"
+        "/../../std/core/Option.terl"
     ));
     let provider = "module fixture.Receipts.\npub struct Receipt { value: Option[Bool] }.\npub load(): Receipt.\n";
     let source = "module receipt_consumer.\n\

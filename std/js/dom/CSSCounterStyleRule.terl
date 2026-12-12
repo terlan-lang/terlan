@@ -26,85 +26,85 @@ pub opaque type CSSCounterStyleRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/additiveSymbols)
  */
-pub (receiver: CSSCounterStyleRule) additive_symbols(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) additive_symbols(): JsString.
 
 /**
  * The **`fallback`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/fallback descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/fallback)
  */
-pub (receiver: CSSCounterStyleRule) fallback(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) fallback(): JsString.
 
 /**
  * The **`name`** property of the CSSCounterStyleRule interface gets and sets the &lt;custom-ident&gt; defined as the `name` for the associated rule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/name)
  */
-pub (receiver: CSSCounterStyleRule) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) name(): JsString.
 
 /**
  * The **`negative`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/negative descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/negative)
  */
-pub (receiver: CSSCounterStyleRule) negative(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) negative(): JsString.
 
 /**
  * The **`pad`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/pad descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/pad)
  */
-pub (receiver: CSSCounterStyleRule) pad(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) pad(): JsString.
 
 /**
  * The **`prefix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/prefix descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/prefix)
  */
-pub (receiver: CSSCounterStyleRule) prefix(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) prefix(): JsString.
 
 /**
  * The **`range`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/range descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/range)
  */
-pub (receiver: CSSCounterStyleRule) range(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) range(): JsString.
 
 /**
  * The **`speakAs`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/speak-as descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/speakAs)
  */
-pub (receiver: CSSCounterStyleRule) speak_as(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) speak_as(): JsString.
 
 /**
  * The **`suffix`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/suffix descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/suffix)
  */
-pub (receiver: CSSCounterStyleRule) suffix(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) suffix(): JsString.
 
 /**
  * The **`symbols`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/symbols descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/symbols)
  */
-pub (receiver: CSSCounterStyleRule) symbols(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) symbols(): JsString.
 
 /**
  * The **`system`** property of the CSSCounterStyleRule interface gets and sets the value of the @counter-style/system descriptor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSCounterStyleRule/system)
  */
-pub (receiver: CSSCounterStyleRule) system(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSCounterStyleRule) system(): JsString.

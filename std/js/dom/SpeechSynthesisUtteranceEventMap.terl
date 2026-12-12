@@ -16,23 +16,23 @@ import std.js.Dom.{SpeechSynthesisEvent}.
 
 pub opaque type SpeechSynthesisUtteranceEventMap.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) boundary(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) boundary(): SpeechSynthesisEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) end(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) end(): SpeechSynthesisEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) error(): std.js.Dom.SpeechSynthesisErrorEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) error(): std.js.Dom.SpeechSynthesisErrorEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) mark(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) mark(): SpeechSynthesisEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) pause(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) pause(): SpeechSynthesisEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) resume(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) resume(): SpeechSynthesisEvent.
 
-pub (receiver: SpeechSynthesisUtteranceEventMap) start(): SpeechSynthesisEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtteranceEventMap) start(): SpeechSynthesisEvent.

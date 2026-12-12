@@ -1,6 +1,0 @@
-//! Shared CSS keyword move. Generated; do not edit.
-
-module std.css.keywords.Move.
-
-pub type Move =
-    Atom["move"].

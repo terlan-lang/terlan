@@ -24,21 +24,21 @@ pub opaque type CSSTransformValue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/is2D)
  */
-pub (receiver: CSSTransformValue) is2_d(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSTransformValue) is2_d(): Bool.
 
 /**
  * The read-only **`length`** property of the the list.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/length)
  */
-pub (receiver: CSSTransformValue) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSTransformValue) length(): std.js.Number.JsNumber.
 
 /**
  * The **`toMatrix()`** method of the ```js-nolint toMatrix() ``` None.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSTransformValue/toMatrix)
  */
-pub (receiver: CSSTransformValue) to_matrix(): std.js.Dom.DOMMatrix ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSTransformValue) to_matrix(): std.js.Dom.DOMMatrix.

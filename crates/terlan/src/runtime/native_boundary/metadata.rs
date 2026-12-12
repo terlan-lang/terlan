@@ -385,6 +385,19 @@ pub const POSTGRES_EXPORTS: &[NativeBoundaryExportManifest] = &[
         },
     ),
     export(
+        "batch_execute",
+        2,
+        "std.db.postgres.batch_execute",
+        &["Pool | Connection", "String"],
+        "Result[Unit, Error]",
+        READ_QUERY_TARGET,
+        NativeBoundaryExportRuntimePolicy {
+            worker_class: NativeBoundaryWorkerClass::Blocking,
+            cancellation: NativeBoundaryCancellationPolicy::Cooperative,
+            result_memory: NativeBoundaryMemoryOwnership::VmOwnedResult,
+        },
+    ),
+    export(
         "transaction",
         2,
         "std.db.postgres.transaction",

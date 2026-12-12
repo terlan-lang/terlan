@@ -228,27 +228,8 @@ pub trait Show[A] {
 }
 
 #[test]
-fn parses_raw_block_declaration_without_trailing_dot() {
-    let source = r#"
-module native_meta.
-
-target vm with native_boundary.
-
-native core module ArrayNative {
-    #[native(normal)]
-    length[T](A: Array[T]): Int.
-}
-"#;
-
-    let module = parse_module(source).expect("parse");
-    assert_eq!(module.declarations.len(), 2);
-    match &module.declarations[1] {
-        Decl::Raw(raw) => {
-            assert_eq!(raw.kind, "native");
-            assert!(raw.text.contains("ArrayNative"));
-        }
-        _ => panic!("expected raw native declaration"),
-    }
+fn rejects_retired_native_core_module_declaration() {
+    assert!(parse_module("module example. native core module NativeArray {}").is_err());
 }
 
 #[test]

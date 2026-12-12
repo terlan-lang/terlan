@@ -37,6 +37,7 @@ pub(super) fn lower(
         Vec::new()
     };
     Ok(Expr::RawMacro {
+        span: node.span,
         name,
         type_args,
         interpolations,

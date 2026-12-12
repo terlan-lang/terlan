@@ -137,7 +137,7 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	single-root-contract-check \
 	safe-rust-runtime-check \
 	abi1-pre-freeze-check \
-	lalrpop-parser-parity-check \
+	syntax-parser-check \
 	lean-proof-parser-shape-check \
 	tvm-aot-package-install-consumer-check \
 	tvm-aot-multicore-migration-check \
@@ -391,7 +391,7 @@ node-security-audit-check:
 .PHONY: type-alias-shorthand-check
 .PHONY: compiler-purity-metadata-check
 .PHONY: comprehension-guards-check comprehension-guards-source-check comprehension-guards-rust-check
-.PHONY: lalrpop-parser-parity-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-change-impact-report lean-proof-feature-binding-review lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-coverage-release-artifacts-smoke proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
+.PHONY: syntax-parser-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-change-impact-report lean-proof-feature-binding-review lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-coverage-release-artifacts-smoke proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
 .PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-0-0-7-handoff-check function-head-pattern-parameters-hardening-check
 .PHONY: syntax-contract-check syntax-contract-artifacts syntax-contract-artifacts-check shape-implications-check
 .PHONY: shape-synonyms-check
@@ -922,8 +922,8 @@ endif
 $(TERLAN_COMPILER_CONSUMER_GATES): | terlan-compiler-bootstrap
 # Adds the quality-tools bootstrap prerequisite to these lean-proof and proof-repro checks.
 lean-proof-parser-shape-check lean-proof-feature-cull-check lean-proof-native-boundary-check lean-proof-smoke-check proof-repro-check lean-proof-track-runtime-check lean-proof-track-pr-gate lean-proof-track-regression-check: | terlan-quality-tools-bootstrap
-# Adds the compiler-bootstrap prerequisite to the lalrpop/lean-proof-lanes contract checks.
-lalrpop-grammar-contract-check lean-proof-lanes-check lean-proof-feature-binding-contract-check: | terlan-compiler-bootstrap
+# Adds the compiler-bootstrap prerequisite to the Lean proof contract checks.
+lean-proof-lanes-check lean-proof-feature-binding-contract-check: | terlan-compiler-bootstrap
 # Also adds the quality-tools bootstrap prerequisite to the same lean-proof lanes.
 lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check: | terlan-quality-tools-bootstrap
 
@@ -1565,13 +1565,13 @@ compiler-purity-metadata-check:
 		tests/fixtures/purity_template/PurityTemplateTest.terl
 
 
-# Validates the LALRPOP grammar contract.
-lalrpop-grammar-contract-check:
-	target/debug/terlc test scripts/self_validation/LalrpopGrammarContractTest.terl
+# Builds and tests recognition generated from the single authored EBNF grammar.
+generated-parser-contract-check:
+	$(POLICY_CARGO_TEST) --locked -p terlan-grammar -p terlan-parser-generator -p terlan-grammar-validation --features terlan-grammar-validation/canonical-program --lib
 
 
-# Validates parity across generated parsing and the canonical syntax contract.
-lalrpop-parser-parity-check: tree-sitter-package-check tree-sitter-cli-check editor-check lalrpop-grammar-contract-check
+# Validates production syntax, fixed AST regressions, and editor compatibility.
+syntax-parser-check: tree-sitter-package-check tree-sitter-cli-check editor-check generated-parser-contract-check
 	$(POLICY_CARGO_TEST) --locked -p terlan --lib compiler::syntax:: -- --test-threads=1
 
 .PHONY: generated-contract-artifacts release-proof-evidence-check

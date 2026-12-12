@@ -20,30 +20,31 @@ pub opaque type CanvasTransform.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getTransform)
  */
-pub (receiver: CanvasTransform) get_transform(): std.js.Dom.DOMMatrix ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) get_transform(): std.js.Dom.DOMMatrix.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/resetTransform)
  */
-pub (receiver: CanvasTransform) reset_transform(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) reset_transform(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/rotate)
  */
-pub (receiver: CanvasTransform) rotate(angle: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) rotate(angle: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/scale)
  */
-pub (receiver: CanvasTransform) scale(x: JsNumber, y: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) scale(x: JsNumber, y: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setTransform)
  */
+@compiler.intrinsic
 pub (receiver: CanvasTransform) set_transform(
     a: JsNumber,
     b: JsNumber,
@@ -51,20 +52,19 @@ pub (receiver: CanvasTransform) set_transform(
     d: JsNumber,
     e: JsNumber,
     f: JsNumber,
-): Unit ->
-    native.
+): Unit.
 
-pub (receiver: CanvasTransform) set_transform_overload_2(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) set_transform_overload_2(transform: std.core.Option[std.js.Dom.DOMMatrix2DInit]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/transform)
  */
-pub (receiver: CanvasTransform) transform(a: JsNumber, b: JsNumber, c: JsNumber, d: JsNumber, e: JsNumber, f: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) transform(a: JsNumber, b: JsNumber, c: JsNumber, d: JsNumber, e: JsNumber, f: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/translate)
  */
-pub (receiver: CanvasTransform) translate(x: JsNumber, y: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTransform) translate(x: JsNumber, y: JsNumber): Unit.

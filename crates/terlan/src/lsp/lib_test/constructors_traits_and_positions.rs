@@ -3,7 +3,7 @@ use super::support::*;
 /// Verifies go-to-definition resolves imported constructor references.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with a public constructor declaration.
+/// - A sibling provider `.terl` with a public constructor declaration.
 /// - A consumer document importing and calling that constructor.
 ///
 /// Output:
@@ -24,8 +24,8 @@ pub(super) fn definition_locations_resolve_imported_constructor_reference() -> s
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -75,7 +75,7 @@ pub made(): Dynamic ->
 /// Verifies go-to-definition resolves imported trait references.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with a public trait declaration.
+/// - A sibling provider `.terl` with a public trait declaration.
 /// - A consumer document importing and referencing that trait name.
 ///
 /// Output:
@@ -96,8 +96,8 @@ pub(super) fn definition_locations_resolve_imported_trait_reference() -> std_io:
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.

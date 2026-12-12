@@ -1,0 +1,77 @@
+use crate::{lalrpop_projection::function_body_arrow_indices, lex};
+
+#[test]
+fn when_body_arrow_is_distinct_from_its_failure_clause_arrow() {
+    let source =
+        "probe(value: Value): Value -> when { Ok(item) <- read(value) } else { _ -> None }; item.";
+    let tokens = lex(source).unwrap();
+    let arrows = function_body_arrow_indices(&tokens);
+    assert_eq!(arrows.len(), 1);
+    assert_eq!(tokens[arrows[0]].start, source.find("-> when").unwrap());
+}
+
+#[test]
+fn uppercase_bodies_do_not_consume_function_type_arrows() {
+    for source in [
+        "make(): Value -> Some(value).",
+        "make(): Value -> None.",
+        "factory(): (Value) -> Value -> None.",
+    ] {
+        let tokens = lex(source).unwrap();
+        let arrows = function_body_arrow_indices(&tokens);
+        assert_eq!(arrows.len(), 1, "{source}");
+        assert_eq!(tokens[arrows[0]].start, source.rfind("->").unwrap());
+    }
+}
+
+#[test]
+fn qualified_return_types_do_not_clear_the_pending_body_arrow() {
+    for source in [
+        "make(): std.core.Option[Value] -> None.",
+        "compare(left: Value): std.core.Ordering.Comparison -> case left { _ -> Eq }.",
+    ] {
+        let tokens = lex(source).unwrap();
+        let arrows = function_body_arrow_indices(&tokens);
+        assert_eq!(arrows.len(), 1, "{source}");
+        assert_eq!(tokens[arrows[0]].start, source.find("->").unwrap());
+    }
+}
+
+#[test]
+fn metadata_braces_are_not_collapsed_as_raw_macros() {
+    for source in [
+        "@audit{label: \"example\"}",
+        "@docs.example{label: \"example\"}",
+        "annotation audit{label: String}",
+    ] {
+        let tokens = lex(source).unwrap();
+        assert!(
+            (0..tokens.len()).all(|index| crate::lalrpop_projection::expression_raw_macro_end(
+                &tokens, index
+            )
+            .is_none()),
+            "{source}"
+        );
+    }
+    let tokens = lex("markup{content}").unwrap();
+    assert!(crate::lalrpop_projection::expression_raw_macro_end(&tokens, 0).is_some());
+}
+
+#[test]
+fn grouped_case_patterns_leave_body_lambdas_intact() {
+    for source in [
+        "case input { (Some(value)) -> (item) -> item }",
+        "case module.value { (Some(value)) -> (item) -> item }",
+        "case read(input) { (Some(value)) -> (item) -> item }",
+        "try read(input) { (Some(value)) -> (item) -> item }",
+    ] {
+        let tokens = lex(source).unwrap();
+        let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &[]);
+        assert_eq!(openings.len(), 1, "{source}");
+        assert_eq!(
+            tokens[openings[0]].start,
+            source.find("(item)").unwrap(),
+            "{source}"
+        );
+    }
+}

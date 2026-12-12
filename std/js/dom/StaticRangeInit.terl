@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type StaticRangeInit.
 
-pub (receiver: StaticRangeInit) end_container(): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: StaticRangeInit) end_container(): Node.
 
-pub (receiver: StaticRangeInit) end_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: StaticRangeInit) end_offset(): JsNumber.
 
-pub (receiver: StaticRangeInit) start_container(): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: StaticRangeInit) start_container(): Node.
 
-pub (receiver: StaticRangeInit) start_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: StaticRangeInit) start_offset(): JsNumber.

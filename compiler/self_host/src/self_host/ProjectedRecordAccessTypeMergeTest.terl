@@ -114,7 +114,7 @@ pub full_pipeline_explicit_record_field_retains_declared_type(): Bool ->
                 "pub run(person: Person): String -> ",
             ],
         );
-    let source = String.concat([prefix, "person#Person.name.\n"]);
+    let source = String.concat([prefix, "person.name.\n"]);
     let lexed = CanonicalLexer.lex(source);
     let frontend = ProjectedFrontend.compile(source, lexed.tokens);
     let local = ProjectedLocalSemantic.analyze_frontend(frontend, List[ModuleInterface]());

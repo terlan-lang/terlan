@@ -12,6 +12,7 @@ impl AotHandlerRuntime {
             module,
             generation: Arc::new(AotHandlerGeneration::load(image, sessions)?),
             router: router.map(materialize_router).transpose()?,
+            router_startup: None,
             primary_request_projection: None,
             request_projections: HashMap::new(),
         }
@@ -33,6 +34,7 @@ impl AotHandlerRuntime {
                 shard_count,
             )?),
             router: router.map(materialize_router).transpose()?,
+            router_startup: None,
             primary_request_projection: None,
             request_projections: HashMap::new(),
         }

@@ -8,11 +8,10 @@ impl Backend {
     /// - `module_name`: imported module name, using Terlan dotted spelling.
     ///
     /// Output:
-    /// - Candidate source/interface/summary paths in lookup order.
+    /// - Candidate source paths in lookup order.
     ///
     /// Transformation:
-    /// - Supports both `provider.terli` flat summaries and
-    ///   `std/summaries/std.core.Option.typi` generated-summary layout without
+    /// - Resolves both dotted and source-root-relative `.terl` layouts without
     ///   making the language server depend on package-manager state.
     pub(in super::super) fn provider_definition_candidates(
         current_dir: &Path,
@@ -20,16 +19,8 @@ impl Backend {
     ) -> Vec<PathBuf> {
         let slash_module = module_name.replace('.', "/");
         vec![
-            current_dir.join(format!("{module_name}.terli")),
-            current_dir.join(format!("{module_name}.typi")),
             current_dir.join(format!("{module_name}.terl")),
-            current_dir.join(format!("{slash_module}.terli")),
-            current_dir.join(format!("{slash_module}.typi")),
             current_dir.join(format!("{slash_module}.terl")),
-            current_dir
-                .join("std")
-                .join("summaries")
-                .join(format!("{module_name}.typi")),
         ]
     }
 

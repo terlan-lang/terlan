@@ -16,7 +16,7 @@ fn binary_descriptor_matrix_accepts_complete_fixture() {
 
     assert_eq!(REQUIRED_DESCRIPTOR_TYPES.len(), summary.descriptor_count);
     assert_eq!(REQUIRED_RUNTIME_TESTS.len(), summary.runtime_test_count);
-    assert_eq!(3, summary.coverage_inventory_count);
+    assert_eq!(2, summary.coverage_inventory_count);
     fs::remove_dir_all(root).expect("remove temp dir");
 }
 
@@ -33,8 +33,7 @@ fn binary_descriptor_matrix_rejects_missing_required_descriptor() {
   "runtime_tests": [],
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",
-    "tests/std/RELEASE_API_TESTS.tsv",
-    "std/summaries/std.binary.Binary.typi"
+    "tests/std/RELEASE_API_TESTS.tsv"
   ],
   "gate": "binary-descriptor-check"
 }"#,
@@ -183,8 +182,7 @@ fn complete_matrix() -> &'static str {
   ],
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",
-    "tests/std/RELEASE_API_TESTS.tsv",
-    "std/summaries/std.binary.Binary.typi"
+    "tests/std/RELEASE_API_TESTS.tsv"
   ],
   "gate": "binary-descriptor-check"
 }"#
@@ -195,11 +193,10 @@ fn write_complete_fixture(root: &Path, matrix: &str) {
     write_file(root, STD_SOURCE_PATH, complete_source());
     write_file(root, STD_TEST_PATH, complete_tests());
     write_file(root, STD_README_PATH, complete_docs());
-    write_file(root, STD_SUMMARY_PATH, complete_docs());
     write_file(
         root,
         RELEASE_MANIFEST_PATH,
-        "module\tstd.binary.Binary\tstd/binary/Binary.terl\tstd/summaries/std.binary.Binary.typi\ttests/std/RELEASE_API_TESTS.tsv\tstd.binary.Binary.html\n",
+        "module\tstd.binary.Binary\tstd/binary/Binary.terl\t-\ttests/std/RELEASE_API_TESTS.tsv\tstd.binary.Binary.html\n",
     );
     write_file(
         root,

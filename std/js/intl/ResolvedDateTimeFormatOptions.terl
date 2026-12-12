@@ -17,44 +17,44 @@ import std.js.String.{JsString}.
 
 pub opaque type ResolvedDateTimeFormatOptions.
 
-pub (receiver: ResolvedDateTimeFormatOptions) locale(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) locale(): JsString.
 
-pub (receiver: ResolvedDateTimeFormatOptions) calendar(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) calendar(): JsString.
 
-pub (receiver: ResolvedDateTimeFormatOptions) numbering_system(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) numbering_system(): JsString.
 
-pub (receiver: ResolvedDateTimeFormatOptions) time_zone(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) time_zone(): JsString.
 
-pub (receiver: ResolvedDateTimeFormatOptions) hour12(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) hour12(): Option[Bool].
 
-pub (receiver: ResolvedDateTimeFormatOptions) weekday(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) weekday(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) era(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) era(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) year(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) year(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) month(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) month(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) day(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) day(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) hour(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) hour(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) minute(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) minute(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) second(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) second(): Option[JsString].
 
-pub (receiver: ResolvedDateTimeFormatOptions) time_zone_name(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedDateTimeFormatOptions) time_zone_name(): Option[JsString].

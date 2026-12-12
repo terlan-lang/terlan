@@ -29,66 +29,66 @@ pub opaque type SubtleCrypto.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
  */
+@compiler.intrinsic
 pub (receiver: SubtleCrypto) decrypt(
     algorithm: AesCbcParams | AesCtrParams | AesGcmParams | AlgorithmIdentifier | RsaOaepParams,
     key: CryptoKey,
     data: BufferSource,
-): Promise[ArrayBuffer] ->
-    native.
+): Promise[ArrayBuffer].
 
 /**
  * The **`deriveBits()`** method of the key.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)
  */
+@compiler.intrinsic
 pub (receiver: SubtleCrypto) derive_bits(
     algorithm: AlgorithmIdentifier | std.js.Dom.EcdhKeyDeriveParams | std.js.Dom.HkdfParams | std.js.Dom.Pbkdf2Params,
     base_key: CryptoKey,
     length: Option[Option[std.js.Number.JsNumber]],
-): Promise[ArrayBuffer] ->
-    native.
+): Promise[ArrayBuffer].
 
 /**
  * The **`digest()`** method of the SubtleCrypto interface generates a _digest_ of the given data, using the specified hash function.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
  */
-pub (receiver: SubtleCrypto) digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise[ArrayBuffer] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SubtleCrypto) digest(algorithm: AlgorithmIdentifier, data: BufferSource): Promise[ArrayBuffer].
 
 /**
  * The **`encrypt()`** method of the SubtleCrypto interface encrypts data.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
  */
+@compiler.intrinsic
 pub (receiver: SubtleCrypto) encrypt(
     algorithm: AesCbcParams | AesCtrParams | AesGcmParams | AlgorithmIdentifier | RsaOaepParams,
     key: CryptoKey,
     data: BufferSource,
-): Promise[ArrayBuffer] ->
-    native.
+): Promise[ArrayBuffer].
 
 /**
  * The **`sign()`** method of the SubtleCrypto interface generates a digital signature.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
  */
+@compiler.intrinsic
 pub (receiver: SubtleCrypto) sign(
     algorithm: AlgorithmIdentifier | EcdsaParams | RsaPssParams,
     key: CryptoKey,
     data: BufferSource,
-): Promise[ArrayBuffer] ->
-    native.
+): Promise[ArrayBuffer].
 
 /**
  * The **`verify()`** method of the SubtleCrypto interface verifies a digital signature.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
  */
+@compiler.intrinsic
 pub (receiver: SubtleCrypto) verify(
     algorithm: AlgorithmIdentifier | EcdsaParams | RsaPssParams,
     key: CryptoKey,
     signature: BufferSource,
     data: BufferSource,
-): Promise[Bool] ->
-    native.
+): Promise[Bool].

@@ -14,5 +14,5 @@ module std.js.Dom.ReadableStreamReadValueResult.
 
 pub opaque type ReadableStreamReadValueResult[T].
 
-pub (receiver: ReadableStreamReadValueResult[T]) value(): T ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableStreamReadValueResult[T]) value(): T.

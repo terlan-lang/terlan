@@ -1,0 +1,12 @@
+[package]
+name = "terlan-parser-generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+terlan-grammar.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+lalrpop = "0.23.2"

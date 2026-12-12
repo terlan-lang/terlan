@@ -1,6 +1,0 @@
-//! Shared CSS keyword anywhere. Generated; do not edit.
-
-module std.css.keywords.Anywhere.
-
-pub type Anywhere =
-    Atom["anywhere"].

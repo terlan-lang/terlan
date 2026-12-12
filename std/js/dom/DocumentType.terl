@@ -26,30 +26,30 @@ pub opaque type DocumentType.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/name)
  */
-pub (receiver: DocumentType) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentType) name(): JsString.
 
-pub (receiver: DocumentType) owner_document(): std.js.Dom.Document ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentType) owner_document(): std.js.Dom.Document.
 
 /**
  * The read-only **`publicId`** property of the DocumentType returns a formal identifier of the document.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/publicId)
  */
-pub (receiver: DocumentType) public_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentType) public_id(): JsString.
 
 /**
  * The read-only **`systemId`** property of the DocumentType returns the URL of the associated DTD.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DocumentType/systemId)
  */
-pub (receiver: DocumentType) system_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentType) system_id(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
  */
-pub (receiver: DocumentType) text_content(): std.js.Null ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentType) text_content(): std.js.Null.

@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type AudioTimestamp.
 
-pub (receiver: AudioTimestamp) context_time(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioTimestamp) context_time(): Option[std.js.Number.JsNumber].
 
-pub (receiver: AudioTimestamp) performance_time(): Option[std.js.Dom.DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioTimestamp) performance_time(): Option[std.js.Dom.DOMHighResTimeStamp].

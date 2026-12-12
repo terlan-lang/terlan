@@ -150,7 +150,7 @@ exercise(root: String, mode: String): Bool ->
         _ -> false
     };
     (let failed = PreparationOwner.run_locked(root, selected(mode));
-(when {
+when {
     false <- failed.valid;
     Ok(retained) <- OwnerStorage.files(root, PreparationOwner.output_paths(selected("pass")));
     true <- OwnerStorage.digest(prior) == OwnerStorage.digest(retained)
@@ -158,12 +158,12 @@ exercise(root: String, mode: String): Bool ->
     _ -> false
 };
 (let resumed = PreparationOwner.run_locked(root, selected("pass"));
-(when {
+when {
     Ok(final_calls) <- File.read_text(OwnerStorage.child(root, "calls"))
 } else {
     _ -> false
 };
-resumed.valid and not resumed.reused and final_calls == "run\nrun\nrun\n")))).
+resumed.valid and not resumed.reused and final_calls == "run\nrun\nrun\n")).
 
 scenario(mode: String): Bool ->
     when {
@@ -218,7 +218,7 @@ recover_graph(root: String): Bool ->
     };
     (let first = PreparationOwner.run_locked(root, value);
 let resumed = PreparationGraph.run_locked(root, "outputs", [PreparationGraph.declare_node(value, [])]);
-(when {
+when {
     Ok(calls) <- File.read_text(OwnerStorage.child(root, "calls"))
 } else {
     _ -> false
@@ -227,4 +227,4 @@ first.valid
     and resumed.valid
     and resumed.reused == 1
     and resumed.completed == 0
-    and calls == "run\n")).
+    and calls == "run\n").

@@ -14,6 +14,9 @@
 //! compiler and VM. Legacy resource dispatch still calls this API during the
 //! migration to generic package resources and Terlan-owned library policy.
 
+mod encode;
+pub use encode::encode_value;
+
 use serde_json::Value;
 
 /// Parsed JSON value owned by the Rust-native JSON adapter.
@@ -67,6 +70,11 @@ pub struct RequiredFieldRow {
 }
 
 impl Json {
+    /// Transfers the owned JSON tree to a host assembling a compound value.
+    pub fn into_serde(self) -> Value {
+        self.value
+    }
+
     /// Builds a native JSON value from a `serde_json` value.
     ///
     /// Inputs:

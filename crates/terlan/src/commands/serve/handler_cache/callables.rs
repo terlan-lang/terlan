@@ -90,7 +90,7 @@ impl AotHandlerRuntime {
             )
             .into());
         }
-        self.router.clone().ok_or_else(|| {
+        self.initialize_router()?.ok_or_else(|| {
             format!("error[serve.aot.router]: module `{module}` has no admitted source router")
                 .into()
         })

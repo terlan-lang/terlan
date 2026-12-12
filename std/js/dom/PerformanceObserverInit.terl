@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type PerformanceObserverInit.
 
-pub (receiver: PerformanceObserverInit) buffered(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceObserverInit) buffered(): Option[Bool].
 
-pub (receiver: PerformanceObserverInit) entry_types(): Option[std.js.Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceObserverInit) entry_types(): Option[std.js.Array[JsString]].
 
-pub (receiver: PerformanceObserverInit) type_(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceObserverInit) type_(): Option[JsString].

@@ -16,11 +16,11 @@ import std.js.Dom.{Event}.
 
 pub opaque type MediaSourceEventMap.
 
-pub (receiver: MediaSourceEventMap) sourceclose(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSourceEventMap) sourceclose(): Event.
 
-pub (receiver: MediaSourceEventMap) sourceended(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSourceEventMap) sourceended(): Event.
 
-pub (receiver: MediaSourceEventMap) sourceopen(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSourceEventMap) sourceopen(): Event.

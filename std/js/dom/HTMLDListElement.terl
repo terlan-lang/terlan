@@ -26,19 +26,19 @@ pub opaque type HTMLDListElement.
 /**
  * @deprecated
  */
-pub (receiver: HTMLDListElement) compact(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDListElement) compact(): Bool.
 
+@compiler.intrinsic
 pub (receiver: HTMLDListElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLDListElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

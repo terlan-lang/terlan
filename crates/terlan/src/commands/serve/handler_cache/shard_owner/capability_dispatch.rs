@@ -495,7 +495,7 @@ pub(in crate::commands::serve::handler_cache) fn capability_worker_policy(
     .with_credit_limit(GENERATED_CAPABILITY_CREDITS)
 }
 
-/// Resolves the native worker packaged next to the current Terlan executable.
+/// Resolves the configured worker, the running application’s pinned worker, or an installed sibling.
 pub(in crate::commands::serve::handler_cache) fn capability_worker_path() -> std::io::Result<PathBuf>
 {
     if let Some(path) = std::env::var_os("TERLAN_NATIVE_WORKER") {
@@ -510,6 +510,11 @@ pub(in crate::commands::serve::handler_cache) fn capability_worker_path() -> std
                 path.display()
             ),
         ));
+    }
+    if let Some(pinned) =
+        crate::runtime::executable::pinned_worker_path().map_err(std::io::Error::other)?
+    {
+        return Ok(pinned);
     }
     find_worker(&std::env::current_exe()?)
 }

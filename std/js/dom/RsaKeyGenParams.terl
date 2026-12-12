@@ -14,8 +14,8 @@ module std.js.Dom.RsaKeyGenParams.
 
 pub opaque type RsaKeyGenParams.
 
-pub (receiver: RsaKeyGenParams) modulus_length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaKeyGenParams) modulus_length(): std.js.Number.JsNumber.
 
-pub (receiver: RsaKeyGenParams) public_exponent(): std.js.Dom.BigInteger ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaKeyGenParams) public_exponent(): std.js.Dom.BigInteger.

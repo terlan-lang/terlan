@@ -17,20 +17,20 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type GamepadEffectParameters.
 
-pub (receiver: GamepadEffectParameters) duration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) duration(): Option[JsNumber].
 
-pub (receiver: GamepadEffectParameters) left_trigger(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) left_trigger(): Option[JsNumber].
 
-pub (receiver: GamepadEffectParameters) right_trigger(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) right_trigger(): Option[JsNumber].
 
-pub (receiver: GamepadEffectParameters) start_delay(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) start_delay(): Option[JsNumber].
 
-pub (receiver: GamepadEffectParameters) strong_magnitude(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) strong_magnitude(): Option[JsNumber].
 
-pub (receiver: GamepadEffectParameters) weak_magnitude(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadEffectParameters) weak_magnitude(): Option[JsNumber].

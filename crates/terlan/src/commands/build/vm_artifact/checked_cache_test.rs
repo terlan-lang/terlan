@@ -32,28 +32,34 @@ pub(super) fn compile_fixture_module(
     compile_vm_module(&path.to_string_lossy(), state)
 }
 
-/// A sibling interface remains authoritative after implementation cache reuse.
+/// Removed sidecars cannot override source contracts, including on cache hits.
 #[test]
-fn interface_first_checked_cache_rejects_changed_contract_without_source_changes() {
-    let fixture = CheckedCacheFixture::new("interface_contract_invalidation");
+fn checked_cache_ignores_legacy_contracts_and_revalidates_source() {
+    let fixture = CheckedCacheFixture::new("source_contract_invalidation");
     let contract = fixture.dependency.with_extension("terli");
     fs::write(&contract, "module app.Dependency. pub value(): Int.").unwrap();
     fixture.prepare_interfaces();
     assert!(!fixture.compile_dependency().checked_cache_reused);
     assert!(fixture.compile_dependency().checked_cache_reused);
     fs::write(&contract, "module app.Dependency. pub value(): String.").unwrap();
+    assert!(fixture.compile_dependency().checked_cache_reused);
+    fixture.write_dependency("module app.Dependency. pub value(): String -> 7.");
     assert!(compile_fixture_module(&fixture.dependency, &fixture.state).is_err());
     fixture.remove();
 }
 
 #[test]
-fn interface_first_backend_exports_hide_helpers_on_fresh_and_cached_compilation() {
-    let fixture = CheckedCacheFixture::new("interface_backend_visibility");
+fn source_visibility_controls_fresh_and_cached_backend_exports() {
+    let fixture = CheckedCacheFixture::new("source_backend_visibility");
     fixture.write_dependency(
-        "module app.Dependency. pub value(): Int -> helper(). pub helper(): Int -> 7.",
+        "module app.Dependency. pub value(): Int -> helper(). helper(): Int -> 7.",
     );
-    let contract = fixture.dependency.with_extension("terli");
-    fs::write(&contract, "module app.Dependency. pub value(): Int.").unwrap();
+    // A stale sidecar must not promote a private source declaration.
+    fs::write(
+        fixture.dependency.with_extension("terli"),
+        "module app.Dependency. pub value(): Int. pub helper(): Int.",
+    )
+    .unwrap();
     fixture.prepare_interfaces();
     for reused in [false, true] {
         let compiled = fixture.compile_dependency();
@@ -69,12 +75,12 @@ fn interface_first_backend_exports_hide_helpers_on_fresh_and_cached_compilation(
             .to_terlan_interface_text()
             .contains("pub helper"));
     }
-    fs::write(
-        &contract,
-        "module app.Dependency. pub value(): Int. pub helper(): Int.",
-    )
-    .unwrap();
+    fixture.write_dependency(
+        "module app.Dependency. pub value(): Int -> helper(). pub helper(): Int -> 7.",
+    );
+    fixture.prepare_interfaces();
     let compiled = fixture.compile_dependency();
+    assert!(!compiled.checked_cache_reused);
     assert!(compiled
         .compiled
         .core
@@ -85,14 +91,9 @@ fn interface_first_backend_exports_hide_helpers_on_fresh_and_cached_compilation(
 }
 
 #[test]
-fn interface_first_backend_summaries_hide_extra_constructors_constants_and_traits() {
-    let fixture = CheckedCacheFixture::new("interface_complete_surface");
-    fixture.write_dependency("module app.Dependency. pub const HIDDEN: Int = 7. pub struct Extra { value: Int }. pub constructor Extra { (value: Int): Extra -> Extra { value: value } }. pub trait Hidden[T] { identity(value: T): T. }. pub value(): Int -> HIDDEN.");
-    fs::write(
-        fixture.dependency.with_extension("terli"),
-        "module app.Dependency. pub value(): Int.",
-    )
-    .unwrap();
+fn source_visibility_hides_private_constructors_constants_and_traits() {
+    let fixture = CheckedCacheFixture::new("source_complete_surface");
+    fixture.write_dependency("module app.Dependency. const HIDDEN: Int = 7. struct Extra { value: Int }. constructor Extra { (value: Int): Extra -> Extra { value: value } }. trait Hidden[T] { identity(value: T): T. }. pub value(): Int -> HIDDEN.");
     fixture.prepare_interfaces();
     for reused in [false, true] {
         let compiled = fixture.compile_dependency();
@@ -121,49 +122,38 @@ fn interface_first_backend_summaries_hide_extra_constructors_constants_and_trait
 }
 
 #[test]
-fn interface_first_checked_consumers_revalidate_dependency_contracts() {
-    let fixture = CheckedCacheFixture::new("interface_dependency_validation");
-    let contract = fixture.dependency.with_extension("terli");
-    fs::write(&contract, "module app.Dependency. pub value(): Int.").unwrap();
+fn checked_consumers_revalidate_changed_dependency_source() {
+    let fixture = CheckedCacheFixture::new("source_dependency_validation");
     fixture.prepare_interfaces();
     assert!(!fixture.compile_main().checked_cache_reused);
     assert!(fixture.compile_main().checked_cache_reused);
-    // The callable signature is unchanged. An invalid additional declaration
-    // must still invalidate the consumer's previously checked dependency graph.
-    fs::write(
-        &contract,
-        "module app.Dependency. pub value(): Int. pub invalid(): Missing.",
-    )
-    .unwrap();
+    // Source bodies are checked by their owner; consumers must revalidate the
+    // public signature they use when that source contract changes.
+    fixture.write_dependency(
+        "module app.Dependency. pub value(): Int -> 1. pub invalid(): Missing -> 1.",
+    );
+    assert!(compile_fixture_module(&fixture.dependency, &fixture.state).is_err());
+    fixture.write_dependency("module app.Dependency. pub value(): String -> \"changed\".");
     assert!(compile_fixture_module(&fixture.main, &fixture.state).is_err());
     fixture.remove();
 }
 
 #[test]
-fn interface_first_checked_consumers_track_qualified_type_representation_changes() {
-    let fixture = CheckedCacheFixture::new("qualified_type_representation_invalidation");
+fn checked_consumers_track_source_qualified_type_representation_changes() {
+    let fixture = CheckedCacheFixture::new("source_qualified_type_invalidation");
     fixture.write_dependency("module app.Dependency. pub type Value = Int. pub value(): Int -> 1.");
     fs::write(
         &fixture.main,
         "module app.Main. pub main(): app.Dependency.Value -> 1.",
     )
     .unwrap();
-    let contract = fixture.dependency.with_extension("terli");
-    fs::write(
-        &contract,
-        "module app.Dependency. pub type Value = Int. pub value(): Int.",
-    )
-    .unwrap();
     fixture.prepare_interfaces();
     assert!(!fixture.compile_main().checked_cache_reused);
     assert!(fixture.compile_main().checked_cache_reused);
-    // Both declarations are valid. The changed transparent representation
-    // invalidates the consumer's previously admitted return expression.
-    fs::write(
-        &contract,
-        "module app.Dependency. pub type Value = String. pub value(): Int.",
-    )
-    .unwrap();
+    // The provider remains valid, but its changed alias invalidates the
+    // consumer's previously admitted return expression.
+    fixture
+        .write_dependency("module app.Dependency. pub type Value = String. pub value(): Int -> 1.");
     assert!(compile_fixture_module(&fixture.main, &fixture.state).is_err());
     fixture.remove();
 }

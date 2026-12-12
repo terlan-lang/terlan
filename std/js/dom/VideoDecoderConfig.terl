@@ -17,23 +17,23 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type VideoDecoderConfig.
 
-pub (receiver: VideoDecoderConfig) codec(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) codec(): std.js.String.JsString.
 
-pub (receiver: VideoDecoderConfig) coded_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) coded_height(): Option[JsNumber].
 
-pub (receiver: VideoDecoderConfig) coded_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) coded_width(): Option[JsNumber].
 
-pub (receiver: VideoDecoderConfig) color_space(): Option[std.js.Dom.VideoColorSpaceInit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) color_space(): Option[std.js.Dom.VideoColorSpaceInit].
 
-pub (receiver: VideoDecoderConfig) display_aspect_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) display_aspect_height(): Option[JsNumber].
 
-pub (receiver: VideoDecoderConfig) display_aspect_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) display_aspect_width(): Option[JsNumber].
 
-pub (receiver: VideoDecoderConfig) optimize_for_latency(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderConfig) optimize_for_latency(): Option[Bool].

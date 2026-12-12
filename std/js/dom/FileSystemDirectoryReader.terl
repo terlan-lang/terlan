@@ -24,8 +24,8 @@ pub opaque type FileSystemDirectoryReader.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemDirectoryReader/readEntries)
  */
+@compiler.intrinsic
 pub (receiver: FileSystemDirectoryReader) read_entries(
     success_callback: std.js.Dom.FileSystemEntriesCallback,
     error_callback: std.core.Option[std.js.Dom.ErrorCallback],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

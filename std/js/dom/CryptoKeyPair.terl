@@ -16,8 +16,8 @@ import std.js.Dom.{CryptoKey}.
 
 pub opaque type CryptoKeyPair.
 
-pub (receiver: CryptoKeyPair) private_key(): CryptoKey ->
-    native.
+@compiler.intrinsic
+pub (receiver: CryptoKeyPair) private_key(): CryptoKey.
 
-pub (receiver: CryptoKeyPair) public_key(): CryptoKey ->
-    native.
+@compiler.intrinsic
+pub (receiver: CryptoKeyPair) public_key(): CryptoKey.

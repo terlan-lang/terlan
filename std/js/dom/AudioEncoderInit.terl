@@ -14,8 +14,8 @@ module std.js.Dom.AudioEncoderInit.
 
 pub opaque type AudioEncoderInit.
 
-pub (receiver: AudioEncoderInit) error(): std.js.Dom.WebCodecsErrorCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderInit) error(): std.js.Dom.WebCodecsErrorCallback.
 
-pub (receiver: AudioEncoderInit) output(): std.js.Dom.EncodedAudioChunkOutputCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderInit) output(): std.js.Dom.EncodedAudioChunkOutputCallback.

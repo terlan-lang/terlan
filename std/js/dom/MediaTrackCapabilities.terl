@@ -19,47 +19,47 @@ import std.js.{Array}.
 
 pub opaque type MediaTrackCapabilities.
 
-pub (receiver: MediaTrackCapabilities) aspect_ratio(): Option[DoubleRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) aspect_ratio(): Option[DoubleRange].
 
-pub (receiver: MediaTrackCapabilities) auto_gain_control(): Option[Array[Bool]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) auto_gain_control(): Option[Array[Bool]].
 
-pub (receiver: MediaTrackCapabilities) background_blur(): Option[Array[Bool]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) background_blur(): Option[Array[Bool]].
 
-pub (receiver: MediaTrackCapabilities) channel_count(): Option[ULongRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) channel_count(): Option[ULongRange].
 
-pub (receiver: MediaTrackCapabilities) device_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) device_id(): Option[JsString].
 
-pub (receiver: MediaTrackCapabilities) display_surface(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) display_surface(): Option[JsString].
 
-pub (receiver: MediaTrackCapabilities) echo_cancellation(): Option[Array[Bool]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) echo_cancellation(): Option[Array[Bool]].
 
-pub (receiver: MediaTrackCapabilities) facing_mode(): Option[Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) facing_mode(): Option[Array[JsString]].
 
-pub (receiver: MediaTrackCapabilities) frame_rate(): Option[DoubleRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) frame_rate(): Option[DoubleRange].
 
-pub (receiver: MediaTrackCapabilities) group_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) group_id(): Option[JsString].
 
-pub (receiver: MediaTrackCapabilities) height(): Option[ULongRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) height(): Option[ULongRange].
 
-pub (receiver: MediaTrackCapabilities) noise_suppression(): Option[Array[Bool]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) noise_suppression(): Option[Array[Bool]].
 
-pub (receiver: MediaTrackCapabilities) sample_rate(): Option[ULongRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) sample_rate(): Option[ULongRange].
 
-pub (receiver: MediaTrackCapabilities) sample_size(): Option[ULongRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) sample_size(): Option[ULongRange].
 
-pub (receiver: MediaTrackCapabilities) width(): Option[ULongRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackCapabilities) width(): Option[ULongRange].

@@ -3,4 +3,6 @@ module typed_css.WrongBorderGlobal.
 import std.css.Values.{Inherit, Transparent}.
 import std.css.keywords.Solid.
 import std.css.properties.Border.
-pub invalid(): Border.Checked -> Border.compose(Inherit, Solid, Transparent).
+
+pub invalid(): Border.Checked ->
+    Border.compose(Inherit, Solid, Transparent).

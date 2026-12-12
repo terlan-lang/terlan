@@ -5,11 +5,15 @@ pub(super) const SQL_ROW_DECODE_ABI_TYPE_SUMMARY: &str =
     "Int, Binary, Bool, std.data.Json, or Option of one of these";
 
 /// Returns whether a type can cross the current SQL scalar parameter ABI.
-pub(super) fn sql_scalar_abi_type_is_supported(ty: &Type) -> bool {
-    matches!(
-        ty,
-        Type::Int | Type::LiteralInt(_) | Type::Float | Type::Number | Type::Binary | Type::Bool
-    )
+pub(super) fn sql_parameter_type(ty: &Type) -> Option<&'static str> {
+    match ty {
+        Type::Int | Type::LiteralInt(_) => Some("Int"),
+        Type::Float => Some("Float"),
+        Type::Number => Some("Number"),
+        Type::Binary => Some("Binary"),
+        Type::Bool => Some("Bool"),
+        _ => None,
+    }
 }
 
 /// Returns whether a SQL row field has a scalar or nullable-scalar decoder.

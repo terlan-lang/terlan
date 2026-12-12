@@ -106,18 +106,11 @@ fn clean_project_removes_generated_outputs_only() {
         "generated",
     )
     .expect("write test result cache");
-    fs::write(root.join(".terlan/app.Main.typi"), "generated").expect("write summary");
-    fs::write(root.join(".terlan/app.Main.typi.deps"), "generated")
-        .expect("write summary dependencies");
-    fs::write(root.join(".terlan/app.Main.typi.hash"), "generated").expect("write summary hash");
-    fs::write(root.join(".terlan/interfaces.tic"), "generated").expect("write interface cache");
-    fs::write(root.join(".terlan/interfaces.tic-journal"), "generated")
+    fs::write(root.join(".terlan/interfaces.typi"), "generated").expect("write interface cache");
+    fs::write(root.join(".terlan/interfaces.typi-journal"), "generated")
         .expect("write interface journal");
     fs::write(root.join(".terlan/settings.toml"), "persistent").expect("write cache settings");
-    fs::write(root.join("src/.terlan/app.Source.typi"), "generated").expect("write source summary");
-    fs::write(root.join("src/.terlan/app.Source.typi.deps"), "generated")
-        .expect("write source summary dependencies");
-    fs::write(root.join("src/.terlan/interfaces.tic"), "generated")
+    fs::write(root.join("src/.terlan/interfaces.typi"), "generated")
         .expect("write source interface cache");
     fs::write(root.join("src/.terlan/settings.toml"), "persistent")
         .expect("write source cache settings");
@@ -151,14 +144,9 @@ fn clean_project_removes_generated_outputs_only() {
             root.join("_build"),
             root.join(".terlan/tmp"),
             root.join(".terlan/test-results"),
-            root.join(".terlan/app.Main.typi"),
-            root.join(".terlan/app.Main.typi.deps"),
-            root.join(".terlan/app.Main.typi.hash"),
-            root.join(".terlan/interfaces.tic"),
-            root.join(".terlan/interfaces.tic-journal"),
-            root.join("src/.terlan/app.Source.typi"),
-            root.join("src/.terlan/app.Source.typi.deps"),
-            root.join("src/.terlan/interfaces.tic"),
+            root.join(".terlan/interfaces.typi"),
+            root.join(".terlan/interfaces.typi-journal"),
+            root.join("src/.terlan/interfaces.typi"),
         ]
     );
     assert!(!root.join("_build").exists());

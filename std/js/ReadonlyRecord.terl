@@ -10,15 +10,15 @@ pub opaque type ReadonlyRecord[Shape].
 /**
  * Reads a required field with the type declared by the record's shape.
  */
+@compiler.intrinsic
 pub (record: ReadonlyRecord[Shape]) get[Key, Value](
     key: Key,
-)[std.js.Record.FieldType[Shape, Key, Value], StringKey[Shape, Key]]: Value ->
-    native.
+)[std.js.Record.FieldType[Shape, Key, Value], StringKey[Shape, Key]]: Value.
 
 /**
  * Reads a declared property, returning None when its value is undefined.
  */
+@compiler.intrinsic
 pub (record: ReadonlyRecord[Shape]) get_optional[Key, Value](
     key: Key,
-)[std.js.Record.PropertyType[Shape, Key, Value], StringKey[Shape, Key]]: std.core.Option[Value] ->
-    native.
+)[std.js.Record.PropertyType[Shape, Key, Value], StringKey[Shape, Key]]: std.core.Option[Value].

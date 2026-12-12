@@ -28,59 +28,59 @@ pub opaque type HTMLDialogElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/open)
  */
-pub (receiver: HTMLDialogElement) open(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) open(): Bool.
 
 /**
  * The **`returnValue`** property of the HTMLDialogElement interface is a string representing the return value for a dialog element when it's closed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/returnValue)
  */
-pub (receiver: HTMLDialogElement) return_value(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) return_value(): JsString.
 
 /**
  * The **`close()`** method of the HTMLDialogElement interface closes the dialog.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/close)
  */
-pub (receiver: HTMLDialogElement) close(return_value: Option[JsString]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) close(return_value: Option[JsString]): Unit.
 
 /**
  * The **`requestClose()`** method of the HTMLDialogElement interface requests to close the dialog.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/requestClose)
  */
-pub (receiver: HTMLDialogElement) request_close(return_value: Option[JsString]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) request_close(return_value: Option[JsString]): Unit.
 
 /**
  * The **`show()`** method of the HTMLDialogElement interface displays the dialog modelessly, i.e., still allowing interaction with content outside of the dialog.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/show)
  */
-pub (receiver: HTMLDialogElement) show(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) show(): Unit.
 
 /**
  * The **`showModal()`** method of the of any other dialogs that might be present.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLDialogElement/showModal)
  */
-pub (receiver: HTMLDialogElement) show_modal(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLDialogElement) show_modal(): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLDialogElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLDialogElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

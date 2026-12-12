@@ -27,41 +27,41 @@ pub opaque type BiquadFilterNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BiquadFilterNode/Q)
  */
-pub (receiver: BiquadFilterNode) q(): AudioParam ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterNode) q(): AudioParam.
 
 /**
  * The `detune` property of the BiquadFilterNode interface is an a-rate AudioParam representing detuning of the frequency in cents.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BiquadFilterNode/detune)
  */
-pub (receiver: BiquadFilterNode) detune(): AudioParam ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterNode) detune(): AudioParam.
 
 /**
  * The `frequency` property of the BiquadFilterNode interface is an a-rate AudioParam — a double representing a frequency in the current filtering algorithm measured in hertz (Hz).
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BiquadFilterNode/frequency)
  */
-pub (receiver: BiquadFilterNode) frequency(): AudioParam ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterNode) frequency(): AudioParam.
 
 /**
  * The `gain` property of the BiquadFilterNode interface is an a-rate AudioParam — a double representing the gain used in the current filtering algorithm.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BiquadFilterNode/gain)
  */
-pub (receiver: BiquadFilterNode) gain(): AudioParam ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterNode) gain(): AudioParam.
 
 /**
  * The `getFrequencyResponse()` method of the BiquadFilterNode interface takes the current filtering algorithm's settings and calculates the frequency response for frequencies specified in a specified array of frequencies.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BiquadFilterNode/getFrequencyResponse)
  */
+@compiler.intrinsic
 pub (receiver: BiquadFilterNode) get_frequency_response(
     frequency_hz: Float32Array[ArrayBuffer],
     mag_response: Float32Array[ArrayBuffer],
     phase_response: Float32Array[ArrayBuffer],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

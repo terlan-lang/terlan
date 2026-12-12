@@ -21,18 +21,19 @@ pub opaque type CanvasDrawImage.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawImage)
  */
-pub (receiver: CanvasDrawImage) draw_image(image: CanvasImageSource, dx: JsNumber, dy: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasDrawImage) draw_image(image: CanvasImageSource, dx: JsNumber, dy: JsNumber): Unit.
 
+@compiler.intrinsic
 pub (receiver: CanvasDrawImage) draw_image_overload_2(
     image: CanvasImageSource,
     dx: JsNumber,
     dy: JsNumber,
     dw: JsNumber,
     dh: JsNumber,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: CanvasDrawImage) draw_image_overload_3(
     image: CanvasImageSource,
     sx: JsNumber,
@@ -43,5 +44,4 @@ pub (receiver: CanvasDrawImage) draw_image_overload_3(
     dy: JsNumber,
     dw: JsNumber,
     dh: JsNumber,
-): Unit ->
-    native.
+): Unit.

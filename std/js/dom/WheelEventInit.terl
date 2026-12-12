@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type WheelEventInit.
 
-pub (receiver: WheelEventInit) delta_mode(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WheelEventInit) delta_mode(): Option[JsNumber].
 
-pub (receiver: WheelEventInit) delta_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WheelEventInit) delta_x(): Option[JsNumber].
 
-pub (receiver: WheelEventInit) delta_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WheelEventInit) delta_y(): Option[JsNumber].
 
-pub (receiver: WheelEventInit) delta_z(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WheelEventInit) delta_z(): Option[JsNumber].

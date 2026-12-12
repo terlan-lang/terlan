@@ -27,32 +27,32 @@ pub opaque type HTMLOptionsCollection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptionsCollection/length)
  */
-pub (receiver: HTMLOptionsCollection) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOptionsCollection) length(): JsNumber.
 
 /**
  * The **`selectedIndex`** property of the HTMLOptionsCollection interface is the numeric index of the first selected option element, if any, or `−1` if no `<option>` is selected.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptionsCollection/selectedIndex)
  */
-pub (receiver: HTMLOptionsCollection) selected_index(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOptionsCollection) selected_index(): JsNumber.
 
 /**
  * The **`add()`** method of the HTMLOptionsCollection interface adds an HTMLOptionElement or HTMLOptGroupElement to this `HTMLOptionsCollection`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptionsCollection/add)
  */
+@compiler.intrinsic
 pub (receiver: HTMLOptionsCollection) add(
     element: std.js.Dom.HTMLOptGroupElement | std.js.Dom.HTMLOptionElement,
     before: Option[Option[std.js.Dom.HTMLElement | JsNumber]],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * The **`remove()`** method of the HTMLOptionsCollection interface removes the option element specified by the index from this collection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptionsCollection/remove)
  */
-pub (receiver: HTMLOptionsCollection) remove(index: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOptionsCollection) remove(index: JsNumber): Unit.

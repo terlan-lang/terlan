@@ -14,8 +14,8 @@ module std.js.Dom.AudioDecoderInit.
 
 pub opaque type AudioDecoderInit.
 
-pub (receiver: AudioDecoderInit) error(): std.js.Dom.WebCodecsErrorCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderInit) error(): std.js.Dom.WebCodecsErrorCallback.
 
-pub (receiver: AudioDecoderInit) output(): std.js.Dom.AudioDataOutputCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderInit) output(): std.js.Dom.AudioDataOutputCallback.

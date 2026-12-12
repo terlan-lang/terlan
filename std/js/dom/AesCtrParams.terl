@@ -14,8 +14,8 @@ module std.js.Dom.AesCtrParams.
 
 pub opaque type AesCtrParams.
 
-pub (receiver: AesCtrParams) counter(): std.js.Dom.BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesCtrParams) counter(): std.js.Dom.BufferSource.
 
-pub (receiver: AesCtrParams) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesCtrParams) length(): std.js.Number.JsNumber.

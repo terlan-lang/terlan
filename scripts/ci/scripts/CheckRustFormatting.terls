@@ -1,15 +1,12 @@
 #!/usr/bin/env -S terlc run
 import ci.{FormattingTools, RustFormatting}.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
 import std.system.{Arguments, Process}.
-
-import std.collections.List.
-import std.core.Option.{Option}.
 
 lines(text: String): List[String] ->
     let trimmed = String.trim(text);

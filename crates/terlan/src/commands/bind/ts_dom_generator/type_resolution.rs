@@ -337,22 +337,60 @@ fn platform_types() -> &'static BTreeSet<String> {
     TYPES.get_or_init(|| {
         let mut interfaces = std::collections::HashMap::new();
         crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
-        for summary in [
-            include_str!("../../../../../../std/summaries/std.js.Record.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Unknown.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Null.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Undefined.typi"),
-            include_str!("../../../../../../std/summaries/std.js.BigInt.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Symbol.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Intersection.typi"),
-            include_str!("../../../../../../std/summaries/std.js.Iterable.typi"),
-            include_str!("../../../../../../std/summaries/std.js.ReadonlyRecord.typi"),
-            include_str!("../../../../../../std/summaries/std.js.StringKeys.typi"),
-            include_str!("../../../../../../std/summaries/std.js.PropertyKey.typi"),
-            include_str!("../../../../../../std/summaries/std.js.TypeScript.typi"),
+        for (path, source) in [
+            (
+                "std/js/Record.terl",
+                include_str!("../../../../../../std/js/Record.terl"),
+            ),
+            (
+                "std/js/Unknown.terl",
+                include_str!("../../../../../../std/js/Unknown.terl"),
+            ),
+            (
+                "std/js/Null.terl",
+                include_str!("../../../../../../std/js/Null.terl"),
+            ),
+            (
+                "std/js/Undefined.terl",
+                include_str!("../../../../../../std/js/Undefined.terl"),
+            ),
+            (
+                "std/js/BigInt.terl",
+                include_str!("../../../../../../std/js/BigInt.terl"),
+            ),
+            (
+                "std/js/Symbol.terl",
+                include_str!("../../../../../../std/js/Symbol.terl"),
+            ),
+            (
+                "std/js/Intersection.terl",
+                include_str!("../../../../../../std/js/Intersection.terl"),
+            ),
+            (
+                "std/js/Iterable.terl",
+                include_str!("../../../../../../std/js/Iterable.terl"),
+            ),
+            (
+                "std/js/ReadonlyRecord.terl",
+                include_str!("../../../../../../std/js/ReadonlyRecord.terl"),
+            ),
+            (
+                "std/js/StringKeys.terl",
+                include_str!("../../../../../../std/js/StringKeys.terl"),
+            ),
+            (
+                "std/js/PropertyKey.terl",
+                include_str!("../../../../../../std/js/PropertyKey.terl"),
+            ),
+            (
+                "std/js/TypeScript.terl",
+                include_str!("../../../../../../std/js/TypeScript.terl"),
+            ),
         ] {
-            let (name, interface) =
-                crate::terlan_hir::parse_interface_text(summary).expect("valid platform interface");
+            let syntax = crate::formal_pipeline::parse_source_as_syntax_output(path, source)
+                .expect("valid platform source");
+            let name = syntax.module_name.clone();
+            let interface = crate::terlan_hir::syntax_module_output_to_interface(&syntax);
             interfaces.insert(name, interface);
         }
         interfaces

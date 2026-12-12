@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type IDBIndexParameters.
 
-pub (receiver: IDBIndexParameters) multi_entry(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBIndexParameters) multi_entry(): Option[Bool].
 
-pub (receiver: IDBIndexParameters) unique(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBIndexParameters) unique(): Option[Bool].

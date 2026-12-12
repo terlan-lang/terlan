@@ -819,11 +819,24 @@ fn select_candidate<'a>(
                 return None;
             }
             let mut score = 0usize;
+            let mut substitution = HashMap::new();
             for (expected, actual) in candidate.parameters.iter().zip(arguments) {
                 let Some(actual) = actual else {
                     continue;
                 };
-                score += type_match_score(expected, actual, aliases)?;
+                if let Some(value) = type_match_score(expected, actual, aliases) {
+                    score += value;
+                } else if !candidate.generic_params.is_empty() {
+                    super::super::generic_specialization::unify(
+                        expected,
+                        actual,
+                        &candidate.generic_params,
+                        &mut substitution,
+                    )
+                    .ok()?;
+                } else {
+                    return None;
+                }
             }
             Some((score, candidate))
         })

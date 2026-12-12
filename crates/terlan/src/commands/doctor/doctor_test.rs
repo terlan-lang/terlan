@@ -157,7 +157,7 @@ fn doctor_distinguishes_terlc_from_erlc_commands() {
 ///
 /// Inputs:
 /// - Temporary project containing retired manifest metadata, generated BEAM
-///   output, `std.beam` imports, stale summaries, and a legacy Makefile.
+///   output, `std.beam` imports, and a legacy Makefile.
 ///
 /// Output:
 /// - Findings covering each migration hazard.
@@ -170,7 +170,6 @@ fn doctor_project_reports_vm_pivot_hazards() {
     let root = doctor_test_dir("vm_pivot_hazards");
     fs::create_dir_all(root.join("src/app")).expect("create src dir");
     fs::create_dir_all(root.join("_build/ebin")).expect("create ebin dir");
-    fs::create_dir_all(root.join("summaries")).expect("create summaries dir");
     fs::write(
         root.join("terlan.toml"),
         "[package]\nname = \"app\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"beam-thin\"\ntarget = \"erlang\"\n",
@@ -181,7 +180,6 @@ fn doctor_project_reports_vm_pivot_hazards() {
         "module app.Main.\n\nimport std.beam.Agent.\n",
     )
     .expect("write source");
-    fs::write(root.join("summaries/app.typi"), "summary\n").expect("write summary");
     fs::write(root.join("Makefile"), "test:\n\terlc src/app/Main.erl\n").expect("write makefile");
 
     let findings = doctor_project(&root).expect("doctor project");
@@ -192,37 +190,5 @@ fn doctor_project_reports_vm_pivot_hazards() {
     assert!(codes.contains("doctor_retired_runtime_target"));
     assert!(codes.contains("doctor_generated_beam_output"));
     assert!(codes.contains("doctor_retired_std_beam_import"));
-    assert!(codes.contains("doctor_stale_summary_artifact"));
     assert!(codes.contains("doctor_retired_test_or_script_runtime"));
-}
-
-/// Verifies doctor detects summaries generated against another compiler
-/// syntax contract.
-///
-/// Inputs:
-/// - Temporary project with a `.typi` summary and stale `.typi.deps`
-///   fingerprint.
-///
-/// Output:
-/// - Finding set containing the summary/compiler mismatch diagnostic.
-///
-/// Transformation:
-/// - Scans generated summary metadata without rebuilding interfaces, matching
-///   the migration doctor path used for application projects.
-#[test]
-fn doctor_project_reports_summary_compiler_contract_mismatch() {
-    let root = doctor_test_dir("summary_contract_mismatch");
-    fs::create_dir_all(root.join("summaries")).expect("create summaries dir");
-    fs::write(root.join("summaries/app.typi"), "module app.\n").expect("write typi");
-    fs::write(
-        root.join("summaries/app.typi.deps"),
-        "module=app\nsyntax_contract_fingerprint=fnv1a64:0000000000000000\n",
-    )
-    .expect("write deps");
-
-    let findings = doctor_project(&root).expect("doctor project");
-    let codes = finding_codes(&findings);
-    let _ = fs::remove_dir_all(&root);
-
-    assert!(codes.contains("doctor_summary_compiler_mismatch"));
 }

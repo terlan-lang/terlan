@@ -16,11 +16,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type AudioDecoderConfig.
 
-pub (receiver: AudioDecoderConfig) codec(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderConfig) codec(): std.js.String.JsString.
 
-pub (receiver: AudioDecoderConfig) number_of_channels(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderConfig) number_of_channels(): JsNumber.
 
-pub (receiver: AudioDecoderConfig) sample_rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderConfig) sample_rate(): JsNumber.

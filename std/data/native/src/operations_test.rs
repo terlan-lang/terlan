@@ -27,6 +27,7 @@ fn contracts_cover_the_declared_json_surface_exactly() {
 #[test]
 fn direct_results_are_not_accidentally_wrapped_in_result() {
     let direct = [
+        "encode",
         "null",
         "bool",
         "int",

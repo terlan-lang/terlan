@@ -16,32 +16,32 @@ import std.core.{Option}.
 
 pub opaque type ValidityStateFlags.
 
-pub (receiver: ValidityStateFlags) bad_input(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) bad_input(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) custom_error(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) custom_error(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) pattern_mismatch(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) pattern_mismatch(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) range_overflow(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) range_overflow(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) range_underflow(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) range_underflow(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) step_mismatch(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) step_mismatch(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) too_long(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) too_long(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) too_short(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) too_short(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) type_mismatch(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) type_mismatch(): Option[Bool].
 
-pub (receiver: ValidityStateFlags) value_missing(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ValidityStateFlags) value_missing(): Option[Bool].

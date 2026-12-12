@@ -19,65 +19,65 @@ import std.js.String.{JsString}.
 
 pub opaque type RTCIceCandidatePairStats.
 
-pub (receiver: RTCIceCandidatePairStats) available_incoming_bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) available_incoming_bitrate(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) available_outgoing_bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) available_outgoing_bitrate(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) bytes_discarded_on_send(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) bytes_discarded_on_send(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) bytes_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) bytes_received(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) bytes_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) bytes_sent(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) consent_requests_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) consent_requests_sent(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) current_round_trip_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) current_round_trip_time(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) last_packet_received_timestamp(): Option[DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) last_packet_received_timestamp(): Option[DOMHighResTimeStamp].
 
-pub (receiver: RTCIceCandidatePairStats) last_packet_sent_timestamp(): Option[DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) last_packet_sent_timestamp(): Option[DOMHighResTimeStamp].
 
-pub (receiver: RTCIceCandidatePairStats) local_candidate_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) local_candidate_id(): JsString.
 
-pub (receiver: RTCIceCandidatePairStats) nominated(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) nominated(): Option[Bool].
 
-pub (receiver: RTCIceCandidatePairStats) packets_discarded_on_send(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) packets_discarded_on_send(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) packets_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) packets_received(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) packets_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) packets_sent(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) remote_candidate_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) remote_candidate_id(): JsString.
 
-pub (receiver: RTCIceCandidatePairStats) requests_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) requests_received(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) requests_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) requests_sent(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) responses_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) responses_received(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) responses_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) responses_sent(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) total_round_trip_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) total_round_trip_time(): Option[JsNumber].
 
-pub (receiver: RTCIceCandidatePairStats) transport_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidatePairStats) transport_id(): JsString.

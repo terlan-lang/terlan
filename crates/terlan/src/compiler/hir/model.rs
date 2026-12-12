@@ -6,8 +6,8 @@ use crate::terlan_syntax::SyntaxExprOutput;
 #[derive(Debug, Clone, Default)]
 /// Public module interface used by downstream resolver/typecheck phases.
 ///
-/// Inputs: syntax-output module or `.terli`/`.typi` summary. Output: importable
-/// module surface. Transformation: strips implementation bodies while
+/// Inputs: syntax-output module or decoded interface-bundle payload. Output:
+/// importable module surface. Transformation: strips implementation bodies while
 /// preserving exported types, constructors, functions, traits, conformances,
 /// docs, and overload metadata.
 pub struct ModuleInterface {
@@ -142,7 +142,7 @@ pub struct ConstructorSignature {
 #[derive(Debug, Clone)]
 /// Function or receiver-method signature exported through an interface.
 ///
-/// Inputs: syntax-output function, method, or native config signature. Output:
+/// Inputs: syntax-output function or receiver-method signature. Output:
 /// callable signature metadata. Transformation: records normalized parameter
 /// and return annotations plus receiver/visibility/purity/doc metadata.
 pub struct FunctionSignature {

@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type MediaConfiguration.
 
-pub (receiver: MediaConfiguration) audio(): Option[std.js.Dom.AudioConfiguration] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaConfiguration) audio(): Option[std.js.Dom.AudioConfiguration].
 
-pub (receiver: MediaConfiguration) video(): Option[std.js.Dom.VideoConfiguration] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaConfiguration) video(): Option[std.js.Dom.VideoConfiguration].

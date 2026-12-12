@@ -28,27 +28,27 @@ pub opaque type MessagePort.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/close)
  */
-pub (receiver: MessagePort) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: MessagePort) close(): Unit.
 
 /**
  * The **`start()`** method of the MessagePort interface starts the sending of messages queued on the port.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MessagePort/start)
  */
-pub (receiver: MessagePort) start(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: MessagePort) start(): Unit.
 
+@compiler.intrinsic
 pub (receiver: MessagePort) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: MessagePort) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

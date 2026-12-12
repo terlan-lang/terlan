@@ -1,10 +1,7 @@
-#[cfg(test)]
-mod build_support;
 mod dependency_modules;
 pub(crate) mod integer_literals;
 pub(crate) use dependency_modules::{collect_remote_modules, syntax_dependency_modules};
 pub mod ebnf;
-mod ebnf_lexer;
 #[cfg(test)]
 mod ebnf_recognizer;
 pub mod formatter;
@@ -13,15 +10,15 @@ pub mod lalrpop_boundary;
 #[cfg(test)]
 mod lalrpop_boundary_test;
 mod lalrpop_diagnostics;
-mod lalrpop_list_lambda;
 mod lalrpop_lowering;
 mod lalrpop_projection;
 pub mod lalrpop_syntax;
 pub mod lexer;
-pub mod native;
 mod parse_tree;
 mod parser;
 mod parser_contract;
+#[cfg(test)]
+mod parser_regression_test;
 mod raw_shape;
 pub mod span;
 pub(crate) mod sql_regions;
@@ -41,7 +38,6 @@ pub use formatter::{
     format_source_module_migrating_repeated_lets, migrate_repeated_let_source,
 };
 pub use lexer::*;
-pub use native::*;
 #[cfg(test)]
 pub(crate) use parser::{parse_interface_module, parse_module, parse_terlan_expr};
 pub use parser::{ParseResult, ParserError};

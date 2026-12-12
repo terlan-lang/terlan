@@ -19,8 +19,8 @@ import std.js.String.{JsString}.
  */
 pub opaque type StyleMedia.
 
-pub (receiver: StyleMedia) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: StyleMedia) type_(): JsString.
 
-pub (receiver: StyleMedia) match_medium(mediaquery: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: StyleMedia) match_medium(mediaquery: JsString): Bool.

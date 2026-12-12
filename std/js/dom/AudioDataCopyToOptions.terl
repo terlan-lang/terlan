@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type AudioDataCopyToOptions.
 
-pub (receiver: AudioDataCopyToOptions) frame_count(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDataCopyToOptions) frame_count(): Option[JsNumber].
 
-pub (receiver: AudioDataCopyToOptions) frame_offset(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDataCopyToOptions) frame_offset(): Option[JsNumber].
 
-pub (receiver: AudioDataCopyToOptions) plane_index(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDataCopyToOptions) plane_index(): JsNumber.

@@ -16,92 +16,92 @@ import std.js.Dom.{MathMLElement}.
 
 pub opaque type MathMLElementTagNameMap.
 
-pub (receiver: MathMLElementTagNameMap) annotation_(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) annotation_(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) annotation_xml(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) annotation_xml(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) maction(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) maction(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) math(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) math(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) merror(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) merror(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mfrac(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mfrac(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mi(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mi(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mmultiscripts(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mmultiscripts(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mn(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mn(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mo(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mo(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mover(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mover(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mpadded(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mpadded(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mphantom(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mphantom(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mprescripts(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mprescripts(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mroot(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mroot(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mrow(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mrow(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) ms(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) ms(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mspace(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mspace(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) msqrt(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) msqrt(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mstyle(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mstyle(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) msub(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) msub(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) msubsup(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) msubsup(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) msup(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) msup(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mtable(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mtable(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mtd(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mtd(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mtext(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mtext(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) mtr(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) mtr(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) munder(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) munder(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) munderover(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) munderover(): MathMLElement.
 
-pub (receiver: MathMLElementTagNameMap) semantics(): MathMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: MathMLElementTagNameMap) semantics(): MathMLElement.

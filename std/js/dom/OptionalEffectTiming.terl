@@ -18,23 +18,23 @@ import std.js.String.{JsString}.
 
 pub opaque type OptionalEffectTiming.
 
-pub (receiver: OptionalEffectTiming) delay(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) delay(): Option[JsNumber].
 
-pub (receiver: OptionalEffectTiming) duration(): Option[JsNumber | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) duration(): Option[JsNumber | JsString].
 
-pub (receiver: OptionalEffectTiming) easing(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) easing(): Option[JsString].
 
-pub (receiver: OptionalEffectTiming) end_delay(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) end_delay(): Option[JsNumber].
 
-pub (receiver: OptionalEffectTiming) iteration_start(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) iteration_start(): Option[JsNumber].
 
-pub (receiver: OptionalEffectTiming) iterations(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) iterations(): Option[JsNumber].
 
-pub (receiver: OptionalEffectTiming) playback_rate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OptionalEffectTiming) playback_rate(): Option[JsNumber].

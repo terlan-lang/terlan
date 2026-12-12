@@ -8,5 +8,5 @@ pub opaque type Null.
 /**
  * Returns the JavaScript `null` value.
  */
-pub value(): Null ->
-    native.
+@compiler.intrinsic
+pub value(): Null.

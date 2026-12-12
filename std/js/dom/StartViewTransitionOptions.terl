@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type StartViewTransitionOptions.
 
-pub (receiver: StartViewTransitionOptions) types(): Option[std.js.Array[std.js.String.JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StartViewTransitionOptions) types(): Option[std.js.Array[std.js.String.JsString]].
 
-pub (receiver: StartViewTransitionOptions) update(): Option[std.js.Dom.ViewTransitionUpdateCallback] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StartViewTransitionOptions) update(): Option[std.js.Dom.ViewTransitionUpdateCallback].

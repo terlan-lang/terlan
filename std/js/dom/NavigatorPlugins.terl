@@ -19,27 +19,27 @@ pub opaque type NavigatorPlugins.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/mimeTypes)
  */
-pub (receiver: NavigatorPlugins) mime_types(): std.js.Dom.MimeTypeArray ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorPlugins) mime_types(): std.js.Dom.MimeTypeArray.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/pdfViewerEnabled)
  */
-pub (receiver: NavigatorPlugins) pdf_viewer_enabled(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorPlugins) pdf_viewer_enabled(): Bool.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/plugins)
  */
-pub (receiver: NavigatorPlugins) plugins(): std.js.Dom.PluginArray ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorPlugins) plugins(): std.js.Dom.PluginArray.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/javaEnabled)
  */
-pub (receiver: NavigatorPlugins) java_enabled(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorPlugins) java_enabled(): Bool.

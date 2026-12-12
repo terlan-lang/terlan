@@ -136,6 +136,12 @@ native-codegen = [
 postgres-libpq = ["dep:terlan-libpq"]
 
 [dependencies]
+terlan-migrations = { path = "../terlan-migrations" }
+terlan-source-parser.workspace = true
+terlan-syntax-lowering.workspace = true
+terlan-lexer.workspace = true
+terlan-grammar.workspace = true
+terlan-syntax-types.workspace = true
 ammonia = "~4.1.9"
 axum = { workspace = true, default-features = true, optional = true }
 base64.workspace = true
@@ -151,7 +157,6 @@ crossterm = "0.29.0"
 cssparser = "0.37.0"
 html5ever = "0.39.0"
 mime_guess.workspace = true
-lalrpop-util = { version = "=0.23.2", default-features = false }
 mio = { workspace = true, features = ["net", "os-poll"] }
 oxc_allocator = "0.134.0"
 oxc_ast = "0.134.0"
@@ -168,7 +173,6 @@ hyper-util = { version = "0.1.20", features = ["tokio"], optional = true }
 libloading = "=0.9.1"
 notify = "8"
 object = { version = "=0.41.0", default-features = false, features = ["read", "write", "std"] }
-openapiv3 = "2.2.0"
 percent-encoding.workspace = true
 quick-xml = "0.42.0"
 rcgen.workspace = true
@@ -185,7 +189,6 @@ shell-words = { version = "1.1.1", optional = true }
 socket2 = { workspace = true, features = ["all"] }
 smallvec = "1.15.2"
 spdx = "=0.13.7"
-sqlparser = "=0.63.0"
 target-lexicon = "0.13.6"
 tempfile.workspace = true
 terlan-archive.workspace = true
@@ -209,11 +212,13 @@ url.workspace = true
 docker-compose-types = { version = "0.24.0", default-features = false, features = ["indexmap", "norway"] }
 wasm-encoder = "0.264.0"
 wasmparser = "0.264.0"
+wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1.1.4", features = ["fs", "process"] }
 
 [dev-dependencies]
+terlan-grammar-validation = { path = "../terlan-grammar-validation" }
 instant-acme.workspace = true
 terlan-http-native = { path = "../../std/http/native", features = ["acme-issuer"] }
 tungstenite.workspace = true
@@ -226,5 +231,4 @@ tokio = { workspace = true, features = ["io-util", "macros", "time"] }
 zstd.workspace = true
 
 [build-dependencies]
-lalrpop = { version = "=0.23.2", default-features = false }
 sha2.workspace = true

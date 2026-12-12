@@ -40,12 +40,6 @@ pub(super) fn rewrite_type_refs_in_expr(expr: &mut Expr, replacements: &BTreeMap
                 rewrite_type_text(&mut field.descriptor.text, replacements);
             }
         }
-        Expr::RecordUpdate { value, fields, .. } => {
-            rewrite_type_refs_in_expr(value, replacements);
-            for field in fields {
-                rewrite_type_refs_in_expr(&mut field.value, replacements);
-            }
-        }
         Expr::ListComprehension {
             expr,
             generators,
@@ -139,7 +133,7 @@ pub(super) fn rewrite_type_refs_in_expr(expr: &mut Expr, replacements: &BTreeMap
             }
         }
         Expr::HtmlBlock(block) => rewrite_type_refs_in_html_block(block, replacements),
-        Expr::RecordAccess { value, .. } | Expr::FieldAccess { value, .. } => {
+        Expr::FieldAccess { value, .. } => {
             rewrite_type_refs_in_expr(value, replacements);
         }
         Expr::ConstructorChain { base, record } => {

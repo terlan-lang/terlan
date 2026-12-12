@@ -2,13 +2,10 @@
 import semantic.SourceSet.
 import semantic.SourceSet.{Input}.
 import std.core.Option.{Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.{Console, File}.
 import std.system.Arguments.{count, get}.
-
-import std.core.Result.{Result}.
-import std.data.Json.
 
 inputs(rows: Json, index: Int, count: Int): Result[List[Input], Bool] ->
     if {

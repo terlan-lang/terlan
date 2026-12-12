@@ -773,7 +773,7 @@ pub(super) fn hir_rejects_broken_syntax_contract() {
         .any(|diagnostic| diagnostic.message.contains("entry rule")));
     assert!(diagnostics
         .iter()
-        .any(|diagnostic| diagnostic.message == "syntax rule Expr must reference AssignExpr"));
+        .any(|diagnostic| diagnostic.message == "syntax rule Expr must reference AssignmentExpr"));
 }
 
 #[test]

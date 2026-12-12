@@ -1,0 +1,6 @@
+Start ::= Identifier ":" "a" | Value ":" "b" .
+Identifier ::= Name .
+Value ::= Name .
+Name ::= "x" .
+PathStart ::= Path "." "end" .
+Path ::= "x" { "." "x" } .

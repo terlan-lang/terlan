@@ -109,9 +109,9 @@ rejects_changed_manifest(root: String, candidate: Json): Bool ->
         Err(_reason) -> true;
         Ok(_plan) -> false
     };
-(when {
+when {
     Ok(_restored) <- File.write_text(path, source)
 } else {
     _ -> false
 };
-rejected)).
+rejected).

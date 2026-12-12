@@ -25,7 +25,7 @@ pub(in crate::commands::bind) struct RecordVariant {
     pub(in crate::commands::bind) shape: Option<BindingShape>,
 }
 
-pub(super) struct RecordParameterModules<'a> {
+pub(in crate::commands::bind) struct RecordParameterModules<'a> {
     pub(super) declarations: &'a BTreeMap<String, &'a TsDeclaration>,
     pub(super) occupied: BTreeSet<String>,
     pub(super) modules: Vec<DomModulePlan>,
@@ -103,8 +103,6 @@ impl<'a> RecordParameterModules<'a> {
                 host_parents: Vec::new(),
                 alias_target: None,
                 source_path: format!("{source_dir}/{type_name}.terl"),
-                interface_path: format!("{source_dir}/{type_name}.terli"),
-                summary_path: format!("std/summaries/{module_path}.typi"),
                 test_path: format!("{source_dir}/{type_name}Test.terl"),
                 members: Vec::new(),
             });

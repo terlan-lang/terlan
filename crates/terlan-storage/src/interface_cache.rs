@@ -9,8 +9,8 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Transaction};
 mod format;
 use format::{decode_dependencies, decode_hash, encode_dependencies, encode_hash};
 
-/// Persistent filename inside a compiler cache directory.
-pub const FILE_NAME: &str = "interfaces.tic";
+/// Persistent binary interface bundle inside a compiler cache directory.
+pub const FILE_NAME: &str = "interfaces.typi";
 const APPLICATION_ID: i32 = 0x5449_4331;
 const SCHEMA_VERSION: i32 = 1;
 const MAX_INTERFACE_BYTES: usize = 16 * 1024 * 1024;
@@ -108,7 +108,7 @@ pub fn read_all_interfaces(cache_dir: &Path) -> Vec<(String, Vec<u8>)> {
     rows.flatten().collect()
 }
 
-/// Atomically publishes a validated batch and removes obsolete text sidecars.
+/// Atomically publishes a validated batch.
 pub fn publish(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> {
     validate(entries)?;
     fs::create_dir_all(cache_dir).map_err(|error| {
@@ -126,8 +126,7 @@ pub fn publish(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> 
     }
     transaction
         .commit()
-        .map_err(|error| format!("cannot commit interface cache transaction: {error}"))?;
-    remove_legacy_sidecars(cache_dir, entries)
+        .map_err(|error| format!("cannot commit interface cache transaction: {error}"))
 }
 
 fn open_read_only(cache_dir: &Path) -> Option<Connection> {
@@ -236,19 +235,6 @@ fn validate(entries: &[Publication]) -> Result<(), String> {
                 "cached interface `{}` has too many dependencies",
                 entry.module
             ));
-        }
-    }
-    Ok(())
-}
-
-fn remove_legacy_sidecars(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> {
-    for entry in entries {
-        for suffix in [".typi", ".typi.deps", ".typi.hash"] {
-            let path = cache_dir.join(format!("{}{suffix}", entry.module));
-            if path.is_file() || path.is_symlink() {
-                fs::remove_file(&path)
-                    .map_err(|error| format!("cannot remove {}: {error}", path.display()))?;
-            }
         }
     }
     Ok(())

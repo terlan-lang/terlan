@@ -226,6 +226,7 @@ fn native_operation_transition(
             CoreType::Union(variants)
                 if variants.len() > 1
                     && variants.len() <= 16
+                    && !super::union_values::is_boxed(ty)
                     && variants
                         .iter()
                         .all(|variant| matches!(variant, CoreType::Struct { .. })) =>

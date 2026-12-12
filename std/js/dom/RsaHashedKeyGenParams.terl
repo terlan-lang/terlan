@@ -14,5 +14,5 @@ module std.js.Dom.RsaHashedKeyGenParams.
 
 pub opaque type RsaHashedKeyGenParams.
 
-pub (receiver: RsaHashedKeyGenParams) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaHashedKeyGenParams) hash(): std.js.Dom.HashAlgorithmIdentifier.

@@ -16,8 +16,8 @@ import std.js.Dom.{Base64URLString}.
 
 pub opaque type AuthenticationExtensionsPRFValuesJSON.
 
-pub (receiver: AuthenticationExtensionsPRFValuesJSON) first(): Base64URLString ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFValuesJSON) first(): Base64URLString.
 
-pub (receiver: AuthenticationExtensionsPRFValuesJSON) second(): std.core.Option[Base64URLString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFValuesJSON) second(): std.core.Option[Base64URLString].

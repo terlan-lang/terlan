@@ -28,21 +28,21 @@ pub opaque type DeviceMotionEventRotationRate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventRotationRate/alpha)
  */
-pub (receiver: DeviceMotionEventRotationRate) alpha(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRate) alpha(): Option[JsNumber].
 
 /**
  * The **`beta`** read-only property of the DeviceMotionEventRotationRate interface indicates the rate of rotation around the X axis, in degrees per second.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventRotationRate/beta)
  */
-pub (receiver: DeviceMotionEventRotationRate) beta(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRate) beta(): Option[JsNumber].
 
 /**
  * The **`gamma`** read-only property of the DeviceMotionEventRotationRate interface indicates the rate of rotation around the Y axis, in degrees per second.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceMotionEventRotationRate/gamma)
  */
-pub (receiver: DeviceMotionEventRotationRate) gamma(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRate) gamma(): Option[JsNumber].

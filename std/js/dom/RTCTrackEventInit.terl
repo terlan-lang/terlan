@@ -14,14 +14,14 @@ module std.js.Dom.RTCTrackEventInit.
 
 pub opaque type RTCTrackEventInit.
 
-pub (receiver: RTCTrackEventInit) receiver(): std.js.Dom.RTCRtpReceiver ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTrackEventInit) receiver(): std.js.Dom.RTCRtpReceiver.
 
-pub (receiver: RTCTrackEventInit) streams(): std.core.Option[std.js.Array[std.js.Dom.MediaStream]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTrackEventInit) streams(): std.core.Option[std.js.Array[std.js.Dom.MediaStream]].
 
-pub (receiver: RTCTrackEventInit) track(): std.js.Dom.MediaStreamTrack ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTrackEventInit) track(): std.js.Dom.MediaStreamTrack.
 
-pub (receiver: RTCTrackEventInit) transceiver(): std.js.Dom.RTCRtpTransceiver ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTrackEventInit) transceiver(): std.js.Dom.RTCRtpTransceiver.

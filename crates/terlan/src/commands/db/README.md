@@ -1,170 +1,102 @@
-# DB Command Internals
+# DB command compatibility layer
 
-This directory owns `terlc db`. It validates Terlan SQL migration files,
-compares them with applied database history, and applies migrations through the
-VM-owned nonblocking libpq worker.
+The compiler retains `terlc db` argument parsing, offline migration commands,
+database URL validation, and scoped development dependencies. Migration
+discovery, checksums, status comparison, and snapshot persistence come from
+`terlan-migrations`. Live database operations belong to the application's
+selected package. There is no built-in PostgreSQL migration executor, history
+reader, or catalog-capture fallback.
 
-The DB command path must not shell out to `psql`, hand-roll the Postgres wire
-protocol, or embed database-driver behavior in the CLI router. Live validation
-uses Docker-backed Postgres gates so local and CI tests exercise the same
-maintained adapter path.
+## Migration from the built-in adapter
 
-Integration tests call this same migration engine, including when the database
-is already running without Compose. They share the application's database URL
-selection and reject migration failures or explicitly configured missing directories.
+Pin and fetch a revision of `terlan-postgres` that exports `postgres.Commands`,
+then run this command in the Terlan project:
 
-## Responsibilities
-
-- Parse `terlc db` command-local arguments.
-- Discover migration files from a migration directory.
-- Validate timestamped migration filenames.
-- Split SQL files into `Up` and optional `Down` sections.
-- Compute deterministic migration checksums.
-- Read applied migration history from Postgres.
-- Render pending, applied, missing, out-of-order, checksum-mismatch, and
-  name-mismatch status rows.
-- Apply pending migrations through VM-owned Postgres resources.
-- Capture deterministic schema snapshots with migration and catalog
-  fingerprints, and reject snapshot corruption or drift.
-- Refuse destructive `rebuild` / `reset` unless both `--dev` and `--confirm`
-  are present and the target is explicitly loopback-local.
-- Discover and start validated project-owned Compose dependencies before local
-  live database commands, while never touching them for remote targets. Preserve
-  pre-existing containers and remove only containers owned by the command's
-  scoped dependency session.
-
-## Public Surface
-
-- `args`: command-local parser for `init`, `new`, `validate`, `status`,
-  `snapshot`, `migrate`, `rebuild`, and `reset`.
-- `execution`: VM-backed migration executor for `migrate`,
-  `rebuild --dev --confirm`, and `reset --dev --confirm`.
-- `history`: VM-backed applied-history reader for `status` and pending
-  migration planning.
-- `migration`: migration file discovery, checksum loading, marker parsing, and
-  execution-input shaping.
-- `snapshot`: canonical Postgres relation, column, constraint, index, and enum
-  introspection plus deterministic snapshot write/check behavior.
-- `status`: migration-history table SQL, row validation, pending selection, and
-  status comparison.
-- `mod`: CLI dispatch, output rendering, database URL resolution, and
-  development-target safety checks.
-
-## Migration Format
-
-Migration files are plain SQL with Terlan-owned markers:
-
-```sql
--- +terlan Up
-CREATE TABLE users (id BIGSERIAL PRIMARY KEY);
-
--- +terlan Down
-DROP TABLE users;
+```sh
+terlan-migrations init --adapter postgres.Commands
 ```
 
-Important invariants:
+This creates `scripts/Migrate.terls` without replacing an existing script.
+Create migrations with `terlan-migrations new NAME`, set
+`TERLAN_DATABASE_URL`, and keep using `terlc db migrate`, `status`,
+`snapshot`, `rebuild`, or `reset`. The same setup works for non-web libraries
+and Turlo applications. Custom scripts can call package APIs directly.
 
-- `Up` is required.
-- `Down` is optional and must follow `Up`.
-- Filenames use `YYYYMMDDHHMMSS_name.sql`.
-- Duplicate migration timestamps are rejected.
-- Duplicate IDs fail with `error[db.migration.duplicate_id]` and identify the
-  conflicting timestamp.
-- Discovery is shallow; nested directories are ignored.
-- Checksums are SHA-256 hashes of the complete migration source file.
-- Duplicate markers are rejected.
-- Unknown `-- +terlan ...` markers are rejected.
-- Empty `Up` sections are rejected.
+A live command without a project adapter fails with
+`error[db.migration.adapter_missing]` and setup instructions. Adapter selection
+happens before starting Compose dependencies or opening a database connection.
+Offline `init`, `new`, `validate`, and `status` without a database URL
+remain available without a package adapter. Compiler `db init` creates the
+migration directory; standalone `terlan-migrations init --adapter MODULE`
+creates the application script.
 
-## Live Adapter Contract
+## Application protocol
 
-`terlc db status`, `terlc db migrate`, and destructive development commands use
-the VM-owned Postgres actor runtime and nonblocking libpq worker.
+Discovery stops at the nearest ancestor containing `terlan.toml`. The compiler
+runs its `scripts/Migrate.terls` from that project root using the current
+compiler executable. The first two arguments are action (`apply` for
+`migrate`) and absolute migration directory. For ordinary migration commands
+the remaining arguments are development and confirmation Booleans. For
+`snapshot` they are the absolute output path and check Boolean. Relative output
+paths are resolved against the caller's directory before changing directories.
 
-Execution flow:
+`TERLAN_DATABASE_URL` carries the URL; `TERLAN_MIGRATIONS` selects the
+standalone tool. A relative tool path containing directory components is
+resolved against the caller's working directory. An adapter's failure is
+returned to the caller without executing another provider.
 
-1. Resolve `--database-url` or `TERLAN_DATABASE_URL`.
-2. Validate the URL through the shared Postgres config validator.
-3. For loopback targets, discover the nearest `terlan.toml`, validate any
-   project-owned Compose file through the shared typed parser, classify existing
-   containers as external, and await its Postgres healthcheck.
-4. Connect through the VM-owned pool resource.
-5. Begin one transaction for the complete migration command.
-6. Acquire the nonblocking database-scoped migration advisory lock.
-7. Perform any development reset and ensure `terlan_schema_migrations` exists.
-8. Reload history while holding the lock and reject divergent concurrent work.
-9. Reject any unapplied local migration ordered before a compatible applied row.
-10. Apply all pending migration bodies and parameterized history rows atomically.
-11. Commit and release the lock, or roll back both schema and history changes.
+Destructive commands still require both `--dev` and `--confirm`, an explicit
+loopback host, and an unprotected development connection. These guards run before
+adapter dispatch. The package independently enforces its development target
+policy. Project-owned Compose dependencies start only for local targets;
+cleanup is scoped to dependencies started by this command.
 
-A migration body or its history insert that fails is rolled back and reported as
-`error[db.migration.failed]` with the migration ID. The diagnostic preserves the
-VM Postgres error but never includes migration SQL, checksums, database URLs, or
-credentials.
+## Ownership
 
-A concurrent migration command fails immediately with
-`error[db.migration.lock_conflict]`; it does not wait indefinitely or execute
-against stale planning state. Transaction-scoped lock ownership also guarantees
-that a database error or client exit releases the lock.
+- `args`: parses the compatibility command surface.
+- `application_adapter`: selects and invokes the required project runner.
+- `database_config`: resolves URLs and enforces development safeguards.
+- `migration`: re-exports the shared migration library.
+- `snapshot`: supplies the shared default destination and snapshot regression tests.
+- `postgres.Commands` and `postgres.Migrations` in the pinned package own live
+  command dispatch, locking, history, execution, and guarded rebuilds.
+- `postgres.Snapshots` owns PostgreSQL catalog capture.
+- `terlan-migrations snapshot` validates captured history and writes or checks
+  the version-one snapshot contract.
 
-A non-prefix history such as applied migrations `1` and `3` with local migration
-`2` still pending is reported as `out-of-order` and migration execution fails with
-`error[db.migration.out_of_order]`. Terlan never applies migration `2` after `3`.
+The package acquires a nonblocking transaction advisory lock, reads history
+under that lock, requests a plan, and applies all pending SQL batches and history
+inserts in one transaction. Failures roll back pending changes. The shared tool
+rejects duplicate IDs, missing local files, renamed migrations, changed
+checksums, and out-of-order history.
 
-Status rows include the database-recorded `applied_at` value as canonical RFC
-3339 UTC with microsecond precision. Pending rows print `-`; migration identity
-and deterministic schema snapshots never incorporate this wall-clock metadata.
+Migration files use `YYYYMMDDHHMMSS_name.sql`, a required `-- +terlan Up`
+section, and an optional following `-- +terlan Down` section. Checksums cover
+the complete source file. Discovery is shallow, and duplicate/unknown markers
+or empty Up sections fail validation.
 
-Initial planning distinguishes absent local files, edited checksums, and renamed
-migrations as `error[db.migration.file_missing]`,
-`error[db.migration.checksum_mismatch]`, and
-`error[db.migration.name_mismatch]`. `error[db.migration.history_divergent]` is
-reserved for compatible history that changes while the command waits for and
-then acquires the database lock.
+Snapshots default to `db/schema.snapshot.json`. `--output` selects another
+path and `--check` preserves the file. The package requires applied, matching
+migrations before capture. Shared checks distinguish unmanaged schema changes
+(`db.schema.dirty`), stale migration identity (`db.snapshot.drift`),
+corruption (`db.snapshot.corrupt`), and unsupported format or product
+(`db.snapshot.unsupported_contract`). The file contains no connection URL.
 
-`rebuild --dev --confirm` and `reset --dev --confirm` additionally drop and
-recreate the `public` schema before applying migrations. Before reading migration
-files or opening a socket, they reject every non-loopback host and URLs containing
-strict TLS or certificate options such as `sslmode=require`, `sslcert`, `sslkey`,
-or `sslrootcert`. A database name containing `dev`, `test`, or `local` never makes
-a remote target eligible for destructive work.
+## Verification
 
-`terlc db snapshot` writes `db/schema.snapshot.json` by default. `--output`
-selects another path, and `--check` compares the persisted snapshot with the
-current database and ordered migration checksums without rewriting it. The
-snapshot excludes Terlan's internal migration-history relation and never stores
-the database URL or credentials.
+Pure tests cover shared parsing/status behavior, snapshot integrity, CLI
+arguments, adapter discovery, and development guards. The live lifecycle builds
+a non-web project pinned to the PostgreSQL command package and invokes the
+actual compiler executable. It verifies contention, rollback, lock release,
+schema drift, replay fingerprints, and typed SQL against the resulting snapshot.
 
-Snapshot checking distinguishes unmanaged schema changes from an outdated
-snapshot. An unchanged migration identity with a different live schema emits
-`error[db.schema.dirty]`; changed migration identity emits
-`error[db.snapshot.drift]`. Both diagnostics report fingerprints without
-including SQL or connection credentials.
+Build `terlc` and `terlan-migrations` before running the live test. Set
+`TERLC` to test another compiler executable. The test seeds its immutable Git
+cache from an adjacent PostgreSQL checkout when available, otherwise package
+fetch must resolve the pinned revision. Unpublished revisions require the local
+checkout or an existing cache.
 
-Malformed snapshot JSON and forged schema fingerprints emit
-`error[db.snapshot.corrupt]` with the concrete integrity failure. They cannot be
-treated as ordinary drift or used as a new baseline by `--check`.
-
-Snapshot format admission requires the exact versioned Terlan schema and
-PostgreSQL product identity. Unsupported versions or database products fail with
-`error[db.snapshot.unsupported_contract]` before fingerprint or drift checks.
-
-## Testing Notes
-
-- `migration_test.rs` covers pure migration parsing and status comparison.
-- `history_test.rs` covers native-boundary row conversion into applied history.
-- `execution_test.rs` covers executor request/report, SQL batch shaping,
-  advisory-lock protocol validation, and post-lock history revalidation.
-- `snapshot_test.rs` covers deterministic fingerprints, round trips,
-  corruption, drift, and default path selection.
-- `mod_test.rs` covers CLI argument parsing, command routing, destructive
-  guards, and unreachable-database behavior.
-- `live_test.rs` covers the configured and Docker-backed Postgres lifecycle,
-  including migration contention, command-wide rollback, lock release, and
-  snapshot drift.
-- `make db-command-check` runs the DB command gate.
-- `make vm-db-migration-command-check` composes that runtime gate with the
-  deterministic, redacted `target/quality/vm-db-migration-report.json`
-  evidence contract before SQL macro validation.
-- `make native-boundary-postgres-docker-check` runs live Postgres adapter
-  validation when a test database URL is configured.
+`make vm-db-migration-command-check` runs the live lifecycle and validates
+redacted version-two evidence identifying the required package revision. The
+quality check rejects a restored built-in command executor and precedes SQL
+validation. The native PostgreSQL transport remains separately tested.

@@ -16,17 +16,17 @@ import std.core.{Option}.
 
 pub opaque type AuthenticationExtensionsClientOutputs.
 
-pub (receiver: AuthenticationExtensionsClientOutputs) appid(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsClientOutputs) appid(): Option[Bool].
 
-pub (receiver: AuthenticationExtensionsClientOutputs) cred_props(): Option[std.js.Dom.CredentialPropertiesOutput] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsClientOutputs) cred_props(): Option[std.js.Dom.CredentialPropertiesOutput].
 
-pub (receiver: AuthenticationExtensionsClientOutputs) hmac_create_secret(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsClientOutputs) hmac_create_secret(): Option[Bool].
 
-pub (receiver: AuthenticationExtensionsClientOutputs) large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobOutputs] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsClientOutputs) large_blob(): Option[std.js.Dom.AuthenticationExtensionsLargeBlobOutputs].
 
-pub (receiver: AuthenticationExtensionsClientOutputs) prf(): Option[std.js.Dom.AuthenticationExtensionsPRFOutputs] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsClientOutputs) prf(): Option[std.js.Dom.AuthenticationExtensionsPRFOutputs].

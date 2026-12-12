@@ -137,7 +137,7 @@ pub caller(): Int ->
 ///
 /// Inputs:
 /// - A source module defining `lookup/0` while importing provider `lookup/1`.
-/// - A temporary provider `.terli` exposing the imported function metadata.
+/// - A temporary provider `.terl` exposing the imported function metadata.
 ///
 /// Output:
 /// - Test success when the completion list contains both ambiguous labels and
@@ -158,8 +158,8 @@ pub(super) fn completion_ranks_local_symbol_before_imported_ambiguous_symbol() -
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -380,7 +380,7 @@ pub caller(): Unit -> shifted(); shifted().
 /// Verifies generated interface summaries feed completion provenance.
 ///
 /// Inputs:
-/// - A generated summary file `pkg.math.typi` declaring module `pkg.math`.
+/// - A generated summary file `pkg.math.terl` declaring module `pkg.math`.
 /// - A source module importing `pkg.math.{add}`.
 ///
 /// Output:
@@ -389,7 +389,7 @@ pub caller(): Unit -> shifted(); shifted().
 ///
 /// Transformation:
 /// - Exercises generated-summary discovery for completion without relying on
-///   hand-written sibling `.terli` files.
+///   hand-written sibling `.terl` files.
 #[test]
 pub(super) fn completion_uses_generated_typi_interface_summary_provenance() -> std_io::Result<()> {
     let unique = SystemTime::now()
@@ -401,8 +401,8 @@ pub(super) fn completion_uses_generated_typi_interface_summary_provenance() -> s
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("pkg.math.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("pkg.math.terl"),
         "\
 module pkg.math.
 
@@ -462,7 +462,7 @@ pub caller(): Int ->
 /// Verifies deleted generated summaries do not leave stale completion entries.
 ///
 /// Inputs:
-/// - A generated summary file `pkg.stale.typi` declaring `gone/0`.
+/// - A generated summary file `pkg.stale.terl` declaring `gone/0`.
 /// - A source module importing `pkg.stale.{gone}` and declaring a local binding.
 ///
 /// Output:
@@ -484,8 +484,8 @@ pub(super) fn completion_rejects_deleted_generated_typi_summary() -> std_io::Res
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let summary_path = temp_dir.join("pkg.stale.typi");
-    fs::write(
+    let summary_path = temp_dir.join("pkg.stale.terl");
+    crate::commands::interface_cache::publish_fixture(
         &summary_path,
         "\
 module pkg.stale.
@@ -535,6 +535,7 @@ pub caller(): Int ->
     );
 
     fs::remove_file(&summary_path)?;
+    fs::remove_file(temp_dir.join(crate::commands::interface_cache::CACHE_FILE_NAME))?;
     let stale_items = Backend::completion_items_for_position(&uri, &document, position);
     assert!(
         stale_items.iter().all(|item| item.label != "gone"),
@@ -574,16 +575,16 @@ pub(super) fn completion_rejects_mixed_target_profile_imported_suggestions() -> 
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("std.js.Promise.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("std.js.Promise.terl"),
         "\
 module std.js.Promise.
 
 pub then(value: Dynamic): Dynamic.
 ",
     )?;
-    fs::write(
-        temp_dir.join("std.vm.Task.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("std.vm.Task.terl"),
         "\
 module std.vm.Task.
 

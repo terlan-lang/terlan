@@ -28,19 +28,19 @@ pub opaque type PermissionStatus.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/PermissionStatus/name)
  */
-pub (receiver: PermissionStatus) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PermissionStatus) name(): JsString.
 
+@compiler.intrinsic
 pub (receiver: PermissionStatus) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: PermissionStatus) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

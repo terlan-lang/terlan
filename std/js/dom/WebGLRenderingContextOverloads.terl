@@ -20,9 +20,10 @@ pub opaque type WebGLRenderingContextOverloads.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bufferData)
  */
-pub (receiver: WebGLRenderingContextOverloads) buffer_data(target_: GLenum, size: GLsizeiptr, usage: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextOverloads) buffer_data(target_: GLenum, size: GLsizeiptr, usage: GLenum): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextOverloads) tex_image2_d(
     target_: GLenum,
     level: GLint,
@@ -30,9 +31,9 @@ pub (receiver: WebGLRenderingContextOverloads) tex_image2_d(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextOverloads) tex_sub_image2_d(
     target_: GLenum,
     level: GLint,
@@ -41,13 +42,12 @@ pub (receiver: WebGLRenderingContextOverloads) tex_sub_image2_d(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     buffer_data: (GLenum, GLsizeiptr, GLenum) -> Unit,
     tex_image2_d: (GLenum, GLint, GLint, GLenum, GLenum, TexImageSource) -> Unit,
     tex_sub_image2_d: (GLenum, GLint, GLint, GLint, GLenum, GLenum, TexImageSource) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCErrorInit.
 
-pub (receiver: RTCErrorInit) http_request_status_code(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCErrorInit) http_request_status_code(): Option[JsNumber].
 
-pub (receiver: RTCErrorInit) received_alert(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCErrorInit) received_alert(): Option[JsNumber].
 
-pub (receiver: RTCErrorInit) sctp_cause_code(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCErrorInit) sctp_cause_code(): Option[JsNumber].
 
-pub (receiver: RTCErrorInit) sdp_line_number(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCErrorInit) sdp_line_number(): Option[JsNumber].
 
-pub (receiver: RTCErrorInit) sent_alert(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCErrorInit) sent_alert(): Option[JsNumber].

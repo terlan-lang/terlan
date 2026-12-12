@@ -14,5 +14,5 @@ module std.js.Dom.MediaTrackConstraints.
 
 pub opaque type MediaTrackConstraints.
 
-pub (receiver: MediaTrackConstraints) advanced(): std.core.Option[std.js.Array[std.js.Dom.MediaTrackConstraintSet]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackConstraints) advanced(): std.core.Option[std.js.Array[std.js.Dom.MediaTrackConstraintSet]].

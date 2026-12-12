@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type AuthenticationExtensionsPRFOutputs.
 
-pub (receiver: AuthenticationExtensionsPRFOutputs) enabled(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFOutputs) enabled(): Option[Bool].
 
-pub (receiver: AuthenticationExtensionsPRFOutputs) results(): Option[std.js.Dom.AuthenticationExtensionsPRFValues] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFOutputs) results(): Option[std.js.Dom.AuthenticationExtensionsPRFValues].

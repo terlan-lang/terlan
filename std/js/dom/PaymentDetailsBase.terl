@@ -17,11 +17,11 @@ import std.js.{Array}.
 
 pub opaque type PaymentDetailsBase.
 
-pub (receiver: PaymentDetailsBase) display_items(): Option[Array[std.js.Dom.PaymentItem]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsBase) display_items(): Option[Array[std.js.Dom.PaymentItem]].
 
-pub (receiver: PaymentDetailsBase) modifiers(): Option[Array[std.js.Dom.PaymentDetailsModifier]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsBase) modifiers(): Option[Array[std.js.Dom.PaymentDetailsModifier]].
 
-pub (receiver: PaymentDetailsBase) shipping_options(): Option[Array[std.js.Dom.PaymentShippingOption]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsBase) shipping_options(): Option[Array[std.js.Dom.PaymentShippingOption]].

@@ -24,5 +24,5 @@ pub opaque type CSSFontFeatureValuesRule.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSFontFeatureValuesRule/fontFamily)
  */
-pub (receiver: CSSFontFeatureValuesRule) font_family(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSFontFeatureValuesRule) font_family(): std.js.String.JsString.

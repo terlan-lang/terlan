@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type RTCIceServer.
 
-pub (receiver: RTCIceServer) credential(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceServer) credential(): Option[JsString].
 
-pub (receiver: RTCIceServer) urls(): std.js.Array[JsString] | JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceServer) urls(): std.js.Array[JsString] | JsString.
 
-pub (receiver: RTCIceServer) username(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceServer) username(): Option[JsString].

@@ -755,7 +755,7 @@ pub(super) fn checked_int(
 pub(super) fn const_forbidden_form(kind: SyntaxExprKind) -> &'static str {
     match kind {
         SyntaxExprKind::RawMacro | SyntaxExprKind::Macro => "macro execution after expansion",
-        SyntaxExprKind::IndexAssign | SyntaxExprKind::RecordUpdate => "mutation",
+        SyntaxExprKind::IndexAssign => "mutation",
         SyntaxExprKind::Fun | SyntaxExprKind::RemoteFunRef => "closure or function identity",
         SyntaxExprKind::Try => "exception handling",
         SyntaxExprKind::HtmlBlock | SyntaxExprKind::TemplateInstantiate => {

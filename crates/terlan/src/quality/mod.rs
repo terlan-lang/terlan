@@ -117,7 +117,6 @@ mod vm_web_config_secret_boundary;
 mod vm_web_deployment_profile;
 mod vm_web_lifecycle_health;
 mod vm_web_observability;
-mod vm_web_route_schema_client;
 mod vm_web_security_policy;
 mod watch_mode_hot_reload;
 mod web_asset_pipeline;

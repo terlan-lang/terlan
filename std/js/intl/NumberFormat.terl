@@ -18,15 +18,15 @@ import std.js.String.{JsString}.
 
 pub opaque type NumberFormat.
 
-pub (receiver: NumberFormat) format(value: JsNumber): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormat) format(value: JsNumber): JsString.
 
-pub (receiver: NumberFormat) resolved_options(): ResolvedNumberFormatOptions ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormat) resolved_options(): ResolvedNumberFormatOptions.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     format: (JsNumber) -> JsString,
     resolved_options: () -> ResolvedNumberFormatOptions,
-): BindingTarget ->
-    native.
+): BindingTarget.

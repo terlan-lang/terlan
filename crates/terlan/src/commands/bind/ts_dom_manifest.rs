@@ -186,9 +186,6 @@ pub(super) fn render_binding_manifest(
                     Some(json!({"source": manifest.inputs[0].path, "name": module.source_interface}))
                 } else { None },
                 "source": module.source_path,
-                "interface": (manifest.emit_interfaces != Some(false))
-                    .then_some(&module.interface_path),
-                "summary": module.summary_path,
                 "test": module.test_path,
                 "members": members,
             });

@@ -471,7 +471,7 @@ fn call_name(expr: &SyntaxExprOutput) -> Option<&str> {
 fn expr_name(expr: &SyntaxExprOutput) -> Option<&str> {
     match expr.kind {
         SyntaxExprKind::Var | SyntaxExprKind::Atom => expr.text.as_deref(),
-        SyntaxExprKind::FieldAccess | SyntaxExprKind::RecordAccess => expr.text.as_deref(),
+        SyntaxExprKind::FieldAccess => expr.text.as_deref(),
         _ => None,
     }
 }

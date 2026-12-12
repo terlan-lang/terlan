@@ -794,21 +794,7 @@ fn resolve_expr(
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = &scrutinee_type {
-                    // Option and Result preserve their applied payload types so
-                    // constructor binding can recover the exact generic value.
-                    // Other nominal unions need their provider-owned storage
-                    // shape here to expose aliased atom discriminants.
-                    let pattern_type = if matches!(
-                        scrutinee_type,
-                        CoreType::Apply { constructor, .. }
-                            if matches!(constructor.rsplit('.').next(), Some("Option" | "Result"))
-                    ) {
-                        scrutinee_type.clone()
-                    } else {
-                        receiver_storage_type(scrutinee_type, types)
-                            .unwrap_or_else(|| scrutinee_type.clone())
-                    };
-                    let pattern_type = expand_pattern_tag_aliases(&pattern_type, types);
+                    let pattern_type = case_pattern_type(scrutinee_type, types);
                     super::super::generic_specialization::bind_pattern_types(
                         &clause.pattern,
                         &pattern_type,
@@ -934,6 +920,23 @@ fn receiver_type_evidence(receiver: CoreType) -> CoreType {
 
 /// Expands atom aliases used as constructor discriminants without erasing
 /// nominal payload identities needed by receiver dispatch.
+fn case_pattern_type(scrutinee_type: &CoreType, types: &NominalTypes) -> CoreType {
+    // Option and Result preserve their applied payload types so
+    // constructor binding can recover the exact generic value.
+    // Other nominal unions need their provider-owned storage
+    // shape here to expose aliased atom discriminants.
+    let pattern_type = if matches!(
+        scrutinee_type,
+        CoreType::Apply { constructor, .. }
+            if matches!(constructor.rsplit('.').next(), Some("Option" | "Result"))
+    ) {
+        scrutinee_type.clone()
+    } else {
+        receiver_storage_type(scrutinee_type, types).unwrap_or_else(|| scrutinee_type.clone())
+    };
+    expand_pattern_tag_aliases(&pattern_type, types)
+}
+
 fn expand_pattern_tag_aliases(ty: &CoreType, types: &NominalTypes) -> CoreType {
     fn expand(
         ty: &CoreType,

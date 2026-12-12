@@ -1,6 +1,5 @@
 //! Compiler type conversion around the shared transactional interface store.
 
-use std::fs;
 use std::path::Path;
 
 use crate::commands::artifacts::DependencyManifest;
@@ -18,15 +17,10 @@ pub(crate) struct InterfacePublication {
 pub(crate) fn read_interface(cache_dir: &Path, module: &str) -> Option<String> {
     terlan_storage::interface_cache::read_interface(cache_dir, module)
         .and_then(|bytes| String::from_utf8(bytes).ok())
-        .or_else(|| fs::read_to_string(cache_dir.join(format!("{module}.typi"))).ok())
 }
 
 pub(crate) fn read_manifest(cache_dir: &Path, module: &str) -> Option<DependencyManifest> {
-    let Some(stored) = terlan_storage::interface_cache::read_manifest(cache_dir, module) else {
-        return fs::read_to_string(cache_dir.join(format!("{module}.typi.deps")))
-            .ok()
-            .and_then(|text| DependencyManifest::decode(&text));
-    };
+    let stored = terlan_storage::interface_cache::read_manifest(cache_dir, module)?;
     let mut syntax_contract_identity =
         syntax_contract_identity_from_fingerprint(stored.syntax_fingerprint);
     syntax_contract_identity.schema = stored.syntax_schema;
@@ -76,3 +70,29 @@ pub(crate) fn publish(cache_dir: &Path, entries: &[InterfacePublication]) -> Res
 #[cfg(test)]
 #[path = "interface_cache_test.rs"]
 mod tests;
+
+/// Publishes a test interface through the production store and retains its text
+/// document for editor navigation. Text files alone are not loadable summaries.
+#[cfg(test)]
+pub(crate) fn publish_fixture(
+    document: impl AsRef<Path>,
+    source: impl AsRef<str>,
+) -> std::io::Result<()> {
+    let document = document.as_ref();
+    let source = source.as_ref();
+    let header = crate::terlan_syntax::lalrpop_boundary::parse_lalrpop_module_header(source)
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let directory = document
+        .parent()
+        .ok_or_else(|| std::io::Error::other("missing fixture directory"))?;
+    publish(
+        directory,
+        &[InterfacePublication {
+            module: header.module_name,
+            interface: source.to_owned(),
+            manifest: None,
+        }],
+    )
+    .map_err(std::io::Error::other)?;
+    std::fs::write(document, source)
+}

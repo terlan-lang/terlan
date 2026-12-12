@@ -26,11 +26,11 @@ pub opaque type ReadableStreamBYOBReader.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamBYOBReader/releaseLock)
  */
-pub (receiver: ReadableStreamBYOBReader) release_lock(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableStreamBYOBReader) release_lock(): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     release_lock: () -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

@@ -1,18 +1,16 @@
 # CLI `interface` Command Internals
 
 This directory owns the `terlc interface` command runtime. The implementation in
-`mod.rs` is centered on converting checked interface syntax output into the
-serialized `.typi` interface artifact consumed by downstream compile phases.
+`mod.rs` converts checked `.terl` source into the transactional binary
+`interfaces.typi` bundle consumed by downstream compile phases.
 
 ## Responsibilities
 
 - Parse command-local interface arguments.
-- Read one or more `.terli` or `.terl` source files.
-- Parse interface source through the formal syntax-output path.
-- Validate handwritten declarations, their dependencies, and implementations
-  with sibling contracts through the shared formal pipeline.
-- Write deterministic `<module>.typi` and `<module>.typi.deps` files into the
-  configured output directory.
+- Read one or more `.terl` source files.
+- Parse source through the formal syntax-output path.
+- Validate declarations and their dependencies through the shared formal pipeline.
+- Publish every generated module interface in one atomic `interfaces.typi` bundle.
 
 ## Public Surface
 
@@ -22,30 +20,25 @@ Public methods or values exposed to callers include `run`.
 
 ## Core Model
 
-The command has no persistent cache state. `main.rs` owns global argument parsing and
-passes command-local strings plus `CliState` to this module. This module owns the
-interface-specific read, parse, conversion, and write flow.
+`main.rs` owns global argument parsing and passes command-local strings plus
+`CliState` to this module. This module owns interface extraction and one atomic
+cache-generation update.
 
 The main flow is:
 
 1. Collect and parse the source paths, rejecting duplicate module identities.
-2. Load sibling contracts and dependencies adjacent to every source directory.
-3. Expand inherited fields across the complete batch graph before resolving
-   clients, regardless of input order or whether parents use `.terl` or `.terli`.
-4. If handwritten contracts are present, validate all batch inputs before
-   publishing.
-5. Export summaries and dependency fingerprints for distribution tooling.
+2. Resolve the complete source dependency graph.
+3. Expand inherited fields before resolving clients, regardless of input order.
+4. Validate the complete batch before publishing.
+5. Atomically replace the binary bundle generation.
 
-Batches containing only uncontracted `.terl` files retain syntax-based extraction
-for standard-library bootstrapping. Contracted implementations export only their
-declared surface.
-Validation failures leave previously published summaries and manifests intact.
+Validation failures leave the previous bundle generation intact.
 
 Important invariants:
 
 - Interface generation uses formal syntax output, not the AST adapter path.
 - Parse errors are reported through the shared diagnostic renderer.
-- Output replacement is atomic per exported file.
+- Output replacement is atomic for the complete interface generation.
 
 ## Lifecycle
 
@@ -55,9 +48,9 @@ creates the configured export directory on demand and retains no process state.
 ## Integration Points
 
 - `main.rs`: routes `interface` and supplies `CliState`.
-- `terlan_syntax`: parses interface source into formal syntax output.
-- `terlan_hir`: converts syntax output into interface artifact text.
-- `write_if_changed_or_forced`: atomically publishes explicit exports.
+- `terlan_syntax`: parses source into formal syntax output.
+- `terlan_hir`: extracts public module interfaces.
+- `terlan_storage`: publishes the transactional binary interface bundle.
 
 ## Edge Cases
 
@@ -68,6 +61,5 @@ creates the configured export directory on demand and retains no process state.
 
 ## Testing Notes
 
-- Module tests cover contract enforcement, invalid dependencies, cross-directory
-  batch boundaries, and validation before publication. The broader CLI suite
-  covers ordinary extraction and output errors.
+- Module tests cover invalid dependencies, cross-directory batch boundaries,
+  validation before publication, and atomic cache replacement.

@@ -57,8 +57,8 @@ fn selected_alias_and_module_calls_keep_the_accepted_interface_overload() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("fixture")).unwrap();
     std::fs::write(
-        root.path().join("fixture/Provider.terli"),
-        "module fixture.Provider.\npub pick(input: Int): Int.\npub pick(input: Bool): Bool.\n",
+        root.path().join("fixture/Provider.terl"),
+        "module fixture.Provider.\npub pick(input: Int): Int -> input.\npub pick(input: Bool): Bool -> input.\n",
     )
     .unwrap();
     std::fs::write(root.path().join("sample.terl"), "module sample.\nimport fixture.Provider.{pick as alias}.\nimport fixture.Provider as Other.\npub number(): Int -> alias(1).\npub flag(): Bool -> Other.pick(true).\n").unwrap();
@@ -364,7 +364,7 @@ fn local_nested_shape_expansion_retains_canonical_declaration_origins() {
 #[test]
 fn imported_nested_shape_aliases_retain_provider_origins() {
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(root.path().join("provider.terli"), "module provider.\npub shape Wrapped(value) = {Atom[\"wrap\"], value}.\npub shape Nested(value) = Wrapped(value).\n").unwrap();
+    std::fs::write(root.path().join("provider.terl"), "module provider.\npub shape Wrapped(value) = {Atom[\"wrap\"], value}.\npub shape Nested(value) = Wrapped(value).\n").unwrap();
     std::fs::write(root.path().join("sample.terl"), "module sample.\nimport provider.{Nested as Alias}.\npub read(value: {Atom[\"wrap\"], Int}): Int -> case value { Alias(item) -> item }.\n").unwrap();
     let (bundle, status) = export_sources(root.path(), &CliState::default()).unwrap();
     assert_eq!(status, ExitCode::SUCCESS);
@@ -452,8 +452,8 @@ fn same_arity_overloads_retain_distinct_declaration_origins() {
 fn source_set_checks_imports_with_the_shared_interface_graph() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(
-        root.path().join("library.terli"),
-        "module library.\npub value(input: Int): Int.\n",
+        root.path().join("library.terl"),
+        "module library.\npub value(input: Int): Int -> input.\n",
     )
     .unwrap();
     std::fs::write(
@@ -465,7 +465,7 @@ fn source_set_checks_imports_with_the_shared_interface_graph() {
     assert_eq!(status, ExitCode::SUCCESS);
     assert_eq!(bundle["units"].as_array().unwrap().len(), 2);
     assert_eq!(bundle["units"][0]["export"]["module_name"], "library");
-    assert_eq!(bundle["units"][0]["export"]["status"], "interface_only");
+    assert_eq!(bundle["units"][0]["export"]["status"], "checked");
     assert_eq!(bundle["units"][1]["export"]["status"], "checked");
     assert_eq!(bundle["units"][1]["export"]["core"]["module"], "main");
 }

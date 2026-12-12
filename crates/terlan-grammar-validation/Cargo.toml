@@ -1,0 +1,27 @@
+[package]
+name = "terlan-grammar-validation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+canonical-program = ["dep:terlan-generated-parser", "dep:terlan-source-parser"]
+
+[dependencies]
+terlan-source-parser = { workspace = true, optional = true }
+terlan-generated-parser = { workspace = true, optional = true }
+terlan-lexer.workspace = true
+regex = "1"
+terlan-grammar.workspace = true
+lalrpop-util = { version = "=0.23.2", features = ["lexer"] }
+
+[build-dependencies]
+terlan-grammar.workspace = true
+terlan-parser-generator.workspace = true
+lalrpop = { version = "=0.23.2", default-features = false }
+
+[dev-dependencies]
+terlan-syntax-lowering.workspace = true
+terlan-syntax-types.workspace = true
+serde_json.workspace = true

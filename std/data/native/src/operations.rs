@@ -41,6 +41,7 @@ const fn value(mut contract: NativeResourceOperation) -> NativeResourceOperation
 /// Mutators return their receiver directly; a failed mutation is a boundary
 /// failure, not an Err value. Registration grants no host or worker capability.
 pub static RESOURCE_OPERATIONS: &[NativeResourceOperation] = &[
+    direct("std.data.json.encode", 1),
     direct("std.data.json.null", 0),
     direct("std.data.json.bool", 1),
     direct("std.data.json.int", 1),

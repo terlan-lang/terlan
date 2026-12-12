@@ -36,7 +36,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         Err(message) => {
             eprintln!("{message}");
             eprintln!(
-                "usage: terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terli|file.terls|dir>..."
+                "usage: terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>..."
             );
             return ExitCode::from(2);
         }

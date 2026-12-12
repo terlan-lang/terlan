@@ -1,7 +1,6 @@
 use super::*;
 use crate::terlan_hir::{
-    parse_interface_file, resolve_syntax_module_output_with_interfaces,
-    syntax_module_output_to_interface,
+    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
 };
 use crate::terlan_syntax::{
     parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
@@ -424,16 +423,6 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         "module option_summary_scope.\n\nimport std.core.Option.\nimport std.core.Ordering.\nimport std.core.Int.\nimport std.test.Test.\n\npub main(): Int -> 1.\n",
     )
     .expect("parse option summary interface scope");
-    let option_summary_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join("std/summaries/std.core.Option.typi");
-    let direct_option_function_keys = parse_interface_file(&option_summary_path)
-        .map(|(_module_name, interface)| {
-            let mut keys = interface.functions.keys().cloned().collect::<Vec<_>>();
-            keys.sort();
-            keys
-        })
-        .unwrap_or_default();
     let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&interface_scope);
     let option_compare_return = interfaces
         .get("std.core.Option")
@@ -452,10 +441,9 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
     assert_eq!(
         option_compare_return,
         Some("std.core.Ordering.Comparison"),
-        "loaded interfaces: {:?}; loaded std.core.Option function keys: {:?}; direct std.core.Option function keys: {:?}",
+        "loaded interfaces: {:?}; loaded std.core.Option function keys: {:?}",
         interface_keys,
-        option_function_keys,
-        direct_option_function_keys
+        option_function_keys
     );
     let option_interface = interfaces.get("std.core.Option").expect("option interface");
     let compare_signature = option_interface
@@ -502,6 +490,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         fresh_type_var_floor: 0,
         next_inference_var: &next_inference_var,
         current_module: "",
+        sql_verifier: None,
         database_schema: None,
         local_fns: &empty_fns,
         signatures: &empty_signatures,

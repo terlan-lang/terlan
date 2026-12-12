@@ -27,13 +27,13 @@ pub opaque type AnimationPlaybackEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationPlaybackEvent/currentTime)
  */
-pub (receiver: AnimationPlaybackEvent) current_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationPlaybackEvent) current_time(): Option[CSSNumberish].
 
 /**
  * The **`timelineTime`** read-only property of the AnimationPlaybackEvent interface represents the time value of the animation's AnimationTimeline at the moment the event is queued.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnimationPlaybackEvent/timelineTime)
  */
-pub (receiver: AnimationPlaybackEvent) timeline_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationPlaybackEvent) timeline_time(): Option[CSSNumberish].

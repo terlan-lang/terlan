@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type WebTransportOptions.
 
-pub (receiver: WebTransportOptions) allow_pooling(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportOptions) allow_pooling(): Option[Bool].
 
-pub (receiver: WebTransportOptions) require_unreliable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportOptions) require_unreliable(): Option[Bool].
 
-pub (receiver: WebTransportOptions) server_certificate_hashes(): Option[std.js.Array[std.js.Dom.WebTransportHash]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportOptions) server_certificate_hashes(): Option[std.js.Array[std.js.Dom.WebTransportHash]].

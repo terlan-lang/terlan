@@ -30,19 +30,19 @@ pub opaque type ScriptProcessorNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ScriptProcessorNode/bufferSize)
  */
-pub (receiver: ScriptProcessorNode) buffer_size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ScriptProcessorNode) buffer_size(): std.js.Number.JsNumber.
 
+@compiler.intrinsic
 pub (receiver: ScriptProcessorNode) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: ScriptProcessorNode) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

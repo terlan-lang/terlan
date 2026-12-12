@@ -29,59 +29,59 @@ pub opaque type SpeechSynthesisUtterance.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/lang)
  */
-pub (receiver: SpeechSynthesisUtterance) lang(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) lang(): JsString.
 
 /**
  * The **`pitch`** property of the SpeechSynthesisUtterance interface gets and sets the pitch at which the utterance will be spoken at.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/pitch)
  */
-pub (receiver: SpeechSynthesisUtterance) pitch(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) pitch(): JsNumber.
 
 /**
  * The **`rate`** property of the SpeechSynthesisUtterance interface gets and sets the speed at which the utterance will be spoken at.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/rate)
  */
-pub (receiver: SpeechSynthesisUtterance) rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) rate(): JsNumber.
 
 /**
  * The **`text`** property of the The text may be provided as plain text, or a well-formed SSML document.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/text)
  */
-pub (receiver: SpeechSynthesisUtterance) text(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) text(): JsString.
 
 /**
  * The **`voice`** property of the SpeechSynthesisUtterance interface gets and sets the voice that will be used to speak the utterance.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/voice)
  */
-pub (receiver: SpeechSynthesisUtterance) voice(): Option[std.js.Dom.SpeechSynthesisVoice] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) voice(): Option[std.js.Dom.SpeechSynthesisVoice].
 
 /**
  * The **`volume`** property of the SpeechSynthesisUtterance interface gets and sets the volume that the utterance will be spoken at.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechSynthesisUtterance/volume)
  */
-pub (receiver: SpeechSynthesisUtterance) volume(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisUtterance) volume(): JsNumber.
 
+@compiler.intrinsic
 pub (receiver: SpeechSynthesisUtterance) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SpeechSynthesisUtterance) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

@@ -130,7 +130,7 @@ fn is_test_declaration(annotations: &[SyntaxAnnotationOutput]) -> bool {
 fn is_test_source_path(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("Test.terl") || name.ends_with("Test.terli"))
+        .is_some_and(|name| name.ends_with("Test.terl"))
 }
 
 /// Recursively collects fake-test diagnostics from one expression.

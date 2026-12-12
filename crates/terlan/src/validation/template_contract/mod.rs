@@ -6,9 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::terlan_syntax::{span::Span, SyntaxDeclarationPayload, SyntaxModuleOutput};
-use crate::terlan_typeck::{
-    type_check_syntax_module_output_with_database_schema, DiagSeverity, Diagnostic,
-};
+use crate::terlan_typeck::{DiagSeverity, Diagnostic};
 
 mod expression;
 mod slots;
@@ -81,11 +79,22 @@ pub(crate) fn type_check_syntax_module_output_with_template_inputs(
             Ok(snapshot) => (snapshot, None),
             Err(error) => (None, Some(error.to_string())),
         };
-    let mut diagnostics = type_check_syntax_module_output_with_database_schema(
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    let mut diagnostics = crate::terlan_typeck::type_check_with_sql_verifier(
         module,
         resolved,
         database_schema.as_ref(),
+        Some(&crate::validation::sql_verifier::PackageVerifier::new(
+            source_path,
+        )),
     );
+    #[cfg(not(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen")))]
+    let mut diagnostics =
+        crate::terlan_typeck::type_check_syntax_module_output_with_database_schema(
+            module,
+            resolved,
+            database_schema.as_ref(),
+        );
     if let Some(message) = database_schema_error {
         diagnostics.push(Diagnostic {
             span: module.span.into(),

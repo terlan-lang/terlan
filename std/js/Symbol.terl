@@ -19,18 +19,18 @@ pub opaque type Symbol.
 /**
  * Returns a string representation of an object.
  */
-pub (receiver: Symbol) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Symbol) to_string(): JsString.
 
 /**
  * Returns the primitive value of the specified object.
  */
-pub (receiver: Symbol) value_of(): std.js.Symbol ->
-    native.
+@compiler.intrinsic
+pub (receiver: Symbol) value_of(): std.js.Symbol.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     to_string: () -> JsString,
     value_of: () -> std.js.Symbol,
-): BindingTarget ->
-    native.
+): BindingTarget.

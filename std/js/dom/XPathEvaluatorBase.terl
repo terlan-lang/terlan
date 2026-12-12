@@ -20,19 +20,19 @@ pub opaque type XPathEvaluatorBase.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createExpression)
  */
-pub (receiver: XPathEvaluatorBase) create_expression(expression: JsString): std.js.Dom.XPathExpression ->
-    native.
+@compiler.intrinsic
+pub (receiver: XPathEvaluatorBase) create_expression(expression: JsString): std.js.Dom.XPathExpression.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/createNSResolver)
  */
-pub (receiver: XPathEvaluatorBase) create_ns_resolver(node_resolver: Node): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: XPathEvaluatorBase) create_ns_resolver(node_resolver: Node): Node.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/evaluate)
  */
-pub (receiver: XPathEvaluatorBase) evaluate(expression: JsString, context_node: Node): std.js.Dom.XPathResult ->
-    native.
+@compiler.intrinsic
+pub (receiver: XPathEvaluatorBase) evaluate(expression: JsString, context_node: Node): std.js.Dom.XPathResult.

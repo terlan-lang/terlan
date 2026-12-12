@@ -245,8 +245,8 @@ pub(super) fn run_runtime_and_release_command(
         Some("vm-sql-macro-validation") => match run_vm_sql_macro_validation(Path::new(".")) {
             Ok(summary) => {
                 println!(
-                    "[vm-sql-macro-validation] sqlparser {}, {} diagnostics, contract {}; report written to {}.",
-                    summary.parser_version,
+                    "[vm-sql-macro-validation] package verifier {}, {} diagnostics, contract {}; report written to {}.",
+                    summary.verifier_abi,
                     summary.diagnostic_count,
                     summary.validation_contract_fingerprint,
                     summary.report_path.display()

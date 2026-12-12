@@ -244,7 +244,7 @@ pub value(): Int ->
 /// Verifies provider summaries produce selected function imports.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2`.
+/// - A sibling provider `.terl` that exports `add/2`.
 /// - A consumer source that calls `add` without importing it.
 ///
 /// Output:
@@ -266,8 +266,8 @@ pub(super) fn import_candidate_inserts_selected_function_from_provider_summary(
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -375,8 +375,8 @@ pub(super) fn import_candidate_rejects_stale_reexport_provider_summary() -> std_
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("wrapper.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("wrapper.terl"),
         "\
 module wrapper.
 
@@ -407,7 +407,7 @@ pub value(): Int ->
 /// Verifies generated binding summaries produce selected function imports.
 ///
 /// Inputs:
-/// - A generated-style `std/summaries/pkg.generated.Widget.typi` summary that
+/// - A generated-style `std/summaries/pkg.generated.Widget.terl` summary that
 ///   exports `render/1`.
 /// - A consumer source that calls `render` without importing it.
 ///
@@ -416,7 +416,7 @@ pub value(): Int ->
 ///   `import pkg.generated.Widget.{render}.`.
 ///
 /// Transformation:
-/// - Locks binding-generator `.typi` summaries into the same auto-import path
+/// - Locks binding-generator `.terl` summaries into the same auto-import path
 ///   as package-local provider summaries.
 #[test]
 pub(super) fn import_candidate_inserts_selected_function_from_generated_summary(
@@ -429,10 +429,10 @@ pub(super) fn import_candidate_inserts_selected_function_from_generated_summary(
         "terlan-import-action-generated-function-{}-{unique}",
         std::process::id()
     ));
-    let summary_dir = temp_dir.join("std").join("summaries");
+    let summary_dir = temp_dir.clone();
     fs::create_dir_all(&summary_dir)?;
-    fs::write(
-        summary_dir.join("pkg.generated.Widget.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        summary_dir.join("pkg.generated.Widget.terl"),
         "\
 module pkg.generated.Widget.
 
@@ -465,7 +465,7 @@ pub value(): String ->
 /// Verifies unknown-function diagnostics produce selected import edits.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2`.
+/// - A sibling provider `.terl` that exports `add/2`.
 /// - A consumer source that calls `add` without importing it.
 /// - Stable unknown-function diagnostic spellings for `add/2`.
 ///
@@ -486,8 +486,8 @@ pub(super) fn diagnostic_import_action_repairs_provider_function() -> std_io::Re
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -531,7 +531,7 @@ pub value(): Int ->
 /// Verifies selected imports from the same provider are grouped.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2` and `subtract/2`.
+/// - A sibling provider `.terl` that exports `add/2` and `subtract/2`.
 /// - A consumer source that already imports `subtract` from the provider.
 ///
 /// Output:
@@ -553,8 +553,8 @@ pub(super) fn import_candidate_groups_selected_function_with_existing_import() -
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -591,7 +591,7 @@ pub value(): Int ->
 /// Verifies provider constructors produce selected imports.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` whose module leaf differs from its exported
+/// - A sibling provider `.terl` whose module leaf differs from its exported
 ///   constructor name.
 /// - A consumer source that calls the constructor without importing it.
 ///
@@ -613,8 +613,8 @@ pub(super) fn import_candidate_inserts_selected_constructor_from_provider_summar
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("items.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("items.terl"),
         "\
 module items.
 
@@ -652,7 +652,7 @@ pub value(values: List[Int]): Items ->
 /// Verifies provider constructor diagnostics carry selected-import edits.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports constructor `Items`.
+/// - A sibling provider `.terl` that exports constructor `Items`.
 /// - A consumer source that calls `Items(values)` without importing it.
 /// - Stable unknown-constructor diagnostic spellings for `Items / 1`.
 ///
@@ -676,8 +676,8 @@ pub(super) fn diagnostic_import_action_contains_provider_constructor_workspace_e
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("items.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("items.terl"),
         "\
 module items.
 
@@ -726,7 +726,7 @@ pub value(values: List[Int]): Items ->
 /// Verifies constructor-pattern diagnostics produce provider import edits.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports constructor `Items`.
+/// - A sibling provider `.terl` that exports constructor `Items`.
 /// - A consumer source that pattern matches on `Items(values)` without
 ///   importing it.
 /// - Stable unknown-constructor-pattern diagnostic spellings for `Items`.
@@ -751,8 +751,8 @@ pub(super) fn diagnostic_import_action_repairs_provider_constructor_pattern() ->
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("items.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("items.terl"),
         "\
 module items.
 

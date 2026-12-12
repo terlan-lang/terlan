@@ -27,21 +27,21 @@ pub opaque type SpeechRecognitionResult.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResult/isFinal)
  */
-pub (receiver: SpeechRecognitionResult) is_final(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechRecognitionResult) is_final(): Bool.
 
 /**
  * The **`length`** read-only property of the — the number of SpeechRecognitionAlternative objects contained in the result (also referred to as 'n-best alternatives'.) The number of alternatives contained in the result depends on what the recognition was first initiated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResult/length)
  */
-pub (receiver: SpeechRecognitionResult) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechRecognitionResult) length(): JsNumber.
 
 /**
  * The **`item`** getter of the array syntax.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResult/item)
  */
-pub (receiver: SpeechRecognitionResult) item(index: JsNumber): std.js.Dom.SpeechRecognitionAlternative ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechRecognitionResult) item(index: JsNumber): std.js.Dom.SpeechRecognitionAlternative.

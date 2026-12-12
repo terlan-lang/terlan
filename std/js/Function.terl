@@ -20,11 +20,11 @@ pub opaque type Function.
 /**
  * Returns a string representation of a function.
  */
-pub (receiver: Function) to_string(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Function) to_string(): std.js.String.JsString.
 
-pub (receiver: Function) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Function) length(): std.js.Number.JsNumber.
 
-pub (receiver: Function) caller(): Function ->
-    native.
+@compiler.intrinsic
+pub (receiver: Function) caller(): Function.

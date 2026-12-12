@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DelayOptions.
 
-pub (receiver: DelayOptions) delay_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DelayOptions) delay_time(): Option[JsNumber].
 
-pub (receiver: DelayOptions) max_delay_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DelayOptions) max_delay_time(): Option[JsNumber].

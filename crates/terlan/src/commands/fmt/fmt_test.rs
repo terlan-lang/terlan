@@ -106,35 +106,17 @@ add(x: Int): Int -> x.
     assert!(error.contains("source export declarations are not part of canonical Terlan"));
 }
 
-/// Verifies that `terlc fmt` still treats `.terli` export summaries as
-/// interface metadata rather than source module visibility.
-///
-/// Inputs:
-/// - A `.terli` path and interface source containing an export summary.
-///
-/// Output:
-/// - Formatted interface text preserving the export summary.
-///
-/// Transformation:
-/// - Selects interface parsing by extension, validates the formal
-///   syntax-output path, then formats the parse tree interface module.
+/// A legacy file extension cannot restore removed source-export syntax.
 #[test]
-fn fmt_preserves_interface_export_summaries() {
-    let formatted = parse_source(
-        "sample.terli",
-        r#"
-module sample.
-export add/1.
-"#,
-    )
-    .expect("interface export summaries remain valid formatter input");
-
-    assert!(formatted.contains("export add/1."));
+fn fmt_rejects_legacy_interface_export_summaries() {
+    let error = parse_source("sample.terli", "module sample.\nexport add/1.\n")
+        .expect_err("source exports remain rejected for legacy extensions");
+    assert!(error.contains("source export declarations are not part of canonical Terlan"));
 }
 
-/// Default declarations use the ordinary module shorthand.
+/// An explicit selected type must not become a broader default-type import.
 #[test]
-fn fmt_normalizes_default_declaration_import() {
+fn fmt_preserves_explicit_default_declaration_import() {
     let formatted = parse_source(
         "sample.terl",
         r#"
@@ -147,8 +129,8 @@ pub value(error: Error): Error -> error.
     )
     .expect("explicit default type import should format");
 
-    assert!(formatted.contains("import std.core.Error.\n"));
-    assert!(!formatted.contains("import std.core.Error.Error."));
+    assert!(formatted.contains("import std.core.Error.Error."));
+    assert!(!formatted.contains("import std.core.Error.\n"));
 }
 
 /// Verifies `terlc fmt` normalizes TypeDoc block marker spacing.
@@ -638,30 +620,18 @@ fn collect_std_non_test_source_paths(dir: &Path, paths: &mut Vec<PathBuf>) -> Re
     Ok(())
 }
 
-/// Verifies the command wrapper accepts interface summary files.
-///
-/// Inputs:
-/// - A temporary `.terli` file containing an export summary.
-///
-/// Output:
-/// - Success exit code.
-///
-/// Transformation:
-/// - Reads from disk, selects interface parsing by extension, and prints the
-///   formatter result.
+/// Rejected legacy input must remain unchanged when formatting with write mode.
 #[test]
-fn fmt_command_formats_interface_file() {
-    let dir = temp_dir("fmt", "interface_file");
+fn fmt_command_rejects_legacy_interface_without_rewriting_it() {
+    let dir = temp_dir("fmt", "legacy_interface");
     let path = dir.join("Sample.terli");
-    write_file(
-        &path,
-        r#"
-module sample.
-export value/1.
-"#,
+    let source = "module sample.\nexport value/1.\n";
+    write_file(&path, source);
+    assert_ne!(
+        run(&["--write".to_string(), path.display().to_string()]),
+        ExitCode::SUCCESS
     );
-
-    assert_eq!(run(&[path.display().to_string()]), ExitCode::SUCCESS);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
 }
 
 /// Verifies explicit single-file write mode formats only after parsing succeeds.

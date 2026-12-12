@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type BiquadFilterOptions.
 
-pub (receiver: BiquadFilterOptions) q(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterOptions) q(): Option[JsNumber].
 
-pub (receiver: BiquadFilterOptions) detune(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterOptions) detune(): Option[JsNumber].
 
-pub (receiver: BiquadFilterOptions) frequency(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterOptions) frequency(): Option[JsNumber].
 
-pub (receiver: BiquadFilterOptions) gain(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: BiquadFilterOptions) gain(): Option[JsNumber].

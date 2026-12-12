@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type MIDIOptions.
 
-pub (receiver: MIDIOptions) software(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MIDIOptions) software(): Option[Bool].
 
-pub (receiver: MIDIOptions) sysex(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MIDIOptions) sysex(): Option[Bool].

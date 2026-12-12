@@ -77,7 +77,7 @@ inventory_at(paths: List[String], inventory: CacheInventory): CacheInventory ->
         [path | rest] ->
             if {
                 not is_revision_cache(path) -> inventory_at(rest, inventory);
-                _ -> let interface_cache = child(path, "interfaces.tic");
+                _ -> let interface_cache = child(path, "interfaces.typi");
                 when {
                     Ok(times) <- timestamps(interface_cache);
                     Ok(usage) <- tree_usage(path)
@@ -158,8 +158,8 @@ make_fixture(root: String, name: String, modified_unix_ns: Int): Bool ->
     let directory = child(root, name);
     when {
         Ok(Unit) <- create_all(directory);
-        Ok(Unit) <- write_text(child(directory, "interfaces.tic"), name);
-        Ok(Unit) <- set_timestamps(child(directory, "interfaces.tic"), modified_unix_ns, modified_unix_ns)
+        Ok(Unit) <- write_text(child(directory, "interfaces.typi"), name);
+        Ok(Unit) <- set_timestamps(child(directory, "interfaces.typi"), modified_unix_ns, modified_unix_ns)
     } else {
         _ -> false
     };
@@ -183,10 +183,10 @@ run_self_test(root: String): Bool ->
             and make_fixture(root, stale_a, now - 7_200_000_000_000)
             and make_fixture(root, stale_b, now - 10_800_000_000_000);
     let outcome = cleanup(root, 2, now - 1_800_000_000_000);
-    let newest_value = read_text(child(child(root, newest), "interfaces.tic"));
-    let previous_value = read_text(child(child(root, previous), "interfaces.tic"));
-    let stale_a_exists = exists(child(child(root, stale_a), "interfaces.tic"));
-    let stale_b_exists = exists(child(child(root, stale_b), "interfaces.tic"));
+    let newest_value = read_text(child(child(root, newest), "interfaces.typi"));
+    let previous_value = read_text(child(child(root, previous), "interfaces.typi"));
+    let stale_a_exists = exists(child(child(root, stale_a), "interfaces.typi"));
+    let stale_b_exists = exists(child(child(root, stale_b), "interfaces.typi"));
     let repository_cleanup_works = run_repository_cleanup(root);
     let removed = remove_all(root);
     when {

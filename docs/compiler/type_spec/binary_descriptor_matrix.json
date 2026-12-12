@@ -100,7 +100,7 @@
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",
     "tests/std/RELEASE_API_TESTS.tsv",
-    "std/summaries/std.binary.Binary.typi"
+    "std/binary/Binary.terl"
   ],
   "gate": "binary-descriptor-check"
 }

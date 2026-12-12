@@ -599,7 +599,7 @@ pub struct Point {
 }.
 
 pub read(point: Point): Int ->
-    point#Point.x.
+    point.x.
 ";
     let artifacts = compile_syntax_module_through_phases_with_profile(
         "js_core_direct_record_access.terl",

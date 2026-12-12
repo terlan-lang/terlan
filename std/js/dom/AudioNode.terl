@@ -28,70 +28,70 @@ pub opaque type AudioNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/channelCount)
  */
-pub (receiver: AudioNode) channel_count(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) channel_count(): JsNumber.
 
 /**
  * The read-only `context` property of the the node is participating in.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/context)
  */
-pub (receiver: AudioNode) context(): std.js.Dom.BaseAudioContext ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) context(): std.js.Dom.BaseAudioContext.
 
 /**
  * The `numberOfInputs` property of the AudioNode interface returns the number of inputs feeding the node.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfInputs)
  */
-pub (receiver: AudioNode) number_of_inputs(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) number_of_inputs(): JsNumber.
 
 /**
  * The `numberOfOutputs` property of the AudioNode interface returns the number of outputs coming out of the node.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/numberOfOutputs)
  */
-pub (receiver: AudioNode) number_of_outputs(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) number_of_outputs(): JsNumber.
 
 /**
  * The `connect()` method of the AudioNode interface lets you connect one of the node's outputs to a target, which may be either another `AudioNode` (thereby directing the sound data to the specified node) or an change the value of that parameter over time.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/connect)
  */
+@compiler.intrinsic
 pub (receiver: AudioNode) connect(
     destination_node: AudioNode,
     output: Option[JsNumber],
     input: Option[JsNumber],
-): AudioNode ->
-    native.
+): AudioNode.
 
-pub (receiver: AudioNode) connect_overload_2(destination_param: AudioParam, output: Option[JsNumber]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) connect_overload_2(destination_param: AudioParam, output: Option[JsNumber]): Unit.
 
 /**
  * The **`disconnect()`** method of the AudioNode interface lets you disconnect one or more nodes from the node on which the method is called.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioNode/disconnect)
  */
-pub (receiver: AudioNode) disconnect(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect(): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_2(output: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_2(output: JsNumber): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_3(destination_node: AudioNode): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_3(destination_node: AudioNode): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_4(destination_node: AudioNode, output: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_4(destination_node: AudioNode, output: JsNumber): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_5(destination_node: AudioNode, output: JsNumber, input: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_5(destination_node: AudioNode, output: JsNumber, input: JsNumber): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_6(destination_param: AudioParam): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_6(destination_param: AudioParam): Unit.
 
-pub (receiver: AudioNode) disconnect_overload_7(destination_param: AudioParam, output: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioNode) disconnect_overload_7(destination_param: AudioParam, output: JsNumber): Unit.

@@ -244,16 +244,14 @@ impl Drop for TestRepo {
 }
 
 const COMPLETE_MAKEFILE: &str = r#"
-vm-model-sync-store-check: vm-web-route-schema-client-check
-	$(MAKE) native-boundary-postgres-check
-	$(MAKE) db-command-check
+vm-model-sync-store-check: \
+	vm-web-deployment-profile-check \
+	http-route-discovery-check \
+	web-profile-preflight \
+	native-boundary-postgres-check \
+	db-command-check
 	$(TERLC) test std/vm/ModelSyncTest.terl
-	bash scripts/run_exact_cargo_test.sh -p terlan formal_pipeline::formal_pipeline_test::persistence_and_effect_interfaces::embedded_std_interfaces_include_vm_model_sync_contract -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::model_sync::model_sync_test::vm_model_sync_store_rejects_stale_versions_without_mutation -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::model_sync::model_sync_test::vm_model_sync_projects_adapter_row_into_typed_model_row -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::model_sync::model_sync_test::vm_model_sync_permission_policy_rejects_field_level_drift -- --exact
-	$(RUST_TEST) --locked -p terlan --bin terlan-quality vm_model_sync_store_test
-	$(CARGO) run -p terlan --bin terlan-quality --quiet -- vm-model-sync-store
+	$(TERLAN_QUALITY) vm-model-sync-store
 "#;
 
 #[test]
@@ -359,7 +357,7 @@ fn vm_model_sync_store_rejects_missing_make_gate_term() {
     repo.write_complete_fixture().expect("write fixture");
     repo.write(
         "Makefile",
-        &COMPLETE_MAKEFILE.replace("$(MAKE) native-boundary-postgres-check", ""),
+        &COMPLETE_MAKEFILE.replace("native-boundary-postgres-check", ""),
     )
     .expect("rewrite makefile");
 

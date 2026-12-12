@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DeviceMotionEventAccelerationInit.
 
-pub (receiver: DeviceMotionEventAccelerationInit) x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventAccelerationInit) x(): Option[JsNumber].
 
-pub (receiver: DeviceMotionEventAccelerationInit) y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventAccelerationInit) y(): Option[JsNumber].
 
-pub (receiver: DeviceMotionEventAccelerationInit) z(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventAccelerationInit) z(): Option[JsNumber].

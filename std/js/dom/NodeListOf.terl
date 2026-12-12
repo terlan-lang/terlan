@@ -14,5 +14,5 @@ module std.js.Dom.NodeListOf.
 
 pub opaque type NodeListOf[TNode].
 
-pub (receiver: NodeListOf[TNode]) item(index: std.js.Number.JsNumber): TNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: NodeListOf[TNode]) item(index: std.js.Number.JsNumber): TNode.

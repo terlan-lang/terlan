@@ -23,6 +23,18 @@ import std.core.{Error, Option, Result, String}.
 pub opaque type Json.
 
 /**
+ * Values with a built-in JSON representation. Checked recursively at the call site.
+ */
+pub trait JsonEncodable[T] {
+}.
+
+/**
+ * Encodes a value using its JSON representation.
+ */
+@compiler.native
+pub encode[T](value: T)[JsonEncodable[T]]: Json.
+
+/**
  * JsonError is the portable error returned by JSON operations.
  *
  * Input: includes the neutral `code` and `message` fields from
@@ -206,13 +218,13 @@ pub object(): Json.
 /**
  * Appends a value to a JSON array.
  *
- * Input: one mutable JSON array receiver and one JSON value.
+ * Input: one mutable JSON array receiver and one JSON-encodable value.
  * Output: the same JSON array for fluent construction.
  * Transformation: updates the mutable receiver through the native JSON
  * builder capability without exposing the backend array representation.
  */
 @compiler.native {std.data.json.array_push}
-pub (mut json: Json) push(value: Json): Json.
+pub (mut json: Json) push[T](value: T)[JsonEncodable[T]]: Json.
 
 /**
  * Appends another array and returns the same array for fluent construction.
@@ -223,25 +235,25 @@ pub (mut json: Json) extend(values: Json): Json.
 /**
  * Replaces one existing JSON array element.
  *
- * Input: a mutable JSON array receiver, a zero-based index, and a JSON value.
+ * Input: a mutable JSON array receiver, a zero-based index, and a JSON-encodable value.
  * Output: the same JSON array when the index exists; invalid receivers and indices fail at
  * the native boundary with the same stable errors as `at`.
  * Transformation: replaces exactly one owned array element without exposing
  * or aliasing the backend JSON representation.
  */
 @compiler.native {std.data.json.array_set}
-pub (mut json: Json) set(index: Int, value: Json): Json.
+pub (mut json: Json) set[T](index: Int, value: T)[JsonEncodable[T]]: Json.
 
 /**
  * Inserts or replaces a member on a JSON object.
  *
- * Input: one mutable JSON object receiver, one UTF-8 key, and one JSON value.
+ * Input: one mutable JSON object receiver, one UTF-8 key, and one JSON-encodable value.
  * Output: the same JSON object for fluent construction.
  * Transformation: updates the mutable receiver through the native JSON
  * builder capability without exposing the backend object representation.
  */
 @compiler.native {std.data.json.object_put}
-pub (mut json: Json) put(key: String, value: Json): Json.
+pub (mut json: Json) put[T](key: String, value: T)[JsonEncodable[T]]: Json.
 
 /**
  * Removes one existing member from a JSON object.

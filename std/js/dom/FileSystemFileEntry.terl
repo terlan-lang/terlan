@@ -24,8 +24,8 @@ pub opaque type FileSystemFileEntry.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FileSystemFileEntry/file)
  */
+@compiler.intrinsic
 pub (receiver: FileSystemFileEntry) file_(
     success_callback: std.js.Dom.FileCallback,
     error_callback: std.core.Option[std.js.Dom.ErrorCallback],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

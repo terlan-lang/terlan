@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type WriteParams.
 
-pub (receiver: WriteParams) data(): Option[std.js.Dom.Blob | std.js.Dom.BufferSource | std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WriteParams) data(): Option[std.js.Dom.Blob | std.js.Dom.BufferSource | std.js.String.JsString].
 
-pub (receiver: WriteParams) position(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WriteParams) position(): Option[JsNumber].
 
-pub (receiver: WriteParams) size(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WriteParams) size(): Option[JsNumber].

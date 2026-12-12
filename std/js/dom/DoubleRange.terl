@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DoubleRange.
 
-pub (receiver: DoubleRange) max(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DoubleRange) max(): Option[JsNumber].
 
-pub (receiver: DoubleRange) min(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DoubleRange) min(): Option[JsNumber].

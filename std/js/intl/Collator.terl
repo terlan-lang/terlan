@@ -18,15 +18,15 @@ import std.js.String.{JsString}.
 
 pub opaque type Collator.
 
-pub (receiver: Collator) compare(x: JsString, y: JsString): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Collator) compare(x: JsString, y: JsString): JsNumber.
 
-pub (receiver: Collator) resolved_options(): ResolvedCollatorOptions ->
-    native.
+@compiler.intrinsic
+pub (receiver: Collator) resolved_options(): ResolvedCollatorOptions.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     compare: (JsString, JsString) -> JsNumber,
     resolved_options: () -> ResolvedCollatorOptions,
-): BindingTarget ->
-    native.
+): BindingTarget.

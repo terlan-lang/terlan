@@ -40,7 +40,7 @@ impl TestRepo {
             "crates/terlan/src/compiler/syntax/syntax_output/config.rs",
             r#"
 SyntaxConfigEntryOutput SyntaxConfigValueOutput is_config_declaration_kind
-parse_config_entries ConfigEntryParser
+parse_config_entries terlan_source_parser::parse_metadata terlan_syntax_lowering::lower_metadata
 "#,
         )?;
         self.write(
@@ -59,17 +59,6 @@ pub type Config = passphrase_env: Option[String]
 pub auto(domains: List[String], email: String): Config
 pub manual(cert: String, key: String): Config
 pub internal(server_name: String): Config
-"#,
-        )?;
-        self.write(
-            "std/summaries/std.http.Tls.typi",
-            r#"
-pub type Config =
-    {mode: Mode, domains: List[String], email: Option[String], primary_provider: Option[Provider], fallback_provider: Option[Provider], cert: Option[String], key: Option[String], passphrase_env: Option[String], ca: Option[String], server_name: Option[String], trust_local: Bool}.
-
-pub auto(domains: List[String], email: String): Config.
-pub internal(server_name: String): Config.
-pub manual(cert: String, key: String): Config.
 "#,
         )?;
         self.write(
@@ -255,7 +244,7 @@ fn vm_web_config_secret_boundary_writes_report_for_complete_gate() {
 
     let summary = run_vm_web_config_secret_boundary(repo.root()).expect("quality check");
 
-    assert_eq!(summary.config_schema_count, 8);
+    assert_eq!(summary.config_schema_count, 7);
     assert_eq!(summary.rejected_config_count, 11);
     assert_eq!(summary.redaction_check_count, 10);
     assert_eq!(summary.secret_usage_check_count, 8);
@@ -263,7 +252,6 @@ fn vm_web_config_secret_boundary_writes_report_for_complete_gate() {
     let report = fs::read_to_string(summary.report_path).expect("read report");
     assert!(report.contains("terlan-vm-web-config-secret-boundary-report-v1"));
     assert!(report.contains("std.http.Tls.Config"));
-    assert!(report.contains("generated std.http.Tls config summary"));
     assert!(report.contains("TLS passphrase_env is copied from manifest to VM TLS plan"));
     assert!(report.contains("native helper_env is applied to child process environments"));
     assert!(report.contains("staging.rejectedUntilProfileSpecificSecretSources"));
@@ -388,24 +376,6 @@ fn vm_web_config_secret_boundary_rejects_missing_tls_std_anchor() {
 
     let error = run_vm_web_config_secret_boundary(repo.root()).expect_err("anchor should fail");
 
-    assert!(error.contains("passphrase_env: Option[String]"));
-}
-
-#[test]
-fn vm_web_config_secret_boundary_rejects_stale_generated_tls_summary() {
-    let repo = TestRepo::new("stale-generated-tls-summary").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    let path = repo.root().join("std/summaries/std.http.Tls.typi");
-    let source = fs::read_to_string(&path).expect("generated TLS summary");
-    repo.write(
-        "std/summaries/std.http.Tls.typi",
-        &source.replace("passphrase_env: Option[String]", ""),
-    )
-    .expect("rewrite generated TLS summary");
-
-    let error = run_vm_web_config_secret_boundary(repo.root()).expect_err("anchor should fail");
-
-    assert!(error.contains("generated TLS config summary"));
     assert!(error.contains("passphrase_env: Option[String]"));
 }
 

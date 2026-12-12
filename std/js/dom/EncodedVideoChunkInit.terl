@@ -16,8 +16,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type EncodedVideoChunkInit.
 
-pub (receiver: EncodedVideoChunkInit) duration(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedVideoChunkInit) duration(): std.core.Option[JsNumber].
 
-pub (receiver: EncodedVideoChunkInit) timestamp(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedVideoChunkInit) timestamp(): JsNumber.

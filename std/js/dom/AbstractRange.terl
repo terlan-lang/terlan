@@ -27,37 +27,37 @@ pub opaque type AbstractRange.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbstractRange/collapsed)
  */
-pub (receiver: AbstractRange) collapsed(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: AbstractRange) collapsed(): Bool.
 
 /**
  * The read-only **`endContainer`** property of the AbstractRange interface returns the Node in which the end of the range is located.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbstractRange/endContainer)
  */
-pub (receiver: AbstractRange) end_container(): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: AbstractRange) end_container(): Node.
 
 /**
  * The **`endOffset`** property of the AbstractRange interface returns the offset into the end node of the range's end position.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbstractRange/endOffset)
  */
-pub (receiver: AbstractRange) end_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AbstractRange) end_offset(): JsNumber.
 
 /**
  * The read-only **`startContainer`** property of the AbstractRange interface returns the start Node for the range.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbstractRange/startContainer)
  */
-pub (receiver: AbstractRange) start_container(): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: AbstractRange) start_container(): Node.
 
 /**
  * The read-only **`startOffset`** property of the AbstractRange interface returns the offset into the start node of the range's start position.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbstractRange/startOffset)
  */
-pub (receiver: AbstractRange) start_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AbstractRange) start_offset(): JsNumber.

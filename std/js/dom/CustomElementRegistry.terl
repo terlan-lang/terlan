@@ -28,41 +28,41 @@ pub opaque type CustomElementRegistry.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomElementRegistry/define)
  */
+@compiler.intrinsic
 pub (receiver: CustomElementRegistry) define(
     name: JsString,
     constructor_: CustomElementConstructor,
     options: Option[std.js.Dom.ElementDefinitionOptions],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * The **`get()`** method of the previously-defined custom element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomElementRegistry/get)
  */
-pub (receiver: CustomElementRegistry) get(name: JsString): Option[CustomElementConstructor] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CustomElementRegistry) get(name: JsString): Option[CustomElementConstructor].
 
 /**
  * The **`getName()`** method of the previously-defined custom element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomElementRegistry/getName)
  */
-pub (receiver: CustomElementRegistry) get_name(constructor_: CustomElementConstructor): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CustomElementRegistry) get_name(constructor_: CustomElementConstructor): Option[JsString].
 
 /**
  * The **`upgrade()`** method of the elements in a Node subtree, even before they are connected to the main document.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomElementRegistry/upgrade)
  */
-pub (receiver: CustomElementRegistry) upgrade(root: std.js.Dom.Node): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CustomElementRegistry) upgrade(root: std.js.Dom.Node): Unit.
 
 /**
  * The **`whenDefined()`** method of the resolves when the named element is defined.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomElementRegistry/whenDefined)
  */
-pub (receiver: CustomElementRegistry) when_defined(name: JsString): std.js.Promise[CustomElementConstructor] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CustomElementRegistry) when_defined(name: JsString): std.js.Promise[CustomElementConstructor].

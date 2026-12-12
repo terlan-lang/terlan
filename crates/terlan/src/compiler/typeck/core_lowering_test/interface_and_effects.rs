@@ -63,28 +63,6 @@ fn native_declarations_include_the_postgres_provider_operation_catalog() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
-/// Old packages keep their native ABI while repository fixtures use bodyless declarations.
-#[test]
-fn legacy_native_placeholder_syntax_preserves_the_bodyless_native_abi() {
-    let cores = [
-        "module example.Native. @compiler.native pub read(value: Int): Int.",
-        "module example.Native. @compiler.native {example.native.read} pub read(value: Int): Int -> native.",
-    ].map(|source| {
-        let syntax = parse_module_as_syntax_output(source).unwrap();
-        let resolved = resolve_syntax_module_output(&syntax).module;
-        assert!(type_check_syntax_module_output(&syntax, &resolved).is_empty());
-        lower_syntax_module_output_to_core(&syntax, &resolved)
-    });
-    assert_eq!(
-        cores[0].functions[0].native_operation,
-        cores[1].functions[0].native_operation
-    );
-    let bodyless =
-        crate::compiler::native_ir::NativeModule::lower_application(&[&cores[0]]).unwrap();
-    let legacy = crate::compiler::native_ir::NativeModule::lower_application(&[&cores[1]]).unwrap();
-    assert_eq!(bodyless, legacy);
-}
-
 #[test]
 fn native_receiver_declarations_keep_aliases_mutability_and_default_adapters() {
     let syntax = parse_module_as_syntax_output("module vectors.Vector. pub opaque type Vector. @compiler.native {std.native.collections.vector.length} pub (vector: Vector) len(): Int. @compiler.native {fixture.adjust} pub (mut vector: Vector) adjust(amount: Int = 2): Unit.").unwrap();

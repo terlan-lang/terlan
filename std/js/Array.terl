@@ -49,14 +49,14 @@ pub impl ToArray[List[T], T] for List[T] {
 /**
  * Implements JavaScript array allocation for construction and list conversion.
  */
-from_list[T](values: List[T]): Array[T] ->
-    native.
+@compiler.intrinsic
+from_list[T](values: List[T]): Array[T].
 
 /**
  * Uses the same native array through its readonly binding type.
  */
-pub (array: Array[T]) as_readonly(): ReadonlyArray[T] ->
-    native.
+@compiler.intrinsic
+pub (array: Array[T]) as_readonly(): ReadonlyArray[T].
 
 /**
  * Converts a JavaScript-native array into a portable list.
@@ -66,8 +66,8 @@ pub (array: Array[T]) as_readonly(): ReadonlyArray[T] ->
  * Transformation: asks the JavaScript target backend to copy or view the
  * array as a portable list at the platform boundary.
  */
-pub (array: Array[T]) to_list(): List[T] ->
-    native.
+@compiler.intrinsic
+pub (array: Array[T]) to_list(): List[T].
 
 /**
  * Returns the number of values in a JavaScript-native array.
@@ -77,8 +77,8 @@ pub (array: Array[T]) to_list(): List[T] ->
  * Transformation: observes the target-native array length without changing
  * array contents.
  */
-pub (array: Array[T]) length(): Int ->
-    native.
+@compiler.intrinsic
+pub (array: Array[T]) length(): Int.
 
 /**
  * Returns the value at a zero-based index.
@@ -88,8 +88,8 @@ pub (array: Array[T]) length(): Int ->
  * Transformation: delegates indexed read semantics to the JavaScript target
  * backend and backs read-only bracket syntax through `IndexGet`.
  */
-pub (array: Array[T]) get_at(index: Int): T ->
-    native.
+@compiler.intrinsic
+pub (array: Array[T]) get_at(index: Int): T.
 
 /**
  * Returns an iterator over a JavaScript-native array.
@@ -99,8 +99,8 @@ pub (array: Array[T]) get_at(index: Int): T ->
  * Transformation: bridges JavaScript array iteration into Terlan's portable
  * iterator contract without exposing JavaScript iterator protocol details.
  */
-pub (array: Array[T]) iterator(): Iterator[T] ->
-    native.
+@compiler.intrinsic
+pub (array: Array[T]) iterator(): Iterator[T].
 
 /**
  * Connects JavaScript-native arrays to portable iterable traversal.

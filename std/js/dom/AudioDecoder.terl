@@ -29,59 +29,59 @@ pub opaque type AudioDecoder.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/decodeQueueSize)
  */
-pub (receiver: AudioDecoder) decode_queue_size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) decode_queue_size(): std.js.Number.JsNumber.
 
 /**
  * The **`close()`** method of the AudioDecoder interface ends all pending work and releases system resources.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/close)
  */
-pub (receiver: AudioDecoder) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) close(): Unit.
 
 /**
  * The **`configure()`** method of the AudioDecoder interface enqueues a control message to configure the audio decoder for decoding chunks.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/configure)
  */
-pub (receiver: AudioDecoder) configure(config: std.js.Dom.AudioDecoderConfig): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) configure(config: std.js.Dom.AudioDecoderConfig): Unit.
 
 /**
  * The **`decode()`** method of the AudioDecoder interface enqueues a control message to decode a given chunk of audio.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/decode)
  */
-pub (receiver: AudioDecoder) decode(chunk: std.js.Dom.EncodedAudioChunk): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) decode(chunk: std.js.Dom.EncodedAudioChunk): Unit.
 
 /**
  * The **`flush()`** method of the AudioDecoder interface returns a Promise that resolves once all pending messages in the queue have been completed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/flush)
  */
-pub (receiver: AudioDecoder) flush(): std.js.Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) flush(): std.js.Promise[Unit].
 
 /**
  * The **`reset()`** method of the AudioDecoder interface resets all states including configuration, control messages in the control message queue, and all pending callbacks.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AudioDecoder/reset)
  */
-pub (receiver: AudioDecoder) reset(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoder) reset(): Unit.
 
+@compiler.intrinsic
 pub (receiver: AudioDecoder) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: AudioDecoder) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

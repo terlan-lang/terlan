@@ -133,8 +133,7 @@ pub (list: List[T]) subtract(values: List[T]): List[T] ->
  * the efficient representation behind the opaque iterator type.
  */
 @compiler.intrinsic
-pub (list: List[T]) iterator(): std.collections.Iterator[T] ->
-    native.
+pub (list: List[T]) iterator(): std.collections.Iterator[T].
 
 /**
  * Applies a callback to each value in a list.

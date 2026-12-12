@@ -52,7 +52,7 @@ pub capture(root: String, keys: List[String]): Result[Context, String] ->
         _ -> Err("publication preparation requires Linux x86_64")
     };
     (let env = PreparationEnvironment.selected(keys);
-(when {
+when {
     Ok(revision) <- OwnerTools.run(root, "git", ["rev-parse", "HEAD"], env);
     Ok(changes) <- OwnerTools.run(root, "git", ["status", "--porcelain", "--untracked-files=normal"], env);
     true <- changes == "";
@@ -69,4 +69,4 @@ Ok(
         environment = env,
         runtime_tools = tools,
     ),
-))).
+)).

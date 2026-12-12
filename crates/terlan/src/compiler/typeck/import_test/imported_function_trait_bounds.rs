@@ -2,9 +2,7 @@ use super::*;
 use crate::terlan_hir::{
     resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
 };
-use crate::terlan_syntax::{
-    parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
-};
+use crate::terlan_syntax::parse_module_as_syntax_output;
 
 /// An imported generic function carries its trait evidence transitively.
 #[test]
@@ -199,10 +197,9 @@ pub resolve[Provider, Value, Failure](
     .expect("consumer contract fixture");
 
     let mut interfaces = HashMap::new();
-    let result = parse_interface_module_as_syntax_output(include_str!(
-        "../../../../../../std/summaries/std.core.Result.typi"
-    ))
-    .expect("standard Result interface");
+    let result =
+        parse_module_as_syntax_output(include_str!("../../../../../../std/core/Result.terl"))
+            .expect("standard Result interface");
     interfaces.insert(
         result.module_name.clone(),
         syntax_module_output_to_interface(&result),

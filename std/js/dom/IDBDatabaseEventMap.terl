@@ -16,14 +16,14 @@ import std.js.Dom.{Event}.
 
 pub opaque type IDBDatabaseEventMap.
 
-pub (receiver: IDBDatabaseEventMap) abort(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseEventMap) abort(): Event.
 
-pub (receiver: IDBDatabaseEventMap) close(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseEventMap) close(): Event.
 
-pub (receiver: IDBDatabaseEventMap) error(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseEventMap) error(): Event.
 
-pub (receiver: IDBDatabaseEventMap) versionchange(): std.js.Dom.IDBVersionChangeEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabaseEventMap) versionchange(): std.js.Dom.IDBVersionChangeEvent.

@@ -18,38 +18,38 @@ import std.js.String.{JsString}.
 
 pub opaque type RTCTransportStats.
 
-pub (receiver: RTCTransportStats) bytes_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) bytes_received(): Option[JsNumber].
 
-pub (receiver: RTCTransportStats) bytes_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) bytes_sent(): Option[JsNumber].
 
-pub (receiver: RTCTransportStats) dtls_cipher(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) dtls_cipher(): Option[JsString].
 
-pub (receiver: RTCTransportStats) ice_local_username_fragment(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) ice_local_username_fragment(): Option[JsString].
 
-pub (receiver: RTCTransportStats) local_certificate_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) local_certificate_id(): Option[JsString].
 
-pub (receiver: RTCTransportStats) packets_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) packets_received(): Option[JsNumber].
 
-pub (receiver: RTCTransportStats) packets_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) packets_sent(): Option[JsNumber].
 
-pub (receiver: RTCTransportStats) remote_certificate_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) remote_certificate_id(): Option[JsString].
 
-pub (receiver: RTCTransportStats) selected_candidate_pair_changes(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) selected_candidate_pair_changes(): Option[JsNumber].
 
-pub (receiver: RTCTransportStats) selected_candidate_pair_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) selected_candidate_pair_id(): Option[JsString].
 
-pub (receiver: RTCTransportStats) srtp_cipher(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) srtp_cipher(): Option[JsString].
 
-pub (receiver: RTCTransportStats) tls_version(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCTransportStats) tls_version(): Option[JsString].

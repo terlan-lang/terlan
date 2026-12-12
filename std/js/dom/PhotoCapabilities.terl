@@ -17,8 +17,8 @@ import std.js.Dom.{MediaSettingsRange}.
 
 pub opaque type PhotoCapabilities.
 
-pub (receiver: PhotoCapabilities) image_height(): Option[MediaSettingsRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PhotoCapabilities) image_height(): Option[MediaSettingsRange].
 
-pub (receiver: PhotoCapabilities) image_width(): Option[MediaSettingsRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PhotoCapabilities) image_width(): Option[MediaSettingsRange].

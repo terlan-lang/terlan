@@ -18,6 +18,7 @@
 module	source	crate	operation	function	arity
 std.time.Clock	std/time/Clock.terl	std::time	std.time.clock.unix_time_ns	unix_time_ns	0
 std.time.Clock	std/time/Clock.terl	std::time	std.time.clock.monotonic_time_ns	monotonic_time_ns	0
+std.data.Json	std/data/Json.terl	serde_json	std.data.json.encode	encode	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.null	null	0
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.bool	bool	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.int	int	1
@@ -116,6 +117,7 @@ std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.connect	con
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.query	query	3
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.query_one	query_one	3
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.execute	execute	3
+std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.batch_execute	batch_execute	2
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.begin	begin	1
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.commit	commit	1
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.rollback	rollback	1

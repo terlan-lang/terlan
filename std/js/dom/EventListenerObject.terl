@@ -17,11 +17,11 @@ import std.js.Dom.{Event}.
 
 pub opaque type EventListenerObject.
 
-pub (receiver: EventListenerObject) handle_event(object: Event): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventListenerObject) handle_event(object: Event): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     handle_event: (Event) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

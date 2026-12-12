@@ -19,17 +19,17 @@ import std.js.{Array}.
 
 pub opaque type MediaKeySystemConfiguration.
 
-pub (receiver: MediaKeySystemConfiguration) audio_capabilities(): Option[Array[MediaKeySystemMediaCapability]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemConfiguration) audio_capabilities(): Option[Array[MediaKeySystemMediaCapability]].
 
-pub (receiver: MediaKeySystemConfiguration) init_data_types(): Option[Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemConfiguration) init_data_types(): Option[Array[JsString]].
 
-pub (receiver: MediaKeySystemConfiguration) label(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemConfiguration) label(): Option[JsString].
 
-pub (receiver: MediaKeySystemConfiguration) session_types(): Option[Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemConfiguration) session_types(): Option[Array[JsString]].
 
-pub (receiver: MediaKeySystemConfiguration) video_capabilities(): Option[Array[MediaKeySystemMediaCapability]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemConfiguration) video_capabilities(): Option[Array[MediaKeySystemMediaCapability]].

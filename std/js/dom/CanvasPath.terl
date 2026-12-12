@@ -21,6 +21,7 @@ pub opaque type CanvasPath.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/arc)
  */
+@compiler.intrinsic
 pub (receiver: CanvasPath) arc(
     x: JsNumber,
     y: JsNumber,
@@ -28,18 +29,18 @@ pub (receiver: CanvasPath) arc(
     start_angle: JsNumber,
     end_angle: JsNumber,
     counterclockwise: Option[Bool],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/arcTo)
  */
-pub (receiver: CanvasPath) arc_to(x1: JsNumber, y1: JsNumber, x2: JsNumber, y2: JsNumber, radius: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) arc_to(x1: JsNumber, y1: JsNumber, x2: JsNumber, y2: JsNumber, radius: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/bezierCurveTo)
  */
+@compiler.intrinsic
 pub (receiver: CanvasPath) bezier_curve_to(
     cp1x: JsNumber,
     cp1y: JsNumber,
@@ -47,18 +48,18 @@ pub (receiver: CanvasPath) bezier_curve_to(
     cp2y: JsNumber,
     x: JsNumber,
     y: JsNumber,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/closePath)
  */
-pub (receiver: CanvasPath) close_path(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) close_path(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/ellipse)
  */
+@compiler.intrinsic
 pub (receiver: CanvasPath) ellipse(
     x: JsNumber,
     y: JsNumber,
@@ -68,41 +69,40 @@ pub (receiver: CanvasPath) ellipse(
     start_angle: JsNumber,
     end_angle: JsNumber,
     counterclockwise: Option[Bool],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineTo)
  */
-pub (receiver: CanvasPath) line_to(x: JsNumber, y: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) line_to(x: JsNumber, y: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/moveTo)
  */
-pub (receiver: CanvasPath) move_to(x: JsNumber, y: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) move_to(x: JsNumber, y: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/quadraticCurveTo)
  */
-pub (receiver: CanvasPath) quadratic_curve_to(cpx: JsNumber, cpy: JsNumber, x: JsNumber, y: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) quadratic_curve_to(cpx: JsNumber, cpy: JsNumber, x: JsNumber, y: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/rect)
  */
-pub (receiver: CanvasPath) rect(x: JsNumber, y: JsNumber, w: JsNumber, h: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPath) rect(x: JsNumber, y: JsNumber, w: JsNumber, h: JsNumber): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/roundRect)
  */
+@compiler.intrinsic
 pub (receiver: CanvasPath) round_rect(
     x: JsNumber,
     y: JsNumber,
     w: JsNumber,
     h: JsNumber,
     radii: Option[DOMPointInit | std.js.Array[DOMPointInit | JsNumber] | JsNumber],
-): Unit ->
-    native.
+): Unit.

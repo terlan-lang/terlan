@@ -17,11 +17,11 @@ import std.js.{Array}.
 
 pub opaque type NumberFormatConstructor.
 
+@compiler.intrinsic
 pub (receiver: NumberFormatConstructor) supported_locales_of(
     locales: Array[JsString] | JsString,
     options: std.core.Option[std.js.Intl.NumberFormatOptions],
-): Array[JsString] ->
-    native.
+): Array[JsString].
 
-pub (receiver: NumberFormatConstructor) prototype(): std.js.Intl.NumberFormat ->
-    native.
+@compiler.intrinsic
+pub (receiver: NumberFormatConstructor) prototype(): std.js.Intl.NumberFormat.

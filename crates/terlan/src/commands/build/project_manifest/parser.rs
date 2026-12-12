@@ -92,6 +92,7 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
     let mut package_compiler = None;
     let mut package_links = None;
     let mut source_roots = None;
+    let mut sql_verifier = None;
     let mut artifact = None;
     let mut wasm_target_seen = false;
     let mut wasm_profile: Option<ProjectWasmProfile> = None;
@@ -202,6 +203,7 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                 }
             },
             ProjectManifestSection::Build => match key {
+                "sql_verifier" => sql_verifier = Some(parse_string(value, path, line_no)?),
                 "source_roots" => {
                     source_roots = Some(parse_string_array(value, path, line_no)?);
                 }
@@ -602,7 +604,21 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
     let accelerator = accelerator.finish(path)?;
     let deployment = deployment.finish(deploy_health, deploy_resources, path)?;
 
+    if let Some(alias) = &sql_verifier {
+        if !dependencies.iter().any(|dep| {
+            &dep.alias == alias
+                && dep.scope == ProjectDependencyScope::Local
+                && matches!(dep.source, ProjectDependencySource::Git { .. })
+        }) {
+            return Err(format!(
+                "{}: build.sql_verifier `{alias}` must name a direct pinned Git dependency",
+                path.display()
+            ));
+        }
+    }
+
     Ok(ProjectManifest {
+        sql_verifier,
         package: ProjectPackage {
             name,
             version,

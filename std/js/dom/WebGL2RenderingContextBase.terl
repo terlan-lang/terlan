@@ -22,54 +22,55 @@ pub opaque type WebGL2RenderingContextBase.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/beginQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) begin_query(target_: GLenum, query: WebGLQuery): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) begin_query(target_: GLenum, query: WebGLQuery): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/beginTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) begin_transform_feedback(primitive_mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) begin_transform_feedback(primitive_mode: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bindBufferBase)
  */
-pub (receiver: WebGL2RenderingContextBase) bind_buffer_base(target_: GLenum, index: GLuint, buffer: Option[WebGLBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) bind_buffer_base(target_: GLenum, index: GLuint, buffer: Option[WebGLBuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bindBufferRange)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) bind_buffer_range(
     target_: GLenum,
     index: GLuint,
     buffer: Option[WebGLBuffer],
     offset: GLintptr,
     size: GLsizeiptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bindSampler)
  */
-pub (receiver: WebGL2RenderingContextBase) bind_sampler(unit: GLuint, sampler: Option[WebGLSampler]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) bind_sampler(unit: GLuint, sampler: Option[WebGLSampler]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bindTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) bind_transform_feedback(target_: GLenum, tf: Option[WebGLTransformFeedback]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) bind_transform_feedback(target_: GLenum, tf: Option[WebGLTransformFeedback]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/bindVertexArray)
  */
-pub (receiver: WebGL2RenderingContextBase) bind_vertex_array(array: Option[WebGLVertexArrayObject]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) bind_vertex_array(array: Option[WebGLVertexArrayObject]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/blitFramebuffer)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) blit_framebuffer(
     src_x0: GLint,
     src_y0: GLint,
@@ -81,24 +82,24 @@ pub (receiver: WebGL2RenderingContextBase) blit_framebuffer(
     dst_y1: GLint,
     mask: GLbitfield,
     filter: GLenum,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/clearBuffer)
  */
-pub (receiver: WebGL2RenderingContextBase) clear_bufferfi(buffer: GLenum, drawbuffer: GLint, depth: GLfloat, stencil: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) clear_bufferfi(buffer: GLenum, drawbuffer: GLint, depth: GLfloat, stencil: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/clientWaitSync)
  */
-pub (receiver: WebGL2RenderingContextBase) client_wait_sync(sync: WebGLSync, flags: GLbitfield, timeout: std.js.Dom.GLuint64): GLenum ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) client_wait_sync(sync: WebGLSync, flags: GLbitfield, timeout: std.js.Dom.GLuint64): GLenum.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/compressedTexImage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) compressed_tex_image3_d(
     target_: GLenum,
     level: GLint,
@@ -109,12 +110,12 @@ pub (receiver: WebGL2RenderingContextBase) compressed_tex_image3_d(
     border: GLint,
     image_size: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/compressedTexSubImage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) compressed_tex_sub_image3_d(
     target_: GLenum,
     level: GLint,
@@ -127,24 +128,24 @@ pub (receiver: WebGL2RenderingContextBase) compressed_tex_sub_image3_d(
     format: GLenum,
     image_size: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/copyBufferSubData)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) copy_buffer_sub_data(
     read_target: GLenum,
     write_target: GLenum,
     read_offset: GLintptr,
     write_offset: GLintptr,
     size: GLsizeiptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/copyTexSubImage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) copy_tex_sub_image3_d(
     target_: GLenum,
     level: GLint,
@@ -155,90 +156,90 @@ pub (receiver: WebGL2RenderingContextBase) copy_tex_sub_image3_d(
     y: GLint,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/createQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) create_query(): WebGLQuery ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) create_query(): WebGLQuery.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/createSampler)
  */
-pub (receiver: WebGL2RenderingContextBase) create_sampler(): WebGLSampler ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) create_sampler(): WebGLSampler.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/createTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) create_transform_feedback(): WebGLTransformFeedback ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) create_transform_feedback(): WebGLTransformFeedback.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/createVertexArray)
  */
-pub (receiver: WebGL2RenderingContextBase) create_vertex_array(): WebGLVertexArrayObject ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) create_vertex_array(): WebGLVertexArrayObject.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/deleteQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) delete_query(query: Option[WebGLQuery]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) delete_query(query: Option[WebGLQuery]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/deleteSampler)
  */
-pub (receiver: WebGL2RenderingContextBase) delete_sampler(sampler: Option[WebGLSampler]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) delete_sampler(sampler: Option[WebGLSampler]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/deleteSync)
  */
-pub (receiver: WebGL2RenderingContextBase) delete_sync(sync: Option[WebGLSync]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) delete_sync(sync: Option[WebGLSync]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/deleteTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) delete_transform_feedback(tf: Option[WebGLTransformFeedback]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) delete_transform_feedback(tf: Option[WebGLTransformFeedback]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/deleteVertexArray)
  */
-pub (receiver: WebGL2RenderingContextBase) delete_vertex_array(vertex_array: Option[WebGLVertexArrayObject]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) delete_vertex_array(vertex_array: Option[WebGLVertexArrayObject]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/drawArraysInstanced)
  */
-pub (receiver: WebGL2RenderingContextBase) draw_arrays_instanced(mode: GLenum, first: GLint, count: GLsizei, instance_count: GLsizei): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) draw_arrays_instanced(mode: GLenum, first: GLint, count: GLsizei, instance_count: GLsizei): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/drawBuffers)
  */
-pub (receiver: WebGL2RenderingContextBase) draw_buffers(buffers: Array[GLenum]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) draw_buffers(buffers: Array[GLenum]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) draw_elements_instanced(
     mode: GLenum,
     count: GLsizei,
     type_: GLenum,
     offset: GLintptr,
     instance_count: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/drawRangeElements)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) draw_range_elements(
     mode: GLenum,
     start: GLuint,
@@ -246,93 +247,93 @@ pub (receiver: WebGL2RenderingContextBase) draw_range_elements(
     count: GLsizei,
     type_: GLenum,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/endQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) end_query(target_: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) end_query(target_: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/endTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) end_transform_feedback(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) end_transform_feedback(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/fenceSync)
  */
-pub (receiver: WebGL2RenderingContextBase) fence_sync(condition: GLenum, flags: GLbitfield): Option[WebGLSync] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) fence_sync(condition: GLenum, flags: GLbitfield): Option[WebGLSync].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/framebufferTextureLayer)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) framebuffer_texture_layer(
     target_: GLenum,
     attachment: GLenum,
     texture: Option[std.js.Dom.WebGLTexture],
     level: GLint,
     layer: GLint,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getActiveUniformBlockName)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) get_active_uniform_block_name(
     program: WebGLProgram,
     uniform_block_index: GLuint,
-): Option[JsString] ->
-    native.
+): Option[JsString].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getFragDataLocation)
  */
-pub (receiver: WebGL2RenderingContextBase) get_frag_data_location(program: WebGLProgram, name: JsString): GLint ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) get_frag_data_location(program: WebGLProgram, name: JsString): GLint.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) get_query(target_: GLenum, pname: GLenum): Option[WebGLQuery] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) get_query(target_: GLenum, pname: GLenum): Option[WebGLQuery].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getTransformFeedbackVarying)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) get_transform_feedback_varying(
     program: WebGLProgram,
     index: GLuint,
-): Option[std.js.Dom.WebGLActiveInfo] ->
-    native.
+): Option[std.js.Dom.WebGLActiveInfo].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getUniformBlockIndex)
  */
-pub (receiver: WebGL2RenderingContextBase) get_uniform_block_index(program: WebGLProgram, uniform_block_name: JsString): GLuint ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) get_uniform_block_index(program: WebGLProgram, uniform_block_name: JsString): GLuint.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/getUniformIndices)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) get_uniform_indices(
     program: WebGLProgram,
     uniform_names: Array[JsString],
-): Option[Array[GLuint]] ->
-    native.
+): Option[Array[GLuint]].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/invalidateFramebuffer)
  */
-pub (receiver: WebGL2RenderingContextBase) invalidate_framebuffer(target_: GLenum, attachments: Array[GLenum]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) invalidate_framebuffer(target_: GLenum, attachments: Array[GLenum]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/invalidateSubFramebuffer)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) invalidate_sub_framebuffer(
     target_: GLenum,
     attachments: Array[GLenum],
@@ -340,84 +341,84 @@ pub (receiver: WebGL2RenderingContextBase) invalidate_sub_framebuffer(
     y: GLint,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/isQuery)
  */
-pub (receiver: WebGL2RenderingContextBase) is_query(query: Option[WebGLQuery]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) is_query(query: Option[WebGLQuery]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/isSampler)
  */
-pub (receiver: WebGL2RenderingContextBase) is_sampler(sampler: Option[WebGLSampler]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) is_sampler(sampler: Option[WebGLSampler]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/isSync)
  */
-pub (receiver: WebGL2RenderingContextBase) is_sync(sync: Option[WebGLSync]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) is_sync(sync: Option[WebGLSync]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/isTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) is_transform_feedback(tf: Option[WebGLTransformFeedback]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) is_transform_feedback(tf: Option[WebGLTransformFeedback]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/isVertexArray)
  */
-pub (receiver: WebGL2RenderingContextBase) is_vertex_array(vertex_array: Option[WebGLVertexArrayObject]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) is_vertex_array(vertex_array: Option[WebGLVertexArrayObject]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/pauseTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) pause_transform_feedback(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) pause_transform_feedback(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/readBuffer)
  */
-pub (receiver: WebGL2RenderingContextBase) read_buffer(src: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) read_buffer(src: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/renderbufferStorageMultisample)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) renderbuffer_storage_multisample(
     target_: GLenum,
     samples: GLsizei,
     internalformat: GLenum,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/resumeTransformFeedback)
  */
-pub (receiver: WebGL2RenderingContextBase) resume_transform_feedback(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) resume_transform_feedback(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/samplerParameter)
  */
-pub (receiver: WebGL2RenderingContextBase) sampler_parameterf(sampler: WebGLSampler, pname: GLenum, param: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) sampler_parameterf(sampler: WebGLSampler, pname: GLenum, param: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/samplerParameter)
  */
-pub (receiver: WebGL2RenderingContextBase) sampler_parameteri(sampler: WebGLSampler, pname: GLenum, param: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) sampler_parameteri(sampler: WebGLSampler, pname: GLenum, param: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/texImage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_image3_d(
     target_: GLenum,
     level: GLint,
@@ -429,9 +430,9 @@ pub (receiver: WebGL2RenderingContextBase) tex_image3_d(
     format: GLenum,
     type_: GLenum,
     pbo_offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_image3_d_overload_2(
     target_: GLenum,
     level: GLint,
@@ -443,24 +444,24 @@ pub (receiver: WebGL2RenderingContextBase) tex_image3_d_overload_2(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/texStorage2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_storage2_d(
     target_: GLenum,
     levels: GLsizei,
     internalformat: GLenum,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/texStorage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_storage3_d(
     target_: GLenum,
     levels: GLsizei,
@@ -468,12 +469,12 @@ pub (receiver: WebGL2RenderingContextBase) tex_storage3_d(
     width: GLsizei,
     height: GLsizei,
     depth: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/texSubImage3D)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_sub_image3_d(
     target_: GLenum,
     level: GLint,
@@ -486,9 +487,9 @@ pub (receiver: WebGL2RenderingContextBase) tex_sub_image3_d(
     format: GLenum,
     type_: GLenum,
     pbo_offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) tex_sub_image3_d_overload_2(
     target_: GLenum,
     level: GLint,
@@ -501,91 +502,90 @@ pub (receiver: WebGL2RenderingContextBase) tex_sub_image3_d_overload_2(
     format: GLenum,
     type_: GLenum,
     source: TexImageSource,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/transformFeedbackVaryings)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) transform_feedback_varyings(
     program: WebGLProgram,
     varyings: Array[JsString],
     buffer_mode: GLenum,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/uniform)
  */
-pub (receiver: WebGL2RenderingContextBase) uniform1ui(location: Option[WebGLUniformLocation], v0: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) uniform1ui(location: Option[WebGLUniformLocation], v0: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/uniform)
  */
-pub (receiver: WebGL2RenderingContextBase) uniform2ui(location: Option[WebGLUniformLocation], v0: GLuint, v1: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) uniform2ui(location: Option[WebGLUniformLocation], v0: GLuint, v1: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/uniform)
  */
-pub (receiver: WebGL2RenderingContextBase) uniform3ui(location: Option[WebGLUniformLocation], v0: GLuint, v1: GLuint, v2: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) uniform3ui(location: Option[WebGLUniformLocation], v0: GLuint, v1: GLuint, v2: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/uniform)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) uniform4ui(
     location: Option[WebGLUniformLocation],
     v0: GLuint,
     v1: GLuint,
     v2: GLuint,
     v3: GLuint,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/uniformBlockBinding)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) uniform_block_binding(
     program: WebGLProgram,
     uniform_block_index: GLuint,
     uniform_block_binding: GLuint,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/vertexAttribDivisor)
  */
-pub (receiver: WebGL2RenderingContextBase) vertex_attrib_divisor(index: GLuint, divisor: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) vertex_attrib_divisor(index: GLuint, divisor: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/vertexAttribI)
  */
-pub (receiver: WebGL2RenderingContextBase) vertex_attrib_i4i(index: GLuint, x: GLint, y: GLint, z: GLint, w: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) vertex_attrib_i4i(index: GLuint, x: GLint, y: GLint, z: GLint, w: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/vertexAttribI)
  */
-pub (receiver: WebGL2RenderingContextBase) vertex_attrib_i4ui(index: GLuint, x: GLuint, y: GLuint, z: GLuint, w: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) vertex_attrib_i4ui(index: GLuint, x: GLuint, y: GLuint, z: GLuint, w: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/vertexAttribIPointer)
  */
+@compiler.intrinsic
 pub (receiver: WebGL2RenderingContextBase) vertex_attrib_i_pointer(
     index: GLuint,
     size: GLint,
     type_: GLenum,
     stride: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGL2RenderingContext/waitSync)
  */
-pub (receiver: WebGL2RenderingContextBase) wait_sync(sync: WebGLSync, flags: GLbitfield, timeout: std.js.Dom.GLint64): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGL2RenderingContextBase) wait_sync(sync: WebGLSync, flags: GLbitfield, timeout: std.js.Dom.GLint64): Unit.

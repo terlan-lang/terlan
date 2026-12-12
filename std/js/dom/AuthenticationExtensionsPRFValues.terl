@@ -16,8 +16,8 @@ import std.js.Dom.{BufferSource}.
 
 pub opaque type AuthenticationExtensionsPRFValues.
 
-pub (receiver: AuthenticationExtensionsPRFValues) first(): BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFValues) first(): BufferSource.
 
-pub (receiver: AuthenticationExtensionsPRFValues) second(): std.core.Option[BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsPRFValues) second(): std.core.Option[BufferSource].

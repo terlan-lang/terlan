@@ -47,14 +47,14 @@ pub constructor Big {{\n\
 churn(value: Pair, remaining: Int): Pair ->\n\
     if {{\n\
         remaining == 0 -> value;\n\
-        true -> churn(value#Pair {{ left: value.left + 1, right: value.right - 1 }}, remaining - 1)\n\
+        true -> churn(Pair {{ left: value.left + 1, right: value.right - 1 }}, remaining - 1)\n\
     }}.\n\
 \n\
 big_sum(value: Big): Int -> value.f1 + value.f64.\n\
 \n\
 pub create_update_access(): Int ->\n\
     let original = Pair {{ right: 2, left: 1 }};\n\
-    let updated = original#Pair {{ left: 40 }};\n\
+    let updated = Pair {{ left: 40, right: original.right }};\n\
     original.left * 100 + updated.left + updated.right.\n\
 \n\
 pub pattern_contract(): Int ->\n\

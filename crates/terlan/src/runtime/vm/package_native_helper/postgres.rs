@@ -99,6 +99,13 @@ impl Adapter {
                 };
                 (vec![target, text(sql)?, Term::List(params)], projection)
             }
+            ("batch_execute", [target, sql]) => (
+                vec![
+                    self.remote(owner, target, &[Kind::Pool, Kind::Connection])?,
+                    text(sql)?,
+                ],
+                Projection::Unit,
+            ),
             ("begin", [pool]) => (
                 vec![self.remote(owner, pool, &[Kind::Pool])?],
                 Projection::Handle(Kind::Connection),

@@ -16,11 +16,11 @@ import std.js.Dom.{PaymentRequestUpdateEvent}.
 
 pub opaque type PaymentRequestEventMap.
 
-pub (receiver: PaymentRequestEventMap) paymentmethodchange(): std.js.Dom.PaymentMethodChangeEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequestEventMap) paymentmethodchange(): std.js.Dom.PaymentMethodChangeEvent.
 
-pub (receiver: PaymentRequestEventMap) shippingaddresschange(): PaymentRequestUpdateEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequestEventMap) shippingaddresschange(): PaymentRequestUpdateEvent.
 
-pub (receiver: PaymentRequestEventMap) shippingoptionchange(): PaymentRequestUpdateEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentRequestEventMap) shippingoptionchange(): PaymentRequestUpdateEvent.

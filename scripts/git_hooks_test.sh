@@ -15,6 +15,35 @@ mkdir -p target
 temporary=$(mktemp -d "$(pwd)/target/git-hooks-test.XXXXXX")
 trap 'result=$?; if (( result != 0 )); then cat "$temporary"/*.log >&2; fi; rm -rf "$temporary"' EXIT
 while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+# The authored grammar lives outside compiler package roots but must invalidate
+# the staged compiler key; unrelated documentation must not invalidate it.
+grammar_fixture="$temporary/grammar-input"
+mkdir -p "$grammar_fixture/crates/terlan/src" "$grammar_fixture/docs/grammar"
+cat > "$grammar_fixture/Cargo.toml" <<'TOML'
+[workspace]
+members = ["crates/terlan"]
+resolver = "2"
+TOML
+cat > "$grammar_fixture/crates/terlan/Cargo.toml" <<'TOML'
+[package]
+name = "terlan"
+version = "0.0.0"
+edition = "2021"
+TOML
+printf 'pub fn fixture() {}\n' > "$grammar_fixture/crates/terlan/src/lib.rs"
+printf 'Start ::= "one" .\n' > "$grammar_fixture/docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"
+cargo generate-lockfile --offline --manifest-path "$grammar_fixture/Cargo.toml" > "$temporary/grammar-input.log" 2>&1
+git init --quiet --initial-branch=main "$grammar_fixture"
+git -C "$grammar_fixture" add .
+grammar_key_before=$(bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$grammar_fixture")
+printf 'Start ::= "two" .\n' > "$grammar_fixture/docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"
+git -C "$grammar_fixture" add docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
+grammar_key_after=$(bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$grammar_fixture")
+[[ "$grammar_key_before" != "$grammar_key_after" ]]
+printf 'Unrelated documentation.\n' > "$grammar_fixture/docs/notes.md"
+git -C "$grammar_fixture" add docs/notes.md
+[[ "$grammar_key_after" == "$(bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$grammar_fixture")" ]]
+
 git init --quiet --initial-branch=main "$temporary/unborn"
 (
   cd "$temporary/unborn"
@@ -298,15 +327,9 @@ printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt
 (
   cd "$temporary/early-bindings"
   {
-    printf '%s\n' terlan-staged-compiler-input-v6
-    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
-    git ls-files -s -z -- scripts \
-      ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'
-    if [[ -f crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop ]]; then
-      printf 'normalized-lalrpop:'
-      sed '/^\/\/ canonical-ebnf-sha256: /d' \
-        crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop | git hash-object --stdin
-    fi
+    printf '%s\n' terlan-staged-compiler-input-v7
+    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
+    git ls-files -s -z -- scripts
   } | git hash-object --stdin > cache/.terlan-compiler-input
   refresh_early_toolchain
 )
@@ -1291,10 +1314,9 @@ git -C "$temporary/report-handoff" add .
 (
   cd "$temporary/report-handoff"
   {
-    printf '%s\n' terlan-staged-compiler-input-v6
-    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
-    git ls-files -s -z -- scripts \
-      ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'
+    printf '%s\n' terlan-staged-compiler-input-v7
+    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
+    git ls-files -s -z -- scripts
   } | git hash-object --stdin > cache/.terlan-compiler-input
   bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" cache/debug \
     > cache/.terlan-compiler-binaries

@@ -14,8 +14,8 @@ module std.js.Dom.BlobEventInit.
 
 pub opaque type BlobEventInit.
 
-pub (receiver: BlobEventInit) data(): std.js.Dom.Blob ->
-    native.
+@compiler.intrinsic
+pub (receiver: BlobEventInit) data(): std.js.Dom.Blob.
 
-pub (receiver: BlobEventInit) timecode(): std.core.Option[std.js.Dom.DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: BlobEventInit) timecode(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].

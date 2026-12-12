@@ -1,4 +1,5 @@
 mod bridge_values;
+mod json_encoding;
 use bridge_values::{decode_bridge_args, encode_bridge_result};
 #[cfg(test)]
 #[path = "resources/json_test.rs"]
@@ -182,6 +183,23 @@ fn execute_resource_dispatch(
     args: &[NativeBoundaryBridgeValue],
     cancellation: Option<&NativeBoundaryCancellationToken>,
 ) -> Result<NativeBoundaryBridgeValue, DispatchError> {
+    if operation == "std.data.json.encode" {
+        let json = json_encoding::encode(store, &args[0])?;
+        return encode_bridge_result(store, caller_process_id, NativeBoundaryValue::Json(json));
+    }
+    if matches!(
+        operation,
+        "std.data.json.array_push" | "std.data.json.array_set" | "std.data.json.object_put"
+    ) && matches!(
+        args.last(),
+        Some(
+            NativeBoundaryBridgeValue::Map(_)
+                | NativeBoundaryBridgeValue::List(_)
+                | NativeBoundaryBridgeValue::Record { .. }
+        )
+    ) {
+        return json_encoding::mutate_composite(store, operation, args);
+    }
     if crate::terlan_native::json::operation(operation).is_some() {
         return package_adapter::dispatch(
             &crate::terlan_native::json::RESOURCE_ADAPTER,

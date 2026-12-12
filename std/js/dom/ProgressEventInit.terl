@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ProgressEventInit.
 
-pub (receiver: ProgressEventInit) length_computable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEventInit) length_computable(): Option[Bool].
 
-pub (receiver: ProgressEventInit) loaded(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEventInit) loaded(): Option[JsNumber].
 
-pub (receiver: ProgressEventInit) total(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEventInit) total(): Option[JsNumber].

@@ -29,16 +29,16 @@ pub opaque type CSSStyleSheet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/cssRules)
  */
-pub (receiver: CSSStyleSheet) css_rules(): CSSRuleList ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) css_rules(): CSSRuleList.
 
 /**
  * The read-only CSSStyleSheet property **`ownerRule`** returns the CSSImportRule corresponding to the @import at-rule which imported the stylesheet into the document.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/ownerRule)
  */
-pub (receiver: CSSStyleSheet) owner_rule(): Option[std.js.Dom.CSSRule] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) owner_rule(): Option[std.js.Dom.CSSRule].
 
 /**
  * **`rules`** is a _deprecated_ _legacy property_ of the CSSStyleSheet interface.
@@ -46,8 +46,8 @@ pub (receiver: CSSStyleSheet) owner_rule(): Option[std.js.Dom.CSSRule] ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/rules)
  */
-pub (receiver: CSSStyleSheet) rules(): CSSRuleList ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) rules(): CSSRuleList.
 
 /**
  * The obsolete CSSStyleSheet interface's **`addRule()`** _legacy method_ adds a new rule to the stylesheet.
@@ -55,24 +55,24 @@ pub (receiver: CSSStyleSheet) rules(): CSSRuleList ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/addRule)
  */
-pub (receiver: CSSStyleSheet) add_rule(selector: Option[JsString], style: Option[JsString], index: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) add_rule(selector: Option[JsString], style: Option[JsString], index: Option[JsNumber]): JsNumber.
 
 /**
  * The CSSStyleSheet method **`deleteRule()`** removes a rule from the stylesheet object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/deleteRule)
  */
-pub (receiver: CSSStyleSheet) delete_rule(index: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) delete_rule(index: JsNumber): Unit.
 
 /**
  * The **`CSSStyleSheet.insertRule()`** method inserts a new CSS rule into the current style sheet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/insertRule)
  */
-pub (receiver: CSSStyleSheet) insert_rule(rule: JsString, index: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) insert_rule(rule: JsString, index: Option[JsNumber]): JsNumber.
 
 /**
  * The obsolete CSSStyleSheet method **`removeRule()`** removes a rule from the stylesheet object.
@@ -80,21 +80,21 @@ pub (receiver: CSSStyleSheet) insert_rule(rule: JsString, index: Option[JsNumber
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/removeRule)
  */
-pub (receiver: CSSStyleSheet) remove_rule(index: Option[JsNumber]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) remove_rule(index: Option[JsNumber]): Unit.
 
 /**
  * The **`replace()`** method of the CSSStyleSheet interface asynchronously replaces the content of the stylesheet with the content passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replace)
  */
-pub (receiver: CSSStyleSheet) replace(text: JsString): std.js.Promise[CSSStyleSheet] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) replace(text: JsString): std.js.Promise[CSSStyleSheet].
 
 /**
  * The **`replaceSync()`** method of the CSSStyleSheet interface synchronously replaces the content of the stylesheet with the content passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSStyleSheet/replaceSync)
  */
-pub (receiver: CSSStyleSheet) replace_sync(text: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheet) replace_sync(text: JsString): Unit.

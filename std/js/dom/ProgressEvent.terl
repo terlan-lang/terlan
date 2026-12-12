@@ -26,24 +26,24 @@ pub opaque type ProgressEvent[T].
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProgressEvent/lengthComputable)
  */
-pub (receiver: ProgressEvent[T]) length_computable(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEvent[T]) length_computable(): Bool.
 
 /**
  * The **`ProgressEvent.loaded`** read-only property is a number indicating the size of the data already transmitted or processed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProgressEvent/loaded)
  */
-pub (receiver: ProgressEvent[T]) loaded(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEvent[T]) loaded(): JsNumber.
 
-pub (receiver: ProgressEvent[T]) target_(): std.core.Option[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEvent[T]) target_(): std.core.Option[T].
 
 /**
  * The **`ProgressEvent.total`** read-only property is a number indicating the total size of the data being transmitted or processed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ProgressEvent/total)
  */
-pub (receiver: ProgressEvent[T]) total(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ProgressEvent[T]) total(): JsNumber.

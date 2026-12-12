@@ -16,11 +16,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type OfflineAudioContextOptions.
 
-pub (receiver: OfflineAudioContextOptions) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: OfflineAudioContextOptions) length(): JsNumber.
 
-pub (receiver: OfflineAudioContextOptions) number_of_channels(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OfflineAudioContextOptions) number_of_channels(): std.core.Option[JsNumber].
 
-pub (receiver: OfflineAudioContextOptions) sample_rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: OfflineAudioContextOptions) sample_rate(): JsNumber.

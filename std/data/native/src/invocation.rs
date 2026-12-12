@@ -25,6 +25,10 @@ pub fn invoke(
     let args = Arguments { operation, values };
     use NativeResourceValue::{Resource, Value};
     Ok(match operation {
+        "std.data.json.encode" => match &values[0] {
+            Resource(json) => Resource((*json).clone()),
+            Value(value) => Resource(crate::encode_value(value)?),
+        },
         "std.data.json.null" => Resource(crate::null()),
         "std.data.json.bool" => Resource(crate::r#bool(args.read(0, "Bool")?)),
         "std.data.json.int" => Resource(crate::int(args.read(0, "Int")?)),
@@ -128,7 +132,7 @@ pub fn mutate(
     let mut values = values.into_iter();
     match operation {
         "std.data.json.array_push" => {
-            crate::push(receiver, owned_json(operation, 1, values.next())?)?
+            crate::push(receiver, encoded_json(operation, 1, values.next())?)?
         }
         "std.data.json.array_extend" => {
             crate::extend(receiver, owned_json(operation, 1, values.next())?)?
@@ -136,12 +140,12 @@ pub fn mutate(
         "std.data.json.array_set" => crate::set(
             receiver,
             owned_value(operation, 1, "Int", values.next())?,
-            owned_json(operation, 2, values.next())?,
+            encoded_json(operation, 2, values.next())?,
         )?,
         "std.data.json.object_put" => crate::put(
             receiver,
             &owned_value::<String>(operation, 1, "String", values.next())?,
-            owned_json(operation, 2, values.next())?,
+            encoded_json(operation, 2, values.next())?,
         )?,
         "std.data.json.object_remove" => crate::remove(
             receiver,
@@ -150,6 +154,17 @@ pub fn mutate(
         _ => return Err(unknown(operation)),
     }
     Ok(())
+}
+
+fn encoded_json(
+    operation: &str,
+    index: usize,
+    value: Option<NativeResourceValue<Json>>,
+) -> Result<Json, NativeAdapterError> {
+    match value {
+        Some(NativeResourceValue::Value(value)) => crate::encode_value(&value),
+        value => owned_json(operation, index, value),
+    }
 }
 
 fn owned_json(

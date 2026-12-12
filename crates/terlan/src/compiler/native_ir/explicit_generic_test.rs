@@ -175,8 +175,8 @@ handler[T](captured: T): Handler[T] ->
 answer(): Int -> 42.
 pub check(): Bool ->
     let callbacks = handler(7);
-    callbacks#Handler.run(7, answer) == 42
-        and callbacks#Handler.run(8, answer) == 0.
+    callbacks.run(7, answer) == 42
+        and callbacks.run(8, answer) == 0.
 "#,
         &["check"],
         false,
@@ -221,9 +221,12 @@ fn check_generic_execution(source: &str, entries: &[&str], explicit: bool) {
     let syntax = parse_module_as_syntax_output(source).expect("parse generic returns");
     let interfaces = checked_in_std_interfaces_for_module(&syntax);
     let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    let (diagnostics, receiver_calls) =
+        crate::terlan_typeck::checked_receiver_calls::capture(|| {
+            type_check_syntax_module_output(&syntax, &resolved)
+        });
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let core = receiver_calls.lower(|| lower_syntax_module_output_to_core(&syntax, &resolved));
     let contract = core.contract_text();
     if explicit {
         assert!(contract.contains("Call(wrap[Int,Int];"), "{contract}");

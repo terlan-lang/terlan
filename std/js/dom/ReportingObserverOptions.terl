@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ReportingObserverOptions.
 
-pub (receiver: ReportingObserverOptions) buffered(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReportingObserverOptions) buffered(): Option[Bool].
 
-pub (receiver: ReportingObserverOptions) types(): Option[std.js.Array[std.js.String.JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReportingObserverOptions) types(): Option[std.js.Array[std.js.String.JsString]].

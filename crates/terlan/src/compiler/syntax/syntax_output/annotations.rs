@@ -60,8 +60,6 @@ pub(super) fn validate_builtin_annotation_schemas(
                 validate_target_vm_annotation(annotation, declaration)?;
             } else if annotation_path_matches(annotation, &["target", "js"]) {
                 validate_target_js_annotation(annotation, declaration)?;
-            } else if annotation_path_matches(annotation, &["native"]) {
-                validate_native_annotation(annotation, declaration)?;
             } else if let Some(schema) = user_schemas.get(&annotation.path.join(".")) {
                 validate_user_annotation_schema(annotation, declaration, schema)?;
             }
@@ -561,55 +559,6 @@ fn validate_target_js_annotation(
     Ok(())
 }
 
-/// Validates `@native` annotation metadata.
-///
-/// Inputs:
-/// - `annotation`: parsed annotation metadata.
-/// - `declaration`: annotated declaration.
-///
-/// Output:
-/// - `Ok(())` when entries use known keys and valid value types.
-///
-/// Transformation:
-/// - Models native metadata as explicit typed key/value configuration, not as
-///   positional compiler-internal names.
-fn validate_native_annotation(
-    annotation: &SyntaxAnnotationOutput,
-    declaration: &SyntaxDeclarationOutput,
-) -> EbnfCompileResult<()> {
-    validate_annotation_target(
-        annotation,
-        declaration,
-        &[
-            "TypeDecl",
-            "OpaqueTypeDecl",
-            "StructDecl",
-            "FunctionDecl",
-            "MethodDecl",
-        ],
-        "@native",
-    )?;
-    if !annotation.values.is_empty() {
-        return annotation_error(annotation, "@native does not accept positional metadata");
-    }
-    if annotation.entries.is_empty() {
-        return annotation_error(annotation, "@native requires metadata entries");
-    }
-    validate_unique_annotation_keys(annotation, "@native")?;
-    for entry in &annotation.entries {
-        match entry.key_text().as_str() {
-            "adapter" | "runtime" => {
-                validate_annotation_entry_value(entry, annotation_value_is_string, "String")?
-            }
-            "worker" => validate_annotation_entry_value(entry, annotation_value_is_bool, "Bool")?,
-            key => {
-                return annotation_entry_error(entry, format!("@native has unknown key `{key}`"));
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Validates that an annotation is applied to an allowed declaration class.
 ///
 /// Inputs:
@@ -716,20 +665,6 @@ fn validate_annotation_entry_value(
 /// - Matches the annotation schema value kind without reading raw source text.
 fn annotation_value_is_bool(value: &SyntaxAnnotationValueOutput) -> bool {
     matches!(value, SyntaxAnnotationValueOutput::Bool { .. })
-}
-
-/// Returns whether an annotation value is `String`.
-///
-/// Inputs:
-/// - `value`: parsed annotation value.
-///
-/// Output:
-/// - `true` for typed string values.
-///
-/// Transformation:
-/// - Matches the annotation schema value kind without reading raw source text.
-fn annotation_value_is_string(value: &SyntaxAnnotationValueOutput) -> bool {
-    matches!(value, SyntaxAnnotationValueOutput::String { .. })
 }
 
 /// Returns whether an annotation value is a qualified name or `String`.

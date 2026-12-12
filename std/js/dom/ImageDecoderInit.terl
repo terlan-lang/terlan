@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ImageDecoderInit.
 
-pub (receiver: ImageDecoderInit) desired_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecoderInit) desired_height(): Option[JsNumber].
 
-pub (receiver: ImageDecoderInit) desired_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecoderInit) desired_width(): Option[JsNumber].
 
-pub (receiver: ImageDecoderInit) prefer_animation(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecoderInit) prefer_animation(): Option[Bool].
 
-pub (receiver: ImageDecoderInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecoderInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]].
 
-pub (receiver: ImageDecoderInit) type_(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecoderInit) type_(): std.js.String.JsString.

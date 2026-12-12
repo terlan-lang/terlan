@@ -36,22 +36,13 @@ impl TestRepo {
     }
 
     fn write_complete_fixture(&self) -> io::Result<()> {
-        self.write(
-            "crates/terlan/Cargo.toml",
-            "[dependencies]\nsqlparser = \"=0.60.0\"\n",
-        )?;
-        for (path, source) in SOURCE_FIXTURES {
-            self.write(path, source)?;
-        }
-        self.write(
-            "Makefile",
-            "vm-db-migration-command-check:\n\tcargo test run_db_migration_and_snapshot_lifecycle_against_docker_postgres\nvm-sql-macro-validation-check:\n\tcargo test --lib --features quality-tools sql\n\tcargo run -p terlan --bin terlan-quality --features quality-tools --quiet -- vm-sql-macro-validation\nvm-postgres-runtime-check: vm-sql-macro-validation-check\n",
-        )?;
         let digest = format!("sha256:{}", "a".repeat(64));
         self.write(
             "target/quality/vm-db-migration-live-evidence.json",
             &serde_json::json!({
-                "schema": "terlan.vm-db-migration-live-evidence.v1",
+                "schema": "terlan.vm-db-migration-live-evidence.v2",
+                "package_verifier_abi": "sql_analyze",
+                "package_verifier_fingerprint": digest,
                 "migration_snapshot_id": digest,
                 "schema_fingerprint": digest,
                 "replay_migration_snapshot_id": digest,
@@ -72,53 +63,6 @@ impl Drop for TestRepo {
     }
 }
 
-const SOURCE_FIXTURES: &[(&str, &str)] = &[
-    (
-        "crates/terlan/src/commands/db/live_test.rs",
-        "prove_live_sql_contracts type_check_live_sql_contract type_check_syntax_module_output_with_database_schema bind_sql_parameters live_sql_typed_row_decode",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/validation.rs",
-        "sqlparser PostgreSqlDialect Parser::parse_sql",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/classification.rs",
-        "classify_statement statement_cardinality statement_transaction_requirement",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/projection.rs",
-        "statement_projection_fields SqlProjectionError",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/database.rs",
-        "statement_schema_projection SqlDatabaseProjectionColumn UnknownRelation UnknownColumn UnknownQualifier SelectItem::Wildcard",
-    ),
-    (
-        "crates/terlan/src/database_schema.rs",
-        "DatabaseSchemaSnapshot DatabaseColumnCodec for_schema_column resolve discover_for_source validate_integrity db.snapshot.ambiguous db.snapshot.corrupt",
-    ),
-    (
-        "crates/terlan/src/runtime/native/postgres/row.rs",
-        "DatabaseColumnCodec::resolve DecodedValue",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/expression/sql.rs",
-        "validate_sql_form_parameter_types validate_sql_form_row_type validate_sql_database_column_type Option",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/expression/sql/abi.rs",
-        "sql_scalar_abi_type_is_supported sql_row_decode_type_is_supported sql_row_scalar_type_is_supported",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/mod.rs",
-        "type_check_syntax_module_output_with_database_schema",
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/core_sql_lowering.rs",
-        "CoreExpr::SqlQuery parameters",
-    ),
-];
-
 #[test]
 fn static_validation_writes_honest_deterministic_report() {
     let repo = TestRepo::new("complete").expect("fixture");
@@ -126,7 +70,7 @@ fn static_validation_writes_honest_deterministic_report() {
 
     let summary = run_vm_sql_macro_validation(repo.root()).expect("quality gate");
 
-    assert_eq!(summary.parser_version, "0.60.0");
+    assert_eq!(summary.verifier_abi, "sql_analyze");
     assert_eq!(summary.validation_contract_fingerprint.len(), 64);
     assert_eq!(summary.diagnostic_count, 19);
     let report = fs::read_to_string(summary.report_path).expect("report");
@@ -136,6 +80,21 @@ fn static_validation_writes_honest_deterministic_report() {
     assert!(report.contains("\"liveTypedRowDecode\": true"));
     assert!(report.contains("\"snapshotBackedSelectValidation\": true"));
     assert!(report.contains("\"snapshotBackedExactNullability\": true"));
+}
+
+#[test]
+fn rejects_evidence_without_package_verification() {
+    let repo = TestRepo::new("missing-package").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    let path = repo
+        .root()
+        .join("target/quality/vm-db-migration-live-evidence.json");
+    let mut evidence: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    evidence["package_verifier_abi"] = "compiler-parser".into();
+    fs::write(path, evidence.to_string()).unwrap();
+    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
+    assert!(error.contains("must identify package sql_analyze verification"));
 }
 
 #[test]
@@ -153,76 +112,6 @@ fn live_validation_rejects_unproven_runtime_contract() {
 
     let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
     assert!(error.contains("live SQL typed row decoding was not proven"));
-}
-
-#[test]
-fn static_validation_rejects_missing_maintained_parser_anchor() {
-    let repo = TestRepo::new("parser-anchor").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    repo.write(
-        "crates/terlan/src/compiler/typeck/sql_forms/validation.rs",
-        "PostgreSqlDialect Parser::parse_sql",
-    )
-    .expect("rewrite source");
-
-    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
-    assert!(error.contains("missing SQL validation anchor `sqlparser`"));
-}
-
-#[test]
-fn static_validation_rejects_missing_snapshot_schema_validation_anchor() {
-    let repo = TestRepo::new("schema-anchor").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    repo.write(
-        "crates/terlan/src/compiler/typeck/sql_forms/database.rs",
-        "UnknownRelation UnknownColumn UnknownQualifier SelectItem::Wildcard",
-    )
-    .expect("rewrite source");
-
-    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
-    assert!(error.contains("missing SQL validation anchor `statement_schema_projection`"));
-}
-
-#[test]
-fn static_validation_rejects_missing_database_codec_anchor() {
-    let repo = TestRepo::new("codec-anchor").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    repo.write(
-        "crates/terlan/src/database_schema.rs",
-        "DatabaseSchemaSnapshot discover_for_source validate_integrity db.snapshot.ambiguous db.snapshot.corrupt",
-    )
-    .expect("rewrite source");
-
-    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
-    assert!(error.contains("missing SQL validation anchor `DatabaseColumnCodec`"));
-}
-
-#[test]
-fn static_validation_rejects_gate_order_drift() {
-    let repo = TestRepo::new("gate-order").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    repo.write(
-        "Makefile",
-        "vm-sql-macro-validation-check:\n\tcargo test --lib --features quality-tools sql\n\tcargo run -p terlan --bin terlan-quality --features quality-tools --quiet -- vm-sql-macro-validation\nvm-postgres-runtime-check:\n",
-    )
-    .expect("rewrite Makefile");
-
-    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
-    assert!(error.contains("vm-postgres-runtime-check: vm-sql-macro-validation-check"));
-}
-
-#[test]
-fn static_validation_rejects_non_exact_parser_dependency() {
-    let repo = TestRepo::new("parser-version").expect("fixture");
-    repo.write_complete_fixture().expect("write fixture");
-    repo.write(
-        "crates/terlan/Cargo.toml",
-        "[dependencies]\nsqlparser = \"0.60.0\"\n",
-    )
-    .expect("rewrite manifest");
-
-    let error = run_vm_sql_macro_validation(repo.root()).expect_err("must fail");
-    assert!(error.contains("missing exact `sqlparser` dependency"));
 }
 
 #[test]

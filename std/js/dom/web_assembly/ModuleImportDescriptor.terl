@@ -16,8 +16,8 @@ import std.js.String.{JsString}.
 
 pub opaque type ModuleImportDescriptor.
 
-pub (receiver: ModuleImportDescriptor) module_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ModuleImportDescriptor) module_(): JsString.
 
-pub (receiver: ModuleImportDescriptor) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ModuleImportDescriptor) name(): JsString.

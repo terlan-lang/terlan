@@ -18,8 +18,8 @@ import std.js.{Array, Float32Array}.
 
 pub opaque type PeriodicWaveOptions.
 
-pub (receiver: PeriodicWaveOptions) imag(): Option[Float32Array | Array[JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PeriodicWaveOptions) imag(): Option[Float32Array | Array[JsNumber]].
 
-pub (receiver: PeriodicWaveOptions) real(): Option[Float32Array | Array[JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PeriodicWaveOptions) real(): Option[Float32Array | Array[JsNumber]].

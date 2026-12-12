@@ -2,9 +2,8 @@ pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::terlan_purity::infer_body_available_pure_callables;
 pub(super) use crate::terlan_syntax::{
-    extract_native_function_signatures, span::Span, SyntaxDeclarationOutput,
-    SyntaxDeclarationPayload, SyntaxExprKind, SyntaxModuleOutput, SyntaxParamOutput,
-    SyntaxSourceKind,
+    span::Span, SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxExprKind,
+    SyntaxModuleOutput, SyntaxParamOutput, SyntaxSourceKind,
 };
 
 mod imported_type_refs;
@@ -25,13 +24,11 @@ mod shapes_test;
 pub(crate) mod test_support;
 
 pub(crate) use imported_type_refs::{
-    collect_syntax_callable_type_refs, qualify_syntax_type_text,
-    qualify_syntax_type_text_with_binders,
+    collect_syntax_callable_type_refs, qualify_syntax_type_text_with_binders,
 };
 pub use interface_loading::{
     load_discovery_interfaces_for_symbol_from_file_set, load_imported_interfaces_from_file_set,
     load_interfaces_from_dir, load_interfaces_from_file_set, parse_interface_dependency_entries,
-    parse_interface_file,
 };
 pub(crate) use interface_parse_cache::{
     clear_interface_parse_cache, interface_parse_counts, parse_interface_text,

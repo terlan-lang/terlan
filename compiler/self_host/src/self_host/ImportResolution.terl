@@ -173,7 +173,7 @@ resolve_item(
         _ -> resolve_export(
             owner,
             name,
-            find_symbol(interface#ModuleInterface.symbols, name),
+            find_symbol(interface.symbols, name),
             reference,
             state,
         )

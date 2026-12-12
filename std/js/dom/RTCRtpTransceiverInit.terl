@@ -17,8 +17,8 @@ import std.js.{Array}.
 
 pub opaque type RTCRtpTransceiverInit.
 
-pub (receiver: RTCRtpTransceiverInit) send_encodings(): Option[Array[std.js.Dom.RTCRtpEncodingParameters]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpTransceiverInit) send_encodings(): Option[Array[std.js.Dom.RTCRtpEncodingParameters]].
 
-pub (receiver: RTCRtpTransceiverInit) streams(): Option[Array[std.js.Dom.MediaStream]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpTransceiverInit) streams(): Option[Array[std.js.Dom.MediaStream]].

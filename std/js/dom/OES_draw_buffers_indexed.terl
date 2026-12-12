@@ -27,63 +27,64 @@ pub opaque type OES_draw_buffers_indexed.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/blendEquationSeparateiOES)
  */
-pub (receiver: OES_draw_buffers_indexed) blend_equation_separatei_oes(buf: GLuint, mode_rgb: GLenum, mode_alpha: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) blend_equation_separatei_oes(buf: GLuint, mode_rgb: GLenum, mode_alpha: GLenum): Unit.
 
 /**
  * The `blendEquationiOES()` method of the `OES_draw_buffers_indexed` WebGL extension sets both the RGB blend and alpha blend equations for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/blendEquationiOES)
  */
-pub (receiver: OES_draw_buffers_indexed) blend_equationi_oes(buf: GLuint, mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) blend_equationi_oes(buf: GLuint, mode: GLenum): Unit.
 
 /**
  * The `blendFuncSeparateiOES()` method of the OES_draw_buffers_indexed WebGL extension defines which function is used when blending pixels for RGB and alpha components separately for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/blendFuncSeparateiOES)
  */
+@compiler.intrinsic
 pub (receiver: OES_draw_buffers_indexed) blend_func_separatei_oes(
     buf: GLuint,
     src_rgb: GLenum,
     dst_rgb: GLenum,
     src_alpha: GLenum,
     dst_alpha: GLenum,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * The `blendFunciOES()` method of the OES_draw_buffers_indexed WebGL extension defines which function is used when blending pixels for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/blendFunciOES)
  */
-pub (receiver: OES_draw_buffers_indexed) blend_funci_oes(buf: GLuint, src: GLenum, dst: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) blend_funci_oes(buf: GLuint, src: GLenum, dst: GLenum): Unit.
 
 /**
  * The `colorMaskiOES()` method of the OES_draw_buffers_indexed WebGL extension sets which color components to enable or to disable when drawing or rendering for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/colorMaskiOES)
  */
-pub (receiver: OES_draw_buffers_indexed) color_maski_oes(buf: GLuint, r: GLboolean, g: GLboolean, b: GLboolean, a: GLboolean): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) color_maski_oes(buf: GLuint, r: GLboolean, g: GLboolean, b: GLboolean, a: GLboolean): Unit.
 
 /**
  * The `disableiOES()` method of the OES_draw_buffers_indexed WebGL extension enables blending for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/disableiOES)
  */
-pub (receiver: OES_draw_buffers_indexed) disablei_oes(target_: GLenum, index: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) disablei_oes(target_: GLenum, index: GLuint): Unit.
 
 /**
  * The `enableiOES()` method of the OES_draw_buffers_indexed WebGL extension enables blending for a particular draw buffer.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OES_draw_buffers_indexed/enableiOES)
  */
-pub (receiver: OES_draw_buffers_indexed) enablei_oes(target_: GLenum, index: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: OES_draw_buffers_indexed) enablei_oes(target_: GLenum, index: GLuint): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     blend_equation_separatei_oes: (GLuint, GLenum, GLenum) -> Unit,
@@ -93,5 +94,4 @@ pub with_members[BindingTarget](
     color_maski_oes: (GLuint, GLboolean, GLboolean, GLboolean, GLboolean) -> Unit,
     disablei_oes: (GLenum, GLuint) -> Unit,
     enablei_oes: (GLenum, GLuint) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

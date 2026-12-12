@@ -610,17 +610,15 @@ pub(crate) fn parse_check_args(
 ) -> Result<(Vec<String>, Option<PathBuf>, bool), String> {
     let mut paths = Vec::new();
     let mut emit_phase_manifest = None;
-    let mut interfaces_only = false;
+    let interfaces_only = false;
     let mut i = 0;
 
     while i < args.len() {
         if args[i] == "--interfaces-only" {
-            if interfaces_only {
-                return Err("duplicate --interfaces-only".to_string());
-            }
-            interfaces_only = true;
-            i += 1;
-            continue;
+            return Err(
+                "--interfaces-only was removed; interfaces are derived from `.terl` source"
+                    .to_string(),
+            );
         }
         if args[i].as_str() == "--emit-phase-manifest" {
             if i + 1 >= args.len() {

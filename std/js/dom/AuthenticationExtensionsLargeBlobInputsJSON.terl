@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type AuthenticationExtensionsLargeBlobInputsJSON.
 
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) read(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) read(): Option[Bool].
 
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) support(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) support(): Option[std.js.String.JsString].
 
-pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) write(): Option[std.js.Dom.Base64URLString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobInputsJSON) write(): Option[std.js.Dom.Base64URLString].

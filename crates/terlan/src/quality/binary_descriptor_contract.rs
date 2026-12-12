@@ -10,7 +10,6 @@ const MATRIX_PATH: &str = "docs/compiler/type_spec/binary_descriptor_matrix.json
 const STD_SOURCE_PATH: &str = "std/binary/Binary.terl";
 const STD_TEST_PATH: &str = "std/binary/BinaryTest.terl";
 const STD_README_PATH: &str = "std/binary/README.md";
-const STD_SUMMARY_PATH: &str = "std/summaries/std.binary.Binary.typi";
 const RELEASE_MANIFEST_PATH: &str = "std/RELEASE_MANIFEST.tsv";
 const RELEASE_API_TESTS_PATH: &str = "tests/std/RELEASE_API_TESTS.tsv";
 
@@ -114,7 +113,6 @@ pub fn run_binary_descriptor_contract(
     let source = read_text(root, STD_SOURCE_PATH, &mut diagnostics);
     let test_source = read_text(root, STD_TEST_PATH, &mut diagnostics);
     let readme = read_text(root, STD_README_PATH, &mut diagnostics);
-    let summary = read_text(root, STD_SUMMARY_PATH, &mut diagnostics);
     let release_manifest = read_text(root, RELEASE_MANIFEST_PATH, &mut diagnostics);
     let release_api_tests = read_text(root, RELEASE_API_TESTS_PATH, &mut diagnostics);
 
@@ -139,7 +137,6 @@ pub fn run_binary_descriptor_contract(
 
     diagnostics.extend(validate_required_source_terms(&source));
     diagnostics.extend(validate_required_doc_terms(STD_README_PATH, &readme));
-    diagnostics.extend(validate_required_doc_terms(STD_SUMMARY_PATH, &summary));
     diagnostics.extend(validate_release_manifest(&release_manifest));
 
     if diagnostics.is_empty() {
@@ -331,11 +328,7 @@ fn validate_coverage_inventories(matrix: &BinaryDescriptorMatrix, root: &Path) -
         .iter()
         .map(String::as_str)
         .collect::<BTreeSet<_>>();
-    for required in [
-        RELEASE_MANIFEST_PATH,
-        RELEASE_API_TESTS_PATH,
-        STD_SUMMARY_PATH,
-    ] {
+    for required in [RELEASE_MANIFEST_PATH, RELEASE_API_TESTS_PATH] {
         if !inventories.contains(required) {
             diagnostics.push(format!(
                 "{MATRIX_PATH}: coverage inventories must include `{required}`"

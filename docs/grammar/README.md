@@ -1,7 +1,20 @@
 # Terlan Grammar Notes
 
-`TERLAN_SYNTAX_SPEC.ebnf` is the canonical grammar artifact. Keep it free of
-commentary so grammar validation and diffs stay focused on productions.
+`TERLAN_SYNTAX_SPEC.ebnf` is the only authored compiler syntax grammar.
+`terlan-generated-parser` generates LALRPOP input from it during the Cargo build,
+then compiles the generated recognizer. No handwritten LALRPOP grammar, alternate
+production parser, retry parser, or grammar synchronization marker remains.
+
+The EBNF compiler, parser generator, generated recognizer, shared lexer,
+source adapter, and semantic lowering live in separate crates. Scanner and
+lowering edits reuse the generated recognizer; grammar generation is rebuilt
+when its grammar or generator inputs change. Generated Rust and LALRPOP files
+live only under Cargo's build output directory.
+
+Fixed parser regression fixtures preserve independently captured ASTs, errors,
+headers, token labels, and byte spans from the migration. They are expectations,
+not a second grammar. The `generated-parser-contract-check` and
+`syntax-parser-check` Make targets exercise generation and compiler integration.
 
 This README owns the explanatory material: source conventions, semantic notes,
 examples, and design rationale.
@@ -44,8 +57,8 @@ not a source token; trailing whitespace and comments are permitted.
 
 The EBNF contract tests check production structure and reachability. Parser
 regressions check acceptance, rejection, and AST classification; the Tree-sitter
-corpus checks editor trees. These checks complement each other but do not yet
-constitute an independent executable recognizer for every EBNF production.
+corpus checks editor trees. Production recognition executes the EBNF through the generated LALRPOP parser;
+the independent test recognizer and fixed AST fixtures provide separate checks.
 
 ## Shared Syntax Conformance Corpus
 
@@ -82,7 +95,7 @@ syntax extensions. All examples are syntax tests; names and declared return
 types need not form a well-typed program.
 
 Run `make syntax-contract-check` for the combined gate. The compiler cases also
-run in the ordinary Rust suite and `lalrpop-parser-parity-check`; editor cases
+run in the ordinary Rust suite and `syntax-parser-check`; editor cases
 run through `npm run check:cli` in `tree-sitter-terlan`.
 
 Changes to accepted syntax or tree interpretation must update the relevant
@@ -541,6 +554,11 @@ constructs, not user-defined raw macros. Macro existence, visibility, imports,
 expansion behavior, and raw-language parsing are resolved after parsing.
 
 ## Native Capabilities
+
+Native implementations are declared with `@compiler.native` on bodyless typed
+functions or receiver methods. Native build integration belongs in the package
+manifest (for example, `[native.rust]` in `terlan.toml`). There is no source-level
+`native target { ... }` configuration or `native core module` declaration.
 
 VM native capability metadata is expressed through ordinary annotations on
 ordinary declarations.

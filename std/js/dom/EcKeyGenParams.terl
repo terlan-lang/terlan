@@ -14,5 +14,5 @@ module std.js.Dom.EcKeyGenParams.
 
 pub opaque type EcKeyGenParams.
 
-pub (receiver: EcKeyGenParams) named_curve(): std.js.Dom.NamedCurve ->
-    native.
+@compiler.intrinsic
+pub (receiver: EcKeyGenParams) named_curve(): std.js.Dom.NamedCurve.

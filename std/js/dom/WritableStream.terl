@@ -24,21 +24,21 @@ pub opaque type WritableStream[W].
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/locked)
  */
-pub (receiver: WritableStream[W]) locked(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStream[W]) locked(): Bool.
 
 /**
  * The **`close()`** method of the WritableStream interface closes the associated stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/close)
  */
-pub (receiver: WritableStream[W]) close(): std.js.Promise[std.core.Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStream[W]) close(): std.js.Promise[std.core.Unit].
 
 /**
  * The **`getWriter()`** method of the WritableStream interface returns a new instance of WritableStreamDefaultWriter and locks the stream to that instance.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/getWriter)
  */
-pub (receiver: WritableStream[W]) get_writer(): std.js.Dom.WritableStreamDefaultWriter[W] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStream[W]) get_writer(): std.js.Dom.WritableStreamDefaultWriter[W].

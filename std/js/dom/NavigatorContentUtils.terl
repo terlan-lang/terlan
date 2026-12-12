@@ -23,11 +23,11 @@ pub opaque type NavigatorContentUtils.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/registerProtocolHandler)
  */
-pub (receiver: NavigatorContentUtils) register_protocol_handler(scheme: JsString, url: URL | JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorContentUtils) register_protocol_handler(scheme: JsString, url: URL | JsString): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     register_protocol_handler: (JsString, URL | JsString) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

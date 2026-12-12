@@ -29,39 +29,39 @@ pub opaque type Plugin.
  * Returns the plugin's description.
  * @deprecated
  */
-pub (receiver: Plugin) description(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) description(): JsString.
 
 /**
  * Returns the plugin library's filename, if applicable on the current platform.
  * @deprecated
  */
-pub (receiver: Plugin) filename(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) filename(): JsString.
 
 /**
  * Returns the number of MIME types, represented by MimeType objects, supported by the plugin.
  * @deprecated
  */
-pub (receiver: Plugin) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) length(): JsNumber.
 
 /**
  * Returns the plugin's name.
  * @deprecated
  */
-pub (receiver: Plugin) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) name(): JsString.
 
 /**
  * Returns the specified MimeType object.
  * @deprecated
  */
-pub (receiver: Plugin) item(index: JsNumber): Option[MimeType] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) item(index: JsNumber): Option[MimeType].
 
 /**
  * @deprecated
  */
-pub (receiver: Plugin) named_item(name: JsString): Option[MimeType] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Plugin) named_item(name: JsString): Option[MimeType].

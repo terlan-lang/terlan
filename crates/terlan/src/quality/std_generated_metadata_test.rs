@@ -27,20 +27,16 @@ fn make_quality_temp_dir(name: &str) -> PathBuf {
 fn std_generated_metadata_accepts_complete_generated_provenance() {
     let root = make_quality_temp_dir("std_generated_metadata_accepts");
     fs::create_dir_all(root.join("std/js")).expect("create std js");
-    fs::create_dir_all(root.join("std/summaries")).expect("create summaries");
     fs::write(
         root.join("std/js/ArrayBuffer.terl"),
         format!("{}module std.js.ArrayBuffer.\n", generated_header("source")),
     )
     .expect("write source");
     fs::write(
-        root.join("std/summaries/std.js.ArrayBuffer.typi"),
-        format!(
-            "{}module std.js.ArrayBuffer.\n",
-            generated_header("summary")
-        ),
+        root.join("std/js/ArrayBufferTest.terl"),
+        format!("{}module std.js.ArrayBuffer.\n", generated_header("test")),
     )
-    .expect("write summary");
+    .expect("write generated test");
 
     let summary = run_std_generated_metadata(&root).expect("complete metadata should pass");
 
@@ -52,7 +48,6 @@ fn std_generated_metadata_accepts_complete_generated_provenance() {
 fn std_generated_metadata_rejects_missing_and_duplicate_fields() {
     let root = make_quality_temp_dir("std_generated_metadata_rejects");
     fs::create_dir_all(root.join("std/js")).expect("create std js");
-    fs::create_dir_all(root.join("std/summaries")).expect("create summaries");
     fs::write(
         root.join("std/js/ArrayBuffer.terl"),
         "/**\n * @generated true\n * @generated true\n * @do-not-edit true\n */\n\nmodule std.js.ArrayBuffer.\n",
@@ -69,10 +64,9 @@ fn std_generated_metadata_rejects_missing_and_duplicate_fields() {
 }
 
 #[test]
-fn std_generated_metadata_accepts_generated_js_interfaces() {
-    let root = make_quality_temp_dir("std_generated_metadata_rejects_terli");
+fn std_generated_metadata_ignores_removed_interface_sidecars() {
+    let root = make_quality_temp_dir("std_generated_metadata_ignores_terli");
     fs::create_dir_all(root.join("std/js")).expect("create std js");
-    fs::create_dir_all(root.join("std/summaries")).expect("create summaries");
     fs::write(
         root.join("std/js/ArrayBuffer.terli"),
         format!(
@@ -82,9 +76,10 @@ fn std_generated_metadata_accepts_generated_js_interfaces() {
     )
     .expect("write source");
 
-    let summary = run_std_generated_metadata(&root).expect("generated terli should pass");
+    let summary = run_std_generated_metadata(&root)
+        .expect("removed sidecars are outside the source metadata inventory");
 
-    assert_eq!(summary.checked_file_count, 1);
+    assert_eq!(summary.checked_file_count, 0);
     fs::remove_dir_all(root).expect("remove temp dir");
 }
 
@@ -92,15 +87,17 @@ fn std_generated_metadata_accepts_generated_js_interfaces() {
 fn std_generated_metadata_rejects_mismatched_artifact_kind() {
     let root = make_quality_temp_dir("std_generated_metadata_kind_mismatch");
     fs::create_dir_all(root.join("std/js")).expect("create std js");
-    fs::create_dir_all(root.join("std/summaries")).expect("create summaries");
     fs::write(
-        root.join("std/js/ArrayBuffer.terli"),
-        format!("{}module std.js.ArrayBuffer.\n", generated_header("source")),
+        root.join("std/js/ArrayBuffer.terl"),
+        format!(
+            "{}module std.js.ArrayBuffer.\n",
+            generated_header("interface")
+        ),
     )
     .expect("write source");
 
     let error = run_std_generated_metadata(&root).expect_err("wrong artifact kind should fail");
 
-    assert!(error.contains("generated artifact kind must be `interface`"));
+    assert!(error.contains("generated artifact kind must be `source`"));
     fs::remove_dir_all(root).expect("remove temp dir");
 }

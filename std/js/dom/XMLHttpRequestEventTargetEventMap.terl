@@ -16,23 +16,23 @@ import std.js.Dom.{ProgressEvent, XMLHttpRequestEventTarget}.
 
 pub opaque type XMLHttpRequestEventTargetEventMap.
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) abort(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) abort(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) error(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) error(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) load(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) load(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) loadend(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) loadend(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) loadstart(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) loadstart(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) progress(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) progress(): ProgressEvent[XMLHttpRequestEventTarget].
 
-pub (receiver: XMLHttpRequestEventTargetEventMap) timeout(): ProgressEvent[XMLHttpRequestEventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: XMLHttpRequestEventTargetEventMap) timeout(): ProgressEvent[XMLHttpRequestEventTarget].

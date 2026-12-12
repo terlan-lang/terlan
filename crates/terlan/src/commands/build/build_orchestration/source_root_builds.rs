@@ -244,15 +244,10 @@ pub(in crate::commands::build) fn prepare_selected_source_roots_build(
             );
             return Err(ExitCode::from(1));
         };
-        let interface = file.with_extension("terli");
         selected_by_root
             .entry(root.path.clone())
             .or_default()
-            .push(if interface.is_file() {
-                interface
-            } else {
-                file.clone()
-            });
+            .push(file.clone());
     }
     for root in source_roots {
         let Some(selected) = selected_by_root.remove(&root.path) else {

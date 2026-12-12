@@ -38,5 +38,4 @@ pub type SourceTreeIdentityFailed.
  * Returns the checked-out revision and byte-exact local source-tree identity.
  */
 @compiler.intrinsic
-pub source_tree_identity(root: String): Result[SourceTreeIdentity, GitError] ->
-    native.
+pub source_tree_identity(root: String): Result[SourceTreeIdentity, GitError].

@@ -2,6 +2,15 @@
 resolver = "2"
 members = [
   "crates/terlan",
+  "crates/terlan-migrations",
+  "crates/terlan-grammar",
+  "crates/terlan-syntax-types",
+  "crates/terlan-syntax-lowering",
+  "crates/terlan-lexer",
+  "crates/terlan-parser-generator",
+  "crates/terlan-grammar-validation",
+  "crates/terlan-generated-parser",
+  "crates/terlan-source-parser",
   "crates/terlan-archive",
   "crates/terlan-build-cache",
   "crates/terlan-foundations-adapter",
@@ -33,6 +42,13 @@ authors = ["Terlan contributors"]
 repository = "https://github.com/terlan-lang/terlan"
 
 [workspace.dependencies]
+terlan-source-parser = { path = "crates/terlan-source-parser" }
+terlan-syntax-lowering = { path = "crates/terlan-syntax-lowering" }
+terlan-generated-parser = { path = "crates/terlan-generated-parser" }
+terlan-syntax-types = { path = "crates/terlan-syntax-types" }
+terlan-lexer = { path = "crates/terlan-lexer" }
+terlan-grammar = { path = "crates/terlan-grammar" }
+terlan-parser-generator = { path = "crates/terlan-parser-generator" }
 toml = { version = "=1.2.0", default-features = false, features = ["parse", "serde"] }
 instant-acme = "0.7"
 mio = "1.2.2"
@@ -108,6 +124,25 @@ codegen-units = 64
 debug = 0
 codegen-units = 64
 
+# Generated parser source changes only with its grammar. Its incremental query
+# cache is larger than the useful compiled artifact; scanner and lowering edits
+# already reuse this isolated crate through Cargo's ordinary artifact cache.
+[profile.dev.package.terlan-generated-parser]
+debug = 0
+incremental = false
+
+[profile.test.package.terlan-generated-parser]
+debug = 0
+incremental = false
+
+# Grammar generation is CPU-intensive and changes rarely. Optimize the stable
+# generator dependency without optimizing ordinary compiler development builds.
+[profile.dev.package.lalrpop]
+opt-level = 3
+
+[profile.test.package.lalrpop]
+opt-level = 3
+
 # Shipped tools do not need static symbol tables. Keep the canonical release
 # executables within their size budget, including the embedded service runtime.
 [profile.release]
@@ -129,10 +164,6 @@ lto = false
 # release level three.
 [profile.release.package.terlan]
 codegen-units = 64
-
-# SQL parsing is compiler-only; keep its parser routines compact.
-[profile.release.package.sqlparser]
-opt-level = "s"
 
 # Validation hashes complete toolchains and artifacts. Keep SHA-2's compression
 # backend optimized in developer/test tools without optimizing the whole compiler

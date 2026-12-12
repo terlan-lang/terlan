@@ -108,8 +108,8 @@ fn editor_surfaces_preserve_imported_structural_implication() -> std_io::Result<
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -399,7 +399,7 @@ pub value(): Int ->
 /// Verifies imported interface docs are served through hover.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface containing function docs.
+/// - A temporary provider `.terl` interface containing function docs.
 /// - A consumer source file importing and calling that function.
 ///
 /// Output:
@@ -407,7 +407,7 @@ pub value(): Int ->
 ///
 /// Transformation:
 /// - Uses the same file-set interface loading path as diagnostics/import
-///   actions so packaged `.typi`/`.terli` docs become editor hover content.
+///   actions so packaged `.terl`/`.terl` docs become editor hover content.
 #[test]
 fn hover_returns_imported_function_docs_from_interface() -> std_io::Result<()> {
     let unique = SystemTime::now()
@@ -419,8 +419,8 @@ fn hover_returns_imported_function_docs_from_interface() -> std_io::Result<()> {
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 //! Provider module docs.
 module provider.
@@ -480,8 +480,8 @@ fn hover_returns_imported_negative_trait_impls_from_interface() -> std_io::Resul
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -529,7 +529,7 @@ pub expose(value: SecretKey): SecretKey -> value.
 /// Verifies imported interface shape docs are served through hover.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface containing a documented public
+/// - A temporary provider `.terl` interface containing a documented public
 ///   shape declaration.
 /// - A consumer source file importing that shape name.
 ///
@@ -550,8 +550,8 @@ fn hover_returns_imported_shape_docs_from_interface() -> std_io::Result<()> {
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 //! Provider module docs.
 module provider.

@@ -16,11 +16,11 @@ import std.js.Dom.{CSSNumericValue}.
 
 pub opaque type CSSMathClamp.
 
-pub (receiver: CSSMathClamp) lower(): CSSNumericValue ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSMathClamp) lower(): CSSNumericValue.
 
-pub (receiver: CSSMathClamp) upper(): CSSNumericValue ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSMathClamp) upper(): CSSNumericValue.
 
-pub (receiver: CSSMathClamp) value(): CSSNumericValue ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSMathClamp) value(): CSSNumericValue.

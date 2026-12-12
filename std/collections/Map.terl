@@ -33,8 +33,7 @@ pub constructor Map[K, V] {
  */
 @pure
 @compiler.intrinsic
-from_entries[K, V](entries: List[{K, V}]): Map[K, V] ->
-    native.
+from_entries[K, V](entries: List[{K, V}]): Map[K, V].
 
 /**
  * Returns whether a map contains no entries.
@@ -99,8 +98,7 @@ pub (map: Map[K, V]) contains_key(key: K): Bool -> false.
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]} ->
-    native.
+pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]}.
 
 /**
  * Creates an iterator over key-value entries.
@@ -113,8 +111,7 @@ pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]} ->
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) iterator(): Iterator[{K, V}] ->
-    native.
+pub (map: Map[K, V]) iterator(): Iterator[{K, V}].
 
 /**
  * Inserts or replaces a key-value entry.

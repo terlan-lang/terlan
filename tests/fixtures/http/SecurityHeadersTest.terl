@@ -23,7 +23,7 @@ pub default_policy_keeps_the_public_record_identity(): Bool ->
     default_security_headers(),
 )
         and assert_equal(
-    SecurityHeaders(true, Deny, StrictOriginWhenCrossOrigin, 31536000, true),
+    SecurityHeaders(true, Deny, StrictOriginWhenCrossOrigin, 31_536_000, true),
     production_security_headers(),
 ).
 

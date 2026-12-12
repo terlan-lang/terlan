@@ -12,7 +12,7 @@ use super::support::*;
 ///
 /// Transformation:
 /// - Locks the editor navigation path for selected public imports backed by
-///   sibling `.terli` provider summaries.
+///   sibling `.terl` provider summaries.
 #[tokio::test]
 async fn definition_request_returns_provider_location_for_imported_reference() -> std_io::Result<()>
 {
@@ -25,8 +25,8 @@ async fn definition_request_returns_provider_location_for_imported_reference() -
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "module provider.\n\npub to_string(value: Int): String.\n",
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("imported_definitions.terl"))
@@ -88,7 +88,7 @@ async fn definition_request_returns_provider_location_for_imported_reference() -
     assert!(
         definition_response.contains(&format!(
             r#""uri":"{}""#,
-            crate::lsp::uri::from_file_path(temp_dir.join("provider.terli"))
+            crate::lsp::uri::from_file_path(temp_dir.join("provider.terl"))
                 .map_err(|_| {
                     std_io::Error::new(ErrorKind::InvalidInput, "invalid provider URI")
                 })?
@@ -134,7 +134,7 @@ async fn definition_request_returns_provider_location_for_imported_reference() -
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public struct and public field.
+/// - A sibling provider `.terl` with a public struct and public field.
 /// - A consumer document importing the struct type and reading the field through
 ///   a typed receiver.
 ///
@@ -157,8 +157,8 @@ async fn definition_request_returns_provider_location_for_imported_struct_field_
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -227,7 +227,7 @@ pub struct ExternalUser {
     assert!(
         definition_response.contains(&format!(
             r#""uri":"{}""#,
-            crate::lsp::uri::from_file_path(temp_dir.join("provider.terli"))
+            crate::lsp::uri::from_file_path(temp_dir.join("provider.terl"))
                 .map_err(|_| {
                     std_io::Error::new(ErrorKind::InvalidInput, "invalid provider URI")
                 })?
@@ -273,7 +273,7 @@ pub struct ExternalUser {
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public shape declaration.
+/// - A sibling provider `.terl` with a public shape declaration.
 /// - A source document importing and referencing that shape.
 ///
 /// Output:
@@ -295,8 +295,8 @@ async fn definition_request_returns_provider_location_for_imported_shape_referen
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "module provider.\n\npub shape UserAsset(id) = \"users/${id}/asset\".\n",
     )?;
@@ -399,7 +399,7 @@ async fn definition_request_returns_provider_location_for_imported_shape_referen
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public constructor declaration.
+/// - A sibling provider `.terl` with a public constructor declaration.
 /// - A source document importing and calling that constructor.
 ///
 /// Output:
@@ -421,8 +421,8 @@ async fn definition_request_returns_provider_location_for_imported_constructor_r
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -534,7 +534,7 @@ pub constructor BuildExternalUser {
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public trait declaration.
+/// - A sibling provider `.terl` with a public trait declaration.
 /// - A source document importing and referencing that trait.
 ///
 /// Output:
@@ -556,8 +556,8 @@ async fn definition_request_returns_provider_location_for_imported_trait_referen
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -689,8 +689,8 @@ async fn declaration_request_returns_provider_location_for_imported_reference() 
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "module provider.\n\npub to_string(value: Int): String.\n",
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("imported_declarations.terl"))
@@ -752,7 +752,7 @@ async fn declaration_request_returns_provider_location_for_imported_reference() 
     assert!(
         declaration_response.contains(&format!(
             r#""uri":"{}""#,
-            crate::lsp::uri::from_file_path(temp_dir.join("provider.terli"))
+            crate::lsp::uri::from_file_path(temp_dir.join("provider.terl"))
                 .map_err(|_| {
                     std_io::Error::new(ErrorKind::InvalidInput, "invalid provider URI")
                 })?

@@ -207,7 +207,7 @@ async fn type_definition_request_returns_same_document_type_location() -> std_io
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public type declaration.
+/// - A sibling provider `.terl` with a public type declaration.
 /// - A consumer document importing and using that type in annotations.
 ///
 /// Output:
@@ -229,8 +229,8 @@ async fn type_definition_request_returns_provider_location_for_imported_type_ann
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "module provider.\n\npub type ExternalUser.\n",
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("imported_type_definitions.terl"))
@@ -296,7 +296,7 @@ async fn type_definition_request_returns_provider_location_for_imported_type_ann
     assert!(
         type_definition_response.contains(&format!(
             r#""uri":"{}""#,
-            crate::lsp::uri::from_file_path(temp_dir.join("provider.terli"))
+            crate::lsp::uri::from_file_path(temp_dir.join("provider.terl"))
                 .map_err(|_| {
                     std_io::Error::new(ErrorKind::InvalidInput, "invalid provider URI")
                 })?
@@ -702,8 +702,8 @@ async fn references_request_preserves_imported_use_site_without_declaration() ->
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "module provider.\n\npub to_string(value: Int): String.\n",
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("imported_references.terl"))

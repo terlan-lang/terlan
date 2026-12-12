@@ -26,29 +26,29 @@ pub opaque type ImageTrackList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageTrackList/length)
  */
-pub (receiver: ImageTrackList) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageTrackList) length(): JsNumber.
 
 /**
  * The **`ready`** property of the ImageTrackList interface returns a Promise that resolves when the `ImageTrackList` is populated with ImageTrack.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageTrackList/ready)
  */
-pub (receiver: ImageTrackList) ready(): std.js.Promise[std.core.Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageTrackList) ready(): std.js.Promise[std.core.Unit].
 
 /**
  * The **`selectedIndex`** property of the ImageTrackList interface returns the `index` of the selected track.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageTrackList/selectedIndex)
  */
-pub (receiver: ImageTrackList) selected_index(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageTrackList) selected_index(): JsNumber.
 
 /**
  * The **`selectedTrack`** property of the ImageTrackList interface returns an ImageTrack object representing the currently selected track.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageTrackList/selectedTrack)
  */
-pub (receiver: ImageTrackList) selected_track(): std.core.Option[std.js.Dom.ImageTrack] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageTrackList) selected_track(): std.core.Option[std.js.Dom.ImageTrack].

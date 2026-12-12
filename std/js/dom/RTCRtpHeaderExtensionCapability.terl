@@ -14,5 +14,5 @@ module std.js.Dom.RTCRtpHeaderExtensionCapability.
 
 pub opaque type RTCRtpHeaderExtensionCapability.
 
-pub (receiver: RTCRtpHeaderExtensionCapability) uri(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpHeaderExtensionCapability) uri(): std.js.String.JsString.

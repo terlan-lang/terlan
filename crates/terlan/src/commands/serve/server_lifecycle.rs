@@ -424,7 +424,7 @@ pub(crate) fn prewarm_dynamic_handler_sources(web_root: &Path) -> Result<(), Str
     let project_root = manifest::adjacent_project_root(web_root).ok_or_else(|| {
         "error[serve_runtime]: dynamic handlers require an adjacent project root".to_string()
     })?;
-    prewarm_dynamic_handler_sources_from_project(web_root, &project_root)
+    prepare_dynamic_handler_sources(web_root, &project_root, true)
 }
 
 /// Preloads source-backed handlers while resolving project metadata from an
@@ -437,27 +437,42 @@ pub(crate) fn prewarm_dynamic_handler_sources_from_project(
     web_root: &Path,
     project_root: &Path,
 ) -> Result<(), String> {
+    prepare_dynamic_handler_sources(web_root, project_root, false)
+}
+
+fn prepare_dynamic_handler_sources(
+    web_root: &Path,
+    project_root: &Path,
+    runtime_startup: bool,
+) -> Result<(), String> {
     let manifest = manifest::read_web_manifest(web_root).map_err(|message| {
         format!(
             "error[serve_package]: cannot read browser package manifest `{}`: {message}",
             web_root.join("manifest.json").display()
         )
     })?;
+    let prepare = |handler: &super::handler::WebPackageHandler| -> Result<(), String> {
+        let runtime = cached_vm_handler_for_manifest(web_root, project_root, handler)?;
+        if runtime_startup {
+            runtime.initialize_router()?;
+        }
+        Ok(())
+    };
     for handler in &manifest.handlers {
-        cached_vm_handler_for_manifest(web_root, project_root, handler)?;
+        prepare(handler)?;
     }
     for response in &manifest.static_responses {
         if let Some(handler) = static_response_router_handler(response) {
-            cached_vm_handler_for_manifest(web_root, project_root, &handler)?;
+            prepare(&handler)?;
         }
     }
     for websocket in &manifest.websockets {
         if let Some(handler) = websocket_router_handler(websocket) {
-            cached_vm_handler_for_manifest(web_root, project_root, &handler)?;
+            prepare(&handler)?;
         }
     }
     for endpoint in &manifest.sse {
-        cached_vm_handler_for_manifest(web_root, project_root, &sse_router_handler(endpoint))?;
+        prepare(&sse_router_handler(endpoint))?;
     }
     Ok(())
 }

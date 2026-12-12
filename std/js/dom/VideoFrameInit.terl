@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type VideoFrameInit.
 
-pub (receiver: VideoFrameInit) display_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoFrameInit) display_height(): Option[JsNumber].
 
-pub (receiver: VideoFrameInit) display_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoFrameInit) display_width(): Option[JsNumber].
 
-pub (receiver: VideoFrameInit) duration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoFrameInit) duration(): Option[JsNumber].
 
-pub (receiver: VideoFrameInit) timestamp(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoFrameInit) timestamp(): Option[JsNumber].
 
-pub (receiver: VideoFrameInit) visible_rect(): Option[std.js.Dom.DOMRectInit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoFrameInit) visible_rect(): Option[std.js.Dom.DOMRectInit].

@@ -71,7 +71,7 @@
     {
       "expr_id": "rule:Expr/expr",
       "id": "rule:Expr",
-      "kind": "alternation",
+      "kind": "sequence",
       "name": "Expr"
     },
     {
@@ -111,16 +111,16 @@
       "name": "ListPattern"
     },
     {
-      "expr_id": "rule:CallExpr/expr",
-      "id": "rule:CallExpr",
+      "expr_id": "rule:FunCallSuffix/expr",
+      "id": "rule:FunCallSuffix",
       "kind": "sequence",
-      "name": "CallExpr"
+      "name": "FunCallSuffix"
     },
     {
-      "expr_id": "rule:ScopedCallExpr/expr",
-      "id": "rule:ScopedCallExpr",
-      "kind": "sequence",
-      "name": "ScopedCallExpr"
+      "expr_id": "rule:FieldSuffix/expr",
+      "id": "rule:FieldSuffix",
+      "kind": "alternation",
+      "name": "FieldSuffix"
     },
     {
       "expr_id": "rule:RawMacroExpr/expr",
@@ -143,9 +143,9 @@
     {
       "expr_id": "rule:TypeRef/expr",
       "id": "rule:TypeRef",
-      "kind": "sequence",
+      "kind": "alternation",
       "name": "TypeRef"
     }
   ],
-  "rule_count": 251
+  "rule_count": 294
 }

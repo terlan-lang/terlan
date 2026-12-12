@@ -16,11 +16,11 @@ import std.js.String.{JsString}.
 
 pub opaque type Error.
 
-pub (receiver: Error) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Error) name(): JsString.
 
-pub (receiver: Error) message(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Error) message(): JsString.
 
-pub (receiver: Error) stack(): std.core.Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Error) stack(): std.core.Option[JsString].

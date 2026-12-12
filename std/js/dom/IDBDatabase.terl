@@ -28,70 +28,70 @@ pub opaque type IDBDatabase.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/name)
  */
-pub (receiver: IDBDatabase) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) name(): JsString.
 
 /**
  * The **`objectStoreNames`** read-only property of the list of the names of the object stores currently in the connected database.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/objectStoreNames)
  */
-pub (receiver: IDBDatabase) object_store_names(): std.js.Dom.DOMStringList ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) object_store_names(): std.js.Dom.DOMStringList.
 
 /**
  * The **`version`** property of the IDBDatabase interface is a 64-bit integer that contains the version of the connected database.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/version)
  */
-pub (receiver: IDBDatabase) version(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) version(): std.js.Number.JsNumber.
 
 /**
  * The **`close()`** method of the IDBDatabase interface returns immediately and closes the connection in a separate thread.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/close)
  */
-pub (receiver: IDBDatabase) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) close(): Unit.
 
 /**
  * The **`createObjectStore()`** method of the The method takes the name of the store as well as a parameter object that lets you define important optional properties.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/createObjectStore)
  */
+@compiler.intrinsic
 pub (receiver: IDBDatabase) create_object_store(
     name: JsString,
     options: Option[std.js.Dom.IDBObjectStoreParameters],
-): std.js.Dom.IDBObjectStore ->
-    native.
+): std.js.Dom.IDBObjectStore.
 
 /**
  * The **`deleteObjectStore()`** method of the the connected database, along with any indexes that reference it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/deleteObjectStore)
  */
-pub (receiver: IDBDatabase) delete_object_store(name: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) delete_object_store(name: JsString): Unit.
 
 /**
  * The **`transaction`** method of the IDBDatabase interface immediately returns a transaction object (IDBTransaction) containing the IDBTransaction.objectStore method, which you can use to access your object store.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBDatabase/transaction)
  */
-pub (receiver: IDBDatabase) transaction(store_names: std.js.Array[JsString] | JsString): std.js.Dom.IDBTransaction ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBDatabase) transaction(store_names: std.js.Array[JsString] | JsString): std.js.Dom.IDBTransaction.
 
+@compiler.intrinsic
 pub (receiver: IDBDatabase) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: IDBDatabase) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

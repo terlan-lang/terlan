@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type LockInfo.
 
-pub (receiver: LockInfo) client_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockInfo) client_id(): Option[JsString].
 
-pub (receiver: LockInfo) name(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockInfo) name(): Option[JsString].

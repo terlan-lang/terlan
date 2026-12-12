@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type AudioWorkletNodeOptions.
 
-pub (receiver: AudioWorkletNodeOptions) number_of_inputs(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioWorkletNodeOptions) number_of_inputs(): Option[JsNumber].
 
-pub (receiver: AudioWorkletNodeOptions) number_of_outputs(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioWorkletNodeOptions) number_of_outputs(): Option[JsNumber].
 
-pub (receiver: AudioWorkletNodeOptions) output_channel_count(): Option[std.js.Array[JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioWorkletNodeOptions) output_channel_count(): Option[std.js.Array[JsNumber]].

@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type VisualViewportEventMap.
 
-pub (receiver: VisualViewportEventMap) resize(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: VisualViewportEventMap) resize(): Event.
 
-pub (receiver: VisualViewportEventMap) scroll(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: VisualViewportEventMap) scroll(): Event.

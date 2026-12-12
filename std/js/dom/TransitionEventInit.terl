@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type TransitionEventInit.
 
-pub (receiver: TransitionEventInit) elapsed_time(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TransitionEventInit) elapsed_time(): Option[std.js.Number.JsNumber].
 
-pub (receiver: TransitionEventInit) property_name(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TransitionEventInit) property_name(): Option[JsString].
 
-pub (receiver: TransitionEventInit) pseudo_element(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TransitionEventInit) pseudo_element(): Option[JsString].

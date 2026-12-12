@@ -14,8 +14,8 @@ module std.js.Dom.VideoDecoderInit.
 
 pub opaque type VideoDecoderInit.
 
-pub (receiver: VideoDecoderInit) error(): std.js.Dom.WebCodecsErrorCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderInit) error(): std.js.Dom.WebCodecsErrorCallback.
 
-pub (receiver: VideoDecoderInit) output(): std.js.Dom.VideoFrameOutputCallback ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderInit) output(): std.js.Dom.VideoFrameOutputCallback.

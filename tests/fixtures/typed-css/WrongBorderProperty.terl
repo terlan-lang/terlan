@@ -4,4 +4,6 @@ import std.css.Values.{Transparent}.
 import std.css.keywords.Solid.
 import std.css.properties.Border.
 import std.css.properties.BorderTop.{CheckedLineWidth}.
-pub invalid(width: CheckedLineWidth): Border.Checked -> Border.compose(width, Solid, Transparent).
+
+pub invalid(width: CheckedLineWidth): Border.Checked ->
+    Border.compose(width, Solid, Transparent).

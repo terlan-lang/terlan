@@ -17,5 +17,5 @@ pub opaque type CanvasFilters.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/filter)
  */
-pub (receiver: CanvasFilters) filter(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasFilters) filter(): std.js.String.JsString.

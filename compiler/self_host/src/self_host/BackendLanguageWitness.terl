@@ -57,10 +57,10 @@ pub record_value(): BackendWitnessPerson ->
     BackendWitnessPerson {name: "Ada", age: 42}.
 
 pub record_access(person: BackendWitnessPerson): String ->
-    person#BackendWitnessPerson.name.
+    person.name.
 
 pub record_update(person: BackendWitnessPerson): BackendWitnessPerson ->
-    person#BackendWitnessPerson{name: "Grace"}.
+    BackendWitnessPerson {name: "Grace", age: person.age}.
 
 pub captured_closure(expected: Bool): Bool ->
     ((_ignored: Bool) -> expected)(false).

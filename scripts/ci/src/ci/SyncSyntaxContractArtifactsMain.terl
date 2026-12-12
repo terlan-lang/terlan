@@ -5,7 +5,6 @@ import ci.SyntaxContractArtifacts.GeneratedArtifacts.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String, Unit}.
-import std.crypto.Hash.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_temporary, files_recursive, remove_all}.
 import std.io.File.{TextWritePlan, read_text, write_text}.
@@ -73,26 +72,11 @@ phase_plans(
 primary_plans(repository: String, generated: GeneratedArtifacts): Option[List[TextWritePlan]] ->
     when {
         Ok(phase_files) <- files_recursive(child(repository, "tests/fixtures/phase_contract"));
-        Ok(ebnf_digest) <- Hash.sha256_file(child(repository, "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"));
-        Ok(grammar_source) <- read_text(child(repository, "crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop"));
-        Some(grammar) <-
-            SyntaxContractArtifacts.normalize_digest_marker(
-                grammar_source,
-                "// canonical-ebnf-sha256: ",
-                ebnf_digest,
-            );
         Some(base_plans) <-
             phase_plans(
                 phase_files,
                 generated.fingerprint,
                 [
-                    TextWritePlan(
-                        child(
-                            repository,
-                            "crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop",
-                        ),
-                        grammar,
-                    ),
                     TextWritePlan(
                         child(
                             repository,

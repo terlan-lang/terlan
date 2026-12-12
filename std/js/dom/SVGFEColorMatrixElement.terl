@@ -28,35 +28,35 @@ pub opaque type SVGFEColorMatrixElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEColorMatrixElement/in1)
  */
-pub (receiver: SVGFEColorMatrixElement) in1(): std.js.Dom.SVGAnimatedString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEColorMatrixElement) in1(): std.js.Dom.SVGAnimatedString.
 
 /**
  * The **`type`** read-only property of the SVGFEColorMatrixElement interface reflects the type attribute of the given element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEColorMatrixElement/type)
  */
-pub (receiver: SVGFEColorMatrixElement) type_(): std.js.Dom.SVGAnimatedEnumeration ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEColorMatrixElement) type_(): std.js.Dom.SVGAnimatedEnumeration.
 
 /**
  * The **`values`** read-only property of the SVGFEColorMatrixElement interface reflects the values attribute of the given element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEColorMatrixElement/values)
  */
-pub (receiver: SVGFEColorMatrixElement) values(): std.js.Dom.SVGAnimatedNumberList ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEColorMatrixElement) values(): std.js.Dom.SVGAnimatedNumberList.
 
+@compiler.intrinsic
 pub (receiver: SVGFEColorMatrixElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGFEColorMatrixElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

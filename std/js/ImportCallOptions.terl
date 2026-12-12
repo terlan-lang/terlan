@@ -25,8 +25,8 @@ pub opaque type ImportCallOptions.
 /**
  * @deprecated
  */
-pub (receiver: ImportCallOptions) assert(): Option[std.js.ImportAssertions] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImportCallOptions) assert(): Option[std.js.ImportAssertions].
 
-pub (receiver: ImportCallOptions) with_(): Option[std.js.ImportAttributes] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImportCallOptions) with_(): Option[std.js.ImportAttributes].

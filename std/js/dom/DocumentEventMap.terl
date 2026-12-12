@@ -16,23 +16,23 @@ import std.js.Dom.{Event}.
 
 pub opaque type DocumentEventMap.
 
-pub (receiver: DocumentEventMap) dom_content_loaded(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) dom_content_loaded(): Event.
 
-pub (receiver: DocumentEventMap) fullscreenchange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) fullscreenchange(): Event.
 
-pub (receiver: DocumentEventMap) fullscreenerror(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) fullscreenerror(): Event.
 
-pub (receiver: DocumentEventMap) pointerlockchange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) pointerlockchange(): Event.
 
-pub (receiver: DocumentEventMap) pointerlockerror(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) pointerlockerror(): Event.
 
-pub (receiver: DocumentEventMap) readystatechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) readystatechange(): Event.
 
-pub (receiver: DocumentEventMap) visibilitychange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentEventMap) visibilitychange(): Event.

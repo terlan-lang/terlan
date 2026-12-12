@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type PhotoSettings.
 
-pub (receiver: PhotoSettings) image_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PhotoSettings) image_height(): Option[JsNumber].
 
-pub (receiver: PhotoSettings) image_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PhotoSettings) image_width(): Option[JsNumber].
 
-pub (receiver: PhotoSettings) red_eye_reduction(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PhotoSettings) red_eye_reduction(): Option[Bool].

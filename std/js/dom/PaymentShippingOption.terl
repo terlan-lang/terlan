@@ -16,14 +16,14 @@ import std.js.String.{JsString}.
 
 pub opaque type PaymentShippingOption.
 
-pub (receiver: PaymentShippingOption) amount(): std.js.Dom.PaymentCurrencyAmount ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentShippingOption) amount(): std.js.Dom.PaymentCurrencyAmount.
 
-pub (receiver: PaymentShippingOption) id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentShippingOption) id(): JsString.
 
-pub (receiver: PaymentShippingOption) label(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentShippingOption) label(): JsString.
 
-pub (receiver: PaymentShippingOption) selected(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentShippingOption) selected(): std.core.Option[Bool].

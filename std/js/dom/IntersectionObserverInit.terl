@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type IntersectionObserverInit.
 
-pub (receiver: IntersectionObserverInit) root(): Option[std.js.Dom.Document | std.js.Dom.Element] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserverInit) root(): Option[std.js.Dom.Document | std.js.Dom.Element].
 
-pub (receiver: IntersectionObserverInit) root_margin(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserverInit) root_margin(): Option[std.js.String.JsString].
 
-pub (receiver: IntersectionObserverInit) threshold(): Option[std.js.Array[JsNumber] | JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserverInit) threshold(): Option[std.js.Array[JsNumber] | JsNumber].

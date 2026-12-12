@@ -431,8 +431,6 @@ fn record_child_alias(
     DomModulePlan {
         module_path: path.clone(),
         alias_target: Some(target),
-        interface_path: format!("{source_dir}/{type_name}.terli"),
-        summary_path: format!("std/summaries/{path}.typi"),
         source_path,
         test_path,
         type_name,

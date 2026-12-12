@@ -20,175 +20,175 @@ pub opaque type Math.
 /**
  * The mathematical constant e. This is Euler's number, the base of natural logarithms.
  */
-pub (receiver: Math) e(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) e(): JsNumber.
 
 /**
  * The natural logarithm of 10.
  */
-pub (receiver: Math) ln10(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) ln10(): JsNumber.
 
 /**
  * The natural logarithm of 2.
  */
-pub (receiver: Math) ln2(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) ln2(): JsNumber.
 
 /**
  * The base-2 logarithm of e.
  */
-pub (receiver: Math) log2_e(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) log2_e(): JsNumber.
 
 /**
  * The base-10 logarithm of e.
  */
-pub (receiver: Math) log10_e(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) log10_e(): JsNumber.
 
 /**
  * Pi. This is the ratio of the circumference of a circle to its diameter.
  */
-pub (receiver: Math) pi(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) pi(): JsNumber.
 
 /**
  * The square root of 0.5, or, equivalently, one divided by the square root of 2.
  */
-pub (receiver: Math) sqrt1_2(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) sqrt1_2(): JsNumber.
 
 /**
  * The square root of 2.
  */
-pub (receiver: Math) sqrt2(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) sqrt2(): JsNumber.
 
 /**
  * Returns the absolute value of a number (the value without regard to whether it is positive or negative).
  * For example, the absolute value of -5 is the same as the absolute value of 5.
  * @param x A numeric expression for which the absolute value is needed.
  */
-pub (receiver: Math) abs(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) abs(x: JsNumber): JsNumber.
 
 /**
  * Returns the arc cosine (or inverse cosine) of a number.
  * @param x A numeric expression.
  */
-pub (receiver: Math) acos(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) acos(x: JsNumber): JsNumber.
 
 /**
  * Returns the arcsine of a number.
  * @param x A numeric expression.
  */
-pub (receiver: Math) asin(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) asin(x: JsNumber): JsNumber.
 
 /**
  * Returns the arctangent of a number.
  * @param x A numeric expression for which the arctangent is needed.
  */
-pub (receiver: Math) atan(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) atan(x: JsNumber): JsNumber.
 
 /**
  * Returns the angle (in radians) between the X axis and the line going through both the origin and the given point.
  * @param y A numeric expression representing the cartesian y-coordinate.
  * @param x A numeric expression representing the cartesian x-coordinate.
  */
-pub (receiver: Math) atan2(y: JsNumber, x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) atan2(y: JsNumber, x: JsNumber): JsNumber.
 
 /**
  * Returns the smallest integer greater than or equal to its numeric argument.
  * @param x A numeric expression.
  */
-pub (receiver: Math) ceil(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) ceil(x: JsNumber): JsNumber.
 
 /**
  * Returns the cosine of a number.
  * @param x A numeric expression that contains an angle measured in radians.
  */
-pub (receiver: Math) cos(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) cos(x: JsNumber): JsNumber.
 
 /**
  * Returns e (the base of natural logarithms) raised to a power.
  * @param x A numeric expression representing the power of e.
  */
-pub (receiver: Math) exp(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) exp(x: JsNumber): JsNumber.
 
 /**
  * Returns the greatest integer less than or equal to its numeric argument.
  * @param x A numeric expression.
  */
-pub (receiver: Math) floor(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) floor(x: JsNumber): JsNumber.
 
 /**
  * Returns the natural logarithm (base e) of a number.
  * @param x A numeric expression.
  */
-pub (receiver: Math) log(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) log(x: JsNumber): JsNumber.
 
 /**
  * Returns the larger of a set of supplied numeric expressions.
  * @param values Numeric expressions to be evaluated.
  */
-pub (receiver: Math) max(values: Array[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) max(values: Array[JsNumber]): JsNumber.
 
 /**
  * Returns the smaller of a set of supplied numeric expressions.
  * @param values Numeric expressions to be evaluated.
  */
-pub (receiver: Math) min(values: Array[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) min(values: Array[JsNumber]): JsNumber.
 
 /**
  * Returns the value of a base expression taken to a specified power.
  * @param x The base value of the expression.
  * @param y The exponent value of the expression.
  */
-pub (receiver: Math) pow(x: JsNumber, y: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) pow(x: JsNumber, y: JsNumber): JsNumber.
 
 /**
  * Returns a pseudorandom number between 0 and 1.
  */
-pub (receiver: Math) random(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) random(): JsNumber.
 
 /**
  * Returns a supplied numeric expression rounded to the nearest integer.
  * @param x The value to be rounded to the nearest integer.
  */
-pub (receiver: Math) round(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) round(x: JsNumber): JsNumber.
 
 /**
  * Returns the sine of a number.
  * @param x A numeric expression that contains an angle measured in radians.
  */
-pub (receiver: Math) sin(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) sin(x: JsNumber): JsNumber.
 
 /**
  * Returns the square root of a number.
  * @param x A numeric expression.
  */
-pub (receiver: Math) sqrt(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) sqrt(x: JsNumber): JsNumber.
 
 /**
  * Returns the tangent of a number.
  * @param x A numeric expression that contains an angle measured in radians.
  */
-pub (receiver: Math) tan(x: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Math) tan(x: JsNumber): JsNumber.

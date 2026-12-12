@@ -29,35 +29,35 @@ pub opaque type SVGPathElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPathElement/pathLength)
  */
-pub (receiver: SVGPathElement) path_length(): std.js.Dom.SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGPathElement) path_length(): std.js.Dom.SVGAnimatedNumber.
 
 /**
  * The **`getPointAtLength()`** method of the SVGPathElement interface returns the point at a given distance along the path.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPathElement/getPointAtLength)
  */
-pub (receiver: SVGPathElement) get_point_at_length(distance: JsNumber): std.js.Dom.DOMPoint ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGPathElement) get_point_at_length(distance: JsNumber): std.js.Dom.DOMPoint.
 
 /**
  * The **`getTotalLength()`** method of the SVGPathElement interface returns the user agent's computed value for the total length of the path in user units.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGPathElement/getTotalLength)
  */
-pub (receiver: SVGPathElement) get_total_length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGPathElement) get_total_length(): JsNumber.
 
+@compiler.intrinsic
 pub (receiver: SVGPathElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGPathElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

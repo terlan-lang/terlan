@@ -652,6 +652,27 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
     target_type: &CoreType,
 ) -> CoreExpr {
     match expr {
+        CoreExpr::BinaryOp {
+            operator,
+            left,
+            right,
+        } if *target_type == CoreType::Bool && matches!(operator.as_str(), "and" | "or") => {
+            // Short-circuit expressions already produce Bool. A cast would hide
+            // their control boundary from admission and suspension composition.
+            CoreExpr::BinaryOp {
+                operator,
+                left,
+                right,
+            }
+        }
+        CoreExpr::Cast {
+            expr,
+            target_type: CoreType::Bool,
+        } if *target_type == CoreType::Bool
+            && matches!(expr.as_ref(), CoreExpr::BinaryOp { operator, .. } if matches!(operator.as_str(), "and" | "or")) =>
+        {
+            *expr
+        }
         CoreExpr::If { clauses } => CoreExpr::If {
             clauses: clauses
                 .into_iter()

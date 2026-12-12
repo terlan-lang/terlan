@@ -18,32 +18,32 @@ import std.js.String.{JsString}.
 
 pub opaque type VideoEncoderConfig.
 
-pub (receiver: VideoEncoderConfig) avc(): Option[std.js.Dom.AvcEncoderConfig] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) avc(): Option[std.js.Dom.AvcEncoderConfig].
 
-pub (receiver: VideoEncoderConfig) bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) bitrate(): Option[JsNumber].
 
-pub (receiver: VideoEncoderConfig) codec(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) codec(): JsString.
 
-pub (receiver: VideoEncoderConfig) content_hint(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) content_hint(): Option[JsString].
 
-pub (receiver: VideoEncoderConfig) display_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) display_height(): Option[JsNumber].
 
-pub (receiver: VideoEncoderConfig) display_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) display_width(): Option[JsNumber].
 
-pub (receiver: VideoEncoderConfig) framerate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) framerate(): Option[JsNumber].
 
-pub (receiver: VideoEncoderConfig) height(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) height(): JsNumber.
 
-pub (receiver: VideoEncoderConfig) scalability_mode(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) scalability_mode(): Option[JsString].
 
-pub (receiver: VideoEncoderConfig) width(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderConfig) width(): JsNumber.

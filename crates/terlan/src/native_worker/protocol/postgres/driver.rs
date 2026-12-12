@@ -82,6 +82,16 @@ impl Driver {
                         .collect::<Result<Vec<_>>>()?,
                 ))
             }
+            ("runtime.postgres.batch_execute", [target, Value::Text(sql)]) => {
+                let (pool, transaction) = self.target(owner, handle(target)?)?;
+                let client = self.pool(owner, pool)?;
+                match transaction {
+                    Some(transaction) => client.batch_execute_transaction(transaction, sql),
+                    None => client.batch_execute(sql),
+                }
+                .map_err(client_error)?;
+                Ok(Value::Unit)
+            }
             ("runtime.postgres.begin", [pool]) => {
                 let pool = handle(pool)?;
                 self.reserve(1)?;

@@ -1,10 +1,12 @@
 //! Source-scoped loading for adjacent, cached, and embedded interfaces.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use crate::terlan_hir::{load_interfaces_from_dir, parse_interface_text, ModuleInterface};
+use crate::terlan_hir::{
+    load_interfaces_from_dir, syntax_module_output_to_interface, ModuleInterface,
+};
 use crate::terlan_syntax::SyntaxModuleOutput;
 
 use super::EMBEDDED_STD_INTERFACES;
@@ -48,62 +50,56 @@ pub(crate) fn load_required_standard_interfaces(
 ) {
     required.extend(receiver_capability_modules(path));
     let mut visited = BTreeSet::new();
+    let mut source_modules = BTreeMap::new();
     while let Some(module_name) = required.pop_first() {
         if !visited.insert(module_name.clone()) {
             continue;
         }
-        let shipped =
-            crate::support::library_paths::imported_std_summary_path(&module_name, Path::new(path))
-                .and_then(|summary| {
-                    let source = std::fs::read_to_string(summary).ok()?;
-                    parse_interface_text(&source).filter(|(name, _)| name == &module_name)
-                });
+        let shipped = crate::commands::source_libraries::imported_std_source_path(
+            &module_name,
+            Path::new(path),
+        )
+        .and_then(|source_path| {
+            let source = std::fs::read_to_string(&source_path).ok()?;
+            let syntax =
+                super::parse_source_as_syntax_output(&source_path.to_string_lossy(), &source)
+                    .ok()?;
+            (syntax.module_name == module_name).then(|| (syntax.module_name.clone(), syntax))
+        });
         let parsed = shipped.or_else(|| {
             let entry = EMBEDDED_STD_INTERFACES
                 .iter()
                 .find(|entry| entry.module == module_name && !entry.namespace)?;
-            cached_embedded_std_interface(entry.summary)
+            let syntax = super::parse_source_as_syntax_output(
+                &format!("{}.terl", entry.module),
+                entry.source,
+            )
+            .ok()?;
+            Some((syntax.module_name.clone(), syntax))
         });
-        if let Some((name, interface)) = parsed {
+        if let Some((name, syntax)) = parsed {
+            let interface = syntax_module_output_to_interface(&syntax);
             required.extend(interface.dependency_modules.iter().cloned());
             interfaces.insert(name, interface);
+            source_modules.insert(module_name, syntax);
         } else if let Some(interface) = interfaces.get(&module_name) {
             // A reachable cached project provider can reference shipped atom
             // aliases even when the importing source never imports their owner.
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
+    expand_source_interface_includes(&source_modules, interfaces);
 }
 
 /// Finds shipped modules that export public trait conformances. Receiver
 /// methods are type capabilities, so their provider interfaces must be
 /// available even when source does not import the trait name.
-fn receiver_capability_modules(path: &str) -> BTreeSet<String> {
-    let Some(summary) = crate::support::library_paths::imported_std_summary_path(
-        "std.core.String",
-        Path::new(path),
-    ) else {
-        return BTreeSet::new();
-    };
-    let Some(directory) = summary.parent() else {
-        return BTreeSet::new();
-    };
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return BTreeSet::new();
-    };
-
-    entries
-        .flatten()
+fn receiver_capability_modules(_path: &str) -> BTreeSet<String> {
+    EMBEDDED_STD_INTERFACES
+        .iter()
+        .filter(|entry| !entry.namespace && entry.source.contains("pub impl "))
         .filter_map(|entry| {
-            let path = entry.path();
-            if path.extension().and_then(|extension| extension.to_str()) != Some("typi") {
-                return None;
-            }
-            let text = std::fs::read_to_string(path).ok()?;
-            if !text.contains("pub impl ") {
-                return None;
-            }
-            let (module, interface) = parse_interface_text(&text)?;
+            let (module, interface) = cached_embedded_std_interface(entry)?;
             interface
                 .trait_conformances
                 .iter()
@@ -142,11 +138,24 @@ fn load_adjacent_and_cached_interfaces(
 pub(crate) fn load_embedded_std_interfaces(interfaces: &mut HashMap<String, ModuleInterface>) {
     static EMBEDDED_INTERFACES: OnceLock<HashMap<String, ModuleInterface>> = OnceLock::new();
     let embedded = EMBEDDED_INTERFACES.get_or_init(|| {
-        EMBEDDED_STD_INTERFACES
+        let sources = EMBEDDED_STD_INTERFACES
             .iter()
             .filter(|entry| !entry.namespace)
-            .filter_map(|entry| cached_embedded_std_interface(entry.summary))
-            .collect()
+            .filter_map(|entry| {
+                let syntax = super::parse_source_as_syntax_output(
+                    &format!("{}.terl", entry.module),
+                    entry.source,
+                )
+                .ok()?;
+                Some((syntax.module_name.clone(), syntax))
+            })
+            .collect::<BTreeMap<_, _>>();
+        let mut interfaces = sources
+            .iter()
+            .map(|(name, syntax)| (name.clone(), syntax_module_output_to_interface(syntax)))
+            .collect::<HashMap<_, _>>();
+        expand_source_interface_includes(&sources, &mut interfaces);
+        interfaces
     });
     for (module_name, interface) in embedded {
         interfaces
@@ -155,9 +164,62 @@ pub(crate) fn load_embedded_std_interfaces(interfaces: &mut HashMap<String, Modu
     }
 }
 
+/// Expands inherited public struct fields after every source interface in the
+/// reachable closure is available.
+fn expand_source_interface_includes(
+    sources: &BTreeMap<String, SyntaxModuleOutput>,
+    interfaces: &mut HashMap<String, ModuleInterface>,
+) {
+    let included = sources
+        .iter()
+        .filter(|(_, syntax)| {
+            syntax.declarations.iter().any(|declaration| {
+                matches!(
+                    &declaration.payload,
+                    crate::terlan_syntax::SyntaxDeclarationPayload::Struct { includes, .. }
+                        if !includes.is_empty()
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+    if included.is_empty() {
+        return;
+    }
+
+    for _ in 0..=included.len() {
+        let mut changed = false;
+        for (name, syntax) in &included {
+            let resolved =
+                crate::terlan_hir::resolve_syntax_module_output_with_interfaces(syntax, interfaces);
+            let (expanded, diagnostics) =
+                crate::terlan_typeck::expand_syntax_includes((*syntax).clone(), &resolved.module);
+            if !diagnostics.is_empty() {
+                continue;
+            }
+            let interface = syntax_module_output_to_interface(&expanded);
+            let fields_changed = interfaces
+                .get(*name)
+                .is_none_or(|existing| existing.struct_fields != interface.struct_fields);
+            if fields_changed {
+                interfaces.insert((*name).clone(), interface);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
 /// Uses the same content-keyed, synchronized parsing as file-backed interfaces.
-fn cached_embedded_std_interface(summary: &'static str) -> Option<(String, ModuleInterface)> {
-    parse_interface_text(summary)
+fn cached_embedded_std_interface(
+    entry: &'static super::embedded_interfaces::EmbeddedStdInterface,
+) -> Option<(String, ModuleInterface)> {
+    let syntax =
+        super::parse_source_as_syntax_output(&format!("{}.terl", entry.module), entry.source)
+            .ok()?;
+    let module = syntax.module_name.clone();
+    Some((module, syntax_module_output_to_interface(&syntax)))
 }
 
 #[cfg(test)]

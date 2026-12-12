@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type OscillatorOptions.
 
-pub (receiver: OscillatorOptions) detune(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OscillatorOptions) detune(): Option[JsNumber].
 
-pub (receiver: OscillatorOptions) frequency(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OscillatorOptions) frequency(): Option[JsNumber].
 
-pub (receiver: OscillatorOptions) periodic_wave(): Option[std.js.Dom.PeriodicWave] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OscillatorOptions) periodic_wave(): Option[std.js.Dom.PeriodicWave].

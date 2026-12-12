@@ -27,6 +27,14 @@ pub(super) fn run_check_single_file_rejects_unknown_constructor_before_core_phas
     let manifest = dir.join("constructor_candidate.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -54,7 +62,7 @@ pub(super) fn run_check_single_file_rejects_unknown_constructor_before_core_phas
 /// construction outside the defining module.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `Point`.
+/// - A temporary provider `.terl` source that exports `Point`.
 /// - A temporary consumer `.terl` module that imports `Point` as a type and
 ///   attempts `#Point { ... }` raw construction.
 ///
@@ -64,13 +72,13 @@ pub(super) fn run_check_single_file_rejects_unknown_constructor_before_core_phas
 ///   visibility error.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading, name
+/// - Runs command-level check through source-provider loading, name
 ///   resolution, typechecking, and phase-manifest emission to pin the
 ///   constructor-boundary rule on the formal compiler path.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_raw_struct_construction_before_core_phase() {
     let dir = make_temp_dir("check_single_file_imported_raw_struct_construction");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub struct Point {\n    x: Int\n}.\n",
@@ -86,6 +94,14 @@ pub(super) fn run_check_single_file_rejects_imported_raw_struct_construction_bef
     let manifest = dir.join("imported_raw_struct_construction.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -136,6 +152,14 @@ pub(super) fn run_check_single_file_rejects_public_constructor_private_return_be
     let manifest = dir.join("public_constructor_private_return.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -187,6 +211,14 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_wrong_arity_before
     let manifest = dir.join("alias_constructor_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -216,7 +248,7 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_wrong_arity_before
 /// fail before CoreIR.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `Ok[T] =
+/// - A temporary provider `.terl` source that exports `Ok[T] =
 ///   {Atom["ok"], value: T}`.
 /// - A temporary consumer `.terl` module that imports `Ok` and calls `Ok()`.
 ///
@@ -226,19 +258,19 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_wrong_arity_before
 ///   mismatch.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, confirming imported eligible aliases report arity
 ///   failures rather than unresolved constructor metadata.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_alias_constructor_wrong_arity_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_imported_alias_constructor_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("imported_alias_constructor_wrong_arity.terl");
     fs::write(
@@ -249,6 +281,14 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_wrong_ari
     let manifest = dir.join("imported_alias_constructor_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -278,7 +318,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_wrong_ari
 /// wrong arity fail before CoreIR and report the source alias name.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `Ok[T] =
+/// - A temporary provider `.terl` source that exports `Ok[T] =
 ///   {Atom["ok"], value: T}`.
 /// - A temporary consumer `.terl` module that imports `Ok as Success` and
 ///   calls `Success()`.
@@ -289,7 +329,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_wrong_ari
 ///   mismatch for `Success`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, confirming aliased
 ///   eligible alias calls report arity failures rather than unresolved
 ///   constructor metadata.
@@ -297,12 +337,12 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_wrong_ari
 pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_wrong_arity_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_aliased_imported_alias_constructor_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("aliased_imported_alias_constructor_wrong_arity.terl");
     fs::write(
@@ -313,6 +353,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_w
     let manifest = dir.join("aliased_imported_alias_constructor_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -341,7 +389,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_w
 /// arity fail before CoreIR.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `Ok[T] =
+/// - A temporary provider `.terl` source that exports `Ok[T] =
 ///   {Atom["ok"], value: T}`.
 /// - A temporary consumer `.terl` module that imports `Ok` and matches
 ///   `Ok(value, extra)`.
@@ -352,19 +400,19 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_w
 ///   arity mismatch.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, confirming imported eligible alias patterns report arity
 ///   failures rather than unresolved constructor-pattern metadata.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_alias_constructor_pattern_wrong_arity_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_imported_alias_constructor_pattern_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("imported_alias_constructor_pattern_wrong_arity.terl");
     fs::write(
@@ -375,6 +423,14 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_pattern_w
     let manifest = dir.join("imported_alias_constructor_pattern_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -404,7 +460,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_pattern_w
 /// wrong arity fail before CoreIR and report the source alias name.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `Ok[T] =
+/// - A temporary provider `.terl` source that exports `Ok[T] =
 ///   {Atom["ok"], value: T}`.
 /// - A temporary consumer `.terl` module that imports `Ok as Success` and
 ///   matches `Success(value, extra)`.
@@ -415,7 +471,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_pattern_w
 ///   arity mismatch for `Success`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, confirming aliased
 ///   eligible alias patterns report arity failures rather than unresolved
 ///   constructor-pattern metadata.
@@ -424,12 +480,12 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_p
 ) {
     let dir =
         make_temp_dir("check_single_file_aliased_imported_alias_constructor_pattern_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("aliased_imported_alias_constructor_pattern_wrong_arity.terl");
     fs::write(
@@ -441,6 +497,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_p
         dir.join("aliased_imported_alias_constructor_pattern_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -494,6 +558,14 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_pattern_wrong_arit
     let manifest = dir.join("alias_constructor_pattern_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -549,6 +621,14 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_chain_wrong_arity_
     let manifest = dir.join("alias_constructor_chain_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -578,7 +658,7 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_chain_wrong_arity_
 /// with wrong arity fail before CoreIR.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `User =
+/// - A temporary provider `.terl` source that exports `User =
 ///   {Atom["user"], id: Int, name: Binary}`.
 /// - A temporary consumer `.terl` module that imports `User` and uses
 ///   `User(id)` as a constructor-chain base.
@@ -589,7 +669,7 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_chain_wrong_arity_
 ///   arity mismatch.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, confirming imported single-shape alias chain-base arity
 ///   failures remain typecheck diagnostics rather than unresolved
 ///   constructor-chain metadata.
@@ -597,7 +677,7 @@ pub(super) fn run_check_single_file_rejects_alias_constructor_chain_wrong_arity_
 pub(super) fn run_check_single_file_rejects_imported_alias_constructor_chain_wrong_arity_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_imported_alias_constructor_chain_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type User = {Atom[\"user\"], id: Int, name: Binary}.\n",
@@ -613,6 +693,14 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_chain_wro
     let manifest = dir.join("imported_alias_constructor_chain_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -642,7 +730,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_chain_wro
 /// with wrong arity fail before CoreIR and report the source alias name.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports `User =
+/// - A temporary provider `.terl` source that exports `User =
 ///   {Atom["user"], id: Int, name: Binary}`.
 /// - A temporary consumer `.terl` module that imports `User as Member` and
 ///   uses `Member(id)` as a constructor-chain base.
@@ -653,7 +741,7 @@ pub(super) fn run_check_single_file_rejects_imported_alias_constructor_chain_wro
 ///   mismatch for `Member`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, confirming aliased
 ///   eligible alias chain-base arity failures remain typecheck diagnostics
 ///   rather than unresolved constructor-chain metadata.
@@ -662,7 +750,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_c
 ) {
     let dir =
         make_temp_dir("check_single_file_aliased_imported_alias_constructor_chain_wrong_arity");
-    let provider = dir.join("result.terli");
+    let provider = dir.join("result.terl");
     fs::write(
         &provider,
         "module result.\n\npub type User = {Atom[\"user\"], id: Int, name: Binary}.\n",
@@ -679,6 +767,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_c
         dir.join("aliased_imported_alias_constructor_chain_wrong_arity.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -706,7 +802,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_c
 /// Verifies imported list aliases cannot become constructor-chain bases.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items` and attempts to
 ///   use `Items(values)` as a constructor-chain base.
@@ -717,16 +813,16 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_alias_constructor_c
 ///   Items / 1`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, proving non-eligible imported aliases are rejected
 ///   before CoreIR identity annotation can run.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_chain_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_imported_list_alias_constructor_chain");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("imported_list_alias_constructor_chain.terl");
     fs::write(
@@ -737,6 +833,14 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_chai
     let manifest = dir.join("imported_list_alias_constructor_chain.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -763,7 +867,7 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_chai
 /// Verifies imported list aliases cannot become constructor calls.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items` and attempts
 ///   to call `Items(values)`.
@@ -774,16 +878,16 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_chai
 ///   Items / 1`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, proving non-eligible imported aliases are rejected
 ///   before CoreIR constructor-call identity annotation can run.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_call_before_core_phase()
 {
     let dir = make_temp_dir("check_single_file_imported_list_alias_constructor_call");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("imported_list_alias_constructor_call.terl");
     fs::write(
@@ -794,6 +898,14 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_call
     let manifest = dir.join("imported_list_alias_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),

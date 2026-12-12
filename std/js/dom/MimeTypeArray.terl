@@ -27,17 +27,17 @@ pub opaque type MimeTypeArray.
 /**
  * @deprecated
  */
-pub (receiver: MimeTypeArray) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: MimeTypeArray) length(): JsNumber.
 
 /**
  * @deprecated
  */
-pub (receiver: MimeTypeArray) item(index: JsNumber): Option[MimeType] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MimeTypeArray) item(index: JsNumber): Option[MimeType].
 
 /**
  * @deprecated
  */
-pub (receiver: MimeTypeArray) named_item(name: std.js.String.JsString): Option[MimeType] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MimeTypeArray) named_item(name: std.js.String.JsString): Option[MimeType].

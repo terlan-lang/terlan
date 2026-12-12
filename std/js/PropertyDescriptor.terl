@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type PropertyDescriptor.
 
-pub (receiver: PropertyDescriptor) configurable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDescriptor) configurable(): Option[Bool].
 
-pub (receiver: PropertyDescriptor) enumerable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDescriptor) enumerable(): Option[Bool].
 
-pub (receiver: PropertyDescriptor) writable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDescriptor) writable(): Option[Bool].

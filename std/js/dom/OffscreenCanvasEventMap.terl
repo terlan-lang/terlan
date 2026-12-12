@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type OffscreenCanvasEventMap.
 
-pub (receiver: OffscreenCanvasEventMap) contextlost(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvasEventMap) contextlost(): Event.
 
-pub (receiver: OffscreenCanvasEventMap) contextrestored(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvasEventMap) contextrestored(): Event.

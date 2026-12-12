@@ -28,43 +28,43 @@ pub opaque type SVGLineElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLineElement/x1)
  */
-pub (receiver: SVGLineElement) x1(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGLineElement) x1(): SVGAnimatedLength.
 
 /**
  * The **`x2`** read-only property of the SVGLineElement interface describes the x-axis coordinate value of the end of a line as an SVGAnimatedLength.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLineElement/x2)
  */
-pub (receiver: SVGLineElement) x2(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGLineElement) x2(): SVGAnimatedLength.
 
 /**
  * The **`y1`** read-only property of the SVGLineElement interface describes the start of the SVG line along the y-axis as an SVGAnimatedLength.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLineElement/y1)
  */
-pub (receiver: SVGLineElement) y1(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGLineElement) y1(): SVGAnimatedLength.
 
 /**
  * The **`y2`** read-only property of the SVGLineElement interface describes the v-axis coordinate value of the end of a line as an SVGAnimatedLength.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGLineElement/y2)
  */
-pub (receiver: SVGLineElement) y2(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGLineElement) y2(): SVGAnimatedLength.
 
+@compiler.intrinsic
 pub (receiver: SVGLineElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGLineElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

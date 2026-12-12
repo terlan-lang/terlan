@@ -821,7 +821,6 @@ pub proofs(paths: List[String]): Bool ->
         or lean_proof_implementation(paths)
         or affected(paths, "crates/terlan/src/backends/wasm/README.md", "")
         or affected(paths, "scripts/self_validation/LeanProof", "")
-        or affected(paths, "scripts/self_validation/LalrpopGrammarContractTest.terl", "")
         or affected(paths, "scripts/git_hooks/proofs.sh", "").
 
 lean_proof_implementation(paths: List[String]): Bool ->

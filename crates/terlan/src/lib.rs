@@ -582,7 +582,6 @@ fn command_has_usage(command: &str) -> bool {
             | "test"
             | "interface"
             | "doc"
-            | "api"
             | "login"
             | "deploy"
             | "status"

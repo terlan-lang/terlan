@@ -53,7 +53,9 @@ impl TestRepo {
         self.write(
             LIVE_EVIDENCE_PATH,
             &serde_json::to_string_pretty(&json!({
-                "schema": "terlan.vm-db-migration-live-evidence.v1",
+                "schema": "terlan.vm-db-migration-live-evidence.v2",
+                "package_command_revision": "a".repeat(40),
+                "package_adapter_required": true,
                 "migration_snapshot_id": format!("sha256:{}", "1".repeat(64)),
                 "schema_fingerprint": format!("sha256:{}", "2".repeat(64)),
                 "replay_migration_snapshot_id": format!("sha256:{}", "1".repeat(64)),
@@ -64,9 +66,10 @@ impl TestRepo {
             }))
             .expect("serialize live evidence fixture"),
         )?;
+        self.write("Makefile", "include mk/vm-checks.mk\n")?;
         self.write(
-            "Makefile",
-            "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check\n\tcargo test -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact\n\tcargo run -p terlan --bin terlan-quality --features quality-tools --quiet -- vm-db-migration-command\n\ttest -s target/quality/vm-db-migration-report.json\nvm-sql-macro-validation-check: vm-db-migration-command-check\n",
+            "mk/vm-checks.mk",
+            "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check cli-build db-package-tools\n\tcargo test -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact\n\t$(TERLAN_QUALITY) vm-db-migration-command\n\ttest -s target/quality/vm-db-migration-report.json\nvm-sql-macro-validation-check: vm-db-migration-command-check\n",
         )
     }
 }
@@ -88,7 +91,7 @@ fn gate_writes_deterministic_redacted_migration_evidence() {
     let second_text = fs::read_to_string(&second.report_path).expect("second report");
 
     assert_eq!(first.migration_count, 3);
-    assert_eq!(first.diagnostic_count, 16);
+    assert_eq!(first.diagnostic_count, 15);
     assert_eq!(first.contract_fingerprint, second.contract_fingerprint);
     assert_eq!(first_text, second_text);
     assert!(first_text.contains("terlan.vm-db-migration-command.v1"));
@@ -150,17 +153,20 @@ fn gate_rejects_missing_live_database_evidence() {
 }
 
 #[test]
-fn gate_rejects_missing_applied_at_utc_normalization_anchor() {
+fn gate_rejects_missing_applied_at_utc_validation_anchor() {
     let repo = TestRepo::new("missing-applied-at-utc").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let status_path = "crates/terlan/src/commands/db/status.rs";
+    let status_path = "crates/terlan-migrations/src/status.rs";
     let source = fs::read_to_string(repo.root().join(status_path)).expect("status fixture");
-    repo.write(status_path, &source.replace("AT TIME ZONE 'UTC'", ""))
-        .expect("rewrite status fixture");
+    repo.write(
+        status_path,
+        &source.replace("migration history applied_at must use UTC offset", ""),
+    )
+    .expect("rewrite status fixture");
 
     let error = run_vm_db_migration_command(repo.root()).expect_err("gate must fail");
 
-    assert!(error.contains("AT TIME ZONE 'UTC'"));
+    assert!(error.contains("migration history applied_at must use UTC offset"));
 }
 
 #[test]
@@ -181,7 +187,7 @@ fn gate_rejects_missing_destructive_confirmation_anchor() {
 fn gate_rejects_missing_out_of_order_history_anchor() {
     let repo = TestRepo::new("missing-out-of-order").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let status_path = "crates/terlan/src/commands/db/status.rs";
+    let status_path = "crates/terlan-migrations/src/status.rs";
     let source = fs::read_to_string(repo.root().join(status_path)).expect("status fixture");
     repo.write(
         status_path,
@@ -198,7 +204,7 @@ fn gate_rejects_missing_out_of_order_history_anchor() {
 fn gate_rejects_missing_checksum_mismatch_anchor() {
     let repo = TestRepo::new("missing-checksum-mismatch").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let status_path = "crates/terlan/src/commands/db/status.rs";
+    let status_path = "crates/terlan-migrations/src/status.rs";
     let source = fs::read_to_string(repo.root().join(status_path)).expect("status fixture");
     repo.write(
         status_path,
@@ -215,7 +221,7 @@ fn gate_rejects_missing_checksum_mismatch_anchor() {
 fn gate_rejects_missing_duplicate_migration_id_anchor() {
     let repo = TestRepo::new("missing-duplicate-id").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let migration_path = "crates/terlan/src/commands/db/migration.rs";
+    let migration_path = "crates/terlan-migrations/src/migration.rs";
     let source = fs::read_to_string(repo.root().join(migration_path)).expect("migration fixture");
     repo.write(
         migration_path,
@@ -232,41 +238,41 @@ fn gate_rejects_missing_duplicate_migration_id_anchor() {
 fn gate_rejects_missing_atomic_rollback_anchor() {
     let repo = TestRepo::new("missing-rollback").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let execution_path = "crates/terlan/src/commands/db/execution.rs";
+    let execution_path = "crates/terlan/src/commands/db/live_test.rs";
     let source = fs::read_to_string(repo.root().join(execution_path)).expect("execution fixture");
     repo.write(
         execution_path,
-        &source.replace("finish_transaction(transaction, false)", ""),
+        &source.replace("prove_failed_migration_is_atomic", ""),
     )
     .expect("rewrite execution fixture");
 
     let error = run_vm_db_migration_command(repo.root()).expect_err("gate must fail");
 
-    assert!(error.contains("finish_transaction(transaction, false)"));
+    assert!(error.contains("prove_failed_migration_is_atomic"));
 }
 
 #[test]
-fn gate_rejects_missing_migration_failed_anchor() {
+fn gate_rejects_missing_adapter_diagnostic_anchor() {
     let repo = TestRepo::new("missing-migration-failed").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let execution_path = "crates/terlan/src/commands/db/execution.rs";
+    let execution_path = "crates/terlan/src/commands/db/application_adapter.rs";
     let source = fs::read_to_string(repo.root().join(execution_path)).expect("execution fixture");
     repo.write(
         execution_path,
-        &source.replace("error[db.migration.failed]", ""),
+        &source.replace("error[db.migration.adapter_missing]", ""),
     )
     .expect("rewrite execution fixture");
 
     let error = run_vm_db_migration_command(repo.root()).expect_err("gate must fail");
 
-    assert!(error.contains("error[db.migration.failed]"));
+    assert!(error.contains("error[db.migration.adapter_missing]"));
 }
 
 #[test]
 fn gate_rejects_missing_dirty_schema_anchor() {
     let repo = TestRepo::new("missing-dirty-schema").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let snapshot_path = "crates/terlan/src/commands/db/snapshot.rs";
+    let snapshot_path = "crates/terlan-migrations/src/snapshot.rs";
     let source = fs::read_to_string(repo.root().join(snapshot_path)).expect("snapshot fixture");
     repo.write(snapshot_path, &source.replace("error[db.schema.dirty]", ""))
         .expect("rewrite snapshot fixture");
@@ -280,7 +286,7 @@ fn gate_rejects_missing_dirty_schema_anchor() {
 fn gate_rejects_missing_snapshot_corruption_anchor() {
     let repo = TestRepo::new("missing-snapshot-corrupt").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let snapshot_path = "crates/terlan/src/database_schema.rs";
+    let snapshot_path = "crates/terlan-migrations/src/schema.rs";
     let source = fs::read_to_string(repo.root().join(snapshot_path)).expect("snapshot fixture");
     repo.write(
         snapshot_path,
@@ -297,7 +303,7 @@ fn gate_rejects_missing_snapshot_corruption_anchor() {
 fn gate_rejects_missing_snapshot_contract_anchor() {
     let repo = TestRepo::new("missing-snapshot-contract").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
-    let snapshot_path = "crates/terlan/src/database_schema.rs";
+    let snapshot_path = "crates/terlan-migrations/src/schema.rs";
     let source = fs::read_to_string(repo.root().join(snapshot_path)).expect("snapshot fixture");
     repo.write(
         snapshot_path,
@@ -315,8 +321,8 @@ fn gate_rejects_make_order_drift() {
     let repo = TestRepo::new("make-order").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
     repo.write(
-        "Makefile",
-        "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check\n\tcargo test -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact\n\tcargo run -p terlan --bin terlan-quality --features quality-tools --quiet -- vm-db-migration-command\n\ttest -s target/quality/vm-db-migration-report.json\nvm-sql-macro-validation-check:\n",
+        "mk/vm-checks.mk",
+        "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check cli-build db-package-tools\n\tcargo test -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact\n\t$(TERLAN_QUALITY) vm-db-migration-command\n\ttest -s target/quality/vm-db-migration-report.json\nvm-sql-macro-validation-check:\n",
     )
     .expect("rewrite Makefile");
 
@@ -349,4 +355,29 @@ fn report_validation_rejects_credentials_and_sql_text() {
 
     assert!(error.contains("postgres://"));
     assert!(error.contains("CREATE TABLE"));
+}
+
+#[test]
+fn gate_rejects_restored_builtin_database_execution() {
+    let repo = TestRepo::new("builtin-fallback").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    let path = "crates/terlan/src/commands/db/mod.rs";
+    let mut source = fs::read_to_string(repo.root().join(path)).unwrap();
+    source.push_str("\nVmPostgresCommandClient\n");
+    repo.write(path, &source).unwrap();
+    let error = run_vm_db_migration_command(repo.root()).expect_err("fallback must fail");
+    assert!(error.contains("retains built-in execution"));
+}
+
+#[test]
+fn gate_rejects_live_evidence_without_package_adapter() {
+    let repo = TestRepo::new("legacy-evidence").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    let source = fs::read_to_string(repo.root().join(LIVE_EVIDENCE_PATH)).unwrap();
+    let mut evidence: serde_json::Value = serde_json::from_str(&source).unwrap();
+    evidence["package_adapter_required"] = json!(false);
+    repo.write(LIVE_EVIDENCE_PATH, &evidence.to_string())
+        .unwrap();
+    let error = run_vm_db_migration_command(repo.root()).expect_err("legacy execution must fail");
+    assert!(error.contains("required pinned package adapter"));
 }

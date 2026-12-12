@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DOMPointInit.
 
-pub (receiver: DOMPointInit) w(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMPointInit) w(): Option[JsNumber].
 
-pub (receiver: DOMPointInit) x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMPointInit) x(): Option[JsNumber].
 
-pub (receiver: DOMPointInit) y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMPointInit) y(): Option[JsNumber].
 
-pub (receiver: DOMPointInit) z(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMPointInit) z(): Option[JsNumber].

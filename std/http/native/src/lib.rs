@@ -4,7 +4,6 @@
 
 pub mod acme;
 pub mod admitted_response;
-pub mod api_contract;
 
 mod bindings;
 #[cfg(test)]

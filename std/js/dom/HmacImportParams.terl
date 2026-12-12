@@ -14,8 +14,8 @@ module std.js.Dom.HmacImportParams.
 
 pub opaque type HmacImportParams.
 
-pub (receiver: HmacImportParams) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacImportParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-pub (receiver: HmacImportParams) length(): std.core.Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacImportParams) length(): std.core.Option[std.js.Number.JsNumber].

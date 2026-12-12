@@ -337,12 +337,9 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
 }
 
 pub(super) fn collapse_compatible_imports(module: &Module) -> Module {
-    // Merge explicit selections before shortening a default declaration import.
-    // Otherwise M.{M} would move to its parent before M.{values} can join it.
-    collapse_import_pass(&collapse_import_pass(module, false), true)
-}
+    // Only merge selections from the same provider. M.{M} selects one type,
+    // whereas importing M exposes its provider-owned public type surface.
 
-fn collapse_import_pass(module: &Module, normalize_defaults: bool) -> Module {
     let mut collapsed = module.clone();
     let mut declarations = Vec::new();
     let mut annotations = Vec::new();
@@ -365,11 +362,7 @@ fn collapse_import_pass(module: &Module, normalize_defaults: bool) -> Module {
             continue;
         }
 
-        let import = if normalize_defaults {
-            normalize_default_selected_import(import)
-        } else {
-            import.clone()
-        };
+        let import = import.clone();
         let key = import.module_name.clone();
         if let Some(existing_index) = import_indexes.get(&key).copied() {
             let Decl::Import(existing) = &mut declarations[existing_index] else {
@@ -682,14 +675,9 @@ pub(super) fn collect_type_refs_from_expr(expr: &Expr, counts: &mut BTreeMap<Str
             collect_type_refs_from_expr(index, counts);
             collect_type_refs_from_expr(value, counts);
         }
-        Expr::Map(fields)
-        | Expr::RecordUpdate { fields, .. }
-        | Expr::RecordConstruct { fields, .. } => {
+        Expr::Map(fields) | Expr::RecordConstruct { fields, .. } => {
             for field in fields {
                 collect_type_refs_from_expr(&field.value, counts);
-            }
-            if let Expr::RecordUpdate { value, .. } = expr {
-                collect_type_refs_from_expr(value, counts);
             }
         }
         Expr::BinaryLayout { fields, .. } => {
@@ -790,7 +778,7 @@ pub(super) fn collect_type_refs_from_expr(expr: &Expr, counts: &mut BTreeMap<Str
             }
         }
         Expr::HtmlBlock(block) => collect_type_refs_from_html_block(block, counts),
-        Expr::RecordAccess { value, .. } | Expr::FieldAccess { value, .. } => {
+        Expr::FieldAccess { value, .. } => {
             collect_type_refs_from_expr(value, counts);
         }
         Expr::ConstructorChain { base, record } => {

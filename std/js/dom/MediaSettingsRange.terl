@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type MediaSettingsRange.
 
-pub (receiver: MediaSettingsRange) max(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSettingsRange) max(): Option[JsNumber].
 
-pub (receiver: MediaSettingsRange) min(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSettingsRange) min(): Option[JsNumber].
 
-pub (receiver: MediaSettingsRange) step(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaSettingsRange) step(): Option[JsNumber].

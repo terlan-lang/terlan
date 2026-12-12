@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type StorageEstimate.
 
-pub (receiver: StorageEstimate) quota(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEstimate) quota(): Option[JsNumber].
 
-pub (receiver: StorageEstimate) usage(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEstimate) usage(): Option[JsNumber].

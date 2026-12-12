@@ -19,8 +19,6 @@ mod tail_recursion;
 pub(crate) mod target_contract;
 mod template_runtime;
 
-#[cfg(test)]
-pub(crate) use declarations::emit_core_module_to_typescript_declarations;
 pub(crate) use declarations::emit_core_module_to_typescript_declarations_at;
 #[cfg(test)]
 pub(crate) use declarations::{split_top_level_args, typer_type_to_typescript};

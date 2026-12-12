@@ -8,7 +8,6 @@ fn formatter_preserves_record_and_map_lambda_field_grouping() {
         "Handler {callback: ((value: Int) -> value + 1)}",
         "Handler {callback: (() -> case true { true -> 42; false -> 0 })}",
         "{callback: (() -> 42)}",
-        "handler#Handler{callback: (() -> case true { true -> 42; false -> 0 })}",
     ] {
         let source = format!("module field_lambda. pub make() -> {expression}.");
         let formatted = format_source_module(&source).expect("format field lambda");

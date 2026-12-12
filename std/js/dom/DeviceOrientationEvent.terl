@@ -28,29 +28,29 @@ pub opaque type DeviceOrientationEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceOrientationEvent/absolute)
  */
-pub (receiver: DeviceOrientationEvent) absolute(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEvent) absolute(): Bool.
 
 /**
  * The **`alpha`** read-only property of the DeviceOrientationEvent interface returns the rotation of the device around the Z axis; that is, the number of degrees by which the device is being twisted around the center of the screen.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceOrientationEvent/alpha)
  */
-pub (receiver: DeviceOrientationEvent) alpha(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEvent) alpha(): Option[JsNumber].
 
 /**
  * The **`beta`** read-only property of the DeviceOrientationEvent interface returns the rotation of the device around the X axis; that is, the number of degrees, ranged between -180 and 180, by which the device is tipped forward or backward.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceOrientationEvent/beta)
  */
-pub (receiver: DeviceOrientationEvent) beta(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEvent) beta(): Option[JsNumber].
 
 /**
  * The **`gamma`** read-only property of the DeviceOrientationEvent interface returns the rotation of the device around the Y axis; that is, the number of degrees, ranged between `-90` and `90`, by which the device is tilted left or right.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DeviceOrientationEvent/gamma)
  */
-pub (receiver: DeviceOrientationEvent) gamma(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEvent) gamma(): Option[JsNumber].

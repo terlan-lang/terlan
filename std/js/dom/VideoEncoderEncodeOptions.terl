@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type VideoEncoderEncodeOptions.
 
-pub (receiver: VideoEncoderEncodeOptions) avc(): Option[std.js.Dom.VideoEncoderEncodeOptionsForAvc] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderEncodeOptions) avc(): Option[std.js.Dom.VideoEncoderEncodeOptionsForAvc].
 
-pub (receiver: VideoEncoderEncodeOptions) key_frame(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoEncoderEncodeOptions) key_frame(): Option[Bool].

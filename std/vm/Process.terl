@@ -135,8 +135,8 @@ pub impl ActorMessage[T] for T {
  * raw entry tags cannot reach lifecycle operations directly.
  */
 @target.vm {process_mailbox: true}
-pub entry[T](tag: Int): Entry[T] ->
-    native.
+@compiler.intrinsic
+pub entry[T](tag: Int): Entry[T].
 
 /**
  * Returns the typed handle for the currently executing process.
@@ -148,8 +148,8 @@ pub entry[T](tag: Int): Entry[T] ->
  * identifiers.
  */
 @target.vm {process_mailbox: true}
-pub current[T](): Process[T] ->
-    native.
+@compiler.intrinsic
+pub current[T](): Process[T].
 
 /**
  * Starts a local VM process.
@@ -160,8 +160,8 @@ pub current[T](): Process[T] ->
  * numeric process identity to source code.
  */
 @target.vm {process_mailbox: true}
-pub (entry: Entry[T]) spawn[T](): Process[T] ->
-    native.
+@compiler.intrinsic
+pub (entry: Entry[T]) spawn[T](): Process[T].
 
 /**
  * Sends one typed message to a process descriptor.
@@ -172,8 +172,8 @@ pub (entry: Entry[T]) spawn[T](): Process[T] ->
  * never exposes its actor-local representation to the sender.
  */
 @target.vm {process_mailbox: true}
-pub (process: Process[T]) send[T](message: Message[T])[ActorMessage[T]]: Unit ->
-    native.
+@compiler.intrinsic
+pub (process: Process[T]) send[T](message: Message[T])[ActorMessage[T]]: Unit.
 
 /**
  * Receives the oldest queued message.
@@ -184,8 +184,8 @@ pub (process: Process[T]) send[T](message: Message[T])[ActorMessage[T]]: Unit ->
  * matching message exists, and resumes with a receiver-owned payload.
  */
 @target.vm {process_mailbox: true}
-pub receive[T](): Message[T] ->
-    native.
+@compiler.intrinsic
+pub receive[T](): Message[T].
 
 /**
  * Receives the first queued message accepted by a predicate.
@@ -196,8 +196,8 @@ pub receive[T](): Message[T] ->
  * messages in order, and parks when no matching payload is available.
  */
 @target.vm {process_mailbox: true}
-pub receive_where[T](predicate: (T) -> Bool): Message[T] ->
-    native.
+@compiler.intrinsic
+pub receive_where[T](predicate: (T) -> Bool): Message[T].
 
 /**
  * Voluntarily yields the current process at an AOT continuation boundary.
@@ -208,8 +208,8 @@ pub receive_where[T](predicate: (T) -> Bool): Message[T] ->
  * continuation to the VM scheduler; it never exposes a native stack address.
  */
 @target.vm {process_mailbox: true}
-pub yield_now(): Unit ->
-    native.
+@compiler.intrinsic
+pub yield_now(): Unit.
 
 /**
  * Sends one scalar Int through the direct-AOT transition boundary.
@@ -221,8 +221,8 @@ pub yield_now(): Unit ->
  * high-level mailbox API.
  */
 @target.vm {process_mailbox: true}
-pub send_int(recipient: Int, payload: Int): Unit ->
-    native.
+@compiler.intrinsic
+pub send_int(recipient: Int, payload: Int): Unit.
 
 /**
  * Receives the oldest scalar Int available to the current native process.
@@ -234,8 +234,8 @@ pub send_int(recipient: Int, payload: Int): Unit ->
  * high-level mailbox API.
  */
 @target.vm {process_mailbox: true}
-pub receive_int(): Int ->
-    native.
+@compiler.intrinsic
+pub receive_int(): Int.
 
 /**
  * Sends one immutable String through the typed direct-AOT mailbox boundary.
@@ -246,8 +246,8 @@ pub receive_int(): Int ->
  * actor-local heap reference crosses process ownership.
  */
 @target.vm {process_mailbox: true}
-pub send_string(recipient: Int, payload: String): Unit ->
-    native.
+@compiler.intrinsic
+pub send_string(recipient: Int, payload: String): Unit.
 
 /**
  * Receives the oldest typed String available to the current native process.
@@ -258,8 +258,8 @@ pub send_string(recipient: Int, payload: String): Unit ->
  * only after receiver-side allocation succeeds.
  */
 @target.vm {process_mailbox: true}
-pub receive_string(): String ->
-    native.
+@compiler.intrinsic
+pub receive_string(): String.
 
 /**
  * Sends immutable Bytes through the typed direct-AOT mailbox boundary.
@@ -270,8 +270,8 @@ pub receive_string(): String ->
  * actor-local heap reference crosses process ownership.
  */
 @target.vm {process_mailbox: true}
-pub send_bytes(recipient: Int, payload: Bytes): Unit ->
-    native.
+@compiler.intrinsic
+pub send_bytes(recipient: Int, payload: Bytes): Unit.
 
 /**
  * Receives the oldest typed Bytes value available to the current native process.
@@ -282,8 +282,8 @@ pub send_bytes(recipient: Int, payload: Bytes): Unit ->
  * only after receiver-side allocation succeeds.
  */
 @target.vm {process_mailbox: true}
-pub receive_bytes(): Bytes ->
-    native.
+@compiler.intrinsic
+pub receive_bytes(): Bytes.
 
 /**
  * Sends an immutable Binary through the typed direct-AOT mailbox boundary.
@@ -294,8 +294,8 @@ pub receive_bytes(): Bytes ->
  * actor-local binary reference from crossing process ownership.
  */
 @target.vm {process_mailbox: true}
-pub send_binary(recipient: Int, payload: Binary): Unit ->
-    native.
+@compiler.intrinsic
+pub send_binary(recipient: Int, payload: Binary): Unit.
 
 /**
  * Receives the oldest typed Binary available to the current native process.
@@ -306,8 +306,8 @@ pub send_binary(recipient: Int, payload: Binary): Unit ->
  * committing mailbox removal only after receiver-side allocation succeeds.
  */
 @target.vm {process_mailbox: true}
-pub receive_binary(): Binary ->
-    native.
+@compiler.intrinsic
+pub receive_binary(): Binary.
 
 /**
  * Sends one finite image-owned Atom through the typed direct-AOT mailbox boundary.
@@ -318,8 +318,8 @@ pub receive_binary(): Binary ->
  * finite-table index between processes.
  */
 @target.vm {process_mailbox: true}
-pub send_atom(recipient: Int, payload: Atom): Unit ->
-    native.
+@compiler.intrinsic
+pub send_atom(recipient: Int, payload: Atom): Unit.
 
 /**
  * Receives the oldest typed Atom available to the current native process.
@@ -330,8 +330,8 @@ pub send_atom(recipient: Int, payload: Atom): Unit ->
  * atom from mailbox data at runtime.
  */
 @target.vm {process_mailbox: true}
-pub receive_atom(): Atom ->
-    native.
+@compiler.intrinsic
+pub receive_atom(): Atom.
 
 /**
  * Builds a VM timer descriptor.
@@ -341,8 +341,8 @@ pub receive_atom(): Atom ->
  * Transformation: erases to the validated tick count after type checking.
  */
 @target.vm {process_mailbox: true}
-pub timer(ticks: Int): Timer ->
-    native.
+@compiler.intrinsic
+pub timer(ticks: Int): Timer.
 
 /**
  * Suspends the current process until a timer expires.
@@ -353,8 +353,8 @@ pub timer(ticks: Int): Timer ->
  * the VM scheduler.
  */
 @target.vm {process_mailbox: true}
-pub (timer: Timer) sleep(): Unit ->
-    native.
+@compiler.intrinsic
+pub (timer: Timer) sleep(): Unit.
 
 /**
  * Links the current process to one live peer.
@@ -365,8 +365,8 @@ pub (timer: Timer) sleep(): Unit ->
  * VM without exposing numeric process identities.
  */
 @target.vm {process_mailbox: true}
-pub (peer: Process[T]) link[T](): Unit ->
-    native.
+@compiler.intrinsic
+pub (peer: Process[T]) link[T](): Unit.
 
 /**
  * Removes the current process's symmetric link to one peer.
@@ -377,8 +377,8 @@ pub (peer: Process[T]) link[T](): Unit ->
  * the current continuation resumes.
  */
 @target.vm {process_mailbox: true}
-pub (peer: Process[T]) unlink[T](): Bool ->
-    native.
+@compiler.intrinsic
+pub (peer: Process[T]) unlink[T](): Bool.
 
 /**
  * Monitors one live VM process from the current process.
@@ -389,8 +389,8 @@ pub (peer: Process[T]) unlink[T](): Bool ->
  * failure runtime.
  */
 @target.vm {process_mailbox: true}
-pub (peer: Process[T]) monitor[T](): Monitor[T] ->
-    native.
+@compiler.intrinsic
+pub (peer: Process[T]) monitor[T](): Monitor[T].
 
 /**
  * Removes one monitor owned by the current process.
@@ -401,8 +401,8 @@ pub (peer: Process[T]) monitor[T](): Monitor[T] ->
  * cannot cancel another process's monitor by guessing its numeric identity.
  */
 @target.vm {process_mailbox: true}
-pub (monitor: Monitor[T]) demonitor[T](): Bool ->
-    native.
+@compiler.intrinsic
+pub (monitor: Monitor[T]) demonitor[T](): Bool.
 
 /**
  * Builds a typed application resource kind.
@@ -412,8 +412,8 @@ pub (monitor: Monitor[T]) demonitor[T](): Bool ->
  * Transformation: erases to the validated kind tag after type checking.
  */
 @target.vm {process_mailbox: true}
-pub resource_kind[K](tag: Int): ResourceKind[K] ->
-    native.
+@compiler.intrinsic
+pub resource_kind[K](tag: Int): ResourceKind[K].
 
 /**
  * Acquires one owner-bound VM resource.
@@ -424,8 +424,8 @@ pub resource_kind[K](tag: Int): ResourceKind[K] ->
  * exposing a host pointer or numeric identity.
  */
 @target.vm {process_mailbox: true}
-pub (kind: ResourceKind[K]) acquire[K](): Resource[K] ->
-    native.
+@compiler.intrinsic
+pub (kind: ResourceKind[K]) acquire[K](): Resource[K].
 
 /**
  * Releases one resource owned by the current process.
@@ -436,8 +436,8 @@ pub (kind: ResourceKind[K]) acquire[K](): Resource[K] ->
  * owning process exit would perform, without exposing the resource identity.
  */
 @target.vm {process_mailbox: true}
-pub (resource: Resource[K]) release[K](): Bool ->
-    native.
+@compiler.intrinsic
+pub (resource: Resource[K]) release[K](): Bool.
 
 /**
  * Requests cancellation of one live VM process.
@@ -448,8 +448,8 @@ pub (resource: Resource[K]) release[K](): Bool ->
  * precedence in the VM scheduler.
  */
 @target.vm {process_mailbox: true}
-pub (target: Process[T]) cancel[T](): Unit ->
-    native.
+@compiler.intrinsic
+pub (target: Process[T]) cancel[T](): Unit.
 
 /**
  * Builds one abnormal process exit reason.
@@ -459,8 +459,8 @@ pub (target: Process[T]) cancel[T](): Unit ->
  * Transformation: erases to the validated failure code after type checking.
  */
 @target.vm {process_mailbox: true}
-pub exit_reason(code: Int): ExitReason ->
-    native.
+@compiler.intrinsic
+pub exit_reason(code: Int): ExitReason.
 
 /**
  * Terminates the current process abnormally.
@@ -471,29 +471,29 @@ pub exit_reason(code: Int): ExitReason ->
  * cleanup, resource cleanup, and supervision restart in the VM exit pipeline.
  */
 @target.vm {process_mailbox: true}
-pub (reason: ExitReason) fail(): Unit ->
-    native.
+@compiler.intrinsic
+pub (reason: ExitReason) fail(): Unit.
 
 /**
  * Returns the VM priority scheduling class.
  */
 @target.vm {process_mailbox: true}
-pub priority(): SchedulingClass ->
-    native.
+@compiler.intrinsic
+pub priority(): SchedulingClass.
 
 /**
  * Returns the VM normal scheduling class.
  */
 @target.vm {process_mailbox: true}
-pub normal(): SchedulingClass ->
-    native.
+@compiler.intrinsic
+pub normal(): SchedulingClass.
 
 /**
  * Returns the VM background scheduling class.
  */
 @target.vm {process_mailbox: true}
-pub background(): SchedulingClass ->
-    native.
+@compiler.intrinsic
+pub background(): SchedulingClass.
 
 /**
  * Changes the current process scheduling class.
@@ -504,8 +504,8 @@ pub background(): SchedulingClass ->
  * accounting in the VM scheduler without exposing numeric class tags.
  */
 @target.vm {process_mailbox: true}
-pub (class: SchedulingClass) schedule(): Unit ->
-    native.
+@compiler.intrinsic
+pub (class: SchedulingClass) schedule(): Unit.
 
 /**
  * ProcessLike defines the minimum typed process operations.

@@ -1,7 +1,7 @@
 //! Source-executed route discovery shared by VM services and browser packages.
 
 use super::*;
-use crate::commands::api::evaluated_contract::{callable_label, with_router_file};
+use crate::commands::source_router::{callable_label, with_router_file};
 use std::path::Path;
 
 pub(in crate::commands::build::js_browser) fn discover_web_route_manifest_from_sources(

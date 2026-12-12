@@ -19,23 +19,23 @@ pub opaque type ElementContentEditable.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/contentEditable)
  */
-pub (receiver: ElementContentEditable) content_editable(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementContentEditable) content_editable(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/enterKeyHint)
  */
-pub (receiver: ElementContentEditable) enter_key_hint(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementContentEditable) enter_key_hint(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/inputMode)
  */
-pub (receiver: ElementContentEditable) input_mode(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementContentEditable) input_mode(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLElement/isContentEditable)
  */
-pub (receiver: ElementContentEditable) is_content_editable(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ElementContentEditable) is_content_editable(): Bool.

@@ -14,5 +14,5 @@ module std.js.Dom.FocusOptions.
 
 pub opaque type FocusOptions.
 
-pub (receiver: FocusOptions) prevent_scroll(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FocusOptions) prevent_scroll(): std.core.Option[Bool].

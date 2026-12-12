@@ -16,20 +16,20 @@ import std.js.Dom.{Event}.
 
 pub opaque type RTCDataChannelEventMap.
 
-pub (receiver: RTCDataChannelEventMap) bufferedamountlow(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) bufferedamountlow(): Event.
 
-pub (receiver: RTCDataChannelEventMap) close(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) close(): Event.
 
-pub (receiver: RTCDataChannelEventMap) closing(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) closing(): Event.
 
-pub (receiver: RTCDataChannelEventMap) error(): std.js.Dom.RTCErrorEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) error(): std.js.Dom.RTCErrorEvent.
 
-pub (receiver: RTCDataChannelEventMap) message(): std.js.Dom.MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) message(): std.js.Dom.MessageEvent.
 
-pub (receiver: RTCDataChannelEventMap) open(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelEventMap) open(): Event.

@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::error::Error;
-use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
 use std::path::PathBuf;
 
@@ -47,11 +46,7 @@ pub struct SourceModuleIndex {
 }
 
 impl SourceModuleIndex {
-    /// Indexes module sources, preferring an explicit `.terli` sibling.
-    ///
-    /// Distinct paths with the same module identity are rejected. A `.terl`
-    /// implementation and `.terli` contract with the same stem are one source
-    /// module, regardless of their discovery order.
+    /// Indexes module sources and rejects duplicate module identities.
     pub fn new(modules: Vec<SourceModule>) -> Result<Self, DuplicateSourceModule> {
         let mut indexed = BTreeMap::<String, SourceModule>::new();
         for module in modules {
@@ -59,16 +54,11 @@ impl SourceModuleIndex {
                 indexed.insert(module.identity.clone(), module);
                 continue;
             };
-            if previous.path.with_extension("") != module.path.with_extension("") {
-                return Err(DuplicateSourceModule {
-                    identity: module.identity,
-                    first: previous.path.clone(),
-                    second: module.path,
-                });
-            }
-            if module.path.extension() == Some(OsStr::new("terli")) {
-                indexed.insert(module.identity.clone(), module);
-            }
+            return Err(DuplicateSourceModule {
+                identity: module.identity,
+                first: previous.path.clone(),
+                second: module.path,
+            });
         }
         Ok(Self { modules: indexed })
     }
@@ -135,26 +125,6 @@ mod tests {
         .expect("unique modules");
         assert!(!index.is_empty());
         assert_eq!(index.len(), 2);
-    }
-
-    #[test]
-    fn explicit_interface_wins_in_both_discovery_orders() {
-        for entries in [
-            vec![
-                module("app.Value", "src", "src/app/Value.terl"),
-                module("app.Value", "src", "src/app/Value.terli"),
-            ],
-            vec![
-                module("app.Value", "src", "src/app/Value.terli"),
-                module("app.Value", "src", "src/app/Value.terl"),
-            ],
-        ] {
-            let index = SourceModuleIndex::new(entries).expect("source siblings");
-            let selected = index
-                .transitive_closure(vec!["app.Value".into()], &mut |_| Ok(Vec::new()))
-                .expect("source closure");
-            assert_eq!(selected[0].path, PathBuf::from("src/app/Value.terli"));
-        }
     }
 
     #[test]

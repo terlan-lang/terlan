@@ -18,12 +18,11 @@ Its behavior stays intentionally small:
   every non-canonical path is reported and the command exits unsuccessfully.
 - rewrite one parsed source safely via `terlc fmt --write <file>`; malformed
   input is rejected before the original file is touched.
-- reject removed source-only grammar such as `.terl` export-list declarations
-  before formatter output can normalize it; `.terli` interface export summaries
-  remain valid interface metadata.
-- collapse redundant default-export type imports such as
-  `import std.core.Error.Error.` into `import std.core.Error.` while
-  preserving aliases and multi-import lists.
+- reject removed export-list declarations, including files with the legacy
+  `.terli` extension, without rewriting rejected input.
+- preserve selected type imports such as `import std.core.Error.{Error}.`:
+  shortening these to default-type imports would broaden their visible type
+  surface. Imports from the same provider can still be grouped.
 - print formatted output for single files when no mode flag is supplied;
 - migrate retired implicit continuation bindings without changing surrounding
   source text via `terlc fmt --migrate-repeated-lets <path>`; directory mode

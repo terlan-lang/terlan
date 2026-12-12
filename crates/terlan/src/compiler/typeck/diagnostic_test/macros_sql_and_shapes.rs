@@ -439,7 +439,7 @@ pub query(): Dynamic ->\n\
 }
 
 #[test]
-fn sql_macro_validation_reports_stable_malformed_sql_diagnostic() {
+fn sql_macro_validation_preserves_package_malformed_sql_diagnostic() {
     let diagnostics = check_syntax_output(
         "\
 module syntax_typed_sql_malformed.\n\
@@ -451,7 +451,7 @@ pub query(): Dynamic ->\n\
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic
             .message
-            .contains("SQL form contains malformed PostgreSQL syntax")),
+            .contains("sql parser error: Expected: an expression, found: EOF")),
         "diagnostics: {:?}",
         diagnostics
     );

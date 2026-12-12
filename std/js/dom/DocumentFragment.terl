@@ -21,14 +21,14 @@ import std.js.String.{JsString}.
  */
 pub opaque type DocumentFragment.
 
-pub (receiver: DocumentFragment) owner_document(): std.js.Dom.Document ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentFragment) owner_document(): std.js.Dom.Document.
 
-pub (receiver: DocumentFragment) get_element_by_id(element_id: JsString): std.core.Option[std.js.Dom.HTMLElement] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentFragment) get_element_by_id(element_id: JsString): std.core.Option[std.js.Dom.HTMLElement].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
  */
-pub (receiver: DocumentFragment) text_content(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DocumentFragment) text_content(): JsString.

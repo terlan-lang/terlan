@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::commands::api::evaluated_contract::from_router_file;
+use super::routes::handler_routes;
 use crate::commands::build::project_manifest::{
     ProjectArtifactKind, ProjectDeployment, ProjectManifest, ProjectRollbackCompatibility,
 };
@@ -442,19 +442,14 @@ fn collect_routes(
     let workspace = tempfile::tempdir()
         .map_err(|error| format!("cannot create deploy discovery workspace: {error}"))?;
     for source in candidates {
-        let contract = from_router_file(
-            &project_dir.join(&source.relative_path),
-            workspace.path(),
-            service,
-            "",
-        )
-        .map_err(|error| {
+        let handlers = handler_routes(&project_dir.join(&source.relative_path), workspace.path())
+            .map_err(|error| {
             format!(
                 "error[deploy.route_evaluation]: {}: {error}",
                 source.relative_path
             )
         })?;
-        for route in contract.routes {
+        for route in handlers {
             let identity = (route.method.clone(), route.path.clone());
             if let Some(existing) = identities.insert(identity.clone(), source.module.clone()) {
                 return Err(format!(

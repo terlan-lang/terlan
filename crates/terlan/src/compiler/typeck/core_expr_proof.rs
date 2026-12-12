@@ -114,8 +114,6 @@ pub(crate) fn core_expr_proof_coverage(
         | SyntaxExprKind::BinaryLayout
         | SyntaxExprKind::Map
         | SyntaxExprKind::RecordConstruct
-        | SyntaxExprKind::RecordAccess
-        | SyntaxExprKind::RecordUpdate
         | SyntaxExprKind::Array
         | SyntaxExprKind::Index
         | SyntaxExprKind::IndexAssign

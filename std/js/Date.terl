@@ -25,189 +25,189 @@ pub opaque type Date.
 /**
  * Returns a string representation of a date. The format of the string depends on the locale.
  */
-pub (receiver: Date) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_string(): JsString.
 
 /**
  * Returns a date as a string value.
  */
-pub (receiver: Date) to_date_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_date_string(): JsString.
 
 /**
  * Returns a time as a string value.
  */
-pub (receiver: Date) to_time_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_time_string(): JsString.
 
 /**
  * Returns a value as a string value appropriate to the host environment's current locale.
  */
-pub (receiver: Date) to_locale_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_string(): JsString.
 
 /**
  * Returns a date as a string value appropriate to the host environment's current locale.
  */
-pub (receiver: Date) to_locale_date_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_date_string(): JsString.
 
 /**
  * Returns a time as a string value appropriate to the host environment's current locale.
  */
-pub (receiver: Date) to_locale_time_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_time_string(): JsString.
 
 /**
  * Returns the stored time value in milliseconds since midnight, January 1, 1970 UTC.
  */
-pub (receiver: Date) value_of(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) value_of(): JsNumber.
 
 /**
  * Returns the stored time value in milliseconds since midnight, January 1, 1970 UTC.
  */
-pub (receiver: Date) get_time(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_time(): JsNumber.
 
 /**
  * Gets the year, using local time.
  */
-pub (receiver: Date) get_full_year(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_full_year(): JsNumber.
 
 /**
  * Gets the year using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_full_year(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_full_year(): JsNumber.
 
 /**
  * Gets the month, using local time.
  */
-pub (receiver: Date) get_month(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_month(): JsNumber.
 
 /**
  * Gets the month of a Date object using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_month(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_month(): JsNumber.
 
 /**
  * Gets the day-of-the-month, using local time.
  */
-pub (receiver: Date) get_date(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_date(): JsNumber.
 
 /**
  * Gets the day-of-the-month, using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_date(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_date(): JsNumber.
 
 /**
  * Gets the day of the week, using local time.
  */
-pub (receiver: Date) get_day(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_day(): JsNumber.
 
 /**
  * Gets the day of the week using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_day(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_day(): JsNumber.
 
 /**
  * Gets the hours in a date, using local time.
  */
-pub (receiver: Date) get_hours(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_hours(): JsNumber.
 
 /**
  * Gets the hours value in a Date object using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_hours(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_hours(): JsNumber.
 
 /**
  * Gets the minutes of a Date object, using local time.
  */
-pub (receiver: Date) get_minutes(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_minutes(): JsNumber.
 
 /**
  * Gets the minutes of a Date object using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_minutes(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_minutes(): JsNumber.
 
 /**
  * Gets the seconds of a Date object, using local time.
  */
-pub (receiver: Date) get_seconds(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_seconds(): JsNumber.
 
 /**
  * Gets the seconds of a Date object using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_seconds(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_seconds(): JsNumber.
 
 /**
  * Gets the milliseconds of a Date, using local time.
  */
-pub (receiver: Date) get_milliseconds(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_milliseconds(): JsNumber.
 
 /**
  * Gets the milliseconds of a Date object using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) get_utc_milliseconds(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_utc_milliseconds(): JsNumber.
 
 /**
  * Gets the difference in minutes between Universal Coordinated Time (UTC) and the time on the local computer.
  */
-pub (receiver: Date) get_timezone_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) get_timezone_offset(): JsNumber.
 
 /**
  * Sets the date and time value in the Date object.
  * @param time A numeric value representing the number of elapsed milliseconds since midnight, January 1, 1970 GMT.
  */
-pub (receiver: Date) set_time(time: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_time(time: JsNumber): JsNumber.
 
 /**
  * Sets the milliseconds value in the Date object using local time.
  * @param ms A numeric value equal to the millisecond value.
  */
-pub (receiver: Date) set_milliseconds(ms: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_milliseconds(ms: JsNumber): JsNumber.
 
 /**
  * Sets the milliseconds value in the Date object using Universal Coordinated Time (UTC).
  * @param ms A numeric value equal to the millisecond value.
  */
-pub (receiver: Date) set_utc_milliseconds(ms: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_milliseconds(ms: JsNumber): JsNumber.
 
 /**
  * Sets the seconds value in the Date object using local time.
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
-pub (receiver: Date) set_seconds(sec: JsNumber, ms: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_seconds(sec: JsNumber, ms: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the seconds value in the Date object using Universal Coordinated Time (UTC).
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
-pub (receiver: Date) set_utc_seconds(sec: JsNumber, ms: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_seconds(sec: JsNumber, ms: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the minutes value in the Date object using local time.
@@ -215,8 +215,8 @@ pub (receiver: Date) set_utc_seconds(sec: JsNumber, ms: Option[JsNumber]): JsNum
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
-pub (receiver: Date) set_minutes(min: JsNumber, sec: Option[JsNumber], ms: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_minutes(min: JsNumber, sec: Option[JsNumber], ms: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the minutes value in the Date object using Universal Coordinated Time (UTC).
@@ -224,8 +224,8 @@ pub (receiver: Date) set_minutes(min: JsNumber, sec: Option[JsNumber], ms: Optio
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
-pub (receiver: Date) set_utc_minutes(min: JsNumber, sec: Option[JsNumber], ms: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_minutes(min: JsNumber, sec: Option[JsNumber], ms: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the hour value in the Date object using local time.
@@ -234,13 +234,13 @@ pub (receiver: Date) set_utc_minutes(min: JsNumber, sec: Option[JsNumber], ms: O
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
+@compiler.intrinsic
 pub (receiver: Date) set_hours(
     hours: JsNumber,
     min: Option[JsNumber],
     sec: Option[JsNumber],
     ms: Option[JsNumber],
-): JsNumber ->
-    native.
+): JsNumber.
 
 /**
  * Sets the hours value in the Date object using Universal Coordinated Time (UTC).
@@ -249,43 +249,43 @@ pub (receiver: Date) set_hours(
  * @param sec A numeric value equal to the seconds value.
  * @param ms A numeric value equal to the milliseconds value.
  */
+@compiler.intrinsic
 pub (receiver: Date) set_utc_hours(
     hours: JsNumber,
     min: Option[JsNumber],
     sec: Option[JsNumber],
     ms: Option[JsNumber],
-): JsNumber ->
-    native.
+): JsNumber.
 
 /**
  * Sets the numeric day-of-the-month value of the Date object using local time.
  * @param date A numeric value equal to the day of the month.
  */
-pub (receiver: Date) set_date(date: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_date(date: JsNumber): JsNumber.
 
 /**
  * Sets the numeric day of the month in the Date object using Universal Coordinated Time (UTC).
  * @param date A numeric value equal to the day of the month.
  */
-pub (receiver: Date) set_utc_date(date: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_date(date: JsNumber): JsNumber.
 
 /**
  * Sets the month value in the Date object using local time.
  * @param month A numeric value equal to the month. The value for January is 0, and other month values follow consecutively.
  * @param date A numeric value representing the day of the month. If this value is not supplied, the value from a call to the getDate method is used.
  */
-pub (receiver: Date) set_month(month: JsNumber, date: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_month(month: JsNumber, date: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the month value in the Date object using Universal Coordinated Time (UTC).
  * @param month A numeric value equal to the month. The value for January is 0, and other month values follow consecutively.
  * @param date A numeric value representing the day of the month. If it is not supplied, the value from a call to the getUTCDate method is used.
  */
-pub (receiver: Date) set_utc_month(month: JsNumber, date: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_month(month: JsNumber, date: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the year of the Date object using local time.
@@ -293,8 +293,8 @@ pub (receiver: Date) set_utc_month(month: JsNumber, date: Option[JsNumber]): JsN
  * @param month A zero-based numeric value for the month (0 for January, 11 for December). Must be specified if numDate is specified.
  * @param date A numeric value equal for the day of the month.
  */
-pub (receiver: Date) set_full_year(year: JsNumber, month: Option[JsNumber], date: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_full_year(year: JsNumber, month: Option[JsNumber], date: Option[JsNumber]): JsNumber.
 
 /**
  * Sets the year value in the Date object using Universal Coordinated Time (UTC).
@@ -302,41 +302,41 @@ pub (receiver: Date) set_full_year(year: JsNumber, month: Option[JsNumber], date
  * @param month A numeric value equal to the month. The value for January is 0, and other month values follow consecutively. Must be supplied if numDate is supplied.
  * @param date A numeric value equal to the day of the month.
  */
-pub (receiver: Date) set_utc_full_year(year: JsNumber, month: Option[JsNumber], date: Option[JsNumber]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) set_utc_full_year(year: JsNumber, month: Option[JsNumber], date: Option[JsNumber]): JsNumber.
 
 /**
  * Returns a date converted to a string using Universal Coordinated Time (UTC).
  */
-pub (receiver: Date) to_utc_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_utc_string(): JsString.
 
 /**
  * Returns a date as a string value in ISO format.
  */
-pub (receiver: Date) to_iso_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_iso_string(): JsString.
 
 /**
  * Converts a date and time to a string by using the current or specified locale.
  * @param locales A locale string or array of locale strings that contain one or more language or locale tags. If you include more than one locale string, list them in descending order of priority so that the first entry is the preferred locale. If you omit this parameter, the default locale of the JavaScript runtime is used.
  * @param options An object that contains one or more properties that specify comparison options.
  */
-pub (receiver: Date) to_locale_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString.
 
 /**
  * Converts a date to a string by using the current or specified locale.
  * @param locales A locale string or array of locale strings that contain one or more language or locale tags. If you include more than one locale string, list them in descending order of priority so that the first entry is the preferred locale. If you omit this parameter, the default locale of the JavaScript runtime is used.
  * @param options An object that contains one or more properties that specify comparison options.
  */
-pub (receiver: Date) to_locale_date_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_date_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString.
 
 /**
  * Converts a time to a string by using the current or specified locale.
  * @param locales A locale string or array of locale strings that contain one or more language or locale tags. If you include more than one locale string, list them in descending order of priority so that the first entry is the preferred locale. If you omit this parameter, the default locale of the JavaScript runtime is used.
  * @param options An object that contains one or more properties that specify comparison options.
  */
-pub (receiver: Date) to_locale_time_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Date) to_locale_time_string_overload_2(locales: Option[Array[JsString] | JsString]): JsString.

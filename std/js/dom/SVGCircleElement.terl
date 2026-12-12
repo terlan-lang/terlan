@@ -28,35 +28,35 @@ pub opaque type SVGCircleElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cx)
  */
-pub (receiver: SVGCircleElement) cx(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGCircleElement) cx(): SVGAnimatedLength.
 
 /**
  * The **`cy`** read-only property of the SVGCircleElement interface reflects the cy attribute of a circle element and by that defines the y-coordinate of the circle's center.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/cy)
  */
-pub (receiver: SVGCircleElement) cy(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGCircleElement) cy(): SVGAnimatedLength.
 
 /**
  * The **`r`** read-only property of the SVGCircleElement interface reflects the r attribute of a circle element and by that defines the radius of the circle.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGCircleElement/r)
  */
-pub (receiver: SVGCircleElement) r(): SVGAnimatedLength ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGCircleElement) r(): SVGAnimatedLength.
 
+@compiler.intrinsic
 pub (receiver: SVGCircleElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGCircleElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

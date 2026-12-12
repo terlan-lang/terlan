@@ -17,11 +17,11 @@ pub opaque type RegExpExecArray.
 /**
  * The index of the search at which the result was found.
  */
-pub (receiver: RegExpExecArray) index(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RegExpExecArray) index(): std.js.Number.JsNumber.
 
 /**
  * A copy of the search string.
  */
-pub (receiver: RegExpExecArray) input(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RegExpExecArray) input(): std.js.String.JsString.

@@ -28,16 +28,16 @@ pub opaque type UIEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/UIEvent/detail)
  */
-pub (receiver: UIEvent) detail(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEvent) detail(): JsNumber.
 
 /**
  * The **`UIEvent.view`** read-only property returns the is the Window object the event happened in.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/UIEvent/view)
  */
-pub (receiver: UIEvent) view(): Option[Window] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEvent) view(): Option[Window].
 
 /**
  * The **`UIEvent.which`** read-only property of the UIEvent interface returns a number that indicates which button was pressed on the mouse, or the numeric `keyCode` or the character code (`charCode`) of the key pressed on the keyboard.
@@ -45,8 +45,8 @@ pub (receiver: UIEvent) view(): Option[Window] ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/UIEvent/which)
  */
-pub (receiver: UIEvent) which(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEvent) which(): JsNumber.
 
 /**
  * The **`UIEvent.initUIEvent()`** method initializes a UI event once it's been created.
@@ -54,11 +54,11 @@ pub (receiver: UIEvent) which(): JsNumber ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/UIEvent/initUIEvent)
  */
+@compiler.intrinsic
 pub (receiver: UIEvent) init_ui_event(
     type_arg: std.js.String.JsString,
     bubbles_arg: Option[Bool],
     cancelable_arg: Option[Bool],
     view_arg: Option[Option[Window]],
     detail_arg: Option[JsNumber],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

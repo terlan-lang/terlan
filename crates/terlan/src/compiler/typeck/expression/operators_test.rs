@@ -1,5 +1,39 @@
 use super::*;
 
+/// Concrete floating-point arithmetic must not become an ambiguous numeric receiver.
+#[test]
+fn arithmetic_preserves_float_results_for_receiver_dispatch() {
+    for op in [
+        SyntaxBinaryOp::Add,
+        SyntaxBinaryOp::Sub,
+        SyntaxBinaryOp::Mul,
+        SyntaxBinaryOp::Div,
+    ] {
+        for (left, right, expected) in [
+            (Type::Float, Type::Float, Type::Float),
+            (Type::Float, Type::Int, Type::Float),
+            (Type::Int, Type::Float, Type::Float),
+            (Type::Float, Type::Number, Type::Float),
+            (Type::Number, Type::Float, Type::Float),
+            (Type::Var(7), Type::Int, Type::Float),
+            (Type::Int, Type::Int, Type::Int),
+            (Type::Number, Type::Number, Type::Number),
+        ] {
+            let mut errors = Vec::new();
+            let actual = infer_syntax_binary_types(
+                &op,
+                &left,
+                &right,
+                &HashMap::new(),
+                &mut HashMap::from([(7, Type::Float)]),
+                &mut errors,
+            );
+            assert!(errors.is_empty(), "{errors:?}");
+            assert_eq!(actual, expected, "{op:?}: {left:?}, {right:?}");
+        }
+    }
+}
+
 /// A union member may appear on either side of equality, including nested values.
 #[test]
 fn equality_accepts_option_members_in_either_operand_order() {

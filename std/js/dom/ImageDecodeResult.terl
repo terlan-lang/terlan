@@ -14,8 +14,8 @@ module std.js.Dom.ImageDecodeResult.
 
 pub opaque type ImageDecodeResult.
 
-pub (receiver: ImageDecodeResult) complete(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecodeResult) complete(): Bool.
 
-pub (receiver: ImageDecodeResult) image(): std.js.Dom.VideoFrame ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecodeResult) image(): std.js.Dom.VideoFrame.

@@ -28,51 +28,51 @@ pub opaque type SVGFEDiffuseLightingElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDiffuseLightingElement/diffuseConstant)
  */
-pub (receiver: SVGFEDiffuseLightingElement) diffuse_constant(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEDiffuseLightingElement) diffuse_constant(): SVGAnimatedNumber.
 
 /**
  * The **`in1`** read-only property of the SVGFEDiffuseLightingElement interface reflects the in attribute of the given feDiffuseLighting element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDiffuseLightingElement/in1)
  */
-pub (receiver: SVGFEDiffuseLightingElement) in1(): std.js.Dom.SVGAnimatedString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEDiffuseLightingElement) in1(): std.js.Dom.SVGAnimatedString.
 
 /**
  * The **`kernelUnitLengthX`** read-only property of the SVGFEDiffuseLightingElement interface reflects the X component of the kernelUnitLength attribute of the given feDiffuseLighting element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDiffuseLightingElement/kernelUnitLengthX)
  */
-pub (receiver: SVGFEDiffuseLightingElement) kernel_unit_length_x(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEDiffuseLightingElement) kernel_unit_length_x(): SVGAnimatedNumber.
 
 /**
  * The **`kernelUnitLengthY`** read-only property of the SVGFEDiffuseLightingElement interface reflects the Y component of the kernelUnitLength attribute of the given feDiffuseLighting element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDiffuseLightingElement/kernelUnitLengthY)
  */
-pub (receiver: SVGFEDiffuseLightingElement) kernel_unit_length_y(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEDiffuseLightingElement) kernel_unit_length_y(): SVGAnimatedNumber.
 
 /**
  * The **`surfaceScale`** read-only property of the SVGFEDiffuseLightingElement interface reflects the surfaceScale attribute of the given feDiffuseLighting element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEDiffuseLightingElement/surfaceScale)
  */
-pub (receiver: SVGFEDiffuseLightingElement) surface_scale(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEDiffuseLightingElement) surface_scale(): SVGAnimatedNumber.
 
+@compiler.intrinsic
 pub (receiver: SVGFEDiffuseLightingElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGFEDiffuseLightingElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

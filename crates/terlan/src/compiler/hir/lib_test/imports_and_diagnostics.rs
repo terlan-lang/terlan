@@ -94,6 +94,100 @@ pub identity(task: Task[Int]): AsyncTask[Int] ->\n\
     );
 }
 
+/// Verifies a default type import exposes its provider-owned type surface.
+///
+/// A type module owns its variants, associated types, traits, and constants.
+/// Importing the default type therefore makes that public surface available
+/// without separate imports for every constructor-shaped alternative.
+#[test]
+pub(super) fn default_type_import_exposes_provider_type_surface() {
+    let provider = parse_interface_module_as_syntax_output(
+        "\
+module std.core.Option.\n\
+\n\
+pub type None.\n\
+pub type Some[T] = {Atom[\"some\"], value: T}.\n\
+pub type Option[T] = None | Some[T].\n",
+    )
+    .expect("parse option provider interface");
+    let mut interfaces = HashMap::new();
+    interfaces.insert(
+        "std.core.Option".to_string(),
+        syntax_module_output_to_interface(&provider),
+    );
+    let consumer = parse_module_as_syntax_output(
+        "\
+module default_type_surface_consumer.\n\
+\n\
+import std.core.Option.\n\
+\n\
+pub present(value: Int): Option[Int] ->\n\
+    Some(value).\n",
+    )
+    .expect("parse default type surface consumer");
+
+    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+
+    for name in ["None", "Option", "Some"] {
+        let imported = resolved
+            .imported_types
+            .get(name)
+            .unwrap_or_else(|| panic!("missing provider-owned type {name}"));
+        assert_eq!(imported.source_module, "std.core.Option");
+        assert_eq!(imported.source_name, name);
+    }
+    assert!(
+        resolved.diagnostics.is_empty(),
+        "unexpected default surface diagnostics: {:?}",
+        resolved.diagnostics
+    );
+}
+
+/// Verifies selected imports from a type module retain the owner type.
+#[test]
+pub(super) fn selected_type_members_retain_provider_owner_type() {
+    let provider = parse_interface_module_as_syntax_output(
+        "\
+module std.core.Option.\n\
+\n\
+pub type None.\n\
+pub type Some[T] = {Atom[\"some\"], value: T}.\n\
+pub type Option[T] = None | Some[T].\n",
+    )
+    .expect("parse option provider interface");
+    let mut interfaces = HashMap::new();
+    interfaces.insert(
+        "std.core.Option".to_string(),
+        syntax_module_output_to_interface(&provider),
+    );
+    let consumer = parse_module_as_syntax_output(
+        "\
+module selected_type_surface_consumer.\n\
+\n\
+import std.core.Option.{None, Some}.\n\
+\n\
+pub present(value: Int): Option[Int] ->\n\
+    Some(value).\n",
+    )
+    .expect("parse selected type surface consumer");
+
+    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+
+    let owner = resolved
+        .imported_types
+        .get("Option")
+        .expect("selected import owner type");
+    assert_eq!(owner.source_module, "std.core.Option");
+    assert_eq!(owner.source_name, "Option");
+    assert!(resolved.imported_types.contains_key("None"));
+    assert!(resolved.imported_types.contains_key("Some"));
+    assert!(
+        resolved.diagnostics.is_empty(),
+        "unexpected selected surface diagnostics: {:?}",
+        resolved.diagnostics
+    );
+}
+
 /// Verifies wildcard imports expand public type and trait symbols.
 ///
 /// Inputs:
@@ -208,21 +302,8 @@ pub identity(user: User): User ->\n\
     );
 }
 
-/// Verifies test-layout `std` directories do not shadow root std summaries.
-///
-/// Inputs:
-/// - A temporary workspace containing adjacent std test sources without
-///   summaries.
-/// - A root `std/summaries` directory containing `std_core_result.typi`.
-/// - A source path under `std/core`.
-///
-/// Output:
-/// - Test passes when `load_interfaces_from_file_set` still loads the root
-///   stdlib summary.
-///
-/// Transformation:
-/// - Builds the workspace on disk, runs normal interface discovery from an
-///   adjacent std test source path, and removes the workspace afterward.
+/// Adjacent test sources load project interfaces from the transactional bundle,
+/// alongside compiler-embedded standard interfaces.
 #[test]
 pub(super) fn std_interface_loading_handles_adjacent_std_test_source() {
     let nanos = SystemTime::now()
@@ -235,16 +316,14 @@ pub(super) fn std_interface_loading_handles_adjacent_std_test_source() {
         nanos
     ));
     let test_core = root.join("std/core");
-    let summaries = root.join("std/summaries");
     fs::create_dir_all(&test_core).expect("create test std fixture");
-    fs::create_dir_all(&summaries).expect("create std summaries fixture");
     let source_path = test_core.join("result_test.terl");
     fs::write(&source_path, "module result_test.\n").expect("write test source fixture");
-    fs::write(
-        summaries.join("std_core_result.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        test_core.join("std_core_result.terl"),
         "module std_core_result.\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write std summary fixture");
+    .expect("publish adjacent interface bundle");
 
     let interfaces = load_interfaces_from_file_set(
         source_path
@@ -296,15 +375,15 @@ pub(super) fn std_interface_loading_discovers_release_core_collection_contracts(
     for (file_name, text) in [
         (
             "std.collections.Map.typi",
-            include_str!("../../../../../../std/summaries/std.collections.Map.typi"),
+            include_str!("../../../../../../std/collections/Map.terl"),
         ),
         (
             "std.collections.List.typi",
-            include_str!("../../../../../../std/summaries/std.collections.List.typi"),
+            include_str!("../../../../../../std/collections/List.terl"),
         ),
         (
             "std.collections.Set.typi",
-            include_str!("../../../../../../std/summaries/std.collections.Set.typi"),
+            include_str!("../../../../../../std/collections/Set.terl"),
         ),
     ] {
         fs::write(summaries.join(file_name), text)
@@ -389,11 +468,11 @@ pub(super) fn std_interface_loading_discovers_release_traversal_contracts() {
     for (file_name, text) in [
         (
             "std.collections.Iterator.typi",
-            include_str!("../../../../../../std/summaries/std.collections.Iterator.typi"),
+            include_str!("../../../../../../std/collections/Iterator.terl"),
         ),
         (
             "std.collections.Iterable.typi",
-            include_str!("../../../../../../std/summaries/std.collections.Iterable.typi"),
+            include_str!("../../../../../../std/collections/Iterable.terl"),
         ),
     ] {
         fs::write(summaries.join(file_name), text)
@@ -848,4 +927,46 @@ pub trait Lifecycle[T] {\n\
         .expect("reparsed lifecycle trait");
     assert!(!reparsed_lifecycle.methods["start"].has_default);
     assert!(reparsed_lifecycle.methods["stop"].has_default);
+}
+
+/// Formatting must not broaden selected type imports into colliding surfaces.
+#[test]
+pub(super) fn formatting_preserves_selected_type_import_scope() {
+    let mut interfaces = HashMap::new();
+    for (name, source) in [
+        (
+            "probe.Primary",
+            "module probe.Primary. pub opaque type Primary. pub opaque type Shared.",
+        ),
+        (
+            "probe.Shared",
+            "module probe.Shared. pub opaque type Shared.",
+        ),
+    ] {
+        let provider = parse_interface_module_as_syntax_output(source).unwrap();
+        interfaces.insert(
+            name.to_string(),
+            syntax_module_output_to_interface(&provider),
+        );
+    }
+    let source = "module probe.Consumer. import probe.Shared. import probe.Primary.{Primary}. pub keep(value: Primary): Primary -> value.";
+    let formatted = crate::terlan_syntax::format_source_module(source).unwrap();
+    for source in [source, formatted.as_str()] {
+        let consumer = parse_module_as_syntax_output(source).unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+        assert!(
+            resolved.diagnostics.is_empty(),
+            "{source}: {:?}",
+            resolved.diagnostics
+        );
+        assert_eq!(resolved.imported_types.len(), 2);
+        assert_eq!(
+            resolved.imported_types["Shared"].source_module,
+            "probe.Shared"
+        );
+        assert_eq!(
+            resolved.imported_types["Primary"].source_module,
+            "probe.Primary"
+        );
+    }
 }

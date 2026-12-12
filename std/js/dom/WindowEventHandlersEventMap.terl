@@ -16,62 +16,62 @@ import std.js.Dom.{Event, GamepadEvent, MessageEvent, PageTransitionEvent, Promi
 
 pub opaque type WindowEventHandlersEventMap.
 
-pub (receiver: WindowEventHandlersEventMap) afterprint(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) afterprint(): Event.
 
-pub (receiver: WindowEventHandlersEventMap) beforeprint(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) beforeprint(): Event.
 
-pub (receiver: WindowEventHandlersEventMap) beforeunload(): std.js.Dom.BeforeUnloadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) beforeunload(): std.js.Dom.BeforeUnloadEvent.
 
-pub (receiver: WindowEventHandlersEventMap) gamepadconnected(): GamepadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) gamepadconnected(): GamepadEvent.
 
-pub (receiver: WindowEventHandlersEventMap) gamepaddisconnected(): GamepadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) gamepaddisconnected(): GamepadEvent.
 
-pub (receiver: WindowEventHandlersEventMap) hashchange(): std.js.Dom.HashChangeEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) hashchange(): std.js.Dom.HashChangeEvent.
 
-pub (receiver: WindowEventHandlersEventMap) languagechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) languagechange(): Event.
 
-pub (receiver: WindowEventHandlersEventMap) message(): MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) message(): MessageEvent.
 
-pub (receiver: WindowEventHandlersEventMap) messageerror(): MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) messageerror(): MessageEvent.
 
-pub (receiver: WindowEventHandlersEventMap) offline(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) offline(): Event.
 
-pub (receiver: WindowEventHandlersEventMap) online(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) online(): Event.
 
-pub (receiver: WindowEventHandlersEventMap) pagehide(): PageTransitionEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) pagehide(): PageTransitionEvent.
 
-pub (receiver: WindowEventHandlersEventMap) pagereveal(): std.js.Dom.PageRevealEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) pagereveal(): std.js.Dom.PageRevealEvent.
 
-pub (receiver: WindowEventHandlersEventMap) pageshow(): PageTransitionEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) pageshow(): PageTransitionEvent.
 
-pub (receiver: WindowEventHandlersEventMap) pageswap(): std.js.Dom.PageSwapEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) pageswap(): std.js.Dom.PageSwapEvent.
 
-pub (receiver: WindowEventHandlersEventMap) popstate(): std.js.Dom.PopStateEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) popstate(): std.js.Dom.PopStateEvent.
 
-pub (receiver: WindowEventHandlersEventMap) rejectionhandled(): PromiseRejectionEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) rejectionhandled(): PromiseRejectionEvent.
 
-pub (receiver: WindowEventHandlersEventMap) storage(): std.js.Dom.StorageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) storage(): std.js.Dom.StorageEvent.
 
-pub (receiver: WindowEventHandlersEventMap) unhandledrejection(): PromiseRejectionEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) unhandledrejection(): PromiseRejectionEvent.
 
-pub (receiver: WindowEventHandlersEventMap) unload(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventHandlersEventMap) unload(): Event.

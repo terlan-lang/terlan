@@ -92,7 +92,6 @@ where
         "test" => commands::test::run(cmd, state),
         "interface" => commands::interface::run(&cmd.args, &state),
         "doc" => commands::doc::run(cmd, state),
-        "api" => commands::api::run(cmd, state),
         "login" => commands::cloud::run_login(&cmd.args),
         "deploy" => commands::deploy::run(cmd, state),
         "status" => commands::cloud::run_status(&cmd.args),

@@ -1,6 +1,7 @@
 use super::*;
 
 mod js_record_bounds;
+mod json_encodable;
 mod record_field_type;
 mod record_payload;
 mod record_shape_bound;
@@ -447,6 +448,12 @@ fn check_function_bounds_with_structural_subst(
             })
             .collect::<Vec<_>>();
         let context = function_name.unwrap_or("expression");
+        if json_encodable::is_bound(&bound.trait_name, ctx) {
+            if let [subject] = resolved_args.as_slice() {
+                json_encodable::check(subject, context, ctx, subst)?;
+                continue;
+            }
+        }
         if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND {
             check_structural_implication_bound(&resolved_args, context, ctx, structural_subst)?;
             continue;

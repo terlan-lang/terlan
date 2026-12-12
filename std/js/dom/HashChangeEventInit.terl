@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type HashChangeEventInit.
 
-pub (receiver: HashChangeEventInit) new_url(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HashChangeEventInit) new_url(): Option[JsString].
 
-pub (receiver: HashChangeEventInit) old_url(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HashChangeEventInit) old_url(): Option[JsString].

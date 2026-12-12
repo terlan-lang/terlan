@@ -220,7 +220,7 @@ file_cases(root: String): Bool ->
         _ -> false
     };
     (let attempt = fixture_attempt(source);
-(when {
+when {
     Ok(_source) <- File.write_text(path, source);
     Ok(_attempt) <- File.write_text(attempt_path, attempt);
     Ok(_valid) <- read(root);
@@ -236,7 +236,7 @@ file_cases(root: String): Bool ->
 } else {
     _ -> false
 };
-untouched == source)).
+untouched == source).
 
 file_self_test(): Bool ->
     when {
@@ -245,12 +245,12 @@ file_self_test(): Bool ->
         _ -> false
     };
     (let passed = file_cases(root);
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-passed)).
+passed).
 
 /**
  * Checks byte admission and the actual filesystem handoff with owned cleanup.

@@ -233,18 +233,16 @@ const REQUIRED_PROPERTY_TEST_ANCHORS: &[&str] = &[
     "property",
 ];
 
-const REQUIRED_GATE_TERMS: &[&str] = &[
-    "vm-model-sync-store-check: vm-web-route-schema-client-check",
-    "$(MAKE) native-boundary-postgres-check",
-    "$(MAKE) db-command-check",
-    "$(TERLC) test std/vm/ModelSyncTest.terl",
-    "formal_pipeline::formal_pipeline_test::persistence_and_effect_interfaces::embedded_std_interfaces_include_vm_model_sync_contract",
-    "runtime::vm::model_sync::model_sync_test::vm_model_sync_store_rejects_stale_versions_without_mutation",
-    "runtime::vm::model_sync::model_sync_test::vm_model_sync_projects_adapter_row_into_typed_model_row",
-    "runtime::vm::model_sync::model_sync_test::vm_model_sync_permission_policy_rejects_field_level_drift",
-    "vm_model_sync_store_test",
-    "vm-model-sync-store",
-];
+const REQUIRED_GATE_TERMS: &[&str] = &[concat!(
+    "vm-model-sync-store-check: \\\n",
+    "\tvm-web-deployment-profile-check \\\n",
+    "\thttp-route-discovery-check \\\n",
+    "\tweb-profile-preflight \\\n",
+    "\tnative-boundary-postgres-check \\\n",
+    "\tdb-command-check\n",
+    "\t$(TERLC) test std/vm/ModelSyncTest.terl\n",
+    "\t$(TERLAN_QUALITY) vm-model-sync-store",
+)];
 
 const MODEL_FIXTURES: &[&str] = &[
     "actor-backed state fixture: named VM actor mailbox and receive semantics",

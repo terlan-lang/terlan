@@ -27,6 +27,14 @@ pub(super) fn run_check_single_file_accepts_declared_constructor_call_in_core_ph
     let manifest = dir.join("constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -90,6 +98,14 @@ pub(super) fn run_check_single_file_accepts_alias_constructor_call_in_core_phase
     let manifest = dir.join("alias_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -128,7 +144,7 @@ pub(super) fn run_check_single_file_accepts_alias_constructor_call_in_core_phase
 /// Verifies imported constructor-call manifests carry provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public constructor
+/// - A temporary provider `.terl` source that exports public constructor
 ///   `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok` and calls it.
 ///
@@ -138,18 +154,18 @@ pub(super) fn run_check_single_file_accepts_alias_constructor_call_in_core_phase
 ///   with no unresolved constructor-call candidates.
 ///
 /// Transformation:
-/// - Runs the command-level check path through sibling-interface loading,
+/// - Runs the command-level check path through source-provider loading,
 ///   typechecking, CoreIR lowering, and phase-manifest emission so imported
 ///   constructor identity resolution is pinned outside unit-only lowering.
 #[test]
 pub(super) fn run_check_single_file_accepts_imported_constructor_call_in_core_phase() {
     let dir = make_temp_dir("check_single_file_imported_constructor_call");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub constructor Ok {\n    (value: Int): Dynamic -> value\n}.\n",
     )
-    .expect("write provider constructor interface");
+    .expect("write provider constructor source");
 
     let source = dir.join("imported_constructor_call.terl");
     fs::write(
@@ -160,6 +176,14 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_call_in_core_ph
     let manifest = dir.join("imported_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -198,7 +222,7 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_call_in_core_ph
 /// Verifies aliased imported constructor-call manifests carry resolved identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public constructor
+/// - A temporary provider `.terl` source that exports public constructor
 ///   `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok as Success` and
 ///   calls `Success`.
@@ -209,19 +233,19 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_call_in_core_ph
 ///   with no unresolved constructor-call candidates.
 ///
 /// Transformation:
-/// - Runs the command-level check path through sibling-interface loading,
+/// - Runs the command-level check path through source-provider loading,
 ///   alias-aware typechecking, CoreIR lowering, and phase-manifest emission
 ///   so aliased imported constructor identity resolution is pinned outside
 ///   unit-only lowering.
 #[test]
 pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_call_in_core_phase() {
     let dir = make_temp_dir("check_single_file_aliased_imported_constructor_call");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub constructor Ok {\n    (value: Int): Dynamic -> value\n}.\n",
     )
-    .expect("write provider constructor interface");
+    .expect("write provider constructor source");
 
     let source = dir.join("aliased_imported_constructor_call.terl");
     fs::write(
@@ -232,6 +256,14 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_call_in
     let manifest = dir.join("aliased_imported_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -271,7 +303,7 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_call_in
 /// provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public single-shape
+/// - A temporary provider `.terl` source that exports public single-shape
 ///   type alias `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok` directly and calls
 ///   `Ok`.
@@ -282,18 +314,18 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_call_in
 ///   with no unresolved constructor-call candidates.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   direct-import typechecking, CoreIR type-alias constructor identity
 ///   annotation, and phase-manifest emission.
 #[test]
 pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_call_in_core_phase() {
     let dir = make_temp_dir("check_single_file_direct_imported_alias_constructor_call");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("direct_imported_alias_constructor_call.terl");
     fs::write(
@@ -304,6 +336,14 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_ca
     let manifest = dir.join("direct_imported_alias_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -343,7 +383,7 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_ca
 /// provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public single-shape
+/// - A temporary provider `.terl` source that exports public single-shape
 ///   type alias `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok as Success` and
 ///   calls `Success`.
@@ -354,19 +394,19 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_ca
 ///   with no unresolved constructor-call candidates.
 ///
 /// Transformation:
-/// - Runs the command-level check path through sibling-interface loading,
+/// - Runs the command-level check path through source-provider loading,
 ///   alias-aware typechecking, CoreIR type-alias constructor identity
 ///   annotation, and phase-manifest emission.
 #[test]
 pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_call_in_core_phase()
 {
     let dir = make_temp_dir("check_single_file_aliased_imported_alias_constructor_call");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("aliased_imported_alias_constructor_call.terl");
     fs::write(
@@ -377,6 +417,14 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_c
     let manifest = dir.join("aliased_imported_alias_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -415,7 +463,7 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_c
 /// Verifies imported constructor-pattern manifests carry provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public constructor
+/// - A temporary provider `.terl` source that exports public constructor
 ///   `Some`.
 /// - A temporary consumer `.terl` module that imports `Some` and matches it
 ///   in a `case` expression.
@@ -426,19 +474,19 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_c
 ///   identity with no unresolved constructor-pattern candidates.
 ///
 /// Transformation:
-/// - Runs the command-level check path through sibling-interface loading,
+/// - Runs the command-level check path through source-provider loading,
 ///   typechecking, CoreIR pattern lowering, and phase-manifest emission so
 ///   imported pattern identity resolution is pinned outside unit-only
 ///   lowering.
 #[test]
 pub(super) fn run_check_single_file_accepts_imported_constructor_pattern_in_core_phase() {
     let dir = make_temp_dir("check_single_file_imported_constructor_pattern");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
             &provider,
             "module provider.\n\npub constructor Some {\n    (value: Dynamic): Dynamic -> {Atom[\"some\"], value}\n}.\n",
         )
-        .expect("write provider constructor interface");
+        .expect("write provider constructor source");
 
     let source = dir.join("imported_constructor_pattern.terl");
     fs::write(
@@ -449,6 +497,14 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_pattern_in_core
     let manifest = dir.join("imported_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -487,7 +543,7 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_pattern_in_core
 /// Verifies aliased imported constructor-pattern manifests carry resolved identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public constructor
+/// - A temporary provider `.terl` source that exports public constructor
 ///   `Some`.
 /// - A temporary consumer `.terl` module that imports `Some as Maybe` and
 ///   matches `Maybe(value)` in a `case` expression.
@@ -498,19 +554,19 @@ pub(super) fn run_check_single_file_accepts_imported_constructor_pattern_in_core
 ///   identity with no unresolved constructor-pattern candidates.
 ///
 /// Transformation:
-/// - Runs the command-level check path through sibling-interface loading,
+/// - Runs the command-level check path through source-provider loading,
 ///   alias-aware typechecking, CoreIR pattern lowering, and
 ///   phase-manifest emission so aliased imported constructor-pattern
 ///   identity resolution is pinned outside unit-only lowering.
 #[test]
 pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_pattern_in_core_phase() {
     let dir = make_temp_dir("check_single_file_aliased_imported_constructor_pattern");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
             &provider,
             "module provider.\n\npub constructor Some {\n    (value: Dynamic): Dynamic -> {Atom[\"some\"], value}\n}.\n",
         )
-        .expect("write provider constructor interface");
+        .expect("write provider constructor source");
 
     let source = dir.join("aliased_imported_constructor_pattern.terl");
     fs::write(
@@ -521,6 +577,14 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_pattern
     let manifest = dir.join("aliased_imported_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -560,7 +624,7 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_pattern
 /// carry provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public single-shape
+/// - A temporary provider `.terl` source that exports public single-shape
 ///   type alias `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok` directly and
 ///   matches `Ok(value)`.
@@ -571,19 +635,19 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_constructor_pattern
 ///   identity with no unresolved constructor-pattern candidates.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   direct-import typechecking, CoreIR type-alias constructor-pattern
 ///   identity annotation, and phase-manifest emission.
 #[test]
 pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_pattern_in_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_direct_imported_alias_constructor_pattern");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("direct_imported_alias_constructor_pattern.terl");
     fs::write(
@@ -594,6 +658,14 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_pa
     let manifest = dir.join("direct_imported_alias_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -633,7 +705,7 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_pa
 /// provider-qualified identity.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public single-shape
+/// - A temporary provider `.terl` source that exports public single-shape
 ///   type alias `Ok`.
 /// - A temporary consumer `.terl` module that imports `Ok as Success` and
 ///   matches `Success(value)`.
@@ -644,19 +716,19 @@ pub(super) fn run_check_single_file_accepts_direct_imported_alias_constructor_pa
 ///   identity with no unresolved constructor-pattern candidates.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware typechecking, CoreIR type-alias constructor-pattern
 ///   identity annotation, and phase-manifest emission.
 #[test]
 pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_pattern_in_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_aliased_imported_alias_constructor_pattern");
-    let provider = dir.join("provider.terli");
+    let provider = dir.join("provider.terl");
     fs::write(
         &provider,
         "module provider.\n\npub type Ok[T] = {Atom[\"ok\"], value: T}.\n",
     )
-    .expect("write provider alias constructor interface");
+    .expect("write provider alias constructor source");
 
     let source = dir.join("aliased_imported_alias_constructor_pattern.terl");
     fs::write(
@@ -667,6 +739,14 @@ pub(super) fn run_check_single_file_accepts_aliased_imported_alias_constructor_p
     let manifest = dir.join("aliased_imported_alias_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -728,6 +808,14 @@ pub(super) fn run_check_single_file_accepts_declared_constructor_pattern_in_core
     let manifest = dir.join("constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -815,6 +903,14 @@ pub(super) fn run_check_single_file_accepts_alias_constructor_pattern_in_core_ph
     let manifest = dir.join("alias_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),

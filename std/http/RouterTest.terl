@@ -1,7 +1,7 @@
 module std.http.RouterTest.
 
 import std.http.Error.HttpError.
-import std.http.Router.{LifecycleDecision, LifecycleEvent, MiddlewareResult, run_request_pipeline, run_response_pipeline}.
+import std.http.Router.{LifecycleDecision, LifecycleEvent, MiddlewareResult, RouteInfo, run_request_pipeline, run_response_pipeline}.
 import std.http.{Request, Response, Router, Sse, WebSocket}.
 
 pub home(_request: Request): Response ->
@@ -59,6 +59,17 @@ pub sample_router(): Router ->
 @test
 pub router_builder_records_route_group_fallback_and_error_steps(): Bool ->
     sample_router() != Router().
+
+@test
+pub routes_preserve_method_order_group_prefixes_and_channels(): Bool ->
+    Router().routes() == []
+        and sample_router().routes() == [
+    RouteInfo(method = "GET", path = "/"),
+    RouteInfo(method = "OPTIONS", path = "/"),
+    RouteInfo(method = "SSE", path = "/events"),
+    RouteInfo(method = "WS", path = "/socket"),
+    RouteInfo(method = "GET", path = "/users/:id"),
+].
 
 @test
 pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->

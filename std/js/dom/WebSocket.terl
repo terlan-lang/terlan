@@ -29,59 +29,59 @@ pub opaque type WebSocket.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/bufferedAmount)
  */
-pub (receiver: WebSocket) buffered_amount(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) buffered_amount(): JsNumber.
 
 /**
  * The **`WebSocket.extensions`** read-only property returns the extensions selected by the server.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)
  */
-pub (receiver: WebSocket) extensions(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) extensions(): JsString.
 
 /**
  * The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the `protocols` parameter when creating the WebSocket object, or the empty string if no connection is established.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)
  */
-pub (receiver: WebSocket) protocol(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) protocol(): JsString.
 
 /**
  * The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)
  */
-pub (receiver: WebSocket) ready_state(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) ready_state(): JsNumber.
 
 /**
  * The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)
  */
-pub (receiver: WebSocket) url(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) url(): JsString.
 
 /**
  * The **`WebSocket.close()`** method closes the already `CLOSED`, this method does nothing.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
  */
-pub (receiver: WebSocket) close(code: Option[JsNumber], reason: Option[JsString]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebSocket) close(code: Option[JsNumber], reason: Option[JsString]): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebSocket) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WebSocket) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

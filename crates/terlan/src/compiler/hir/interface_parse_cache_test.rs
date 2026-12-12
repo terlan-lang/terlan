@@ -1,7 +1,6 @@
 //! Content identity, bounded retention, and concurrent parse ownership.
 
 use super::*;
-use std::fs;
 use std::sync::{mpsc, Barrier};
 
 fn cache(entries: usize, source_bytes: usize) -> InterfaceCache {
@@ -162,38 +161,4 @@ fn a_panicking_parser_does_not_poison_future_requests() {
     .is_err());
     assert_eq!(cache.parse_at("retry", now, parsed).unwrap().0, "retry");
     assert_eq!(cache.attempts.load(Ordering::Relaxed), 2);
-}
-
-#[test]
-fn same_size_same_timestamp_edits_invalidate_real_file_interfaces() {
-    let root = crate::support::test_fs::TestDirectory::new("interface_parse_cache", "editor_edit");
-    let path = root.join("Interface.typi");
-    let original = "module cache_edit.Interface.\n\npub first(): Int.\n";
-    let changed = "module cache_edit.Interface.\n\npub other(): Int.\n";
-    assert_eq!(original.len(), changed.len());
-    fs::write(&path, original).unwrap();
-    let modified = fs::metadata(&path).unwrap().modified().unwrap();
-    let first = super::super::parse_interface_file(&path).unwrap().1;
-    assert!(first.functions.contains_key(&("first".into(), 0)));
-    fs::write(&path, changed).unwrap();
-    fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_modified(modified)
-        .unwrap();
-    let second = super::super::parse_interface_file(&path).unwrap().1;
-    assert!(second.functions.contains_key(&("other".into(), 0)));
-    assert!(!second.functions.contains_key(&("first".into(), 0)));
-    fs::write(&path, "malformed interface").unwrap();
-    assert!(super::super::parse_interface_file(&path).is_none());
-    fs::write(&path, original).unwrap();
-    assert!(super::super::parse_interface_file(&path)
-        .unwrap()
-        .1
-        .functions
-        .contains_key(&("first".into(), 0)));
-    fs::remove_file(&path).unwrap();
-    assert!(super::super::parse_interface_file(&path).is_none());
-    root.close();
 }

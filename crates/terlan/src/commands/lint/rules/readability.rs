@@ -472,16 +472,14 @@ fn is_bad_doc_star_spacing(trimmed: &str) -> bool {
 fn is_test_source_path(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("Test.terl") || name.ends_with("Test.terli"))
+        .is_some_and(|name| name.ends_with("Test.terl"))
 }
 
 /// Returns whether a source file is a property-test module.
 fn is_property_test_source_path(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            name.ends_with("PropertyTest.terl") || name.ends_with("PropertyTest.terli")
-        })
+        .is_some_and(|name| name.ends_with("PropertyTest.terl"))
 }
 
 /// Returns whether a declaration is public and requires docs.

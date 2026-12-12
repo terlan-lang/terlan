@@ -14,5 +14,5 @@ module std.js.Dom.RsaHashedImportParams.
 
 pub opaque type RsaHashedImportParams.
 
-pub (receiver: RsaHashedImportParams) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaHashedImportParams) hash(): std.js.Dom.HashAlgorithmIdentifier.

@@ -203,47 +203,6 @@ pub(super) fn infer_syntax_constructor_chain(
     infer_syntax_record_construct(record, locals, ctx, subst, errors)
 }
 
-/// Infers a record field access expression.
-///
-/// Inputs:
-/// - `expr`: syntax-output record access expression.
-/// - `locals`, `ctx`, `subst`, and `errors`: active inference state.
-///
-/// Output:
-/// - Field type when the record and field are known; otherwise `Dynamic`.
-///
-/// Transformation:
-/// - Infers the receiver, resolves the record schema, and extracts the selected
-///   field type.
-pub(super) fn infer_syntax_record_access(
-    expr: &SyntaxExprOutput,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-    errors: &mut Vec<String>,
-) -> Type {
-    let _ = expr
-        .children
-        .first()
-        .map(|value| infer_syntax_expr(value, locals, ctx, subst, errors));
-    let (name, field) = expr
-        .text
-        .as_deref()
-        .and_then(|text| text.split_once('.'))
-        .unwrap_or_default();
-    if let Some(fields) = ctx.struct_fields.get(name) {
-        if let Some(field_type) = fields.get(field) {
-            field_type.clone()
-        } else {
-            errors.push(format!("unknown field {} on struct {}", field, name));
-            Type::Dynamic
-        }
-    } else {
-        errors.push(format!("unknown struct {}", name));
-        Type::Dynamic
-    }
-}
-
 /// Infers a dot field access expression.
 ///
 /// Inputs:
@@ -807,56 +766,6 @@ fn unique_public_member_signatures<'a>(
         .filter(|((name, _), signature)| name == member && signature.public)
         .map(|(_, signature)| signature)
         .collect()
-}
-
-/// Infers a record update expression.
-///
-/// Inputs:
-/// - `expr`: syntax-output record update expression.
-/// - `locals`, `ctx`, `subst`, and `errors`: active inference state.
-///
-/// Output:
-/// - Updated record type when the base record is valid.
-///
-/// Transformation:
-/// - Infers the base record, validates updated fields against the record
-///   schema, and returns the original record type.
-pub(super) fn infer_syntax_record_update(
-    expr: &SyntaxExprOutput,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-    errors: &mut Vec<String>,
-) -> Type {
-    let base = expr
-        .children
-        .first()
-        .map(|value| infer_syntax_expr(value, locals, ctx, subst, errors))
-        .unwrap_or(Type::Dynamic);
-    for field in &expr.fields {
-        let _ = infer_syntax_expr(&field.value, locals, ctx, subst, errors);
-        if let Type::Named { name, .. } = &base {
-            let (lookup_field, requested_private) = split_private_field_spelling(&field.key);
-            if let Some(fields) = ctx.struct_fields.get(name) {
-                if fields.contains_key(lookup_field) {
-                    if let Some(message) = struct_field_visibility_error(
-                        name,
-                        lookup_field,
-                        requested_private,
-                        ctx.struct_field_visibility,
-                        ctx.imported_type_names,
-                        ctx.current_module,
-                    ) {
-                        errors.push(message);
-                    }
-                } else {
-                    errors.push(format!("unknown field {} on struct {}", lookup_field, name));
-                }
-            }
-        }
-    }
-    let _ = &expr.text;
-    base
 }
 
 /// Infers an HTML/template instantiation expression.

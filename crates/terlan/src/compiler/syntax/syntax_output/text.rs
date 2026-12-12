@@ -182,18 +182,6 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                 .join(", ");
             format!("{name} {{{body}}}")
         }
-        Expr::RecordUpdate {
-            value,
-            name,
-            fields,
-        } => {
-            let body = fields
-                .iter()
-                .map(|field| format!("{}: {}", field.key, expr_to_output_text(&field.value)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("{}#{name}{{{body}}}", expr_to_output_text(value))
-        }
         Expr::ConstructorChain { base, record } => {
             format!(
                 "{} with {}",
@@ -225,8 +213,8 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
         Expr::RawMacro {
             name,
             type_args,
-            interpolations: _,
             raw,
+            ..
         } => {
             let rendered_type_args = format_raw_macro_type_args(type_args);
             format!("{}{} {{{}}}", name, rendered_type_args, raw)

@@ -36,18 +36,18 @@ fn clean_output_paths() -> &'static [&'static str] {
     &["_build", ".terlan/tmp", ".terlan/test-results"]
 }
 
-/// Returns compiler summary artifacts stored in project-owned cache roots.
-fn clean_summary_output_paths(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut summaries = Vec::new();
-    for root in clean_summary_roots(project_dir)? {
-        summaries.extend(summary_output_paths(&root)?);
+/// Returns compiler interface bundles stored in project-owned cache roots.
+fn clean_interface_output_paths(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut interfaces = Vec::new();
+    for root in clean_interface_roots(project_dir)? {
+        interfaces.extend(interface_output_paths(&root)?);
     }
-    summaries.sort();
-    Ok(summaries)
+    interfaces.sort();
+    Ok(interfaces)
 }
 
 /// Returns the project root and every manifest-configured source root.
-fn clean_summary_roots(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
+fn clean_interface_roots(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut roots = vec![project_dir.to_path_buf()];
     let manifest_path = project_dir.join("terlan.toml");
     if !manifest_path.is_file() {
@@ -84,8 +84,8 @@ fn clean_summary_roots(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(roots)
 }
 
-/// Returns summary files stored directly in one root's compiler cache.
-fn summary_output_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
+/// Returns the binary interface bundle stored in one root's compiler cache.
+fn interface_output_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
     let cache = root.join(".terlan");
     let metadata = match fs::symlink_metadata(&cache) {
         Ok(metadata) => metadata,
@@ -96,7 +96,7 @@ fn summary_output_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
         return Ok(Vec::new());
     }
 
-    let mut summaries = Vec::new();
+    let mut interfaces = Vec::new();
     for entry in
         fs::read_dir(&cache).map_err(|error| format!("cannot read {}: {error}", cache.display()))?
     {
@@ -112,14 +112,12 @@ fn summary_output_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if (file_type.is_file() || file_type.is_symlink())
-            && (name.starts_with(crate::commands::interface_cache::CACHE_FILE_NAME)
-                || name.ends_with(".typi")
-                || name.contains(".typi."))
+            && name.starts_with(crate::commands::interface_cache::CACHE_FILE_NAME)
         {
-            summaries.push(entry.path());
+            interfaces.push(entry.path());
         }
     }
-    Ok(summaries)
+    Ok(interfaces)
 }
 
 /// Executes the `clean` CLI command.
@@ -216,7 +214,7 @@ fn clean_project(project_dir: &Path) -> Result<Vec<PathBuf>, String> {
         remove_output_path(&path)?;
         removed.push(path);
     }
-    for path in clean_summary_output_paths(project_dir)? {
+    for path in clean_interface_output_paths(project_dir)? {
         fs::remove_file(&path).map_err(|err| format!("cannot remove {}: {err}", path.display()))?;
         removed.push(path);
     }

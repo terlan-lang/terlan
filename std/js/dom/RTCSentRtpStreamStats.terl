@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCSentRtpStreamStats.
 
-pub (receiver: RTCSentRtpStreamStats) bytes_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCSentRtpStreamStats) bytes_sent(): Option[JsNumber].
 
-pub (receiver: RTCSentRtpStreamStats) packets_sent(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCSentRtpStreamStats) packets_sent(): Option[JsNumber].

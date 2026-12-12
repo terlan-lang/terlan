@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ImageBitmapOptions.
 
-pub (receiver: ImageBitmapOptions) resize_height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageBitmapOptions) resize_height(): Option[JsNumber].
 
-pub (receiver: ImageBitmapOptions) resize_width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageBitmapOptions) resize_width(): Option[JsNumber].

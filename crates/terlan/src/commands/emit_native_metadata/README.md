@@ -62,8 +62,6 @@ Important invariants:
   placeholders until a real adapter is supplied.
 - Compiler-owned Rust-backed std metadata uses `@compiler.native`, with an
   explicit operation key only for aliases.
-- General target/runtime NativeBoundary metadata uses ordinary typed
-  `@native { ... }` contract-block annotations on ordinary declarations.
 - Source-level `#[native(...)]`, `#[nif(...)]`, and `native core module` blocks
   are not canonical Terlan source syntax and should not be added to new source
   contracts.

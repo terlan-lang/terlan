@@ -29,20 +29,20 @@ pub opaque type LockManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/query)
  */
-pub (receiver: LockManager) query(): Promise[std.js.Dom.LockManagerSnapshot] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockManager) query(): Promise[std.js.Dom.LockManagerSnapshot].
 
 /**
  * The **`request()`** method of the LockManager interface requests a Lock object with parameters specifying its name and characteristics.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/LockManager/request)
  */
-pub (receiver: LockManager) request[T](name: JsString, callback: LockGrantedCallback[T]): Promise[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockManager) request[T](name: JsString, callback: LockGrantedCallback[T]): Promise[T].
 
+@compiler.intrinsic
 pub (receiver: LockManager) request_overload_2[T](
     name: JsString,
     options: std.js.Dom.LockOptions,
     callback: LockGrantedCallback[T],
-): Promise[T] ->
-    native.
+): Promise[T].

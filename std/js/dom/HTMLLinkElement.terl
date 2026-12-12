@@ -28,149 +28,149 @@ pub opaque type HTMLLinkElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/as)
  */
-pub (receiver: HTMLLinkElement) as_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) as_(): JsString.
 
 /**
  * The **`blocking`** property of the HTMLLinkElement interface is a string indicating that certain operations should be blocked on the fetching of an external resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/blocking)
  */
-pub (receiver: HTMLLinkElement) blocking(): DOMTokenList ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) blocking(): DOMTokenList.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLLinkElement) charset(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) charset(): JsString.
 
 /**
  * The **`crossOrigin`** property of the HTMLLinkElement interface specifies the Cross-Origin Resource Sharing (CORS) setting to use when retrieving the resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/crossOrigin)
  */
-pub (receiver: HTMLLinkElement) cross_origin(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) cross_origin(): Option[JsString].
 
 /**
  * The **`disabled`** property of the HTMLLinkElement interface is a boolean value that represents whether the link is disabled.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/disabled)
  */
-pub (receiver: HTMLLinkElement) disabled(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) disabled(): Bool.
 
 /**
  * The **`href`** property of the HTMLLinkElement interface contains a string that is the URL associated with the link.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/href)
  */
-pub (receiver: HTMLLinkElement) href(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) href(): JsString.
 
 /**
  * The **`hreflang`** property of the HTMLLinkElement interface is used to indicate the language and the geographical targeting of a page.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/hreflang)
  */
-pub (receiver: HTMLLinkElement) hreflang(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) hreflang(): JsString.
 
 /**
  * The **`imageSizes`** property of the HTMLLinkElement interface indicates the size and conditions for the preloaded images defined by the HTMLLinkElement.imageSrcset property.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/imageSizes)
  */
-pub (receiver: HTMLLinkElement) image_sizes(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) image_sizes(): JsString.
 
 /**
  * The **`imageSrcset`** property of the HTMLLinkElement interface is a string which identifies one or more comma-separated **image candidate strings**.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/imageSrcset)
  */
-pub (receiver: HTMLLinkElement) image_srcset(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) image_srcset(): JsString.
 
 /**
  * The **`integrity`** property of the HTMLLinkElement interface is a string containing inline metadata that a browser can use to verify that a fetched resource has been delivered without unexpected manipulation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/integrity)
  */
-pub (receiver: HTMLLinkElement) integrity(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) integrity(): JsString.
 
 /**
  * The **`media`** property of the HTMLLinkElement interface is a string representing a list of one or more media formats to which the resource applies.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/media)
  */
-pub (receiver: HTMLLinkElement) media(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) media(): JsString.
 
 /**
  * The **`referrerPolicy`** property of the HTMLLinkElement interface reflects the HTML `referrerpolicy` attribute of the resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/referrerPolicy)
  */
-pub (receiver: HTMLLinkElement) referrer_policy(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) referrer_policy(): JsString.
 
 /**
  * The **`rel`** property of the HTMLLinkElement interface reflects the `rel` attribute.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/rel)
  */
-pub (receiver: HTMLLinkElement) rel(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) rel(): JsString.
 
 /**
  * The **`relList`** read-only property of the HTMLLinkElement interface reflects the `rel` attribute.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/relList)
  */
-pub (receiver: HTMLLinkElement) rel_list(): DOMTokenList ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) rel_list(): DOMTokenList.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLLinkElement) rev(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) rev(): JsString.
 
 /**
  * The **`sizes`** read-only property of the HTMLLinkElement interfaces defines the sizes of the icons for visual media contained in the resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/sizes)
  */
-pub (receiver: HTMLLinkElement) sizes(): DOMTokenList ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) sizes(): DOMTokenList.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLLinkElement) target_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) target_(): JsString.
 
 /**
  * The **`type`** property of the HTMLLinkElement interface is a string that reflects the MIME type of the linked resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLLinkElement/type)
  */
-pub (receiver: HTMLLinkElement) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLLinkElement) type_(): JsString.
 
+@compiler.intrinsic
 pub (receiver: HTMLLinkElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLLinkElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

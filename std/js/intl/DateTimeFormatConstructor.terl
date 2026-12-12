@@ -17,11 +17,11 @@ import std.js.{Array}.
 
 pub opaque type DateTimeFormatConstructor.
 
+@compiler.intrinsic
 pub (receiver: DateTimeFormatConstructor) supported_locales_of(
     locales: Array[JsString] | JsString,
     options: std.core.Option[std.js.Intl.DateTimeFormatOptions],
-): Array[JsString] ->
-    native.
+): Array[JsString].
 
-pub (receiver: DateTimeFormatConstructor) prototype(): std.js.Intl.DateTimeFormat ->
-    native.
+@compiler.intrinsic
+pub (receiver: DateTimeFormatConstructor) prototype(): std.js.Intl.DateTimeFormat.

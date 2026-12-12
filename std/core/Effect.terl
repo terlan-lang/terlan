@@ -125,6 +125,6 @@ pub cancelled[T](): Effect[T] ->
  * Dynamic execution is not. Failure payloads must be materializable VM values,
  * not executable functions or opaque resource handles.
  */
+@compiler.intrinsic
 @target.vm {process_mailbox: true}
-pub (effect: Effect[T]) run(): T ->
-    native.
+pub (effect: Effect[T]) run(): T.

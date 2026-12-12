@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type HTMLCollectionOf[T].
 
-pub (receiver: HTMLCollectionOf[T]) item(index: std.js.Number.JsNumber): Option[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLCollectionOf[T]) item(index: std.js.Number.JsNumber): Option[T].
 
-pub (receiver: HTMLCollectionOf[T]) named_item(name: std.js.String.JsString): Option[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLCollectionOf[T]) named_item(name: std.js.String.JsString): Option[T].

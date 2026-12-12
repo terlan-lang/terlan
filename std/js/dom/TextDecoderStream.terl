@@ -19,8 +19,8 @@ module std.js.Dom.TextDecoderStream.
  */
 pub opaque type TextDecoderStream.
 
-pub (receiver: TextDecoderStream) readable(): std.js.Dom.ReadableStream[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextDecoderStream) readable(): std.js.Dom.ReadableStream[std.js.String.JsString].
 
-pub (receiver: TextDecoderStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextDecoderStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].

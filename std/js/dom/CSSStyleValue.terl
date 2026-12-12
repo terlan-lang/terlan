@@ -21,11 +21,11 @@ import std.js.String.{JsString}.
  */
 pub opaque type CSSStyleValue.
 
-pub (receiver: CSSStyleValue) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleValue) to_string(): JsString.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     to_string: () -> JsString,
-): BindingTarget ->
-    native.
+): BindingTarget.

@@ -1,8 +1,8 @@
 {
   "entry_rule": "SyntaxSpec",
-  "fingerprint": "fnv1a64:27bdf5d4ffe2fe08",
+  "fingerprint": "fnv1a64:c737daa47c17bb2f",
   "fingerprint_algorithm": "fnv1a64",
   "format_version": 1,
-  "rule_count": 251,
+  "rule_count": 294,
   "schema": "terlan-syntax-contract-v1"
 }

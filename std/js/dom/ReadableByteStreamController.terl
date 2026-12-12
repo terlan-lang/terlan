@@ -26,29 +26,29 @@ pub opaque type ReadableByteStreamController.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableByteStreamController/byobRequest)
  */
-pub (receiver: ReadableByteStreamController) byob_request(): Option[std.js.Dom.ReadableStreamBYOBRequest] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableByteStreamController) byob_request(): Option[std.js.Dom.ReadableStreamBYOBRequest].
 
 /**
  * The **`desiredSize`** read-only property of the ReadableByteStreamController interface returns the number of bytes required to fill the stream's internal queue to its 'desired size'.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableByteStreamController/desiredSize)
  */
-pub (receiver: ReadableByteStreamController) desired_size(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableByteStreamController) desired_size(): Option[std.js.Number.JsNumber].
 
 /**
  * The **`close()`** method of the ReadableByteStreamController interface closes the associated stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableByteStreamController/close)
  */
-pub (receiver: ReadableByteStreamController) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableByteStreamController) close(): Unit.
 
 /**
  * The **`enqueue()`** method of the ReadableByteStreamController interface enqueues a given chunk on the associated readable byte stream (the chunk is copied into the stream's internal queues).
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableByteStreamController/enqueue)
  */
-pub (receiver: ReadableByteStreamController) enqueue(chunk: std.js.ArrayBufferView[std.js.ArrayBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableByteStreamController) enqueue(chunk: std.js.ArrayBufferView[std.js.ArrayBuffer]): Unit.

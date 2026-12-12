@@ -17,14 +17,14 @@ import std.js.String.{JsString}.
 
 pub opaque type PropertyDefinition.
 
-pub (receiver: PropertyDefinition) inherits(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDefinition) inherits(): Bool.
 
-pub (receiver: PropertyDefinition) initial_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDefinition) initial_value(): Option[JsString].
 
-pub (receiver: PropertyDefinition) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDefinition) name(): JsString.
 
-pub (receiver: PropertyDefinition) syntax(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyDefinition) syntax(): Option[JsString].

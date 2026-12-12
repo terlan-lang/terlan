@@ -1,11 +1,14 @@
 //! Validation of handwritten module signatures and implementation agreement.
 
 use super::*;
-use crate::terlan_hir::{syntax_module_output_to_interface, FunctionSignature};
+use crate::terlan_hir::syntax_module_output_to_interface;
+#[cfg(any())]
+use crate::terlan_hir::FunctionSignature;
 
 /// Checks an implementation against an independent public interface. Additional
 /// implementation declarations remain local to its inferred interface; consumers
 /// must use the handwritten interface supplied by the compilation driver.
+#[cfg(any())]
 pub(crate) fn check_module_interface_contract(
     module: &SyntaxModuleOutput,
     expected: &ModuleInterface,
@@ -207,6 +210,7 @@ pub(crate) fn check_module_interface_contract(
 
 /// Resolve dependency identities separately in the contract and implementation.
 /// Equal short names from different providers must never satisfy a signature.
+#[cfg(any())]
 fn qualify_contract_interface(
     mut interface: ModuleInterface,
     resolved: &ResolvedModule,
@@ -271,6 +275,7 @@ fn qualify_contract_interface(
     interface
 }
 
+#[cfg(any())]
 fn function_matches(
     expected: &FunctionSignature,
     expected_interface: &ModuleInterface,
@@ -317,6 +322,7 @@ fn function_matches(
     true
 }
 
+#[cfg(any())]
 fn type_matches(
     left: &str,
     left_params: &[String],
@@ -347,6 +353,7 @@ fn type_matches(
     )
 }
 
+#[cfg(any())]
 fn generic_shape(params: &[String]) -> Vec<String> {
     let names = params
         .iter()

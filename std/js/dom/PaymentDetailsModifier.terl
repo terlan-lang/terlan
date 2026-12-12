@@ -17,11 +17,11 @@ import std.js.Dom.{PaymentItem}.
 
 pub opaque type PaymentDetailsModifier.
 
-pub (receiver: PaymentDetailsModifier) additional_display_items(): Option[std.js.Array[PaymentItem]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsModifier) additional_display_items(): Option[std.js.Array[PaymentItem]].
 
-pub (receiver: PaymentDetailsModifier) supported_methods(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsModifier) supported_methods(): std.js.String.JsString.
 
-pub (receiver: PaymentDetailsModifier) total(): Option[PaymentItem] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentDetailsModifier) total(): Option[PaymentItem].

@@ -119,13 +119,13 @@ pub email(user: User): String ->\n\
 /// Inputs:
 /// - A provider interface declaring public struct `User` with private field
 ///   `#email`.
-/// - A consumer importing `User` and attempting `user#User { #email = ... }`.
+/// - A consumer importing `User` and attempting `User { #email = ... }`.
 ///
 /// Output:
 /// - Test passes when typechecking rejects cross-module private field update.
 ///
 /// Transformation:
-/// - Checks record-update visibility against imported interface metadata.
+/// - Checks construction visibility against imported interface metadata.
 #[test]
 fn syntax_output_rejects_imported_private_struct_field_update() {
     let provider = parse_interface_module_as_syntax_output(
@@ -149,7 +149,7 @@ module private_import_update_boundary.\n\
 import provider.User.\n\
 \n\
 pub update(user: User): User ->\n\
-    user#User { #email: \"next@example.com\" }.\n",
+    User { #email: \"next@example.com\" }.\n",
     )
     .unwrap_or_else(|err| panic!("failed to parse consumer syntax output fixture: {:?}", err));
     let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;

@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type WebTransportCloseInfo.
 
-pub (receiver: WebTransportCloseInfo) close_code(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportCloseInfo) close_code(): Option[std.js.Number.JsNumber].
 
-pub (receiver: WebTransportCloseInfo) reason(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportCloseInfo) reason(): Option[std.js.String.JsString].

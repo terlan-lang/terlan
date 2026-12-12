@@ -16,23 +16,23 @@ import std.js.String.{JsString}.
 
 pub opaque type ResolvedCollatorOptions.
 
-pub (receiver: ResolvedCollatorOptions) locale(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) locale(): JsString.
 
-pub (receiver: ResolvedCollatorOptions) usage(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) usage(): JsString.
 
-pub (receiver: ResolvedCollatorOptions) sensitivity(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) sensitivity(): JsString.
 
-pub (receiver: ResolvedCollatorOptions) ignore_punctuation(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) ignore_punctuation(): Bool.
 
-pub (receiver: ResolvedCollatorOptions) collation(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) collation(): JsString.
 
-pub (receiver: ResolvedCollatorOptions) case_first(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) case_first(): JsString.
 
-pub (receiver: ResolvedCollatorOptions) numeric(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResolvedCollatorOptions) numeric(): Bool.

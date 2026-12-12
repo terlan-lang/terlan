@@ -17,20 +17,20 @@ import std.js.String.{JsString}.
 
 pub opaque type CookieInit.
 
-pub (receiver: CookieInit) domain(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) domain(): Option[JsString].
 
-pub (receiver: CookieInit) expires(): Option[std.js.Dom.DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) expires(): Option[std.js.Dom.DOMHighResTimeStamp].
 
-pub (receiver: CookieInit) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) name(): JsString.
 
-pub (receiver: CookieInit) partitioned(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) partitioned(): Option[Bool].
 
-pub (receiver: CookieInit) path(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) path(): Option[JsString].
 
-pub (receiver: CookieInit) value(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieInit) value(): JsString.

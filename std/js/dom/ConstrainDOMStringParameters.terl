@@ -18,8 +18,8 @@ import std.js.{Array}.
 
 pub opaque type ConstrainDOMStringParameters.
 
-pub (receiver: ConstrainDOMStringParameters) exact(): Option[Array[JsString] | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainDOMStringParameters) exact(): Option[Array[JsString] | JsString].
 
-pub (receiver: ConstrainDOMStringParameters) ideal(): Option[Array[JsString] | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainDOMStringParameters) ideal(): Option[Array[JsString] | JsString].

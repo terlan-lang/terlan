@@ -87,7 +87,8 @@ module raw_declaration_fmt.
 
 target erlang with native_boundary.
 
-native core module NativeArray { # [ native ( normal ) ] length [ T ] ( A : Array [ T ] ) : Int . }.
+@compiler.native
+pub length[T](items: List[T]): Int.
 "#;
     let once = format_module(&parse_module(source).expect("parse raw declarations"));
     let twice = format_module(&parse_module(&once).expect("parse formatted raw declarations"));

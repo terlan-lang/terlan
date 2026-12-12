@@ -16,14 +16,14 @@ import std.core.{Option}.
 
 pub opaque type SVGBoundingBoxOptions.
 
-pub (receiver: SVGBoundingBoxOptions) clipped(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGBoundingBoxOptions) clipped(): Option[Bool].
 
-pub (receiver: SVGBoundingBoxOptions) fill(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGBoundingBoxOptions) fill(): Option[Bool].
 
-pub (receiver: SVGBoundingBoxOptions) markers(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGBoundingBoxOptions) markers(): Option[Bool].
 
-pub (receiver: SVGBoundingBoxOptions) stroke(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGBoundingBoxOptions) stroke(): Option[Bool].

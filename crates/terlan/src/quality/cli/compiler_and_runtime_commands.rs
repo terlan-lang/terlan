@@ -726,22 +726,6 @@ pub(super) fn run_compiler_and_runtime_command(
             }
             Err(message) => failure(message),
         },
-        Some("vm-web-route-schema-client") => {
-            match run_vm_web_route_schema_client(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[vm-web-route-schema-client] {} route manifest hash cases, {} schema output cases, {} client fixtures, {} rejected schema/client paths checked; report written to {}.",
-                        summary.route_manifest_hash_case_count,
-                        summary.schema_output_case_count,
-                        summary.generated_client_fixture_count,
-                        summary.rejected_schema_client_path_count,
-                        summary.report_path.display()
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         Some("vm-model-sync-store") => match run_vm_model_sync_store(Path::new(".")) {
             Ok(summary) => {
                 println!(

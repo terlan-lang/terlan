@@ -2,14 +2,28 @@ use crate::terlan_syntax::sql_regions::has_sql_parameter_boundary;
 use crate::terlan_syntax::sql_regions::sql_interpolation_source;
 use crate::terlan_syntax::{sql_opaque_region_end, SyntaxExprKind, SyntaxExprOutput};
 
+/// Package-owned validation of a bound template and its Terlan parameter slots.
+pub(crate) trait SqlVerifier: std::fmt::Debug {
+    fn verify(
+        &self,
+        raw: &str,
+        slots: &[&str],
+        schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
+    ) -> Result<Option<StatementShape>, String>;
+}
+
+#[derive(Clone, serde::Deserialize)]
+pub(crate) struct StatementShape {
+    pub(crate) query_kind: SqlQueryKind,
+    pub(crate) transaction_requirement: SqlTransactionRequirement,
+    pub(crate) cardinality: SqlCardinality,
+    pub(crate) projection_fields: Option<Vec<String>>,
+    pub(crate) schema_projection: Option<Vec<database::SqlDatabaseProjectionColumn>>,
+}
+
 pub(crate) mod classification;
 pub(crate) mod database;
-pub(crate) mod projection;
-mod validation;
 pub(crate) use classification::{SqlQueryKind, SqlTransactionRequirement};
-pub(crate) use database::statement_schema_projection;
-pub(crate) use projection::SqlProjectionError;
-pub(crate) use validation::{parse_single_postgres_statement, SqlSyntaxValidationError};
 
 /// Cardinality shape inferred for a compiler-known SQL form.
 ///
@@ -22,7 +36,8 @@ pub(crate) use validation::{parse_single_postgres_statement, SqlSyntaxValidation
 /// Transformation:
 /// - Represents only conservative source-shape facts. Database-backed
 ///   validation remains responsible for authoritative SQL semantics.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum SqlCardinality {
     OptionalOne,
     ManyRows,
@@ -333,11 +348,13 @@ pub(crate) enum SqlParameterBindingError {
 ///   future wrapper lowering can reject incomplete compiler metadata early.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SqlFormAnalysisError {
+    #[cfg(not(test))]
+    MissingVerifierAnalysis,
     EmptySql,
     MissingRawSql,
     Binding(SqlParameterBindingError),
-    Syntax(SqlSyntaxValidationError),
-    Projection(SqlProjectionError),
+    #[cfg(test)]
+    Package(String),
 }
 
 impl SqlParameterBindingError {
@@ -377,11 +394,13 @@ impl SqlFormAnalysisError {
     ///   later typechecker diagnostics.
     pub(crate) fn message(&self) -> String {
         match self {
+            #[cfg(not(test))]
+            Self::MissingVerifierAnalysis => "SQL templates require package analysis. Configure build.sql_verifier with a pinned driver package exporting sql_analyze".to_string(),
             Self::EmptySql => "SQL form text must not be empty".to_string(),
             Self::MissingRawSql => "SQL form is missing raw SQL text".to_string(),
             Self::Binding(error) => error.message().to_string(),
-            Self::Syntax(error) => error.message().to_string(),
-            Self::Projection(error) => error.message(),
+            #[cfg(test)]
+            Self::Package(error) => error.clone(),
         }
     }
 }
@@ -461,13 +480,29 @@ pub(crate) fn analyze_sql_form(
         return Err(SqlFormAnalysisError::EmptySql);
     }
     let binding = bind_sql_parameters(raw).map_err(SqlFormAnalysisError::Binding)?;
-    let statement =
-        parse_single_postgres_statement(&binding.sql).map_err(SqlFormAnalysisError::Syntax)?;
-    let query_kind = classification::classify_statement(&statement);
-    let transaction_requirement = classification::statement_transaction_requirement(&statement);
-    let cardinality = classification::statement_cardinality(&statement);
-    let projection_fields = projection::statement_projection_fields(&statement)
-        .map_err(SqlFormAnalysisError::Projection)?;
+    let (query_kind, transaction_requirement, cardinality, projection_fields) =
+        if let Some(checked) = super::checked_lowering::statement(expr) {
+            (
+                checked.query_kind,
+                checked.transaction_requirement,
+                checked.cardinality,
+                checked.projection_fields,
+            )
+        } else {
+            #[cfg(not(test))]
+            return Err(SqlFormAnalysisError::MissingVerifierAnalysis);
+            #[cfg(test)]
+            {
+                let shape = crate::validation::sql_verifier::fixture_analysis(raw, None)
+                    .map_err(SqlFormAnalysisError::Package)?;
+                (
+                    shape.query_kind,
+                    shape.transaction_requirement,
+                    shape.cardinality,
+                    shape.projection_fields,
+                )
+            }
+        };
     let row_type = expr.type_args.first().map(|type_arg| type_arg.text.clone());
     let result_type = cardinality.result_type_text(row_type.as_deref());
 

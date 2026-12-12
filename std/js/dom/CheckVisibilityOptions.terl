@@ -16,17 +16,17 @@ import std.core.{Option}.
 
 pub opaque type CheckVisibilityOptions.
 
-pub (receiver: CheckVisibilityOptions) check_opacity(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CheckVisibilityOptions) check_opacity(): Option[Bool].
 
-pub (receiver: CheckVisibilityOptions) check_visibility_css(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CheckVisibilityOptions) check_visibility_css(): Option[Bool].
 
-pub (receiver: CheckVisibilityOptions) content_visibility_auto(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CheckVisibilityOptions) content_visibility_auto(): Option[Bool].
 
-pub (receiver: CheckVisibilityOptions) opacity_property(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CheckVisibilityOptions) opacity_property(): Option[Bool].
 
-pub (receiver: CheckVisibilityOptions) visibility_property(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CheckVisibilityOptions) visibility_property(): Option[Bool].

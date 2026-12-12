@@ -6,8 +6,8 @@ use crate::terlan_hir::{
     expand_syntax_shape_imports, resolve_syntax_module_output_with_interfaces, ModuleInterface,
 };
 use crate::terlan_syntax::{
-    parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
-    parse_script_as_syntax_output, SyntaxDeclarationPayload, SyntaxExprOutput, SyntaxModuleOutput,
+    parse_module_as_syntax_output, parse_script_as_syntax_output, SyntaxDeclarationPayload,
+    SyntaxExprOutput, SyntaxModuleOutput,
 };
 use crate::terlan_typeck::{expand_syntax_includes, expand_syntax_macros_with_interfaces};
 
@@ -40,7 +40,6 @@ use crate::DiagnosticFormat;
 #[cfg(test)]
 pub(crate) use interface_loading::load_external_interfaces;
 pub(crate) use interface_loading::source_dependency_modules;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use interface_loading::{
     load_embedded_std_interfaces, load_external_interfaces_for_module,
     load_required_standard_interfaces,
@@ -115,7 +114,7 @@ use embedded_interfaces::EMBEDDED_STD_INTERFACES;
 ///   the parent source root.
 pub(crate) fn terlan_sources_in_dir(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
-    source_discovery::collect_terlan_sources_recursive(dir, &mut files, false)
+    source_discovery::collect_terlan_sources_recursive(dir, &mut files)
         .map_err(|error| error.to_string())?;
     files.sort();
     Ok(files)
@@ -193,22 +192,20 @@ fn syntax_expr_uses_remote_module(expr: &SyntaxExprOutput, modules: &BTreeSet<St
 /// Parses source text into formal syntax output.
 ///
 /// Inputs:
-/// - `path`: source path used to distinguish `.terl` and `.terli` grammars.
+/// - `path`: source path used to distinguish modules and scripts.
 /// - `source`: source text to parse.
 ///
 /// Output:
 /// - Syntax module output or an EBNF compile error.
 ///
 /// Transformation:
-/// - Dispatches interface files to the interface syntax parser and all other
-///   files to the implementation syntax parser.
+/// - Dispatches scripts to the script parser and all other files to the module
+///   parser. `.terl` is the only module source format.
 pub(crate) fn parse_source_as_syntax_output(
     path: &str,
     source: &str,
 ) -> crate::terlan_syntax::ebnf::EbnfCompileResult<crate::terlan_syntax::SyntaxModuleOutput> {
-    if path.ends_with(".terli") {
-        parse_interface_module_as_syntax_output(source)
-    } else if path.ends_with(".terls") {
+    if path.ends_with(".terls") {
         parse_script_as_syntax_output(source, &script_module_name(Path::new(path)))
     } else {
         parse_module_as_syntax_output(source)
@@ -584,8 +581,8 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         return result;
     }
 
-    let (template_typecheck, receiver_calls) =
-        crate::terlan_typeck::checked_receiver_calls::capture(|| {
+    let (template_typecheck, checked_inputs) =
+        crate::terlan_typeck::checked_lowering::capture(|| {
             type_check_syntax_module_output_with_template_inputs(
                 &syntax_output,
                 &resolved,
@@ -597,13 +594,6 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     let mut typecheck_diagnostics = template_typecheck.diagnostics;
     typecheck_diagnostics.extend(dependency_diagnostics);
     typecheck_diagnostics.extend(check_config_declarations_syntax_output(&syntax_output));
-    let (interface_diagnostics, declared_interface) =
-        interface_contract::check_declared_interface_and_surface(
-            Path::new(path),
-            &syntax_output,
-            &interfaces,
-        );
-    typecheck_diagnostics.extend(interface_diagnostics);
     let mut has_type_errors = false;
     for diag in typecheck_diagnostics {
         let is_warning = matches!(diag.severity, crate::terlan_typeck::DiagSeverity::Warning);
@@ -645,12 +635,9 @@ pub(crate) fn compile_syntax_module_with_interfaces(
             interfaces,
         });
     } else {
-        let mut core = receiver_calls.lower(|| {
+        let mut core = checked_inputs.lower(|| {
             crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved)
         });
-        if let Some(interface) = declared_interface {
-            interface_contract::restrict_module_exports(&mut core, &interface);
-        }
         timings.mark("core-lowering");
         core.source.source_path = Some(path.to_string());
         match templates::core_template_render_plans(checked_template_inputs, &core) {

@@ -16,6 +16,7 @@ pub(crate) use terlan_http_native::tls_config::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProjectManifest {
     pub(crate) package: ProjectPackage,
+    pub(crate) sql_verifier: Option<String>,
     pub(crate) source_roots: Vec<String>,
     pub(crate) artifact: ProjectArtifactKind,
     pub(crate) scripts: Vec<ProjectScript>,

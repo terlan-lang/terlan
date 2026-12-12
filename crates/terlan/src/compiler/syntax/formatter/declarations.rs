@@ -46,10 +46,7 @@ pub(super) fn format_const_function_decl(function: &ConstFunctionDecl) -> String
 }
 
 pub(super) fn declarations_need_blank_line(previous: &Decl, current: &Decl) -> bool {
-    match (previous, current) {
-        (Decl::Import(_), Decl::Import(_)) => false,
-        _ => true,
-    }
+    !matches!((previous, current), (Decl::Import(_), Decl::Import(_)))
 }
 
 /// Formats a type declaration.

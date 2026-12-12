@@ -475,25 +475,16 @@ pub enum Expr {
         args: Vec<Expr>,
     },
     RawMacro {
+        span: Span,
         name: String,
         type_args: Vec<TypeExpr>,
         interpolations: Vec<Expr>,
         raw: String,
     },
     HtmlBlock(HtmlBlockExpr),
-    RecordAccess {
-        value: Box<Expr>,
-        name: String,
-        field: String,
-    },
     FieldAccess {
         value: Box<Expr>,
         field: String,
-    },
-    RecordUpdate {
-        value: Box<Expr>,
-        name: String,
-        fields: Vec<MapExprField>,
     },
     RecordConstruct {
         name: String,

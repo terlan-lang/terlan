@@ -9,11 +9,10 @@ use crate::terlan_hir::{
     ResolvedModule, TraitConformanceSignature, TypeVisibility,
 };
 use crate::terlan_syntax::{
-    extract_native_function_signatures, span::Span, SyntaxConstructorParamOutput,
-    SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxExprKind, SyntaxExprOutput,
-    SyntaxFunctionClauseOutput, SyntaxImplMethodOutput, SyntaxImportKind, SyntaxModuleOutput,
-    SyntaxParamOutput, SyntaxPatternKind, SyntaxPatternOutput, SyntaxStructFieldOutput,
-    SyntaxTypeOutput,
+    span::Span, SyntaxConstructorParamOutput, SyntaxDeclarationOutput, SyntaxDeclarationPayload,
+    SyntaxExprKind, SyntaxExprOutput, SyntaxFunctionClauseOutput, SyntaxImplMethodOutput,
+    SyntaxImportKind, SyntaxModuleOutput, SyntaxParamOutput, SyntaxPatternKind,
+    SyntaxPatternOutput, SyntaxStructFieldOutput, SyntaxTypeOutput,
 };
 
 #[cfg(test)]
@@ -75,6 +74,7 @@ use html_typecheck::*;
 
 pub(crate) mod binding_type_observations;
 pub(crate) mod call_observations;
+pub(crate) mod checked_lowering;
 pub(crate) mod checked_receiver_calls;
 pub(crate) mod coverage_observations;
 mod observation_guard;
@@ -111,6 +111,8 @@ mod binding_identity;
 pub use binding_identity::*;
 
 mod core_sql_lowering;
+mod js_bounds;
+use js_bounds::*;
 
 /// One overload candidate retained for call inference and bound checking.
 #[derive(Debug, Clone)]
@@ -146,140 +148,6 @@ struct FunctionBound {
 /// structural evidence in the existing bound pipeline without exposing a
 /// synthetic trait to users.
 const STRUCTURAL_IMPLICATION_BOUND: &str = "$structural_implication";
-
-/// Selects a literal-key overload for a positional call to a generated JavaScript export.
-fn fixed_host_function(
-    expr: &crate::terlan_syntax::SyntaxExprOutput,
-    module: &str,
-    function: &str,
-) -> Option<(&'static str, usize)> {
-    use crate::terlan_syntax::SyntaxExprKind;
-
-    let key = expr.children.get(1)?;
-    if key.kind != SyntaxExprKind::Binary
-        || !expr.type_args.is_empty()
-        || expr.arg_names.iter().any(Option::is_some)
-    {
-        return None;
-    }
-    let registry = crate::support::js_binding_registry::registry().ok()?;
-    let arity = expr.children.len() - 1;
-    if let Some(projection) =
-        registry.fixed_key_module_function(module, function, key.text.as_deref()?, arity)
-    {
-        return Some((projection, 1));
-    }
-    let literals = expr.children[1..]
-        .iter()
-        .take_while(|argument| argument.kind == SyntaxExprKind::Binary)
-        .map_while(|argument| argument.text.as_deref())
-        .collect::<Vec<_>>();
-    registry.closed_key_module_function(module, function, &literals, arity)
-}
-
-fn is_js_callable_bound(name: &str) -> bool {
-    matches!(name, "std.js.Callable" | "std.js.Callable.Callable")
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum JsShapeBound {
-    StringKeyed,
-    PropertyKeyed,
-    ObjectLike,
-}
-
-impl JsShapeBound {
-    fn description(self) -> &'static str {
-        match self {
-            Self::StringKeyed => "a string-keyed JavaScript record",
-            Self::PropertyKeyed => "a JavaScript record with property-key index evidence",
-            Self::ObjectLike => "a non-primitive JavaScript object",
-        }
-    }
-}
-
-fn js_shape_bound(name: &str, ctx: &ExprInferContext<'_>) -> Option<JsShapeBound> {
-    let name = name.strip_prefix("std.js.Record.").or_else(|| {
-        let import = ctx.imported_traits.get(name)?;
-        (import.source_module == "std.js.Record").then_some(import.source_name.as_str())
-    })?;
-    match name {
-        "StringKeyed" => Some(JsShapeBound::StringKeyed),
-        "PropertyKeyed" => Some(JsShapeBound::PropertyKeyed),
-        "ObjectLike" => Some(JsShapeBound::ObjectLike),
-        _ => None,
-    }
-}
-
-fn is_typescript_method_bound(name: &str, ctx: &ExprInferContext<'_>) -> bool {
-    use crate::support::js_binding_registry::METHOD_APPLICATION_BOUND;
-    name == METHOD_APPLICATION_BOUND
-        || ctx.imported_traits.get(name).is_some_and(|import| {
-            METHOD_APPLICATION_BOUND
-                .strip_prefix(&import.source_module)
-                .and_then(|suffix| suffix.strip_prefix('.'))
-                == Some(import.source_name.as_str())
-        })
-}
-
-fn requires_js_specialization(name: &str, ctx: &ExprInferContext<'_>) -> bool {
-    is_js_callable_bound(name)
-        || js_shape_bound(name, ctx).is_some()
-        || js_record_field_bound(name, ctx).is_some()
-        || is_js_record_string_key_bound(name, ctx)
-        || js_record_payload_bound(name, ctx).is_some()
-        || is_typescript_method_bound(name, ctx)
-}
-
-fn js_record_field_bound(
-    name: &str,
-    ctx: &ExprInferContext<'_>,
-) -> Option<crate::support::js_binding_registry::RecordFieldBound> {
-    use crate::support::js_binding_registry::RecordFieldBound;
-    if is_js_record_bound(name, "FieldType", ctx) {
-        Some(RecordFieldBound::Required)
-    } else if is_js_record_bound(name, "ConditionalFieldType", ctx) {
-        Some(RecordFieldBound::Conditional)
-    } else if is_js_record_bound(name, "PropertyType", ctx) {
-        Some(RecordFieldBound::Property)
-    } else if is_js_record_bound(name, "RecordPropertyType", ctx) {
-        Some(RecordFieldBound::RecordProperty)
-    } else if is_js_record_bound(name, "KeyDependentFieldType", ctx) {
-        Some(RecordFieldBound::KeyDependent)
-    } else {
-        None
-    }
-}
-
-fn is_js_record_string_key_bound(name: &str, ctx: &ExprInferContext<'_>) -> bool {
-    is_js_record_bound(name, "StringKey", ctx) || is_js_record_bound(name, "WritableKey", ctx)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum JsRecordPayloadBound {
-    RawValue,
-    Omittable,
-    NoRequiredFields,
-}
-
-fn js_record_payload_bound(name: &str, ctx: &ExprInferContext<'_>) -> Option<JsRecordPayloadBound> {
-    if is_js_record_bound(name, "RawValue", ctx) {
-        Some(JsRecordPayloadBound::RawValue)
-    } else if is_js_record_bound(name, "Omittable", ctx) {
-        Some(JsRecordPayloadBound::Omittable)
-    } else if is_js_record_bound(name, "NoRequiredFields", ctx) {
-        Some(JsRecordPayloadBound::NoRequiredFields)
-    } else {
-        None
-    }
-}
-
-fn is_js_record_bound(name: &str, bound: &str, ctx: &ExprInferContext<'_>) -> bool {
-    name.strip_prefix("std.js.Record.") == Some(bound)
-        || ctx.imported_traits.get(name).is_some_and(|import| {
-            import.source_module == "std.js.Record" && import.source_name == bound
-        })
-}
 
 /// Constructor callable type scheme.
 ///
@@ -420,6 +288,7 @@ struct QualifiedTypeName {
 ///   tested and refactored independently.
 #[derive(Debug, Clone)]
 struct TypeCheckInputs<'a> {
+    sql_verifier: Option<&'a dyn sql_forms::SqlVerifier>,
     database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
     import_maps: TypeCheckImportMaps,
     local_aliases: HashMap<String, TypeAlias>,
@@ -520,6 +389,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         fresh_type_var_floor,
         next_inference_var: &next_inference_var,
         current_module: &resolved.name,
+        sql_verifier: inputs.sql_verifier,
         database_schema: inputs.database_schema,
         local_fns: &resolved.function_symbols,
         signatures: &function_signatures,
@@ -592,6 +462,16 @@ pub(crate) fn type_check_syntax_module_output_with_database_schema(
     resolved: &ResolvedModule,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
 ) -> Vec<Diagnostic> {
+    type_check_with_sql_verifier(module, resolved, database_schema, None)
+}
+
+pub(crate) fn type_check_with_sql_verifier(
+    module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+    database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
+    sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
+) -> Vec<Diagnostic> {
+    let _sql_scope = checked_lowering::checking_scope();
     let mut timings = phase_timings::TypeCheckTimings::new();
     let (binding_module, _) =
         expand_syntax_macros_with_interfaces(module.clone(), &resolved.interface_map);
@@ -609,6 +489,7 @@ pub(crate) fn type_check_syntax_module_output_with_database_schema(
         &prepared,
         resolved,
         database_schema,
+        sql_verifier,
     ));
     diagnostics.extend(interface_contract::check_interface_annotations(
         &prepared, resolved,
@@ -628,6 +509,7 @@ fn type_check_prepared_syntax_module_output(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
+    sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
     let mut timings = phase_timings::TypeCheckTimings::new();
     let imported_aliases = imported_type_aliases(resolved);
@@ -692,6 +574,7 @@ fn type_check_prepared_syntax_module_output(
     timings.mark("struct-environment");
 
     let inputs = TypeCheckInputs {
+        sql_verifier,
         database_schema,
         import_maps: collect_syntax_import_maps(module, &resolved.interface_map),
         local_aliases: local_aliases.clone(),
@@ -740,8 +623,6 @@ fn type_check_prepared_syntax_module_output(
 }
 
 mod core_const_termination;
-mod interface_contract;
-pub(crate) use interface_contract::check_module_interface_contract;
 pub(crate) mod core_expr_lowering;
 mod core_expr_proof;
 pub(crate) mod core_interface;
@@ -749,6 +630,7 @@ pub(crate) mod core_intrinsic_lowering;
 mod core_lowering;
 mod core_pattern_lowering;
 mod core_proof;
+mod interface_contract;
 
 pub(crate) use core_const_termination::core_const_function_termination_evidence;
 pub(crate) use core_intrinsic_lowering::core_intrinsic_is_pure;
@@ -897,6 +779,7 @@ pub fn infer_syntax_expression_type(
         fresh_type_var_floor,
         next_inference_var: &next_inference_var,
         current_module: &resolved.name,
+        sql_verifier: None,
         database_schema: None,
         local_fns: &resolved.function_symbols,
         signatures: &function_signatures,
