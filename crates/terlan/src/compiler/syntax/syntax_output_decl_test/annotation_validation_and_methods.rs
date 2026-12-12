@@ -852,7 +852,7 @@ pub impl Choose for Owner {
     assert_eq!(method.return_type.text, "Value");
     let encoded = serde_json::to_value(method).expect("serialize method");
     assert_eq!(encoded["generic_params"], serde_json::json!(["Value"]));
-    let restored: super::super::syntax_output::SyntaxImplMethodOutput =
+    let restored: SyntaxImplMethodOutput =
         serde_json::from_value(encoded).expect("deserialize method");
     assert_eq!(&restored, method);
 }
