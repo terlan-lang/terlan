@@ -154,7 +154,7 @@ pub(super) fn generic_trait_package(
                     "pub trait Score[T] {{\n",
                     "    score(value: T): Int.\n",
                     "}}.\n\n",
-                    "pub score_with[T](value: T)[Score[T]]: Int ->\n",
+                    "pub score_with[T]<T: Score[T]>(value: T): Int ->\n",
                     "    Score.score(value).\n",
                 ),
                 module = module,

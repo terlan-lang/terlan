@@ -82,7 +82,10 @@ fn generation_is_stable_and_covers_each_initial_family() {
         .iter()
         .any(|source| source.source.contains("Value implements Score[Value]")));
     assert!(trait_case.support_sources.iter().any(|source| {
-        source.source.contains("pub score_with[T]") && source.source.contains("Score.score(value)")
+        source
+            .source
+            .contains("pub score_with[T]<T: Score[T]>(value: T): Int")
+            && source.source.contains("Score.score(value)")
     }));
     assert_eq!(
         trait_case
