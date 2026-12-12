@@ -101,7 +101,10 @@ completion_valid(completion: BatchCompletion): Bool ->
 completions_valid(completions: List[BatchCompletion]): Bool ->
     case completions {
         [] -> true;
-        [completion | rest] -> completion_valid(completion) and completions_valid(rest)
+        [completion | rest] ->
+            let current_valid = completion_valid(completion);
+            let remaining_valid = completions_valid(rest);
+            current_valid and remaining_valid
     }.
 
 check_batches(compiler: String, paths: List[String]): Bool ->
