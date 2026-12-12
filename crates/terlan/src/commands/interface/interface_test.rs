@@ -169,3 +169,104 @@ fn interface_extraction_rejects_duplicate_public_atom_aliases() {
     assert!(cached_interface(&out, "first").is_none());
     assert!(cached_interface(&out, "second").is_none());
 }
+
+fn verify(paths: &[&Path], out: &Path) -> ExitCode {
+    let mut args = vec!["--check".to_owned()];
+    args.extend(paths.iter().map(|path| path.to_string_lossy().into_owned()));
+    run(
+        &args,
+        &CliState {
+            out_dir: out.to_owned(),
+            ..CliState::default()
+        },
+    )
+}
+
+#[test]
+fn interface_check_rejects_missing_and_corrupt_bundles_without_writing() {
+    let dir = TestDirectory::new("interfaces", "check_missing_corrupt");
+    let source = dir.path().join("api.terl");
+    let out = dir.path().join("out");
+    fs::write(&source, "module api. pub value(): Int -> 1.").unwrap();
+    assert_ne!(verify(&[&source], &out), ExitCode::SUCCESS);
+    assert!(!out.exists());
+    fs::create_dir(&out).unwrap();
+    let bundle = out.join(terlan_storage::interface_cache::FILE_NAME);
+    fs::write(&bundle, b"corrupt bundle").unwrap();
+    assert_ne!(verify(&[&source], &out), ExitCode::SUCCESS);
+    assert_eq!(fs::read(&bundle).unwrap(), b"corrupt bundle");
+    assert_ne!(verify(&[], &out), ExitCode::SUCCESS);
+}
+
+#[test]
+fn interface_check_rejects_source_and_dependency_drift_without_repairing() {
+    let dir = TestDirectory::new("interfaces", "check_drift");
+    let base = dir.path().join("base.terl");
+    let client = dir.path().join("client.terl");
+    let out = dir.path().join("out");
+    let original = "module base. pub struct Base { code: Int }.";
+    fs::write(&base, original).unwrap();
+    fs::write(
+        &client,
+        "module client. import base.{Base}. pub echo(value: Base): Base -> value.",
+    )
+    .unwrap();
+    assert_eq!(generate(&[&base, &client], &out), ExitCode::SUCCESS);
+    let bundle = out.join(terlan_storage::interface_cache::FILE_NAME);
+    let admitted = fs::read(&bundle).unwrap();
+    assert_eq!(verify(&[&client, &base], &out), ExitCode::SUCCESS);
+    assert_eq!(fs::read(&bundle).unwrap(), admitted);
+    fs::write(&base, "module base. pub struct Base { code: String }.").unwrap();
+    assert_ne!(verify(&[&client, &base], &out), ExitCode::SUCCESS);
+    assert_eq!(fs::read(&bundle).unwrap(), admitted);
+    assert_eq!(generate(&[&base], &out), ExitCode::SUCCESS);
+    let changed_dependency = fs::read(&bundle).unwrap();
+    assert_ne!(verify(&[&client], &out), ExitCode::SUCCESS);
+    assert_eq!(fs::read(&bundle).unwrap(), changed_dependency);
+    fs::write(&base, original).unwrap();
+    assert_eq!(generate(&[&base, &client], &out), ExitCode::SUCCESS);
+    let admitted = fs::read(&bundle).unwrap();
+    fs::write(
+        &client,
+        "module client. import base.{Base}. pub echo(value: Base): Base -> (value).",
+    )
+    .unwrap();
+    assert_ne!(verify(&[&client, &base], &out), ExitCode::SUCCESS);
+    assert_eq!(fs::read(&bundle).unwrap(), admitted);
+}
+
+#[test]
+fn interface_check_rejects_missing_manifest_and_changed_interface() {
+    let dir = TestDirectory::new("interfaces", "check_manifest");
+    let source = dir.path().join("api.terl");
+    let out = dir.path().join("out");
+    fs::write(&source, "module api. pub value(): Int -> 1.").unwrap();
+    assert_eq!(generate(&[&source], &out), ExitCode::SUCCESS);
+    let interface = cached_interface(&out, "api").unwrap();
+    let manifest = cached_manifest(&out, "api").unwrap();
+    for (index, (text, validity)) in [
+        (interface, None),
+        (
+            "module api. pub value(): String.".to_owned(),
+            Some(manifest),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let out = dir.path().join(format!("invalid_{index}"));
+        crate::commands::interface_cache::publish(
+            &out,
+            &[crate::commands::interface_cache::InterfacePublication {
+                module: "api".to_owned(),
+                interface: text,
+                manifest: validity,
+            }],
+        )
+        .unwrap();
+        let bundle = out.join(terlan_storage::interface_cache::FILE_NAME);
+        let before = fs::read(&bundle).unwrap();
+        assert_ne!(verify(&[&source], &out), ExitCode::SUCCESS);
+        assert_eq!(fs::read(bundle).unwrap(), before);
+    }
+}

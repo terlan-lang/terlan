@@ -1,389 +1,85 @@
 /**
- * Verifies regenerated std interfaces match committed release summaries.
+ * Checks disposable binary interface bundles against authoritative std source.
  */
 module stdlib_interfaces.SummaryDriftTest.
 
-import std.collections.Set.{Set, ToSet}.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
-import std.io.Console.{println}.
-import std.io.Directory.{create_temporary, entries, remove_all}.
-import std.io.File.{TextFile, read_text_directory, read_text_many}.
+import std.core.Option.{Some}.
+import std.core.Result.{Ok}.
+import std.core.Unit.
+import std.crypto.Hash.
+import std.io.Console.{eprintln}.
+import std.io.{Directory, File}.
 import std.system.Environment.
 import stdlib_interfaces.Build.
-
-struct ArtifactCheck {
-    relative: String,
-    generated: String,
-    committed: String,
-    present: Bool,
-}.
-
-struct ArtifactPlan {
-    checks: List[ArtifactCheck],
-    read_paths: List[String],
-    generated_names: Set[String],
-    generated_count: Int,
-}.
-
-@pure
-child(root: String, relative: String): String ->
-    if {
-        String.ends_with(root, "/") -> String.append(root, relative);
-        _ -> String.append(root, String.append("/", relative))
-    }.
 
 environment_or(name: String, fallback: String): String ->
     case Environment.get(name) {
         Some(value) -> value;
-        None -> fallback
+        _ -> fallback
     }.
 
 selected_root(): String ->
     environment_or("TERLAN_SUMMARY_DRIFT_ROOT", Environment.current_directory()).
 
-selected_compiler(root: String): String ->
-    environment_or("TERLAN_SUMMARY_DRIFT_TERLC", child(root, "target/debug/terlc")).
+selected_compiler(): String ->
+    environment_or("TERLAN_SUMMARY_DRIFT_TERLC", selected_root() + "/target/debug/terlc").
 
-@pure
-pub is_summary_artifact(path: String): Bool ->
-    String.ends_with(path, ".typi").
-
-@pure
-package_summary(name: String): Bool ->
-    name == "std.core.typi"
-        or name == "std.http.typi"
-        or name == "std.io.typi"
-        or name == "std.time.typi".
-
-@pure
-last_component(path: String): String ->
-    last_string(String.split(path, "/"), "").
-
-@pure
-last_string(parts: List[String], current: String): String ->
-    case parts {
-        [] -> current;
-        [part | rest] -> last_string(rest, part)
-    }.
-
-@pure
-reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, []).
-
-@pure
-reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_strings_at(rest, [value | reversed])
-    }.
-
-@pure
-reverse_checks(values: List[ArtifactCheck]): List[ArtifactCheck] ->
-    reverse_checks_at(values, []).
-
-@pure
-reverse_checks_at(
-    values: List[ArtifactCheck],
-    reversed: List[ArtifactCheck],
-): List[ArtifactCheck] ->
-    case values {
-        [] -> reversed;
-        [value | rest] -> reverse_checks_at(rest, [value | reversed])
-    }.
-
-@pure
-leading_contains(lines: List[String], pattern: String, remaining: Int): Bool ->
+finish(workspace: String, valid: Bool): Bool ->
+    let cleaned = Directory.remove_all(workspace) == Ok(Unit);
     if {
-        remaining == 0 -> false;
-        _ -> case lines {
-            [] -> false;
-            [line | rest] ->
-                String.contains(line, pattern) or leading_contains(rest, pattern, remaining - 1)
-        }
-    }.
-
-@pure
-pub generated_js_header(contents: String): Bool ->
-    let lines = String.split(contents, "\n");
-    leading_contains(lines, "@generated true", 12)
-        and leading_contains(lines, "@generator-profile typescript-standard-js-dom", 12).
-
-generated_js_summary_names(files: List[TextFile]): Set[String] ->
-    generated_js_summary_names_at(files, []).to_set().
-
-@pure
-generated_js_summary_names_at(files: List[TextFile], names: List[String]): List[String] ->
-    case files {
-        [] -> names;
-        [file | rest] ->
-            let name = last_component(file.path);
-            if {
-                String.starts_with(name, "std.js.")
-                    and String.ends_with(name, ".typi")
-                    and generated_js_header(file.contents) -> generated_js_summary_names_at(rest, [name | names]);
-                _ -> generated_js_summary_names_at(rest, names)
-            }
-    }.
-
-committed_summary_names(files: List[TextFile]): Set[String] ->
-    committed_summary_names_at(files, []).to_set().
-
-@pure
-committed_summary_names_at(files: List[TextFile], names: List[String]): List[String] ->
-    case files {
-        [] -> names;
-        [file | rest] ->
-            let name = last_component(file.path);
-            if {
-                is_summary_artifact(name) -> committed_summary_names_at(rest, [name | names]);
-                _ -> committed_summary_names_at(rest, names)
-            }
-    }.
-
-@pure
-generated_summary_paths(paths: List[String]): List[String] ->
-    reverse_strings(generated_summary_paths_at(paths, [])).
-
-@pure
-generated_summary_paths_at(paths: List[String], selected: List[String]): List[String] ->
-    case paths {
-        [] -> selected;
-        [path | rest] ->
-            if {
-                is_summary_artifact(path) -> generated_summary_paths_at(rest, [path | selected]);
-                _ -> generated_summary_paths_at(rest, selected)
-            }
-    }.
-
-build_plan(root: String, generated: List[String], committed_names: Set[String]): ArtifactPlan ->
-    build_plan_at(root, generated, committed_names, [], [], [], 0).
-
-build_plan_at(
-    root: String,
-    generated: List[String],
-    committed_names: Set[String],
-    checks: List[ArtifactCheck],
-    read_paths: List[String],
-    names: List[String],
-    count: Int,
-): ArtifactPlan ->
-    case generated {
-        [] ->
-            ArtifactPlan(
-                checks = reverse_checks(checks),
-                read_paths = reverse_strings(read_paths),
-                generated_names = names.to_set(),
-                generated_count = count,
-            );
-        [path | rest] ->
-            let name = last_component(path);
-            let relative = String.append("std/summaries/", name);
-            let committed = child(root, relative);
-            let present = Set.contains(committed_names, name);
-            let next_paths =
-                if {
-                    present -> [committed | [path | read_paths]];
-                    _ -> read_paths
-                };
-            build_plan_at(
-                root,
-                rest,
-                committed_names,
-                [ArtifactCheck(relative = relative, generated = path, committed = committed, present = present) | checks],
-                next_paths,
-                [name | names],
-                count + 1,
-            )
+        valid and cleaned -> true;
+        _ -> let reported = eprintln("[stdlib-interface-check] validation or temporary workspace cleanup failed");
+        false
     }.
 
 pub validate(root: String, compiler: String): Bool ->
-    case create_temporary("terlan-std-summary-drift-") {
-        Err(_reason) -> report(["temporary summary workspace creation failed"]);
-        Ok(workspace) -> run_generation(root, compiler, workspace)
-    }.
-
-run_generation(root: String, compiler: String, workspace: String): Bool ->
-    if {
-        Build.build_interfaces(root, workspace, compiler, 16) -> discover_generated(root, workspace);
-        _ -> generation_failed(workspace, "interface generation failed")
-    }.
-
-generation_failed(workspace: String, message: String): Bool ->
-    case remove_all(workspace) {
-        Ok(Unit) ->
-            let _header = println("[stdlib-summary-drift] generation failed:");
-            let _message = println(message);
-            false;
-        Err(_reason) ->
-            let _header = println("[stdlib-summary-drift] generation failed:");
-            let _message = println(String.append(message, "\ntemporary workspace cleanup also failed"));
-            false
-    }.
-
-discover_generated(root: String, workspace: String): Bool ->
-    case entries(workspace) {
-        Err(_reason) -> finish(workspace, 0, ["generated summary discovery failed"]);
-        Ok(paths) -> read_committed(root, workspace, generated_summary_paths(paths))
-    }.
-
-read_committed(root: String, workspace: String, generated: List[String]): Bool ->
-    case read_text_directory(child(root, "std/summaries")) {
-        Err(_reason) -> finish(workspace, 0, ["committed summary read failed"]);
-        Ok(committed_files) -> prepare_comparison(root, workspace, generated, committed_files)
-    }.
-
-prepare_comparison(
-    root: String,
-    workspace: String,
-    generated: List[String],
-    committed_files: List[TextFile],
-): Bool ->
-    let committed_names = committed_summary_names(committed_files);
-    let plan = build_plan(root, generated, committed_names);
-    case read_text_many(plan.read_paths) {
-        Err(_reason) -> finish(workspace, plan.generated_count, ["summary comparison read failed"]);
-        Ok(files) ->
-            let compared = compare_checks(plan.checks, files, []);
-            let js_names = generated_js_summary_names(committed_files);
-            let diagnostics =
-                stale_committed_diagnostics(
-                    committed_files,
-                    plan.generated_names,
-                    js_names,
-                    compared,
-                );
-            finish(workspace, plan.generated_count, diagnostics)
-    }.
-
-@pure
-compare_checks(
-    checks: List[ArtifactCheck],
-    files: List[TextFile],
-    diagnostics: List[String],
-): List[String] ->
-    case checks {
-        [] -> diagnostics;
-        [check | rest] ->
-            if {
-                not check.present -> compare_checks(
-                    rest,
-                    files,
-                    [String.append(check.relative, ": missing committed generated summary") | diagnostics],
-                );
-                _ -> case files {
-                    [generated | [committed | file_rest]] ->
-                        let next =
-                            if {
-                                generated.contents == committed.contents -> diagnostics;
-                                _ -> [String.append(check.relative, ": committed summary is stale; run make stdlib-build-interfaces") | diagnostics]
-                            };
-                        compare_checks(rest, file_rest, next);
-                    _ -> ["std/summaries: summary batch result count mismatch" | diagnostics]
-                }
-            }
-    }.
-
-generated_js_artifact(name: String, generated_js_names: Set[String]): Bool ->
-    if {
-        not String.starts_with(name, "std.js.") -> false;
-        String.ends_with(name, ".typi") -> Set.contains(generated_js_names, name);
-        String.ends_with(name, ".typi.deps") -> Set.contains(generated_js_names, String.replace(name, ".typi.deps", ".typi"));
+    case Directory.create_temporary("terlan-std-interface-check-") {
+        Ok(workspace) ->
+            let valid =
+                Build.build_interfaces(root, workspace, compiler, 16)
+                    and Build.check_interfaces(root, workspace, compiler, 16);
+            finish(workspace, valid);
         _ -> false
     }.
 
-stale_committed_diagnostics(
-    files: List[TextFile],
-    generated_names: Set[String],
-    generated_js_names: Set[String],
-    diagnostics: List[String],
-): List[String] ->
-    case files {
-        [] -> diagnostics;
-        [file | rest] ->
-            let name = last_component(file.path);
-            let next =
-                if {
-                    not is_summary_artifact(name) -> diagnostics;
-                    package_summary(name) -> diagnostics;
-                    generated_js_artifact(name, generated_js_names) -> diagnostics;
-                    Set.contains(generated_names, name) -> diagnostics;
-                    _ -> [String.append(
-    String.append("std/summaries/", name),
-    ": committed summary was not regenerated from std source",
-) | diagnostics]
-                };
-            stale_committed_diagnostics(rest, generated_names, generated_js_names, next)
-    }.
+fixture_checks(root: String, compiler: String): Bool ->
+    let source = root + "/std/example/Api.terl";
+    let output = root + "/output";
+    when {
+        Ok(_) <- Directory.create_all(root + "/std/example");
+        Ok(_) <- File.write_text(source, "module std.example.Api. pub value(): Int -> 1.");
+        true <- not Build.check_interfaces(root, output, compiler, 1);
+        true <- not File.exists(output + "/interfaces.typi");
+        true <- Build.build_interfaces(root, output, compiler, 1);
+        Ok(before) <- Hash.sha256_file(output + "/interfaces.typi");
+        true <- Build.check_interfaces(root, output, compiler, 1);
+        true <- Hash.sha256_file(output + "/interfaces.typi") == Ok(before);
+        Ok(_) <- File.write_text(source, "module std.example.Api. pub value(): String -> \"changed\".");
+        true <- not Build.check_interfaces(root, output, compiler, 1)
+    } else {
+        _ -> false
+    };
+    Hash.sha256_file(output + "/interfaces.typi") == Ok(before).
 
-finish(workspace: String, count: Int, diagnostics: List[String]): Bool ->
-    case remove_all(workspace) {
-        Ok(Unit) -> report_result(count, diagnostics);
-        Err(_reason) -> report_result(count, ["temporary workspace cleanup failed" | diagnostics])
-    }.
-
-report_result(count: Int, diagnostics: List[String]): Bool ->
-    case diagnostics {
-        [] ->
-            let _printed =
-                println(
-                    String.append(
-                        "[stdlib-summary-drift] ",
-                        String.append(
-                            Int.to_string(count),
-                            " generated summaries match committed artifacts.",
-                        ),
-                    ),
-                );
-            true;
-        _ -> report(reverse_strings(diagnostics))
-    }.
-
-report(diagnostics: List[String]): Bool ->
-    let _header = println("[stdlib-summary-drift] failures:");
-    print_diagnostics(diagnostics).
-
-print_diagnostics(diagnostics: List[String]): Bool ->
-    case diagnostics {
-        [] -> false;
-        [entry | rest] ->
-            let _printed = println(String.append("  - ", entry));
-            print_diagnostics(rest)
+@test
+pub missing_and_stale_generated_interfaces_fail_without_repair(): Bool ->
+    case Directory.create_temporary("terlan-interface-verification-test-") {
+        Ok(root) ->
+            let valid = fixture_checks(root, selected_compiler());
+            finish(root, valid);
+        _ -> false
     }.
 
 @test
-pub summary_artifact_classification_is_exact(): Bool ->
-    is_summary_artifact("std.core.String.typi")
-        and not is_summary_artifact("std.core.String.typi.deps")
-        and not is_summary_artifact("std.core.String.native_boundary.json").
-
-@test
-pub generated_js_header_is_bounded_and_requires_both_markers(): Bool ->
-    let accepted = "/**\n * @generated true\n * @generator-profile typescript-standard-js-dom\n */";
-    let missing_profile = "/**\n * @generated true\n */";
-    let late = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n@generated true\n@generator-profile typescript-standard-js-dom";
-    generated_js_header(accepted)
-        and not generated_js_header(missing_profile)
-        and not generated_js_header(late).
-
-@test
-pub generation_failure_reports_and_removes_workspace(): Bool ->
-    case create_temporary("terlan-std-summary-drift-failure-") {
-        Err(_reason) -> false;
-        Ok(workspace) ->
-            not generation_failed(workspace, "expected generation failure")
-                and not report(["expected comparison failure"])
+pub empty_source_inventory_is_not_a_valid_release_bundle(): Bool ->
+    case Directory.create_temporary("terlan-interface-empty-test-") {
+        Ok(root) ->
+            let created = Directory.create_all(root + "/std") == Ok(Unit);
+            let rejected = not Build.check_interfaces(root, root + "/output", selected_compiler(), 1);
+            finish(root, created and rejected);
+        _ -> false
     }.
 
 @test
-pub repository_summaries_have_no_drift(): Bool ->
-    let root = selected_root();
-    let compiler = selected_compiler(root);
-    validate(root, compiler).
-
-pub main(): Unit ->
-    if {
-        repository_summaries_have_no_drift() -> Unit;
-        _ -> println("[stdlib-summary-drift] validation failed")
-    }.
+pub generated_repository_interfaces_match_current_source(): Bool ->
+    validate(selected_root(), selected_compiler()).

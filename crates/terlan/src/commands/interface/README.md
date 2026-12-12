@@ -34,6 +34,13 @@ The main flow is:
 
 Validation failures leave the previous bundle generation intact.
 
+`terlc interface --check <source.terl>... --out-dir <cache>` derives the same
+publications and compares each selected module's interface bytes and complete
+validity manifest with the stored entry. Missing, corrupt, or stale entries
+produce exit code `1`. Verification neither creates an output directory nor
+repairs entries. It checks the supplied modules; unrelated cached modules are
+allowed so callers can verify bounded batches in a shared bundle.
+
 Important invariants:
 
 - Interface generation uses formal syntax output, not the AST adapter path.

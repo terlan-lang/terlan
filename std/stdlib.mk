@@ -9,7 +9,7 @@
 stdlib-help:
 	@echo "  make stdlib-check      - verify fast stdlib drift, manifest, and API coverage checks"
 	@echo "  make stdlib-release-check - run stdlib-check plus release-scale stdlib tests"
-	@echo "  make stdlib-build-interfaces - regenerate stdlib .typi summaries"
+	@echo "  make stdlib-build-interfaces - regenerate the stdlib binary interface bundle"
 	@echo "  make stdlib-doc-format-check - verify stdlib TypeDoc block marker spacing"
 	@echo "  make stdlib-summary-drift-check - verify regenerated stdlib summaries match committed artifacts"
 	@echo "  make stdlib-embedded-interface-contract-check - verify canonical embedded std summaries"
