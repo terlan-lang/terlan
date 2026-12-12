@@ -336,7 +336,7 @@ fn platform_types() -> &'static BTreeSet<String> {
     static TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
     TYPES.get_or_init(|| {
         let mut interfaces = std::collections::HashMap::new();
-        crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
+        crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces, None);
         for (path, source) in [
             (
                 "std/js/Record.terl",

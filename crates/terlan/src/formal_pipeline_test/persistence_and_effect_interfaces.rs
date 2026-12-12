@@ -17,7 +17,7 @@ use super::*;
 fn embedded_std_interfaces_include_vm_distributed_storage_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let storage = interfaces
         .get("std.vm.DistributedStorage")
@@ -199,7 +199,7 @@ fn embedded_std_interfaces_include_vm_distributed_storage_contract() {
 fn embedded_std_interfaces_include_vm_model_sync_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let model_sync = interfaces
         .get("std.vm.ModelSync")
@@ -264,7 +264,7 @@ fn embedded_std_interfaces_include_vm_model_sync_contract() {
 fn embedded_std_interfaces_include_vm_persistent_actor_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let persistent_actor = interfaces
         .get("std.vm.PersistentActor")
@@ -401,7 +401,7 @@ fn embedded_std_interfaces_include_vm_persistent_actor_contract() {
 fn embedded_std_interfaces_include_core_effect_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let effect = interfaces
         .get("std.core.Effect")
@@ -439,7 +439,7 @@ fn embedded_std_interfaces_include_core_effect_contract() {
 fn embedded_std_interfaces_include_core_guard_result_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let guard_result = interfaces
         .get("std.core.GuardResult")
