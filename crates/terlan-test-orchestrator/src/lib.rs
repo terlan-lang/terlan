@@ -50,6 +50,7 @@ mod phase_receipts;
 mod phase_timings;
 mod prepared_harness;
 mod report_file;
+mod rust_test_owners;
 mod rust_toolchain;
 mod rustdoc_owner;
 mod rustup_selection;
@@ -237,6 +238,9 @@ pub fn run_cli() -> ExitCode {
     }
     let mut arguments = env::args_os().skip(1);
     match arguments.next().as_deref() {
+        Some(value) if value == std::ffi::OsStr::new("--rust-test-owners") => {
+            return rust_test_owners::main(arguments);
+        }
         Some(value) if value == std::ffi::OsStr::new("--run-owned") => {
             return owned_command::main(arguments);
         }

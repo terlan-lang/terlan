@@ -725,27 +725,48 @@ run_compiler_heavy_rust_tests() {
     run_terlan_rust_tests "$@"
 }
 run_specialized_rust_test_owners() {
-  local path name filter previous
-  local filters=()
+  local path profile filter inventory selectors changed
+  local union_changes="${specialized_rust_tests}.union"
+  local postgres_changes="${specialized_rust_tests}.postgres"
+  local features=()
   [[ -f "$specialized_rust_tests" ]] || return 0
+  : > "$union_changes"
+  : > "$postgres_changes"
   while IFS= read -r path; do
-    [[ -n "$path" ]] || continue
-    # Deleted and renamed-away modules still select broad affected lanes, but
-    # no longer own an executable test filter in the candidate source tree.
-    [[ -f "$path" ]] || continue
-    name=${path##*/}
-    name=${name%.rs}
-    filter="${name}::"
-    for previous in "${filters[@]}"; do
-      [[ "$previous" == "$filter" ]] && continue 2
-    done
-    filters+=("$filter")
+    [[ -n "$path" && -f "$path" ]] || continue
+    # This module explicitly excludes serve-runtime-bin (part of validation-union).
+    case "$path" in
+      crates/terlan/src/commands/db/live_test.rs) printf '%s\n' "$path" >> "$postgres_changes" ;;
+      *) printf '%s\n' "$path" >> "$union_changes" ;;
+    esac
   done < "$specialized_rust_tests"
-  for filter in "${filters[@]}"; do
-    echo "pre-commit: early changed Rust test owner: $filter"
-    run_compiler_heavy_rust_tests "$filter" || return $?
+  for profile in union postgres; do
+    changed="${specialized_rust_tests}.${profile}"
+    [[ -s "$changed" ]] || continue
+    ensure_orchestrator || return $?
+    case "$profile" in
+      union) features=(--features validation-union) ;;
+      postgres) features=(--no-default-features --features native-codegen,postgres-libpq) ;;
+    esac
+    inventory="${changed}.inventory"
+    selectors="${changed}.selectors"
+    cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan --lib \
+      "${features[@]}" -- --list > "$inventory" || return $?
+    "$orchestrator_path" --rust-test-owners crates/terlan/src/lib.rs \
+      "$changed" "$inventory" > "$selectors" || return $?
+    while IFS= read -r filter; do
+      [[ -n "$filter" ]] || continue
+      echo "pre-commit: early changed Rust test owner ($profile): $filter"
+      if [[ "$profile" == union ]]; then
+        run_compiler_heavy_rust_tests "$filter" || return $?
+      else
+        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
+          "${features[@]}" "$filter" || return $?
+      fi
+    done < "$selectors"
   done
 }
+
 run_commands_test_lane() {
   run_compiler_heavy_rust_tests commands::test:: \
     && run_compiler_heavy_rust_tests \
