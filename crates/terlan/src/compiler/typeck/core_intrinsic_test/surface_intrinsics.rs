@@ -911,3 +911,21 @@ pub slice(value: String): String ->\n\
         ]
     );
 }
+
+#[test]
+fn timer_sleep_receiver_requires_exact_standard_type_and_arity() {
+    let timer = CoreType::Named("std.vm.Process.Timer".into());
+    assert_eq!(
+        core_typed_receiver_intrinsic(&timer, "sleep", 1),
+        Some(CorePrimitiveIntrinsic::VmProcessSleep)
+    );
+    for receiver in [
+        CoreType::Int,
+        CoreType::Named("Timer".into()),
+        CoreType::Named("app.Timer".into()),
+    ] {
+        assert_eq!(core_typed_receiver_intrinsic(&receiver, "sleep", 1), None);
+    }
+    assert_eq!(core_typed_receiver_intrinsic(&timer, "sleep", 2), None);
+    assert_eq!(core_typed_receiver_intrinsic(&timer, "fail", 1), None);
+}

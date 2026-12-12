@@ -805,3 +805,26 @@ pub guard(kind: Int): String -> if {
         );
     }
 }
+
+#[test]
+fn checked_timer_receiver_lowers_to_vm_timer_transition() {
+    let cores = super::super::source_constructor_test::checked_source_cores(&[
+        "module typed_timer_receiver.\nimport std.vm.Process.{Timer}.\npub sleep_receiver(timer: Timer): Unit -> timer.sleep().\n"
+    ]);
+    let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
+        .expect("checked timer receiver");
+    let function = modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .find(|function| function.source_function == "sleep_receiver")
+        .expect("receiver function");
+    assert_eq!(function.params, [NativeType::Int]);
+    assert_eq!(function.return_type, NativeType::Unit);
+    assert!(
+        matches!(&function.body, NativeExpr::Suspend {
+        operation: NativeTransitionOperation::Timer, arguments, ..
+    } if arguments == &[NativeExpr::Param(0)]),
+        "{:?}",
+        function.body
+    );
+}

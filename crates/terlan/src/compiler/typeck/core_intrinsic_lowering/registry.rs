@@ -17,6 +17,11 @@ pub(crate) fn core_typed_receiver_intrinsic(
         {
             "std.vm.Process"
         }
+        CoreType::Named(name)
+            if name == "std.vm.Process.Timer" && function == "sleep" && arity == 1 =>
+        {
+            "std.vm.Process"
+        }
         CoreType::Apply {
             constructor, args, ..
         } if args.len() == 1
