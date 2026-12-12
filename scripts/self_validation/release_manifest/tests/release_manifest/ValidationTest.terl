@@ -8,7 +8,7 @@ import std.collections.{List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
-import std.io.Console.{println}.
+import std.io.Console.{eprintln, println}.
 import std.io.File.{TextFile, exists, read_text, read_text_many, read_text_tree_matching}.
 import std.regex.Regex.
 import std.system.Environment.
@@ -17,7 +17,6 @@ pub struct ManifestRow {
     kind: String,
     identifier: String,
     source: String,
-    summary: String,
     tests: String,
     docs: String,
 }.
@@ -78,7 +77,7 @@ environment_or(name: String, fallback: String): String ->
     }.
 
 @pure
-manifest_header(): String -> "kind\tid\tsource\tsummary\ttests\tdocs".
+manifest_header(): String -> "kind\tid\tsource\ttests\tdocs".
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
@@ -170,19 +169,12 @@ parse_manifest_lines(
                     },
                 );
                 _ -> case String.split(line, "\t") {
-                    [kind, identifier, source_path, summary, tests, docs] ->
+                    [kind, identifier, source_path, tests, docs] ->
                         parse_manifest_lines(
                             rest,
                             line_number + 1,
                             true,
-                            [ManifestRow(
-    kind = kind,
-    identifier = identifier,
-    source = source_path,
-    summary = summary,
-    tests = tests,
-    docs = docs,
-) | rows],
+                            [ManifestRow(kind = kind, identifier = identifier, source = source_path, tests = tests, docs = docs) | rows],
                             diagnostics,
                         );
                     _ ->
@@ -193,7 +185,7 @@ parse_manifest_lines(
                             rows,
                             [String.append(
     "std/RELEASE_MANIFEST.tsv:",
-    String.append(Int.to_string(line_number), ": expected 6 fields"),
+    String.append(Int.to_string(line_number), ": expected 5 fields"),
 ) | diagnostics],
                         )
                 }
@@ -453,8 +445,8 @@ artifact_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
         [] -> paths;
         [row | rest] ->
             if {
-                row.kind == "api_manifest" and row.source == "std" -> artifact_paths_at(rest, [row.tests | [row.summary | paths]]);
-                _ -> artifact_paths_at(rest, [row.tests | [row.summary | [row.source | paths]]])
+                row.kind == "api_manifest" and row.source == "std" -> artifact_paths_at(rest, [row.tests | paths]);
+                _ -> artifact_paths_at(rest, [row.tests | [row.source | paths]])
             }
     }.
 
@@ -498,21 +490,13 @@ artifact_set_diagnostics(
     String.append(": missing source path `", String.append(row.source, "`")),
 ) | kind_diagnostics]
                 };
-            let summary_diagnostics =
-                if {
-                    Set.contains(artifacts, child(root, row.summary)) -> source_diagnostics;
-                    _ -> [String.append(
-    row.identifier,
-    String.append(": missing summary file `", String.append(row.summary, "`")),
-) | source_diagnostics]
-                };
             let test_diagnostics =
                 if {
-                    Set.contains(artifacts, child(root, row.tests)) -> summary_diagnostics;
+                    Set.contains(artifacts, child(root, row.tests)) -> source_diagnostics;
                     _ -> [String.append(
     row.identifier,
     String.append(": missing tests file `", String.append(row.tests, "`")),
-) | summary_diagnostics]
+) | source_diagnostics]
                 };
             let doc_diagnostics =
                 if {
@@ -779,14 +763,14 @@ api_diagnostics(
     }.
 
 print_diagnostics(diagnostics: List[String]): Bool ->
-    let _header = println("[std-release-manifest] failures:");
+    let _header = eprintln("[std-release-manifest] failures:");
     print_diagnostic_rows(reverse_strings(diagnostics)).
 
 print_diagnostic_rows(diagnostics: List[String]): Bool ->
     case diagnostics {
         [] -> false;
         [diagnostic | rest] ->
-            let _printed = println(String.append("  - ", diagnostic));
+            let _printed = eprintln(String.append("  - ", diagnostic));
             print_diagnostic_rows(rest)
     }.
 
@@ -1043,13 +1027,37 @@ pub parser_rejects_malformed_manifest_rows(): Bool ->
     parsed.diagnostics != List[String]().
 
 @test
+pub release_manifest_rejects_legacy_summary_column(): Bool ->
+    let legacy = "kind\tid\tsource\tsummary\ttests\tdocs\nmodule\tstd.core.Unit\tstd/core/Unit.terl\tstd/summaries/std.core.Unit.typi\tstd/core/UnitTest.terl\tstd.core.Unit.html\n";
+    let current = "kind\tid\tsource\ttests\tdocs\nmodule\tstd.core.Unit\tstd/core/Unit.terl\tstd/core/UnitTest.terl\tstd.core.Unit.html\n";
+    parse_manifest(legacy).diagnostics.length() == 2
+        and parse_manifest(current).diagnostics == []
+        and parse_manifest(current).module_total == 1.
+
+@test
+pub release_manifest_still_requires_source_tests_and_documentation(): Bool ->
+    let row =
+        ManifestRow(
+            kind = "module",
+            identifier = "std.core.Unit",
+            source = "std/core/Unit.terl",
+            tests = "std/core/UnitTest.terl",
+            docs = "std.core.Unit.html",
+        );
+    let complete = [row.source, row.tests].to_set();
+    let docs = ["docs/std.core.Unit.html"].to_set();
+    artifact_set_diagnostics(".", "docs", [row], complete, docs, []) == []
+        and artifact_set_diagnostics(".", "docs", [row], [row.tests].to_set(), docs, []).length() == 1
+        and artifact_set_diagnostics(".", "docs", [row], [row.source].to_set(), docs, []).length() == 1
+        and artifact_set_diagnostics(".", "docs", [row], complete, Set[String](), []).length() == 1.
+
+@test
 pub release_manifest_requires_exact_documentation_path(): Bool ->
     let row =
         ManifestRow(
             kind = "module",
             identifier = "std.core.Unit",
             source = "std/core/Unit.terl",
-            summary = "std/summaries/std.core.Unit.typi",
             tests = "std/core/UnitTest.terl",
             docs = "wrong.html",
         );
@@ -1061,21 +1069,12 @@ pub diagnostic_printer_visits_every_failure_row(): Bool ->
 
 @test
 pub longest_module_prefix_owns_nested_api(): Bool ->
-    let broad =
-        ManifestRow(
-            kind = "module",
-            identifier = "std.core",
-            source = "",
-            summary = "",
-            tests = "",
-            docs = "",
-        );
+    let broad = ManifestRow(kind = "module", identifier = "std.core", source = "", tests = "", docs = "");
     let exact =
         ManifestRow(
             kind = "module",
             identifier = "std.core.Ordering",
             source = "",
-            summary = "",
             tests = "",
             docs = "",
         );

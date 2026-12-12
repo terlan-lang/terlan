@@ -2,7 +2,8 @@
 #
 # Inputs:
 # - Public release-owned standard-library modules under std/.
-# - Generated interface summaries under std/summaries/.
+# - Binary interface bundles are disposable caches verified by the separate
+#   source-derived interface gate, not reviewed release-manifest inputs.
 # - Generated documentation pages from `terlc doc std`.
 # - Exact per-API release-test manifest in tests/std/RELEASE_API_TESTS.tsv.
 #
@@ -10,99 +11,99 @@
 # - A tab-separated manifest consumed by the release_manifest validation package.
 #
 # Transformation:
-# - Ties each release-owned std module to its source, summary, generated docs,
+# - Ties each release-owned std module to its source, generated docs,
 #   and exact API-test manifest. The API-test manifest rows point at adjacent
 #   std `*Test.terl` files, while each row here proves the owning module has
-#   source, summary, and documentation coverage.
+#   source, tests, and documentation coverage.
 #
 # Format:
-# kind<TAB>id<TAB>source<TAB>summary<TAB>tests<TAB>docs
-kind	id	source	summary	tests	docs
-api_manifest	std.release_api_tests	std	tests/std/RELEASE_API_TESTS.tsv	tests/std/RELEASE_API_TESTS.tsv	std
-module	std.binary.Binary	std/binary/Binary.terl	std/summaries/std.binary.Binary.typi	tests/std/RELEASE_API_TESTS.tsv	std.binary.Binary.html
-module	std.collections.Enumerable	std/collections/Enumerable.terl	std/summaries/std.collections.Enumerable.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Enumerable.html
-module	std.collections.Index	std/collections/Index.terl	std/summaries/std.collections.Index.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Index.html
-module	std.collections.Iterable	std/collections/Iterable.terl	std/summaries/std.collections.Iterable.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Iterable.html
-module	std.collections.Iterator	std/collections/Iterator.terl	std/summaries/std.collections.Iterator.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Iterator.html
-module	std.collections.KeyedEnumerable	std/collections/KeyedEnumerable.terl	std/summaries/std.collections.KeyedEnumerable.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.KeyedEnumerable.html
-module	std.collections.List	std/collections/List.terl	std/summaries/std.collections.List.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.List.html
-module	std.collections.Map	std/collections/Map.terl	std/summaries/std.collections.Map.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Map.html
-module	std.collections.Set	std/collections/Set.terl	std/summaries/std.collections.Set.typi	tests/std/RELEASE_API_TESTS.tsv	std.collections.Set.html
-module	std.crypto.Hash	std/crypto/Hash.terl	std/summaries/std.crypto.Hash.typi	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Hash.html
-module	std.crypto.Entropy	std/crypto/Entropy.terl	std/summaries/std.crypto.Entropy.typi	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Entropy.html
-module	std.crypto.Ed25519	std/crypto/Ed25519.terl	std/summaries/std.crypto.Ed25519.typi	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Ed25519.html
-module	std.data.Json	std/data/Json.terl	std/summaries/std.data.Json.typi	tests/std/RELEASE_API_TESTS.tsv	std.data.Json.html
-module	std.data.Toml	std/data/Toml.terl	std/summaries/std.data.Toml.typi	tests/std/RELEASE_API_TESTS.tsv	std.data.Toml.html
-module	std.db.Postgres	std/db/Postgres.terl	std/summaries/std.db.Postgres.typi	tests/std/RELEASE_API_TESTS.tsv	std.db.Postgres.html
-module	std.encoding.Base64	std/encoding/Base64.terl	std/summaries/std.encoding.Base64.typi	tests/std/RELEASE_API_TESTS.tsv	std.encoding.Base64.html
-module	std.encoding.Md5	std/encoding/Md5.terl	std/summaries/std.encoding.Md5.typi	tests/std/RELEASE_API_TESTS.tsv	std.encoding.Md5.html
-module	std.vm.Cluster	std/vm/Cluster.terl	std/summaries/std.vm.Cluster.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.Cluster.html
-module	std.vm.DistributedState	std/vm/DistributedState.terl	std/summaries/std.vm.DistributedState.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedState.html
-module	std.vm.DistributedStorage	std/vm/DistributedStorage.terl	std/summaries/std.vm.DistributedStorage.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedStorage.html
-module	std.vm.Fault	std/vm/Fault.terl	std/summaries/std.vm.Fault.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.Fault.html
-module	std.vm.Process	std/vm/Process.terl	std/summaries/std.vm.Process.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.Process.html
-module	std.vm.Scheduler	std/vm/Scheduler.terl	std/summaries/std.vm.Scheduler.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.Scheduler.html
-module	std.vm.Task	std/vm/Task.terl	std/summaries/std.vm.Task.typi	tests/std/RELEASE_API_TESTS.tsv	std.vm.Task.html
-module	std.http.Cookies	std/http/Cookies.terl	std/summaries/std.http.Cookies.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Cookies.html
-module	std.http.Error	std/http/Error.terl	std/summaries/std.http.Error.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Error.html
-module	std.http.Request	std/http/Request.terl	std/summaries/std.http.Request.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Request.html
-module	std.http.Response	std/http/Response.terl	std/summaries/std.http.Response.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Response.html
-module	std.http.Router	std/http/Router.terl	std/summaries/std.http.Router.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Router.html
-module	std.http.Session	std/http/Session.terl	std/summaries/std.http.Session.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Session.html
-module	std.http.Sse	std/http/Sse.terl	std/summaries/std.http.Sse.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Sse.html
-module	std.http.Tls	std/http/Tls.terl	std/summaries/std.http.Tls.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.Tls.html
-module	std.http.WebSocket	std/http/WebSocket.terl	std/summaries/std.http.WebSocket.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.WebSocket.html
-module	std.http.WebSocketIdentity	std/http/WebSocketIdentity.terl	std/summaries/std.http.WebSocketIdentity.typi	tests/std/RELEASE_API_TESTS.tsv	std.http.WebSocketIdentity.html
-module	std.js.Array	std/js/Array.terl	std/summaries/std.js.Array.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Array.html
-module	std.js.Dom.Document	std/js/dom/Document.terl	std/summaries/std.js.Dom.Document.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Dom.Document.html
-module	std.js.Dom.HTMLElement	std/js/dom/HTMLElement.terl	std/summaries/std.js.Dom.HTMLElement.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Dom.HTMLElement.html
-module	std.js.Map	std/js/Map.terl	std/summaries/std.js.Map.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Map.html
-module	std.js.MapConstructor	std/js/MapConstructor.terl	std/summaries/std.js.MapConstructor.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.MapConstructor.html
-module	std.js.Number	std/js/Number.terl	std/summaries/std.js.Number.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Number.html
-module	std.js.Promise	std/js/Promise.terl	std/summaries/std.js.Promise.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Promise.html
-module	std.js.ReadonlyMap	std/js/ReadonlyMap.terl	std/summaries/std.js.ReadonlyMap.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.ReadonlyMap.html
-module	std.js.ReadonlySet	std/js/ReadonlySet.terl	std/summaries/std.js.ReadonlySet.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.ReadonlySet.html
-module	std.js.Set	std/js/Set.terl	std/summaries/std.js.Set.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.Set.html
-module	std.js.SetConstructor	std/js/SetConstructor.terl	std/summaries/std.js.SetConstructor.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.SetConstructor.html
-module	std.js.String	std/js/String.terl	std/summaries/std.js.String.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.String.html
-module	std.js.WeakMap	std/js/WeakMap.terl	std/summaries/std.js.WeakMap.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakMap.html
-module	std.js.WeakMapConstructor	std/js/WeakMapConstructor.terl	std/summaries/std.js.WeakMapConstructor.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakMapConstructor.html
-module	std.js.WeakSet	std/js/WeakSet.terl	std/summaries/std.js.WeakSet.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakSet.html
-module	std.js.WeakSetConstructor	std/js/WeakSetConstructor.terl	std/summaries/std.js.WeakSetConstructor.typi	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakSetConstructor.html
-module	std.template.Template	std/template/Template.terl	std/summaries/std.template.Template.typi	tests/std/RELEASE_API_TESTS.tsv	std.template.Template.html
-module	std.core.Atom	std/core/Atom.terl	std/summaries/std.core.Atom.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Atom.html
-module	std.core.Bool	std/core/Bool.terl	std/summaries/std.core.Bool.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Bool.html
-module	std.core.Effect	std/core/Effect.terl	std/summaries/std.core.Effect.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Effect.html
-module	std.core.GuardResult	std/core/GuardResult.terl	std/summaries/std.core.GuardResult.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.GuardResult.html
-module	std.core.Equal	std/core/Equal.terl	std/summaries/std.core.Equal.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Equal.html
-module	std.core.Error	std/core/Error.terl	std/summaries/std.core.Error.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Error.html
-module	std.core.Float	std/core/Float.terl	std/summaries/std.core.Float.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Float.html
-module	std.core.Int	std/core/Int.terl	std/summaries/std.core.Int.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Int.html
-module	std.core.Object	std/core/Object.terl	std/summaries/std.core.Object.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Object.html
-module	std.core.Option	std/core/Option.terl	std/summaries/std.core.Option.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Option.html
-module	std.core.Ordering	std/core/Ordering.terl	std/summaries/std.core.Ordering.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Ordering.html
-module	std.core.Result	std/core/Result.terl	std/summaries/std.core.Result.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Result.html
-module	std.core.Secret	std/core/Secret.terl	std/summaries/std.core.Secret.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Secret.html
-module	std.core.String	std/core/String.terl	std/summaries/std.core.String.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.String.html
-module	std.core.Task	std/core/Task.terl	std/summaries/std.core.Task.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Task.html
-module	std.core.Unit	std/core/Unit.terl	std/summaries/std.core.Unit.typi	tests/std/RELEASE_API_TESTS.tsv	std.core.Unit.html
-module	std.io.Archive	std/io/Archive.terl	std/summaries/std.io.Archive.typi	tests/std/RELEASE_API_TESTS.tsv	std.io.Archive.html
-module	std.io.Console	std/io/Console.terl	std/summaries/std.io.Console.typi	tests/std/RELEASE_API_TESTS.tsv	std.io.Console.html
-module	std.io.Directory	std/io/Directory.terl	std/summaries/std.io.Directory.typi	tests/std/RELEASE_API_TESTS.tsv	std.io.Directory.html
-module	std.io.File	std/io/File.terl	std/summaries/std.io.File.typi	tests/std/RELEASE_API_TESTS.tsv	std.io.File.html
-module	std.io.Path	std/io/Path.terl	std/summaries/std.io.Path.typi	tests/std/RELEASE_API_TESTS.tsv	std.io.Path.html
-module	std.log.Log	std/log/Log.terl	std/summaries/std.log.Log.typi	tests/std/RELEASE_API_TESTS.tsv	std.log.Log.html
-module	std.net.Uri	std/net/Uri.terl	std/summaries/std.net.Uri.typi	tests/std/RELEASE_API_TESTS.tsv	std.net.Uri.html
-module	std.random.Random	std/random/Random.terl	std/summaries/std.random.Random.typi	tests/std/RELEASE_API_TESTS.tsv	std.random.Random.html
-module	std.regex.Regex	std/regex/Regex.terl	std/summaries/std.regex.Regex.typi	tests/std/RELEASE_API_TESTS.tsv	std.regex.Regex.html
-module	std.package.Registry	std/package/Registry.terl	std/summaries/std.package.Registry.typi	tests/std/RELEASE_API_TESTS.tsv	std.package.Registry.html
-module	std.native.collections.Vector	std/native/collections/Vector.terl	std/summaries/std.native.collections.Vector.typi	tests/std/RELEASE_API_TESTS.tsv	std.native.collections.Vector.html
-module	std.sync.Resource	std/sync/Resource.terl	std/summaries/std.sync.Resource.typi	tests/std/RELEASE_API_TESTS.tsv	std.sync.Resource.html
-module	std.system.Arguments	std/system/Arguments.terl	std/summaries/std.system.Arguments.typi	tests/std/RELEASE_API_TESTS.tsv	std.system.Arguments.html
-module	std.system.Environment	std/system/Environment.terl	std/summaries/std.system.Environment.typi	tests/std/RELEASE_API_TESTS.tsv	std.system.Environment.html
-module	std.vcs.Git	std/vcs/Git.terl	std/summaries/std.vcs.Git.typi	tests/std/RELEASE_API_TESTS.tsv	std.vcs.Git.html
-module	std.test.Gen	std/test/Gen.terl	std/summaries/std.test.Gen.typi	tests/std/RELEASE_API_TESTS.tsv	std.test.Gen.html
-module	std.test.Shrink	std/test/Shrink.terl	std/summaries/std.test.Shrink.typi	tests/std/RELEASE_API_TESTS.tsv	std.test.Shrink.html
-module	std.test.Test	std/test/Test.terl	std/summaries/std.test.Test.typi	tests/std/RELEASE_API_TESTS.tsv	std.test.Test.html
-module	std.time.Duration	std/time/Duration.terl	std/summaries/std.time.Duration.typi	tests/std/RELEASE_API_TESTS.tsv	std.time.Duration.html
-module	std.time.Instant	std/time/Instant.terl	std/summaries/std.time.Instant.typi	tests/std/RELEASE_API_TESTS.tsv	std.time.Instant.html
+# kind<TAB>id<TAB>source<TAB>tests<TAB>docs
+kind	id	source	tests	docs
+api_manifest	std.release_api_tests	std	tests/std/RELEASE_API_TESTS.tsv	std
+module	std.binary.Binary	std/binary/Binary.terl	tests/std/RELEASE_API_TESTS.tsv	std.binary.Binary.html
+module	std.collections.Enumerable	std/collections/Enumerable.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Enumerable.html
+module	std.collections.Index	std/collections/Index.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Index.html
+module	std.collections.Iterable	std/collections/Iterable.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Iterable.html
+module	std.collections.Iterator	std/collections/Iterator.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Iterator.html
+module	std.collections.KeyedEnumerable	std/collections/KeyedEnumerable.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.KeyedEnumerable.html
+module	std.collections.List	std/collections/List.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.List.html
+module	std.collections.Map	std/collections/Map.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Map.html
+module	std.collections.Set	std/collections/Set.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Set.html
+module	std.crypto.Hash	std/crypto/Hash.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Hash.html
+module	std.crypto.Entropy	std/crypto/Entropy.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Entropy.html
+module	std.crypto.Ed25519	std/crypto/Ed25519.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Ed25519.html
+module	std.data.Json	std/data/Json.terl	tests/std/RELEASE_API_TESTS.tsv	std.data.Json.html
+module	std.data.Toml	std/data/Toml.terl	tests/std/RELEASE_API_TESTS.tsv	std.data.Toml.html
+module	std.db.Postgres	std/db/Postgres.terl	tests/std/RELEASE_API_TESTS.tsv	std.db.Postgres.html
+module	std.encoding.Base64	std/encoding/Base64.terl	tests/std/RELEASE_API_TESTS.tsv	std.encoding.Base64.html
+module	std.encoding.Md5	std/encoding/Md5.terl	tests/std/RELEASE_API_TESTS.tsv	std.encoding.Md5.html
+module	std.vm.Cluster	std/vm/Cluster.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Cluster.html
+module	std.vm.DistributedState	std/vm/DistributedState.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedState.html
+module	std.vm.DistributedStorage	std/vm/DistributedStorage.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedStorage.html
+module	std.vm.Fault	std/vm/Fault.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Fault.html
+module	std.vm.Process	std/vm/Process.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Process.html
+module	std.vm.Scheduler	std/vm/Scheduler.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Scheduler.html
+module	std.vm.Task	std/vm/Task.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Task.html
+module	std.http.Cookies	std/http/Cookies.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Cookies.html
+module	std.http.Error	std/http/Error.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Error.html
+module	std.http.Request	std/http/Request.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Request.html
+module	std.http.Response	std/http/Response.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Response.html
+module	std.http.Router	std/http/Router.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Router.html
+module	std.http.Session	std/http/Session.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Session.html
+module	std.http.Sse	std/http/Sse.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Sse.html
+module	std.http.Tls	std/http/Tls.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.Tls.html
+module	std.http.WebSocket	std/http/WebSocket.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.WebSocket.html
+module	std.http.WebSocketIdentity	std/http/WebSocketIdentity.terl	tests/std/RELEASE_API_TESTS.tsv	std.http.WebSocketIdentity.html
+module	std.js.Array	std/js/Array.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Array.html
+module	std.js.Dom.Document	std/js/dom/Document.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Dom.Document.html
+module	std.js.Dom.HTMLElement	std/js/dom/HTMLElement.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Dom.HTMLElement.html
+module	std.js.Map	std/js/Map.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Map.html
+module	std.js.MapConstructor	std/js/MapConstructor.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.MapConstructor.html
+module	std.js.Number	std/js/Number.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Number.html
+module	std.js.Promise	std/js/Promise.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Promise.html
+module	std.js.ReadonlyMap	std/js/ReadonlyMap.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.ReadonlyMap.html
+module	std.js.ReadonlySet	std/js/ReadonlySet.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.ReadonlySet.html
+module	std.js.Set	std/js/Set.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.Set.html
+module	std.js.SetConstructor	std/js/SetConstructor.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.SetConstructor.html
+module	std.js.String	std/js/String.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.String.html
+module	std.js.WeakMap	std/js/WeakMap.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakMap.html
+module	std.js.WeakMapConstructor	std/js/WeakMapConstructor.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakMapConstructor.html
+module	std.js.WeakSet	std/js/WeakSet.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakSet.html
+module	std.js.WeakSetConstructor	std/js/WeakSetConstructor.terl	tests/std/RELEASE_API_TESTS.tsv	std.js.WeakSetConstructor.html
+module	std.template.Template	std/template/Template.terl	tests/std/RELEASE_API_TESTS.tsv	std.template.Template.html
+module	std.core.Atom	std/core/Atom.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Atom.html
+module	std.core.Bool	std/core/Bool.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Bool.html
+module	std.core.Effect	std/core/Effect.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Effect.html
+module	std.core.GuardResult	std/core/GuardResult.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.GuardResult.html
+module	std.core.Equal	std/core/Equal.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Equal.html
+module	std.core.Error	std/core/Error.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Error.html
+module	std.core.Float	std/core/Float.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Float.html
+module	std.core.Int	std/core/Int.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Int.html
+module	std.core.Object	std/core/Object.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Object.html
+module	std.core.Option	std/core/Option.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Option.html
+module	std.core.Ordering	std/core/Ordering.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Ordering.html
+module	std.core.Result	std/core/Result.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Result.html
+module	std.core.Secret	std/core/Secret.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Secret.html
+module	std.core.String	std/core/String.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.String.html
+module	std.core.Task	std/core/Task.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Task.html
+module	std.core.Unit	std/core/Unit.terl	tests/std/RELEASE_API_TESTS.tsv	std.core.Unit.html
+module	std.io.Archive	std/io/Archive.terl	tests/std/RELEASE_API_TESTS.tsv	std.io.Archive.html
+module	std.io.Console	std/io/Console.terl	tests/std/RELEASE_API_TESTS.tsv	std.io.Console.html
+module	std.io.Directory	std/io/Directory.terl	tests/std/RELEASE_API_TESTS.tsv	std.io.Directory.html
+module	std.io.File	std/io/File.terl	tests/std/RELEASE_API_TESTS.tsv	std.io.File.html
+module	std.io.Path	std/io/Path.terl	tests/std/RELEASE_API_TESTS.tsv	std.io.Path.html
+module	std.log.Log	std/log/Log.terl	tests/std/RELEASE_API_TESTS.tsv	std.log.Log.html
+module	std.net.Uri	std/net/Uri.terl	tests/std/RELEASE_API_TESTS.tsv	std.net.Uri.html
+module	std.random.Random	std/random/Random.terl	tests/std/RELEASE_API_TESTS.tsv	std.random.Random.html
+module	std.regex.Regex	std/regex/Regex.terl	tests/std/RELEASE_API_TESTS.tsv	std.regex.Regex.html
+module	std.package.Registry	std/package/Registry.terl	tests/std/RELEASE_API_TESTS.tsv	std.package.Registry.html
+module	std.native.collections.Vector	std/native/collections/Vector.terl	tests/std/RELEASE_API_TESTS.tsv	std.native.collections.Vector.html
+module	std.sync.Resource	std/sync/Resource.terl	tests/std/RELEASE_API_TESTS.tsv	std.sync.Resource.html
+module	std.system.Arguments	std/system/Arguments.terl	tests/std/RELEASE_API_TESTS.tsv	std.system.Arguments.html
+module	std.system.Environment	std/system/Environment.terl	tests/std/RELEASE_API_TESTS.tsv	std.system.Environment.html
+module	std.vcs.Git	std/vcs/Git.terl	tests/std/RELEASE_API_TESTS.tsv	std.vcs.Git.html
+module	std.test.Gen	std/test/Gen.terl	tests/std/RELEASE_API_TESTS.tsv	std.test.Gen.html
+module	std.test.Shrink	std/test/Shrink.terl	tests/std/RELEASE_API_TESTS.tsv	std.test.Shrink.html
+module	std.test.Test	std/test/Test.terl	tests/std/RELEASE_API_TESTS.tsv	std.test.Test.html
+module	std.time.Duration	std/time/Duration.terl	tests/std/RELEASE_API_TESTS.tsv	std.time.Duration.html
+module	std.time.Instant	std/time/Instant.terl	tests/std/RELEASE_API_TESTS.tsv	std.time.Instant.html

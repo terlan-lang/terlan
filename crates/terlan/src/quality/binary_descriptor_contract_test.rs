@@ -196,7 +196,7 @@ fn write_complete_fixture(root: &Path, matrix: &str) {
     write_file(
         root,
         RELEASE_MANIFEST_PATH,
-        "module\tstd.binary.Binary\tstd/binary/Binary.terl\t-\ttests/std/RELEASE_API_TESTS.tsv\tstd.binary.Binary.html\n",
+        "module\tstd.binary.Binary\tstd/binary/Binary.terl\ttests/std/RELEASE_API_TESTS.tsv\tstd.binary.Binary.html\n",
     );
     write_file(
         root,
