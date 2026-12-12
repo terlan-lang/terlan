@@ -3982,6 +3982,7 @@ dependencies = [
  "terlan-process-owner",
  "terlan-runtime-abi",
  "terlan-service-foundation",
+ "terlan-source-cache",
  "terlan-source-parser",
  "terlan-std-native",
  "terlan-storage",
@@ -4217,6 +4218,15 @@ version = "0.0.11"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "terlan-source-cache"
+version = "0.0.11"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

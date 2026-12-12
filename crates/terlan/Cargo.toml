@@ -138,6 +138,7 @@ postgres-libpq = ["dep:terlan-libpq"]
 [dependencies]
 terlan-migrations = { path = "../terlan-migrations" }
 terlan-source-parser.workspace = true
+terlan-source-cache.workspace = true
 terlan-syntax-lowering.workspace = true
 terlan-lexer.workspace = true
 terlan-grammar.workspace = true

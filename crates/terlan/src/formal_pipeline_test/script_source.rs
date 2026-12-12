@@ -30,3 +30,25 @@ fn script_source_synthesizes_a_typed_core_entrypoint() {
         Some(crate::terlan_typeck::CoreType::Dynamic)
     );
 }
+
+/// Reuse must retain source edits, parse mode, script identity and caller isolation.
+#[test]
+fn source_reuse_preserves_script_context_and_changed_bytes() {
+    let source = "1.\n";
+    let mut first = parse_source_as_syntax_output("scripts/First.terls", source).unwrap();
+    let second = parse_source_as_syntax_output("scripts/Second.terls", source).unwrap();
+    assert_eq!(first.module_name, "scripts.First");
+    assert_eq!(second.module_name, "scripts.Second");
+    assert!(parse_source_as_syntax_output("scripts/First.terl", source).is_err());
+    let original = first.clone();
+    first.module_name = "caller.changed".into();
+    assert_eq!(
+        parse_source_as_syntax_output("scripts/First.terls", source).unwrap(),
+        original
+    );
+    assert_ne!(
+        parse_source_as_syntax_output("scripts/First.terls", "2.\n").unwrap(),
+        original
+    );
+    assert!(parse_source_as_syntax_output("scripts/First.terls", "(").is_err());
+}
