@@ -99,7 +99,15 @@ const PHASE_TIMEOUT_ENV: &str = "TERLAN_TEST_PHASE_TIMEOUT_SECONDS";
 const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 480;
 const TIER_INVENTORY_PATH: &str = "docs/quality/RUST_VALIDATION_TIERS.tsv";
 const TIER_INVENTORY: &str = include_str!("../../../docs/quality/RUST_VALIDATION_TIERS.tsv");
-const INTEGRATION_FILTERS: [&str; 4] = ["quality::", "lsp::", "benchmark::", "comprehension"];
+const INTEGRATION_FILTERS: [&str; 6] = [
+    "quality::",
+    "lsp::",
+    "benchmark::",
+    "comprehension",
+    // These fixtures compile and run native HTTP images in bounded child processes.
+    "commands::serve::serve_test::dynamic_dispatch::hyper_request_handler_executes_dynamic_handler_with_vm_runtime",
+    "commands::serve::serve_test::dynamic_dispatch::vm_stream_request_executes_dynamic_handler_without_hyper",
+];
 const MAX_CARGO_PHASES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
