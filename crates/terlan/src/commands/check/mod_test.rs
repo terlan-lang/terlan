@@ -158,6 +158,11 @@ fn single_file_check_uses_owning_project_graph() {
         "module app.Value.\npub answer(): Int -> 42.\n",
     )
     .expect("project source");
+    std::fs::write(
+        source_root.join("app/Unused.terl"),
+        "module app.Unused.\npub broken(: Int -> 0.\n",
+    )
+    .expect("unreachable invalid source");
     let script = scripts.join("ReadValue.terls");
     std::fs::write(
         &script,

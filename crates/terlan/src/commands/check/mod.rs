@@ -2,6 +2,7 @@ mod command;
 mod dependencies;
 mod directory;
 mod project;
+mod selected_sources;
 
 #[cfg(test)]
 #[path = "mod_test.rs"]
