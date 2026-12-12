@@ -1,0 +1,117 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use syn::ext::IdentExt;
+use syn::{Expr, Item, Lit, Meta};
+
+pub(super) fn visit(
+    path: &Path,
+    prefix: &str,
+    stack: &mut Vec<PathBuf>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+) -> Result<(), String> {
+    let path = path
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    if stack.contains(&path) || stack.len() >= 128 {
+        return Err(format!(
+            "cyclic or excessive Rust module nesting at {}",
+            path.display()
+        ));
+    }
+    owners
+        .entry(path.clone())
+        .or_default()
+        .insert(prefix.into());
+    let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let file = syn::parse_file(&source).map_err(|error| format!("{}: {error}", path.display()))?;
+    let parent = path.parent().ok_or("Rust module has no parent")?;
+    let directory = if matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("lib.rs" | "main.rs" | "mod.rs")
+    ) {
+        parent.to_owned()
+    } else {
+        path.with_extension("")
+    };
+    stack.push(path.clone());
+    let result = items(&file.items, prefix, &directory, parent, stack, owners);
+    stack.pop();
+    result
+}
+
+fn items(
+    declarations: &[Item],
+    prefix: &str,
+    directory: &Path,
+    attribute_directory: &Path,
+    stack: &mut Vec<PathBuf>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+) -> Result<(), String> {
+    for item in declarations {
+        match item {
+            Item::Mod(module) => {
+                let name = module.ident.unraw().to_string();
+                let nested = format!("{prefix}{name}::");
+                if let Some((_, declarations)) = &module.content {
+                    let child = directory.join(&name);
+                    items(declarations, &nested, &child, &child, stack, owners)?;
+                    continue;
+                }
+                let explicit = module
+                    .attrs
+                    .iter()
+                    .find_map(|attribute| match &attribute.meta {
+                        Meta::NameValue(value) if value.path.is_ident("path") => match &value.value
+                        {
+                            Expr::Lit(value) => match &value.lit {
+                                Lit::Str(value) => Some(attribute_directory.join(value.value())),
+                                _ => None,
+                            },
+                            _ => None,
+                        },
+                        _ => None,
+                    });
+                let path = explicit.unwrap_or_else(|| {
+                    let flat = directory.join(format!("{name}.rs"));
+                    if flat.exists() {
+                        flat
+                    } else {
+                        directory.join(name).join("mod.rs")
+                    }
+                });
+                // Inactive platform/generated modules need not exist. A changed
+                // file still fails closed if no compiled owner can be resolved.
+                if path.exists() {
+                    visit(&path, &nested, stack, owners)?;
+                }
+            }
+            Item::Macro(item) if item.mac.path.is_ident("include") => {
+                if let Ok(path) = syn::parse2::<syn::LitStr>(item.mac.tokens.clone()) {
+                    visit(
+                        &attribute_directory.join(path.value()),
+                        prefix,
+                        stack,
+                        owners,
+                    )?;
+                }
+            }
+            Item::Macro(item) => {
+                // Item-preserving wrappers such as vm_capability_component!
+                // retain module declarations inside their token payload.
+                if let Ok(file) = syn::parse2::<syn::File>(item.mac.tokens.clone()) {
+                    items(
+                        &file.items,
+                        prefix,
+                        directory,
+                        attribute_directory,
+                        stack,
+                        owners,
+                    )?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}

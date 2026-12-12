@@ -2135,32 +2135,56 @@ if PATH="$temporary/exact-cargo/bin:$PATH" \
   echo 'Exact Cargo runner ignored Cargo failure' >&2; exit 1
 fi
 
-# Focused owners must describe the candidate tree, including rename destinations.
-# Removed files retain broad lane selection but cannot name a live Rust module.
+# Focused owners use compiled namespaces and retain feature-specific gates.
 (
-  mkdir -p "$temporary/rust-owners/old" "$temporary/rust-owners/new"
+  mkdir -p "$temporary/rust-owners/new" "$temporary/rust-owners/crates/terlan/src/commands/db"
   cd "$temporary/rust-owners"
-  touch new/routes_test.rs new/other_test.rs
+  touch new/routes_test.rs crates/terlan/src/commands/db/live_test.rs
   specialized_rust_tests="$PWD/changed.txt"
-  printf '%s\n' old/evaluated_contract_test.rs new/routes_test.rs \
-    new/routes_test.rs new/other_test.rs > "$specialized_rust_tests"
+  printf '%s\n' old/deleted_test.rs new/routes_test.rs \
+    new/routes_test.rs crates/terlan/src/commands/db/live_test.rs > "$specialized_rust_tests"
   sed -n '/^run_specialized_rust_test_owners()/,/^}/p' \
     "$(dirname "$driver")/git_hooks/check.sh" > owners.sh
   source owners.sh
-  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; }
+  orchestrator_path="$PWD/resolve"
+  cat > "$orchestrator_path" <<'RESOLVER'
+#!/usr/bin/env bash
+[[ "$1" == --rust-test-owners && "$2" == crates/terlan/src/lib.rs ]] || exit 2
+[[ -s "$4" ]] || exit 3
+[[ "${OWNER_RESOLVE_FAIL:-0}" == 0 ]] || exit 37
+case "$3" in
+  *.union) printf '%s\n' actual::tests:: ;;
+  *.postgres) printf '%s\n' commands::db::live_test:: ;;
+esac
+RESOLVER
+  chmod +x "$orchestrator_path"
+  ensure_orchestrator() { :; }
+  cargo() {
+    printf '%s\n' "$*" >> inventory-calls
+    [[ "${OWNER_LIST_FAIL:-0}" == 0 ]] || return 31
+    printf '%s\n' actual::tests::works: test
+  }
+  bash() { printf '%s\n' "$*" >> postgres-calls; return "${OWNER_PG_FAIL:-0}"; }
+  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; return "${OWNER_TEST_FAIL:-0}"; }
   run_specialized_rust_test_owners
-  printf '%s\n' routes_test:: other_test:: > expected
-  cmp expected calls
+  test "$(cat calls)" = actual::tests::
+  grep -Fq -- '--features validation-union -- --list' inventory-calls
+  grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq -- --list' inventory-calls
+  grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::' postgres-calls
+  ! grep -q validation-union postgres-calls
+  for failure in LIST RESOLVE TEST PG; do
+    export "OWNER_${failure}_FAIL=1"
+    status=0
+    run_specialized_rust_test_owners || status=$?
+    test "$status" != 0
+    unset "OWNER_${failure}_FAIL"
+  done
+  printf '%s\n' old/deleted_test.rs > "$specialized_rust_tests"
   : > calls
-  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; return 29; }
-  status=0
-  run_specialized_rust_test_owners || status=$?
-  test "$status" = 29
-  test "$(cat calls)" = routes_test::
-  printf '%s\n' old/evaluated_contract_test.rs > "$specialized_rust_tests"
-  : > calls
+  : > inventory-calls
   run_specialized_rust_test_owners
   test ! -s calls
+  test ! -s inventory-calls
 )
 
 echo 'Git hook regression tests passed.'
