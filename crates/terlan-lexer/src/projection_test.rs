@@ -75,3 +75,23 @@ fn grouped_case_patterns_leave_body_lambdas_intact() {
         );
     }
 }
+
+#[test]
+fn previous_declaration_clause_does_not_hide_sequenced_impl_lambdas() {
+    for body in [
+        "if { true -> Unit }",
+        "case value { _ -> Unit }",
+        "try read() { _ -> Unit }",
+    ] {
+        let source = format!("check(): Unit -> {body}.\npub impl Handler[Feed] for Feed {{ (source: Feed) endpoint(): Endpoint -> let ready = true; producer(() -> None). }}.");
+        let tokens = lex(&source).unwrap();
+        let arrows = function_body_arrow_indices(&tokens);
+        let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &arrows);
+        assert_eq!(openings.len(), 1, "{source}");
+        assert_eq!(
+            tokens[openings[0]].start,
+            source.find("() -> None").unwrap(),
+            "{source}"
+        );
+    }
+}
