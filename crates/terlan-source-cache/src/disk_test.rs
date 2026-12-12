@@ -206,3 +206,19 @@ fn unavailable_foreign_and_disabled_storage_do_not_get_replaced() {
     );
     assert!(DiskSourceCache::open(&root.path().join("disabled"), b"v1", 0, 4096).is_none());
 }
+
+#[test]
+fn cache_hits_preserve_recency_across_reopen_and_eviction() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("cache");
+    let cache = DiskSourceCache::open(&path, b"v1", 2, 4096).unwrap();
+    assert_eq!(value(&cache, b"path", b"first").1, CacheStatus::Miss);
+    assert_eq!(value(&cache, b"path", b"second").1, CacheStatus::Miss);
+    assert_eq!(value(&cache, b"path", b"first").1, CacheStatus::Hit);
+    drop(cache);
+    let cache = DiskSourceCache::open(&path, b"v1", 2, 4096).unwrap();
+    assert_eq!(value(&cache, b"path", b"third").1, CacheStatus::Miss);
+    assert_eq!(value(&cache, b"path", b"first").1, CacheStatus::Hit);
+    assert_eq!(value(&cache, b"path", b"third").1, CacheStatus::Hit);
+    assert_eq!(value(&cache, b"path", b"second").1, CacheStatus::Miss);
+}
