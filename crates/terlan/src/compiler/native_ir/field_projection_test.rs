@@ -473,3 +473,26 @@ fn main() {
     assert_eq!(transition_len, 0);
 }
 "#;
+
+#[test]
+fn anonymous_record_projection_retains_layout_through_generic_identity_and_constructor() {
+    super::source_constructor_test::check_sources(&[r#"
+module anonymous_projection.
+type Wrapped = {value: Int}.
+constructor Wrapped { (value: Int = 0): Wrapped -> {value: value} }.
+identity[T](value: T): T -> value.
+pub check(): Bool -> Wrapped().value == 0
+    and identity({message: "preserved", count: 42}).message == "preserved"
+    and identity({message: "preserved", count: 42}).count == 42.
+"#]);
+}
+
+#[test]
+fn anonymous_record_projection_registers_nested_layouts() {
+    super::source_constructor_test::check_sources(&[r#"
+module nested_anonymous_projection.
+identity[T](value: T): T -> value.
+pub check(): Bool -> identity({inner: {message: "nested", count: 7}}).inner.message == "nested"
+    and identity({inner: {message: "nested", count: 7}}).inner.count == 7.
+"#]);
+}
