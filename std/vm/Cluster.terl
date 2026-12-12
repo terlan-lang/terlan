@@ -576,7 +576,7 @@ pub (local: Profile) open(remote: Profile, max_message_bytes: Int): Session.
  */
 @target.vm {process_mailbox: true}
 @compiler.native
-pub (session: Session) send[Payload](capability: String, payload: Payload)[SendAcrossNode[Payload]]: SendResult.
+pub (session: Session) send[Payload](capability: String, payload: SendAcrossNode[Payload]): SendResult.
 
 /**
  * Sends one message with an explicit closed delivery policy.
@@ -591,9 +591,9 @@ pub (session: Session) send[Payload](capability: String, payload: Payload)[SendA
 @compiler.native
 pub (session: Session) send_with[Payload](
     capability: String,
-    payload: Payload,
+    payload: SendAcrossNode[Payload],
     delivery: Delivery,
-)[SendAcrossNode[Payload]]: SendResult.
+): SendResult.
 
 /**
  * Accepts one inbound frame on a session.

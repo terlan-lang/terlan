@@ -476,7 +476,7 @@ pub type TestReason: Int = UNAVAILABLE = 7.
 pub struct NumberProvider implements Provider[NumberProvider, Int, TestReason] {}.
 pub constructor NumberProvider { (): NumberProvider -> NumberProvider {} }.
 pub (source: NumberProvider) failure_code(): TestReason -> TestReason.UNAVAILABLE.
-run[Source, Value, Reason](source: Source, fallback: Value, reason: Reason)[Provider[Source, Value, Reason]]: Result[Value, Failure[Reason]] ->
+run[Source, Value, Reason]<Source: Provider[Source, Value, Reason]>(source: Source, fallback: Value, reason: Reason): Result[Value, Failure[Reason]] ->
     Err(GeneralFailure(42)).
 pub check(): Bool ->
     let result = run(NumberProvider(), 0, TestReason.UNAVAILABLE);

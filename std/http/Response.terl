@@ -215,7 +215,7 @@ update(
  * Transformation: serializes through the JSON package and composes the text
  * response builder without inspecting the JSON resource representation.
  */
-pub json[T](value: T, status: Int = 200)[JsonEncodable[T]]: Response ->
+pub json(value: JsonEncodable, status: Int = 200): Response ->
     json_text(json_to_string(encode(value)), status).
 
 /**
@@ -227,7 +227,7 @@ pub json(response: Response, value: Int): Response ->
 /**
  * Replaces the body and content type while preserving the configured status and headers.
  */
-pub (response: Response) json[T](value: T)[JsonEncodable[T]]: Response ->
+pub (response: Response) json(value: JsonEncodable): Response ->
     response.json_payload(json_to_string(encode(value))).
 
 (response: Response) json_payload(payload: String): Response ->

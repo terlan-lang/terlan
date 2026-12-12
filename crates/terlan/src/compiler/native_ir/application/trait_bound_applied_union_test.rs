@@ -13,10 +13,10 @@ import applied_union.MessageHandler.
 import std.core.Result.{Ok}.
 import applied_union.MessageHandler.{MessageHandler}.
 import std.core.Result.{Result}.
-handle_with[Handler, Message, Output, Failure](
+handle_with[Handler, Message, Output, Failure]<Handler: MessageHandler[Handler, Message, Output, Failure]>(
     handler: Handler,
     message: Message,
-)[MessageHandler[Handler, Message, Output, Failure]]: Result[Output, Failure] ->
+): Result[Output, Failure] ->
     handler.handle(message).
 pub check(): Bool ->
     handle_with(Handler(10), Open[String]("abc")) == Ok(13)
@@ -75,10 +75,10 @@ import chained_handler.MessageHandler.
 import std.core.Result.{Ok}.
 import chained_handler.MessageHandler.{MessageHandler}.
 import std.core.Result.{Result}.
-handle_with[Handler, Message, Output, Failure](
+handle_with[Handler, Message, Output, Failure]<Handler: MessageHandler[Handler, Message, Output, Failure]>(
     handler: Handler,
     message: Message,
-)[MessageHandler[Handler, Message, Output, Failure]]: Result[Output, Failure] ->
+): Result[Output, Failure] ->
     handler.handle(message).
 pub check(): Bool ->
     (when {

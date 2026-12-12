@@ -1,4 +1,4 @@
-/** Typed callable constraints written between parameters and the return type. */
+/** Typed callable constraints written in the declaration head. */
 module self_host.CallableConstraintSyntax.
 
 import self_host.TypeSyntax.{TypeParse}.
@@ -10,6 +10,16 @@ pub struct CallableConstraints {
     valid: Bool,
     values: List[TypeParse],
     message: String,
+}.
+
+pub struct CallableHead {
+    source: String,
+    constraints: CallableConstraints,
+}.
+
+pub constructor CallableHead {
+    (source: String, constraints: CallableConstraints): CallableHead ->
+        CallableHead {source: source, constraints: constraints}
 }.
 
 pub constructor CallableConstraints {

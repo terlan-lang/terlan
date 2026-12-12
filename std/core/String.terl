@@ -57,7 +57,7 @@ pub trait Show[T] {
  * Renders a value through its Show implementation. String interpolation uses
  * this ordinary generic function, including its compile-time trait obligation.
  */
-pub show[T](value: T)[Show[T]]: String ->
+pub show(value: Show): String ->
     value.to_string().
 
 /**

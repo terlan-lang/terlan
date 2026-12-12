@@ -96,7 +96,7 @@ ReceiverType ::= TypeExpr .
 NamedCallableStart ::= ? start of a named callable declaration ? .
 FunctionBodyArrow ::= ? arrow starting a typed function or constructor body ? .
 MethodFunction
-  ::= NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ FunctionBodyArrow Expr ] .
+  ::= NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" ":" TypeExpr [ FunctionBodyArrow Expr ] .
 
 ModuleDecl ::= "module" ModulePath .
 
@@ -202,11 +202,11 @@ StructuralParameterPattern
    | StringLiteral
    .
 
-TypedFunction ::= NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ FunctionBodyArrow Expr ] .
+TypedFunction ::= NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" ":" TypeExpr [ FunctionBodyArrow Expr ] .
 ClauseFunction ::= NamedCallableStart NameRef FunctionClauseOpen [ PatternList ] ")" [ "where" AssignmentExpr ] "->" AssignmentExpr { ";" NamedCallableStart NameRef FunctionClauseOpen [ PatternList ] ")" [ "where" AssignmentExpr ] "->" AssignmentExpr } .
 FunctionClauseOpen ::= ? opening parenthesis of an untyped function clause ? .
 PatternList ::= Pattern { "," Pattern } [ "," ] .
-TraitMethodDecl ::= { Annotation } [ Receiver ] NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ FunctionBodyArrow Expr ] .
+TraitMethodDecl ::= { Annotation } [ Receiver ] NamedCallableStart NameRef [ CallableTypeParams ] "(" [ ParamList ] ")" ":" TypeExpr [ FunctionBodyArrow Expr ] .
 TraitImplMethod ::= MethodDecl | FunctionDecl .
 TraitRef ::= AppliedTypeRef .
 AppliedTypeRef ::= TypeRef [ TypeArgs ] .
@@ -234,8 +234,6 @@ TypeKeyedField ::= TypeKeyedFieldName ":" TypeExpr .
 TypeKeyedFieldName ::= NameRef | "_" | "template" | StringLiteral | AtomLiteralExpr .
 TypeLiteral ::= Int | Float | StringLiteral .
 AtomTypeLiteral ::= "Atom" "[" StringLiteral "]" .
-ConstraintList ::= "[" Constraint { "," Constraint } "]" .
-Constraint ::= TraitRef .
 
 Expr ::= AssignmentExpr { ";" AssignmentExpr } .
 AssignmentExpr ::= LambdaExpr | QuoteExpr | LetExpr | RefutableExpr | AssignExpr .

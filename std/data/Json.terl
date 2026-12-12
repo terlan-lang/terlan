@@ -22,17 +22,12 @@ import std.core.{Error, Option, Result, String}.
  */
 pub opaque type Json.
 
-/**
- * Values with a built-in JSON representation. Checked recursively at the call site.
- */
-pub trait JsonEncodable[T] {
-}.
+/** Values with a built-in JSON representation. Checked recursively at the call site. */
+pub trait JsonEncodable[T] {}.
 
-/**
- * Encodes a value using its JSON representation.
- */
+/** Encodes a value using its JSON representation. */
 @compiler.native
-pub encode[T](value: T)[JsonEncodable[T]]: Json.
+pub encode(value: JsonEncodable): Json.
 
 /**
  * JsonError is the portable error returned by JSON operations.
@@ -224,7 +219,7 @@ pub object(): Json.
  * builder capability without exposing the backend array representation.
  */
 @compiler.native {std.data.json.array_push}
-pub (mut json: Json) push[T](value: T)[JsonEncodable[T]]: Json.
+pub (mut json: Json) push(value: JsonEncodable): Json.
 
 /**
  * Appends another array and returns the same array for fluent construction.
@@ -242,7 +237,7 @@ pub (mut json: Json) extend(values: Json): Json.
  * or aliasing the backend JSON representation.
  */
 @compiler.native {std.data.json.array_set}
-pub (mut json: Json) set[T](index: Int, value: T)[JsonEncodable[T]]: Json.
+pub (mut json: Json) set(index: Int, value: JsonEncodable): Json.
 
 /**
  * Inserts or replaces a member on a JSON object.
@@ -253,8 +248,7 @@ pub (mut json: Json) set[T](index: Int, value: T)[JsonEncodable[T]]: Json.
  * builder capability without exposing the backend object representation.
  */
 @compiler.native {std.data.json.object_put}
-pub (mut json: Json) put[T](key: String, value: T)[JsonEncodable[T]]: Json.
-
+pub (mut json: Json) put(key: String, value: JsonEncodable): Json.
 /**
  * Removes one existing member from a JSON object.
  *

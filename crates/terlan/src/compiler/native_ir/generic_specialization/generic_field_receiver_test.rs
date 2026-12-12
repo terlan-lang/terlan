@@ -62,11 +62,11 @@ import receiver_result.Observation.{Observation}.
 import receiver_result.State.{State}.
 import receiver_result.Timestamp.{Timestamp, value}.
 
-pub start[ObservationValue, StrategyState, ExecutionState](
+pub start[ObservationValue, StrategyState, ExecutionState]<ObservationValue: ObservationContract[ObservationValue]>(
     first: ObservationValue,
     strategy_state: StrategyState,
     execution_state: ExecutionState,
-)[ObservationContract[ObservationValue]]: State[StrategyState, ExecutionState] ->
+): State[StrategyState, ExecutionState] ->
     let observed_at = first.observed_at();
     State(strategy_state, execution_state, observed_at).
 
@@ -156,7 +156,7 @@ pub trait ActorMessage[T] {
 pub impl ActorMessage[T] for T {
     (value: T) message(): T -> value.
 }.
-pub (process: Process[T]) send[T](message: Message[T])[ActorMessage[T]]: Unit ->
+pub (process: Process[T]) send[T]<T: ActorMessage[T]>(message: Message[T]): Unit ->
     native.
 "#,
     ]);

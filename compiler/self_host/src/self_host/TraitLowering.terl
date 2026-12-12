@@ -332,13 +332,14 @@ method_parameters_closed(open: Int, close: Int, colon: Int): Bool ->
 
 @pure
 method_constraints(
+    head_constraints: CallableConstraints,
     value: String,
     close: Int,
     colon: Int,
     parameters_closed: Bool,
 ): CallableConstraints ->
     if {
-        parameters_closed -> CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
+        parameters_closed -> CallableConstraintParser.with_suffix(head_constraints, value.utf8_slice(close + 1, colon - close - 1));
         _ -> CallableConstraintParser.parse("")
     }.
 
@@ -373,7 +374,7 @@ trait_method(source: String): TraitMethodSyntax ->
             value.byte_size() > 0 and value.utf8_byte_at(0) == 40 -> matching_parenthesis(value, 1, 1);
             _ -> -1
         };
-    let callable =
+    let raw_callable =
         if {
             receiver_close > 0 -> String.trim(
                 value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1),
@@ -385,6 +386,8 @@ trait_method(source: String): TraitMethodSyntax ->
             receiver_close > 0 -> ParameterParser.parse(value.utf8_slice(1, receiver_close - 1));
             _ -> ParameterParser.parse("")
         };
+    let head = CallableConstraintParser.head(raw_callable);
+    let callable = head.source;
     let open = Delimited.top_level_byte(callable, 40);
     let close = method_close(callable, open);
     let colon = Delimited.top_level_byte(callable, 58);
@@ -392,7 +395,7 @@ trait_method(source: String): TraitMethodSyntax ->
     let parameters_closed = method_parameters_closed(open, close, colon);
     let parameter_text = method_parameter_text(callable, open, close, parameters_closed);
     let parameters = [receiver | ParameterParser.parse_all(parameter_text)];
-    let constraints = method_constraints(callable, close, colon, parameters_closed);
+    let constraints = method_constraints(head.constraints, callable, close, colon, parameters_closed);
     let return_end = method_return_end(callable, arrow);
     let return_type = method_return_type(callable, colon, return_end);
     let body = method_body(callable, arrow);

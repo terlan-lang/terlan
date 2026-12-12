@@ -4,5 +4,5 @@ pub trait Eq[A] {
     (left: A) equal(right: A): Bool.
 }.
 
-pub is_same[A](left: A, right: A)[Eq[A]]: Bool ->
+pub is_same[A]<A: Eq[A]>(left: A, right: A): Bool ->
     left.equal(right).

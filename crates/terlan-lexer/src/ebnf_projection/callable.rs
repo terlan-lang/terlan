@@ -96,12 +96,6 @@ pub(super) fn boundaries(tokens: &[Token]) -> Boundaries {
             continue;
         };
         cursor = close + 1;
-        if kind(cursor) == Some(&TokenKind::LBracket) {
-            let Some(close) = closes[cursor] else {
-                continue;
-            };
-            cursor = close + 1;
-        }
         if kind(cursor) == Some(&TokenKind::Colon) {
             result.starts.push(*original);
         } else if depths[index] == 0
@@ -151,7 +145,7 @@ mod tests {
 
     #[test]
     fn identifies_signatures_without_parsing_their_parameters() {
-        let source = "plain(): Int. generic[T](x: T)[Show[T]]: T. const answer(): Int -> 42. (self: Thing) read(): Int. trait View { render(): String. }";
+        let source = "plain(): Int. generic[T]<T: Show[T]>(x: T): T. const answer(): Int -> 42. (self: Thing) read(): Int. trait View { render(): String. }";
         let tokens = crate::lex(source).unwrap();
         let names: Vec<_> = boundaries(&tokens)
             .starts
@@ -159,6 +153,18 @@ mod tests {
             .map(|&index| tokens[index].text.as_str())
             .collect();
         assert_eq!(names, ["plain", "generic", "answer", "read", "render"]);
+    }
+
+    #[test]
+    fn trailing_constraint_lists_do_not_form_callable_boundaries() {
+        let source = "legacy[T](value: T)[Show[T]]: T. current[T]<T: Show[T]>(value: T): T.";
+        let tokens = crate::lex(source).unwrap();
+        let names: Vec<_> = boundaries(&tokens)
+            .starts
+            .iter()
+            .map(|&index| tokens[index].text.as_str())
+            .collect();
+        assert_eq!(names, ["current"]);
     }
 
     #[test]

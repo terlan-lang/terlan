@@ -298,10 +298,10 @@ pub struct Implementation implements Handler[Implementation, Message, Output, In
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
     Ok(Output(message.value())).
-handle_with[Implementation, Message, Output, Failure](
+handle_with[Implementation, Message, Output, Failure]<Implementation: Handler[Implementation, Message, Output, Failure]>(
     implementation: Implementation,
     message: Message,
-)[Handler[Implementation, Message, Output, Failure]]: Result[Output, Failure] ->
+): Result[Output, Failure] ->
     implementation.handle(message).
 @test
 pub preserves_result_layout(): Bool ->

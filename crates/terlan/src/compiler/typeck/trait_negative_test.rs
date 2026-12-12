@@ -84,7 +84,7 @@ pub impl JsonEncode[T] for T {\n\
     (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
+pub encode_any[T]<T: JsonEncode[T]>(value: T): String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
     );
 
@@ -110,7 +110,7 @@ pub impl JsonEncode[T] for T {\n\
     (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
+pub encode_any[T]<T: JsonEncode[T]>(value: T): String -> value.encode().\n\
 pub expose(value: PublicValue): String -> encode_any(value).\n",
     );
 
@@ -123,7 +123,7 @@ fn syntax_output_rejects_imported_generic_trait_fallback_for_denied_target() {
     let diagnostics = check_syntax_output_with_interface(
         "module denied_imported_generic_fallback.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
+pub encode_any[T]<T: JsonEncode[T]>(value: T): String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
@@ -147,7 +147,7 @@ fn syntax_output_rejects_std_show_fallback_for_secret() {
         "module denied_std_show_fallback.\n\
 import std.core.Secret.{Secret}.\n\
 import std.core.String.{Show}.\n\
-pub render[T](value: T)[Show[T]]: String -> value.to_string().\n\
+pub render[T]<T: Show[T]>(value: T): String -> value.to_string().\n\
 pub leak(value: Secret): String -> render(value).\n",
         "std/core/Secret.terl",
     );
@@ -198,7 +198,7 @@ fn syntax_output_accepts_std_show_for_int() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "module allowed_std_show.\n\
 import std.core.String.{Show}.\n\
-pub render[T](value: T)[Show[T]]: String -> value.to_string().\n\
+pub render[T]<T: Show[T]>(value: T): String -> value.to_string().\n\
 pub expose(value: Int): String -> render(value).\n",
         "std/core/String.terl",
     );

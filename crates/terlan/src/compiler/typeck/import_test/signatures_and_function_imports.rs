@@ -799,7 +799,7 @@ fn imported_member_type_does_not_shadow_same_provider_trait() {
         "module fixture.Consumer.\n\
          import fixture.Ordering.{Ordering}.\n\
          import fixture.Ordering.Comparison.\n\
-         pub compare[T](left: T, right: T)[Ordering[T]]: Comparison ->\n\
+         pub compare[T]<T: Ordering[T]>(left: T, right: T): Comparison ->\n\
              Ordering.compare(left, right).\n",
     )
     .expect("ordering consumer");

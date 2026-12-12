@@ -1,6 +1,31 @@
 use crate::terlan_syntax::parse_module;
 use crate::terlan_syntax::parse_tree::{Decl, Pattern};
 
+#[test]
+fn rejects_trailing_trait_constraints_on_every_callable_surface() {
+    for declaration in [
+        "pub filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router -> filter.",
+        "pub (router: Router) filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router -> router.",
+        "pub trait Filters[Owner] { (owner: Owner) filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router. }.",
+        "pub impl Filters[Router] for Router { (router: Router) filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router -> router. }.",
+    ] {
+        let source = format!("module rejected. {declaration}");
+        assert!(parse_module(&source).is_err(), "old syntax accepted: {source}");
+        assert!(crate::terlan_syntax::format_source_module(&source).is_err());
+    }
+    assert!(
+        crate::terlan_syntax::parse_interface_module_as_syntax_output(
+            "module rejected. pub filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router."
+        )
+        .is_err()
+    );
+    assert!(crate::terlan_syntax::parse_script_as_syntax_output(
+        "filter[Filter](filter: Filter)[RequestFilter[Filter]]: Router -> filter.\nUnit.",
+        "script.Rejected",
+    )
+    .is_err());
+}
+
 /// Verifies local bindings may still be named `shape`.
 ///
 /// Inputs:
@@ -191,24 +216,13 @@ fn formal_trait_methods_preserve_mutable_parameters() {
     assert!(!method.params[2].is_mutable);
 }
 
-/// Verifies canonical callable constraint-list parsing.
-///
-/// Inputs:
-/// - A module containing a generic function with `[Eq[A], Show[A]]` after
-///   its parameter list.
-///
-/// Output:
-/// - Parsed function declaration with preserved generic-bound strings.
-///
-/// Transformation:
-/// - Exercises the canonical EBNF constraint-list position and confirms
-///   constraints are kept for typechecker lowering.
+/// Callable obligations stay in the declaration head.
 #[test]
-fn parses_function_declaration_with_constraint_list() {
+fn parses_function_declaration_with_head_constraints() {
     let source = r#"
 module bounds_demo.
 
-pub debug[A](X: A, Y: A)[Eq[A], Show[A]]: Text ->
+pub debug[A]<A: Eq[A] + Show[A]>(X: A, Y: A): Text ->
     case Eq.equal(X, Y) {
         true -> Show.render(X);
         false -> "neq"
@@ -224,7 +238,7 @@ pub debug[A](X: A, Y: A)[Eq[A], Show[A]]: Text ->
     assert_eq!(function.params.len(), 2);
     assert_eq!(
         function.generic_bounds,
-        vec!["Eq[A]".to_string(), "Show[A]".to_string()]
+        vec!["A: Eq[A] + Show[A]".to_string()]
     );
 }
 
@@ -614,35 +628,9 @@ full_name({name, family}) ->
         );
 }
 
-/// Verifies canonical constraint lists on non-function callable forms.
-///
-/// Inputs:
-/// - A module containing a trait method, receiver method, and explicit impl
-///   method with post-parameter constraint lists.
-///
-/// Output:
-/// - Parsed declarations whose `generic_bounds` preserve each constraint
-///   as type-reference text.
-///
-/// Transformation:
-/// - Exercises all callable parser paths that share the canonical
-///   `[TraitRef]` constraint-list syntax.
-///
-/// Verifies canonical constraint lists on non-function callable forms.
-///
-/// Inputs:
-/// - A module containing a trait method, receiver method, and explicit impl
-///   method with post-parameter constraint lists.
-///
-/// Output:
-/// - Parsed declarations whose `generic_bounds` preserve each constraint
-///   as type-reference text.
-///
-/// Transformation:
-/// - Exercises all callable parser paths that share the canonical
-///   `[TraitRef]` constraint-list syntax.
+/// Preserves declaration-head constraints on receiver, trait, and impl methods.
 #[test]
-fn parses_method_trait_method_and_impl_method_constraint_lists() {
+fn parses_method_trait_method_and_impl_method_head_constraints() {
     let source = r#"
 module bounds_surfaces.
 
@@ -651,14 +639,14 @@ pub struct User {
 }.
 
 pub trait Show[T] {
-    show[A](value: A)[Eq[A]]: String.
+    show[A]<A: Eq[A]>(value: A): String.
 }.
 
-pub (user: User) label[A](value: A)[Show[A]]: String ->
+pub (user: User) label[A]<A: Show[A]>(value: A): String ->
     Show.show(value).
 
 pub impl Show[User] for User {
-    show[A](value: A)[Eq[A]]: String ->
+    show[A]<A: Eq[A]>(value: A): String ->
         "user".
 }.
 "#;
@@ -671,14 +659,14 @@ pub impl Show[User] for User {
     };
     assert_eq!(
         trait_decl.methods[0].generic_bounds,
-        vec!["Eq[A]".to_string()]
+        vec!["A: Eq[A]".to_string()]
     );
 
     let method_decl = match &module.declarations[2] {
         Decl::Method(method_decl) => method_decl,
         _ => panic!("expected method declaration"),
     };
-    assert_eq!(method_decl.generic_bounds, vec!["Show[A]".to_string()]);
+    assert_eq!(method_decl.generic_bounds, vec!["A: Show[A]".to_string()]);
 
     let impl_decl = match &module.declarations[3] {
         Decl::TraitImpl(impl_decl) => impl_decl,
@@ -686,7 +674,7 @@ pub impl Show[User] for User {
     };
     assert_eq!(
         impl_decl.methods[0].generic_bounds,
-        vec!["Eq[A]".to_string()]
+        vec!["A: Eq[A]".to_string()]
     );
 }
 

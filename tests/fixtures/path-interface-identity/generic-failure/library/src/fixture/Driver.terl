@@ -30,10 +30,10 @@ pub constructor DriverState[State] {
         DriverState {state: state}
 }.
 
-pub run[Implementation, State, Failure](
+pub run[Implementation, State, Failure]<Implementation: Adapter[Implementation, State, Failure]>(
     implementation: Implementation,
     state: State,
-)[Adapter[Implementation, State, Failure]]: Result[DriverState[State], DriverFailure[Failure]] ->
+): Result[DriverState[State], DriverFailure[Failure]] ->
     case implementation.execute(state) {
         Err(reason) -> Err(AdapterFailed(reason));
         Ok(transition) -> Ok(DriverState(transition.current))

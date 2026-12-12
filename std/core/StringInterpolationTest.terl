@@ -14,7 +14,7 @@ impl Show[Label] for Label {
         "label:${value.value}".
 }.
 
-render[T](value: T)[Show[T]]: String ->
+render(value: Show): String ->
     "<${value}>".
 
 @test

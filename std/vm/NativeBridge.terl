@@ -80,8 +80,8 @@ pub trait NativeBridgeRuntime[Resource, Command, Reply] extends Supervised[Nativ
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub start[Resource](
-    resource: Resource,
-)[NativeTransfer[Resource]]: Result[NativeBridge[Resource], Error].
+    resource: NativeTransfer[Resource],
+): Result[NativeBridge[Resource], Error].
 
 /**
  * Sends a synchronous command to a native bridge worker.
@@ -93,9 +93,9 @@ pub start[Resource](
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply](
-    command: Command,
-)[NativeTransfer[Command], NativeTransfer[Reply]]: Result[Reply, Error].
+pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply]<Reply: NativeTransfer>(
+    command: NativeTransfer[Command],
+): Result[Reply, Error].
 
 /**
  * Disposes the native resource owned by a bridge worker.

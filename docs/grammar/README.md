@@ -55,8 +55,14 @@ not a source token; trailing whitespace and comments are permitted.
   still applies. `value as Foo as Bar` likewise nests left to right.
 - Comma and semicolon policies are production-specific. Value and pattern
   lists and call arguments permit trailing commas; type arguments, type
-  parameters, and constraint lists currently do not. Universal trailing
+  parameters, and declaration-head constraints currently do not. Universal trailing
   commas would require a coordinated language change, not an EBNF-only edit.
+- Callable parameters may name a trait directly, such as
+  `(router: Router) filter(filter: RequestFilter): Router`. Named trait
+  arguments preserve shared concrete types. Advanced obligations can use the
+  existing declaration-head constraints. Constraint lists after `)` are syntax
+  errors on functions, receiver methods, trait methods, and implementations;
+  interfaces and scripts follow the same rule.
 - Ordinary expression assignment targets indexed locations. Plain `x = y`
   is not general expression assignment; script bindings and named arguments
   have separate rules. `mut` receiver behavior is described under Methods.
