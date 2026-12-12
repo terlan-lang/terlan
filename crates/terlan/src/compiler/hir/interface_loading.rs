@@ -75,7 +75,7 @@ pub fn load_interfaces_from_file_set(file_path: &str) -> HashMap<String, ModuleI
     let current = Path::new(file_path);
     let base = current.parent().unwrap_or(Path::new("."));
     load_interfaces_from_dir(base, &mut interfaces);
-    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
+    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces, None);
     interfaces
 }
 
@@ -196,7 +196,12 @@ pub fn load_imported_interfaces_from_file_set(
         .into_iter()
         .collect::<std::collections::BTreeSet<_>>();
     required.extend(collapsed_summary_import_candidates(module));
-    crate::formal_pipeline::load_required_standard_interfaces(file_path, required, &mut interfaces);
+    crate::formal_pipeline::load_required_standard_interfaces(
+        file_path,
+        required,
+        &mut interfaces,
+        None,
+    );
 
     interfaces
 }

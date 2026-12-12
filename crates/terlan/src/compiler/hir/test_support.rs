@@ -10,7 +10,7 @@ pub(crate) fn checked_in_std_interfaces_for_module(
     module: &SyntaxModuleOutput,
 ) -> HashMap<String, ModuleInterface> {
     let mut catalog = HashMap::new();
-    crate::formal_pipeline::load_embedded_std_interfaces(&mut catalog);
+    crate::formal_pipeline::load_embedded_std_interfaces(&mut catalog, None);
     let mut pending = syntax_module_import_identities(module)
         .into_iter()
         .filter(|module_name| module_name.starts_with("std."))

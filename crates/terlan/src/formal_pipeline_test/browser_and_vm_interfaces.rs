@@ -106,7 +106,7 @@ pub accepts(value: Document): Document ->
 fn embedded_std_interfaces_include_beam_bridge_contracts() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let agent = interfaces
         .get("std.vm.Agent")
@@ -458,7 +458,7 @@ fn embedded_std_interfaces_include_beam_bridge_contracts() {
 fn embedded_std_interfaces_include_vm_scheduler_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let scheduler = interfaces
         .get("std.vm.Scheduler")
@@ -576,7 +576,7 @@ fn embedded_std_interfaces_include_vm_scheduler_contract() {
 fn embedded_std_interfaces_include_vm_fault_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let fault = interfaces
         .get("std.vm.Fault")
@@ -645,7 +645,7 @@ fn embedded_std_interfaces_include_vm_fault_contract() {
 fn embedded_std_interfaces_include_vm_distributed_state_contract() {
     let mut interfaces = HashMap::new();
 
-    load_embedded_std_interfaces(&mut interfaces);
+    load_embedded_std_interfaces(&mut interfaces, None);
 
     let state = interfaces
         .get("std.vm.DistributedState")

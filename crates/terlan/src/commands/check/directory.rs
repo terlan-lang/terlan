@@ -415,7 +415,8 @@ pub(crate) fn run_check_dir(
     if let Some(graph) = &source_graph {
         interfaces.extend(graph.interfaces.clone());
     }
-    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
+    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces, syntax_cache.as_ref());
     if let Some((file, _, _)) = parsed_modules.first() {
         let required = parsed_modules
             .iter()
@@ -425,6 +426,7 @@ pub(crate) fn run_check_dir(
             &file.to_string_lossy(),
             required,
             &mut interfaces,
+            syntax_cache.as_ref(),
         );
     }
 
