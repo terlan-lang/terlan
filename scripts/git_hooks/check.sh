@@ -743,6 +743,18 @@ run_specialized_rust_test_owners() {
   for profile in union postgres; do
     changed="${specialized_rust_tests}.${profile}"
     [[ -s "$changed" ]] || continue
+    # The complete local workspace owner executes every union-profile test.
+    # Keep focused execution for partial/delegated scopes and the disjoint
+    # PostgreSQL profile; do not treat a selected partial suite as a superset.
+    if [[ "$profile" == union \
+      && "${hosted_affected_rust_lanes:-run}" == run \
+      && "${hosted_workspace_suite_mode:-complete}" == complete \
+      && "${TERLAN_CARGO_TEST_PROFILE:-dev}" == dev \
+      && ( -z "${TERLAN_TEST_SUITE_SCOPE:-}" || "${TERLAN_TEST_SUITE_SCOPE:-}" == complete ) ]] \
+      && lane_has workspace; then
+      echo 'pre-commit: complete workspace suite owns changed union-profile Rust tests'
+      continue
+    fi
     ensure_orchestrator || return $?
     case "$profile" in
       union) features=(--features validation-union) ;;
@@ -1244,9 +1256,9 @@ if lane_has proofs; then
   run_proof_evidence
 fi
 
-# A changed test fixture must fail before its broad owning lane. The shared
-# Cargo harness is content-addressed, so the subsequent workspace superset
-# reuses the executable rather than compiling another copy.
+# Run changed owners early unless the complete local workspace suite will
+# execute the same union-profile inventory. Feature-specific owners remain
+# independent even when that complete suite is selected.
 run_specialized_rust_test_owners
 
 # Focused Terlan and generated-contract checks above are cheaper and produce
