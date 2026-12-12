@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::OnceLock;
 
+use terlan_source_cache::DiskSourceCache;
+
 use crate::terlan_hir::{
     load_interfaces_from_dir, syntax_module_output_to_interface, ModuleInterface,
 };
@@ -18,7 +20,8 @@ pub(crate) fn load_external_interfaces(
     cache_dir: Option<&Path>,
 ) -> HashMap<String, ModuleInterface> {
     let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
-    load_embedded_std_interfaces(&mut interfaces);
+    let cache = cache_dir.and_then(super::source_artifacts::open);
+    load_embedded_std_interfaces(&mut interfaces, cache.as_ref());
     interfaces
 }
 
@@ -36,7 +39,8 @@ pub(crate) fn load_external_interfaces_for_module(
             .filter(|entry| entry.module == "std.core" || entry.module.starts_with("std.core."))
             .map(|entry| entry.module.to_string()),
     );
-    load_required_standard_interfaces(path, required, &mut interfaces);
+    let cache = cache_dir.and_then(super::source_artifacts::open);
+    load_required_standard_interfaces(path, required, &mut interfaces, cache.as_ref());
     interfaces
 }
 
@@ -47,8 +51,9 @@ pub(crate) fn load_required_standard_interfaces(
     path: &str,
     mut required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
+    cache: Option<&DiskSourceCache>,
 ) {
-    required.extend(receiver_capability_modules(path));
+    required.extend(receiver_capability_modules(cache));
     let mut visited = BTreeSet::new();
     let mut source_modules = BTreeMap::new();
     while let Some(module_name) = required.pop_first() {
@@ -62,7 +67,7 @@ pub(crate) fn load_required_standard_interfaces(
         .and_then(|source_path| {
             let source = std::fs::read_to_string(&source_path).ok()?;
             let syntax =
-                super::parse_source_as_syntax_output(&source_path.to_string_lossy(), &source)
+                super::source_artifacts::parse(cache, &source_path.to_string_lossy(), &source)
                     .ok()?;
             (syntax.module_name == module_name).then(|| (syntax.module_name.clone(), syntax))
         });
@@ -70,7 +75,8 @@ pub(crate) fn load_required_standard_interfaces(
             let entry = EMBEDDED_STD_INTERFACES
                 .iter()
                 .find(|entry| entry.module == module_name && !entry.namespace)?;
-            let syntax = super::parse_source_as_syntax_output(
+            let syntax = super::source_artifacts::parse(
+                cache,
                 &format!("{}.terl", entry.module),
                 entry.source,
             )
@@ -94,12 +100,12 @@ pub(crate) fn load_required_standard_interfaces(
 /// Finds shipped modules that export public trait conformances. Receiver
 /// methods are type capabilities, so their provider interfaces must be
 /// available even when source does not import the trait name.
-fn receiver_capability_modules(_path: &str) -> BTreeSet<String> {
+fn receiver_capability_modules(cache: Option<&DiskSourceCache>) -> BTreeSet<String> {
     EMBEDDED_STD_INTERFACES
         .iter()
         .filter(|entry| !entry.namespace && entry.source.contains("pub impl "))
         .filter_map(|entry| {
-            let (module, interface) = cached_embedded_std_interface(entry)?;
+            let (module, interface) = cached_embedded_std_interface(entry, cache)?;
             interface
                 .trait_conformances
                 .iter()
@@ -135,14 +141,18 @@ fn load_adjacent_and_cached_interfaces(
 }
 
 /// Loads every compiler-embedded stdlib summary once per compiler process.
-pub(crate) fn load_embedded_std_interfaces(interfaces: &mut HashMap<String, ModuleInterface>) {
+pub(crate) fn load_embedded_std_interfaces(
+    interfaces: &mut HashMap<String, ModuleInterface>,
+    cache: Option<&DiskSourceCache>,
+) {
     static EMBEDDED_INTERFACES: OnceLock<HashMap<String, ModuleInterface>> = OnceLock::new();
     let embedded = EMBEDDED_INTERFACES.get_or_init(|| {
         let sources = EMBEDDED_STD_INTERFACES
             .iter()
             .filter(|entry| !entry.namespace)
             .filter_map(|entry| {
-                let syntax = super::parse_source_as_syntax_output(
+                let syntax = super::source_artifacts::parse(
+                    cache,
                     &format!("{}.terl", entry.module),
                     entry.source,
                 )
@@ -214,9 +224,10 @@ fn expand_source_interface_includes(
 /// Uses the same content-keyed, synchronized parsing as file-backed interfaces.
 fn cached_embedded_std_interface(
     entry: &'static super::embedded_interfaces::EmbeddedStdInterface,
+    cache: Option<&DiskSourceCache>,
 ) -> Option<(String, ModuleInterface)> {
     let syntax =
-        super::parse_source_as_syntax_output(&format!("{}.terl", entry.module), entry.source)
+        super::source_artifacts::parse(cache, &format!("{}.terl", entry.module), entry.source)
             .ok()?;
     let module = syntax.module_name.clone();
     Some((module, syntax_module_output_to_interface(&syntax)))

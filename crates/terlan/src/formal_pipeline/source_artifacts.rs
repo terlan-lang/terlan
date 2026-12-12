@@ -1,0 +1,37 @@
+//! Persistent syntax artifacts; interfaces and conformance remain graph-local.
+
+use std::path::Path;
+
+use terlan_source_cache::DiskSourceCache;
+
+/// Opens the bounded shared syntax store for this exact frontend and build policy.
+pub(crate) fn open(directory: &Path) -> Option<DiskSourceCache> {
+    let revision = concat!(
+        env!("CARGO_PKG_VERSION"),
+        ":",
+        env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
+        ":",
+        env!("TERLAN_NATIVE_BUILD_POLICY_SHA256"),
+    );
+    DiskSourceCache::open(
+        &directory.join("source-artifacts.sqlite3"),
+        revision.as_bytes(),
+        2048,
+        64 * 1024 * 1024,
+    )
+}
+
+/// Reuses exact source bytes without retaining provider resolution decisions.
+pub(crate) fn parse(
+    cache: Option<&DiskSourceCache>,
+    path: &str,
+    source: &str,
+) -> crate::terlan_syntax::ebnf::EbnfCompileResult<crate::terlan_syntax::SyntaxModuleOutput> {
+    let produce = || super::parse_source_as_syntax_output(path, source);
+    match cache {
+        Some(cache) => cache
+            .get_or_try_insert(path.as_bytes(), source.as_bytes(), produce)
+            .map(|(syntax, _)| syntax),
+        None => produce(),
+    }
+}

@@ -31,21 +31,10 @@ pub(super) fn collect(
     state: &CliState,
 ) -> Result<Vec<SourceInput>, String> {
     let started = Instant::now();
-    let revision = concat!(
-        env!("CARGO_PKG_VERSION"),
-        ":",
-        env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
-        ":",
-        env!("TERLAN_NATIVE_BUILD_POLICY_SHA256"),
-    );
-    let cache = state.cache_dir.as_ref().and_then(|directory| {
-        DiskSourceCache::open(
-            &directory.join("source-artifacts.sqlite3"),
-            revision.as_bytes(),
-            2048,
-            64 * 1024 * 1024,
-        )
-    });
+    let cache = state
+        .cache_dir
+        .as_deref()
+        .and_then(crate::formal_pipeline::source_artifacts::open);
     let mut reuse = Reuse::default();
     let roots = roots
         .iter()

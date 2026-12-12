@@ -22,6 +22,7 @@ impl SourceInterfaceGraph {
         cache_dir: Option<&Path>,
     ) -> Self {
         let mut timings = super::phase_timings::FormalPipelineTimings::new("source-interfaces");
+        let cache = cache_dir.and_then(super::source_artifacts::open);
         let mut directories = BTreeSet::new();
         let mut active_path = None;
         let mut local_modules: BTreeMap<String, SyntaxModuleOutput> = BTreeMap::new();
@@ -54,6 +55,7 @@ impl SourceInterfaceGraph {
                 &path.to_string_lossy(),
                 required,
                 &mut interfaces,
+                cache.as_ref(),
             );
         }
         timings.mark("required-standard");
@@ -61,7 +63,7 @@ impl SourceInterfaceGraph {
             interfaces.insert(name.clone(), syntax_module_output_to_interface(syntax));
         }
         timings.mark("source-declarations");
-        super::interface_loading::load_embedded_std_interfaces(&mut interfaces);
+        super::interface_loading::load_embedded_std_interfaces(&mut interfaces, cache.as_ref());
         timings.mark("embedded-standard");
         let modules = declarations.into_values().collect::<Vec<_>>();
         super::interface_contract::expand_interface_graph(&modules, &mut interfaces);
