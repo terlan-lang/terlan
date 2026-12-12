@@ -138,27 +138,21 @@ elif [[ "$compiler_build" == false ]]; then
   run_plan "$terlc"
 fi
 
-run_changed_rust_headroom() {
-  local compiler=$1 candidate_commit candidate_tree cache_root runner source_identity
-  candidate_tree=$(git write-tree)
-  candidate_commit=$(
-    printf 'pre-commit changed Rust headroom\n' \
-      | GIT_AUTHOR_NAME=terlan-pre-commit \
-        GIT_AUTHOR_EMAIL=pre-commit@terlan.invalid \
-        GIT_COMMITTER_NAME=terlan-pre-commit \
-        GIT_COMMITTER_EMAIL=pre-commit@terlan.invalid \
-        git commit-tree "$candidate_tree" -p "$base"
-  )
+# Both policies execute the same source image. Keep policy result receipts
+# separate, but reuse construction under the exact source and binary identity.
+run_rust_quality_policy() {
+  local compiler=$1 runner=$2 source_tree=$3 cache_root source_identity
+  shift 3
+  test "${1:-}" = --
+  shift
   cache_root="$CARGO_TARGET_DIR/terlan-cache/rust-headroom"
-  runner=${TERLAN_VM_RUNNER:-$(dirname "$compiler")/terlan-vm}
   source_identity=$(
     git rev-parse \
-      "$candidate_commit:scripts/self_validation/rust_quality" \
-      "$candidate_commit:std" \
+      "$source_tree:scripts/self_validation/rust_quality" \
+      "$source_tree:std" \
       | sha256sum \
       | awk '{print $1}'
   )
-  echo 'pre-commit: early changed Rust file headroom'
   TERLAN_RUST_QUALITY_ROOT="$PWD" \
     bash scripts/git_hooks/run_cached_terlan_script.sh \
       "$compiler" \
@@ -168,7 +162,24 @@ run_changed_rust_headroom() {
       "$cache_root/build" \
       "$cache_root/compiler" \
       "$source_identity" \
-      -- file-headroom-changed-check "$validated_tree" "$candidate_commit"
+      -- "$@"
+}
+
+run_changed_rust_headroom() {
+  local compiler=$1 candidate_commit candidate_tree runner
+  candidate_tree=$(git write-tree)
+  candidate_commit=$(
+    printf 'pre-commit changed Rust headroom\n' \
+      | GIT_AUTHOR_NAME=terlan-pre-commit \
+        GIT_AUTHOR_EMAIL=pre-commit@terlan.invalid \
+        GIT_COMMITTER_NAME=terlan-pre-commit \
+        GIT_COMMITTER_EMAIL=pre-commit@terlan.invalid \
+        git commit-tree "$candidate_tree" -p "$base"
+  )
+  runner=${TERLAN_VM_RUNNER:-$(dirname "$compiler")/terlan-vm}
+  echo 'pre-commit: early changed Rust file headroom'
+  run_rust_quality_policy "$compiler" "$runner" "$candidate_tree" \
+    -- file-headroom-changed-check "$validated_tree" "$candidate_commit"
 }
 
 # CI applies this changed-file contract before any compiler lane. Mirror that
@@ -523,12 +534,6 @@ if preflight_has rust-lint-allowances; then
     echo "pre-commit: reuse Rust lint allowance policy ($lint_allowance_key)"
   else
     echo 'pre-commit: early Rust lint allowance policy'
-    rust_quality_dir="$CARGO_TARGET_DIR/terlan-validators/rust-quality"
-    rust_quality_image="$rust_quality_dir/vm/scripts_RustQuality.tvm"
-    "$terlc" build --incremental \
-      scripts/self_validation/rust_quality/scripts/RustQuality.terls \
-      --target terlan-vm --out-dir "$rust_quality_dir"
-    test -s "$rust_quality_image"
     paired_terlan_vm="$(dirname "$terlc")/terlan-vm"
     if [[ ! -x "$paired_terlan_vm" || -L "$paired_terlan_vm" ]]; then
       echo "pre-commit: compiler-paired VM is unavailable: $paired_terlan_vm" >&2
@@ -547,11 +552,11 @@ if preflight_has rust-lint-allowances; then
       esac
     done < "$changes"
     if [[ "$lint_allowance_registry_changed" == true ]]; then
-      "$paired_terlan_vm" run "$rust_quality_image" \
-        --script-eval -- lint-allowance-check
+      run_rust_quality_policy "$terlc" "$paired_terlan_vm" "$(git write-tree)" \
+        -- lint-allowance-check
     else
-      "$paired_terlan_vm" run "$rust_quality_image" \
-        --script-eval -- lint-allowance-changed-check "${rust_allowance_paths[@]}"
+      run_rust_quality_policy "$terlc" "$paired_terlan_vm" "$(git write-tree)" \
+        -- lint-allowance-changed-check "${rust_allowance_paths[@]}"
     fi
     test ! -L "$lint_allowance_receipt_dir"
     mkdir -p "$lint_allowance_receipt_dir"
