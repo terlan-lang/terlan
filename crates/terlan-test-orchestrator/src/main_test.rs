@@ -325,7 +325,10 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
         .any(|args| args == ["--test", "integration"]));
     assert!(!integration.args.contains(&"--lib"));
     assert!(!integration.args.contains(&"--bins"));
-    assert!(!integration.args.contains(&"--features"));
+    assert!(integration
+        .args
+        .windows(2)
+        .any(|args| args == ["--features", "terlan/validation-union"]));
     assert!(integration
         .args
         .windows(2)
@@ -349,9 +352,13 @@ fn hosted_workspace_integration_owners_partition_packages() {
     assert!(!terlan.contains(&"--workspace"));
     assert!(terlan
         .windows(2)
+        .any(|args| args == ["--features", "terlan/validation-union"]));
+    assert!(terlan
+        .windows(2)
         .any(|args| args == ["--test", "integration"]));
 
     assert!(support.contains(&"--workspace"));
+    assert!(!support.contains(&"--features"));
     assert!(support
         .windows(2)
         .any(|args| args == ["--exclude", "terlan"]));
@@ -380,7 +387,7 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
             .filter(|argument| workspace.contains(argument))
             .copied()
             .collect::<Vec<_>>(),
-        super::phase_plan::cargo_test_arguments(&[])
+        super::phase_plan::union_feature_arguments(&[])
     );
 }
 

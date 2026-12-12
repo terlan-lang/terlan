@@ -605,12 +605,12 @@ pub(super) fn workspace_support_arguments() -> Vec<&'static str> {
 
 /// Runs every integration target without selecting any package library or binary target.
 pub(super) fn workspace_integration_arguments() -> Vec<&'static str> {
-    cargo_test_arguments(&["--workspace", "--test", "integration"])
+    union_feature_arguments(&["--workspace", "--test", "integration"])
 }
 
 /// Runs Terlan's integration targets without serializing independent tools behind them.
 pub(super) fn workspace_terlan_integration_arguments() -> Vec<&'static str> {
-    cargo_test_arguments(&["-p", "terlan", "--test", "integration"])
+    union_feature_arguments(&["-p", "terlan", "--test", "integration"])
 }
 
 /// Runs non-Terlan integration targets in their own hosted owner.
