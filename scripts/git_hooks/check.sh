@@ -1032,9 +1032,12 @@ run_proof_checks() {
   TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh
 }
 
+proof_evidence_ready=false
 run_proof_evidence() {
+  if [[ "$proof_evidence_ready" == true ]]; then return 0; fi
   ensure_quality_tools
-  TERLC="$terlc" bash scripts/git_hooks/proof_evidence.sh
+  TERLC="$terlc" bash scripts/git_hooks/proof_evidence.sh || return $?
+  proof_evidence_ready=true
 }
 
 run_release_contract_lane() {
@@ -1234,6 +1237,13 @@ if preflight_has artifact-bootstrap; then
   bash scripts/build_artifact_bootstrap_test.sh
 fi
 
+# Reject static proof-policy drift before broad Rust execution. The later proof
+# lane shares this successful preflight within this immutable validation run.
+if lane_has proofs; then
+  echo 'pre-commit: early proof evidence'
+  run_proof_evidence
+fi
+
 # A changed test fixture must fail before its broad owning lane. The shared
 # Cargo harness is content-addressed, so the subsequent workspace superset
 # reuses the executable rather than compiling another copy.
@@ -1279,7 +1289,7 @@ if [[ "$workspace_lane_selected" == true ]] && lane_has native-bindings; then
   mv "$remaining_plan" "$plan"
 fi
 if [[ "$workspace_lane_selected" == true ]] && lane_has proofs; then
-  echo 'pre-commit: proof evidence and checks follow canonical Rust suite'
+  echo 'pre-commit: proof checks follow canonical Rust suite'
   run_proof_evidence
   run_proof_checks
   remaining_plan="${plan%.plan}.without-proofs.plan"
