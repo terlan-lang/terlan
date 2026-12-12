@@ -1,7 +1,8 @@
 module direct_aot.
 
+import std.collections.{Map, Set}.
 import std.vm.Process.{ActorMessage, Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
-import std.vm.{Message, Process}.
+import std.vm.{Bytes, Message, Process}.
 
 pub type Ready.
 
