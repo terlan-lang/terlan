@@ -64,7 +64,7 @@ jobs:
         run: npm ci --prefix tools/web-toolchain
 
       - name: Build Terlan compiler
-        run: cargo build --locked -p terlan --bin terlc
+        run: cargo build --locked -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker
 
       - name: Build and validate terlan.io
         run: |
