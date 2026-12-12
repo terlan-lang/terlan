@@ -10,7 +10,7 @@ fn explicit_execution_policies_run_locally_and_propagate_failure() {
         .find(|line| line.starts_with("POLICY_CARGO_TEST = $(TERLAN_RUST_ORCHESTRATOR)"))
         .unwrap();
     for (target, count) in [
-        ("lalrpop-parser-parity-check", 1),
+        ("syntax-parser-check", 1),
         ("tvm-aot-compilation-time-check", 2),
     ] {
         let production = rule(&source, target);
@@ -75,7 +75,7 @@ echo 'running 1 test'
             let calls = fs::read_to_string(fixture.0.join("invoked")).unwrap();
             assert_eq!(calls.lines().count(), if fail { 1 } else { count });
             for call in calls.lines() {
-                if target == "lalrpop-parser-parity-check" {
+                if target == "syntax-parser-check" {
                     assert!(call.ends_with("compiler::syntax:: -- --test-threads=1"));
                 } else {
                     assert!(
