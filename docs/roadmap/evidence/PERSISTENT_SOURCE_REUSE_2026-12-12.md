@@ -25,8 +25,25 @@ lossy serialization, reentrant producers, independent connections and payload
 substitution between source identities.
 Logs are in `target/compiler-push-2026-12-12/persistent-source-cache-*`.
 
-Compiler integration compilation, the new persistent-syntax regression,
-application cold/warm measurements and full candidate admission remain pending.
-The active full admission of `fecfaebe` predates this change and cannot validate
-it. Persistent interface snapshots and directory-check reuse remain separate
-requirements; this change does not claim either is complete.
+Compiler integration: all 14 focused `commands::check` tests pass (4.34 s)
+on candidate `4fc611b`, including reopened syntax reuse and rejection of edited
+source. The first attempt exposed an invalid unqualified module name in the
+new fixture; commit `4fc611b` corrects it. The CLI build also passes.
+
+Mario `BacktestReport.terl` checks succeed with a fresh cache (8.885 s) and a
+warm cache (8.557 s). Source preparation discovers 1,253 paths and uses 181
+reachable modules: cold 0 hits / 181 misses in 2,823 ms; warm 180 hits / 1 miss
+in 882 ms. Maximum RSS is 222,640 / 223,420 KiB. These local observations do
+not meet the five-second whole-command warm target. They establish syntax
+reuse, not an end-to-end speedup or controlled-host release certification.
+Compiler/source SHA-256 identities, commands, logs and timings are recorded in
+`target/compiler-push-2026-12-12/persistent-report-check.json`; the source and
+compiler hashes remained unchanged across both runs.
+
+Selected checks now also time root resolution, source preparation and interface
+graph construction under `--timings`, to locate time outside frontend phases.
+Full candidate admission remains pending. Earlier candidate `fecfaebe` failed
+four executable-packaging tests after disk exhaustion; all four passed in
+30.29 s after reclaiming inactive artifacts. That focused retry is not a full
+admission receipt. Persistent interface snapshots and directory-check reuse
+remain separate requirements; neither is claimed complete here.
