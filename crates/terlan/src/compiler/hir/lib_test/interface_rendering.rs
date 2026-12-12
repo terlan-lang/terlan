@@ -1,5 +1,100 @@
 use super::*;
 
+fn canonical_callable_bounds(
+    bounds: &[String],
+    parameters: &[String],
+) -> Vec<crate::terlan_typeck::CoreType> {
+    crate::terlan_typeck::core_generic_bounds_from_texts(bounds, parameters)
+        .expect("interface constraints must retain a Core representation")
+}
+
+#[test]
+fn interface_head_bounds_preserve_imported_nested_and_output_obligations() {
+    let source = parse_interface_module_as_syntax_output(
+        r#"
+module head_interface.
+pub trait Functor[F[_]] { map[A](value: F[A]): F[A]. }.
+pub map[F[_], A]<F: Functor[F]>(value: F[A]): F[A].
+pub output[T]<T: dependency.Transfer[T]>(): T.
+pub nested[T]<T: dependency.Transfer[{first: T, second: String}]>(value: T): T.
+"#,
+    )
+    .expect("parse interface constraints");
+    let original = syntax_module_output_to_interface(&source);
+    let text = original.to_terlan_interface_text();
+    assert!(!text.contains(")["), "{text}");
+    let reparsed = parse_interface_module_as_syntax_output(&text).expect("parse head constraints");
+    let restored = syntax_module_output_to_interface(&reparsed);
+    assert_eq!(restored.to_terlan_interface_text(), text);
+    for (key, signature) in &original.functions {
+        let actual = &restored.functions[key];
+        assert_eq!(actual.generic_params, signature.generic_params);
+        assert_eq!(actual.return_type, signature.return_type);
+        assert_eq!(
+            canonical_callable_bounds(&actual.generic_bounds, &actual.generic_params),
+            canonical_callable_bounds(&signature.generic_bounds, &signature.generic_params)
+        );
+    }
+}
+
+#[test]
+fn direct_trait_parameter_interfaces_preserve_named_relationships() {
+    let source = parse_module_as_syntax_output(
+        r#"
+module direct_interface.
+pub trait Policy[Value] { (value: Value) accepts(): Bool. }.
+pub trait Decode[Decoder, Value] { (decoder: Decoder) read(): Value. }.
+pub decode[D, V](decoder: Decode[D, V], fallback: V): V -> decoder.read().
+pub keep[T](value: Policy[T], other: T): T -> other.
+pub accept(value: Policy): Bool -> value.accepts().
+pub type Host.
+pub (host: Host) apply(value: Policy): Bool -> value.accepts().
+pub trait Compose[Owner] {
+    (owner: Owner) apply(value: Policy): Bool.
+}.
+"#,
+    )
+    .expect("parse direct trait interface source");
+    let interface = syntax_module_output_to_interface(&source);
+    let rendered = interface.to_terlan_interface_text();
+    assert!(
+        rendered.contains("keep[T](value: Policy[T], other: T): T."),
+        "{rendered}"
+    );
+    assert!(!rendered.contains(")[Policy["), "{rendered}");
+    assert!(
+        rendered.contains("decode[D, V](decoder: Decode[D, V], fallback: V): V."),
+        "{rendered}"
+    );
+    assert!(!rendered.contains(")[Decode["), "{rendered}");
+    let reparsed = parse_interface_module_as_syntax_output(&rendered)
+        .expect("parse generated direct trait interface");
+    let round_trip = syntax_module_output_to_interface(&reparsed);
+    assert_eq!(round_trip.to_terlan_interface_text(), rendered);
+    for (key, signature) in &interface.functions {
+        let actual = &round_trip.functions[key];
+        assert_eq!(actual.generic_params, signature.generic_params);
+        assert_eq!(actual.generic_bounds, signature.generic_bounds);
+        assert_eq!(actual.return_type, signature.return_type);
+        assert_eq!(
+            actual
+                .params
+                .iter()
+                .map(|param| &param.annotation)
+                .collect::<Vec<_>>(),
+            signature
+                .params
+                .iter()
+                .map(|param| &param.annotation)
+                .collect::<Vec<_>>()
+        );
+    }
+    let original_method = &interface.traits["Compose"].methods["apply"];
+    let actual_method = &round_trip.traits["Compose"].methods["apply"];
+    assert_eq!(actual_method.generic_params, original_method.generic_params);
+    assert_eq!(actual_method.generic_bounds, original_method.generic_bounds);
+}
+
 /// Same-named selected types must remain nominal in exported conformance facts.
 #[test]
 fn selected_default_type_retains_qualified_interface_identity() {
@@ -43,9 +138,9 @@ import dependency.Types.{Payload, State, Value}.
 import dependency.Capability.{Capability}.
 pub const DEFAULT: Value = 0.
 pub type Status: Value = ACTIVE = 1.
-pub identity[State](value: Value)[Capability[State]]: Value -> value.
+pub identity[State]<State: Capability[State]>(value: Value): Value -> value.
 pub trait Transform[State] extends Capability[State] {
-    transform[Payload](state: State, payload: Payload, value: Value)[Capability[Payload]]: Value.
+    transform[Payload]<Payload: Capability[Payload]>(state: State, payload: Payload, value: Value): Value.
 }.
 "#,
     )
@@ -62,7 +157,10 @@ pub trait Transform[State] extends Capability[State] {
     let identity = &interface.functions[&("identity".to_string(), 1)];
     assert_eq!(identity.generic_params, ["State"]);
     assert_eq!(identity.params[0].annotation, "dependency.Types.Value");
-    assert_eq!(identity.generic_bounds, ["dependency.Capability[State]"]);
+    assert_eq!(
+        identity.generic_bounds,
+        ["State: dependency.Capability[State]"]
+    );
     assert_eq!(identity.return_type, "dependency.Types.Value");
     let contract = &interface.traits["Transform"];
     assert_eq!(contract.type_params, ["State"]);
@@ -73,7 +171,10 @@ pub trait Transform[State] extends Capability[State] {
     assert_eq!(method.params[0].annotation, "State");
     assert_eq!(method.params[1].annotation, "Payload");
     assert_eq!(method.params[2].annotation, "dependency.Types.Value");
-    assert_eq!(method.generic_bounds, ["dependency.Capability[Payload]"]);
+    assert_eq!(
+        method.generic_bounds,
+        ["Payload: dependency.Capability[Payload]"]
+    );
     assert_eq!(method.return_type, "dependency.Types.Value");
 
     let rendered = interface.to_terlan_interface_type_text();
@@ -82,7 +183,13 @@ pub trait Transform[State] extends Capability[State] {
     let reparsed = syntax_module_output_to_interface(&reparsed);
     let reparsed_identity = &reparsed.functions[&("identity".to_string(), 1)];
     assert_eq!(reparsed_identity.generic_params, identity.generic_params);
-    assert_eq!(reparsed_identity.generic_bounds, identity.generic_bounds);
+    assert_eq!(
+        canonical_callable_bounds(
+            &reparsed_identity.generic_bounds,
+            &reparsed_identity.generic_params
+        ),
+        canonical_callable_bounds(&identity.generic_bounds, &identity.generic_params)
+    );
     assert_eq!(
         reparsed_identity.params[0].annotation,
         identity.params[0].annotation
@@ -106,7 +213,13 @@ pub trait Transform[State] extends Capability[State] {
             .collect::<Vec<_>>()
     );
     assert_eq!(reparsed_method.return_type, method.return_type);
-    assert_eq!(reparsed_method.generic_bounds, method.generic_bounds);
+    assert_eq!(
+        canonical_callable_bounds(
+            &reparsed_method.generic_bounds,
+            &reparsed_method.generic_params
+        ),
+        canonical_callable_bounds(&method.generic_bounds, &method.generic_params)
+    );
 }
 
 /// Verifies interface rendering preserves same-name same-arity overloads.

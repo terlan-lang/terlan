@@ -295,6 +295,14 @@ impl ModuleInterface {
             if self.expression_macros.contains_key(key) {
                 continue;
             }
+            let mut function = function.clone();
+            render_direct_trait_parameters(
+                self,
+                &mut function.params,
+                &function.generic_params,
+                &mut function.generic_bounds,
+                usize::from(function.receiver_method),
+            );
             if include_docs {
                 push_doc_lines(&mut out, "/", &function.docs);
             }
@@ -314,10 +322,10 @@ impl ModuleInterface {
                     .skip(1)
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
-                let head_bounds = render_head_generic_bounds(&function.generic_bounds);
-                let post_bounds = render_post_generic_bounds(&function.generic_bounds);
+                let head_bounds =
+                    render_head_generic_bounds(&function.generic_bounds, &function.generic_params);
                 out.push_str(&format!(
-                    "pub ({}{}: {}) {}{}{}({}){}: {}.\n\n",
+                    "pub ({}{}: {}) {}{}{}({}): {}.\n\n",
                     receiver_mut,
                     receiver.name,
                     normalize_type_text(&receiver.annotation),
@@ -325,7 +333,6 @@ impl ModuleInterface {
                     render_type_params(Some(&function.generic_params)),
                     head_bounds,
                     params.join(", "),
-                    post_bounds,
                     normalize_type_text(&function.return_type)
                 ));
                 continue;
@@ -335,15 +342,14 @@ impl ModuleInterface {
                 .iter()
                 .map(render_param_signature)
                 .collect::<Vec<_>>();
-            let head_bounds = render_head_generic_bounds(&function.generic_bounds);
-            let post_bounds = render_post_generic_bounds(&function.generic_bounds);
+            let head_bounds =
+                render_head_generic_bounds(&function.generic_bounds, &function.generic_params);
             out.push_str(&format!(
-                "pub {}{}{}({}){}: {}.\n\n",
+                "pub {}{}{}({}): {}.\n\n",
                 function.name,
                 render_type_params(Some(&function.generic_params)),
                 head_bounds,
                 params.join(", "),
-                post_bounds,
                 normalize_type_text(&function.return_type)
             ));
         }
@@ -388,6 +394,14 @@ impl ModuleInterface {
             }
 
             for (method_name, method) in methods {
+                let mut method = method.clone();
+                render_direct_trait_parameters(
+                    self,
+                    &mut method.params,
+                    &method.generic_params,
+                    &mut method.generic_bounds,
+                    usize::from(method.has_receiver),
+                );
                 if include_docs {
                     push_doc_lines(&mut out, "/", &method.docs);
                 }
@@ -406,16 +420,15 @@ impl ModuleInterface {
                     .skip(usize::from(method.has_receiver))
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
-                let head_bounds = render_head_generic_bounds(&method.generic_bounds);
-                let post_bounds = render_post_generic_bounds(&method.generic_bounds);
+                let head_bounds =
+                    render_head_generic_bounds(&method.generic_bounds, &method.generic_params);
                 out.push_str(&format!(
-                    "    {}{}{}{}({}){}: {}",
+                    "    {}{}{}{}({}): {}",
                     receiver,
                     method_name,
                     render_type_params(Some(&method.generic_params)),
                     head_bounds,
                     params.join(", "),
-                    post_bounds,
                     normalize_type_text(&method.return_type)
                 ));
                 if method.has_default {
@@ -618,6 +631,47 @@ fn render_type_params(params: Option<&Vec<String>>) -> String {
     }
 }
 
+/// Move known first-order trait obligations onto their value parameters. Keep the
+/// named witness so other inputs, results, and explicit type arguments retain
+/// the same relationship. Unknown/imported trait kinds remain untouched until
+/// their declarations are available to the renderer.
+fn render_direct_trait_parameters(
+    interface: &ModuleInterface,
+    params: &mut [ParamSignature],
+    generic_params: &[String],
+    bounds: &mut Vec<String>,
+    first_value: usize,
+) {
+    bounds.retain(|bound| {
+        let Some((head, arguments)) = super::trait_parameters::trait_application(bound) else {
+            return true;
+        };
+        let argument = arguments[0];
+        if !generic_params.iter().any(|name| name == argument) {
+            return true;
+        }
+        let known_trait = interface.traits.values().any(|signature| {
+            super::trait_parameters::first_order_trait(&signature.type_params)
+                && signature.type_params.len() == arguments.len()
+                && (head.trim() == signature.name
+                    || normalize_type_text(head.trim())
+                        == normalize_type_text(&format!("{}.{}", interface.module, signature.name)))
+        });
+        if !known_trait {
+            return true;
+        }
+        let Some(param) = params
+            .iter_mut()
+            .skip(first_value)
+            .find(|param| param.annotation.trim() == argument)
+        else {
+            return true;
+        };
+        param.annotation = bound.clone();
+        false
+    });
+}
+
 /// Renders declaration-head callable constraints for interface declarations.
 ///
 /// Inputs:
@@ -628,11 +682,13 @@ fn render_type_params(params: Option<&Vec<String>>) -> String {
 ///
 /// Transformation:
 /// - Retains `T: Trait` constraints in their parser-supported head position.
-fn render_head_generic_bounds(bounds: &[String]) -> String {
+fn render_head_generic_bounds(bounds: &[String], generic_params: &[String]) -> String {
     let bounds = bounds
         .iter()
-        .filter(|bound| is_head_generic_bound(bound))
-        .cloned()
+        .map(|bound| {
+            head_generic_bound(bound, generic_params)
+                .expect("checked callable constraint must have a declaration-head representation")
+        })
         .collect::<Vec<_>>();
     if bounds.is_empty() {
         String::new()
@@ -641,21 +697,40 @@ fn render_head_generic_bounds(bounds: &[String]) -> String {
     }
 }
 
-/// Renders ordinary trait constraints after callable parameters.
-fn render_post_generic_bounds(bounds: &[String]) -> String {
-    let bounds = bounds
-        .iter()
-        .filter(|bound| !is_head_generic_bound(bound))
-        .cloned()
-        .collect::<Vec<_>>();
-    if bounds.is_empty() {
-        String::new()
-    } else {
-        format!("[{}]", normalize_type_text(&bounds.join(", ")))
+/// Existing head constraints retain an explicitly applied trait exactly. An
+/// available type binder anchors nested, imported, or result-only obligations;
+/// it does not replace the trait's arguments. Never discard an obligation that
+/// has no legal binder in this declaration.
+fn head_generic_bound(bound: &str, generic_params: &[String]) -> Option<String> {
+    if is_head_generic_bound(bound) {
+        return Some(bound.to_string());
     }
+    let (_, arguments) = super::trait_parameters::trait_application(bound)?;
+    let names = generic_params
+        .iter()
+        .filter_map(|parameter| {
+            let name = parameter
+                .split('[')
+                .next()?
+                .trim()
+                .trim_start_matches(['+', '-']);
+            (!name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_'))
+                .then_some(name)
+        })
+        .collect::<Vec<_>>();
+    let tokens = crate::terlan_syntax::lex(&arguments.join(", ")).ok()?;
+    let name = tokens
+        .iter()
+        .find_map(|token| {
+            matches!(token.kind, crate::terlan_syntax::TokenKind::Var)
+                .then(|| names.iter().copied().find(|name| *name == token.text))
+                .flatten()
+        })
+        .or_else(|| names.first().copied())?;
+    Some(format!("{name}: {bound}"))
 }
 
-/// Distinguishes `T: Trait` head constraints from post-parameter trait refs.
+/// Distinguishes source head constraints from canonical internal trait refs.
 fn is_head_generic_bound(bound: &str) -> bool {
     let Some((subject, _)) = bound.split_once(':') else {
         return false;
