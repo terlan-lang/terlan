@@ -15,6 +15,8 @@ use crate::CliState;
 #[path = "interface_test.rs"]
 mod tests;
 
+mod verification;
+
 /// Executes the `interface` CLI command.
 ///
 /// Inputs:
@@ -31,8 +33,11 @@ mod tests;
 /// Transformation:
 /// - Collects one or more `.terl` sources, derives their public interfaces,
 ///   validates the complete dependency graph, and atomically publishes one
-///   binary `interfaces.typi` bundle.
+///   binary `interfaces.typi` bundle. With `--check`, verifies the selected
+///   entries and their manifests against source without modifying the cache.
 pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
+    let check = args.first().is_some_and(|argument| argument == "--check");
+    let args = if check { &args[1..] } else { args };
     if args.is_empty() {
         eprintln!("missing path argument");
         crate::print_usage();
@@ -78,7 +83,12 @@ pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
         let interface = syntax_module_output_to_interface(&syntax_output);
         inputs.push((path, source, syntax_output, interface));
     }
-    if let Err(err) = fs::create_dir_all(&state.out_dir) {
+    let prepare_output = if check {
+        Ok(())
+    } else {
+        fs::create_dir_all(&state.out_dir)
+    };
+    if let Err(err) = prepare_output {
         eprintln!("cannot create output directory: {}", err);
         return ExitCode::from(1);
     }
@@ -124,6 +134,9 @@ pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
             )
         })
         .collect::<Vec<_>>();
+    if check {
+        return verification::check(&state.out_dir, &publications);
+    }
     if let Err(error) = crate::commands::interface_cache::publish(&state.out_dir, &publications) {
         eprintln!("failed to publish binary interface bundle: {error}");
         return ExitCode::from(1);

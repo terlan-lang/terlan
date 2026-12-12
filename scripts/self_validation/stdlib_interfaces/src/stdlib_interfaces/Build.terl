@@ -7,7 +7,7 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, String, Unit}.
-import std.io.Console.{println}.
+import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, entries, files_recursive_excluding}.
 import std.io.File.{TextFile, delete, exists, read_text_many}.
 import std.system.Process.{BatchCompletion, Command}.
@@ -231,12 +231,12 @@ print_output_failure(label: String, output: std.system.Process.Output): Bool ->
             String.append("[build-stdlib-interfaces] ", label),
             String.append("\n", String.append(output.stdout, output.stderr)),
         );
-    let _printed = println(message);
+    let _printed = eprintln(message);
     false.
 
 print_process_error(label: String, reason: std.system.Process.ProcessError): Bool ->
-    let _label = println(String.append("[build-stdlib-interfaces] ", label));
-    let _reason = println(reason.message);
+    let _label = eprintln(String.append("[build-stdlib-interfaces] ", label));
+    let _reason = eprintln(reason.message);
     false.
 
 @pure
@@ -331,8 +331,8 @@ string_list_length_at(values: List[String], count: Int): Int ->
 pub is_release_summary_artifact(path: String): Bool ->
     String.ends_with(path, "/.gitkeep")
         or path == ".gitkeep"
-        or String.ends_with(path, ".typi")
-        or String.ends_with(path, ".typi.deps")
+        or path == "interfaces.typi"
+        or String.ends_with(path, "/interfaces.typi")
         or String.ends_with(path, ".native_boundary.json")
         or String.ends_with(path, ".native_boundary.rs").
 
@@ -363,6 +363,39 @@ pub build_interfaces(root: String, output: String, compiler: String, jobs: Int):
     case create_all(output) {
         Err(_reason) -> false;
         Ok(Unit) -> discover_interface_sources(root, output, compiler, jobs)
+    }.
+
+/**
+ * Compares generated interface entries and validity manifests with current source.
+ * Verification is read-only: a missing, corrupt, or stale entry fails.
+ */
+pub check_interfaces(root: String, output: String, compiler: String, jobs: Int): Bool ->
+    when {
+        Ok(paths) <- files_recursive_excluding(child(root, "std"), ["summaries", "disabled"]);
+        Ok(files) <- read_text_many(candidate_paths(paths))
+    } else {
+        _ -> false
+    };
+    (let inventory = source_inventory(files);
+let commands = interface_commands(compiler, root, output, inventory.sources, [], 0);
+case commands {
+    [] -> false;
+    _ ->
+        case Process.batch(verification_commands(commands), jobs).run_many() {
+            Ok(batch) -> completions_hold(batch.completions);
+            Err(reason) -> print_process_error("interface verification failed", reason)
+        }
+}).
+
+verification_commands(commands: List[Command]): List[Command] ->
+    case commands {
+        [] -> [];
+        [command | rest] ->
+            case command.arguments {
+                [_verb | arguments] ->
+                    [command.with_arguments(["interface" | ["--check" | arguments]]) | verification_commands(rest)];
+                [] -> [command | verification_commands(rest)]
+            }
     }.
 
 discover_interface_sources(root: String, output: String, compiler: String, jobs: Int): Bool ->
@@ -573,8 +606,9 @@ pub generated_js_classification_is_header_bounded(): Bool ->
         and not is_generated_js_binding_source("std/js/Late.terl", late).
 
 pub release_summary_classification_rejects_backend_scratch(): Bool ->
-    is_release_summary_artifact("out/std.core.String.typi")
-        and is_release_summary_artifact("out/std.core.String.typi.deps")
+    is_release_summary_artifact("out/interfaces.typi")
+        and not is_release_summary_artifact("out/std.core.String.typi")
+        and not is_release_summary_artifact("out/std.core.String.typi.deps")
         and is_release_summary_artifact("out/std_io_path.native_boundary.json")
         and is_release_summary_artifact("out/std_io_path.native_boundary.rs")
         and not is_release_summary_artifact("out/std.core.String.erl")

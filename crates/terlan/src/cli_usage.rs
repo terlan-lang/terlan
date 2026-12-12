@@ -136,7 +136,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "test" => println!(
             "terlc test [file.terl|dir] [--target terlan-vm|js|wasm] [--name <test_function>]... [--no-run] [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--emit-test-manifest <path>] [--emit-test-result-manifest <path>]"
         ),
-        "interface" => println!("terlc interface <file.terl> [--out-dir <dir>]"),
+        "interface" => println!("terlc interface [--check] <file.terl>... [--out-dir <dir>]"),
         "doc" => println!(
             "terlc doc <file.terl|dir|std> [--format html|markdown|json] [--out-dir <dir>] [--check] [--missing-docs]"
         ),
