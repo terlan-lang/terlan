@@ -21,6 +21,7 @@ impl SourceInterfaceGraph {
         sources: impl IntoIterator<Item = (&'a Path, &'a SyntaxModuleOutput)>,
         cache_dir: Option<&Path>,
     ) -> Self {
+        let mut timings = super::phase_timings::FormalPipelineTimings::new("source-interfaces");
         let mut directories = BTreeSet::new();
         let mut active_path = None;
         let mut local_modules: BTreeMap<String, SyntaxModuleOutput> = BTreeMap::new();
@@ -35,12 +36,14 @@ impl SourceInterfaceGraph {
             local_modules.insert(syntax.module_name.clone(), syntax.clone());
         }
         let mut interfaces = HashMap::new();
+        timings.mark("inventory");
         for directory in cache_dir
             .into_iter()
             .chain(directories.iter().map(PathBuf::as_path))
         {
             load_interfaces_from_dir(directory, &mut interfaces);
         }
+        timings.mark("sidecars");
         let declarations = local_modules;
         if let Some(path) = active_path {
             let required = declarations
@@ -53,12 +56,16 @@ impl SourceInterfaceGraph {
                 &mut interfaces,
             );
         }
+        timings.mark("required-standard");
         for (name, syntax) in &declarations {
             interfaces.insert(name.clone(), syntax_module_output_to_interface(syntax));
         }
+        timings.mark("source-declarations");
         super::interface_loading::load_embedded_std_interfaces(&mut interfaces);
+        timings.mark("embedded-standard");
         let modules = declarations.into_values().collect::<Vec<_>>();
         super::interface_contract::expand_interface_graph(&modules, &mut interfaces);
+        timings.mark("expanded-contracts");
         Self { interfaces }
     }
 }
