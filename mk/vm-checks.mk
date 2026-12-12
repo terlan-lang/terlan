@@ -220,7 +220,7 @@ AOT_RELEASE_LOCAL_GATES_TO_RUN := $(AOT_RELEASE_LOCAL_GATES)
 
 
 # Checks the AOT release closeout contract via the TVM contract-check tool
-tvm-aot-release-closeout-contract-check: tvm-aot-thread-sanitizer-contract-check | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
+tvm-aot-release-closeout-contract-check: tvm-aot-platform-matrix-contract-check tvm-aot-thread-sanitizer-contract-check | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 	$(TERLAN_TVM_CONTRACT_CHECK) release-self-test
 
 .PHONY: tvm-aot-release-prerequisites

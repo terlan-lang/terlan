@@ -216,11 +216,35 @@ fn hosted_release_shares_bootstrap_and_executes_every_check_once() {
 }
 
 #[test]
+fn release_closeout_requires_both_platform_and_thread_sanitizer_contracts() {
+    let source = support::read_make_sources();
+    let closeout = rule(&source, "tvm-aot-release-closeout-contract-check");
+    let prerequisites = closeout
+        .lines()
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>();
+    for prerequisite in [
+        "tvm-aot-platform-matrix-contract-check",
+        "tvm-aot-thread-sanitizer-contract-check",
+    ] {
+        assert!(
+            prerequisites.contains(&prerequisite),
+            "closeout must wait for {prerequisite}"
+        );
+    }
+}
+
+#[test]
 fn every_hosted_release_leaf_failure_fails_the_aggregate() {
     for leaf in LEAVES {
         let fixture = fixture();
         assert!(!run(&fixture, leaf, true), "lost failure of {leaf}");
-        assert!(fixture.0.join("seen").join(leaf).is_dir());
+        assert!(
+            fixture.0.join("seen").join(leaf).is_dir(),
+            "injected leaf {leaf} was never reached"
+        );
         assert!(!fixture.0.join("passed").join(leaf).exists());
     }
 }
