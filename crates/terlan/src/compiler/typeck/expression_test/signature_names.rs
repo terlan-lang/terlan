@@ -123,8 +123,9 @@ fn shipped_signatures_resolve_declared_type_names() {
             }
         }
         let resolved = resolve_syntax_module_output_with_interfaces(module, &selected).module;
+        let normalized = crate::terlan_hir::normalize_trait_parameters(module, &selected);
         let (prepared, _) =
-            super::super::prepare_syntax_constants_with_interfaces(module, &selected);
+            super::super::prepare_syntax_constants_with_interfaces(&normalized, &selected);
         for diagnostic in
             super::super::interface_contract::check_interface_annotations(&prepared, &resolved)
         {

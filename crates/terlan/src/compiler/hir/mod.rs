@@ -16,6 +16,8 @@ mod model;
 mod naming;
 mod resolution;
 mod shapes;
+mod trait_parameters;
+pub(crate) use trait_parameters::normalize_trait_parameters;
 #[cfg(test)]
 #[path = "shapes_test.rs"]
 #[cfg(test)]

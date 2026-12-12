@@ -28,6 +28,9 @@ pub fn resolve_syntax_module_output_with_interfaces(
     for (name, interface) in external_interfaces {
         interfaces.insert(name.clone(), interface.clone());
     }
+    super::trait_parameters::normalize_trait_parameter_interfaces(&mut interfaces);
+    let normalized = super::normalize_trait_parameters(module, &interfaces);
+    let module = &normalized;
 
     let mut function_symbols = HashMap::new();
     let mut local_type_names = HashMap::new();
@@ -205,6 +208,8 @@ pub fn resolve_syntax_module_output_with_interfaces(
 /// collects public/private types, type bodies, struct fields, traits,
 /// conformances, constructors, functions, overloads, docs, and module metadata.
 pub fn syntax_module_output_to_interface(module: &SyntaxModuleOutput) -> ModuleInterface {
+    let normalized = super::normalize_trait_parameters(module, &HashMap::new());
+    let module = &normalized;
     if module.source_kind == SyntaxSourceKind::Module
         && crate::value_lifecycle::module_requires_value_lifecycle_pass(module, &HashMap::new())
     {
