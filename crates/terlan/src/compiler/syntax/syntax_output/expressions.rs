@@ -31,7 +31,7 @@ pub struct SyntaxExprOutput {
     pub type_args: Vec<SyntaxTypeOutput>,
     pub operator: Option<String>,
     pub remote: Option<String>,
-    #[serde(default, skip_serializing_if = "arg_names_are_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arg_names: Vec<Option<String>>,
     pub children: Vec<SyntaxExprOutput>,
     pub patterns: Vec<SyntaxPatternOutput>,
@@ -45,20 +45,6 @@ pub struct SyntaxExprOutput {
     pub try_after: Option<SyntaxTryAfterOutput>,
     #[serde(default)]
     pub html_nodes: Vec<SyntaxHtmlNodeOutput>,
-}
-
-/// Returns whether a call argument-name vector carries no source names.
-///
-/// Inputs:
-/// - Optional call-site names parallel to an expression argument vector.
-///
-/// Output:
-/// - `true` when the vector is empty or contains only positional markers.
-///
-/// Transformation:
-/// - Used by serde to omit empty/default call metadata from syntax output.
-fn arg_names_are_empty(arg_names: &[Option<String>]) -> bool {
-    arg_names.iter().all(Option::is_none)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,4 +150,23 @@ pub enum SyntaxExprKind {
     Quote,
     Unquote,
     Sequence,
+}
+
+#[cfg(test)]
+mod serialization_test {
+    /// Positional markers carry supplied slots even when none has a source name.
+    #[test]
+    fn syntax_round_trip_preserves_positional_and_named_argument_slots() {
+        let source = r#"module fixture.Arguments.
+pub (value: Int) add(other: Int): Int -> value + other.
+pub identity(value: Int): Int -> value.
+pub positional(value: Int): Int -> value.add(identity(2)).
+pub named(value: Int): Int -> value.add(other = 2).
+"#;
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+        let bytes = serde_json::to_vec(&syntax).unwrap();
+        let restored: crate::terlan_syntax::SyntaxModuleOutput =
+            serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(restored, syntax);
+    }
 }
