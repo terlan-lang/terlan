@@ -278,10 +278,19 @@ fn write_release_manifest(root: &Path, modules: &[&str]) {
     for module in modules {
         let source = module.replace('.', "/");
         text.push_str(&format!(
-            "module\t{module}\t{source}.terl\tstd/summaries/{module}.typi\ttests/std/RELEASE_API_TESTS.tsv\t{module}.html\n"
+            "module\t{module}\t{source}.terl\ttests/std/RELEASE_API_TESTS.tsv\t{module}.html\n"
         ));
     }
     write(root, RELEASE_MANIFEST, &text);
+}
+
+#[test]
+fn release_module_inventory_rejects_removed_summary_column() {
+    let current =
+        "module\tstd.core.Unit\tstd/core/Unit.terl\tstd/core/UnitTest.terl\tstd.core.Unit.html\n";
+    assert_eq!(parse_release_modules(current).unwrap(), ["std.core.Unit"]);
+    let legacy = "module\tstd.core.Unit\tstd/core/Unit.terl\tstd/summaries/std.core.Unit.typi\tstd/core/UnitTest.terl\tstd.core.Unit.html\n";
+    assert!(parse_release_modules(legacy).is_err());
 }
 
 /// Creates an isolated temporary repository fixture directory.

@@ -129,7 +129,7 @@ fn parse_release_modules(text: &str) -> QualityResult<Vec<String>> {
             continue;
         }
         let columns = line.split('\t').collect::<Vec<_>>();
-        if columns.len() != 6 {
+        if columns.len() != 5 {
             diagnostics.push(format!(
                 "{RELEASE_MANIFEST}:{line_no}: malformed manifest row"
             ));
