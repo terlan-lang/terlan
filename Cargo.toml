@@ -11,6 +11,7 @@ members = [
   "crates/terlan-grammar-validation",
   "crates/terlan-generated-parser",
   "crates/terlan-source-parser",
+  "crates/terlan-source-cache",
   "crates/terlan-archive",
   "crates/terlan-build-cache",
   "crates/terlan-foundations-adapter",
@@ -43,6 +44,7 @@ repository = "https://github.com/terlan-lang/terlan"
 
 [workspace.dependencies]
 terlan-source-parser = { path = "crates/terlan-source-parser" }
+terlan-source-cache = { path = "crates/terlan-source-cache" }
 terlan-syntax-lowering = { path = "crates/terlan-syntax-lowering" }
 terlan-generated-parser = { path = "crates/terlan-generated-parser" }
 terlan-syntax-types = { path = "crates/terlan-syntax-types" }

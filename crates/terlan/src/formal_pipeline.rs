@@ -205,11 +205,19 @@ pub(crate) fn parse_source_as_syntax_output(
     path: &str,
     source: &str,
 ) -> crate::terlan_syntax::ebnf::EbnfCompileResult<crate::terlan_syntax::SyntaxModuleOutput> {
-    if path.ends_with(".terls") {
-        parse_script_as_syntax_output(source, &script_module_name(Path::new(path)))
-    } else {
-        parse_module_as_syntax_output(source)
-    }
+    // Only syntax is reusable here: dependency lookup and checking remain scoped
+    // to the current source graph. The path includes script identity and mode.
+    static SOURCES: std::sync::OnceLock<terlan_source_cache::SourceCache> =
+        std::sync::OnceLock::new();
+    SOURCES
+        .get_or_init(|| terlan_source_cache::SourceCache::new(256, 16 * 1024 * 1024))
+        .get_or_try_insert(path.as_bytes(), source.as_bytes(), || {
+            if path.ends_with(".terls") {
+                parse_script_as_syntax_output(source, &script_module_name(Path::new(path)))
+            } else {
+                parse_module_as_syntax_output(source)
+            }
+        })
 }
 
 /// Renders parser failures through the normal source-located diagnostic boundary.
