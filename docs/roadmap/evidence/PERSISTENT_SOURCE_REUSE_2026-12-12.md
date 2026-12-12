@@ -42,6 +42,13 @@ compiler hashes remained unchanged across both runs.
 
 Selected checks now also time root resolution, source preparation and interface
 graph construction under `--timings`, to locate time outside frontend phases.
+The first instrumented run on `219f8c5` succeeds in 8.27 s: root resolution
+1 ms, source inputs 868 ms (180 persistent hits), and interface construction
+6,429 ms; peak RSS is 222,436 KiB. Interface construction is the measured next
+optimization target. The build passes; logs are
+`selected-preparation-timings-build.log` and `selected-preparation-profile.log`
+in the same evidence directory. This does not isolate individual operations
+inside interface construction or certify their reuse/invalidation behavior.
 Full candidate admission remains pending. Earlier candidate `fecfaebe` failed
 four executable-packaging tests after disk exhaustion; all four passed in
 30.29 s after reclaiming inactive artifacts. That focused retry is not a full
