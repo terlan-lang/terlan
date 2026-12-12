@@ -532,8 +532,19 @@ other_commands(paths: List[String]): Bool ->
 pub syntax(paths: List[String]): Bool ->
     syntax_contract(paths) or formatter(paths).
 
+extracted_syntax_crates(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan-generated-parser/", "")
+        or affected(paths, "crates/terlan-grammar/", "")
+        or affected(paths, "crates/terlan-grammar-validation/", "")
+        or affected(paths, "crates/terlan-lexer/", "")
+        or affected(paths, "crates/terlan-parser-generator/", "")
+        or affected(paths, "crates/terlan-source-parser/", "")
+        or affected(paths, "crates/terlan-syntax-lowering/", "")
+        or affected(paths, "crates/terlan-syntax-types/", "").
+
 syntax_contract(paths: List[String]): Bool ->
     syntax_contract_sources(paths)
+        or extracted_syntax_crates(paths)
         or affected(paths, "docs/grammar/", "")
         or affected(paths, "tree-sitter-terlan/", "").
 
@@ -549,6 +560,7 @@ syntax_contract_sources(paths: List[String]): Bool ->
 
 syntax_authority(paths: List[String]): Bool ->
     syntax_authority_sources(paths)
+        or extracted_syntax_crates(paths)
         or affected(paths, "docs/grammar/", "")
         or affected(paths, "tree-sitter-terlan/", "").
 
