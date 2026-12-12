@@ -1,5 +1,7 @@
 //! Independent implementation of the normative quoted-string lexical mode.
 
+/// Returns the exclusive byte offset of the quoted string starting at byte zero.
+/// Malformed strings and interpolation nesting beyond the scanner limit return `None`.
 pub fn quoted_end(source: &str) -> Option<usize> {
     quoted(source.as_bytes(), 0, 0)
 }

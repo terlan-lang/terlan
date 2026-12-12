@@ -1,6 +1,8 @@
 //! Metadata semantics from generated concrete syntax; no token cursor or grammar.
 use super::*;
 
+/// Converts a recognized metadata block into configuration entries.
+/// Integer values use the caller-provided normalization function.
 pub fn lower_metadata(
     source: &str,
     node: &SyntaxNode,

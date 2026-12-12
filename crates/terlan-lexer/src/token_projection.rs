@@ -7,6 +7,8 @@ use crate::{
 };
 use terlan_syntax_types::boundary_types::LalrpopSyntaxTokenOutput;
 
+/// Projects non-EOF lexer tokens into stable syntax-boundary token records.
+/// Unrepresentable token kinds return a lexical error with their source span.
 pub fn project(tokens: &[Token]) -> Result<Vec<LalrpopSyntaxTokenOutput>, LexError> {
     tokens
         .iter()

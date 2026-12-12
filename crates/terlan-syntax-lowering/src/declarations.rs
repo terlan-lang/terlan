@@ -85,6 +85,8 @@ pub(super) fn reject_source_export(node: &SyntaxNode, value: &Output) -> Result<
     Ok(())
 }
 
+/// Lowers a recognized declaration into the semantic syntax representation.
+/// Preserves annotations and source spans; unsupported productions return an error.
 pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
     match rule(node) {
         Some("Declaration") => {

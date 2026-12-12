@@ -4,6 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Invalid adapter module identity or filesystem failure while initializing a project.
 #[derive(Debug)]
 pub enum InitializeAdapterError {
     InvalidModule(String),

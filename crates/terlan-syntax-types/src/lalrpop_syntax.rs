@@ -496,6 +496,8 @@ impl LalrpopExpressionOutput {
 /// Actionable diagnostic for unsupported plain assignment syntax.
 pub const PLAIN_ASSIGNMENT_DIAGNOSTIC: &str = "plain `=` is not assignment or pattern matching in Terlan; use `let name = value` to bind, `==` to compare, `case` to match shapes, or `collection[index] = value` for indexed collection updates";
 
+/// Checks expression-tree invariants not enforced by grammar recognition alone.
+/// Returns the first diagnostic message and source span on failure.
 pub fn validate_lalrpop_expression(root: &LalrpopSyntaxNode) -> Result<(), (String, Span)> {
     validate_lalrpop_expression_with_parent(root, None)
 }

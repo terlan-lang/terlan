@@ -635,6 +635,7 @@ fn call_is_followed_by_signature(tokens: &[Token], opening: usize) -> bool {
     false
 }
 
+/// Reports whether a token is a comment omitted from grammar lookahead.
 pub fn is_trivia(kind: &TokenKind) -> bool {
     matches!(
         kind,

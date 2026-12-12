@@ -6,6 +6,7 @@ use terlan_syntax_types::lalrpop_syntax::{
     LalrpopPostfixSyntax as Postfix, LalrpopSyntaxNode as Output, LalrpopSyntaxNodeKind as Kind,
 };
 
+/// Syntax-conversion failure carrying the production name and source byte range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoweringError {
     pub rule: String,

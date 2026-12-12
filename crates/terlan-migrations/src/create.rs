@@ -5,6 +5,7 @@ use std::{
 };
 use time::{format_description, OffsetDateTime};
 
+/// Failure to validate a migration name or create its timestamped SQL file.
 #[derive(Debug)]
 pub enum CreateMigrationError {
     InvalidName(String),

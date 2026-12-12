@@ -25,12 +25,14 @@ fn validate(
     Ok(root)
 }
 
+/// Recognizes, lowers, and validates an expression with its source identity.
 pub fn parse_lalrpop_expression(input: &str) -> LalrpopBoundaryResult<LalrpopExpressionOutput> {
     let (_, identity) = lex_fragment(input)?;
     let tree = terlan_source_parser::parse_expression(input).map_err(recognition)?;
     let root = terlan_syntax_lowering::lower_expression(input, &tree).map_err(conversion)?;
     Ok(LalrpopExpressionOutput::new(&identity, validate(root)?))
 }
+/// Recognizes and lowers a type expression into a schema-tagged boundary result.
 pub fn parse_lalrpop_type(input: &str) -> LalrpopBoundaryResult<LalrpopFragmentOutput> {
     let (_, identity) = lex_fragment(input)?;
     let tree = terlan_source_parser::parse_type(input).map_err(recognition)?;
@@ -41,6 +43,7 @@ pub fn parse_lalrpop_type(input: &str) -> LalrpopBoundaryResult<LalrpopFragmentO
         root,
     ))
 }
+/// Recognizes and lowers a pattern into a schema-tagged boundary result.
 pub fn parse_lalrpop_pattern(input: &str) -> LalrpopBoundaryResult<LalrpopFragmentOutput> {
     let (_, identity) = lex_fragment(input)?;
     let tree = terlan_source_parser::parse_pattern(input).map_err(recognition)?;
@@ -51,11 +54,13 @@ pub fn parse_lalrpop_pattern(input: &str) -> LalrpopBoundaryResult<LalrpopFragme
         root,
     ))
 }
+/// Recognizes and lowers a module under ordinary source declaration policy.
 pub fn parse_lalrpop_module_syntax(
     input: &str,
 ) -> LalrpopBoundaryResult<LalrpopModuleSyntaxOutput> {
     module(input, false)
 }
+/// Recognizes and lowers an interface module under interface declaration policy.
 pub fn parse_lalrpop_interface_syntax(
     input: &str,
 ) -> LalrpopBoundaryResult<LalrpopModuleSyntaxOutput> {
@@ -72,6 +77,8 @@ fn module(input: &str, interface: bool) -> LalrpopBoundaryResult<LalrpopModuleSy
     let root = validate(convert(input, &tree).map_err(conversion)?)?;
     Ok(envelope(&identity, root))
 }
+/// Recognizes and lowers a script under the supplied synthetic module name.
+/// Validates the resulting syntax tree and retains the original source identity.
 pub fn parse_script_syntax(
     input: &str,
     module_name: &str,

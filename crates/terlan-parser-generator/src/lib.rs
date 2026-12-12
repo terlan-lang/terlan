@@ -11,6 +11,7 @@ pub mod terlan;
 
 use terlan_grammar::ebnf::{EbnfGrammarContract, EbnfGrammarExpr, EbnfGrammarExprKind as Kind};
 
+/// Parser-generation failure identifying the grammar rule and source byte range.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GenerationError {
     pub rule: String,
