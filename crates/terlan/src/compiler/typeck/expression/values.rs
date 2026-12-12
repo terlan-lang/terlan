@@ -146,7 +146,10 @@ pub(crate) fn is_constructor_name(name: &str) -> bool {
 /// - Resolves selected imported aliases through their provider interface, then
 ///   qualifies any provider-local type references before returning the expanded
 ///   singleton representation.
-fn infer_singleton_alias_value(name: &str, ctx: &ExprInferContext<'_>) -> Option<Type> {
+pub(in crate::compiler::typeck) fn infer_singleton_alias_value(
+    name: &str,
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
     if let Some(alias) = ctx.aliases.get(name) {
         return singleton_alias_value_type(alias, ctx.aliases);
     }

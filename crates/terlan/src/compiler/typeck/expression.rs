@@ -48,6 +48,7 @@ use overloads::{
 use sql::{
     infer_sql_form_result_type, validate_sql_form_parameter_types, validate_sql_form_row_type,
 };
+pub(super) use values::infer_singleton_alias_value;
 use values::infer_syntax_var;
 pub(crate) use values::is_constructor_name;
 

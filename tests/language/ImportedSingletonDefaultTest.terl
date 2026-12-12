@@ -1,0 +1,43 @@
+module tests.language.ImportedSingletonDefaultTest.
+
+import std.core.Option.{None as Absent, Option, Some}.
+
+selected(value: Option[Int] = Absent): Int ->
+    case value {
+        Absent -> 0;
+        Some(number) -> number
+    }.
+
+pair(value: {Option[Int], Option[Int]} = {Absent, Absent}): Bool ->
+    case value {
+        {Absent, Absent} -> true;
+        _ -> false
+    }.
+
+@test
+pub omitted_singleton_default(): Bool ->
+    selected() == 0.
+
+@test
+pub explicit_value_overrides_default(): Bool ->
+    selected(Some(7)) == 7.
+
+@test
+pub aggregate_contains_singleton_defaults(): Bool ->
+    pair().
+
+struct Wrapped {
+    value: Option[Int],
+}.
+
+constructor Wrapped {
+    (value: Option[Int] = Absent): Wrapped ->
+        Wrapped(value = value)
+}.
+
+@test
+pub constructor_uses_singleton_default(): Bool ->
+    case Wrapped().value {
+        Absent -> true;
+        _ -> false
+    }.
