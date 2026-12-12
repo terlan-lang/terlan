@@ -472,6 +472,8 @@ pub(crate) fn type_check_with_sql_verifier(
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
     let _sql_scope = checked_lowering::checking_scope();
+    let normalized = crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    let module = &normalized;
     let mut timings = phase_timings::TypeCheckTimings::new();
     let (binding_module, _) =
         expand_syntax_macros_with_interfaces(module.clone(), &resolved.interface_map);

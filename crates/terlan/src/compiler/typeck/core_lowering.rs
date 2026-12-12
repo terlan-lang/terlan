@@ -79,6 +79,8 @@ pub fn lower_syntax_module_output_to_core(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> CoreModule {
+    let normalized = crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    let module = &normalized;
     let (macro_expanded_module, _) = super::expand_syntax_raw_macros(module.clone());
     let (mut prepared_module, _) = super::prepare_syntax_constants_with_interfaces(
         &macro_expanded_module,
