@@ -781,3 +781,15 @@ pub native_templates_protocols_and_reviewed_outputs_share_a_gate(): Bool ->
     ],
 )
         and not Plan.native_bindings(["README.md", "crates/terlan/src/compiler/native_ir.rs"]).
+
+@test
+pub extracted_parser_build_replays_syntax_and_proofs(): Bool ->
+    Plan.proofs(["crates/terlan-generated-parser/build.rs"])
+        and Plan.syntax(["crates/terlan-generated-parser/build.rs"])
+        and Plan.phase(["crates/terlan-parser-generator/src/lib.rs"])
+        and Plan.editor(["crates/terlan-lexer/src/lib.rs"])
+        and Plan.proofs(["crates/terlan-syntax-lowering/src/lib.rs"])
+        and Plan.proofs(["crates/terlan-syntax-types/src/lib.rs"])
+        and Plan.proofs(["crates/terlan-grammar/src/lib.rs"])
+        and Plan.proofs(["crates/terlan-grammar-validation/src/lib.rs"])
+        and Plan.proofs(["crates/terlan-source-parser/src/lib.rs"]).
