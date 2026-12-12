@@ -730,6 +730,9 @@ run_specialized_rust_test_owners() {
   [[ -f "$specialized_rust_tests" ]] || return 0
   while IFS= read -r path; do
     [[ -n "$path" ]] || continue
+    # Deleted and renamed-away modules still select broad affected lanes, but
+    # no longer own an executable test filter in the candidate source tree.
+    [[ -f "$path" ]] || continue
     name=${path##*/}
     name=${name%.rs}
     filter="${name}::"
@@ -740,7 +743,7 @@ run_specialized_rust_test_owners() {
   done < "$specialized_rust_tests"
   for filter in "${filters[@]}"; do
     echo "pre-commit: early changed Rust test owner: $filter"
-    run_compiler_heavy_rust_tests "$filter"
+    run_compiler_heavy_rust_tests "$filter" || return $?
   done
 }
 run_commands_test_lane() {
