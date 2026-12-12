@@ -12,6 +12,10 @@ compile validation, and directory/incremental check orchestration.
 - Run single-file checks through the formal syntax-output compiler pipeline.
 - Run directory checks with interface-cache and dependency-manifest support.
 - Resolve manifest-backed project source roots inside the compiler.
+- For project-owned file selections, index source paths and parse only selected
+  files and their transitive imports using `SourceModuleIndex`. Unreachable
+  source bodies do not participate in interface preparation. Directory checks
+  retain their full-root validation scope.
 - Emit optional phase manifests for single-file and directory paths.
 - Preserve invalidation tracing output.
 

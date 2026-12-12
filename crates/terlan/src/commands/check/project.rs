@@ -244,8 +244,8 @@ pub(super) fn run_with_roots(
 
 /// Checks selected project-owned files against one shared project source graph.
 ///
-/// All configured source roots are parsed once to recover authoritative import
-/// interfaces. Only the selected changed modules and scripts enter type checking,
+/// Source paths are indexed before parsing the selected inputs and their import
+/// closure. Only selected modules and scripts enter type checking,
 /// Core lowering, and phase-manifest emission.
 pub(super) fn run_selected(
     project_root: &Path,
@@ -282,114 +282,24 @@ pub(super) fn run_selected(
         }
     };
 
-    let mut inputs = Vec::new();
-    let mut source_roots = Vec::new();
-    for relative_root in &manifest.source_roots {
-        let root = project_root.join(relative_root);
-        let root = match root.canonicalize() {
-            Ok(root) => root,
-            Err(error) => {
-                eprintln!(
-                    "cannot resolve project source root {}: {error}",
-                    root.display()
-                );
-                return ExitCode::from(1);
-            }
-        };
-        let files = match terlan_check_sources_in_dir(&root) {
-            Ok(files) => files,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
-        for file in files {
-            let source = match crate::support::read_file(&file.to_string_lossy()) {
-                Ok(source) => source,
-                Err(message) => {
-                    eprintln!("{message}");
-                    return ExitCode::from(1);
-                }
-            };
-            let syntax = match parse_source_as_syntax_output(&file.to_string_lossy(), &source) {
-                Ok(syntax) => syntax,
-                Err(error) => {
-                    eprintln!(
-                        "{}",
-                        crate::formal_pipeline::render_source_parse_error(
-                            &file.to_string_lossy(),
-                            &error,
-                            state.diagnostic_format,
-                        )
-                    );
-                    return ExitCode::from(1);
-                }
-            };
-            if let Err(message) = validate_module_layout(&root, &file, &syntax.module_name) {
-                crate::support::emit_diagnostic(
-                    "module_layout_error",
-                    &message,
-                    &file.to_string_lossy(),
-                    0,
-                    0,
-                    state.diagnostic_format,
-                );
-                return ExitCode::from(1);
-            }
-            inputs.push((file, source, syntax));
+    let roots = match crate::commands::build::project_check_source_roots(project_root, &manifest) {
+        Ok(roots) => roots,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
         }
-        source_roots.push(root);
-    }
-
-    let known_paths = inputs
-        .iter()
-        .map(|(path, _, _)| path.clone())
-        .collect::<HashSet<_>>();
-    for selected_path in selected.iter().filter(|path| !known_paths.contains(*path)) {
-        let source = match crate::support::read_file(&selected_path.to_string_lossy()) {
-            Ok(source) => source,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
-        let syntax = match parse_source_as_syntax_output(&selected_path.to_string_lossy(), &source)
-        {
-            Ok(syntax) => syntax,
-            Err(error) => {
-                eprintln!(
-                    "{}",
-                    crate::formal_pipeline::render_source_parse_error(
-                        &selected_path.to_string_lossy(),
-                        &error,
-                        state.diagnostic_format,
-                    )
-                );
-                return ExitCode::from(1);
-            }
-        };
-        inputs.push((selected_path.clone(), source, syntax));
-    }
-
-    let dependencies = match source_roots.first() {
-        Some(root) => match super::dependencies::source_interfaces(root) {
-            Ok(dependencies) => dependencies,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        },
-        None => Vec::new(),
+    };
+    let inputs = match super::selected_sources::collect(&roots, &selected, &state) {
+        Ok(inputs) => inputs,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
     };
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()
-            .map(|(path, _, syntax)| (path.as_path(), syntax))
-            .chain(
-                dependencies
-                    .iter()
-                    .map(|(path, syntax)| (path.as_path(), syntax)),
-            ),
+            .map(|(path, _, syntax)| (path.as_path(), syntax)),
         Some(&cache_dir),
     );
     let selected_inputs = inputs
