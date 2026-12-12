@@ -339,7 +339,10 @@ method_constraints(
     parameters_closed: Bool,
 ): CallableConstraints ->
     if {
-        parameters_closed -> CallableConstraintParser.with_suffix(head_constraints, value.utf8_slice(close + 1, colon - close - 1));
+        parameters_closed -> CallableConstraintParser.with_suffix(
+            head_constraints,
+            value.utf8_slice(close + 1, colon - close - 1),
+        );
         _ -> CallableConstraintParser.parse("")
     }.
 

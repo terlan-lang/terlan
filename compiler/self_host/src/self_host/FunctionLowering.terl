@@ -3,9 +3,9 @@
  */
 module self_host.FunctionLowering.
 
+import self_host.CallableConstraintSyntax.{CallableConstraints}.
 import self_host.Syntax.{ConstFunctionDeclaration, FunctionDeclaration}.
 import self_host.TypeSyntax.{TypeParse}.
-import self_host.CallableConstraintSyntax.{CallableConstraints}.
 import self_host.{CallableConstraintParser, DeclarationSyntax, Delimited, ExpressionParser, FunctionSyntax, ParameterParser, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
@@ -131,11 +131,25 @@ pub lower(source: DeclarationSyntax): FunctionSyntax ->
     if {
         source.class != FunctionDeclaration and source.class != ConstFunctionDeclaration -> failure(source, "declaration is not a function");
         open < 0 or close < 0 or not (open < close) -> failure(source, "function signature is incomplete");
-        colon < 0 and arrow > close -> lower_inferred(source, value, open, close, arrow, CallableConstraintParser.with_suffix(head.constraints, value.utf8_slice(close + 1, arrow - close - 1)));
+        colon < 0 and arrow > close -> lower_inferred(
+            source,
+            value,
+            open,
+            close,
+            arrow,
+            CallableConstraintParser.with_suffix(
+                head.constraints,
+                value.utf8_slice(close + 1, arrow - close - 1),
+            ),
+        );
         colon < 0 or not (close < colon) or arrow >= 0 and colon >= arrow -> failure(source, "function signature is incomplete");
         _ -> let parameters = String.trim(value.utf8_slice(open + 1, close - open - 1));
         let typed_parameters = ParameterParser.parse_all(parameters);
-        let constraints = CallableConstraintParser.with_suffix(head.constraints, value.utf8_slice(close + 1, colon - close - 1));
+        let constraints =
+            CallableConstraintParser.with_suffix(
+                head.constraints,
+                value.utf8_slice(close + 1, colon - close - 1),
+            );
         let return_end =
             if {
                 arrow < 0 -> value.byte_size();
