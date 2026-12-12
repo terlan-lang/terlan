@@ -2,11 +2,11 @@
 # Proof truth comes from executing the current theorem sources against the
 # current candidate. No stored digest, snapshot, checksum, or composite
 # evidence document participates in admission.
-.PHONY: lean-proof-lanes-check lean-proof-feature-binding-contract-check lalrpop-grammar-contract-check
+.PHONY: lean-proof-lanes-check lean-proof-feature-binding-contract-check
 
 lean-proof-track-check: proof-repro-check lean-proof-track-gap-hygiene-check
 
-lean-proof-parser-shape-check: lalrpop-grammar-contract-check
+lean-proof-parser-shape-check: generated-parser-contract-check
 	TERLAN_LEAN_PROOF_ROOT="$(CURDIR)" \
 	TERLAN_LEAN_PROOF_PATH=parser_shape/ParserShape.lean \
 		$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/LeanProofExecutionTest.terl
