@@ -19,6 +19,9 @@ use super::{
 #[path = "inference_scope_test.rs"]
 mod scope_tests;
 
+#[path = "inference/branches.rs"]
+mod branches;
+
 #[path = "inference/trait_callables.rs"]
 mod trait_callables;
 pub(super) use trait_callables::qualified_trait_callable;
@@ -291,22 +294,10 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 .iter()
                 .map(|clause| infer_type(&clause.body, variables, templates, module))
                 .collect::<Option<Vec<_>>>()?;
-            let concrete = inferred
-                .iter()
-                .filter(|ty| !contains_implicit_generic_type(ty))
-                .collect::<Vec<_>>();
-            if let Some(first) = concrete.first() {
-                concrete
-                    .iter()
-                    .all(|candidate| candidate == first)
-                    .then(|| (*first).clone())
-            } else {
-                let first = inferred.first()?;
-                inferred
-                    .iter()
-                    .all(|candidate| candidate == first)
-                    .then(|| first.clone())
-            }
+            branches::common_branch_type(inferred)
+        }
+        CoreExpr::Case { scrutinee, clauses } => {
+            branches::infer_case_type(scrutinee, clauses, variables, templates, module)
         }
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base_type = infer_type(base, variables, templates, module)?;

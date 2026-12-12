@@ -1,0 +1,25 @@
+module tests.language.CaseGenericInferenceTest.
+
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+choose(row: Json, first: Bool): Json ->
+    let core_type =
+        if {
+            first -> case row.get("first") {
+                Ok(value) -> value;
+                _ -> Json.null()
+            };
+            _ -> case row.get("second") {
+                Ok(value) -> value;
+                _ -> Json.null()
+            }
+        };
+    Json.object().put("value", core_type).
+
+@test
+pub branch_local_json_payload_is_inferred(): Bool ->
+    let row = Json.object().put("first", Json.string("one")).put("second", Json.int(2));
+    choose(row, true).to_string() == "{\"value\":\"one\"}"
+        and choose(row, false).to_string() == "{\"value\":2}"
+        and choose(Json.object(), true).to_string() == "{\"value\":null}".
