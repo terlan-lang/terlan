@@ -7,11 +7,9 @@ fn main() {
     let source = "../../docs/grammar/TERLAN_SYNTAX_SPEC.ebnf";
     println!("cargo:rerun-if-changed={source}");
     let grammar = terlan_grammar::ebnf::compile_ebnf(&fs::read_to_string(source).unwrap()).unwrap();
-    let generated = terlan_parser_generator::terlan::generate(
-        &grammar,
-        &["SyntaxSpec", "Pattern", "Expr", "TypeExpr"],
-    )
-    .unwrap();
+    // Internal fragment markers share this automaton instead of regenerating
+    // the reachable grammar for each public parser entry.
+    let generated = terlan_parser_generator::terlan::generate(&grammar, &["SyntaxSpec"]).unwrap();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let path = out.join("canonical_program.lalrpop");
     fs::write(&path, generated.source).unwrap();

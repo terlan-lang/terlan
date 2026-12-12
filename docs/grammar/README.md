@@ -11,6 +11,12 @@ lowering edits reuse the generated recognizer; grammar generation is rebuilt
 when its grammar or generator inputs change. Generated Rust and LALRPOP files
 live only under Cargo's build output directory.
 
+Source, metadata, expression, pattern, and type entries share one generated
+automaton. The source adapter supplies internal entry markers defined by the
+EBNF; users cannot select an entry through source text. Fragment results retain
+their original rule roots and lexical byte spans. Synthetic EOF errors are
+normalized before diagnostics so trailing trivia still points to source end.
+
 Fixed parser regression fixtures preserve independently captured ASTs, errors,
 headers, token labels, and byte spans from the migration. They are expectations,
 not a second grammar. The `generated-parser-contract-check` and

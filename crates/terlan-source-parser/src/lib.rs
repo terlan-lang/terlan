@@ -1,12 +1,13 @@
 //! Source recognition through the generated EBNF parser, including structured
 //! lexical islands. There is no dependency on the handwritten parser.
 use terlan_generated_parser::{
-    canonical_program::{ExprParser, PatternParser, SyntaxSpecParser, TypeExprParser},
+    canonical_program::SyntaxSpecParser,
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
 
 mod diagnostics;
+mod fragments;
 pub use diagnostics::ParseError;
 type Result<T> = std::result::Result<T, ParseError>;
 type ParserToken = std::result::Result<(usize, Token, usize), String>;
@@ -66,8 +67,7 @@ fn tokens(source: &str, offset: usize, declarations: bool) -> Result<Vec<ParserT
 
 /// Recognizes a pattern using the same authored EBNF as complete modules.
 pub fn parse_pattern(source: &str) -> Result<SyntaxNode> {
-    PatternParser::new()
-        .parse(tokens(source, 0, false)?)
+    fragments::parse(tokens(source, 0, false)?, fragments::Entry::Pattern)
         .map_err(|error| diagnostics::generated(error, source.len()))
 }
 
@@ -143,8 +143,7 @@ fn parse_source_mode(source: &str, declarations: bool, marker: Option<&str>) -> 
 
 /// Recognizes an expression fragment without declaration-only contextual words.
 pub fn parse_expression(source: &str) -> Result<SyntaxNode> {
-    let mut tree = ExprParser::new()
-        .parse(tokens(source, 0, false)?)
+    let mut tree = fragments::parse(tokens(source, 0, false)?, fragments::Entry::Expression)
         .map_err(|error| {
             diagnostics::with_source_context(source, diagnostics::expression(error, source.len()))
         })?;
@@ -154,8 +153,7 @@ pub fn parse_expression(source: &str) -> Result<SyntaxNode> {
 
 /// Recognizes a type fragment using the same authored grammar as complete source.
 pub fn parse_type(source: &str) -> Result<SyntaxNode> {
-    TypeExprParser::new()
-        .parse(tokens(source, 0, false)?)
+    fragments::parse(tokens(source, 0, false)?, fragments::Entry::Type)
         .map_err(|error| diagnostics::generated(error, source.len()))
 }
 
@@ -215,11 +213,11 @@ fn expand_patterns(source: &str, node: &mut SyntaxNode) -> Result<()> {
                     )
                 })?;
             let pattern_source = &fragment[..arrow.start];
-            let pattern = PatternParser::new()
-                .parse(tokens(pattern_source, node.start, false)?)
-                .map_err(|error| {
-                    diagnostics::generated(error, node.start + pattern_source.len())
-                })?;
+            let pattern = fragments::parse(
+                tokens(pattern_source, node.start, false)?,
+                fragments::Entry::Pattern,
+            )
+            .map_err(|error| diagnostics::generated(error, node.start + pattern_source.len()))?;
             node.children = vec![
                 pattern,
                 SyntaxNode::terminal("<-", node.start + arrow.start, node.start + arrow.end),

@@ -22,6 +22,9 @@ pub fn generate(
     let bindings: Vec<_> = [
         "end of input after optional whitespace and comments",
         "internal entry marker for configuration metadata",
+        "internal entry marker for expression fragments",
+        "internal entry marker for pattern fragments",
+        "internal entry marker for type fragments",
         "start of a named callable declaration",
         "annotation keyword introducing a schema declaration",
         "start of a configuration declaration",

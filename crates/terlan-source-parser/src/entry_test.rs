@@ -236,3 +236,38 @@ fn sql_type_diagnostics_preserve_the_embedded_context() {
         .message
         .starts_with("invalid SQL result type:"));
 }
+
+#[test]
+fn shared_fragment_entries_preserve_trivia_and_eof_spans() {
+    type Parse = fn(&str) -> Result<SyntaxNode>;
+    let entries: [(&str, &str, Parse); 3] = [
+        ("Expr", "value", parse_expression),
+        ("Pattern", "Some(value)", parse_pattern),
+        ("TypeExpr", "List[Int]", parse_type),
+    ];
+    for (rule, fragment, parse) in entries {
+        let source = format!("  {fragment} /* trailing é */");
+        let tree = parse(&source).unwrap();
+        assert_eq!(tree.kind, NodeKind::Rule(rule));
+        assert_eq!((tree.start, tree.end), (2, 2 + fragment.len()));
+        for empty in ["", "  ", "/* é */"] {
+            let error = parse(empty).unwrap_err();
+            assert_eq!(
+                (error.span.start, error.span.end),
+                (empty.len(), empty.len())
+            );
+            assert!(!error.message.contains("@predicate"));
+        }
+    }
+    for (source, parse) in [
+        ("value + /* é */", parse_expression as Parse),
+        ("Some( /* é */", parse_pattern as Parse),
+        ("List[ /* é */", parse_type as Parse),
+    ] {
+        let error = parse(source).unwrap_err();
+        assert_eq!(
+            (error.span.start, error.span.end),
+            (source.len(), source.len())
+        );
+    }
+}

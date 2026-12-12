@@ -197,7 +197,13 @@ impl Recognizer {
             }
             Kind::Special { text } if text.trim() == EOF_PREDICATE => return Ok(Symbol::End),
             Kind::Special { text }
-                if text.trim() == "internal entry marker for configuration metadata" =>
+                if matches!(
+                    text.trim(),
+                    "internal entry marker for configuration metadata"
+                        | "internal entry marker for expression fragments"
+                        | "internal entry marker for pattern fragments"
+                        | "internal entry marker for type fragments"
+                ) =>
             {
                 return Ok(Symbol::InternalEntry)
             }
