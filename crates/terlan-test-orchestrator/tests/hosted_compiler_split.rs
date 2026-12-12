@@ -214,16 +214,14 @@ fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
-    let scratch = Scratch(
-        std::env::temp_dir().join(format!(
+    let scratch = Scratch(std::env::temp_dir().join(format!(
             "terlan-cold-classification-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
-        )),
-    );
+        )));
     fs::create_dir(&scratch.0).unwrap();
     let workflow = fs::read_to_string(repository_root().join(".github/workflows/ci.yml")).unwrap();
     let changes = workflow
