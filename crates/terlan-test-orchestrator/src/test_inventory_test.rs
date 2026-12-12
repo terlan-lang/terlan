@@ -190,6 +190,25 @@ fn library_partitions_cover_every_namespace_once_including_future_modules() {
 }
 
 #[test]
+fn native_http_execution_has_one_integration_owner() {
+    let executions = names(&[
+        "commands::serve::serve_test::dynamic_dispatch::hyper_request_handler_executes_dynamic_handler_with_vm_runtime",
+        "commands::serve::serve_test::dynamic_dispatch::vm_stream_request_executes_dynamic_handler_without_hyper",
+    ]);
+    let mut all = executions.clone();
+    let fallback = "commands::serve::serve_test::dynamic_dispatch::hyper_request_handler_prefers_dynamic_handler_over_file_fallback";
+    all.insert(fallback.to_owned());
+    let phases = normal_phases();
+    let expected = validate(&all, &BTreeSet::new(), &phases, false, TIER_INVENTORY).unwrap();
+    assert_eq!(
+        expected["Terlan union-feature integration"].passed,
+        executions
+    );
+    assert_eq!(expected["Terlan library"].passed, names(&[fallback]));
+    assert_eq!(phases[0].tier, ValidationTier::Integration);
+}
+
+#[test]
 fn inventory_parser_rejects_malformed_or_duplicate_records() {
     for output in [
         b"probe: test\nprobe: test\n".as_slice(),
