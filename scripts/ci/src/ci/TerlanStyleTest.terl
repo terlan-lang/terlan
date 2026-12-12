@@ -35,3 +35,28 @@ pub global_style_paths_are_split_into_bounded_batches(): Bool ->
     TerlanStyle.batch(["one.terl", "two.terl", "three.terl"], 2) == {["one.terl", "two.terl"], ["three.terl"]}
         and TerlanStyle.batch(["one.terl"], 4) == {["one.terl"], []}
         and TerlanStyle.batch(["one.terl"], 0) == {[], ["one.terl"]}.
+
+@test
+pub archived_evidence_keeps_its_recorded_source_bytes(): Bool ->
+    let captured = "docs/roadmap/evidence/llm-native/M1/snapshot/source.terl";
+    let invalid = "docs/roadmap/evidence/parser/rejected.terls";
+    let live = "docs/examples/Current.terl";
+    let neighboring = "docs/roadmap/evidence-tools/Check.terls";
+    TerlanStyle.select([captured, invalid, live, neighboring], [], false) == [live, neighboring]
+        and TerlanStyle.select([], [captured, invalid, live, neighboring], true) == [live, neighboring]
+        and not TerlanStyle.required([captured, invalid], false).
+
+@test
+pub parser_and_runtime_fixtures_keep_their_specialized_owners(): Bool ->
+    let fixtures =
+        [
+            "tests/fixtures/parser/invalid.terl",
+            "docs/grammar/fixtures/rejected.terls",
+            "tests/test_model/negative/type_annotation_test.terl",
+        ];
+    TerlanStyle.sources(fixtures) == []
+        and not TerlanStyle.required(fixtures, false)
+        and TerlanStyle.is_source("tests/language/CurrentTest.terl")
+        and TerlanStyle.is_source("tests/test_model/positive/bool_return_test.terl")
+        and TerlanStyle.is_source("benchmarks/fixtures/CurrentBenchmark.terl")
+        and TerlanStyle.is_source("docs/grammar/examples/Current.terl").
