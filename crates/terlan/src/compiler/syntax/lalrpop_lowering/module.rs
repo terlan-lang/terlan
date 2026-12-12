@@ -237,13 +237,19 @@ pub(super) fn head_constraint_texts(
             let mut parts = Vec::new();
             let mut start = 0usize;
             let mut depth = 0usize;
-            for (offset, character) in inner.char_indices() {
-                match character {
-                    '[' | '(' | '{' | '<' => depth += 1,
-                    ']' | ')' | '}' | '>' => depth = depth.saturating_sub(1),
-                    ',' if depth == 0 => {
-                        parts.push(inner[start..offset].trim().to_string());
-                        start = offset + character.len_utf8();
+            use crate::terlan_syntax::{lex, TokenKind};
+            let Ok(tokens) = lex(inner) else {
+                return vec![inner.trim().to_string()];
+            };
+            for token in tokens {
+                match token.kind {
+                    TokenKind::LBracket | TokenKind::LParen | TokenKind::LBrace => depth += 1,
+                    TokenKind::RBracket | TokenKind::RParen | TokenKind::RBrace => {
+                        depth = depth.saturating_sub(1)
+                    }
+                    TokenKind::Comma if depth == 0 => {
+                        parts.push(inner[start..token.start].trim().to_string());
+                        start = token.end;
                     }
                     _ => {}
                 }
