@@ -2135,4 +2135,32 @@ if PATH="$temporary/exact-cargo/bin:$PATH" \
   echo 'Exact Cargo runner ignored Cargo failure' >&2; exit 1
 fi
 
+# Focused owners must describe the candidate tree, including rename destinations.
+# Removed files retain broad lane selection but cannot name a live Rust module.
+(
+  mkdir -p "$temporary/rust-owners/old" "$temporary/rust-owners/new"
+  cd "$temporary/rust-owners"
+  touch new/routes_test.rs new/other_test.rs
+  specialized_rust_tests="$PWD/changed.txt"
+  printf '%s\n' old/evaluated_contract_test.rs new/routes_test.rs \
+    new/routes_test.rs new/other_test.rs > "$specialized_rust_tests"
+  sed -n '/^run_specialized_rust_test_owners()/,/^}/p' \
+    "$(dirname "$driver")/git_hooks/check.sh" > owners.sh
+  source owners.sh
+  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; }
+  run_specialized_rust_test_owners
+  printf '%s\n' routes_test:: other_test:: > expected
+  cmp expected calls
+  : > calls
+  run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; return 29; }
+  status=0
+  run_specialized_rust_test_owners || status=$?
+  test "$status" = 29
+  test "$(cat calls)" = routes_test::
+  printf '%s\n' old/evaluated_contract_test.rs > "$specialized_rust_tests"
+  : > calls
+  run_specialized_rust_test_owners
+  test ! -s calls
+)
+
 echo 'Git hook regression tests passed.'
