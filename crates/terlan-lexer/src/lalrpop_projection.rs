@@ -526,10 +526,11 @@ fn inside_clause_head(tokens: &[Token], index: usize) -> bool {
     };
     let mut depth = 0usize;
     let mut clause_owner = false;
-    for token in tokens[..opening]
+    for (token_index, token) in tokens[..opening]
         .iter()
+        .enumerate()
         .rev()
-        .filter(|token| !is_trivia(&token.kind))
+        .filter(|(_, token)| !is_trivia(&token.kind))
     {
         match token.kind {
             TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => depth += 1,
@@ -547,6 +548,7 @@ fn inside_clause_head(tokens: &[Token], index: usize) -> bool {
             {
                 break
             }
+            TokenKind::Dot if depth == 0 && !tight_dot(tokens, token_index) => break,
             _ => {}
         }
     }
