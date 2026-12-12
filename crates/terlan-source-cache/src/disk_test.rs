@@ -61,6 +61,32 @@ fn corruption_is_a_miss_and_readonly_storage_preserves_producer_results() {
 }
 
 #[test]
+fn valid_payloads_cannot_be_substituted_between_source_identities() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = DiskSourceCache::open(&root.path().join("cache"), b"v1", 4, 4096).unwrap();
+    value(&cache, b"path", b"first");
+    value(&cache, b"path", b"second");
+    cache
+        .connection
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "UPDATE artifacts SET (payload, checksum) =
+         (SELECT payload, checksum FROM artifacts ORDER BY used DESC LIMIT 1)
+         WHERE used = (SELECT min(used) FROM artifacts);",
+        )
+        .unwrap();
+    assert_eq!(
+        value(&cache, b"path", b"first"),
+        ("first".into(), CacheStatus::Miss)
+    );
+    assert_eq!(
+        value(&cache, b"path", b"second"),
+        ("second".into(), CacheStatus::Hit)
+    );
+}
+
+#[test]
 fn retention_bounds_entries_and_bytes_and_skips_oversized_results() {
     let root = tempfile::tempdir().unwrap();
     let cache = DiskSourceCache::open(&root.path().join("cache"), b"v1", 2, 12).unwrap();

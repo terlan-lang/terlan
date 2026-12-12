@@ -137,7 +137,7 @@ impl DiskSourceCache {
             "SELECT payload, checksum FROM artifacts WHERE identity = ?1 AND length(payload) <= ?2 AND length(checksum) = 32",
             params![key.as_slice(), i64::try_from(limit).ok()?], |row| Ok((row.get(0)?, row.get(1)?)),
         ).optional().ok()??;
-        if Sha256::digest(&payload).as_slice() != checksum {
+        if artifact_checksum(key, &payload).as_slice() != checksum {
             return None;
         }
         let value = serde_json::from_slice(&payload).ok()?;
@@ -157,7 +157,7 @@ impl DiskSourceCache {
         let Ok(transaction) = connection.transaction() else {
             return;
         };
-        let checksum = Sha256::digest(payload);
+        let checksum = artifact_checksum(key, payload);
         if transaction
             .execute(
                 "INSERT OR REPLACE INTO artifacts(identity, payload, checksum, used)
@@ -187,6 +187,13 @@ impl DiskSourceCache {
         }
         let _ = transaction.commit();
     }
+}
+
+fn artifact_checksum(key: &Key, payload: &[u8]) -> Key {
+    let mut digest = Sha256::new();
+    digest.update(key);
+    digest.update(payload);
+    digest.finalize().into()
 }
 
 #[cfg(test)]
