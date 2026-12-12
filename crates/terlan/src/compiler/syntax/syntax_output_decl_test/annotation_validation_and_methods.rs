@@ -828,3 +828,31 @@ pub(super) fn syntax_output_includes_struct_constructor_trait_and_template_signa
         other => panic!("unexpected template payload: {other:?}"),
     }
 }
+
+/// Keeps method-local type binders distinct from the implementation owner.
+#[test]
+fn syntax_output_preserves_impl_method_generics_through_serialization() {
+    let output = parse_module_as_syntax_output(
+        r#"
+module impl_method_scope.
+pub impl Choose for Owner {
+    (owner: Owner) select[Value]<Value: Show[Value]>(value: Value): Value -> value.
+}.
+"#,
+    )
+    .expect("parse generic implementation method");
+    let SyntaxDeclarationPayload::TraitImpl { methods, .. } = &output.declarations[0].payload
+    else {
+        panic!("expected implementation")
+    };
+    assert_eq!(methods.len(), 1);
+    let method = &methods[0];
+    assert_eq!(method.generic_params, ["Value"]);
+    assert_eq!(method.generic_bounds, ["Value: Show[Value]"]);
+    assert_eq!(method.return_type.text, "Value");
+    let encoded = serde_json::to_value(method).expect("serialize method");
+    assert_eq!(encoded["generic_params"], serde_json::json!(["Value"]));
+    let restored: super::super::syntax_output::SyntaxImplMethodOutput =
+        serde_json::from_value(encoded).expect("deserialize method");
+    assert_eq!(&restored, method);
+}
