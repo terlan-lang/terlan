@@ -21,6 +21,11 @@
       "operation": "std.db.postgres.execute"
     },
     {
+      "arity": 2,
+      "name": "batch_execute",
+      "operation": "std.db.postgres.batch_execute"
+    },
+    {
       "arity": 1,
       "name": "begin",
       "operation": "std.db.postgres.begin"
