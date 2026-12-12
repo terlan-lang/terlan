@@ -4224,9 +4224,11 @@ dependencies = [
 name = "terlan-source-cache"
 version = "0.0.11"
 dependencies = [
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
