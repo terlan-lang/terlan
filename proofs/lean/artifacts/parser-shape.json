@@ -49,7 +49,7 @@
   "working_directory": "proofs/lean",
   "manifests": [
     "crates/terlan/src/compiler/syntax/syntax_output.rs",
-    "crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop",
+    "crates/terlan-generated-parser/build.rs",
     "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"
   ]
 }
