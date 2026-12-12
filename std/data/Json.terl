@@ -22,10 +22,15 @@ import std.core.{Error, Option, Result, String}.
  */
 pub opaque type Json.
 
-/** Values with a built-in JSON representation. Checked recursively at the call site. */
-pub trait JsonEncodable[T] {}.
+/**
+ * Values with a built-in JSON representation. Checked recursively at the call site.
+ */
+pub trait JsonEncodable[T] {
+}.
 
-/** Encodes a value using its JSON representation. */
+/**
+ * Encodes a value using its JSON representation.
+ */
 @compiler.native
 pub encode(value: JsonEncodable): Json.
 
@@ -249,6 +254,7 @@ pub (mut json: Json) set(index: Int, value: JsonEncodable): Json.
  */
 @compiler.native {std.data.json.object_put}
 pub (mut json: Json) put(key: String, value: JsonEncodable): Json.
+
 /**
  * Removes one existing member from a JSON object.
  *

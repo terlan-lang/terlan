@@ -173,7 +173,7 @@ pub (entry: Entry[T]) spawn[T](): Process[T].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (process: Process[T]) send<T: ActorMessage>(message: Message[T]): Unit.
+pub (process: Process[T]) send[T]<T: ActorMessage>(message: Message[T]): Unit.
 
 /**
  * Receives the oldest queued message.

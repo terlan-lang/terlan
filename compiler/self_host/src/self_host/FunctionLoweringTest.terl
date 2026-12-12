@@ -103,9 +103,10 @@ pub self_test(): Bool ->
 
 @test
 pub rejects_trailing_constraints_with_inferred_return(): Bool ->
-    let lowered = DeclarationLowering.lower(Parser.parse_surface(
-        "module demo.Function.\npub run[T](value: T)[Read[T]] -> value.\n",
-    ));
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Function.\npub run[T](value: T)[Read[T]] -> value.\n"),
+        );
     case lowered.declarations {
         [declaration] -> not FunctionLowering.lower(declaration).valid;
         _ -> false

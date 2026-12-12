@@ -1,10 +1,11 @@
-/** Typed callable constraints written in the declaration head. */
+/**
+ * Typed callable constraints written in the declaration head.
+ */
 module self_host.CallableConstraintSyntax.
 
 import self_host.TypeSyntax.{TypeParse}.
 import std.collections.List.
 import std.core.String.
-
 
 pub struct CallableConstraints {
     valid: Bool,
@@ -24,9 +25,5 @@ pub constructor CallableHead {
 
 pub constructor CallableConstraints {
     (valid: Bool, values: List[TypeParse], message: String): CallableConstraints ->
-        CallableConstraints {
-            valid: valid,
-            values: values,
-            message: message,
-        }
+        CallableConstraints {valid: valid, values: values, message: message}
 }.

@@ -79,9 +79,7 @@ pub trait NativeBridgeRuntime[Resource, Command, Reply] extends Supervised[Nativ
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub start[Resource](
-    resource: NativeTransfer[Resource],
-): Result[NativeBridge[Resource], Error].
+pub start[Resource](resource: NativeTransfer[Resource]): Result[NativeBridge[Resource], Error].
 
 /**
  * Sends a synchronous command to a native bridge worker.

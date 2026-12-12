@@ -34,13 +34,19 @@ first_error(values: List[TypeParse]): String ->
             }
     }.
 
-/** Rejects constraint lists after the parameter list. */
+/**
+ * Rejects constraint lists after the parameter list.
+ */
 @pure
 pub parse(source: String): CallableConstraints ->
     let value = String.trim(source);
     if {
         value == "" -> CallableConstraints(true, List[TypeParse](), "");
-        _ -> CallableConstraints(false, List[TypeParse](), "constraints after callable parameters are not valid syntax")
+        _ -> CallableConstraints(
+            false,
+            List[TypeParse](),
+            "constraints after callable parameters are not valid syntax",
+        )
     }.
 
 @pure
@@ -49,10 +55,11 @@ apply_subject(subject: String, traits: List[String]): List[String] ->
         [] -> List[String]();
         [value | rest] ->
             let trait_name = String.trim(value);
-            let applied = if {
-                Delimited.top_level_byte(trait_name, 91) >= 0 -> trait_name;
-                _ -> trait_name + "[" + subject + "]"
-            };
+            let applied =
+                if {
+                    Delimited.top_level_byte(trait_name, 91) >= 0 -> trait_name;
+                    _ -> trait_name + "[" + subject + "]"
+                };
             [applied | apply_subject(subject, rest)]
     }.
 
@@ -71,33 +78,50 @@ head_values(entries: List[String]): List[String] ->
             let colon = Delimited.top_level_byte(entry, 58);
             if {
                 colon < 0 -> head_values(rest);
-                _ ->
-                    let subject = String.trim(entry.utf8_slice(0, colon));
-                    let traits = entry.utf8_slice(colon + 1, entry.byte_size() - colon - 1);
-                    append_values(apply_subject(subject, Delimited.split_top_level(traits, 43)), head_values(rest))
+                _ -> let subject = String.trim(entry.utf8_slice(0, colon));
+                let traits = entry.utf8_slice(colon + 1, entry.byte_size() - colon - 1);
+                append_values(
+                    apply_subject(subject, Delimited.split_top_level(traits, 43)),
+                    head_values(rest),
+                )
             }
     }.
 
-/** Extracts declaration-head bounds before scanning callable parameters. */
+/**
+ * Extracts declaration-head bounds before scanning callable parameters.
+ */
 @pure
 pub head(source: String): CallableHead ->
     let open = Delimited.top_level_byte(source, 60);
     let parameters = Delimited.top_level_byte(source, 40);
     if {
         open < 0 or parameters >= 0 and open > parameters -> CallableHead(source, parse(""));
-        _ ->
-            let rest = source.utf8_slice(open + 1, source.byte_size() - open - 1);
-            let close = Delimited.top_level_byte(rest, 62);
-            if {
-                close < 0 -> CallableHead(source, CallableConstraints(false, List[TypeParse](), "unclosed declaration-head constraints"));
-                _ ->
-                    let values = parse_values(head_values(Delimited.split_top_level(rest.utf8_slice(0, close), 44)));
-                    let constraints = CallableConstraints(all_valid(values), values, if {all_valid(values) -> ""; _ -> first_error(values)});
-                    CallableHead(
-                        source.utf8_slice(0, open) + rest.utf8_slice(close + 1, rest.byte_size() - close - 1),
-                        constraints,
-                    )
-            }
+        _ -> let rest = source.utf8_slice(open + 1, source.byte_size() - open - 1);
+        let close = Delimited.top_level_byte(rest, 62);
+        if {
+            close < 0 -> CallableHead(
+                source,
+                CallableConstraints(
+                    false,
+                    List[TypeParse](),
+                    "unclosed declaration-head constraints",
+                ),
+            );
+            _ -> let values = parse_values(head_values(Delimited.split_top_level(rest.utf8_slice(0, close), 44)));
+            let constraints =
+                CallableConstraints(
+                    all_valid(values),
+                    values,
+                    if {
+                        all_valid(values) -> "";
+                        _ -> first_error(values)
+                    },
+                );
+            CallableHead(
+                source.utf8_slice(0, open) + rest.utf8_slice(close + 1, rest.byte_size() - close - 1),
+                constraints,
+            )
+        }
     }.
 
 @pure

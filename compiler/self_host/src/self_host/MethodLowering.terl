@@ -262,7 +262,10 @@ pub lower(source: DeclarationSyntax): MethodSyntax ->
         let parameters = method_parameters(callable, open, close, parameters_closed);
         let constraints =
             if {
-                parameters_closed -> CallableConstraintParser.with_suffix(head.constraints, callable.utf8_slice(close + 1, colon - close - 1));
+                parameters_closed -> CallableConstraintParser.with_suffix(
+                    head.constraints,
+                    callable.utf8_slice(close + 1, colon - close - 1),
+                );
                 _ -> CallableConstraintParser.parse("")
             };
         let return_end = method_return_end(callable, arrow);
