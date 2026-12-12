@@ -6,7 +6,7 @@ site_root="$(cd "${script_dir}/.." && pwd)"
 repo_root="$(cd "${site_root}/../.." && pwd)"
 "${script_dir}/check-angular-css.sh"
 if [[ -z "${TERLC:-}" ]]; then
-  cargo build --locked --manifest-path "${repo_root}/Cargo.toml" -p terlan --bin terlc
+  cargo build --locked --manifest-path "${repo_root}/Cargo.toml" -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker
   terlc="${repo_root}/target/debug/terlc"
 else
   terlc="${TERLC}"
