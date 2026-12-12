@@ -905,7 +905,7 @@ build_release_contract(repository: String): Bool ->
         "lean-proof-track-check:",
         "vm-runtime-semantics-check:",
         "core-typing-spec-check:",
-        "lalrpop-parser-parity-check:",
+        "generated-parser-contract-check:",
         "lean-proof-native-boundary-check:",
         "std-package-coverage-100-check:",
         "wasm-coreir-lowering-check:",
