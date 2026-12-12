@@ -275,11 +275,11 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("scripts_ClassifyChanges.tvm")
         and action
     .contains(
-        "name: Compact candidate script runner\n      if: \${{ steps.restored.outputs.usable != 'true' }}",
+        "name: Compact candidate script runner\n      if: \${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}",
     )
         and action
     .contains(
-        "name: Record candidate script runner digest\n      if: \${{ steps.restored.outputs.usable != 'true' }}",
+        "name: Record candidate script runner digest\n      if: \${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}",
     )
         and action.contains("classifier-image=")
         and action.contains("terlan-ci-programs-v3-")
@@ -538,7 +538,7 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     };
     action.contains("terlan-script-runner-v8-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
-        and action.contains("if: \${{ steps.restored.outputs.usable != 'true' }}")
+        and action.contains("if: \${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}")
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 2.
 
 @test
