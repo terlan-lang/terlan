@@ -1,4 +1,7 @@
-SyntaxSpec ::= ( SourceSequence | MetadataInput MetadataBlock ) EOF .
+SyntaxSpec ::= ( SourceSequence | MetadataInput MetadataBlock | ExprInput Expr | PatternInput Pattern | TypeInput TypeExpr ) EOF .
+ExprInput ::= ? internal entry marker for expression fragments ? .
+PatternInput ::= ? internal entry marker for pattern fragments ? .
+TypeInput ::= ? internal entry marker for type fragments ? .
 MetadataInput ::= ? internal entry marker for configuration metadata ? .
 SourceSequence ::= Declaration SourceSequence | [ ScriptBody ] .
 EOF ::= ? end of input after optional whitespace and comments ? .

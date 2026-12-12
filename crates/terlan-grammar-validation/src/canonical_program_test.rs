@@ -77,7 +77,9 @@ fn full_generated_program_preserves_declarations_and_spans() {
     assert!(SyntaxSpecParser::new().parse(tokens).is_err());
 }
 
-fn source_tokens(source: &str) -> Result<Vec<Result<(usize, Token, usize), String>>, String> {
+type ParserToken = Result<(usize, Token, usize), String>;
+
+fn source_tokens(source: &str) -> Result<Vec<ParserToken>, String> {
     let terminals: Vec<_> = TERMINALS.iter().map(|(name, _)| *name).collect();
     let mut projected = {
         let lexical_rules: Vec<_> = LEXICAL_RULES
