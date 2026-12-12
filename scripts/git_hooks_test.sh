@@ -565,6 +565,11 @@ refresh_early_toolchain
 )
 # A skipped hosted workspace lane still owns proof runtime-oracle coverage.
 # Proof validation must not launch the complete canonical Rust suite again.
+mkdir -p "$temporary/early-bindings/scripts/git_hooks"
+cat > "$temporary/early-bindings/scripts/git_hooks/proof_evidence.sh" <<'PROOF'
+#!/usr/bin/env bash
+exit "${PROOF_PREFLIGHT_STATUS:-0}"
+PROOF
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
 #!/usr/bin/env bash
 set -eu
@@ -591,11 +596,28 @@ refresh_early_toolchain
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/hosted-proof-owner.log" 2>&1 || status=$?
   test "$status" != 0
+  grep -Fq 'pre-commit: early proof evidence' "$temporary/hosted-proof-owner.log"
   grep -Fq 'canonical hosted suites own affected Rust lane: workspace' \
     "$temporary/hosted-proof-owner.log"
   if grep -Fq 'canonical Rust suite required by proof runtime oracles' \
     "$temporary/hosted-proof-owner.log"; then
     echo 'Hosted proof validation replayed the canonical Rust suite' >&2
+    exit 1
+  fi
+)
+# A failed proof preflight stops before any affected Rust lane is selected.
+(
+  cd "$temporary/early-bindings"
+  status=0
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
+    TERLAN_HOSTED_AFFECTED_RUST_LANES=skip PROOF_PREFLIGHT_STATUS=9 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/failed-proof-preflight.log" 2>&1 || status=$?
+  test "$status" = 9
+  grep -Fq 'pre-commit: early proof evidence' "$temporary/failed-proof-preflight.log"
+  if grep -Fq 'canonical hosted suites own affected Rust lane:' \
+    "$temporary/failed-proof-preflight.log"; then
+    echo 'Rust lane ran after failed proof preflight' >&2
     exit 1
   fi
 )
@@ -1040,6 +1062,10 @@ test "$early_terlan_format_line" -lt "$deferred_rust_reports_line"
 test "$deferred_rust_reports_line" -lt "$early_terlan_line"
 test "$early_terlan_line" -lt "$early_affected_rust_line"
 test "$specialized_rust_owner_line" -lt "$early_affected_rust_line"
+early_proof_line=$(grep -n -F 'pre-commit: early proof evidence' \
+  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
+test -n "$early_proof_line"
+test "$early_proof_line" -lt "$specialized_rust_owner_line"
 
 # Proof semantics depend on the exact staged compiler inputs, not Cargo's
 # optimization profile. Reuse the already validated candidate compiler so the
@@ -1048,6 +1074,33 @@ proof_evidence_block=$(sed -n '/^run_proof_evidence()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'TERLC="$terlc" bash scripts/git_hooks/proof_evidence.sh' \
   <<< "$proof_evidence_block"
+# Successful preflight runs once; failures never produce reusable in-run state.
+mkdir -p "$temporary/proof-preflight/scripts/git_hooks"
+cat > "$temporary/proof-preflight/scripts/git_hooks/proof_evidence.sh" <<'PROOF'
+#!/usr/bin/env bash
+printf 'proof\n' >> "$PROOF_PREFLIGHT_CALLS"
+exit "${PROOF_PREFLIGHT_STATUS:-0}"
+PROOF
+(
+  cd "$temporary/proof-preflight"
+  export PROOF_PREFLIGHT_CALLS="$PWD/calls"
+  export PROOF_PREFLIGHT_STATUS=9
+  terlc=unused
+  proof_evidence_ready=false
+  ensure_quality_tools() { :; }
+  eval "$proof_evidence_block"
+  for attempt in 1 2; do
+    status=0
+    run_proof_evidence || status=$?
+    test "$status" = 9
+    test "$proof_evidence_ready" = false
+  done
+  export PROOF_PREFLIGHT_STATUS=0
+  run_proof_evidence
+  run_proof_evidence
+  test "$proof_evidence_ready" = true
+  test "$(wc -l < "$PROOF_PREFLIGHT_CALLS")" = 3
+)
 proof_evidence_driver="$(dirname "$driver")/git_hooks/proof_evidence.sh"
 grep -Fq '"$quality" lean-proof-pr' "$proof_evidence_driver"
 test ! -e "$(dirname "$driver")/../proofs/lean/release_evidence/baseline.json"
@@ -1242,7 +1295,7 @@ grep -Fq 'TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh' \
   <<< "$proof_checks"
 grep -Fq 'workspace_lane_selected=true' \
   "$(dirname "$driver")/git_hooks/check.sh"
-proof_evidence_line=$(grep -n "proof evidence and checks follow canonical Rust suite" \
+proof_evidence_line=$(grep -n "proof checks follow canonical Rust suite" \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 workspace_loop_line=$(grep -n 'run_cached_affected_rust_lane "$lane"' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
@@ -1254,13 +1307,13 @@ test "$(grep -c 'bash scripts/git_hooks/proof_evidence.sh' \
 early_proof_checks_block=$(sed -n \
   '/^if \[\[ "$workspace_lane_selected" == true \]\] && lane_has proofs;/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'proof evidence and checks follow canonical Rust suite' \
+grep -Fq 'proof checks follow canonical Rust suite' \
   <<< "$early_proof_checks_block"
 grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
 grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
 grep -Fq "grep -Fvx 'proofs'" <<< "$early_proof_checks_block"
 early_proof_checks_line=$(grep -n \
-  'proof evidence and checks follow canonical Rust suite' \
+  'proof checks follow canonical Rust suite' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test "$workspace_loop_line" -lt "$early_proof_checks_line"
 proof_lane=$(sed -n '/^    proofs)/,/^      ;;/p' \
