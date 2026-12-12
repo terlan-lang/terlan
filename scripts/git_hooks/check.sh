@@ -1237,6 +1237,21 @@ if preflight_has artifact-bootstrap; then
   bash scripts/build_artifact_bootstrap_test.sh
 fi
 
+if preflight_has workflow-contract; then
+  echo 'pre-commit: early workflow contract'
+  workflow_contract_cache="$CARGO_TARGET_DIR/terlan-validators/tvm-aot-platform-matrix"
+  "$terlc" test \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
+    --out-dir "$workflow_contract_cache/test-build" \
+    --cache-dir "$workflow_contract_cache/test-cache" \
+    --coverage --coverage-threshold 100
+  printf '%s\n' \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/MulticoreRelease.terl \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
+    >> "$prechecked_terlan"
+fi
+
 # Reject static proof-policy drift before broad Rust execution. The later proof
 # lane shares this successful preflight within this immutable validation run.
 if lane_has proofs; then
@@ -1304,20 +1319,6 @@ if preflight_has version-metadata; then
   cargo metadata --locked --no-deps --format-version 1 >/dev/null
   TERLAN_RELEASE_VERSION="$version" TERLAN_RELEASE_CHANNEL=dev \
     "$terlc" test scripts/self_validation/ReleaseVersionChannelTest.terl
-fi
-if preflight_has workflow-contract; then
-  echo 'pre-commit: workflow contract'
-  workflow_contract_cache="$CARGO_TARGET_DIR/terlan-validators/tvm-aot-platform-matrix"
-  "$terlc" test \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
-    --out-dir "$workflow_contract_cache/test-build" \
-    --cache-dir "$workflow_contract_cache/test-cache" \
-    --coverage --coverage-threshold 100
-  printf '%s\n' \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/MulticoreRelease.terl \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
-    >> "$prechecked_terlan"
 fi
 if preflight_has rust-security; then
   if [[ "$hosted_dependency_audit" == 1 ]]; then
