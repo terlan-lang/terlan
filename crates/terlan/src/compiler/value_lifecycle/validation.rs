@@ -666,13 +666,19 @@ pub(crate) fn evaluate_and_substitute_module_constants(
     evaluate_and_substitute_module_constants_with_interfaces(module, &HashMap::new())
 }
 
-pub(crate) fn expression_is_const_safe(expr: &SyntaxExprOutput) -> bool {
+pub(crate) fn expression_is_const_safe(
+    expr: &SyntaxExprOutput,
+    atoms: HashMap<String, String>,
+) -> bool {
     let mut evaluator = Evaluator {
         definitions: HashMap::new(),
         functions: HashMap::new(),
         local_functions: HashSet::new(),
         termination: crate::terlan_typeck::CoreTerminationEvidence::default(),
-        values: HashMap::new(),
+        values: atoms
+            .into_iter()
+            .map(|(name, atom)| (name, ConstValue::Atom(atom)))
+            .collect(),
         active: Vec::new(),
         steps: 0,
     };

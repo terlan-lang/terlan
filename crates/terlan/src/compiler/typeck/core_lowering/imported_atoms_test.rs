@@ -138,3 +138,13 @@ fn unrenamed_singleton_import_retains_atom_value() {
         Some(CoreExpr::Atom("not_found".into()))
     );
 }
+
+#[test]
+fn imported_singleton_default_is_materialized_as_its_canonical_atom() {
+    let core = lower("module consumer.\nimport provider.{NotFound as Missing}.\npub value(input: Atom = Missing): Atom -> input.\npub run(): Atom -> value().\n");
+    let run = core.functions.iter().find(|f| f.name == "run").unwrap();
+    let Some(CoreExpr::Call { args, .. }) = &run.clauses[0].body.core_expr else {
+        panic!("expected a local call: {:?}", run.clauses[0].body.core_expr);
+    };
+    assert_eq!(args, &[CoreExpr::Atom("not_found".into())]);
+}

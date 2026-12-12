@@ -1,4 +1,6 @@
 mod alias_implications;
+mod default_values;
+use default_values::is_compile_time_default_expr;
 mod atom_aliases;
 pub(crate) use atom_aliases::check as check_public_atom_aliases;
 mod purity;
@@ -399,6 +401,10 @@ fn check_syntax_param_defaults(
     expr_ctx: &ExprInferContext,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
+    if !params.iter().any(|param| param.default.is_some()) {
+        return;
+    }
+    let parameter_names = params.iter().map(|param| param.name.as_str()).collect();
     for (param, expected_type) in params.iter().zip(expected_types.iter()) {
         let Some(default_expr) = &param.default else {
             continue;
@@ -409,6 +415,7 @@ fn check_syntax_param_defaults(
             expected_type,
             aliases,
             expr_ctx,
+            &parameter_names,
             diagnostics,
         );
     }
@@ -533,6 +540,14 @@ pub(super) fn check_syntax_constructor_param_defaults(
         };
 
         for (clause, scheme) in clauses.iter().zip(schemes.iter()) {
+            if !clause.params.iter().any(|param| param.default.is_some()) {
+                continue;
+            }
+            let parameter_names = clause
+                .params
+                .iter()
+                .map(|param| param.name.as_str())
+                .collect();
             for (param, expected_type) in clause
                 .params
                 .iter()
@@ -548,6 +563,7 @@ pub(super) fn check_syntax_constructor_param_defaults(
                     expected_type,
                     aliases,
                     expr_ctx,
+                    &parameter_names,
                     &mut diagnostics,
                 );
             }
@@ -577,6 +593,7 @@ fn check_syntax_constructor_default_expr(
     expected_type: &Type,
     aliases: &HashMap<String, TypeAlias>,
     expr_ctx: &ExprInferContext,
+    parameter_names: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     check_syntax_default_expr_against_type(
@@ -585,6 +602,7 @@ fn check_syntax_constructor_default_expr(
         expected_type,
         aliases,
         expr_ctx,
+        parameter_names,
         diagnostics,
     );
 }
@@ -611,10 +629,11 @@ fn check_syntax_default_expr_against_type(
     expected_type: &Type,
     aliases: &HashMap<String, TypeAlias>,
     expr_ctx: &ExprInferContext,
+    parameter_names: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let span: Span = default_expr.span.into();
-    if !is_compile_time_default_expr(default_expr) {
+    if !is_compile_time_default_expr(default_expr, expr_ctx, parameter_names) {
         diagnostics.push(Diagnostic {
             span,
             message: format!(
@@ -649,23 +668,6 @@ fn check_syntax_default_expr_against_type(
             severity: DiagSeverity::Error,
         });
     }
-}
-
-/// Returns whether an expression is allowed as a 0.0.5 parameter default.
-///
-/// Inputs:
-/// - `expr`: syntax-output expression attached to a default parameter.
-///
-/// Output:
-/// - `true` for literal constants and literal aggregate expressions.
-/// - `false` for calls, variables, control flow, casts, and other expressions
-///   whose evaluation order or purity is not yet specified for defaults.
-///
-/// Transformation:
-/// - Recursively validates only closed literal shapes; no inference state is
-///   mutated by this predicate.
-fn is_compile_time_default_expr(expr: &SyntaxExprOutput) -> bool {
-    crate::value_lifecycle::expression_is_const_safe(expr)
 }
 
 /// Returns whether a declaration is implemented by a compiler intrinsic.
