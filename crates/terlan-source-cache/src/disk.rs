@@ -87,7 +87,8 @@ impl DiskSourceCache {
                 "CREATE TABLE IF NOT EXISTS artifacts (
             identity BLOB PRIMARY KEY, payload BLOB NOT NULL,
             checksum BLOB NOT NULL, used INTEGER NOT NULL
-        );",
+        );
+        CREATE INDEX IF NOT EXISTS artifacts_recency ON artifacts(used, identity);",
             )
             .ok()?;
         Some(Self {
