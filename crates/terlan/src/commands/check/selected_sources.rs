@@ -187,7 +187,7 @@ mod tests {
     fn persistent_syntax_hits_preserve_values_and_reject_edited_source() {
         let fixture = tempfile::tempdir().unwrap();
         let source = fixture.path().join("Value.terl");
-        std::fs::write(&source, "module Value.\npub value(): Int -> 7.\n").unwrap();
+        std::fs::write(&source, "module app.Value.\npub value(): Int -> 7.\n").unwrap();
         let path = fixture.path().join("cache.sqlite3");
         let state = CliState::default();
         let cache = DiskSourceCache::open(&path, b"test-frontend", 8, 1024 * 1024).unwrap();
@@ -199,7 +199,7 @@ mod tests {
         let second = read(&source, &state, Some(&cache), &mut reuse).unwrap();
         assert_eq!(first, second);
         assert_eq!((reuse.disk_hits, reuse.disk_misses), (1, 1));
-        std::fs::write(&source, "module Value.\npub broken(: Int -> 7.\n").unwrap();
+        std::fs::write(&source, "module app.Value.\npub broken(: Int -> 7.\n").unwrap();
         assert!(read(&source, &state, Some(&cache), &mut reuse).is_err());
     }
 }
