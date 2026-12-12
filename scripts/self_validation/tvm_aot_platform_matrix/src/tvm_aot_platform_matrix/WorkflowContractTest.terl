@@ -538,7 +538,10 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     };
     action.contains("terlan-script-runner-v8-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
-        and action.contains("if: \${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}")
+        and action
+    .contains(
+        "if: \${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}",
+    )
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 2.
 
 @test
