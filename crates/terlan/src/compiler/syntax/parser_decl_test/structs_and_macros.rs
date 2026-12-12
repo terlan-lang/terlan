@@ -361,9 +361,30 @@ pub debug<A: Eq + Show>(X: A, Y: A): Text ->
         _ => panic!("expected function declaration"),
     };
     assert_eq!(function.name, "debug");
+    assert_eq!(function.generic_params, vec!["A"]);
+    assert_eq!(function.generic_bounds, vec!["A: Eq + Show"]);
     assert_eq!(function.params.len(), 2);
     assert_eq!(function.params[0].annotation.text, "A");
     assert_eq!(function.params[1].annotation.text, "A");
+}
+
+#[test]
+fn angle_generic_bounds_preserve_nested_arrows_and_literal_delimiters() {
+    for head in [
+        r#"[T, U]<T: Convert[() -> T, U] + Tag[Atom[",]"]], U: Marker>"#,
+        r#"<T: Convert[() -> T, U] + Tag[Atom[",]"]], U: Marker>"#,
+    ] {
+        let source = format!("module bounds. pub keep{head}(value: T, other: U): T -> value.");
+        let module = parse_module(&source).expect("parse nested head constraints");
+        let Decl::Function(function) = &module.declarations[0] else {
+            panic!("function")
+        };
+        assert_eq!(function.generic_params, vec!["T", "U"]);
+        assert_eq!(
+            function.generic_bounds,
+            vec![r#"T: Convert[() -> T, U] + Tag[Atom[",]"]]"#, "U: Marker",]
+        );
+    }
 }
 
 #[test]
@@ -382,6 +403,8 @@ pub trait Logger[A] {
         _ => panic!("expected trait declaration"),
     };
     let method = &trait_decl.methods[0];
+    assert_eq!(method.generic_params, vec!["A"]);
+    assert_eq!(method.generic_bounds, vec!["A: Eq + Show"]);
     assert_eq!(method.name, "debug");
     assert_eq!(method.params.len(), 1);
     assert_eq!(method.params[0].annotation.text, "A");

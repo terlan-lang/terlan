@@ -309,20 +309,29 @@ fn callable(
     for part in rules(node) {
         match rule(part) {
             Some("CallableTypeParams") => {
+                let mut parameters = Vec::new();
+                let mut constraints = Vec::new();
                 for part in rules(part) {
                     if rule(part) == Some("TypeParams") {
                         for param in rules(part) {
-                            values.push(type_parameter(source, param)?);
-                            generic_count += 1;
+                            parameters.push(type_parameter(source, param)?);
                         }
                     } else if rule(part) == Some("CallableHeadConstraints") {
-                        values.push(leaf(source, part, Kind::Type)?);
-                        head_constraint_count += 1;
+                        constraints.push(leaf(source, part, Kind::Type)?);
+                    } else if rule(part) == Some("AngleTypeParam") {
+                        let name = child(part, "TypeName")?;
+                        parameters.push(leaf(source, name, Kind::Type)?);
+                        if rules(part).any(|child| rule(child) == Some("AngleTypeBounds")) {
+                            constraints.push(leaf(source, part, Kind::Type)?);
+                        }
                     } else {
-                        values.push(type_parameter(source, part)?);
-                        generic_count += 1;
+                        parameters.push(type_parameter(source, part)?);
                     }
                 }
+                generic_count += parameters.len();
+                head_constraint_count += constraints.len();
+                values.extend(parameters);
+                values.extend(constraints);
             }
             Some("ParamList") => {
                 for param in rules(part) {

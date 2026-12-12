@@ -525,7 +525,10 @@ fn lower_trait_method(
             .unwrap_or_default()
             .to_string(),
         has_receiver,
-        generic_params: text_nodes(context, &node.children[generic_start..params_start]),
+        generic_params: text_nodes(
+            context,
+            &node.children[generic_start..head_constraints_start],
+        ),
         params: {
             let mut params = Vec::new();
             if has_receiver {
