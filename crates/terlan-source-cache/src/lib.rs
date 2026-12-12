@@ -1,13 +1,17 @@
-//! Bounded process-local reuse of source-derived artifacts. The caller supplies
-//! all contextual inputs; compilation, dependency resolution and disk admission
-//! are deliberately outside this cache. Values are independently decoded so
-//! caller mutation cannot change a later observation.
+//! Bounded process-local and persistent reuse of source-derived artifacts.
+//! Callers supply contextual inputs and persistent producer revisions;
+//! compilation and dependency resolution remain outside this cache.
+//! Values are independently decoded so caller mutation cannot change a later
+//! observation.
 
 use serde::{de::DeserializeOwned, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
+
+mod disk;
+pub use disk::{CacheStatus, DiskSourceCache};
 
 type Key = [u8; 32];
 

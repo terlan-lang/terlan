@@ -250,7 +250,7 @@ pub(super) fn run_with_roots(
 pub(super) fn run_selected(
     project_root: &Path,
     selected_paths: &[String],
-    state: CliState,
+    mut state: CliState,
     manifests: Option<&Path>,
 ) -> ExitCode {
     let manifest_path = project_root.join("terlan.toml");
@@ -266,6 +266,7 @@ pub(super) fn run_selected(
         .cache_dir
         .clone()
         .unwrap_or_else(|| project_root.join(".terlan"));
+    state.cache_dir = Some(cache_dir.clone());
     let selected = match selected_paths
         .iter()
         .map(|path| {
