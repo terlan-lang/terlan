@@ -9,7 +9,11 @@ pub(crate) fn lexical_alias(
     rules: &BTreeMap<&str, &EbnfGrammarExpr>,
     lexical: &[&str],
 ) -> bool {
-    // Bound expansion work, including both alternatives and sequence length.
+    // Inline token aliases, not complete small productions. Their expansions
+    // multiply at every use site; the former limit of 32 produced tens of
+    // thousands of action functions in the source parser. Sixteen retains the
+    // contextual-name aliases while keeping compound syntax as LR reductions.
+    // The full grammar must still construct without conflicts.
     fn cost<'a>(
         expr: &'a EbnfGrammarExpr,
         rules: &BTreeMap<&'a str, &'a EbnfGrammarExpr>,
@@ -49,7 +53,7 @@ pub(crate) fn lexical_alias(
             }
             _ => return None,
         };
-        (value <= 32).then_some(value)
+        (value <= 16).then_some(value)
     }
     lexical.contains(&name)
         || rules
@@ -63,7 +67,7 @@ mod tests {
     use terlan_grammar::ebnf::compile_ebnf;
     #[test]
     fn expansion_is_finite_bounded_and_stops_at_lexical_roots() {
-        let grammar = compile_ebnf("Name ::= Letter { Letter } . Letter ::= \"a\" | \"b\" . Alias ::= Name . Recursive ::= Recursive | \"x\" . Huge ::= Letter Letter Letter Letter Letter Letter .").unwrap();
+        let grammar = compile_ebnf("Name ::= Letter { Letter } . Letter ::= \"a\" | \"b\" . Alias ::= Name . Recursive ::= Recursive | \"x\" . Triplet ::= Letter Letter Letter . Huge ::= Letter Letter Letter Letter Letter Letter .").unwrap();
         let rules = grammar
             .rules
             .iter()
@@ -71,7 +75,9 @@ mod tests {
             .collect();
         assert!(lexical_alias("Alias", &rules, &["Name"]));
         assert!(lexical_alias("Alias", &rules, &[]));
+        assert!(lexical_alias("Letter", &rules, &[]));
         assert!(!lexical_alias("Recursive", &rules, &[]));
+        assert!(!lexical_alias("Triplet", &rules, &[]));
         assert!(!lexical_alias("Huge", &rules, &[]));
     }
 }
