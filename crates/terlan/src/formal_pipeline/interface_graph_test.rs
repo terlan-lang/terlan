@@ -6,7 +6,7 @@ fn source_graph_loads_generated_std_parents_before_struct_inclusion() {
         .join("../../tests/fixtures/typed-css/src/typed_css/Styles.terl");
     let source = std::fs::read_to_string(&path).unwrap();
     let syntax = crate::terlan_syntax::parse_module_as_syntax_output(&source).unwrap();
-    let graph = SourceInterfaceGraph::collect([(&*path, &syntax)], None);
+    let graph = SourceInterfaceGraph::collect([(&*path, &syntax)], None, None);
     assert!(graph.interfaces.contains_key("std.css.properties.Width"));
     assert!(graph.interfaces.contains_key("std.css.properties.Height"));
     let resolved =

@@ -105,6 +105,7 @@ pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
             .iter()
             .map(|(path, _, syntax, _)| (Path::new(path.as_str()), syntax)),
         state.cache_dir.as_deref().or(Some(&state.out_dir)),
+        None,
     );
     for (_, _, syntax, interface) in &mut inputs {
         *interface = match expanded_interface(syntax, &source_graph.interfaces) {

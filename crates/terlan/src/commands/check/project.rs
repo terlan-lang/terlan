@@ -112,6 +112,7 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     };
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()
@@ -122,6 +123,7 @@ pub(super) fn run_with_roots(
                     .map(|(path, syntax)| (path.as_path(), syntax)),
             ),
         Some(&cache_dir),
+        syntax_cache.as_ref(),
     );
     let target = match effective_check_target_profile_from_input(
         TargetInferenceInput::from_syntax_modules(inputs.iter().map(|(_, _, syntax)| syntax)),
@@ -314,11 +316,13 @@ pub(super) fn run_selected(
         }
     };
     mark("source-inputs");
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()
             .map(|(path, _, syntax)| (path.as_path(), syntax)),
         Some(&cache_dir),
+        syntax_cache.as_ref(),
     );
     mark("interface-graph");
     let selected_inputs = inputs
