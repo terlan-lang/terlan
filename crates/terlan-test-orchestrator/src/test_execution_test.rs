@@ -349,3 +349,20 @@ fn test_executor_cannot_pass_using_a_generic_zero_exit_observation() {
         .is_err());
     assert!(ledger.finish().is_err());
 }
+
+#[test]
+fn local_shard_jobs_account_for_nested_processes_and_requested_threads() {
+    for (host, threads, expected) in [
+        (0, 1, 1),
+        (1, 1, 1),
+        (4, 1, 1),
+        (8, 1, 1),
+        (24, 1, 3),
+        (24, 16, 1),
+        (24, 64, 1),
+        (32, 16, 2),
+        (usize::MAX, 1, crate::phase_plan::LIBRARY_SHARD_COUNT),
+    ] {
+        assert_eq!(local_shard_jobs(host, threads), expected);
+    }
+}
