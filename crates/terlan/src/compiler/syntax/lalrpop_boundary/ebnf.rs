@@ -1,5 +1,7 @@
 //! Production EBNF recognition and explicit syntax conversion. No parser retry.
-use super::super::lalrpop_syntax::{LALRPOP_PATTERN_OUTPUT_SCHEMA, LALRPOP_TYPE_OUTPUT_SCHEMA};
+use super::super::lalrpop_syntax::{
+    LALRPOP_MODULE_OUTPUT_SCHEMA, LALRPOP_PATTERN_OUTPUT_SCHEMA, LALRPOP_TYPE_OUTPUT_SCHEMA,
+};
 use super::*;
 
 fn recognition(error: terlan_source_parser::ParseError) -> LalrpopBoundaryError {
@@ -85,17 +87,15 @@ fn envelope(
     identity: &str,
     root: super::super::lalrpop_syntax::LalrpopSyntaxNode,
 ) -> LalrpopModuleSyntaxOutput {
-    let mut output = LalrpopModuleSyntaxOutput::new(
-        identity,
-        root.children[0]
+    LalrpopModuleSyntaxOutput {
+        schema: LALRPOP_MODULE_OUTPUT_SCHEMA,
+        grammar_identity: identity.to_owned(),
+        module_name: root.children[0]
             .text
             .clone()
             .expect("converted module has an identity"),
-        root.children[0].clone(),
-        root.children[1..].to_vec(),
-    );
-    output.root = root;
-    output
+        root,
+    }
 }
 
 /// Recognizes only the module declaration, preserving the header API's policy
