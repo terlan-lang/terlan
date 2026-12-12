@@ -257,6 +257,7 @@ fn export_sources(root: &Path, state: &CliState) -> Result<(Value, ExitCode), St
     let graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         parsed.iter().map(|(path, syntax)| (path.as_path(), syntax)),
         state.cache_dir.as_deref(),
+        None,
     );
     let mut units = Vec::new();
     let mut successful = true;

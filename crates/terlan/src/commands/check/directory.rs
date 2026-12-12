@@ -395,6 +395,7 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
     };
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = if dependencies.is_empty() {
         None
     } else {
@@ -409,13 +410,13 @@ pub(crate) fn run_check_dir(
                             .map(|(path, syntax)| (path.as_path(), syntax)),
                     ),
                 Some(&cache_dir),
+                syntax_cache.as_ref(),
             ),
         )
     };
     if let Some(graph) = &source_graph {
         interfaces.extend(graph.interfaces.clone());
     }
-    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces, syntax_cache.as_ref());
     if let Some((file, _, _)) = parsed_modules.first() {
         let required = parsed_modules

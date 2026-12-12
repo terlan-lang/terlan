@@ -20,8 +20,7 @@ pub(crate) fn load_external_interfaces(
     cache_dir: Option<&Path>,
 ) -> HashMap<String, ModuleInterface> {
     let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
-    let cache = cache_dir.and_then(super::source_artifacts::open);
-    load_embedded_std_interfaces(&mut interfaces, cache.as_ref());
+    load_embedded_std_interfaces(&mut interfaces, None);
     interfaces
 }
 
@@ -39,8 +38,7 @@ pub(crate) fn load_external_interfaces_for_module(
             .filter(|entry| entry.module == "std.core" || entry.module.starts_with("std.core."))
             .map(|entry| entry.module.to_string()),
     );
-    let cache = cache_dir.and_then(super::source_artifacts::open);
-    load_required_standard_interfaces(path, required, &mut interfaces, cache.as_ref());
+    load_required_standard_interfaces(path, required, &mut interfaces, None);
     interfaces
 }
 

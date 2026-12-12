@@ -190,11 +190,26 @@ fn interface_check_rejects_missing_and_corrupt_bundles_without_writing() {
     fs::write(&source, "module api. pub value(): Int -> 1.").unwrap();
     assert_ne!(verify(&[&source], &out), ExitCode::SUCCESS);
     assert!(!out.exists());
+    let lookup = dir.path().join("read_only_lookup");
+    assert_ne!(
+        run(
+            &["--check".to_owned(), source.to_string_lossy().into_owned()],
+            &CliState {
+                out_dir: out.clone(),
+                cache_dir: Some(lookup.clone()),
+                ..CliState::default()
+            },
+        ),
+        ExitCode::SUCCESS
+    );
+    assert!(!lookup.exists());
+    assert!(!out.exists());
     fs::create_dir(&out).unwrap();
     let bundle = out.join(terlan_storage::interface_cache::FILE_NAME);
     fs::write(&bundle, b"corrupt bundle").unwrap();
     assert_ne!(verify(&[&source], &out), ExitCode::SUCCESS);
     assert_eq!(fs::read(&bundle).unwrap(), b"corrupt bundle");
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
     assert_ne!(verify(&[], &out), ExitCode::SUCCESS);
 }
 
