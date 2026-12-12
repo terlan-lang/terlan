@@ -486,7 +486,12 @@ fn worker_lifecycle_events_write_native_boundary_report() {
         "runtime sources checked; full Aeneas/Rust refinement pending"
     );
     assert_eq!(proof["runtimeManifest"], "std.db.Postgres");
-    assert_eq!(proof["runtimeManifestExports"], 9);
+    // The report describes the admitted worker manifest. Its operation
+    // coverage is checked independently by the metadata contract tests.
+    assert_eq!(
+        proof["runtimeManifestExports"],
+        crate::terlan_native_boundary::metadata::POSTGRES_EXPORTS.len()
+    );
     assert_eq!(proof["correlatedDispatches"], 3);
     assert_eq!(proof["unmanifestedDispatches"], 2);
     let gaps = include_str!("../../../../../docs/compiler/proof_track/lean_proof_gaps.tsv");
