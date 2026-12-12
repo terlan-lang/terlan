@@ -326,7 +326,7 @@ pub imported_bound_origins_follow_resolver_aliases_despite_same_named_providers(
                     ),
                     Input(
                         path = "sample.terl",
-                        contents = "module sample.\nimport provider.{Read as Alias}.\nimport decoy.{Read as Other}.\npub show[T](value: T)[Alias[T]]: String -> value.read().\n",
+                        contents = "module sample.\nimport provider.{Read as Alias}.\nimport decoy.{Read as Other}.\npub show[T]<T: Alias[T]>(value: T): String -> value.read().\n",
                         document_version = 0,
                     ),
                 ],
@@ -362,7 +362,7 @@ pub local_bound_origins_link_the_exact_checked_trait_entity(): Bool ->
     when {
         Ok(context) <-
             fixture(
-                "module sample.\npub trait Read[T] { (value: T) read(): String. }.\npub show[T](value: T)[Read[T]]: String -> value.read().\n",
+                "module sample.\npub trait Read[T] { (value: T) read(): String. }.\npub show[T]<T: Read[T]>(value: T): String -> value.read().\n",
             );
         Ok(entity) <- selected(context, "function", "show", 0);
         Ok(provider) <- selected(context, "trait", "Read", 0);
@@ -386,7 +386,7 @@ pub bound_providers_outside_the_snapshot_remain_explicitly_unavailable(): Bool -
     when {
         Ok(context) <-
             fixture(
-                "module sample.\nimport std.core.String.{Show, show}.\npub display[T](value: T)[Show[T]]: String -> show(value).\n",
+                "module sample.\nimport std.core.String.{Show, show}.\npub display[T]<T: Show[T]>(value: T): String -> show(value).\n",
             );
         Ok(entity) <- selected(context, "function", "display", 0);
         Ok(result) <- run(context, entity);

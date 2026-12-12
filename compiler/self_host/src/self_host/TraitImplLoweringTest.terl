@@ -34,7 +34,7 @@ positive_generic_method_name(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
             CanonicalSurface.parse(
-                "module demo.Mapping.\nimpl Mapping[List] for List { (value: List[T]) map[U](f: (T) -> U)[Mappable[List]]: List[U] -> value. }.\n",
+                "module demo.Mapping.\nimpl Mapping[List] for List { (value: List[T]) map[U]<U: Mappable[List]>(f: (T) -> U): List[U] -> value. }.\n",
             ),
         );
     case lowered_module.declarations {

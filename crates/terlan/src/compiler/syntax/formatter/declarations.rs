@@ -585,7 +585,7 @@ pub(super) fn format_method(method: &MethodDecl) -> String {
 /// Formats a function signature.
 ///
 /// Inputs: function name, generic parameters, generic bounds, params, and
-/// return type. Output: `name(params)[Bounds]: Type` text. Transformation:
+/// return type. Output: `name[Types]<Bounds>(params): Type` text. Transformation:
 /// formats callable constraints and params in source order and normalizes type
 /// expressions through `format_type_expr`.
 pub(super) fn format_function_signature(
@@ -613,6 +613,11 @@ fn format_function_signature_with_patterns(
         out.push_str(&generic_params.join(", "));
         out.push(']');
     }
+    if !generic_bounds.is_empty() {
+        out.push('<');
+        out.push_str(&generic_bounds.join(", "));
+        out.push('>');
+    }
     let signature_head = out.clone();
     let rendered_params = params
         .iter()
@@ -623,17 +628,11 @@ fn format_function_signature_with_patterns(
         .collect::<Vec<_>>();
     let return_type = format_type_expr(ret);
     let inline_params = rendered_params.join(", ");
-    let rendered_bounds = if generic_bounds.is_empty() {
-        String::new()
-    } else {
-        format!("[{}]", generic_bounds.join(", "))
-    };
-    let inline = format!("{signature_head}({inline_params}){rendered_bounds}: {return_type}");
+    let inline = format!("{signature_head}({inline_params}): {return_type}");
     out.push('(');
     if inline.chars().count() + 4 <= DEFAULT_MAX_LINE_LENGTH || rendered_params.is_empty() {
         out.push_str(&inline_params);
         out.push(')');
-        out.push_str(&rendered_bounds);
         out.push_str(": ");
         out.push_str(&return_type);
         return out;
@@ -647,7 +646,6 @@ fn format_function_signature_with_patterns(
         out.push('\n');
     }
     out.push(')');
-    out.push_str(&rendered_bounds);
     out.push_str(": ");
     out.push_str(&return_type);
     out
@@ -721,6 +719,11 @@ pub(super) fn format_trait_decl(trait_decl: &TraitDecl) -> String {
             out.push_str(&method.generic_params.join(", "));
             out.push(']');
         }
+        if !method.generic_bounds.is_empty() {
+            out.push('<');
+            out.push_str(&method.generic_bounds.join(", "));
+            out.push('>');
+        }
         if !params.is_empty() {
             out.push('(');
             out.push_str(
@@ -733,11 +736,6 @@ pub(super) fn format_trait_decl(trait_decl: &TraitDecl) -> String {
             out.push(')');
         } else {
             out.push_str("()");
-        }
-        if !method.generic_bounds.is_empty() {
-            out.push('[');
-            out.push_str(&method.generic_bounds.join(", "));
-            out.push(']');
         }
         out.push_str(": ");
         out.push_str(&format_type_expr(&method.return_type));

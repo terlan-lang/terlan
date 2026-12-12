@@ -294,7 +294,7 @@ pub opaque type Handle[T].
 pub type UserIds = std.collections.List.List[UserId].
 pub struct User { name: String, age: Int }.
 pub identity[T](value: T): T -> value.
-pub constrained[T](value: T)[Equal[T]]: Bool -> true.
+pub constrained[T]<T: Equal[T]>(value: T): Bool -> true.
 pub (user: User) age(): Int -> user.age.
 @test
 pub run(value: Int): Int ->

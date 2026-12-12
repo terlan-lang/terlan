@@ -239,10 +239,12 @@ pub lower(source: DeclarationSyntax): MethodSyntax ->
         receiver_close < 0 -> failure(source, "method receiver is incomplete");
         _ -> let receiver_text = value.utf8_slice(receiver_open + 1, receiver_close - receiver_open - 1);
         let receiver = ParameterParser.parse(receiver_text);
-        let callable =
+        let raw_callable =
             String.trim(
                 value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1),
             );
+        let head = CallableConstraintParser.head(raw_callable);
+        let callable = head.source;
         let open = Delimited.top_level_byte(callable, 40);
         let close =
             if {
@@ -260,7 +262,7 @@ pub lower(source: DeclarationSyntax): MethodSyntax ->
         let parameters = method_parameters(callable, open, close, parameters_closed);
         let constraints =
             if {
-                parameters_closed -> CallableConstraintParser.parse(callable.utf8_slice(close + 1, colon - close - 1));
+                parameters_closed -> CallableConstraintParser.with_suffix(head.constraints, callable.utf8_slice(close + 1, colon - close - 1));
                 _ -> CallableConstraintParser.parse("")
             };
         let return_end = method_return_end(callable, arrow);

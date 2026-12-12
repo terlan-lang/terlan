@@ -304,7 +304,7 @@ fn callable(
     let mut generic_count = 0;
     let mut head_constraint_count = 0;
     let mut parameter_count = 0;
-    let mut constraint_count = 0;
+    let constraint_count = 0;
     let mut body = false;
     // The semantic ABI orders generic parameters, parameters, constraints,
     // return type and optional body in source order, after the receiver.
@@ -339,12 +339,6 @@ fn callable(
                 for param in rules(part) {
                     values.push(parameter(source, param)?);
                     parameter_count += 1;
-                }
-            }
-            Some("ConstraintList") => {
-                for constraint in rules(part) {
-                    values.push(lower_type(source, constraint)?);
-                    constraint_count += 1;
                 }
             }
             Some("TypeExpr") => values.push(lower_type(source, part)?),

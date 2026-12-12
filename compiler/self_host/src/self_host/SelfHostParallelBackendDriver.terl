@@ -248,7 +248,7 @@ spawn_backend_worker(): std.vm.Process.Process[BackendWorkerCommand] ->
 send_backend_command(
     process: std.vm.Process.Process[BackendWorkerCommand],
     command: BackendWorkerCommand,
-)[ActorMessage[BackendWorkerCommand]]: Unit ->
+): Unit ->
     let message = Message.wrap[BackendWorkerCommand](command);
     Process.send[BackendWorkerCommand](process, message).
 
@@ -263,7 +263,7 @@ receive_backend_command(): BackendWorkerCommand ->
 send_backend_reply(
     process: std.vm.Process.Process[BackendWorkerReply],
     reply: BackendWorkerReply,
-)[ActorMessage[BackendWorkerReply]]: Unit ->
+): Unit ->
     let message = Message.wrap[BackendWorkerReply](reply);
     Process.send[BackendWorkerReply](process, message).
 

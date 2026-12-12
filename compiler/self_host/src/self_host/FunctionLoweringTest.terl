@@ -35,7 +35,7 @@ positive_native_signature(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
             Parser.parse_surface(
-                "module demo.Function.\n@compiler.native\npub read(value: String)[Readable[String]]: Result[String, Error].\n",
+                "module demo.Function.\n@compiler.native\npub read[T]<T: Readable[T]>(value: T): Result[String, Error].\n",
             ),
         );
     case lowered_module.declarations {
@@ -100,3 +100,13 @@ pub self_test(): Bool ->
         and positive_inferred_pattern_clause()
         and negative_function()
         and non_function_declaration_is_rejected().
+
+@test
+pub rejects_trailing_constraints_with_inferred_return(): Bool ->
+    let lowered = DeclarationLowering.lower(Parser.parse_surface(
+        "module demo.Function.\npub run[T](value: T)[Read[T]] -> value.\n",
+    ));
+    case lowered.declarations {
+        [declaration] -> not FunctionLowering.lower(declaration).valid;
+        _ -> false
+    }.

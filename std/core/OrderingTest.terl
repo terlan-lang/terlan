@@ -13,7 +13,7 @@ pub equal(): Comparison ->
 pub greater(): Comparison ->
     Gt.
 
-compare_generic[T](left: T, right: T)[Ordering[T]]: Comparison ->
+compare_generic[T](left: Ordering[T], right: T): Comparison ->
     left.compare(right).
 
 @test

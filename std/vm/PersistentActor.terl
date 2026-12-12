@@ -480,7 +480,7 @@ pub redaction_policy(
  */
 @target.vm {process_mailbox: true}
 @compiler.native
-pub (actor: ActorId) snapshot[State](schema: SchemaId, sequence: Int, state: State)[Persistable[State]]: SnapshotPlan.
+pub (actor: ActorId) snapshot[State](schema: SchemaId, sequence: Int, state: Persistable[State]): SnapshotPlan.
 
 /**
  * Builds a replay request plan.

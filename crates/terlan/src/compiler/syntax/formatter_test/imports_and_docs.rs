@@ -742,7 +742,7 @@ pub impl Enumerable[List] for List {
 ///
 /// Inputs:
 /// - A free function, receiver method, trait method, and implementation method
-///   with post-parameter constraint lists.
+///   with declaration-head constraints.
 ///
 /// Output:
 /// - Canonical source retaining every constraint list in its original callable
@@ -752,7 +752,7 @@ pub impl Enumerable[List] for List {
 /// - Round-trips all callable declaration forms so formatting cannot erase
 ///   typechecking evidence from source or generated standard interfaces.
 #[test]
-pub(super) fn formatter_preserves_callable_constraint_lists() {
+pub(super) fn formatter_preserves_callable_head_constraints() {
     let source = r#"
 module callable_bounds_fmt.
 
@@ -761,27 +761,27 @@ pub struct User {
 }.
 
 pub trait Show[T] {
-    show[A](value: A)[Eq[A]]: String.
+    show[A]<A: Eq[A]>(value: A): String.
 }.
 
-pub debug[A](value: A)[Show[A], Eq[A]]: String ->
+pub debug[A]<A: Show[A] + Eq[A]>(value: A): String ->
     Show.show(value).
 
-pub (user: User) label[A](value: A)[Show[A]]: String ->
+pub (user: User) label[A]<A: Show[A]>(value: A): String ->
     Show.show(value).
 
 pub impl Show[User] for User {
-    show[A](value: A)[Eq[A]]: String ->
+    show[A]<A: Eq[A]>(value: A): String ->
         "user".
 }.
 "#;
 
     let output = format_source_module(source).expect("format callable constraint lists");
 
-    assert!(output.contains("show[A](value: A)[Eq[A]]: String."));
-    assert!(output.contains("pub debug[A](value: A)[Show[A], Eq[A]]: String ->"));
-    assert!(output.contains("pub (user: User) label[A](value: A)[Show[A]]: String ->"));
-    assert!(output.contains("show[A](value: A)[Eq[A]]: String ->"));
+    assert!(output.contains("show[A]<A: Eq[A]>(value: A): String."));
+    assert!(output.contains("pub debug[A]<A: Show[A] + Eq[A]>(value: A): String ->"));
+    assert!(output.contains("pub (user: User) label[A]<A: Show[A]>(value: A): String ->"));
+    assert!(output.contains("show[A]<A: Eq[A]>(value: A): String ->"));
     let reparsed = parse_module(&output).expect("reparse formatted callable constraint lists");
     assert_eq!(format_module(&reparsed), output);
 }

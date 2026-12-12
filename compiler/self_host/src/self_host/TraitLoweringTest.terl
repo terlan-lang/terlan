@@ -47,7 +47,7 @@ positive_generic_trait_method(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
             CanonicalSurface.parse(
-                "module demo.Mapping.\ntrait Mapping[F[_]] { (value: F[A]) map[A, B](f: (A) -> B)[Mappable[F]]: F[B]. }.\n",
+                "module demo.Mapping.\ntrait Mapping[F[_]] { (value: F[A]) map[A, B]<A: Mappable[F]>(f: (A) -> B): F[B]. }.\n",
             ),
         );
     case lowered_module.declarations {
