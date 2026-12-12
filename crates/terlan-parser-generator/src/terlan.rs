@@ -4,6 +4,7 @@ use crate::{GeneratedParser, GenerationError};
 use std::collections::BTreeSet;
 use terlan_grammar::ebnf::{EbnfGrammarContract, EbnfGrammarExpr, EbnfGrammarExprKind as Kind};
 
+/// Generates the requested Terlan parser entries with built-in lexical and predicate bindings.
 pub fn generate(
     grammar: &EbnfGrammarContract,
     entries: &[&str],

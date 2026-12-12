@@ -5,6 +5,7 @@ mod schema;
 
 use crate::{lalrpop_projection as projection, lex, token::TokenKind};
 
+/// Grammar terminal identity and byte range projected from the original source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectedToken {
     pub terminal: String,

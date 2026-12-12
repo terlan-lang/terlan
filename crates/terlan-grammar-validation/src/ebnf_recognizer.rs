@@ -78,6 +78,7 @@ struct Production {
     rhs: Vec<Symbol>,
 }
 
+/// Independent bounded EBNF recognizer used to check generated-parser agreement.
 pub struct Recognizer {
     names: BTreeMap<String, usize>,
     productions: Vec<Production>,
@@ -112,6 +113,8 @@ impl Column {
 }
 
 impl Recognizer {
+    /// Builds the independent reference recognizer from validated EBNF productions.
+    /// Returns an error for duplicate rules or unsupported lexical definitions.
     pub fn new(grammar: &EbnfGrammarContract) -> Result<Self, String> {
         let mut result = Self {
             names: BTreeMap::new(),
@@ -324,6 +327,8 @@ impl Recognizer {
         Ok(Symbol::Rule(lhs))
     }
 
+    /// Checks whether the complete source matches an entry rule.
+    /// Inputs over 16 KiB, unknown entries, and exhausted recognition budgets fail.
     pub fn recognizes(&self, entry: &str, source: &str) -> Result<bool, String> {
         self.recognizes_with_budget(entry, source, 250_000)
     }

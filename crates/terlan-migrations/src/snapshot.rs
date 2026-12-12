@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Returns the `schema.snapshot.json` path beside the migration directory.
 pub fn default_snapshot_path(migration_directory: &Path) -> PathBuf {
     migration_directory
         .parent()
@@ -83,6 +84,7 @@ fn schema_snapshot_drift_message(
     )
 }
 
+/// Hashes ordered migration versions, names, and checksums with a versioned domain prefix.
 pub fn migration_snapshot_id(migrations: &[MigrationEngineInput]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"terlan.migration-snapshot.v1\0");

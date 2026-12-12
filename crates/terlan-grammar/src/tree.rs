@@ -9,6 +9,7 @@ pub struct SyntaxNode {
     pub children: Vec<SyntaxNode>,
 }
 
+/// Identifies an authored grammar rule or terminal in a recognized syntax tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NodeKind {
     Rule(&'static str),
@@ -16,6 +17,7 @@ pub enum NodeKind {
 }
 
 impl SyntaxNode {
+    /// Constructs a rule node with the supplied source byte range and ordered children.
     pub fn rule(name: &'static str, start: usize, end: usize, children: Vec<Self>) -> Self {
         Self {
             kind: NodeKind::Rule(name),
@@ -25,6 +27,7 @@ impl SyntaxNode {
         }
     }
 
+    /// Constructs a terminal leaf with the supplied source byte range.
     pub fn terminal(name: &'static str, start: usize, end: usize) -> Self {
         Self {
             kind: NodeKind::Terminal(name),

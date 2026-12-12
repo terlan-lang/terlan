@@ -151,6 +151,8 @@ impl DatabaseSchemaSnapshot {
             .find(|relation| relation.schema == schema && relation.name == name)
     }
 
+    /// Checks the snapshot schema version, database product, and content fingerprint.
+    /// The supplied path identifies the snapshot in validation diagnostics.
     pub fn validate_integrity(&self, path: &Path) -> Result<(), terlan_runtime_abi::BoundaryError> {
         if self.schema != DATABASE_SCHEMA_SNAPSHOT_SCHEMA {
             return Err(database_schema_error(
@@ -178,6 +180,8 @@ impl DatabaseSchemaSnapshot {
     }
 }
 
+/// Hashes the ordered relation and enum definitions using their JSON serialization.
+/// Serialization failures retain a typed database-snapshot boundary error.
 pub fn schema_fingerprint(
     relations: &[SchemaRelation],
     enums: &[SchemaEnum],
@@ -206,6 +210,7 @@ fn database_schema_error(
     )
 }
 
+/// Formats already computed digest bytes as lowercase hexadecimal prefixed by `sha256:`.
 pub fn prefixed_digest(bytes: &[u8]) -> String {
     let digest = bytes
         .iter()
