@@ -1237,6 +1237,12 @@ if preflight_has artifact-bootstrap; then
   bash scripts/build_artifact_bootstrap_test.sh
 fi
 
+if preflight_has rust-docs; then
+  echo 'pre-commit: early Rust documentation'
+  ensure_quality_tools
+  "$quality_path" rust-docs
+fi
+
 if preflight_has workflow-contract; then
   echo 'pre-commit: early workflow contract'
   workflow_contract_cache="$CARGO_TARGET_DIR/terlan-validators/tvm-aot-platform-matrix"
@@ -1374,11 +1380,6 @@ if preflight_has release-manifest; then
     --out-dir target/git-hooks-js-constructor-types
   TERLAN_RELEASE_MANIFEST_ROOT="$PWD" TERLAN_RELEASE_MANIFEST_TERLC="$terlc" \
     "$terlc" test scripts/self_validation/release_manifest
-fi
-if preflight_has rust-docs; then
-  echo 'pre-commit: Rust documentation'
-  ensure_quality_tools
-  "$quality_path" rust-docs
 fi
 if preflight_has preparation; then
   echo 'pre-commit: preparation owner Cargo resource controls'
