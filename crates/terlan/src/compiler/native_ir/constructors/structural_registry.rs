@@ -187,6 +187,7 @@ fn install_type(ty: &CoreType, layouts: &mut NativeConstructorLayouts) -> Result
             }
         }
         CoreType::Map(fields) => {
+            super::records::install_anonymous_record_layout(fields, layouts)?;
             for field in fields {
                 install_type(&field.value, layouts)?;
             }

@@ -1,7 +1,7 @@
 //! Concrete nominal record layouts and typed record construction.
 
 use super::*;
-use crate::terlan_typeck::CoreTypeDecl;
+use crate::terlan_typeck::{CoreMapTypeField, CoreTypeDecl};
 
 /// Adds syntax-level struct records, which have direct record construction but
 /// no constructor declaration in CoreIR.
@@ -68,6 +68,50 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
             }
         }
     }
+    Ok(())
+}
+
+/// Retains the descriptor used by anonymous-record allocation for field access.
+/// Open generic records wait for specialization; no layout is guessed for them.
+pub(super) fn install_anonymous_record_layout(
+    fields: &[CoreMapTypeField],
+    layouts: &mut NativeConstructorLayouts,
+) -> Result<(), String> {
+    let core_type = CoreType::Map(fields.to_vec());
+    let Some(result) = native_type(Some(&core_type), &core_type.contract_text()) else {
+        return Ok(());
+    };
+    let canonical = super::super::expression::managed_semantic_contract(&core_type);
+    let key = (format!("$anonymous_record.{canonical}"), fields.len());
+    if layouts.contains_key(&key) {
+        return Ok(());
+    }
+    let descriptor = Arc::new(
+        super::super::aggregate_types::map_record_descriptor(fields)
+            .map_err(|error| error.to_string())?,
+    );
+    let parameters = descriptor
+        .fields()
+        .iter()
+        .map(|field| native_field_type(field.field_type()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let encoded_layout = encode_aggregate_layout(&descriptor)
+        .map_err(|error| format!("error[native_ir.map_record_layout_abi]: {error}"))?
+        .into();
+    layouts.insert(
+        key,
+        Arc::new(NativeConstructorLayout {
+            parameters,
+            parameter_core_types: fields
+                .iter()
+                .map(|field| Some(field.value.clone()))
+                .collect(),
+            result,
+            result_core_type: Some(core_type),
+            descriptor,
+            encoded_layout,
+        }),
+    );
     Ok(())
 }
 

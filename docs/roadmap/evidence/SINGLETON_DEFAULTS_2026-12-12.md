@@ -44,7 +44,7 @@ This reduced case contains no imported atoms and uses a literal default:
 ```terlan
 module tests.language.ConstructorRecordPatternTest.
 type Wrapped = {value: Int}.
-constructor Wrapped { (value: Int = 0): Wrapped -> Wrapped(value) }.
+constructor Wrapped { (value: Int = 0): Wrapped -> {value: value} }.
 @test
 pub record_pattern(): Bool ->
     case Wrapped() { Wrapped(0) -> true; _ -> false }.
@@ -53,6 +53,11 @@ pub record_pattern(): Bool ->
 Native lowering rejects `Wrapped/1` with
 `native_ir.constructor_pattern_identity` after typechecking accepts the source.
 A related projection through this record-alias constructor also failed with
-`native_ir.field_layout`. These disagreements remain open; the singleton-default
-execution regression uses a nominal struct and does not claim to resolve them.
-The independent failure is recorded in `constructor-record-pattern-repro.log`.
+`native_ir.field_layout`. The singleton-default execution regression uses a nominal struct and does not
+claim to resolve these independent disagreements.
+The original fixture called its constructor recursively; the corrected body above
+returns the record directly. The corrected pattern and projection still fail
+independently, as recorded in `record-pattern-corrected-baseline.log` and
+`record-projection-corrected-baseline.log`. See the subsequent
+[anonymous record projection evidence](ANONYMOUS_RECORD_PROJECTION_2026-12-12.md)
+for the projection fix and remaining limits.
