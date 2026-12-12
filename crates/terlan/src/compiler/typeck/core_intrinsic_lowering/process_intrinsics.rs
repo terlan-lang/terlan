@@ -115,7 +115,11 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
 
 fn core_process_lifecycle_value(function: &str, args: Vec<CoreExpr>) -> Option<CoreExpr> {
     match (function, args.len()) {
-        ("timer", 1) => args.into_iter().next(),
+        // Preserve the checked timer identity until receiver dispatch finishes.
+        ("timer", 1) => Some(CoreExpr::Cast {
+            expr: Box::new(args.into_iter().next()?),
+            target_type: CoreType::Named("std.vm.Process.Timer".into()),
+        }),
         // Receiver dispatch still needs this nominal identity. The native cast
         // erases to the same integer after `.fail()` has selected its owner.
         ("exit_reason", 1) => Some(CoreExpr::Cast {

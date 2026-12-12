@@ -288,7 +288,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
 }
 
 #[test]
-fn syntax_output_lowering_keeps_entry_and_exit_reason_identity() {
+fn syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_descriptors.\n\nimport std.vm.Process.\n",
         "import std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
@@ -320,16 +320,25 @@ fn syntax_output_lowering_keeps_entry_and_exit_reason_identity() {
         }) if matches!(args.as_slice(), [CoreExpr::Var(tag)] if tag == "tag")
             && effects.effects == ["vm_effect_execution"]
     ));
-    for name in ["timer", "kind"] {
-        let body = core
-            .functions
-            .iter()
-            .find(|function| function.name == name)
-            .and_then(|function| function.clauses.first())
-            .and_then(|clause| clause.body.core_expr.as_ref())
-            .unwrap_or_else(|| panic!("{name} CoreIR body"));
-        assert!(matches!(body, CoreExpr::Var(_)), "{name}: {body:?}");
-    }
+    let kind = core
+        .functions
+        .iter()
+        .find(|function| function.name == "kind")
+        .and_then(|function| function.clauses.first())
+        .and_then(|clause| clause.body.core_expr.as_ref())
+        .expect("resource kind CoreIR body");
+    assert!(matches!(kind, CoreExpr::Var(_)), "kind: {kind:?}");
+    let timer = core
+        .functions
+        .iter()
+        .find(|f| f.name == "timer")
+        .and_then(|f| f.clauses[0].body.core_expr.as_ref())
+        .expect("timer body");
+    assert!(
+        matches!(timer, CoreExpr::Cast { expr, target_type: CoreType::Named(name) }
+        if matches!(expr.as_ref(), CoreExpr::Var(ticks) if ticks == "ticks")
+        && name == "std.vm.Process.Timer")
+    );
     let reason = core
         .functions
         .iter()

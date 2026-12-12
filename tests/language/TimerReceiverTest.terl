@@ -1,0 +1,19 @@
+module tests.language.TimerReceiverTest.
+
+import std.vm.Process.
+
+@test
+pub temporary_receiver(): Bool ->
+    let slept = Process.timer(1).sleep();
+    true.
+
+@test
+pub named_receiver(): Bool ->
+    let timer = Process.timer(1);
+    let slept = timer.sleep();
+    true.
+
+@test
+pub module_operation(): Bool ->
+    let slept = Process.sleep(Process.timer(1));
+    true.
