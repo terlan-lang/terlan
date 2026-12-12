@@ -847,9 +847,18 @@ fn version_probe_command() -> Command {
 
 #[test]
 fn local_shard_jobs_query_rejects_arguments_and_shares_thread_budget_parsing() {
-    assert!(super::local_library_shard_jobs(["unexpected".into()].into_iter()).is_err());
+    assert!(
+        super::local_concurrency::local_library_shard_jobs(["unexpected".into()].into_iter())
+            .is_err()
+    );
     for value in [None, Some("0".into()), Some("invalid".into())] {
-        assert_eq!(super::test_thread_count(value), super::DEFAULT_TEST_THREADS);
+        assert_eq!(
+            super::local_concurrency::test_thread_count(value),
+            super::DEFAULT_TEST_THREADS
+        );
     }
-    assert_eq!(super::test_thread_count(Some("16".into())), 16);
+    assert_eq!(
+        super::local_concurrency::test_thread_count(Some("16".into())),
+        16
+    );
 }
