@@ -42,7 +42,15 @@ fn scoped_loading_follows_cached_constructor_providers_to_atom_dependencies() {
 /// Cache sidecars cannot change the dependency closure of reviewed interfaces.
 #[test]
 fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
+    for persistent in [false, true] {
+        verify_shipped_dependencies(persistent);
+    }
+}
+
+fn verify_shipped_dependencies(persistent: bool) {
     let root = tempfile::tempdir().unwrap();
+    let cache = persistent
+        .then(|| super::super::source_artifacts::open(&root.path().join("cache")).unwrap());
     let sources = root.path().join("std/fixture");
     std::fs::create_dir_all(&sources).unwrap();
     let entry = sources.join("Entry.terl");
@@ -68,6 +76,7 @@ fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
             &active.to_string_lossy(),
             BTreeSet::from(["std.fixture.Entry".into()]),
             &mut interfaces,
+            cache.as_ref(),
         );
         assert!(interfaces.contains_key("std.fixture.Value"));
         assert!(!interfaces.contains_key("std.fixture.Other"));
@@ -83,6 +92,7 @@ fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
         &active.to_string_lossy(),
         BTreeSet::from(["std.fixture.Entry".into()]),
         &mut interfaces,
+        cache.as_ref(),
     );
     assert!(interfaces.contains_key("std.fixture.Other"));
     assert!(!interfaces.contains_key("std.fixture.Value"));
@@ -92,6 +102,7 @@ fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
         &active.to_string_lossy(),
         BTreeSet::from(["std.fixture.Entry".into()]),
         &mut interfaces,
+        cache.as_ref(),
     );
     assert!(!interfaces.contains_key("std.fixture.Entry"));
 }
@@ -124,6 +135,7 @@ fn source_backed_interfaces_expand_inherited_struct_fields() {
         "fixture.terl",
         BTreeSet::from(["std.io.File".into()]),
         &mut interfaces,
+        None,
     );
 
     let fields = &interfaces["std.io.File"].struct_fields["FileError"];
@@ -165,7 +177,7 @@ fn embedded_catalog_has_valid_complete_dependency_closure() {
         if entry.namespace {
             continue;
         }
-        let (name, interface) = cached_embedded_std_interface(entry)
+        let (name, interface) = cached_embedded_std_interface(entry, None)
             .unwrap_or_else(|| panic!("invalid embedded interface {}", entry.module));
         assert_eq!(name, entry.module);
         // Bare names in constructor bodies are source-local aliases, not
