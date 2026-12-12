@@ -814,11 +814,12 @@ printf '%s\n' \
   'set -eu' \
   'printf "compiler:%s\n" "$*" >> "$CACHED_SCRIPT_CALLS"' \
   'mkdir -p "$CACHED_SCRIPT_OUT/vm"' \
-  ': > "$CACHED_SCRIPT_OUT/vm/fixture_Policy.tvm"' \
+  ': > "$CACHED_SCRIPT_OUT/vm/${CACHED_SCRIPT_IMAGE:-fixture_Policy.tvm}"' \
   > "$temporary/cached-script/bin/terlc"
 printf '%s\n' \
   '#!/usr/bin/env bash' \
   'printf "runner:%s\n" "$*" >> "$CACHED_SCRIPT_CALLS"' \
+  'if [[ ${CACHED_SCRIPT_FAILURE:-} == "${!#}" ]]; then exit 23; fi' \
   > "$temporary/cached-script/bin/terlan-vm"
 chmod +x "$temporary/cached-script/bin/terlc" \
   "$temporary/cached-script/bin/terlan-vm"
@@ -852,6 +853,51 @@ CACHED_SCRIPT_CALLS="$temporary/cached-script.calls" \
     source-identity \
     -- third
 test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 2
+# Headroom and lint policies share one image, while every invocation still
+# executes its own arguments. A changed standard-library input rebuilds it.
+sed -n '/^run_rust_quality_policy() {/,/^}/p' \
+  "$(dirname "$driver")/git_hooks/check.sh" > "$temporary/rust-quality-policy.sh"
+test -s "$temporary/rust-quality-policy.sh"
+quality_fixture="$temporary/shared-rust-quality"
+mkdir -p "$quality_fixture/scripts/self_validation/rust_quality" \
+  "$quality_fixture/scripts/git_hooks" "$quality_fixture/std"
+cp "$(dirname "$driver")/git_hooks/run_cached_terlan_script.sh" \
+  "$quality_fixture/scripts/git_hooks/"
+printf 'policy source\n' > "$quality_fixture/scripts/self_validation/rust_quality/source"
+printf 'standard source\n' > "$quality_fixture/std/source"
+git init --quiet --initial-branch=main "$quality_fixture"
+git -C "$quality_fixture" add .
+: > "$temporary/shared-rust-quality.calls"
+(
+  cd "$quality_fixture"
+  source "$temporary/rust-quality-policy.sh"
+  export CARGO_TARGET_DIR="$quality_fixture/target"
+  export CACHED_SCRIPT_OUT="$CARGO_TARGET_DIR/terlan-cache/rust-headroom/build"
+  export CACHED_SCRIPT_IMAGE=scripts_RustQuality.tvm
+  export CACHED_SCRIPT_CALLS="$temporary/shared-rust-quality.calls"
+  for policy in file-headroom-changed-check lint-allowance-check; do
+    run_rust_quality_policy "$temporary/cached-script/bin/terlc" \
+      "$temporary/cached-script/bin/terlan-vm" "$(git write-tree)" -- "$policy"
+  done
+  test "$(grep -c '^compiler:' "$CACHED_SCRIPT_CALLS")" = 1
+  test "$(grep -c '^runner:' "$CACHED_SCRIPT_CALLS")" = 1
+  grep -Fq -- '-- lint-allowance-check' "$CACHED_SCRIPT_CALLS"
+  if CACHED_SCRIPT_FAILURE=lint-allowance-check \
+    run_rust_quality_policy "$temporary/cached-script/bin/terlc" \
+      "$temporary/cached-script/bin/terlan-vm" "$(git write-tree)" -- lint-allowance-check; then
+    echo 'Cached policy failure was suppressed' >&2
+    exit 1
+  else
+    test "$?" = 23
+  fi
+  test "$(grep -c '^compiler:' "$CACHED_SCRIPT_CALLS")" = 1
+  test "$(grep -c '^runner:' "$CACHED_SCRIPT_CALLS")" = 2
+  printf 'changed standard source\n' > std/source
+  git add std/source
+  run_rust_quality_policy "$temporary/cached-script/bin/terlc" \
+    "$temporary/cached-script/bin/terlan-vm" "$(git write-tree)" -- lint-allowance-check
+  test "$(grep -c '^compiler:' "$CACHED_SCRIPT_CALLS")" = 2
+)
 grep -Fq '"$compiler" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
   "$(dirname "$driver")/git_hooks/hook_policy.sh"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
