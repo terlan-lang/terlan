@@ -6,7 +6,7 @@ module scripts.self_validation.NativeArtifactsTest.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
-import std.io.Console.{println}.
+import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, create_temporary, entries, remove_all}.
 import std.io.File.{TextFile, exists, read_text, read_text_many}.
 import std.system.Process.{Command}.
@@ -781,14 +781,14 @@ report_success(count: Int, diagnostics: List[String]): Bool ->
     }.
 
 report(diagnostics: List[String]): Bool ->
-    let _header = println("[stdlib-native-artifacts] failures:");
+    let _header = eprintln("[stdlib-native-artifacts] failures:");
     print_diagnostics(diagnostics).
 
 print_diagnostics(diagnostics: List[String]): Bool ->
     case diagnostics {
         [] -> false;
         [entry | rest] ->
-            let _printed = println(String.append("  - ", entry));
+            let _printed = eprintln(String.append("  - ", entry));
             print_diagnostics(rest)
     }.
 
