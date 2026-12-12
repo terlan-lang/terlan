@@ -253,6 +253,21 @@ pub(super) fn run_selected(
     mut state: CliState,
     manifests: Option<&Path>,
 ) -> ExitCode {
+    let timings = state.timings;
+    let started = std::time::Instant::now();
+    let mut previous = started;
+    let mut mark = |phase: &str| {
+        if timings {
+            let now = std::time::Instant::now();
+            eprintln!(
+                "terlc timing: check.{phase}: +{}ms total={}ms {}",
+                now.duration_since(previous).as_millis(),
+                now.duration_since(started).as_millis(),
+                crate::compiler_timings::memory_fields(),
+            );
+            previous = now;
+        }
+    };
     let manifest_path = project_root.join("terlan.toml");
     let manifest =
         match crate::commands::build::project_manifest::read_project_manifest(&manifest_path) {
@@ -290,6 +305,7 @@ pub(super) fn run_selected(
             return ExitCode::from(1);
         }
     };
+    mark("source-roots");
     let inputs = match super::selected_sources::collect(&roots, &selected, &state) {
         Ok(inputs) => inputs,
         Err(message) => {
@@ -297,12 +313,14 @@ pub(super) fn run_selected(
             return ExitCode::from(1);
         }
     };
+    mark("source-inputs");
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()
             .map(|(path, _, syntax)| (path.as_path(), syntax)),
         Some(&cache_dir),
     );
+    mark("interface-graph");
     let selected_inputs = inputs
         .iter()
         .filter(|(path, _, _)| selected.contains(path))
