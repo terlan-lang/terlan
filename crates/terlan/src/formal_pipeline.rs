@@ -24,7 +24,6 @@ mod source_discovery;
 pub(crate) use source_discovery::terlan_check_sources_in_dir;
 #[path = "formal_pipeline/interface_contract.rs"]
 pub(crate) mod interface_contract;
-pub(crate) mod source_artifacts;
 #[path = "formal_pipeline/interface_dependencies.rs"]
 pub(crate) mod interface_dependencies;
 #[path = "formal_pipeline/interface_graph.rs"]
@@ -35,6 +34,7 @@ mod interface_loading;
 mod phase_timings;
 #[path = "formal_pipeline/resolution_metadata.rs"]
 pub(crate) mod resolution_metadata;
+pub(crate) mod source_artifacts;
 #[path = "formal_pipeline/templates.rs"]
 mod templates;
 use crate::DiagnosticFormat;
