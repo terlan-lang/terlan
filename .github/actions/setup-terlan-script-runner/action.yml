@@ -2,6 +2,9 @@ name: Setup Terlan script runner
 description: Restore or self-bootstrap the compiler used by Terlan CI scripts
 
 outputs:
+  ready:
+    description: Whether the admitted runner and requested programs are available
+    value: ${{ steps.paths.outcome == 'success' }}
   terlc:
     description: Cached compiler path
     value: ${{ steps.paths.outputs.terlc }}
@@ -28,6 +31,10 @@ outputs:
     value: ${{ steps.paths.outputs.rust-quality-image }}
 
 inputs:
+  allow-self-bootstrap:
+    description: Build a compiler on cache miss; disable for bounded classification
+    required: false
+    default: "true"
   allow-compatible-fallback:
     description: Permit bootstrap-only callers to use an older compatible runner
     required: false
@@ -47,11 +54,13 @@ runs:
     - name: Validate script runner settings
       shell: bash
       env:
+        ALLOW_SELF_BOOTSTRAP: ${{ inputs.allow-self-bootstrap }}
         ALLOW_COMPATIBLE_FALLBACK: ${{ inputs.allow-compatible-fallback }}
         CLASSIFIER_REQUIRED: ${{ inputs.classifier-required }}
         QUALITY_PROGRAMS_REQUIRED: ${{ inputs.quality-programs-required }}
       run: |
         for value in \
+          "$ALLOW_SELF_BOOTSTRAP" \
           "$ALLOW_COMPATIBLE_FALLBACK" \
           "$CLASSIFIER_REQUIRED" \
           "$QUALITY_PROGRAMS_REQUIRED"; do
@@ -174,13 +183,13 @@ runs:
             fi
           fi
           if [[ "$usable" != true ]]; then
-            echo "cached script runner is incompatible with current Terlan programs; rebuilding candidate"
+            echo "cached script runner is incompatible with current Terlan programs"
           fi
         fi
         echo "usable=$usable" >> "$GITHUB_OUTPUT"
 
     - name: Install Rust for self-bootstrap
-      if: ${{ steps.restored.outputs.usable != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}
       uses: ./.github/actions/setup-rust
       with:
         components: ""
@@ -189,7 +198,7 @@ runs:
         cache-profile: compiler-bootstrap
 
     - name: Build candidate script runner
-      if: ${{ steps.restored.outputs.usable != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}
       shell: bash
       run: |
         cargo build --locked -p terlan \
@@ -210,6 +219,7 @@ runs:
           target/script-runner/terlan-native-worker target/script-runner/terlan-quality
 
     - name: Resolve compiled-program cache identity
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') }}
       id: program-identity
       shell: bash
       env:
@@ -228,14 +238,14 @@ runs:
 
     - name: Restore compiled change classifier
       id: classifier
-      if: ${{ inputs.classifier-required == 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.classifier-required == 'true') }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-classifier
         key: ${{ steps.program-identity.outputs.classifier-key }}
 
     - name: Compile current change classifier
-      if: ${{ inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true') }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -245,7 +255,7 @@ runs:
         test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
 
     - name: Validate compiled change classifier
-      if: ${{ inputs.classifier-required == 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.classifier-required == 'true') }}
       shell: bash
       run: |
         output=$(mktemp)
@@ -257,7 +267,7 @@ runs:
         rm -f "$output"
 
     - name: Compact candidate script runner
-      if: ${{ steps.restored.outputs.usable != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}
       shell: bash
       run: |
         case "$RUNNER_OS" in
@@ -284,7 +294,7 @@ runs:
         test -s target/script-runner/terlan-quality
 
     - name: Record candidate script runner digest
-      if: ${{ steps.restored.outputs.usable != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}
       shell: bash
       run: >-
         bash scripts/git_hooks/toolchain_digest.sh target/script-runner
@@ -292,7 +302,7 @@ runs:
 
     - name: Save candidate script runner
       # A compatible fallback is never saved under the exact candidate key.
-      if: ${{ steps.restored.outputs.usable != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (steps.restored.outputs.usable != 'true') }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -305,7 +315,7 @@ runs:
         key: ${{ steps.identity.outputs.key }}
 
     - name: Save compiled change classifier
-      if: ${{ inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true') }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-classifier
@@ -313,14 +323,14 @@ runs:
 
     - name: Restore compiled CI programs
       id: ci-programs
-      if: ${{ inputs.quality-programs-required == 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.quality-programs-required == 'true') }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-programs
         key: ${{ steps.program-identity.outputs.program-key }}
 
     - name: Compile current CI programs
-      if: ${{ inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true') }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -337,7 +347,7 @@ runs:
           --out-dir target/ci-programs/rust-quality
 
     - name: Validate compiled CI programs
-      if: ${{ inputs.quality-programs-required == 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.quality-programs-required == 'true') }}
       shell: bash
       run: |
         test -s target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm
@@ -345,13 +355,14 @@ runs:
         test -s target/ci-programs/rust-quality/vm/scripts_RustQuality.tvm
 
     - name: Save compiled CI programs
-      if: ${{ inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') && (inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true') }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-programs
         key: ${{ steps.program-identity.outputs.program-key }}
 
     - name: Validate script runner
+      if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true') }}
       id: paths
       shell: bash
       env:

@@ -200,3 +200,117 @@ fn final_compiler_gate_rejects_failed_or_missing_change_classification() {
         }
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
+    use std::collections::BTreeSet;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let scratch = Scratch(
+        std::env::temp_dir().join(format!(
+            "terlan-cold-classification-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )),
+    );
+    fs::create_dir(&scratch.0).unwrap();
+    let workflow = fs::read_to_string(repository_root().join(".github/workflows/ci.yml")).unwrap();
+    let changes = workflow
+        .split("  changes:\n")
+        .nth(1)
+        .unwrap()
+        .split("  source-preflight:\n")
+        .next()
+        .unwrap();
+    assert!(changes.contains("allow-self-bootstrap: \"false\""));
+    let output_keys = changes
+        .split("    outputs:\n")
+        .nth(1)
+        .unwrap()
+        .split("    steps:\n")
+        .next()
+        .unwrap();
+    let expected: BTreeSet<_> = output_keys
+        .lines()
+        .map(|line| line.trim().split(':').next().unwrap())
+        .filter(|key| *key != "validation-base")
+        .map(|key| format!("{key}=true"))
+        .collect();
+    let step = changes
+        .split("      - name: Classify changed files\n")
+        .nth(1)
+        .unwrap();
+    let script = step
+        .split("        run: |\n")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .map(|line| line.strip_prefix("          ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let output_path = scratch.0.join("outputs");
+    let call_log = scratch.0.join("calls");
+    let runner = scratch.0.join("runner");
+    fs::write(&runner, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$CALL_LOG\"\nprintf 'source=false\\n' >> \"$GITHUB_OUTPUT\"\nexit \"${FAKE_EXIT:-0}\"\n").unwrap();
+    fs::set_permissions(&runner, fs::Permissions::from_mode(0o700)).unwrap();
+    let invoke = |ready: &str, exit: &str| {
+        Command::new("bash")
+            .args(["-euc", &script])
+            .env("SCRIPT_RUNNER_READY", ready)
+            .env("RUNNER_VM", &runner)
+            .env("CLASSIFIER_IMAGE", "image")
+            .env("BASE_REVISION", "base")
+            .env("HEAD_REVISION", "head")
+            .env("GITHUB_OUTPUT", &output_path)
+            .env("CALL_LOG", &call_log)
+            .env("FAKE_EXIT", exit)
+            .output()
+            .unwrap()
+    };
+    assert!(invoke("false", "17").status.success());
+    let text = fs::read_to_string(&output_path).unwrap();
+    let actual: BTreeSet<_> = text.lines().map(str::to_owned).collect();
+    assert_eq!(actual, expected);
+    assert_eq!(actual.len(), text.lines().count());
+    assert!(!call_log.exists());
+    fs::write(&output_path, "").unwrap();
+    assert!(invoke("true", "0").status.success());
+    assert_eq!(fs::read_to_string(&output_path).unwrap(), "source=false\n");
+    assert_eq!(
+        fs::read_to_string(&call_log).unwrap(),
+        format!(
+            "run image --script-eval -- base head {}\n",
+            output_path.display()
+        )
+    );
+    assert_eq!(invoke("true", "17").status.code(), Some(17));
+    assert!(!invoke("", "0").status.success());
+}
+
+#[test]
+fn cache_only_script_runner_skips_every_bootstrap_and_program_step() {
+    let action = fs::read_to_string(
+        repository_root().join(".github/actions/setup-terlan-script-runner/action.yml"),
+    )
+    .unwrap();
+    assert!(action.contains("value: ${{ steps.paths.outcome == 'success' }}"));
+    assert!(action.contains("ALLOW_SELF_BOOTSTRAP: ${{ inputs.allow-self-bootstrap }}"));
+    let tail = action
+        .split("    - name: Install Rust for self-bootstrap\n")
+        .nth(1)
+        .unwrap();
+    for step in tail.split("    - name: ") {
+        assert!(step.contains("if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true')"), "unguarded bootstrap step: {step}");
+    }
+}

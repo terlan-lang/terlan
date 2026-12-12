@@ -139,6 +139,7 @@ jobs:
         with:
           allow-compatible-fallback: "true"
           classifier-required: "true"
+          allow-self-bootstrap: "false"
       - name: Resolve last compiler-validated main revision
         id: validated-main
         if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
@@ -198,13 +199,33 @@ jobs:
       - name: Classify changed files
         id: classify
         env:
+          SCRIPT_RUNNER_READY: ${{ steps.script-runner.outputs.ready }}
+          RUNNER_VM: ${{ steps.script-runner.outputs.vm }}
+          CLASSIFIER_IMAGE: ${{ steps.script-runner.outputs.classifier-image }}
           BASE_REVISION: ${{ steps.validation-base.outputs.revision }}
           HEAD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          "${{ steps.script-runner.outputs.vm }}" run \
-            "${{ steps.script-runner.outputs.classifier-image }}" \
-            --script-eval -- \
-            "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
+          case "$SCRIPT_RUNNER_READY" in
+            true)
+              "$RUNNER_VM" run "$CLASSIFIER_IMAGE" --script-eval -- \
+                "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
+              ;;
+            false)
+              echo 'No compatible cached runner; require the full validation scope' >&2
+              for field in \
+                source compiler dependencies generated \
+                generated-summaries generated-js-bindings generated-native-artifacts \
+                generated-release-manifest generated-tree-sitter \
+                rust-format rust-format-all terlan-style terlan-style-all \
+                ci-contracts editor release-tooling hooks workflow; do
+                printf '%s=true\n' "$field" >> "$GITHUB_OUTPUT"
+              done
+              ;;
+            *)
+              echo 'Script-runner readiness was not reported' >&2
+              exit 1
+              ;;
+          esac
 
   source-preflight:
     needs: changes
