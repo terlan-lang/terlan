@@ -30,7 +30,7 @@ manifest_is_cpu_only(evidence: Json): Bool ->
     bool_field(evidence, "excluded_markers_absent")
         and array_length(evidence, "sections") == 0
         and array_length(evidence, "imports") == 0
-        and case evidence.get("manifest") {
+        and (case evidence.get("manifest") {
     Ok(manifest) ->
         not bool_field(manifest, "accelerator_selected")
             and array_length(manifest, "operations") == 0
@@ -38,12 +38,12 @@ manifest_is_cpu_only(evidence: Json): Bool ->
             and array_length(manifest, "runtime_adapters") == 0
             and array_length(manifest, "excluded") == 7;
     _ -> false
-}.
+}).
 
 manifest_is_selected(evidence: Json): Bool ->
     array_length(evidence, "sections") == 2
         and array_length(evidence, "imports") == 1
-        and case evidence.get("manifest") {
+        and (case evidence.get("manifest") {
     Ok(manifest) ->
         bool_field(manifest, "accelerator_selected")
             and array_length(manifest, "kernels") == 1
@@ -51,7 +51,7 @@ manifest_is_selected(evidence: Json): Bool ->
             and array_length(manifest, "runtime_adapters") == 1
             and string_field(manifest, "cleanup_policy") == "actor-owned-exactly-once";
     _ -> false
-}.
+}).
 
 validate_text(text: String): Bool ->
     case Json.parse(text) {

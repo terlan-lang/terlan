@@ -72,7 +72,7 @@ pub(super) fn diagnostic_import_action_inserts_std_constructor_selected_fallback
 /// Verifies existing selected imports suppress duplicate quick fixes.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2`.
+/// - A sibling provider `.terl` that exports `add/2`.
 /// - A consumer source that already imports `math.{add}`.
 ///
 /// Output:
@@ -92,8 +92,8 @@ pub(super) fn import_candidate_skips_already_selected_function_import() -> std_i
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -124,7 +124,7 @@ pub value(): Int ->
 /// Verifies wildcard selected imports suppress duplicate quick fixes.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2`.
+/// - A sibling provider `.terl` that exports `add/2`.
 /// - A consumer source that already imports `math.{*}`.
 ///
 /// Output:
@@ -145,8 +145,8 @@ pub(super) fn import_candidate_skips_function_import_when_wildcard_selected() ->
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -177,7 +177,7 @@ pub value(): Int ->
 /// Verifies selected import aliases do not hide unresolved source names.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` that exports `add/2`.
+/// - A sibling provider `.terl` that exports `add/2`.
 /// - A consumer source that imports `add as plus` but still calls `add`.
 ///
 /// Output:
@@ -198,8 +198,8 @@ pub(super) fn import_candidate_keeps_source_name_candidate_when_existing_import_
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
@@ -232,7 +232,7 @@ pub value(): Int ->
 /// Verifies ambiguous public function names produce explicit choices.
 ///
 /// Inputs:
-/// - Two sibling provider `.terli` files that both export `add/2`.
+/// - Two sibling provider `.terl` files that both export `add/2`.
 /// - A consumer source that calls `add` without importing it.
 ///
 /// Output:
@@ -253,16 +253,16 @@ pub(super) fn import_candidate_keeps_ambiguous_function_choices() -> std_io::Res
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("math.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("math.terl"),
         "\
 module math.
 
 pub add(left: Int, right: Int): Int.
 ",
     )?;
-    fs::write(
-        temp_dir.join("stats.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("stats.terl"),
         "\
 module stats.
 

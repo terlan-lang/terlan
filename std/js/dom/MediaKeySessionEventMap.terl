@@ -14,8 +14,8 @@ module std.js.Dom.MediaKeySessionEventMap.
 
 pub opaque type MediaKeySessionEventMap.
 
-pub (receiver: MediaKeySessionEventMap) keystatuseschange(): std.js.Dom.Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySessionEventMap) keystatuseschange(): std.js.Dom.Event.
 
-pub (receiver: MediaKeySessionEventMap) message(): std.js.Dom.MediaKeyMessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySessionEventMap) message(): std.js.Dom.MediaKeyMessageEvent.

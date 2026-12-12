@@ -17,38 +17,38 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DOMMatrix2DInit.
 
-pub (receiver: DOMMatrix2DInit) a(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) a(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) b(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) b(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) c(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) c(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) d(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) d(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) e(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) e(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) f(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) f(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m11(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m11(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m12(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m12(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m21(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m21(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m22(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m22(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m41(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m41(): Option[JsNumber].
 
-pub (receiver: DOMMatrix2DInit) m42(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMMatrix2DInit) m42(): Option[JsNumber].

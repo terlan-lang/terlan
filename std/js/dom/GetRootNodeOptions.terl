@@ -14,5 +14,5 @@ module std.js.Dom.GetRootNodeOptions.
 
 pub opaque type GetRootNodeOptions.
 
-pub (receiver: GetRootNodeOptions) composed(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GetRootNodeOptions) composed(): std.core.Option[Bool].

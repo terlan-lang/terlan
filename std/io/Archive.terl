@@ -40,13 +40,11 @@ pub struct ArchiveError includes Error {
  * `ArchiveError.destination` names the input source directory.
  */
 @compiler.intrinsic
-pub create(source: String, archive: String): Result[Unit, ArchiveError] ->
-    native.
+pub create(source: String, archive: String): Result[Unit, ArchiveError].
 
 /**
  * Extracts `.tar.gz` or `.zip` into a destination that must not yet exist.
  * Absolute paths, parent traversal, links, and special entries are rejected.
  */
 @compiler.intrinsic
-pub extract(archive: String, destination: String): Result[Unit, ArchiveError] ->
-    native.
+pub extract(archive: String, destination: String): Result[Unit, ArchiveError].

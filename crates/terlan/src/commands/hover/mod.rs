@@ -5,8 +5,7 @@ use crate::terlan_hir::{
     load_interfaces_from_file_set, resolve_syntax_module_output_with_interfaces, ModuleInterface,
 };
 use crate::terlan_syntax::{
-    parse_interface_module_as_syntax_output, parse_module_as_syntax_output, EbnfCompileError,
-    SyntaxDeclarationPayload, SyntaxModuleOutput,
+    parse_module_as_syntax_output, EbnfCompileError, SyntaxDeclarationPayload, SyntaxModuleOutput,
 };
 use crate::terlan_typeck::type_check_syntax_module_output;
 
@@ -137,22 +136,16 @@ type HoverParseResult = Result<SyntaxModuleOutput, (String, std::ops::Range<usiz
 /// Parses a hover source file through the formal syntax-output parser pipeline.
 ///
 /// Inputs:
-/// - `path`: command input path used to choose module or interface parsing.
+/// - `path`: command input path reported by diagnostics.
 /// - `source`: raw Terlan source text.
 ///
 /// Output:
 /// - Parsed syntax-output module or parser error.
 ///
 /// Transformation:
-/// - Dispatches `.terli` files to interface parsing and other files to source
-///   module parsing.
-fn parse_source(path: &str, source: &str) -> HoverParseResult {
-    if path.ends_with(".terli") {
-        parse_interface_module_as_syntax_output(source)
-    } else {
-        parse_module_as_syntax_output(source)
-    }
-    .map_err(|error| match error {
+/// - Parses the only supported module source format, `.terl`.
+fn parse_source(_path: &str, source: &str) -> HoverParseResult {
+    parse_module_as_syntax_output(source).map_err(|error| match error {
         EbnfCompileError::Parse(message, span) => (message, span.start..span.end),
         EbnfCompileError::Serialize(message) => (message, 0..0),
     })

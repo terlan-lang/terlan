@@ -16,11 +16,11 @@ import std.core.{Option, Unit}.
 
 pub opaque type UnderlyingDefaultSource[R].
 
-pub (receiver: UnderlyingDefaultSource[R]) cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingDefaultSource[R]) cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback].
 
-pub (receiver: UnderlyingDefaultSource[R]) pull(): Option[(std.js.Dom.ReadableStreamDefaultController[R]) -> (std.js.PromiseLike[Unit] | Unit)] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingDefaultSource[R]) pull(): Option[(std.js.Dom.ReadableStreamDefaultController[R]) -> (std.js.PromiseLike[Unit] | Unit)].
 
-pub (receiver: UnderlyingDefaultSource[R]) type_(): Option[std.js.Undefined] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingDefaultSource[R]) type_(): Option[std.js.Undefined].

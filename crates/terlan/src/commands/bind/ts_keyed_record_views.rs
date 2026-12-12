@@ -312,8 +312,6 @@ fn render_view(
             .collect(),
         doc: None,
         source_path: format!("{case_dir}/{case_name}.terl"),
-        interface_path: format!("{case_dir}/{case_name}.terli"),
-        summary_path: format!("std/summaries/{case_path}.typi"),
         test_path: format!("{case_dir}/{case_name}Test.terl"),
         members: selected,
         ..module.clone()
@@ -344,8 +342,6 @@ fn empty_module(
         host_parents: Vec::new(),
         alias_target: None,
         source_path: format!("{directory}/{name}.terl"),
-        interface_path: format!("{directory}/{name}.terli"),
-        summary_path: format!("std/summaries/{path}.typi"),
         test_path: format!("{directory}/{name}Test.terl"),
         members: Vec::new(),
     }

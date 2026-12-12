@@ -28,11 +28,11 @@ pub opaque type HTMLFormControlsCollection.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLFormControlsCollection/namedItem)
  */
-pub (receiver: HTMLFormControlsCollection) named_item(name: JsString): Option[Element | RadioNodeList] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLFormControlsCollection) named_item(name: JsString): Option[Element | RadioNodeList].
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     named_item: (JsString) -> Option[Element | RadioNodeList],
-): BindingTarget ->
-    native.
+): BindingTarget.

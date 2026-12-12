@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type CacheQueryOptions.
 
-pub (receiver: CacheQueryOptions) ignore_method(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CacheQueryOptions) ignore_method(): Option[Bool].
 
-pub (receiver: CacheQueryOptions) ignore_search(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CacheQueryOptions) ignore_search(): Option[Bool].
 
-pub (receiver: CacheQueryOptions) ignore_vary(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CacheQueryOptions) ignore_vary(): Option[Bool].

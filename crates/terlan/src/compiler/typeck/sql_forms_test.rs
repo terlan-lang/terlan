@@ -1,51 +1,16 @@
 use super::sql_forms::{
-    analyze_sql_form, bind_sql_parameters, build_sql_wrapper_plan,
-    classification::{statement_cardinality, statement_transaction_requirement},
-    parse_single_postgres_statement,
-    projection::statement_projection_fields,
-    SqlCardinality, SqlFormAnalysisError, SqlParameterBinding, SqlParameterBindingError,
-    SqlProjectionError, SqlQueryKind, SqlSyntaxValidationError, SqlTransactionRequirement,
-    SqlWrapperPlanError,
+    analyze_sql_form, bind_sql_parameters, build_sql_wrapper_plan, SqlCardinality,
+    SqlFormAnalysisError, SqlParameterBinding, SqlParameterBindingError, SqlQueryKind,
+    SqlTransactionRequirement, SqlWrapperPlanError,
 };
 use crate::terlan_syntax::{
     parse_module_as_syntax_output, SyntaxDeclarationPayload, SyntaxExprOutput,
 };
 
 #[test]
-fn infers_select_limit_one_as_optional_one() {
-    assert_eq!(
-        infer_sql_cardinality(
-            "\
-            SELECT id, name
-            FROM users
-            WHERE id = ${id}
-            LIMIT 1
-            ",
-        ),
-        SqlCardinality::OptionalOne
-    );
-}
-
-#[test]
 fn infers_select_without_limit_one_as_many_rows() {
     assert_eq!(
         infer_sql_cardinality("SELECT id, name FROM users"),
-        SqlCardinality::ManyRows
-    );
-}
-
-#[test]
-fn infers_mutating_statement_without_returning_as_affected_rows() {
-    assert_eq!(
-        infer_sql_cardinality("UPDATE users SET active = false WHERE last_seen < ${cutoff}"),
-        SqlCardinality::AffectedRows
-    );
-}
-
-#[test]
-fn infers_mutating_statement_with_returning_as_many_rows() {
-    assert_eq!(
-        infer_sql_cardinality("DELETE FROM sessions WHERE expires_at < ${now} RETURNING id"),
         SqlCardinality::ManyRows
     );
 }
@@ -91,84 +56,6 @@ fn keeps_dynamic_limit_and_fetch_with_ties_as_many_rows() {
         infer_sql_cardinality("SELECT id FROM users FETCH FIRST 1 ROW WITH TIES"),
         SqlCardinality::ManyRows
     );
-}
-
-#[test]
-fn classifies_postgres_statement_kinds_from_ast() {
-    let cases = [
-        (
-            "WITH found AS (SELECT 1) SELECT * FROM found",
-            SqlQueryKind::Select,
-        ),
-        ("INSERT INTO users (id) VALUES (1)", SqlQueryKind::Insert),
-        ("UPDATE users SET active = false", SqlQueryKind::Update),
-        ("DELETE FROM users", SqlQueryKind::Delete),
-        ("CREATE TABLE users (id INT)", SqlQueryKind::Ddl),
-        ("BEGIN", SqlQueryKind::Transaction),
-        ("SAVEPOINT before_write", SqlQueryKind::Transaction),
-        (
-            "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE",
-            SqlQueryKind::Transaction,
-        ),
-        ("EXPLAIN SELECT 1", SqlQueryKind::Other),
-    ];
-
-    for (sql, expected) in cases {
-        let source =
-            format!("module sql_kind.\npub query(): Dynamic ->\n    sql[Row] {{{sql}}}.\n");
-        let body = first_function_body(&source);
-        let analysis = analyze_sql_form(&body)
-            .expect("analyze SQL kind")
-            .expect("typed SQL analysis");
-        assert_eq!(analysis.query_kind, expected, "SQL: {sql}");
-        assert_eq!(
-            analysis.query_kind.as_diagnostic_label(),
-            expected.as_diagnostic_label()
-        );
-    }
-}
-
-#[test]
-fn infers_transaction_requirements_from_postgres_ast() {
-    let cases = [
-        (
-            "SELECT id FROM users",
-            SqlTransactionRequirement::AutocommitAllowed,
-        ),
-        (
-            "SELECT id FROM users FOR UPDATE",
-            SqlTransactionRequirement::ActiveTransactionRequired,
-        ),
-        (
-            "SAVEPOINT before_write",
-            SqlTransactionRequirement::ActiveTransactionRequired,
-        ),
-        (
-            "ROLLBACK TO SAVEPOINT before_write",
-            SqlTransactionRequirement::ActiveTransactionRequired,
-        ),
-        (
-            "RELEASE SAVEPOINT before_write",
-            SqlTransactionRequirement::ActiveTransactionRequired,
-        ),
-        ("BEGIN", SqlTransactionRequirement::VmManagedControl),
-        ("COMMIT", SqlTransactionRequirement::VmManagedControl),
-        ("ROLLBACK", SqlTransactionRequirement::VmManagedControl),
-        (
-            "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE",
-            SqlTransactionRequirement::VmManagedControl,
-        ),
-    ];
-
-    for (sql, expected) in cases {
-        let actual = transaction_requirement(sql);
-        assert_eq!(actual, expected, "SQL: {sql}");
-        assert_eq!(
-            actual.as_diagnostic_label(),
-            expected.as_diagnostic_label(),
-            "SQL: {sql}"
-        );
-    }
 }
 
 #[test]
@@ -262,62 +149,10 @@ fn keeps_wildcard_and_unaliased_expression_projection_fields_unknown() {
 }
 
 #[test]
-fn rejects_duplicate_projection_output_names() {
-    let body = first_function_body(
-        "\
-module sql_projection_duplicate.\n\
-pub query(): Dynamic ->\n\
-    sql[UserRow] {SELECT id AS value, name AS value FROM users}.\n\
-",
-    );
-
-    let error = analyze_sql_form(&body).expect_err("duplicate projection should fail");
-
-    assert_eq!(
-        error,
-        SqlFormAnalysisError::Projection(SqlProjectionError::DuplicateOutputName(
-            "value".to_string()
-        ))
-    );
-    assert_eq!(
-        error.message(),
-        "SQL projection contains duplicate output name `value`"
-    );
-}
-
-#[test]
-fn folds_unquoted_projection_names_before_duplicate_validation() {
-    let binding = bind_sql_parameters("SELECT id AS value, name AS VALUE FROM users")
-        .expect("bind case-folded projection fixture");
-    let statement = parse_single_postgres_statement(&binding.sql)
-        .expect("parse case-folded projection fixture");
-
-    assert_eq!(
-        statement_projection_fields(&statement),
-        Err(SqlProjectionError::DuplicateOutputName("value".to_string()))
-    );
-}
-
-#[test]
 fn keeps_quoted_projection_names_case_sensitive() {
     assert_eq!(
         projection_fields("SELECT id AS value, name AS \"VALUE\" FROM users"),
         Some(vec!["value".to_string(), "VALUE".to_string()])
-    );
-}
-
-#[test]
-fn rejects_duplicate_unqualified_names_from_compound_columns() {
-    let binding = bind_sql_parameters(
-        "SELECT users.id, accounts.id FROM users JOIN accounts ON users.id = accounts.user_id",
-    )
-    .expect("bind duplicate projection fixture");
-    let statement =
-        parse_single_postgres_statement(&binding.sql).expect("parse duplicate projection fixture");
-
-    assert_eq!(
-        statement_projection_fields(&statement),
-        Err(SqlProjectionError::DuplicateOutputName("id".to_string()))
     );
 }
 
@@ -579,64 +414,6 @@ pub query(): Dynamic ->\n\
     assert_eq!(
         SqlFormAnalysisError::EmptySql.message(),
         "SQL form text must not be empty"
-    );
-}
-
-#[test]
-fn sql_macro_validation_rejects_malformed_postgres_syntax() {
-    let body = first_function_body(
-        "\
-module sql_validation_malformed.\n\
-pub query(): Dynamic ->\n\
-    sql[UserRow] {SELECT id FROM users WHERE (}.\n\
-",
-    );
-
-    assert_eq!(
-        analyze_sql_form(&body),
-        Err(SqlFormAnalysisError::Syntax(
-            SqlSyntaxValidationError::Malformed
-        ))
-    );
-    assert_eq!(
-        SqlSyntaxValidationError::Malformed.message(),
-        "SQL form contains malformed PostgreSQL syntax"
-    );
-}
-
-#[test]
-fn sql_macro_validation_rejects_multiple_statements() {
-    let body = first_function_body(
-        "\
-module sql_validation_multiple.\n\
-pub query(): Dynamic ->\n\
-    sql[UserRow] {SELECT id FROM users; DELETE FROM users}.\n\
-",
-    );
-
-    assert_eq!(
-        analyze_sql_form(&body),
-        Err(SqlFormAnalysisError::Syntax(
-            SqlSyntaxValidationError::MultipleStatements
-        ))
-    );
-}
-
-#[test]
-fn sql_macro_validation_rejects_comment_only_forms() {
-    let body = first_function_body(
-        "\
-module sql_validation_comment_only.\n\
-pub query(): Dynamic ->\n\
-    sql[UserRow] {-- no statement\n}.\n\
-",
-    );
-
-    assert_eq!(
-        analyze_sql_form(&body),
-        Err(SqlFormAnalysisError::Syntax(
-            SqlSyntaxValidationError::MissingStatement
-        ))
     );
 }
 
@@ -926,22 +703,13 @@ fn first_function_body(source: &str) -> SyntaxExprOutput {
 }
 
 fn infer_sql_cardinality(raw: &str) -> SqlCardinality {
-    let binding = bind_sql_parameters(raw).expect("bind SQL cardinality fixture");
-    let statement =
-        parse_single_postgres_statement(&binding.sql).expect("parse SQL cardinality fixture");
-    statement_cardinality(&statement)
-}
-
-fn transaction_requirement(raw: &str) -> SqlTransactionRequirement {
-    let binding = bind_sql_parameters(raw).expect("bind SQL transaction fixture");
-    let statement =
-        parse_single_postgres_statement(&binding.sql).expect("parse SQL transaction fixture");
-    statement_transaction_requirement(&statement)
+    crate::validation::sql_verifier::fixture_analysis(raw, None)
+        .expect("package cardinality")
+        .cardinality
 }
 
 fn projection_fields(raw: &str) -> Option<Vec<String>> {
-    let binding = bind_sql_parameters(raw).expect("bind SQL projection fixture");
-    let statement =
-        parse_single_postgres_statement(&binding.sql).expect("parse SQL projection fixture");
-    statement_projection_fields(&statement).expect("derive SQL projection fixture")
+    crate::validation::sql_verifier::fixture_analysis(raw, None)
+        .expect("package projection")
+        .projection_fields
 }

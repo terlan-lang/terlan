@@ -28,49 +28,50 @@ pub opaque type Headers.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)
  */
-pub (receiver: Headers) append(name: JsString, value: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) append(name: JsString, value: JsString): Unit.
 
 /**
  * The **`delete()`** method of the Headers interface deletes a header from the current `Headers` object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)
  */
-pub (receiver: Headers) delete(name: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) delete(name: JsString): Unit.
 
 /**
  * The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a `Headers` object with a given name.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)
  */
-pub (receiver: Headers) get(name: JsString): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) get(name: JsString): Option[JsString].
 
 /**
  * The **`getSetCookie()`** method of the Headers interface returns an array containing the values of all Set-Cookie headers associated with a response.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/getSetCookie)
  */
-pub (receiver: Headers) get_set_cookie(): Array[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) get_set_cookie(): Array[JsString].
 
 /**
  * The **`has()`** method of the Headers interface returns a boolean stating whether a `Headers` object contains a certain header.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/has)
  */
-pub (receiver: Headers) has(name: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) has(name: JsString): Bool.
 
 /**
  * The **`set()`** method of the Headers interface sets a new value for an existing header inside a `Headers` object, or adds the header if it does not already exist.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)
  */
-pub (receiver: Headers) set(name: JsString, value: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: Headers) set(name: JsString, value: JsString): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     append: (JsString, JsString) -> Unit,
@@ -79,5 +80,4 @@ pub with_members[BindingTarget](
     get_set_cookie: () -> Array[JsString],
     has: (JsString) -> Bool,
     set: (JsString, JsString) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

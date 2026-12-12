@@ -1,6 +1,0 @@
-//! Shared CSS keyword overlay. Generated; do not edit.
-
-module std.css.keywords.Overlay.
-
-pub type Overlay =
-    Atom["overlay"].

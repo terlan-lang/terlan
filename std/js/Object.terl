@@ -20,44 +20,44 @@ pub opaque type Object.
 /**
  * The initial value of Object.prototype.constructor is the standard built-in Object constructor.
  */
-pub (receiver: Object) constructor_(): std.js.Function ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) constructor_(): std.js.Function.
 
 /**
  * Returns a string representation of an object.
  */
-pub (receiver: Object) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) to_string(): JsString.
 
 /**
  * Returns a date converted to a string using the current locale.
  */
-pub (receiver: Object) to_locale_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) to_locale_string(): JsString.
 
 /**
  * Returns the primitive value of the specified object.
  */
-pub (receiver: Object) value_of(): Object ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) value_of(): Object.
 
 /**
  * Determines whether an object has a property with the specified name.
  * @param v A property name.
  */
-pub (receiver: Object) has_own_property(v: PropertyKey): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) has_own_property(v: PropertyKey): Bool.
 
 /**
  * Determines whether an object exists in another object's prototype chain.
  * @param v Another object whose prototype chain is to be checked.
  */
-pub (receiver: Object) is_prototype_of(v: Object): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) is_prototype_of(v: Object): Bool.
 
 /**
  * Determines whether a specified property is enumerable.
  * @param v A property name.
  */
-pub (receiver: Object) property_is_enumerable(v: PropertyKey): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Object) property_is_enumerable(v: PropertyKey): Bool.

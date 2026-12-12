@@ -59,9 +59,9 @@ compiler_source_is_terlan_language_input() {
 }
 
 {
-  printf '%s\n' terlan-staged-compiler-input-v6
+  printf '%s\n' terlan-staged-compiler-input-v7
   git ls-files -s -z -- \
-    Cargo.toml Cargo.lock rust-toolchain.toml .cargo
+    Cargo.toml Cargo.lock rust-toolchain.toml .cargo docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
   while IFS= read -r package_root; do
     while IFS= read -r -d '' entry; do
       path=${entry#*$'\t'}
@@ -69,8 +69,7 @@ compiler_source_is_terlan_language_input() {
         && ! compiler_source_is_terlan_language_input "$path"; then
         printf '%s\0' "$entry"
       fi
-    done < <(git ls-files -s -z -- "$package_root" \
-      ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop')
+    done < <(git ls-files -s -z -- "$package_root")
   done < <(compiler_package_roots)
   embedded_interfaces=crates/terlan/src/formal_pipeline/embedded_interfaces.rs
   if [[ -f "$embedded_interfaces" ]]; then
@@ -79,10 +78,5 @@ compiler_source_is_terlan_language_input() {
       | while IFS= read -r module; do
           git ls-files -s -z -- "std/summaries/$module.typi"
         done
-  fi
-  if [[ -f crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop ]]; then
-    printf 'normalized-lalrpop:'
-    sed '/^\/\/ canonical-ebnf-sha256: /d' \
-      crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop | git hash-object --stdin
   fi
 } | git hash-object --stdin

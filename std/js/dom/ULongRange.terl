@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ULongRange.
 
-pub (receiver: ULongRange) max(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ULongRange) max(): Option[JsNumber].
 
-pub (receiver: ULongRange) min(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ULongRange) min(): Option[JsNumber].

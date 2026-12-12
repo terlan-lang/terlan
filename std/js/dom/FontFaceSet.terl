@@ -29,35 +29,35 @@ pub opaque type FontFaceSet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSet/ready)
  */
-pub (receiver: FontFaceSet) ready(): Promise[FontFaceSet] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSet) ready(): Promise[FontFaceSet].
 
 /**
  * The `check()` method of the FontFaceSet returns `true` if you can render some text using the given font specification without attempting to use any fonts in this `FontFaceSet` that are not yet fully loaded.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSet/check)
  */
-pub (receiver: FontFaceSet) check(font: JsString, text: Option[JsString]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSet) check(font: JsString, text: Option[JsString]): Bool.
 
 /**
  * The `load()` method of the FontFaceSet forces all the fonts given in parameters to be loaded.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/FontFaceSet/load)
  */
-pub (receiver: FontFaceSet) load(font: JsString, text: Option[JsString]): Promise[std.js.Array[std.js.Dom.FontFace]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSet) load(font: JsString, text: Option[JsString]): Promise[std.js.Array[std.js.Dom.FontFace]].
 
+@compiler.intrinsic
 pub (receiver: FontFaceSet) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: FontFaceSet) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

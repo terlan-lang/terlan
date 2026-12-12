@@ -14,5 +14,5 @@ module std.js.Dom.PerformanceMarkOptions.
 
 pub opaque type PerformanceMarkOptions.
 
-pub (receiver: PerformanceMarkOptions) start_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceMarkOptions) start_time(): std.core.Option[std.js.Dom.DOMHighResTimeStamp].

@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type PositionOptions.
 
-pub (receiver: PositionOptions) enable_high_accuracy(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PositionOptions) enable_high_accuracy(): Option[Bool].
 
-pub (receiver: PositionOptions) maximum_age(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PositionOptions) maximum_age(): Option[JsNumber].
 
-pub (receiver: PositionOptions) timeout(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PositionOptions) timeout(): Option[JsNumber].

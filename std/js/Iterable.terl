@@ -10,23 +10,23 @@ pub opaque type Iterable[+ Item, + TReturn, -TNext].
 /**
  * Uses the same JavaScript array through its iterable type.
  */
-pub from_array[Item](value: Array[Item]): Iterable[Item, Unknown, Unknown] ->
-    native.
+@compiler.intrinsic
+pub from_array[Item](value: Array[Item]): Iterable[Item, Unknown, Unknown].
 
 /**
  * Uses the same readonly JavaScript array through its iterable type.
  */
-pub from_readonly_array[Item](value: ReadonlyArray[Item]): Iterable[Item, Unknown, Unknown] ->
-    native.
+@compiler.intrinsic
+pub from_readonly_array[Item](value: ReadonlyArray[Item]): Iterable[Item, Unknown, Unknown].
 
 /**
  * Uses the same JavaScript set through its iterable type.
  */
-pub from_set[Item](value: std.js.Set[Item]): Iterable[Item, Unknown, Unknown] ->
-    native.
+@compiler.intrinsic
+pub from_set[Item](value: std.js.Set[Item]): Iterable[Item, Unknown, Unknown].
 
 /**
  * Uses the same JavaScript map as an iterable of key-value pairs.
  */
-pub from_map[Key, Value](value: std.js.Map[Key, Value]): Iterable[{Key, Value}, Unknown, Unknown] ->
-    native.
+@compiler.intrinsic
+pub from_map[Key, Value](value: std.js.Map[Key, Value]): Iterable[{Key, Value}, Unknown, Unknown].

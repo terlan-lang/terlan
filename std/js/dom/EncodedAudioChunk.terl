@@ -26,21 +26,21 @@ pub opaque type EncodedAudioChunk.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/byteLength)
  */
-pub (receiver: EncodedAudioChunk) byte_length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunk) byte_length(): JsNumber.
 
 /**
  * The **`duration`** read-only property of the EncodedAudioChunk interface returns an integer indicating the duration of the audio in microseconds.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/duration)
  */
-pub (receiver: EncodedAudioChunk) duration(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunk) duration(): std.core.Option[JsNumber].
 
 /**
  * The **`timestamp`** read-only property of the EncodedAudioChunk interface returns an integer indicating the timestamp of the audio in microseconds.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EncodedAudioChunk/timestamp)
  */
-pub (receiver: EncodedAudioChunk) timestamp(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunk) timestamp(): JsNumber.

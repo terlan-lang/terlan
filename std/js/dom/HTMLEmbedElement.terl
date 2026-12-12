@@ -26,65 +26,65 @@ pub opaque type HTMLEmbedElement.
 /**
  * @deprecated
  */
-pub (receiver: HTMLEmbedElement) align(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) align(): JsString.
 
 /**
  * The **`height`** property of the HTMLEmbedElement interface returns a string that reflects the `height` attribute of the embed element, indicating the displayed height of the resource in CSS pixels.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLEmbedElement/height)
  */
-pub (receiver: HTMLEmbedElement) height(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) height(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLEmbedElement) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) name(): JsString.
 
 /**
  * The **`src`** property of the HTMLEmbedElement interface returns a string that indicates the URL of the resource being embedded.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLEmbedElement/src)
  */
-pub (receiver: HTMLEmbedElement) src(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) src(): JsString.
 
 /**
  * The **`type`** property of the HTMLEmbedElement interface returns a string that reflects the `type` attribute of the embed element, indicating the MIME type of the resource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLEmbedElement/type)
  */
-pub (receiver: HTMLEmbedElement) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) type_(): JsString.
 
 /**
  * The **`width`** property of the HTMLEmbedElement interface returns a string that reflects the `width` attribute of the embed element, indicating the displayed width of the resource in CSS pixels.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLEmbedElement/width)
  */
-pub (receiver: HTMLEmbedElement) width(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) width(): JsString.
 
 /**
  * The **`getSVGDocument()`** method of the HTMLEmbedElement interface returns the Document object of the embedded SVG.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLEmbedElement/getSVGDocument)
  */
-pub (receiver: HTMLEmbedElement) get_svg_document(): Option[std.js.Dom.Document] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLEmbedElement) get_svg_document(): Option[std.js.Dom.Document].
 
+@compiler.intrinsic
 pub (receiver: HTMLEmbedElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLEmbedElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

@@ -22,6 +22,7 @@ const OPERATION_ARITIES: &[(&str, usize)] = &[
     ("std.db.postgres.bool", 2),
     ("std.db.postgres.connect", 1),
     ("std.db.postgres.execute", 3),
+    ("std.db.postgres.batch_execute", 2),
     ("std.db.postgres.int", 2),
     ("std.db.postgres.json", 2),
     ("std.db.postgres.query", 3),

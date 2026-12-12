@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ScrollToOptions.
 
-pub (receiver: ScrollToOptions) left(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ScrollToOptions) left(): Option[JsNumber].
 
-pub (receiver: ScrollToOptions) top(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ScrollToOptions) top(): Option[JsNumber].

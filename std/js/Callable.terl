@@ -88,14 +88,14 @@ pub opaque type NumberConstructor.
  */
 pub opaque type BooleanConstructor.
 
-pub string_constructor(): StringConstructor ->
-    native.
+@compiler.intrinsic
+pub string_constructor(): StringConstructor.
 
-pub number_constructor(): NumberConstructor ->
-    native.
+@compiler.intrinsic
+pub number_constructor(): NumberConstructor.
 
-pub boolean_constructor(): BooleanConstructor ->
-    native.
+@compiler.intrinsic
+pub boolean_constructor(): BooleanConstructor.
 
 /**
  * The result slot of a JavaScript signature that returns a value or undefined.
@@ -105,31 +105,31 @@ pub type UndefinedOr[Result] = Result | Undefined.
 /**
  * Preserves a parameterless callback and its result type as a never-rest function.
  */
+@compiler.intrinsic
 pub from_nullary_function[Result](
     callback: () -> Result,
-)[std.js.Callable.Callable[() -> Result]]: VariadicFunction[NeverArguments, Result] ->
-    native.
+)[std.js.Callable.Callable[() -> Result]]: VariadicFunction[NeverArguments, Result].
 
 /**
  * Converts a checked function to a reference accepted by a never-rest signature.
  */
+@compiler.intrinsic
 pub from_function[Value](
     callback: Value,
-)[std.js.Callable.Callable[Value]]: VariadicCallable[NeverArguments] ->
-    native.
+)[std.js.Callable.Callable[Value]]: VariadicCallable[NeverArguments].
 
 /**
  * Converts a checked function to a reference accepted by an any-rest signature.
  */
+@compiler.intrinsic
 pub from_function_with_any_arguments[Value](
     callback: Value,
-)[std.js.Callable.Callable[Value]]: VariadicCallable[AnyArguments] ->
-    native.
+)[std.js.Callable.Callable[Value]]: VariadicCallable[AnyArguments].
 
 /**
  * Collects the supplied JavaScript arguments into a typed host array.
  */
+@compiler.intrinsic
 pub from_rest_function[Result](
     callback: (Array[Unknown]) -> Result,
-): VariadicCallable[UnknownArguments] ->
-    native.
+): VariadicCallable[UnknownArguments].

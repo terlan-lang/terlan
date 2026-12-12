@@ -16,11 +16,11 @@ import std.js.Dom.{AudioBuffer}.
 
 pub opaque type AudioProcessingEventInit.
 
-pub (receiver: AudioProcessingEventInit) input_buffer(): AudioBuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioProcessingEventInit) input_buffer(): AudioBuffer.
 
-pub (receiver: AudioProcessingEventInit) output_buffer(): AudioBuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioProcessingEventInit) output_buffer(): AudioBuffer.
 
-pub (receiver: AudioProcessingEventInit) playback_time(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioProcessingEventInit) playback_time(): std.js.Number.JsNumber.

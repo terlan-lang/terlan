@@ -18,56 +18,56 @@ import std.js.{Array}.
 
 pub opaque type JsonWebKey.
 
-pub (receiver: JsonWebKey) alg(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) alg(): Option[JsString].
 
-pub (receiver: JsonWebKey) crv(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) crv(): Option[JsString].
 
-pub (receiver: JsonWebKey) d(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) d(): Option[JsString].
 
-pub (receiver: JsonWebKey) dp(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) dp(): Option[JsString].
 
-pub (receiver: JsonWebKey) dq(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) dq(): Option[JsString].
 
-pub (receiver: JsonWebKey) e(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) e(): Option[JsString].
 
-pub (receiver: JsonWebKey) ext(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) ext(): Option[Bool].
 
-pub (receiver: JsonWebKey) k(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) k(): Option[JsString].
 
-pub (receiver: JsonWebKey) key_ops(): Option[Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) key_ops(): Option[Array[JsString]].
 
-pub (receiver: JsonWebKey) kty(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) kty(): Option[JsString].
 
-pub (receiver: JsonWebKey) n(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) n(): Option[JsString].
 
-pub (receiver: JsonWebKey) oth(): Option[Array[std.js.Dom.RsaOtherPrimesInfo]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) oth(): Option[Array[std.js.Dom.RsaOtherPrimesInfo]].
 
-pub (receiver: JsonWebKey) p(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) p(): Option[JsString].
 
-pub (receiver: JsonWebKey) q(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) q(): Option[JsString].
 
-pub (receiver: JsonWebKey) qi(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) qi(): Option[JsString].
 
-pub (receiver: JsonWebKey) use(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) use(): Option[JsString].
 
-pub (receiver: JsonWebKey) x(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) x(): Option[JsString].
 
-pub (receiver: JsonWebKey) y(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: JsonWebKey) y(): Option[JsString].

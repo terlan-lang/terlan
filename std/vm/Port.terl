@@ -78,8 +78,8 @@ pub command(executable: String, arguments: List[String], environment: List[EnvVa
  * normalize startup failures into the standard error channel.
  */
 @target.vm {process_mailbox: true}
-pub (command: Command) open(): Result[Port, Error] ->
-    native.
+@compiler.intrinsic
+pub (command: Command) open(): Result[Port, Error].
 
 /**
  * Writes bytes to the process standard input.
@@ -90,8 +90,8 @@ pub (command: Command) open(): Result[Port, Error] ->
  * backend stream messages.
  */
 @target.vm {process_mailbox: true}
-pub (port: Port) write(bytes: Bytes): Result[Unit, Error] ->
-    native.
+@compiler.intrinsic
+pub (port: Port) write(bytes: Bytes): Result[Unit, Error].
 
 /**
  * Reads bytes from the process standard output.
@@ -102,8 +102,8 @@ pub (port: Port) write(bytes: Bytes): Result[Unit, Error] ->
  * failures into the standard error channel.
  */
 @target.vm {process_mailbox: true}
-pub (port: Port) read(max_bytes: Int, timeout: Timeout): Result[Bytes, Error] ->
-    native.
+@compiler.intrinsic
+pub (port: Port) read(max_bytes: Int, timeout: Timeout): Result[Bytes, Error].
 
 /**
  * Stops a running external process.
@@ -114,5 +114,5 @@ pub (port: Port) read(max_bytes: Int, timeout: Timeout): Result[Bytes, Error] ->
  * process resources owned by the target.
  */
 @target.vm {process_mailbox: true}
-pub (mut port: Port) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (mut port: Port) close(): Unit.

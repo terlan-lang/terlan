@@ -382,40 +382,8 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                 }
             }
         }
-        Expr::RecordAccess { value, name, field } => {
-            format!("{}#{}.{}", format_postfix_base(value, 0), name, field)
-        }
         Expr::FieldAccess { value, field } => {
             format!("{}.{}", format_postfix_base(value, 0), field)
-        }
-        Expr::RecordUpdate {
-            value,
-            name,
-            fields,
-        } => {
-            let inline_fields = fields
-                .iter()
-                .map(format_template_expr_field)
-                .collect::<Vec<_>>();
-            let prefix = format!("{}#{}{{", format_postfix_base(value, 0), name);
-            let inline = format!("{prefix}{}}}", inline_fields.join(", "));
-            if !inline.contains('\n')
-                && indent * 4 + inline.chars().count() <= DEFAULT_MAX_LINE_LENGTH
-            {
-                inline
-            } else {
-                let rendered = fields
-                    .iter()
-                    .map(|field| {
-                        format!(
-                            "{}: {}",
-                            field.key,
-                            format_field_value(&field.value, indent + 1)
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                format_multiline_delimited(&prefix, "}", &rendered, indent)
-            }
         }
         Expr::RecordConstruct { name, fields } => {
             let inline_fields = fields
@@ -638,8 +606,8 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
         Expr::RawMacro {
             name,
             type_args,
-            interpolations: _,
             raw,
+            ..
         } => {
             let rendered_type_args = if type_args.is_empty() {
                 String::new()

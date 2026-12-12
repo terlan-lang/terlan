@@ -2,20 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-/// Locates an installed or source-tree standard-library summary.
-pub(crate) fn imported_std_summary_path(module: &str, active_path: &Path) -> Option<PathBuf> {
-    if let Some(summary) = super::js_binding_registry::summary_path(module) {
-        return Some(summary);
-    }
-    if !module.starts_with("std.") {
-        return None;
-    }
-    shipped_std_path(
-        &PathBuf::from(format!("std/summaries/{module}.typi")),
-        active_path,
-    )
-}
-
 pub(crate) fn shipped_std_path(relative: &Path, active_path: &Path) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(root) = repository_root_from_std_path(active_path) {

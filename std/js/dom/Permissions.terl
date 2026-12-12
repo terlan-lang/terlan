@@ -27,11 +27,11 @@ pub opaque type Permissions.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Permissions/query)
  */
-pub (receiver: Permissions) query(permission_desc: PermissionDescriptor): Promise[PermissionStatus] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Permissions) query(permission_desc: PermissionDescriptor): Promise[PermissionStatus].
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     query: (PermissionDescriptor) -> Promise[PermissionStatus],
-): BindingTarget ->
-    native.
+): BindingTarget.

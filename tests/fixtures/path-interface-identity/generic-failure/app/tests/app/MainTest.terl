@@ -7,15 +7,13 @@ import std.core.Result.{Err, Ok}.
 
 @test
 pub imported_trait_failure_keeps_concrete_constructor_argument(): Bool ->
-    execute()
-        == Err(AdapterFailed(ImportedFailure.REJECTED)).
+    execute() == Err(AdapterFailed(ImportedFailure.REJECTED)).
 
 @test
 pub imported_mixed_failure_allocates_inside_aggregate_result(): Bool ->
     execute_mixed(0) == Err(ConfigMismatch())
         and execute_mixed(1) == Err(DetailedFailure(42))
-        and case execute_mixed(2) {
-            Ok(transition) -> transition.current.value == 11
-                and transition.observation.value == 42;
-            _ -> false
-        }.
+        and (case execute_mixed(2) {
+    Ok(transition) -> transition.current.value == 11 and transition.observation.value == 42;
+    _ -> false
+}).

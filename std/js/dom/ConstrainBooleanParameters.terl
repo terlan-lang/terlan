@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ConstrainBooleanParameters.
 
-pub (receiver: ConstrainBooleanParameters) exact(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainBooleanParameters) exact(): Option[Bool].
 
-pub (receiver: ConstrainBooleanParameters) ideal(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainBooleanParameters) ideal(): Option[Bool].

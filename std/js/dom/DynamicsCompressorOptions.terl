@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DynamicsCompressorOptions.
 
-pub (receiver: DynamicsCompressorOptions) attack(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DynamicsCompressorOptions) attack(): Option[JsNumber].
 
-pub (receiver: DynamicsCompressorOptions) knee(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DynamicsCompressorOptions) knee(): Option[JsNumber].
 
-pub (receiver: DynamicsCompressorOptions) ratio(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DynamicsCompressorOptions) ratio(): Option[JsNumber].
 
-pub (receiver: DynamicsCompressorOptions) release(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DynamicsCompressorOptions) release(): Option[JsNumber].
 
-pub (receiver: DynamicsCompressorOptions) threshold(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DynamicsCompressorOptions) threshold(): Option[JsNumber].

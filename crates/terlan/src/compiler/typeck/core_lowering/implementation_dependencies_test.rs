@@ -46,6 +46,50 @@ fn checked_core(source: &str, providers: &[&str]) -> CoreModule {
 }
 
 #[test]
+fn floating_arithmetic_selects_the_float_receiver_provider() {
+    for operator in ["+", "-", "*", "/"] {
+        let source = format!(
+            "module consumer. import numeric.IntOps. import numeric.FloatOps. \
+             pub check(left: Float, right: Float): Float -> (left {operator} right).abs()."
+        );
+        let core = checked_core(
+            &source,
+            &[
+                "module numeric.IntOps. pub (value: Int) abs(): Int -> value.",
+                "module numeric.FloatOps. pub (value: Float) abs(): Float -> value.",
+            ],
+        );
+        let body = &core
+            .functions
+            .iter()
+            .find(|function| function.name == "check")
+            .expect("check function")
+            .clauses[0]
+            .body
+            .core_expr;
+        assert!(
+            matches!(body, Some(CoreExpr::RemoteCall { module, function, .. })
+            if module == "numeric.FloatOps" && function == "abs"),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
+fn qualified_type_aliases_retain_only_their_source_provider() {
+    assert_eq!(
+        dependencies(
+            "module consumer. type Local = dep.Value. pub main(): Local -> 7.",
+            &[
+                "module dep. pub type Value = Int.",
+                "module unused. pub type Value = String.",
+            ],
+        ),
+        ["dep"]
+    );
+}
+
+#[test]
 fn qualified_calls_retain_their_visible_source_provider() {
     assert_eq!(
         dependencies(

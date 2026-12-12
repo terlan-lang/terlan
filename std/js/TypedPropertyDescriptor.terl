@@ -16,20 +16,20 @@ import std.core.{Option}.
 
 pub opaque type TypedPropertyDescriptor[T].
 
-pub (receiver: TypedPropertyDescriptor[T]) enumerable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) enumerable(): Option[Bool].
 
-pub (receiver: TypedPropertyDescriptor[T]) configurable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) configurable(): Option[Bool].
 
-pub (receiver: TypedPropertyDescriptor[T]) writable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) writable(): Option[Bool].
 
-pub (receiver: TypedPropertyDescriptor[T]) value(): Option[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) value(): Option[T].
 
-pub (receiver: TypedPropertyDescriptor[T]) get(): Option[() -> T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) get(): Option[() -> T].
 
-pub (receiver: TypedPropertyDescriptor[T]) set(): Option[(T) -> std.core.Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TypedPropertyDescriptor[T]) set(): Option[(T) -> std.core.Unit].

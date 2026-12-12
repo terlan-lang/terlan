@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type LockOptions.
 
-pub (receiver: LockOptions) if_available(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockOptions) if_available(): Option[Bool].
 
-pub (receiver: LockOptions) signal(): Option[std.js.Dom.AbortSignal] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockOptions) signal(): Option[std.js.Dom.AbortSignal].
 
-pub (receiver: LockOptions) steal(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockOptions) steal(): Option[Bool].

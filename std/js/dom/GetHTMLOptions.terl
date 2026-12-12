@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type GetHTMLOptions.
 
-pub (receiver: GetHTMLOptions) serializable_shadow_roots(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GetHTMLOptions) serializable_shadow_roots(): Option[Bool].
 
-pub (receiver: GetHTMLOptions) shadow_roots(): Option[std.js.Array[std.js.Dom.ShadowRoot]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GetHTMLOptions) shadow_roots(): Option[std.js.Array[std.js.Dom.ShadowRoot]].

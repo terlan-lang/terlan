@@ -733,3 +733,30 @@ fn escaping_lambda_tail_calls_one_admitted_suspending_target() {
         }
     );
 }
+
+#[test]
+fn escaping_callbacks_capture_case_results_from_their_creation_scope() {
+    check_callbacks(
+        r#"
+module closure_case_prefix.
+import std.vm.Process.
+import std.core.Option.{None, Some}.
+import std.core.{Option, String}.
+capture(primary: Option[String], alternate: Option[String], selected: Bool): (() -> String) ->
+    let first = case primary { Some(value) -> value; None -> "primary missing" };
+    let result = if {
+        selected -> case alternate { Some(value) -> value; None -> "alternate missing" };
+        _ -> first
+    };
+    () -> let _parked = Process.yield_now(); result.
+pub distinct(): Bool ->
+    let alpha = capture(Some("alpha"), Some("beta"), false);
+    let beta = capture(Some("alpha"), Some("beta"), true);
+    alpha() == "alpha" and beta() == "beta" and alpha() == "alpha".
+pub missing(): Bool ->
+    let callback = capture(None, None, true);
+    callback() == "alternate missing".
+"#,
+        &[("distinct", 1), ("missing", 1)],
+    );
+}

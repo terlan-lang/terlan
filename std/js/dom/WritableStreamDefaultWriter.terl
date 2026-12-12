@@ -27,45 +27,45 @@ pub opaque type WritableStreamDefaultWriter[W].
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/closed)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) closed(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) closed(): Promise[Unit].
 
 /**
  * The **`desiredSize`** read-only property of the to fill the stream's internal queue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/desiredSize)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) desired_size(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) desired_size(): Option[std.js.Number.JsNumber].
 
 /**
  * The **`ready`** read-only property of the that resolves when the desired size of the stream's internal queue transitions from non-positive to positive, signaling that it is no longer applying backpressure.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/ready)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) ready(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) ready(): Promise[Unit].
 
 /**
  * The **`close()`** method of the stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/close)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) close(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) close(): Promise[Unit].
 
 /**
  * The **`releaseLock()`** method of the corresponding stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/releaseLock)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) release_lock(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) release_lock(): Unit.
 
 /**
  * The **`write()`** method of the operation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)
  */
-pub (receiver: WritableStreamDefaultWriter[W]) write(chunk: Option[W]): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WritableStreamDefaultWriter[W]) write(chunk: Option[W]): Promise[Unit].

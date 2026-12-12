@@ -229,3 +229,15 @@ pub file_shortcuts_preserve_paths_status_and_content_types(): Bool ->
         and assert(
     Response.pdf_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "application/pdf"),
 ).
+
+@test
+pub json_receiver_preserves_status_and_headers(): Bool ->
+    Response().with_status(201).with_header("x-tag", "before").json({a: 1, b: "b"}) == Response.json_text("{\"a\":1,\"b\":\"b\"}", 201).with_header("x-tag", "before").
+
+@test
+pub json_static_accepts_existing_json(): Bool ->
+    Response.json(Json.string("ready"), 202) == Response().json("ready").with_status(202).
+
+@test
+pub json_integer_body_and_status_are_independent(): Bool ->
+    Response().json(42).with_status(201) == Response.json(42, 201).

@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type CanvasRenderingContext2DSettings.
 
-pub (receiver: CanvasRenderingContext2DSettings) alpha(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasRenderingContext2DSettings) alpha(): Option[Bool].
 
-pub (receiver: CanvasRenderingContext2DSettings) desynchronized(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasRenderingContext2DSettings) desynchronized(): Option[Bool].
 
-pub (receiver: CanvasRenderingContext2DSettings) will_read_frequently(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasRenderingContext2DSettings) will_read_frequently(): Option[Bool].

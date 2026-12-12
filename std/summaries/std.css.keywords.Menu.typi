@@ -1,6 +1,0 @@
-//! Shared CSS keyword menu. Generated; do not edit.
-
-module std.css.keywords.Menu.
-
-pub type Menu =
-    Atom["menu"].

@@ -19,17 +19,17 @@ pub opaque type ArrayBufferView[TArrayBuffer].
 /**
  * The ArrayBuffer instance referenced by the array.
  */
-pub (receiver: ArrayBufferView[TArrayBuffer]) buffer(): TArrayBuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: ArrayBufferView[TArrayBuffer]) buffer(): TArrayBuffer.
 
 /**
  * The length in bytes of the array.
  */
-pub (receiver: ArrayBufferView[TArrayBuffer]) byte_length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ArrayBufferView[TArrayBuffer]) byte_length(): JsNumber.
 
 /**
  * The offset in bytes of the array.
  */
-pub (receiver: ArrayBufferView[TArrayBuffer]) byte_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ArrayBufferView[TArrayBuffer]) byte_offset(): JsNumber.

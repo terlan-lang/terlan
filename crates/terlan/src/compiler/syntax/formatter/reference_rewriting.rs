@@ -33,14 +33,9 @@ pub(super) fn collect_value_call_refs_from_expr(
             collect_value_call_refs_from_expr(index, counts);
             collect_value_call_refs_from_expr(value, counts);
         }
-        Expr::Map(fields)
-        | Expr::RecordUpdate { fields, .. }
-        | Expr::RecordConstruct { fields, .. } => {
+        Expr::Map(fields) | Expr::RecordConstruct { fields, .. } => {
             for field in fields {
                 collect_value_call_refs_from_expr(&field.value, counts);
-            }
-            if let Expr::RecordUpdate { value, .. } = expr {
-                collect_value_call_refs_from_expr(value, counts);
             }
         }
         Expr::BinaryLayout { .. } => {}
@@ -139,7 +134,7 @@ pub(super) fn collect_value_call_refs_from_expr(
             }
         }
         Expr::HtmlBlock(block) => collect_value_call_refs_from_html_block(block, counts),
-        Expr::RecordAccess { value, .. } | Expr::FieldAccess { value, .. } => {
+        Expr::FieldAccess { value, .. } => {
             collect_value_call_refs_from_expr(value, counts);
         }
         Expr::ConstructorChain { base, record } => {
@@ -279,25 +274,6 @@ pub(super) fn is_collapsible_import(import: &ImportDecl) -> bool {
     matches!(import.kind, ImportKind::Module)
         && import.source_path.is_none()
         && import.items.iter().all(|item| item.name != "*")
-}
-
-pub(super) fn normalize_default_selected_import(import: &ImportDecl) -> ImportDecl {
-    // A sole unaliased default declaration can use the module shorthand.
-    if import.items.len() != 1 || import.items[0].as_alias.is_some() {
-        return import.clone();
-    }
-    let item = &import.items[0];
-    let Some((parent_module, leaf)) = import.module_name.rsplit_once('.') else {
-        return import.clone();
-    };
-    if leaf != item.name {
-        return import.clone();
-    }
-
-    let mut normalized = import.clone();
-    normalized.module_name = parent_module.to_string();
-    normalized.is_selected = false;
-    normalized
 }
 
 pub(super) fn import_items_equal(left: &ImportItem, right: &ImportItem) -> bool {
@@ -721,12 +697,6 @@ pub(super) fn rewrite_value_call_refs_in_expr(
             }
         }
         Expr::BinaryLayout { .. } => {}
-        Expr::RecordUpdate { value, fields, .. } => {
-            rewrite_value_call_refs_in_expr(value, replacements);
-            for field in fields {
-                rewrite_value_call_refs_in_expr(&mut field.value, replacements);
-            }
-        }
         Expr::ListComprehension {
             expr,
             generators,
@@ -823,7 +793,7 @@ pub(super) fn rewrite_value_call_refs_in_expr(
             }
         }
         Expr::HtmlBlock(block) => rewrite_value_call_refs_in_html_block(block, replacements),
-        Expr::RecordAccess { value, .. } | Expr::FieldAccess { value, .. } => {
+        Expr::FieldAccess { value, .. } => {
             rewrite_value_call_refs_in_expr(value, replacements);
         }
         Expr::ConstructorChain { base, record } => {

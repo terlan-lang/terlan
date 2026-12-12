@@ -18,17 +18,17 @@ import std.js.String.{JsString}.
 
 pub opaque type AudioConfiguration.
 
-pub (receiver: AudioConfiguration) bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioConfiguration) bitrate(): Option[JsNumber].
 
-pub (receiver: AudioConfiguration) channels(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioConfiguration) channels(): Option[JsString].
 
-pub (receiver: AudioConfiguration) content_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioConfiguration) content_type(): JsString.
 
-pub (receiver: AudioConfiguration) samplerate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioConfiguration) samplerate(): Option[JsNumber].
 
-pub (receiver: AudioConfiguration) spatial_rendering(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioConfiguration) spatial_rendering(): Option[Bool].

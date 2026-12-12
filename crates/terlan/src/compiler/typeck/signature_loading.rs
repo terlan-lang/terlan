@@ -17,8 +17,7 @@ mod test;
 /// Collects callable signatures declared by syntax output.
 ///
 /// Inputs:
-/// - `module`: syntax-output module containing function and native config
-///   declarations.
+/// - `module`: syntax-output module containing callable declarations.
 /// - `alias_names`: visible type names used while parsing annotations.
 /// - `imported_type_names`, `imported_type_aliases`, and `local_aliases`:
 ///   imported/local type context used to expand aliases and qualify selected
@@ -28,7 +27,7 @@ mod test;
 /// - Function scheme candidate map keyed by source function name and arity.
 ///
 /// Transformation:
-/// - Lowers ordinary function annotations and native config signatures into
+/// - Lowers callable declaration signatures into
 ///   the shared `FunctionScheme` model consumed by declaration checking and
 ///   expression inference.
 pub(super) fn collect_syntax_function_signatures(
@@ -41,69 +40,41 @@ pub(super) fn collect_syntax_function_signatures(
     let mut map = HashMap::new();
 
     for declaration in &module.declarations {
-        match &declaration.payload {
-            SyntaxDeclarationPayload::Function {
-                name,
+        if let SyntaxDeclarationPayload::Function {
+            name,
+            generic_params,
+            params,
+            return_type,
+            generic_bounds,
+            ..
+        } = &declaration.payload
+        {
+            let Some(scheme) = function_decl_to_scheme(
+                &params
+                    .iter()
+                    .map(|param| param.annotation.text.clone())
+                    .collect::<Vec<_>>(),
+                &return_type.text,
                 generic_params,
-                params,
-                return_type,
                 generic_bounds,
-                ..
-            } => {
-                let Some(scheme) = function_decl_to_scheme(
-                    &params
-                        .iter()
-                        .map(|param| param.annotation.text.clone())
-                        .collect::<Vec<_>>(),
-                    &return_type.text,
-                    generic_params,
-                    generic_bounds,
-                    TypeResolutionEnvironment {
-                        alias_names,
-                        imported_type_names,
-                        imported_type_aliases,
-                        local_aliases,
-                    },
-                ) else {
-                    continue;
-                };
-                call_observations::register_local(
-                    &module.module_name,
-                    name,
-                    declaration.span.into(),
-                    &scheme,
-                );
-                map.entry((name.clone(), params.len()))
-                    .or_insert_with(Vec::new)
-                    .push(scheme);
-            }
-            SyntaxDeclarationPayload::Config { name, text, .. } if name == "native" => {
-                for native_sig in extract_native_function_signatures(text) {
-                    let arg_types = native_sig
-                        .params
-                        .iter()
-                        .map(|(_, annotation)| annotation.clone())
-                        .collect::<Vec<_>>();
-                    let Some(scheme) = function_decl_to_scheme(
-                        &arg_types,
-                        &native_sig.return_type,
-                        &Vec::new(),
-                        &Vec::new(),
-                        TypeResolutionEnvironment {
-                            alias_names,
-                            imported_type_names,
-                            imported_type_aliases,
-                            local_aliases,
-                        },
-                    ) else {
-                        continue;
-                    };
-                    map.entry((native_sig.name, native_sig.arity))
-                        .or_insert_with(Vec::new)
-                        .push(scheme);
-                }
-            }
-            _ => {}
+                TypeResolutionEnvironment {
+                    alias_names,
+                    imported_type_names,
+                    imported_type_aliases,
+                    local_aliases,
+                },
+            ) else {
+                continue;
+            };
+            call_observations::register_local(
+                &module.module_name,
+                name,
+                declaration.span.into(),
+                &scheme,
+            );
+            map.entry((name.clone(), params.len()))
+                .or_insert_with(Vec::new)
+                .push(scheme);
         }
     }
 

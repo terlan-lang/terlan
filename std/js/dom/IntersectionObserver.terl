@@ -28,53 +28,53 @@ pub opaque type IntersectionObserver.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/root)
  */
-pub (receiver: IntersectionObserver) root(): std.core.Option[std.js.Dom.Document | Element] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) root(): std.core.Option[std.js.Dom.Document | Element].
 
 /**
  * The IntersectionObserver interface's read-only **`rootMargin`** property is a string with syntax similar to that of the CSS margin property.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/rootMargin)
  */
-pub (receiver: IntersectionObserver) root_margin(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) root_margin(): std.js.String.JsString.
 
 /**
  * The IntersectionObserver interface's read-only **`thresholds`** property returns the list of intersection thresholds that was specified when the observer was instantiated with only one threshold ratio was provided when instantiating the object, this will be an array containing that single value.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/thresholds)
  */
-pub (receiver: IntersectionObserver) thresholds(): Array[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) thresholds(): Array[std.js.Number.JsNumber].
 
 /**
  * The IntersectionObserver method **`disconnect()`** stops watching all of its target elements for visibility changes.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/disconnect)
  */
-pub (receiver: IntersectionObserver) disconnect(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) disconnect(): Unit.
 
 /**
  * The IntersectionObserver method **`observe()`** adds an element to the set of target elements being watched by the `IntersectionObserver`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/observe)
  */
-pub (receiver: IntersectionObserver) observe(target_: Element): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) observe(target_: Element): Unit.
 
 /**
  * The IntersectionObserver method **`takeRecords()`** returns an array of has experienced an intersection change since the last time the intersections were checked, either explicitly through a call to this method or implicitly by an automatic call to the observer's callback.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/takeRecords)
  */
-pub (receiver: IntersectionObserver) take_records(): Array[std.js.Dom.IntersectionObserverEntry] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) take_records(): Array[std.js.Dom.IntersectionObserverEntry].
 
 /**
  * The IntersectionObserver method **`unobserve()`** instructs the `IntersectionObserver` to stop observing the specified target element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IntersectionObserver/unobserve)
  */
-pub (receiver: IntersectionObserver) unobserve(target_: Element): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: IntersectionObserver) unobserve(target_: Element): Unit.

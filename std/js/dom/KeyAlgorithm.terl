@@ -14,5 +14,5 @@ module std.js.Dom.KeyAlgorithm.
 
 pub opaque type KeyAlgorithm.
 
-pub (receiver: KeyAlgorithm) name(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyAlgorithm) name(): std.js.String.JsString.

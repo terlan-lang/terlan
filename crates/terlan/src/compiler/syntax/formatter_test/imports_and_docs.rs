@@ -222,14 +222,8 @@ pub main(): Int -> 1.
     )
     .expect("format grouped imports");
 
-    assert!(output.contains("import std.collections.{Enumerable, List, Map, Set}."));
-    assert!(!output.contains("std.collections. List"));
-    assert!(!output.contains("std.collections. Set"));
-    assert!(!output.contains("import std.collections.List."));
-    assert!(!output.contains("import std.collections.Set."));
-    assert!(!output.contains("import std.collections.List."));
-    assert!(!output.contains("import std.collections.Map."));
-    assert!(!output.contains("List}\n\nimport std.collections"));
+    assert!(output.contains("import std.collections.Enumerable.{Enumerable}.\nimport std.collections.{List, Map, Set}."), "{output}");
+    assert!(!output.contains("import std.collections.{Enumerable, List, Map, Set}."));
 }
 
 /// Verifies case formatting keeps simple branch bodies compact and expands
@@ -312,21 +306,9 @@ pub main(): Int -> 1.
     assert!(!output.contains("import std.collections.List."));
 }
 
-/// Verifies default selected imports from sibling modules collapse together.
-///
-/// Inputs:
-/// - Imports such as `std.collections.List.{List}` and
-///   `std.collections.Map.{Map}`.
-///
-/// Output:
-/// - One parent-module import selecting all default symbols.
-///
-/// Transformation:
-/// - Normalizes default selected imports to their parent module before import
-///   collapse so generated and hand-written std tests do not repeat sibling
-///   module paths.
+/// Selected sibling types retain their provider paths and import scope.
 #[test]
-pub(super) fn formatter_collapses_default_selected_sibling_imports() {
+pub(super) fn formatter_preserves_default_selected_sibling_imports() {
     let output = format_source_module(
         r#"
 module sibling_default_import_fmt.
@@ -341,11 +323,13 @@ pub main(): Int -> 1.
     )
     .expect("format default selected sibling imports");
 
-    assert!(output.contains("import std.collections.{Enumerable, List, Map, Set}."));
-    assert!(!output.contains("import std.collections.Enumerable.{Enumerable}."));
-    assert!(!output.contains("import std.collections.List.{List}."));
-    assert!(!output.contains("import std.collections.Map.{Map}."));
-    assert!(!output.contains("import std.collections.Set.{Set}."));
+    assert!(!output.contains("import std.collections.{Enumerable, List, Map, Set}."));
+    for name in ["Enumerable", "List", "Map", "Set"] {
+        assert!(
+            output.contains(&format!("import std.collections.{name}.{{{name}}}.")),
+            "{output}"
+        );
+    }
 }
 
 /// Formatting must preserve provider identities in exported callback types.
@@ -432,7 +416,8 @@ pub slice_typechecks(receiver: ArrayBuffer, begin: std.js.Number.JsNumber, end: 
     )
     .expect("format repeated direct type mappings");
 
-    assert!(output.contains("import std.js.ArrayBuffer.\nimport std.js.Number.{JsNumber}."));
+    assert!(output
+        .contains("import std.js.ArrayBuffer.{ArrayBuffer}.\nimport std.js.Number.{JsNumber}."));
     assert!(output.contains("pub byte_length_typechecks(receiver: ArrayBuffer): JsNumber ->"));
     assert!(output.contains(
         "pub slice_typechecks(receiver: ArrayBuffer, begin: JsNumber, end: JsNumber): ArrayBuffer ->"

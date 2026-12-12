@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type PushSubscriptionJSON.
 
-pub (receiver: PushSubscriptionJSON) endpoint(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PushSubscriptionJSON) endpoint(): Option[std.js.String.JsString].
 
-pub (receiver: PushSubscriptionJSON) expiration_time(): Option[std.js.Dom.EpochTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PushSubscriptionJSON) expiration_time(): Option[std.js.Dom.EpochTimeStamp].

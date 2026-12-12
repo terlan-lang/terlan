@@ -1,12 +1,12 @@
 /// Stable command-local formatter usage shared by global and local help.
-pub(crate) const FMT_USAGE: &str = "terlc fmt [--check|--write] <file.terl|file.terli|file.terls|dir>...\n       terlc fmt --migrate-repeated-lets <file.terl|dir>";
+pub(crate) const FMT_USAGE: &str = "terlc fmt [--check|--write] <file.terl|file.terls|dir>...\n       terlc fmt --migrate-repeated-lets <file.terl|dir>";
 
 /// Returns the stable public command summary.
 pub(crate) fn public_usage_lines() -> &'static [&'static str] {
     &[
         "terlc help [command]",
         "terlc init [project-name] [--profile default|web|static]",
-        "terlc check <file.terl|file.terli|file.terls|dir>...",
+        "terlc check <file.terl|file.terls|dir>...",
         "terlc build [file.terl|file.terls|dir] [--target terlan-vm|js|wasm.core] [--release] [--out-dir <dir>]\nterlc build --print-toolchain-identity",
         "terlc run [project-dir|file.terl|file.terls] [--target terlan-vm]",
         "terlc run <artifact.wasm> [--export <name>] [--arg <type:value>] [--host-return <module.name=type:value>] [--expect <type:value>] [--repeat <count>] [--timeout-ms <ms>]",
@@ -33,7 +33,6 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc support bundle [project-dir|image.tvm] [--diagnostic <report.json>] [--out <bundle.json>]",
         "terlc test [file.terl|dir]... [--target terlan-vm|js|wasm] [--name <function>]... [--no-run] [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--bench [--warmup <count>] [--samples <count>]]",
         "terlc doc <file.terl|dir|std> [--format html|markdown|json] [--out-dir <dir>]",
-        "terlc api <emit|check|import>",
         "terlc login --cloud <url> --user-id <id> --token-file <path> [--artifact-token-file <path>]",
         "terlc deploy [project-dir] [--project <slug>] [--release-id <id>] [--out-dir <dir>]",
         "terlc status [--project <slug>] [--deployment <id>]",
@@ -42,7 +41,7 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc db <init|new|validate|status|migrate|rebuild|reset>",
         "terlc debug <image.tvm> [--break <module.function|file:line>] [--script <file.terldbg>] [--json-events]",
         "terlc emit-self-hosted-actor-object <core-ir.json> <variant-ir.json> <actor-ir.json> <output.o>",
-        "terlc emit-core <file.terl|file.terli|source-root>",
+        "terlc emit-core <file.terl|source-root>",
         "terlc semantic query <store> <request.json> | terlc semantic mcp <store> <snapshot-id>",
         "terlc repl [--help] [--debug] [<file.terl|project-dir>]",
         FMT_USAGE,
@@ -50,8 +49,8 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc fuzz replay <case-dir>",
         "terlc fuzz reduce <case-dir>",
         "terlc fuzz corpus check <corpus-dir>",
-        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terli|file.terls|dir>...",
-        "terlc migrate pattern-head [--write] [--json] <file.terl|file.terli|dir>",
+        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>...",
+        "terlc migrate pattern-head [--write] [--json] <file.terl|dir>",
         "terlc version | terlc --version | terlc -V",
         "Global options: --diagnostic-format text|json --color auto|always|never --timings",
     ]
@@ -90,7 +89,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "bind" => println!(
             "terlc bind native --crate <crate>[@version] --out <dir>\nterlc bind js-dom --manifest <path> --out <dir>\nterlc bind typescript --input <file.d.ts> --namespace <module.prefix> --out <dir>\nterlc bind typescript --manifest <path> --out <dir>\nterlc bind cpp --manifest <path> --out <dir>\nterlc bind c --manifest <path> --out <dir>"
         ),
-        "check" => println!("terlc check <file.terl|file.terli|file.terls|dir>... [--interfaces-only] [--emit-phase-manifest <path>]"),
+        "check" => println!("terlc check <file.terl|file.terls|dir>... [--emit-phase-manifest <path>]"),
         "build" => println!(
             "terlc build [file.terl|dir] [--target terlan-vm|js|wasm.core] [--release] [--out-dir <dir>]\nterlc build --print-toolchain-identity"
         ),
@@ -137,19 +136,10 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "test" => println!(
             "terlc test [file.terl|dir] [--target terlan-vm|js|wasm] [--name <test_function>]... [--no-run] [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--emit-test-manifest <path>] [--emit-test-result-manifest <path>]"
         ),
-        "interface" => println!("terlc interface <file.terl|file.terli> [--out-dir <dir>]"),
+        "interface" => println!("terlc interface <file.terl> [--out-dir <dir>]"),
         "doc" => println!(
             "terlc doc <file.terl|dir|std> [--format html|markdown|json] [--out-dir <dir>] [--check] [--missing-docs]"
         ),
-        "api" => {
-            println!(
-                "terlc api emit [--source <file.terl>] [--service-name <name>] [--service-version <version>] [--out-dir <dir>]"
-            );
-            println!("terlc api check [--api-dir <dir>]");
-            println!(
-                "terlc api import <openapi.yaml|openapi.json> --module <Module.Name> --out <dir>"
-            );
-        }
         "login" => println!(
             "terlc login --cloud <url> --user-id <id> --token-file <path> [--artifact-token-file <path>] [--routing-host <host>] [--profile <path>]"
         ),
@@ -177,7 +167,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "emit-native-metadata" => {
             println!("terlc emit-native-metadata <file.terl> [--out-dir <dir>]")
         }
-        "emit-core" => println!("terlc emit-core <file.terl|file.terli|source-root>"),
+        "emit-core" => println!("terlc emit-core <file.terl|source-root>"),
         "semantic" => println!("terlc semantic query <store> <request.json>\nterlc semantic mcp <store> <snapshot-id>\nTERLAN_SEMANTIC_HOME selects the Terlan semantic service package."),
         "emit-self-hosted-actor-object" => println!(
             "terlc emit-self-hosted-actor-object <core-ir.json> <variant-ir.json> <actor-ir.json> <output.o>"
@@ -195,10 +185,10 @@ pub(super) fn print_command_usage(command: &str) -> bool {
             println!("terlc fuzz corpus check <corpus-dir>");
         }
         "lint" => println!(
-            "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terli|file.terls|dir>..."
+            "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>..."
         ),
         "migrate" => {
-            println!("terlc migrate pattern-head [--write] [--json] <file.terl|file.terli|dir>")
+            println!("terlc migrate pattern-head [--write] [--json] <file.terl|dir>")
         }
         "hover" => println!("terlc hover <file.terl> --line <line> (--column|--col) <column>"),
         "lsp" => println!("terlc lsp --stdio"),

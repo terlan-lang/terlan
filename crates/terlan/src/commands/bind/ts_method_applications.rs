@@ -143,8 +143,6 @@ impl ComputedTypes {
                     host_parents: Vec::new(),
                     alias_target: None,
                     source_path: format!("{source_dir}/{name}.terl"),
-                    interface_path: format!("{source_dir}/{name}.terli"),
-                    summary_path: format!("std/summaries/{path}.typi"),
                     test_path: format!("{source_dir}/{name}Test.terl"),
                     members: Vec::new(),
                 };

@@ -49,8 +49,6 @@ fn normalized_kind(kind: LalrpopSyntaxNodeKind) -> &'static str {
         Index => "index",
         IndexAssign => "index_assign",
         FieldAccess => "field_access",
-        RecordAccess => "record_access",
-        RecordUpdate => "record_update",
         Sequence => "sequence",
         Quote => "quote",
         Unquote => "unquote",

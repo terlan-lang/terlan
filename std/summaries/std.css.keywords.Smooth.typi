@@ -1,6 +1,0 @@
-//! Shared CSS keyword smooth. Generated; do not edit.
-
-module std.css.keywords.Smooth.
-
-pub type Smooth =
-    Atom["smooth"].

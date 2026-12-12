@@ -27,37 +27,37 @@ pub opaque type InputEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/data)
  */
-pub (receiver: InputEvent) data(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: InputEvent) data(): Option[JsString].
 
 /**
  * The **`dataTransfer`** read-only property of the containing information about richtext or plaintext data being added to or removed from editable content.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/dataTransfer)
  */
-pub (receiver: InputEvent) data_transfer(): Option[std.js.Dom.DataTransfer] ->
-    native.
+@compiler.intrinsic
+pub (receiver: InputEvent) data_transfer(): Option[std.js.Dom.DataTransfer].
 
 /**
  * The **`inputType`** read-only property of the Possible changes include for example inserting, deleting, and formatting text.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/inputType)
  */
-pub (receiver: InputEvent) input_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: InputEvent) input_type(): JsString.
 
 /**
  * The **`InputEvent.isComposing`** read-only property returns a boolean value indicating if the event is fired after A boolean.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/isComposing)
  */
-pub (receiver: InputEvent) is_composing(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: InputEvent) is_composing(): Bool.
 
 /**
  * The **`getTargetRanges()`** method of the InputEvent interface returns an array of StaticRange objects that will be affected by a change to the DOM if the input event is not canceled.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/InputEvent/getTargetRanges)
  */
-pub (receiver: InputEvent) get_target_ranges(): std.js.Array[std.js.Dom.StaticRange] ->
-    native.
+@compiler.intrinsic
+pub (receiver: InputEvent) get_target_ranges(): std.js.Array[std.js.Dom.StaticRange].

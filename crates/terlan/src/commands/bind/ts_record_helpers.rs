@@ -178,7 +178,7 @@ impl RecordOperation {
         }
     }
 
-    pub(super) fn source(&self, body: bool) -> String {
+    pub(super) fn source(&self) -> String {
         let arguments = self.arguments();
         let parameters = arguments
             .iter()
@@ -191,13 +191,12 @@ impl RecordOperation {
             .as_ref()
             .map(|ty| format!("(receiver: {ty}) "))
             .unwrap_or_default();
-        let ending = if body { " ->\n    native." } else { "." };
         let type_parameters = self.projection().map_or_else(
             || generics(&self.type_parameters),
             |projection| generics(&projection.generic_declarations()),
         );
         format!(
-            "pub {receiver}{}{}({parameters}){}: {}{ending}\n",
+            "@compiler.intrinsic\npub {receiver}{}{}({parameters}){}: {}.\n",
             self.name,
             type_parameters,
             self.constraints(),

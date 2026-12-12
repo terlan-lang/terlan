@@ -16,8 +16,8 @@ import std.js.Dom.{MediaStreamTrackEvent}.
 
 pub opaque type MediaStreamEventMap.
 
-pub (receiver: MediaStreamEventMap) addtrack(): MediaStreamTrackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamEventMap) addtrack(): MediaStreamTrackEvent.
 
-pub (receiver: MediaStreamEventMap) removetrack(): MediaStreamTrackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStreamEventMap) removetrack(): MediaStreamTrackEvent.

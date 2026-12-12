@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type IDBVersionChangeEventInit.
 
-pub (receiver: IDBVersionChangeEventInit) new_version(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBVersionChangeEventInit) new_version(): Option[JsNumber].
 
-pub (receiver: IDBVersionChangeEventInit) old_version(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBVersionChangeEventInit) old_version(): Option[JsNumber].

@@ -4,7 +4,7 @@ use super::*;
 /// constructor-chain bases.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items as Bag` and
 ///   attempts to use `Bag(values)` as a constructor-chain base.
@@ -15,7 +15,7 @@ use super::*;
 ///   Bag / 1`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, proving non-eligible
 ///   imported aliases are rejected before CoreIR identity annotation can
 ///   run under aliased names.
@@ -23,9 +23,9 @@ use super::*;
 pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_constructor_chain_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_aliased_imported_list_alias_constructor_chain");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("aliased_imported_list_alias_constructor_chain.terl");
     fs::write(
@@ -36,6 +36,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
     let manifest = dir.join("aliased_imported_list_alias_constructor_chain.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -62,7 +70,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
 /// Verifies aliased imported list aliases cannot become constructor calls.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items as Bag` and
 ///   attempts to call `Bag(values)`.
@@ -73,7 +81,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
 ///   Bag / 1`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, proving non-eligible
 ///   imported aliases are rejected before CoreIR constructor-call identity
 ///   annotation can run under aliased names.
@@ -81,9 +89,9 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
 pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_constructor_call_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_aliased_imported_list_alias_constructor_call");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("aliased_imported_list_alias_constructor_call.terl");
     fs::write(
@@ -94,6 +102,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
     let manifest = dir.join("aliased_imported_list_alias_constructor_call.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -120,7 +136,7 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
 /// Verifies imported list aliases cannot become constructor patterns.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items` and attempts
 ///   to match `Items(values)`.
@@ -131,16 +147,16 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
 ///   pattern Items`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading and
+/// - Runs command-level check through source-provider loading and
 ///   typechecking, proving non-eligible imported aliases are rejected
 ///   before CoreIR constructor-pattern identity annotation can run.
 #[test]
 pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_pattern_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_imported_list_alias_constructor_pattern");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("imported_list_alias_constructor_pattern.terl");
     fs::write(
@@ -151,6 +167,14 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_patt
     let manifest = dir.join("imported_list_alias_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),
@@ -178,7 +202,7 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_patt
 /// patterns.
 ///
 /// Inputs:
-/// - A temporary provider `.terli` interface that exports public list alias
+/// - A temporary provider `.terl` source that exports public list alias
 ///   `Items`.
 /// - A temporary consumer `.terl` module that imports `Items as Bag` and
 ///   attempts to match `Bag(values)`.
@@ -189,7 +213,7 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_patt
 ///   pattern Bag`.
 ///
 /// Transformation:
-/// - Runs command-level check through sibling-interface loading,
+/// - Runs command-level check through source-provider loading,
 ///   alias-aware import resolution, and typechecking, proving non-eligible
 ///   imported aliases are rejected before CoreIR constructor-pattern
 ///   identity annotation can run under aliased names.
@@ -197,9 +221,9 @@ pub(super) fn run_check_single_file_rejects_imported_list_alias_constructor_patt
 pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_constructor_pattern_before_core_phase(
 ) {
     let dir = make_temp_dir("check_single_file_aliased_imported_list_alias_constructor_pattern");
-    let provider = dir.join("items.terli");
+    let provider = dir.join("items.terl");
     fs::write(&provider, "module items.\n\npub type Items[T] = List[T].\n")
-        .expect("write provider list alias interface");
+        .expect("write provider list alias source");
 
     let source = dir.join("aliased_imported_list_alias_constructor_pattern.terl");
     fs::write(
@@ -210,6 +234,14 @@ pub(super) fn run_check_single_file_rejects_aliased_imported_list_alias_construc
     let manifest = dir.join("aliased_imported_list_alias_constructor_pattern.phase-manifest.json");
 
     let cache = dir.join("cache");
+    crate::commands::build::prepare_source_root_interfaces(
+        &dir,
+        &CliState {
+            cache_dir: Some(cache.clone()),
+            ..Default::default()
+        },
+    )
+    .expect("prepare source-derived provider interfaces");
     let exit = commands::check::run(
         CliCommand {
             verb: Some("check".into()),

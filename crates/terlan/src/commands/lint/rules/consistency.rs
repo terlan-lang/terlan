@@ -450,10 +450,7 @@ fn expected_std_module_path(path: &Path) -> Option<String> {
     let std_index = components.iter().position(|component| component == "std")?;
     let mut module_parts = Vec::new();
     for component in &components[std_index..] {
-        let part = component
-            .strip_suffix(".terl")
-            .or_else(|| component.strip_suffix(".terli"))
-            .unwrap_or(component);
+        let part = component.strip_suffix(".terl").unwrap_or(component);
         if part.is_empty() {
             return None;
         }

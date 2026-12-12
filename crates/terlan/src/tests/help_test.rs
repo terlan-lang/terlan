@@ -129,7 +129,7 @@ fn top_level_usage_hides_internal_scratch_commands() {
     for public_command in [
         "terlc help [command]",
         "terlc init [project-name] [--profile default|web|static]",
-        "terlc check <file.terl|file.terli|file.terls|dir>...",
+        "terlc check <file.terl|file.terls|dir>...",
         concat!(
             "terlc build [file.terl|file.terls|dir] ",
             "[--target terlan-vm|js|wasm.core] [--release] [--out-dir <dir>]"
@@ -160,7 +160,6 @@ fn top_level_usage_hides_internal_scratch_commands() {
         ),
         "terlc static <emit|serve|check> <file.terl>",
         "terlc doc <file.terl|dir|std> [--format html|markdown|json] [--out-dir <dir>]",
-        "terlc api <emit|check|import>",
         "terlc login --cloud <url> --user-id <id> --token-file <path>",
         "terlc deploy [project-dir] [--project <slug>] [--release-id <id>]",
         "terlc status [--project <slug>] [--deployment <id>]",
@@ -173,10 +172,10 @@ fn top_level_usage_hides_internal_scratch_commands() {
             "[--script <file.terldbg>] [--json-events]"
         ),
         "terlc repl [--help] [--debug] [<file.terl|project-dir>]",
-        "terlc fmt [--check|--write] <file.terl|file.terli|file.terls|dir>...",
+        "terlc fmt [--check|--write] <file.terl|file.terls|dir>...",
         "terlc fmt --migrate-repeated-lets <file.terl|dir>",
-        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terli|file.terls|dir>...",
-        "terlc migrate pattern-head [--write] [--json] <file.terl|file.terli|dir>",
+        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>...",
+        "terlc migrate pattern-head [--write] [--json] <file.terl|dir>",
         "terlc version | terlc --version | terlc -V",
         "Global options: --diagnostic-format text|json --color auto|always|never --timings",
     ] {
@@ -198,7 +197,7 @@ fn top_level_usage_hides_internal_scratch_commands() {
         "emit-static",
         "serve-static",
         "emit-js",
-        "interface <file.terl|file.terli>",
+        "interface <file.terl>",
         "doctest",
         "emit-native-metadata",
         "hover",

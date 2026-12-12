@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type CSSStyleSheetInit.
 
-pub (receiver: CSSStyleSheetInit) base_url(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheetInit) base_url(): Option[JsString].
 
-pub (receiver: CSSStyleSheetInit) disabled(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheetInit) disabled(): Option[Bool].
 
-pub (receiver: CSSStyleSheetInit) media(): Option[std.js.Dom.MediaList | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSStyleSheetInit) media(): Option[std.js.Dom.MediaList | JsString].

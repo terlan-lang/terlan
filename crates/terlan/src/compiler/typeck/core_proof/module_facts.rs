@@ -117,8 +117,9 @@ pub(crate) fn core_resolved_executable_modules(
             kind: CoreImportKind::Module,
         })
         .collect::<Vec<_>>();
-    let mut referenced = std::collections::BTreeSet::new();
-    crate::terlan_syntax::collect_remote_modules(module, &mut referenced);
+    // Qualified types need their provider's representation at native lowering
+    // just as qualified calls need their provider's implementation.
+    let referenced = crate::terlan_syntax::syntax_dependency_modules(module);
     imports.extend(
         referenced
             .into_iter()

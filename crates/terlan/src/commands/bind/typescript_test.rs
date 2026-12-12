@@ -32,8 +32,7 @@ fn declaration_generation_pins_inputs_and_preserves_optional_generic_fields() {
     )
     .unwrap();
     assert_eq!(bindings["outputs"][0]["module"], "app.host.Entry");
-    assert_eq!(bindings["outputs"][0]["interface"], "app/host/Entry.terli");
-    assert!(options.output.join("app/host/Entry.terli").is_file());
+    assert_eq!(bindings["outputs"][0]["source"], "app/host/Entry.terl");
     assert_eq!(
         bindings["outputs"][0]["typescript_type"]["source"],
         "Host.d.ts"
@@ -152,7 +151,10 @@ fn manifest_generation_preserves_namespaces_and_callbacks_without_interface_side
         .iter()
         .any(|module| module["module"] == "package.client.sdk.Widget"));
     for module in modules {
-        assert_eq!(module.get("interface"), Some(&serde_json::Value::Null));
+        assert!(
+            module.get("interface").is_none(),
+            "no legacy interface sidecar field"
+        );
         let source = options.output.join(module["source"].as_str().unwrap());
         assert!(source.is_file());
         assert!(!source.with_extension("terli").exists());
@@ -172,12 +174,17 @@ fn manifest_generation_preserves_namespaces_and_callbacks_without_interface_side
         mixin["js_names"],
         serde_json::json!(["$onInit", "$onDestroy"])
     );
+    let mut expected_manifest = manifest.clone();
+    expected_manifest
+        .as_object_mut()
+        .unwrap()
+        .remove("emit_interfaces");
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(
             &std::fs::read_to_string(options.output.join("typescript-inputs.json")).unwrap(),
         )
         .unwrap(),
-        manifest
+        expected_manifest
     );
     std::fs::write(
         root.path().join("Callbacks.d.ts"),

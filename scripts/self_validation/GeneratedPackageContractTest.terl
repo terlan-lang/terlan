@@ -79,10 +79,10 @@ pub validate_text(source: String): Bool ->
     case {Json.parse(source), Regex.compile("^[0-9a-f]{64}$")} {
         {Ok(report), Ok(sha256)} ->
             validate_report(report, sha256)
-                and case Json.stringify_pretty(report) {
+                and (case Json.stringify_pretty(report) {
     Ok(canonical) -> source == String.append(canonical, "\n");
     _ -> false
-};
+});
         _ -> false
     }.
 

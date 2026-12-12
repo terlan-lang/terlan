@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type KeyframeAnimationOptions.
 
-pub (receiver: KeyframeAnimationOptions) id(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyframeAnimationOptions) id(): Option[std.js.String.JsString].
 
-pub (receiver: KeyframeAnimationOptions) timeline(): Option[std.js.Dom.AnimationTimeline] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyframeAnimationOptions) timeline(): Option[std.js.Dom.AnimationTimeline].

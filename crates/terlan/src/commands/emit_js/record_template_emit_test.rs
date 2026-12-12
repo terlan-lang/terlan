@@ -8,39 +8,6 @@ use crate::DiagnosticFormat;
 
 /// Verifies that direct Oxc AST lowering handles explicit record updates.
 #[test]
-fn emit_core_module_with_direct_oxc_ast_handles_record_update() {
-    let source = "\
-module js_core_direct_record_update.
-
-pub struct Point {
-    x: Int,
-    y: Int
-}.
-
-pub set_x(point: Point): Point ->
-    point#Point { x: 1, y: point.y }.
-";
-    let artifacts = compile_syntax_module_through_phases_with_profile(
-        "js_core_direct_record_update.terl",
-        source,
-        DiagnosticFormat::default(),
-        None,
-        NativePolicy::default(),
-        TargetProfile::JsShared,
-    )
-    .expect("compile source to CoreIR");
-
-    let js = oxc_backend::emit_core_module_with_direct_oxc_ast(&artifacts.core)
-        .expect("direct Oxc AST emits record-update CoreIR");
-
-    assert!(js.contains("export function set_x(point)"));
-    assert!(js.contains("...point"), "{js}");
-    assert!(js.contains("x: 1"), "{js}");
-    assert!(js.contains("y: point.y"), "{js}");
-}
-
-/// Verifies template instantiation dispatches to a generated typed renderer.
-#[test]
 fn emit_core_module_with_direct_oxc_ast_handles_template_instantiate() {
     let mut dir = std::env::temp_dir();
     dir.push(format!(

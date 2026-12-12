@@ -27,85 +27,85 @@ pub opaque type SecurityPolicyViolationEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/blockedURI)
  */
-pub (receiver: SecurityPolicyViolationEvent) blocked_uri(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) blocked_uri(): JsString.
 
 /**
  * The **`columnNumber`** read-only property of the SecurityPolicyViolationEvent interface is the column number in the document or worker script at which the Content Security Policy (CSP) violation occurred.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/columnNumber)
  */
-pub (receiver: SecurityPolicyViolationEvent) column_number(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) column_number(): JsNumber.
 
 /**
  * The **`documentURI`** read-only property of the SecurityPolicyViolationEvent interface is a string representing the URI of the document or worker in which the Content Security Policy (CSP) violation occurred.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/documentURI)
  */
-pub (receiver: SecurityPolicyViolationEvent) document_uri(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) document_uri(): JsString.
 
 /**
  * The **`effectiveDirective`** read-only property of the SecurityPolicyViolationEvent interface is a string representing the Content Security Policy (CSP) directive that was violated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/effectiveDirective)
  */
-pub (receiver: SecurityPolicyViolationEvent) effective_directive(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) effective_directive(): JsString.
 
 /**
  * The **`lineNumber`** read-only property of the SecurityPolicyViolationEvent interface is the line number in the document or worker script at which the Content Security Policy (CSP) violation occurred.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/lineNumber)
  */
-pub (receiver: SecurityPolicyViolationEvent) line_number(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) line_number(): JsNumber.
 
 /**
  * The **`originalPolicy`** read-only property of the SecurityPolicyViolationEvent interface is a string containing the Content Security Policy (CSP) whose enforcement uncovered the violation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/originalPolicy)
  */
-pub (receiver: SecurityPolicyViolationEvent) original_policy(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) original_policy(): JsString.
 
 /**
  * The **`referrer`** read-only property of the SecurityPolicyViolationEvent interface is a string representing the referrer for the resources whose Content Security Policy (CSP) was violated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/referrer)
  */
-pub (receiver: SecurityPolicyViolationEvent) referrer(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) referrer(): JsString.
 
 /**
  * The **`sample`** read-only property of the SecurityPolicyViolationEvent interface is a string representing a sample of the resource that caused the Content Security Policy (CSP) violation.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/sample)
  */
-pub (receiver: SecurityPolicyViolationEvent) sample(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) sample(): JsString.
 
 /**
  * The **`sourceFile`** read-only property of the SecurityPolicyViolationEvent interface is a string representing the URL of the script in which the Content Security Policy (CSP) violation occurred.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/sourceFile)
  */
-pub (receiver: SecurityPolicyViolationEvent) source_file(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) source_file(): JsString.
 
 /**
  * The **`statusCode`** read-only property of the SecurityPolicyViolationEvent interface is a number representing the HTTP status code of the window or worker in which the Content Security Policy (CSP) violation occurred.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/statusCode)
  */
-pub (receiver: SecurityPolicyViolationEvent) status_code(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) status_code(): JsNumber.
 
 /**
  * The **`violatedDirective`** read-only property of the SecurityPolicyViolationEvent interface is a string representing the Content Security Policy (CSP) directive that was violated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SecurityPolicyViolationEvent/violatedDirective)
  */
-pub (receiver: SecurityPolicyViolationEvent) violated_directive(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEvent) violated_directive(): JsString.

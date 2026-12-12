@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type MemoryDescriptor.
 
-pub (receiver: MemoryDescriptor) initial(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: MemoryDescriptor) initial(): JsNumber.
 
-pub (receiver: MemoryDescriptor) maximum(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MemoryDescriptor) maximum(): Option[JsNumber].
 
-pub (receiver: MemoryDescriptor) shared(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MemoryDescriptor) shared(): Option[Bool].

@@ -152,16 +152,7 @@ impl GitDependencyCache {
         url: &str,
         rev: &str,
     ) -> Result<ResolvedPackageDependency, String> {
-        let key = (alias.to_string(), url.to_string(), rev.to_ascii_lowercase());
-        let Some(entry) = self.entries.get(&key) else {
-            return Err(format!(
-                "error[package_git_not_locked]: Git dependency `{alias}` at `{url}` revision `{rev}` is not present in {}; run `terlc package fetch {}`",
-                self.project_dir.join(LOCKFILE_NAME).display(),
-                self.project_dir.display()
-            ));
-        };
-        let checkout = self.cache_root.join("git").join(&entry.rev);
-        validate_cached_checkout(&checkout, entry)?;
+        let (entry, checkout) = self.locked_checkout(alias, url, rev)?;
         let artifact_key = (
             entry.name.clone(),
             entry.version.clone(),
@@ -179,6 +170,40 @@ impl GitDependencyCache {
             artifact_environment: Vec::new(),
         })
     }
+
+    fn locked_checkout(
+        &self,
+        alias: &str,
+        url: &str,
+        rev: &str,
+    ) -> Result<(&LockedGitPackage, PathBuf), String> {
+        let key = (alias.to_string(), url.to_string(), rev.to_ascii_lowercase());
+        let Some(entry) = self.entries.get(&key) else {
+            return Err(format!(
+                "error[package_git_not_locked]: Git dependency `{alias}` at `{url}` revision `{rev}` is not present in {}; run `terlc package fetch {}`",
+                self.project_dir.join(LOCKFILE_NAME).display(),
+                self.project_dir.display()
+            ));
+        };
+        let checkout = self.cache_root.join("git").join(&entry.rev);
+        validate_cached_checkout(&checkout, entry)?;
+        Ok((entry, checkout))
+    }
+}
+
+/// Reads the verifier blob directly from the locked commit, independently of runtime artifacts.
+pub(crate) fn sql_verifier_bytes(
+    project: &Path,
+    alias: &str,
+    url: &str,
+    rev: &str,
+) -> Result<Vec<u8>, String> {
+    let cache = GitDependencyCache::load_if_present(project)?;
+    let (_, checkout) = cache.locked_checkout(alias, url, rev)?;
+    git_bytes(
+        &checkout,
+        &["cat-file", "blob", &format!("{rev}:sql-verifier-v1.wasm")],
+    )
 }
 
 /// Fetches every Git dependency reachable from one project and writes its lockfile.
@@ -530,6 +555,12 @@ fn validate_checkout_identity(checkout: &Path, url: &str, rev: &str) -> Result<(
 }
 
 fn git_output(repository: &Path, args: &[&str]) -> Result<String, String> {
+    Ok(String::from_utf8_lossy(&git_bytes(repository, args)?)
+        .trim()
+        .to_string())
+}
+
+fn git_bytes(repository: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = capture_tool_command(
         Command::new("git")
             .arg("-C")
@@ -549,7 +580,7 @@ fn git_output(repository: &Path, args: &[&str]) -> Result<String, String> {
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    Ok(output.stdout)
 }
 
 fn git_status(repository: &Path, args: &[&str]) -> Result<(), String> {

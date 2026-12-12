@@ -38,6 +38,14 @@ pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
         .imported_types
         .iter()
         .filter_map(|(local, imported)| {
+            // A selected member can make its provider's owner type visible.
+            // It must not rewrite a same-named declaration owned by this module.
+            if resolved.interface.public_types.contains(local)
+                || resolved.interface.private_types.contains(local)
+                || resolved.interface.opaque_types.contains(local)
+            {
+                return None;
+            }
             let provider = resolved.interface_map.get(&imported.source_module)?;
             (provider.struct_fields.contains_key(&imported.source_name)
                 || provider.opaque_types.contains(&imported.source_name)

@@ -7,7 +7,7 @@ use super::support::*;
 ///   constructor, function, active local parameters/bindings, receiver field
 ///   access, and imported provider type/struct/trait/shape/constructor/function
 ///   names.
-/// - A temporary provider `.terli` carrying public type-level, shape,
+/// - A temporary provider `.terl` carrying public type-level, shape,
 ///   constructor, and function metadata.
 ///
 /// Output:
@@ -31,8 +31,8 @@ pub(super) fn completion_items_include_local_and_imported_shapes_and_functions(
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 //! Provider module docs.
 module provider.
@@ -471,8 +471,8 @@ async fn signature_help_request_returns_local_function_signature() -> std_io::Re
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -489,9 +489,8 @@ pub (record: RemoteRecord) remote_label(label: String, suffix: String = \"!\"): 
 pub remote_add[A](left: A, right: A): A.
 ",
     )?;
-    fs::create_dir_all(temp_dir.join("std/summaries"))?;
-    fs::write(
-        temp_dir.join("std/summaries/pkg.generated.Math.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("pkg.generated.Math.terl"),
         "\
 module pkg.generated.Math.
 

@@ -18,35 +18,35 @@ import std.js.String.{JsString}.
 
 pub opaque type SecurityPolicyViolationEventInit.
 
-pub (receiver: SecurityPolicyViolationEventInit) blocked_uri(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) blocked_uri(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) column_number(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) column_number(): Option[JsNumber].
 
-pub (receiver: SecurityPolicyViolationEventInit) document_uri(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) document_uri(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) effective_directive(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) effective_directive(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) line_number(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) line_number(): Option[JsNumber].
 
-pub (receiver: SecurityPolicyViolationEventInit) original_policy(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) original_policy(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) referrer(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) referrer(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) sample(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) sample(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) source_file(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) source_file(): Option[JsString].
 
-pub (receiver: SecurityPolicyViolationEventInit) status_code(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) status_code(): Option[JsNumber].
 
-pub (receiver: SecurityPolicyViolationEventInit) violated_directive(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SecurityPolicyViolationEventInit) violated_directive(): Option[JsString].

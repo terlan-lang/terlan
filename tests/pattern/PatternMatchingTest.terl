@@ -400,9 +400,9 @@ pub function_head_record_pattern_binds_expression_body_argument(): Bool ->
     assert_equal(204, response_status_from_function_head(ResponseShape {status: 204, body: "ok"})).
 
 @test
-pub record_update_is_immutable_and_preserves_unmodified_fields(): Bool ->
+pub explicit_reconstruction_preserves_unmodified_fields(): Bool ->
     let original = ResponseShape {status: 200, body: "old"};
-    let updated = original#ResponseShape{body: "new"};
+    let updated = ResponseShape {status: original.status, body: "new"};
     assert_equal(200, updated.status)
         and assert_equal("new", updated.body)
         and assert_equal("old", original.body).

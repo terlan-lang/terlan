@@ -6,3 +6,6 @@ pub(crate) mod proof_baseline;
 pub(crate) mod static_output;
 pub(crate) mod target_profile;
 pub(crate) mod template_contract;
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) mod sql_verifier;

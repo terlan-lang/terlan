@@ -16,20 +16,20 @@ import std.js.Dom.{FileReader, ProgressEvent}.
 
 pub opaque type FileReaderEventMap.
 
-pub (receiver: FileReaderEventMap) abort(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) abort(): ProgressEvent[FileReader].
 
-pub (receiver: FileReaderEventMap) error(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) error(): ProgressEvent[FileReader].
 
-pub (receiver: FileReaderEventMap) load(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) load(): ProgressEvent[FileReader].
 
-pub (receiver: FileReaderEventMap) loadend(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) loadend(): ProgressEvent[FileReader].
 
-pub (receiver: FileReaderEventMap) loadstart(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) loadstart(): ProgressEvent[FileReader].
 
-pub (receiver: FileReaderEventMap) progress(): ProgressEvent[FileReader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: FileReaderEventMap) progress(): ProgressEvent[FileReader].

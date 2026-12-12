@@ -26,43 +26,43 @@ pub opaque type HTMLHRElement.
 /**
  * @deprecated
  */
-pub (receiver: HTMLHRElement) align(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHRElement) align(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLHRElement) color(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHRElement) color(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLHRElement) no_shade(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHRElement) no_shade(): Bool.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLHRElement) size(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHRElement) size(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLHRElement) width(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHRElement) width(): JsString.
 
+@compiler.intrinsic
 pub (receiver: HTMLHRElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLHRElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

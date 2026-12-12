@@ -14,8 +14,8 @@ module std.js.Dom.HmacKeyAlgorithm.
 
 pub opaque type HmacKeyAlgorithm.
 
-pub (receiver: HmacKeyAlgorithm) hash(): std.js.Dom.KeyAlgorithm ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacKeyAlgorithm) hash(): std.js.Dom.KeyAlgorithm.
 
-pub (receiver: HmacKeyAlgorithm) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacKeyAlgorithm) length(): std.js.Number.JsNumber.

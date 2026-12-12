@@ -249,7 +249,7 @@ pub start_local(resource: LocalResource): Result[NativeBridge[LocalResource], Er
     );
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `std.vm.NativeBridge.start` call site: trait bound `TransferPolicy[LocalResource]` is explicitly denied"),
+            == "at `std.vm.NativeBridge.start` call site: trait bound `NativeTransfer[LocalResource]` is explicitly denied"),
         "diagnostics: {diagnostics:?}",
     );
 }

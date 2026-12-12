@@ -19,11 +19,11 @@ pub opaque type SVGTests.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/requiredExtensions)
  */
-pub (receiver: SVGTests) required_extensions(): SVGStringList ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGTests) required_extensions(): SVGStringList.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimationElement/systemLanguage)
  */
-pub (receiver: SVGTests) system_language(): SVGStringList ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGTests) system_language(): SVGStringList.

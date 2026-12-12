@@ -4,24 +4,18 @@ use super::*;
 #[test]
 fn scoped_loading_follows_cached_constructor_providers_to_atom_dependencies() {
     let root = tempfile::tempdir().unwrap();
-    let summaries = root.path().join("std/summaries");
+    let sources = root.path().join("std/fixture");
     let cache = root.path().join(".terlan");
-    std::fs::create_dir_all(&summaries).unwrap();
+    std::fs::create_dir_all(&sources).unwrap();
     std::fs::create_dir_all(&cache).unwrap();
     let tags = include_str!("../../../../tests/fixtures/constructor-atom-alias/Tags.terl")
         .replace("fixture.Tags", "std.fixture.Tags");
-    let tags = crate::terlan_syntax::parse_module_as_syntax_output(&tags).unwrap();
-    let tags = crate::terlan_hir::syntax_module_output_to_interface(&tags);
-    std::fs::write(
-        summaries.join("std.fixture.Tags.typi"),
-        tags.to_terlan_interface_text(),
-    )
-    .unwrap();
+    std::fs::write(sources.join("Tags.terl"), tags).unwrap();
     let provider = include_str!("../../../../tests/fixtures/constructor-atom-alias/State.terl")
         .replace("fixture.Tags", "std.fixture.Tags");
     let syntax = crate::terlan_syntax::parse_module_as_syntax_output(&provider).unwrap();
     let interface = crate::terlan_hir::syntax_module_output_to_interface(&syntax);
-    std::fs::write(
+    crate::commands::interface_cache::publish_fixture(
         cache.join("fixture.State.typi"),
         interface.to_terlan_interface_text(),
     )
@@ -49,17 +43,17 @@ fn scoped_loading_follows_cached_constructor_providers_to_atom_dependencies() {
 #[test]
 fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
     let root = tempfile::tempdir().unwrap();
-    let summaries = root.path().join("std/summaries");
-    std::fs::create_dir_all(&summaries).unwrap();
-    let entry = summaries.join("std.fixture.Entry.typi");
+    let sources = root.path().join("std/fixture");
+    std::fs::create_dir_all(&sources).unwrap();
+    let entry = sources.join("Entry.terl");
     std::fs::write(
         &entry,
-        "module std.fixture.Entry.\npub value(): std.fixture.Value.\n",
+        "module std.fixture.Entry.\npub value(input: std.fixture.Value): std.fixture.Value -> input.\n",
     )
     .unwrap();
     for name in ["Value", "Other"] {
         std::fs::write(
-            summaries.join(format!("std.fixture.{name}.typi")),
+            sources.join(format!("{name}.terl")),
             format!("module std.fixture.{name}.\npub opaque type {name}.\n"),
         )
         .unwrap();
@@ -81,7 +75,7 @@ fn shipped_interface_dependencies_ignore_missing_stale_and_corrupt_sidecars() {
     // Reusing the same path after an API edit must follow the new bytes.
     std::fs::write(
         &entry,
-        "module std.fixture.Entry.\npub value(): std.fixture.Other.\n",
+        "module std.fixture.Entry.\npub value(input: std.fixture.Other): std.fixture.Other -> input.\n",
     )
     .unwrap();
     let mut interfaces = HashMap::new();
@@ -122,6 +116,26 @@ fn scoped_loading_typechecks_table_helpers_with_transitive_iterator_dependency()
     );
 }
 
+/// Source-backed standard interfaces retain inherited public struct fields.
+#[test]
+fn source_backed_interfaces_expand_inherited_struct_fields() {
+    let mut interfaces = HashMap::new();
+    load_required_standard_interfaces(
+        "fixture.terl",
+        BTreeSet::from(["std.io.File".into()]),
+        &mut interfaces,
+    );
+
+    let fields = &interfaces["std.io.File"].struct_fields["FileError"];
+    assert_eq!(
+        fields
+            .iter()
+            .map(|field| field.name.as_str())
+            .collect::<Vec<_>>(),
+        ["code", "message", "path"]
+    );
+}
+
 /// Embedded interfaces reference embedded or packaged standard providers.
 #[test]
 fn embedded_catalog_has_valid_complete_dependency_closure() {
@@ -134,36 +148,24 @@ fn embedded_catalog_has_valid_complete_dependency_closure() {
         EMBEDDED_STD_INTERFACES.len(),
         "duplicate module identity"
     );
-    // Generated DOM interfaces are intentionally shipped on disk; embedding
-    // two entry points does not embed their entire generated type graph.
-    let packaged = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/summaries");
-    let mut available = modules
+    let available = modules
         .iter()
         .map(|name| name.to_string())
         .collect::<BTreeSet<_>>();
-    for path in std::fs::read_dir(packaged)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-    {
-        if path
-            .extension()
-            .is_some_and(|extension| extension == "typi")
-        {
-            available.insert(path.file_stem().unwrap().to_string_lossy().into_owned());
-        }
-    }
+    let provider_available = |name: &str| {
+        available.contains(name)
+            || crate::commands::source_libraries::imported_std_source_path(
+                name,
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"),
+            )
+            .is_some_and(|path| path.is_file())
+    };
     let mut missing = Vec::new();
     for entry in EMBEDDED_STD_INTERFACES {
         if entry.namespace {
-            let mut lines = entry.summary.lines();
-            assert_eq!(lines.next(), Some(entry.module));
-            for line in lines {
-                let child = line.strip_prefix("module ").expect("namespace child");
-                assert!(modules.contains(format!("{}.{child}", entry.module).as_str()));
-            }
             continue;
         }
-        let (name, interface) = cached_embedded_std_interface(entry.summary)
+        let (name, interface) = cached_embedded_std_interface(entry)
             .unwrap_or_else(|| panic!("invalid embedded interface {}", entry.module));
         assert_eq!(name, entry.module);
         // Bare names in constructor bodies are source-local aliases, not
@@ -176,17 +178,16 @@ fn embedded_catalog_has_valid_complete_dependency_closure() {
             // Qualified nominal references can name either a provider module
             // or its exported type. Resolve the longest available provider.
             let mut provider = dependency.as_str();
-            while !available.contains(provider) {
+            while !provider_available(provider) {
                 let Some((parent, _)) = provider.rsplit_once('.') else {
                     break;
                 };
                 provider = parent;
             }
             let namespace_candidate = interface.dependency_modules.iter().any(|candidate| {
-                candidate.starts_with(&format!("{dependency}."))
-                    && available.contains(candidate.as_str())
+                candidate.starts_with(&format!("{dependency}.")) && provider_available(candidate)
             });
-            if !available.contains(provider) && !namespace_candidate {
+            if !provider_available(provider) && !namespace_candidate {
                 missing.push(format!(
                     "{} requires unavailable {dependency}",
                     entry.module

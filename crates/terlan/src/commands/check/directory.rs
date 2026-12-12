@@ -553,20 +553,16 @@ pub(crate) fn run_check_dir(
         }
         has_errors = has_errors || !include_expansion_diagnostics.is_empty();
 
-        let (diagnostics, receiver_calls) =
-            crate::terlan_typeck::checked_receiver_calls::capture(|| {
-                if include_expansion_diagnostics.is_empty() {
-                    let mut diagnostics = type_check_syntax_module_output_with_templates(
-                        &syntax_output,
-                        &resolved,
-                        file,
-                    );
-                    diagnostics.extend(check_config_declarations_syntax_output(&syntax_output));
-                    diagnostics
-                } else {
-                    Vec::new()
-                }
-            });
+        let (diagnostics, checked_inputs) = crate::terlan_typeck::checked_lowering::capture(|| {
+            if include_expansion_diagnostics.is_empty() {
+                let mut diagnostics =
+                    type_check_syntax_module_output_with_templates(&syntax_output, &resolved, file);
+                diagnostics.extend(check_config_declarations_syntax_output(&syntax_output));
+                diagnostics
+            } else {
+                Vec::new()
+            }
+        });
         for diag in &diagnostics {
             let is_warning = matches!(diag.severity, crate::terlan_typeck::DiagSeverity::Warning);
             has_errors = has_errors || !is_warning;
@@ -583,7 +579,7 @@ pub(crate) fn run_check_dir(
                 state.diagnostic_format,
             );
         }
-        let mut core = receiver_calls.lower(|| {
+        let mut core = checked_inputs.lower(|| {
             crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved)
         });
         core.source.source_path = Some(file.to_string_lossy().into_owned());

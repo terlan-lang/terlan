@@ -24,11 +24,11 @@ pub opaque type ByteLengthQueuingStrategy.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ByteLengthQueuingStrategy/highWaterMark)
  */
-pub (receiver: ByteLengthQueuingStrategy) high_water_mark(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ByteLengthQueuingStrategy) high_water_mark(): std.js.Number.JsNumber.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ByteLengthQueuingStrategy/size)
  */
-pub (receiver: ByteLengthQueuingStrategy) size(): std.js.Dom.QueuingStrategySize[std.js.ArrayBufferView] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ByteLengthQueuingStrategy) size(): std.js.Dom.QueuingStrategySize[std.js.ArrayBufferView].

@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCEncodedFrameMetadata.
 
-pub (receiver: RTCEncodedFrameMetadata) contributing_sources(): Option[std.js.Array[JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedFrameMetadata) contributing_sources(): Option[std.js.Array[JsNumber]].
 
-pub (receiver: RTCEncodedFrameMetadata) mime_type(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedFrameMetadata) mime_type(): Option[std.js.String.JsString].
 
-pub (receiver: RTCEncodedFrameMetadata) payload_type(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedFrameMetadata) payload_type(): Option[JsNumber].
 
-pub (receiver: RTCEncodedFrameMetadata) rtp_timestamp(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedFrameMetadata) rtp_timestamp(): Option[JsNumber].
 
-pub (receiver: RTCEncodedFrameMetadata) synchronization_source(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedFrameMetadata) synchronization_source(): Option[JsNumber].

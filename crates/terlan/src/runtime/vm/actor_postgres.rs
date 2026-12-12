@@ -5,13 +5,15 @@ use crate::runtime::vm::postgres::VmPostgresDriverRequest;
     test,
     all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
 ))]
-use crate::runtime::vm::postgres::{VmPostgresConnectConfig, VmPostgresConnection, VmPostgresPool};
+use crate::runtime::vm::postgres::{
+    VmPostgresConnectConfig, VmPostgresConnection, VmPostgresPool, VmPostgresTransaction,
+};
 use crate::{
     runtime::vm::{
         postgres::{
             VmPostgresDeadline, VmPostgresDecodeType, VmPostgresDriverCompletion,
             VmPostgresDriverControl, VmPostgresQueryTarget, VmPostgresReply,
-            VmPostgresRequestContext, VmPostgresRow, VmPostgresTransaction,
+            VmPostgresRequestContext, VmPostgresRow,
         },
         timer::VmTimerEvent,
     },
@@ -106,6 +108,10 @@ impl VmActorRuntime {
             parameters,
         )
     }
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn postgres_batch_execute(
         &mut self,
         owner: VmProcessId,
@@ -148,6 +154,10 @@ impl VmActorRuntime {
         )
     }
 
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn postgres_finish_transaction(
         &mut self,
         owner: VmProcessId,

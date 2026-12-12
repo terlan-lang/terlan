@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type CookieListItem.
 
-pub (receiver: CookieListItem) name(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieListItem) name(): Option[JsString].
 
-pub (receiver: CookieListItem) value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieListItem) value(): Option[JsString].

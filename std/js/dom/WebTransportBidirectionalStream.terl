@@ -25,13 +25,13 @@ pub opaque type WebTransportBidirectionalStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportBidirectionalStream/readable)
  */
-pub (receiver: WebTransportBidirectionalStream) readable(): std.js.Dom.ReadableStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportBidirectionalStream) readable(): std.js.Dom.ReadableStream.
 
 /**
  * The **`writable`** read-only property of the WebTransportBidirectionalStream interface returns a WebTransportSendStream instance that can be used to write outgoing data.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportBidirectionalStream/writable)
  */
-pub (receiver: WebTransportBidirectionalStream) writable(): std.js.Dom.WritableStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportBidirectionalStream) writable(): std.js.Dom.WritableStream.

@@ -29,83 +29,83 @@ pub opaque type MediaStream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/active)
  */
-pub (receiver: MediaStream) active(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) active(): Bool.
 
 /**
  * The **`id`** read-only property of the MediaStream interface is a string containing 36 characters denoting a unique identifier (GUID) for the object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/id)
  */
-pub (receiver: MediaStream) id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) id(): JsString.
 
 /**
  * The **`addTrack()`** method of the MediaStream interface adds a new track to the stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/addTrack)
  */
-pub (receiver: MediaStream) add_track(track: MediaStreamTrack): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) add_track(track: MediaStreamTrack): Unit.
 
 /**
  * The **`clone()`** method of the MediaStream interface creates a duplicate of the `MediaStream`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/clone)
  */
-pub (receiver: MediaStream) clone(): MediaStream ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) clone(): MediaStream.
 
 /**
  * The **`getAudioTracks()`** method of the stream's track set where MediaStreamTrack.kind is `audio`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/getAudioTracks)
  */
-pub (receiver: MediaStream) get_audio_tracks(): Array[MediaStreamTrack] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) get_audio_tracks(): Array[MediaStreamTrack].
 
 /**
  * The **`getTrackById()`** method of the MediaStream interface returns a MediaStreamTrack object representing the track with the specified ID string.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/getTrackById)
  */
-pub (receiver: MediaStream) get_track_by_id(track_id: JsString): Option[MediaStreamTrack] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) get_track_by_id(track_id: JsString): Option[MediaStreamTrack].
 
 /**
  * The **`getTracks()`** method of the stream's track set, regardless of MediaStreamTrack.kind.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/getTracks)
  */
-pub (receiver: MediaStream) get_tracks(): Array[MediaStreamTrack] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) get_tracks(): Array[MediaStreamTrack].
 
 /**
  * The **`getVideoTracks()`** method of the ```js-nolint getVideoTracks() ``` None.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/getVideoTracks)
  */
-pub (receiver: MediaStream) get_video_tracks(): Array[MediaStreamTrack] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) get_video_tracks(): Array[MediaStreamTrack].
 
 /**
  * The **`removeTrack()`** method of the MediaStream interface removes a ```js-nolint removeTrack(track) ``` - `track` - : A MediaStreamTrack that will be removed from the stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaStream/removeTrack)
  */
-pub (receiver: MediaStream) remove_track(track: MediaStreamTrack): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaStream) remove_track(track: MediaStreamTrack): Unit.
 
+@compiler.intrinsic
 pub (receiver: MediaStream) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: MediaStream) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

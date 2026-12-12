@@ -34,10 +34,10 @@ pub query_parameters_and_all_row_accessors(): Bool ->
                     row.int("number") == Ok(42)
                         and row.string("label") == Ok("terlan")
                         and row.bool("enabled") == Ok(true)
-                        and case row.json("document") {
+                        and (case row.json("document") {
     Ok(document) -> Json.as_int(document) == Ok(7);
     Err(_) -> false
-};
+});
                 _ -> false
             },
     ).
@@ -59,13 +59,13 @@ pub database_and_decode_errors_are_typed(): Bool ->
     with_pool(
         (pool) ->
             execute(pool, "SELECT nonexistent_fixture_column", []).is_err()
-                and case query_one(pool, "SELECT NULL::text AS empty, 1::bigint AS number", []) {
+                and (case query_one(pool, "SELECT NULL::text AS empty, 1::bigint AS number", []) {
     Ok(Some(row)) ->
         row.string("empty").is_err()
             and row.string("number").is_err()
             and row.int("missing").is_err();
     _ -> false
-},
+}),
     ).
 
 commit_body(connection: Connection): Result[Int, Error] ->
@@ -84,13 +84,13 @@ pub transaction_commits_and_rolls_back_with_local_callbacks(): Bool ->
             execute(pool, "CREATE TABLE source_worker_transaction (number bigint)", []) == Ok(0)
                 and transaction(pool, commit_body) == Ok(1)
                 and transaction(pool, rollback_body).is_err()
-                and case query(pool, "SELECT number FROM source_worker_transaction ORDER BY number", []) {
+                and (case query(pool, "SELECT number FROM source_worker_transaction ORDER BY number", []) {
     Ok([row]) ->
         row.int("number") == Ok(1)
             and execute(pool, "DELETE FROM source_worker_transaction", []) == Ok(1)
             and execute(pool, "DROP TABLE source_worker_transaction", []) == Ok(0);
     _ -> false
-},
+}),
     ).
 
 @test

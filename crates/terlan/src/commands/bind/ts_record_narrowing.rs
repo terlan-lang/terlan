@@ -86,8 +86,6 @@ pub(super) fn project(
         records.modules.push(DomModulePlan {
             object_type: true,
             source_path: format!("{directory}/{name}.terl"),
-            interface_path: format!("{directory}/{name}.terli"),
-            summary_path: format!("std/summaries/{path}.typi"),
             test_path: format!("{directory}/{name}Test.terl"),
             module_path: path,
             type_name: name,

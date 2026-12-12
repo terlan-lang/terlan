@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type MediaImage.
 
-pub (receiver: MediaImage) sizes(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaImage) sizes(): Option[JsString].
 
-pub (receiver: MediaImage) src(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaImage) src(): JsString.
 
-pub (receiver: MediaImage) type_(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaImage) type_(): Option[JsString].

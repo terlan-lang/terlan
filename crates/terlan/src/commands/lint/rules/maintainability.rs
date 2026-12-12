@@ -71,7 +71,7 @@ fn is_test_source_path(path: &Path) -> bool {
     }) || path
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("Test.terl") || name.ends_with("Test.terli"))
+        .is_some_and(|name| name.ends_with("Test.terl"))
 }
 
 fn first_unstructured_debug_call_column(line: &str) -> Option<usize> {

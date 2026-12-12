@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type AuthenticationExtensionsLargeBlobOutputs.
 
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) blob(): Option[std.js.ArrayBuffer] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobOutputs) blob(): Option[std.js.ArrayBuffer].
 
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) supported(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobOutputs) supported(): Option[Bool].
 
-pub (receiver: AuthenticationExtensionsLargeBlobOutputs) written(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AuthenticationExtensionsLargeBlobOutputs) written(): Option[Bool].

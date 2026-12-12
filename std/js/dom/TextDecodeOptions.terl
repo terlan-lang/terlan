@@ -14,5 +14,5 @@ module std.js.Dom.TextDecodeOptions.
 
 pub opaque type TextDecodeOptions.
 
-pub (receiver: TextDecodeOptions) stream(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextDecodeOptions) stream(): std.core.Option[Bool].

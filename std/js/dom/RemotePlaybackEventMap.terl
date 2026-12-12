@@ -16,11 +16,11 @@ import std.js.Dom.{Event}.
 
 pub opaque type RemotePlaybackEventMap.
 
-pub (receiver: RemotePlaybackEventMap) connect(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RemotePlaybackEventMap) connect(): Event.
 
-pub (receiver: RemotePlaybackEventMap) connecting(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RemotePlaybackEventMap) connecting(): Event.
 
-pub (receiver: RemotePlaybackEventMap) disconnect(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RemotePlaybackEventMap) disconnect(): Event.

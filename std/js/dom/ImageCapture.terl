@@ -28,29 +28,29 @@ pub opaque type ImageCapture.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageCapture/track)
  */
-pub (receiver: ImageCapture) track(): std.js.Dom.MediaStreamTrack ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageCapture) track(): std.js.Dom.MediaStreamTrack.
 
 /**
  * The **`getPhotoCapabilities()`** method of the ImageCapture interface returns a Promise that resolves with an object containing the ranges of available configuration options.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageCapture/getPhotoCapabilities)
  */
-pub (receiver: ImageCapture) get_photo_capabilities(): Promise[std.js.Dom.PhotoCapabilities] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageCapture) get_photo_capabilities(): Promise[std.js.Dom.PhotoCapabilities].
 
 /**
  * The **`getPhotoSettings()`** method of the ImageCapture interface returns a Promise that resolves with an object containing the current photo configuration settings.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageCapture/getPhotoSettings)
  */
-pub (receiver: ImageCapture) get_photo_settings(): Promise[PhotoSettings] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageCapture) get_photo_settings(): Promise[PhotoSettings].
 
 /**
  * The **`takePhoto()`** method of the device sourcing a MediaStreamTrack and returns a Promise that resolves with a Blob containing the data.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ImageCapture/takePhoto)
  */
-pub (receiver: ImageCapture) take_photo(photo_settings: std.core.Option[PhotoSettings]): Promise[std.js.Dom.Blob] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageCapture) take_photo(photo_settings: std.core.Option[PhotoSettings]): Promise[std.js.Dom.Blob].

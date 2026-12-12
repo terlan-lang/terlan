@@ -40,24 +40,20 @@ pub next_id(current: Int): Int ->
 pub clear_draft(): String -> "".
 
 pub edit_item(item: TodoItem): TodoItem ->
-    TodoItem {
-        id: item#TodoItem.id,
-        title: item#TodoItem.title + " edited",
-        completed: item#TodoItem.completed,
-    }.
+    TodoItem {id: item.id, title: item.title + " edited", completed: item.completed}.
 
 pub toggle_item(item: TodoItem): TodoItem ->
     TodoItem {
-        id: item#TodoItem.id,
-        title: item#TodoItem.title,
+        id: item.id,
+        title: item.title,
         completed: if {
-            item#TodoItem.completed -> false;
+            item.completed -> false;
             _ -> true
         },
     }.
 
 pub keep_item(item: TodoItem, removed_id: Int): Bool ->
-    item#TodoItem.id != removed_id.
+    item.id != removed_id.
 
 pub select_filter(filter: String): String ->
     filter.
@@ -65,10 +61,10 @@ pub select_filter(filter: String): String ->
 pub visible(item: TodoItem, filter: String): Bool ->
     if {
         filter == "active" -> if {
-            item#TodoItem.completed -> false;
+            item.completed -> false;
             _ -> true
         };
-        filter == "completed" -> item#TodoItem.completed;
+        filter == "completed" -> item.completed;
         _ -> true
     }.
 
@@ -80,6 +76,6 @@ pub list_state(count: Int): String ->
 
 pub render_row(item: TodoItem): String ->
     if {
-        item#TodoItem.completed -> item#TodoItem.title + ":done";
-        _ -> item#TodoItem.title + ":active"
+        item.completed -> item.title + ":done";
+        _ -> item.title + ":active"
     }.

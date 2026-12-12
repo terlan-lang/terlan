@@ -58,12 +58,12 @@ pub fn run_std_source_naming(root: &Path) -> QualityResult<StdSourceNamingSummar
 /// - `root`: repository root containing `std/`.
 ///
 /// Output:
-/// - Sorted absolute paths to `.terl` and `.terli` files.
+/// - Sorted absolute paths to `.terl` files.
 ///
 /// Transformation:
 /// - Skips cached summaries, disabled scratch material, and generated docs
-///   fixtures while keeping implementation and interface files, including
-///   generated `std/js` bindings.
+///   fixtures while keeping source files, including generated `std/js`
+///   bindings.
 fn collect_hand_authored_std_sources(root: &Path) -> QualityResult<Vec<PathBuf>> {
     let std = root.join("std");
     let mut sources = Vec::new();
@@ -139,7 +139,7 @@ fn should_skip_dir(root: &Path, dir: &Path) -> bool {
 /// - `path`: candidate file path.
 ///
 /// Output:
-/// - `true` for `.terl` and `.terli`.
+/// - `true` for `.terl`.
 ///
 /// Transformation:
 /// - Checks the extension only; malformed `.tert` files are handled as
@@ -147,7 +147,7 @@ fn should_skip_dir(root: &Path, dir: &Path) -> bool {
 fn is_terlan_source(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| matches!(extension, "terl" | "terli"))
+        .is_some_and(|extension| extension == "terl")
 }
 
 /// Checks one std source filename against its module declaration.

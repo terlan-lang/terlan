@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type AnalyserOptions.
 
-pub (receiver: AnalyserOptions) fft_size(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserOptions) fft_size(): Option[JsNumber].
 
-pub (receiver: AnalyserOptions) max_decibels(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserOptions) max_decibels(): Option[JsNumber].
 
-pub (receiver: AnalyserOptions) min_decibels(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserOptions) min_decibels(): Option[JsNumber].
 
-pub (receiver: AnalyserOptions) smoothing_time_constant(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserOptions) smoothing_time_constant(): Option[JsNumber].

@@ -22,10 +22,10 @@ fn run_interface_success_and_error_paths() {
     let dir = make_temp_dir("interface_paths");
     let success_dir = dir.join("success");
     fs::create_dir_all(&success_dir).expect("create success dir");
-    let interface_path = success_dir.join("fixture.terli");
+    let interface_path = success_dir.join("fixture.terl");
     fs::write(
         &interface_path,
-        "//! Cache contract interface.\nmodule cache_contract.\nimport std.core.Result.{Result}.\n\n/// User ID alias.\npub type UserId = Int.\n\n/// User ID box alias.\npub type UserBox[T] = {box, T}.\n\n/// Cache handle.\npub opaque type Cache.\n\n/// Reads a value from the cache.\npub get(Cache: Cache, Key: Binary): Result[Binary, not_found].\n\n/// Trait for logging values.\npub trait Logger[A] {\n    log(V: A): Dynamic.\n}.\n",
+        "//! Cache contract source.\nmodule cache_contract.\nimport std.core.Result.{Err, Result}.\n\n/// User ID alias.\npub type UserId = Int.\n\n/// User ID box alias.\npub type UserBox[T] = {Atom[\"box\"], T}.\n\n/// Cache handle.\npub opaque type Cache.\n\n/// Reads a value from the cache.\npub type CacheContractMissing.\npub get(cache: Cache, key: Int): Result[Int, CacheContractMissing] -> Err(CacheContractMissing).\n\n/// Trait for logging values.\npub trait Logger[A] {\n    log(value: A): String.\n}.\n",
     )
     .expect("write interface fixture");
     let path = interface_path.to_string_lossy().to_string();
@@ -42,20 +42,19 @@ fn run_interface_success_and_error_paths() {
         .expect("read cached interface");
     let emitted_deps = commands::interface_cache::read_manifest(&out_dir, "cache_contract")
         .expect("read cached dependencies");
-    assert!(emitted.contains("//! Cache contract interface."));
+    assert!(emitted.contains("//! Cache contract source."));
     assert!(emitted.contains("/// User ID alias."));
     assert!(emitted.contains("pub type UserId =\n    Int."));
     assert!(emitted.contains("/// User ID box alias."));
-    assert!(emitted.contains("pub type UserBox[T] =\n    {box, T}."));
+    assert!(emitted.contains("pub type UserBox[T] =\n    {Atom[\"box\"], T}."));
     assert!(emitted.contains("/// Cache handle."));
     assert!(emitted.contains("/// Reads a value from the cache."));
     assert!(emitted.contains("pub opaque type Cache."));
-    assert!(
-        emitted.contains("pub get(Cache: Cache, Key: Binary): std.core.Result[Binary, not_found].")
-    );
+    assert!(emitted
+        .contains("pub get(cache: Cache, key: Int): std.core.Result[Int, CacheContractMissing]."));
     assert!(emitted.contains("/// Trait for logging values."));
     assert!(emitted.contains("pub trait Logger[A]"));
-    assert!(emitted.contains("log(V: A): Dynamic."));
+    assert!(emitted.contains("log(value: A): String."));
     assert_eq!(emitted_deps.module, "cache_contract");
     assert_eq!(
         emitted_deps.syntax_contract_identity.schema,
@@ -86,7 +85,7 @@ fn run_interface_success_and_error_paths() {
 
     let out_dir = dir.join("write_fail");
     fs::create_dir_all(&out_dir).expect("create out");
-    fs::create_dir_all(out_dir.join("cache_contract.typi")).expect("create conflicting target");
+    fs::create_dir_all(out_dir.join("interfaces.typi")).expect("create conflicting target");
     let exit = commands::interface::run(
         &[path],
         &CliState {
@@ -116,7 +115,7 @@ fn run_interface_accepts_source_modules() {
     fs::create_dir_all(&source_dir).expect("create source dir");
     let source = fixture(
         &source_dir,
-        "//! Source interface.\nmodule source_contract.\n\n/// Box alias.\npub type Boxed[T] = {box, T}.\n\n/// Adds two ints.\npub add(left: Int, right: Int): Int ->\n    left + right.\n",
+        "//! Source interface.\nmodule source_contract.\n\n/// Box alias.\npub type Boxed[T] = {Atom[\"box\"], T}.\n\n/// Adds two ints.\npub add(left: Int, right: Int): Int ->\n    left + right.\n",
     );
     let out_dir = dir.join("out");
 
@@ -134,7 +133,7 @@ fn run_interface_accepts_source_modules() {
     let emitted_deps = commands::interface_cache::read_manifest(&out_dir, "source_contract")
         .expect("read cached dependencies");
     assert!(emitted.contains("//! Source interface."));
-    assert!(emitted.contains("pub type Boxed[T] =\n    {box, T}."));
+    assert!(emitted.contains("pub type Boxed[T] =\n    {Atom[\"box\"], T}."));
     assert!(emitted.contains("pub add(left: Int, right: Int): Int."));
     assert_eq!(emitted_deps.module, "source_contract");
     assert!(emitted_deps.dependencies.is_empty());

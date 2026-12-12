@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type MediaRecorderOptions.
 
-pub (receiver: MediaRecorderOptions) audio_bits_per_second(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaRecorderOptions) audio_bits_per_second(): Option[JsNumber].
 
-pub (receiver: MediaRecorderOptions) bits_per_second(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaRecorderOptions) bits_per_second(): Option[JsNumber].
 
-pub (receiver: MediaRecorderOptions) mime_type(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaRecorderOptions) mime_type(): Option[std.js.String.JsString].
 
-pub (receiver: MediaRecorderOptions) video_bits_per_second(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaRecorderOptions) video_bits_per_second(): Option[JsNumber].

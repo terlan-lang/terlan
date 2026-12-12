@@ -16,23 +16,23 @@ import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
 
 pub opaque type WindowEventMap.
 
-pub (receiver: WindowEventMap) dom_content_loaded(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) dom_content_loaded(): Event.
 
-pub (receiver: WindowEventMap) devicemotion(): std.js.Dom.DeviceMotionEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) devicemotion(): std.js.Dom.DeviceMotionEvent.
 
-pub (receiver: WindowEventMap) deviceorientation(): DeviceOrientationEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) deviceorientation(): DeviceOrientationEvent.
 
-pub (receiver: WindowEventMap) deviceorientationabsolute(): DeviceOrientationEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) deviceorientationabsolute(): DeviceOrientationEvent.
 
-pub (receiver: WindowEventMap) gamepadconnected(): GamepadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) gamepadconnected(): GamepadEvent.
 
-pub (receiver: WindowEventMap) gamepaddisconnected(): GamepadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) gamepaddisconnected(): GamepadEvent.
 
-pub (receiver: WindowEventMap) orientationchange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: WindowEventMap) orientationchange(): Event.

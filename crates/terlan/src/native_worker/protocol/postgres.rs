@@ -20,6 +20,7 @@ pub(super) fn admits(operation: &str) -> bool {
             | "runtime.postgres.query"
             | "runtime.postgres.query_one"
             | "runtime.postgres.execute"
+            | "runtime.postgres.batch_execute"
             | "runtime.postgres.begin"
             | "runtime.postgres.commit"
             | "runtime.postgres.rollback"

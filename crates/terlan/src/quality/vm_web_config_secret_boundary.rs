@@ -13,7 +13,8 @@ const REQUIRED_CONFIG_SYNTAX_ANCHORS: &[&str] = &[
     "SyntaxConfigValueOutput",
     "is_config_declaration_kind",
     "parse_config_entries",
-    "ConfigEntryParser",
+    "terlan_source_parser::parse_metadata",
+    "terlan_syntax_lowering::lower_metadata",
 ];
 
 const REQUIRED_CONFIG_CONTRACT_ANCHORS: &[&str] = &[
@@ -31,14 +32,6 @@ const REQUIRED_TLS_STD_ANCHORS: &[&str] = &[
     "pub auto(domains: List[String], email: String): Config",
     "pub manual(cert: String, key: String): Config",
     "pub internal(server_name: String): Config",
-];
-
-const REQUIRED_GENERATED_TLS_CONFIG_ANCHORS: &[&str] = &[
-    "pub type Config =",
-    "passphrase_env: Option[String]",
-    "pub auto(domains: List[String], email: String): Config.",
-    "pub manual(cert: String, key: String): Config.",
-    "pub internal(server_name: String): Config.",
 ];
 
 const REQUIRED_PORT_STD_ANCHORS: &[&str] = &[
@@ -145,7 +138,6 @@ const REQUIRED_GATE_TERMS: &[&str] = &[
 const CONFIG_SCHEMAS: &[&str] = &[
     "syntax-output config declarations",
     "std.http.Tls.Config",
-    "generated std.http.Tls config summary",
     "std.db.Postgres.Config",
     "std.vm.Port.Command environment",
     "project manifest [server.tls]",
@@ -260,12 +252,6 @@ pub fn run_vm_web_config_secret_boundary(
         "std/http/Tls.terl",
         REQUIRED_TLS_STD_ANCHORS,
         "typed TLS stdlib config",
-    )?);
-    diagnostics.extend(validate_required_terms(
-        root,
-        "std/summaries/std.http.Tls.typi",
-        REQUIRED_GENERATED_TLS_CONFIG_ANCHORS,
-        "generated TLS config summary",
     )?);
     diagnostics.extend(validate_postgres_contract(root)?);
     diagnostics.extend(validate_required_terms(

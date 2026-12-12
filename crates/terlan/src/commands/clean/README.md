@@ -27,13 +27,12 @@ The command removes:
 ```text
 _build/
 .terlan/tmp/
-.terlan/interfaces.tic*
-<configured-source-root>/.terlan/interfaces.tic*
+.terlan/interfaces.typi*
+<configured-source-root>/.terlan/interfaces.typi*
 ```
 
 It reads `[build].source_roots`, skips absent paths, and reports every removed
-path. Legacy `.typi*` sidecars are removed during migration. Interface summaries
-are compiler cache entries; package, registry, TLS,
+path. Interface bundles are compiler cache entries; package, registry, TLS,
 and other nested `.terlan` state is preserved. Configured roots that resolve
 outside the project are rejected before their cache is touched.
 

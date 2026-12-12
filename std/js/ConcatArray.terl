@@ -18,11 +18,11 @@ import std.js.String.{JsString}.
 
 pub opaque type ConcatArray[T].
 
-pub (receiver: ConcatArray[T]) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConcatArray[T]) length(): JsNumber.
 
-pub (receiver: ConcatArray[T]) join(separator: Option[JsString]): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConcatArray[T]) join(separator: Option[JsString]): JsString.
 
-pub (receiver: ConcatArray[T]) slice(start: Option[JsNumber], end: Option[JsNumber]): std.js.Array[T] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConcatArray[T]) slice(start: Option[JsNumber], end: Option[JsNumber]): std.js.Array[T].

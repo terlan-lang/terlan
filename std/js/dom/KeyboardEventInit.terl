@@ -21,26 +21,26 @@ pub opaque type KeyboardEventInit.
 /**
  * @deprecated
  */
-pub (receiver: KeyboardEventInit) char_code(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) char_code(): Option[JsNumber].
 
-pub (receiver: KeyboardEventInit) code(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) code(): Option[JsString].
 
-pub (receiver: KeyboardEventInit) is_composing(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) is_composing(): Option[Bool].
 
-pub (receiver: KeyboardEventInit) key(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) key(): Option[JsString].
 
 /**
  * @deprecated
  */
-pub (receiver: KeyboardEventInit) key_code(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) key_code(): Option[JsNumber].
 
-pub (receiver: KeyboardEventInit) location(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) location(): Option[JsNumber].
 
-pub (receiver: KeyboardEventInit) repeat(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyboardEventInit) repeat(): Option[Bool].

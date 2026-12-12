@@ -16,44 +16,44 @@ import std.core.{Option}.
 
 pub opaque type EventModifierInit.
 
-pub (receiver: EventModifierInit) alt_key(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) alt_key(): Option[Bool].
 
-pub (receiver: EventModifierInit) ctrl_key(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) ctrl_key(): Option[Bool].
 
-pub (receiver: EventModifierInit) meta_key(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) meta_key(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_alt_graph(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_alt_graph(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_caps_lock(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_caps_lock(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_fn(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_fn(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_fn_lock(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_fn_lock(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_hyper(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_hyper(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_num_lock(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_num_lock(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_scroll_lock(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_scroll_lock(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_super(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_super(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_symbol(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_symbol(): Option[Bool].
 
-pub (receiver: EventModifierInit) modifier_symbol_lock(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) modifier_symbol_lock(): Option[Bool].
 
-pub (receiver: EventModifierInit) shift_key(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventModifierInit) shift_key(): Option[Bool].

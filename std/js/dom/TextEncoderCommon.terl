@@ -19,5 +19,5 @@ pub opaque type TextEncoderCommon.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextEncoder/encoding)
  */
-pub (receiver: TextEncoderCommon) encoding(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextEncoderCommon) encoding(): std.js.String.JsString.

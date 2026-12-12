@@ -1,7 +1,7 @@
 module native_meta.
 
-target erlang with native_boundary.
+@compiler.native {native_meta.length}
+pub length[T](items: List[T]): Int.
 
-pub length[T](A: Array[T]): Int -> 0.
-
-native core module NativeArray { # [ native ( normal ) ] length [ T ] ( A : Array [ T ] ) : Int . # [ native ( dirty_cpu ) ] push [ T ] ( A : Array [ T ] , Value : T ) : Array [ T ] . }.
+@compiler.native {native_meta.push}
+pub push[T](items: List[T], value: T): List[T].

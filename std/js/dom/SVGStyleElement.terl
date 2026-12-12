@@ -23,24 +23,24 @@ import std.js.String.{JsString}.
  */
 pub opaque type SVGStyleElement.
 
-pub (receiver: SVGStyleElement) disabled(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGStyleElement) disabled(): Bool.
 
 /**
  * The **`SVGStyleElement.media`** property is a media query string corresponding to the `media` attribute of the given SVG style element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGStyleElement/media)
  */
-pub (receiver: SVGStyleElement) media(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGStyleElement) media(): JsString.
 
 /**
  * The **`SVGStyleElement.title`** property is a string corresponding to the `title` attribute of the given SVG style element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGStyleElement/title)
  */
-pub (receiver: SVGStyleElement) title(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGStyleElement) title(): JsString.
 
 /**
  * The **`SVGStyleElement.type`** property returns the type of the current style.
@@ -48,19 +48,19 @@ pub (receiver: SVGStyleElement) title(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGStyleElement/type)
  */
-pub (receiver: SVGStyleElement) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGStyleElement) type_(): JsString.
 
+@compiler.intrinsic
 pub (receiver: SVGStyleElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGStyleElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

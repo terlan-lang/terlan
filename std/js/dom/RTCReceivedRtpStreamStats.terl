@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCReceivedRtpStreamStats.
 
-pub (receiver: RTCReceivedRtpStreamStats) jitter(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCReceivedRtpStreamStats) jitter(): Option[JsNumber].
 
-pub (receiver: RTCReceivedRtpStreamStats) packets_lost(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCReceivedRtpStreamStats) packets_lost(): Option[JsNumber].
 
-pub (receiver: RTCReceivedRtpStreamStats) packets_received(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCReceivedRtpStreamStats) packets_received(): Option[JsNumber].

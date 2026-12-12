@@ -3,4 +3,6 @@ module typed_css.WrongUnit.
 import std.core.Option.
 import std.css.Values.{ms}.
 import std.css.properties.Width.{Checked, length}.
-pub invalid(): Option[Checked] -> length(ms(100.0)).
+
+pub invalid(): Option[Checked] ->
+    length(ms(100.0)).

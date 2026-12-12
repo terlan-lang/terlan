@@ -21,67 +21,67 @@ pub opaque type NavigatorID.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appCodeName)
  */
-pub (receiver: NavigatorID) app_code_name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) app_code_name(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appName)
  */
-pub (receiver: NavigatorID) app_name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) app_name(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/appVersion)
  */
-pub (receiver: NavigatorID) app_version(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) app_version(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/platform)
  */
-pub (receiver: NavigatorID) platform(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) platform(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/product)
  */
-pub (receiver: NavigatorID) product(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) product(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/productSub)
  */
-pub (receiver: NavigatorID) product_sub(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) product_sub(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/userAgent)
  */
-pub (receiver: NavigatorID) user_agent(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) user_agent(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendor)
  */
-pub (receiver: NavigatorID) vendor(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) vendor(): JsString.
 
 /**
  * @deprecated
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/vendorSub)
  */
-pub (receiver: NavigatorID) vendor_sub(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorID) vendor_sub(): JsString.

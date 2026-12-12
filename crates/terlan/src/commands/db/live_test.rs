@@ -2,12 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use super::run;
 use super::test_support::{remove_dir, temp_db_dir};
 use crate::runtime::vm::postgres::{VmPostgresDecodedValue, VmPostgresTransaction};
 use crate::runtime::vm::postgres_command::VmPostgresCommandClient;
 use crate::terlan_native::postgres;
-use crate::CliCommand;
+
+const POSTGRES_COMMAND_PACKAGE_REV: &str = "4204dff8bc255513899faddaddd7edc2bda0adbb";
 
 const LIVE_POSTGRES_SKIP_MESSAGE: &str =
     "skipping live Postgres migration lifecycle: TERLAN_TEST_POSTGRES_URL is not configured";
@@ -64,7 +64,10 @@ struct LiveMigrationEvidence {
 }
 
 fn run_db_migration_lifecycle(database_url: &str) -> LiveMigrationEvidence {
-    let directory = temp_db_dir("run_db_migration_lifecycle_against_live_postgres_when_configured");
+    let root = temp_db_dir("run_db_migration_lifecycle_against_live_postgres_when_configured");
+    prepare_package_project(&root);
+    let directory = root.join("db/migrations");
+    fs::create_dir_all(&directory).expect("create migrations directory");
     fs::write(
         directory.join("20260619123000_create_live_users.sql"),
         CREATE_LIVE_USERS_SQL,
@@ -113,7 +116,7 @@ fn run_db_migration_lifecycle(database_url: &str) -> LiveMigrationEvidence {
     );
 
     let evidence = run_schema_snapshot_lifecycle(database_url, &config, &directory);
-    remove_dir(&directory);
+    remove_dir(&root);
     evidence
 }
 
@@ -124,9 +127,23 @@ fn prove_failed_migration_is_atomic(
 ) {
     let failing_migration = directory.join("20260619123200_fail_atomically.sql");
     fs::write(&failing_migration, FAIL_ATOMICALLY_SQL).expect("write failing migration");
-    assert_eq!(
-        run_db_command("migrate", database_url, directory, false),
-        ExitCode::from(1)
+    let failure = db_cli_command(vec![
+        "migrate".into(),
+        "--database-url".into(),
+        database_url.into(),
+        directory.display().to_string(),
+    ])
+    .output()
+    .expect("run failing package migration");
+    assert!(!failure.status.success(), "invalid migration must fail");
+    let stderr = String::from_utf8_lossy(&failure.stderr);
+    assert!(
+        stderr.contains("missing_table"),
+        "original SQL failure was lost: {stderr}"
+    );
+    assert!(
+        !stderr.contains("another command is already in progress"),
+        "rollback raced unread results: {stderr}"
     );
 
     let mut client =
@@ -296,6 +313,15 @@ fn type_check_live_sql_contract(
 }
 
 fn write_live_migration_evidence(evidence: &LiveMigrationEvidence) {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(crate::validation::sql_verifier::POSTGRES_TEST_VERIFIER);
+    let verifier_fingerprint = format!(
+        "sha256:{}",
+        digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    );
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
@@ -305,7 +331,11 @@ fn write_live_migration_evidence(evidence: &LiveMigrationEvidence) {
     let parent = path.parent().expect("live evidence path parent");
     fs::create_dir_all(parent).expect("create live migration evidence directory");
     let report = serde_json::json!({
-        "schema": "terlan.vm-db-migration-live-evidence.v1",
+        "schema": "terlan.vm-db-migration-live-evidence.v2",
+        "package_command_revision": POSTGRES_COMMAND_PACKAGE_REV,
+        "package_adapter_required": true,
+        "package_verifier_abi": "sql_analyze",
+        "package_verifier_fingerprint": verifier_fingerprint,
         "migration_snapshot_id": evidence.migration_snapshot_id,
         "schema_fingerprint": evidence.schema_fingerprint,
         "replay_migration_snapshot_id": evidence.replay_migration_snapshot_id,
@@ -345,11 +375,26 @@ fn run_db_command(
     run_cli(args)
 }
 
+fn db_cli_command(mut args: Vec<String>) -> std::process::Command {
+    let mut command = std::process::Command::new(compiler_executable());
+    if let Some(index) = args.iter().position(|arg| arg == "--database-url") {
+        args.remove(index);
+        command.env("TERLAN_DATABASE_URL", args.remove(index));
+    }
+    command.arg("db").args(args);
+    command
+}
+
 fn run_cli(args: Vec<String>) -> ExitCode {
-    run(CliCommand {
-        verb: Some("db".to_string()),
-        args,
-    })
+    let status = db_cli_command(args)
+        .status()
+        .expect("run package-backed database command");
+    ExitCode::from(
+        status
+            .code()
+            .and_then(|code| u8::try_from(code).ok())
+            .unwrap_or(1),
+    )
 }
 
 fn acquire_test_migration_lock(
@@ -359,7 +404,7 @@ fn acquire_test_migration_lock(
     let row = client
         .query_one_transaction(
             transaction,
-            super::execution::MIGRATION_LOCK_SQL,
+            "SELECT pg_try_advisory_xact_lock(1413829196, 1296648018) AS acquired",
             Vec::new(),
         )
         .expect("query migration lock")
@@ -367,4 +412,80 @@ fn acquire_test_migration_lock(
     client
         .decode_dynamic(row, "acquired")
         .expect("decode migration lock")
+}
+
+fn workspace_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("compiler workspace")
+        .to_path_buf()
+}
+
+fn compiler_executable() -> PathBuf {
+    std::env::var_os("TERLC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| workspace_root().join("target/debug/terlc"))
+}
+
+fn prepare_package_project(root: &Path) {
+    fs::create_dir_all(root.join("src/live_probe")).expect("create non-web source directory");
+    fs::write(
+        root.join("src/live_probe/Probe.terl"),
+        "module live_probe.Probe.\npub name(): String -> \"live database fixture\".\n",
+    )
+    .expect("write non-web source");
+    fs::write(root.join("terlan.toml"), format!(
+        "[package]\nname = \"live_probe\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n[dependencies]\nterlan-postgres = {{ git = \"https://github.com/terlan-lang/terlan-postgres.git\", rev = \"{POSTGRES_COMMAND_PACKAGE_REV}\" }}\n"))
+        .expect("write package-selected project manifest");
+    terlan_migrations::initialize_adapter(root, "postgres.Commands")
+        .expect("initialize package runner");
+    let local = workspace_root()
+        .parent()
+        .expect("workspace parent")
+        .join("terlan-postgres");
+    let cache = std::env::var_os("TERLAN_PACKAGE_CACHE_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join(".terlan/packages"));
+    let cached = cache.join("git").join(POSTGRES_COMMAND_PACKAGE_REV);
+    if local.join(".git").exists() && !cached.exists() {
+        fs::create_dir_all(cached.parent().unwrap()).expect("create package cache");
+        assert!(std::process::Command::new("git")
+            .args(["clone", "--quiet", "--no-checkout", "--no-local"])
+            .arg(&local)
+            .arg(&cached)
+            .status()
+            .expect("seed local package")
+            .success());
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(&cached)
+            .args([
+                "checkout",
+                "--quiet",
+                "--detach",
+                POSTGRES_COMMAND_PACKAGE_REV
+            ])
+            .status()
+            .expect("checkout pinned package")
+            .success());
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(&cached)
+            .args([
+                "remote",
+                "set-url",
+                "origin",
+                "https://github.com/terlan-lang/terlan-postgres.git"
+            ])
+            .status()
+            .expect("set package origin")
+            .success());
+    }
+    assert!(std::process::Command::new(compiler_executable())
+        .args(["package", "fetch"])
+        .arg(root)
+        .status()
+        .expect("resolve pinned package")
+        .success());
 }

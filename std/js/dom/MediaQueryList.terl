@@ -28,27 +28,27 @@ pub opaque type MediaQueryList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/matches)
  */
-pub (receiver: MediaQueryList) matches(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaQueryList) matches(): Bool.
 
 /**
  * The **`media`** read-only property of the serialized media query.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaQueryList/media)
  */
-pub (receiver: MediaQueryList) media(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaQueryList) media(): JsString.
 
+@compiler.intrinsic
 pub (receiver: MediaQueryList) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: MediaQueryList) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

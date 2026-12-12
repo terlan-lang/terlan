@@ -16,11 +16,11 @@ import std.js.Dom.{AnimationPlaybackEvent}.
 
 pub opaque type AnimationEventMap.
 
-pub (receiver: AnimationEventMap) cancel(): AnimationPlaybackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationEventMap) cancel(): AnimationPlaybackEvent.
 
-pub (receiver: AnimationEventMap) finish(): AnimationPlaybackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationEventMap) finish(): AnimationPlaybackEvent.
 
-pub (receiver: AnimationEventMap) remove(): AnimationPlaybackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationEventMap) remove(): AnimationPlaybackEvent.

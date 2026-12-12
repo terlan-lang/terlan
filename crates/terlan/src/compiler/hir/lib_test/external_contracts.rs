@@ -21,7 +21,7 @@ pub(super) fn hir_extracts_release_core_collection_contracts_as_receiver_first_i
         (
             "std.collections.Map",
             include_str!("../../../../../../std/collections/Map.terl"),
-            include_str!("../../../../../../std/summaries/std.collections.Map.typi"),
+            include_str!("../../../../../../std/collections/Map.terl"),
             vec![
                 ("put", 3, "Unit", "map", "Map[K, V]", true),
                 ("remove", 2, "Unit", "map", "Map[K, V]", true),
@@ -31,7 +31,7 @@ pub(super) fn hir_extracts_release_core_collection_contracts_as_receiver_first_i
         (
             "std.collections.List",
             include_str!("../../../../../../std/collections/List.terl"),
-            include_str!("../../../../../../std/summaries/std.collections.List.typi"),
+            include_str!("../../../../../../std/collections/List.terl"),
             vec![
                 ("push", 2, "Unit", "list", "List[T]", true),
                 ("clear", 1, "Unit", "list", "List[T]", true),
@@ -40,7 +40,7 @@ pub(super) fn hir_extracts_release_core_collection_contracts_as_receiver_first_i
         (
             "std.collections.Set",
             include_str!("../../../../../../std/collections/Set.terl"),
-            include_str!("../../../../../../std/summaries/std.collections.Set.typi"),
+            include_str!("../../../../../../std/collections/Set.terl"),
             vec![
                 ("add", 2, "Unit", "set", "Set[T]", true),
                 ("remove", 2, "Unit", "set", "Set[T]", true),
@@ -52,8 +52,8 @@ pub(super) fn hir_extracts_release_core_collection_contracts_as_receiver_first_i
     for (module_name, source, summary, expected_functions) in contracts {
         let source_module =
             parse_module_as_syntax_output(source).expect("parse release collection source");
-        let summary_module = parse_interface_module_as_syntax_output(summary)
-            .expect("parse release collection summary");
+        let summary_module =
+            parse_module_as_syntax_output(summary).expect("parse release collection summary");
         let source_interface = syntax_module_output_to_interface(&source_module);
         let summary_interface = syntax_module_output_to_interface(&summary_module);
 
@@ -108,8 +108,8 @@ pub(super) fn hir_extracts_release_traversal_contracts_as_interfaces() {
         "../../../../../../std/collections/Iterator.terl"
     ))
     .expect("parse iterator source contract");
-    let iterator_summary = parse_interface_module_as_syntax_output(include_str!(
-        "../../../../../../std/summaries/std.collections.Iterator.typi"
+    let iterator_summary = parse_module_as_syntax_output(include_str!(
+        "../../../../../../std/collections/Iterator.terl"
     ))
     .expect("parse iterator summary");
     let iterator_source_interface = syntax_module_output_to_interface(&iterator_source);
@@ -133,8 +133,8 @@ pub(super) fn hir_extracts_release_traversal_contracts_as_interfaces() {
         "../../../../../../std/collections/Iterable.terl"
     ))
     .expect("parse iterable source contract");
-    let iterable_summary = parse_interface_module_as_syntax_output(include_str!(
-        "../../../../../../std/summaries/std.collections.Iterable.typi"
+    let iterable_summary = parse_module_as_syntax_output(include_str!(
+        "../../../../../../std/collections/Iterable.terl"
     ))
     .expect("parse iterable summary");
     let iterable_source_interface = syntax_module_output_to_interface(&iterable_source);

@@ -4,14 +4,14 @@ use super::support::*;
 ///
 /// Inputs:
 /// - A provider source file containing private function `secret/0`.
-/// - A sibling public `.terli` summary that does not export `secret/0`.
+/// - A public function in the provider that calls `secret/0`.
 /// - A consumer document attempting to selected-import and call `secret`.
 ///
 /// Output:
 /// - Test passes when go-to-definition returns no provider location.
 ///
 /// Transformation:
-/// - Enforces provider-summary visibility as the navigation boundary so editor
+/// - Enforces source-declared visibility as the navigation boundary so editor
 ///   definition lookup does not expose private implementation details.
 #[test]
 pub(super) fn definition_locations_reject_private_provider_symbol() -> std_io::Result<()> {
@@ -24,14 +24,6 @@ pub(super) fn definition_locations_reject_private_provider_symbol() -> std_io::R
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
-        "\
-module provider.
-
-pub public_value(): Int.
-",
-    )?;
     fs::write(
         temp_dir.join("provider.terl"),
         "\
@@ -134,7 +126,7 @@ pub caller(): Int ->
 /// Verifies local definitions take precedence over imported symbols.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` exporting `to_string/1`.
+/// - A sibling provider `.terl` exporting `to_string/1`.
 /// - A consumer document importing that provider symbol and declaring a local
 ///   `to_string/1` with the same name.
 ///
@@ -156,8 +148,8 @@ pub(super) fn definition_locations_prefer_local_definition_over_import() -> std_
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -202,7 +194,7 @@ pub caller(): String ->
 /// Verifies dotted package imports resolve through nested provider files.
 ///
 /// Inputs:
-/// - A provider summary at `pkg/math.terli` declaring module `pkg.math`.
+/// - A provider summary at `pkg/math.terl` declaring module `pkg.math`.
 /// - A consumer document importing `pkg.math.{add}` and calling `add`.
 ///
 /// Output:
@@ -224,8 +216,8 @@ pub(super) fn definition_locations_resolve_nested_package_provider_function() ->
     ));
     let provider_dir = temp_dir.join("pkg");
     fs::create_dir_all(&provider_dir)?;
-    let provider_path = provider_dir.join("math.terli");
-    fs::write(
+    let provider_path = provider_dir.join("math.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module pkg.math.
@@ -271,7 +263,7 @@ pub caller(): Int ->
 /// summaries.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` containing two public `pick/1` overloads.
+/// - A sibling provider `.terl` containing two public `pick/1` overloads.
 /// - A consumer document importing `provider.{pick}` and calling `pick`.
 ///
 /// Output:
@@ -293,8 +285,8 @@ pub(super) fn definition_locations_resolve_imported_overloaded_function() -> std
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -337,22 +329,11 @@ pub caller(): String ->
     Ok(())
 }
 
-/// Verifies go-to-definition follows public selected re-export summaries.
-///
-/// Inputs:
-/// - A base provider summary declaring public function `add/2`.
-/// - A wrapper provider summary importing `base.{add}` and exporting `add/2`.
-/// - A consumer importing `wrapper.{add}` and calling `add`.
-///
-/// Output:
-/// - Test passes when the cursor on the wrapper import use resolves to the
-///   original base provider declaration range.
-///
-/// Transformation:
-/// - Locks LSP cross-file navigation to explicit provider-summary re-exports
-///   instead of stopping at wrapper summaries that do not own the declaration.
+/// A published interface cannot make a removed source-export form navigable.
+/// Source definition lookup must reject the invalid wrapper instead of using
+/// interface-mode recognition as a fallback for its source document.
 #[test]
-pub(super) fn definition_locations_follow_selected_reexport_summary() -> std_io::Result<()> {
+pub(super) fn definition_locations_reject_removed_source_exports() -> std_io::Result<()> {
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system time")
@@ -362,7 +343,7 @@ pub(super) fn definition_locations_follow_selected_reexport_summary() -> std_io:
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let base_path = temp_dir.join("base.terli");
+    let base_path = temp_dir.join("base.terl");
     fs::write(
         &base_path,
         "\
@@ -371,8 +352,8 @@ module base.
 pub add(left: Int, right: Int): Int.
 ",
     )?;
-    fs::write(
-        temp_dir.join("wrapper.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("wrapper.terl"),
         "\
 module wrapper.
 
@@ -383,7 +364,7 @@ export add/2.
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("consumer.terl"))
         .map_err(|_| std_io::Error::new(ErrorKind::InvalidInput, "invalid temp URI"))?;
-    let base_uri = crate::lsp::uri::from_file_path(base_path)
+    let _base_uri = crate::lsp::uri::from_file_path(base_path)
         .map_err(|_| std_io::Error::new(ErrorKind::InvalidInput, "invalid base URI"))?;
     let document = OpenDocument {
         version: 1,
@@ -407,10 +388,10 @@ pub caller(): Int ->
     let locations =
         Backend::definition_locations_for_position(&uri, &document, Position::new(5, 3));
 
-    assert_eq!(locations.len(), 1);
-    assert_eq!(locations[0].uri, base_uri);
-    assert_eq!(locations[0].range.start, Position::new(2, 4));
-    assert_eq!(locations[0].range.end, Position::new(2, 7));
+    assert!(
+        locations.is_empty(),
+        "source exports are not valid navigation targets"
+    );
     fs::remove_dir_all(&temp_dir)?;
     Ok(())
 }
@@ -440,8 +421,8 @@ pub(super) fn definition_locations_reject_stale_reexport_provider_summary() -> s
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("wrapper.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("wrapper.terl"),
         "\
 module wrapper.
 
@@ -485,7 +466,7 @@ pub caller(): Int ->
 /// Verifies go-to-definition resolves generated summary function bindings.
 ///
 /// Inputs:
-/// - A generated-style `std/summaries/pkg.generated.Widget.typi` provider
+/// - A generated-style `std/summaries/pkg.generated.Widget.terl` provider
 ///   summary with public function `render/1`.
 /// - A consumer document importing `pkg.generated.Widget.{render}` and calling
 ///   the imported function.
@@ -508,10 +489,10 @@ pub(super) fn definition_locations_resolve_generated_summary_function_binding() 
         "terlan-lsp-generated-summary-function-definition-{}-{unique}",
         std::process::id()
     ));
-    let summary_dir = temp_dir.join("std").join("summaries");
+    let summary_dir = temp_dir.clone();
     fs::create_dir_all(&summary_dir)?;
-    let provider_path = summary_dir.join("pkg.generated.Widget.typi");
-    fs::write(
+    let provider_path = summary_dir.join("pkg.generated.Widget.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module pkg.generated.Widget.
@@ -556,7 +537,7 @@ pub caller(): String ->
 /// Verifies go-to-definition resolves generated std summary provider files.
 ///
 /// Inputs:
-/// - A generated-style `std/summaries/std.core.Option.typi` provider summary.
+/// - A generated-style `std/summaries/std.core.Option.terl` provider summary.
 /// - A consumer document importing `std.core.Option.{Option}` and referencing
 ///   the imported type.
 ///
@@ -578,15 +559,15 @@ pub(super) fn definition_locations_resolve_generated_std_summary_type() -> std_i
         "terlan-lsp-generated-std-summary-definition-{}-{unique}",
         std::process::id()
     ));
-    let summary_dir = temp_dir.join("std").join("summaries");
+    let summary_dir = temp_dir.clone();
     fs::create_dir_all(&summary_dir)?;
-    let provider_path = summary_dir.join("std.core.Option.typi");
-    fs::write(
+    let provider_path = summary_dir.join("std.core.Option.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module std.core.Option.
 
-pub type Option[T].
+pub type Option[T] = {T}.
 ",
     )?;
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("consumer.terl"))
@@ -626,7 +607,7 @@ pub id(value: Option[Int]): Option[Int] ->
 /// Verifies go-to-definition resolves imported type references.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with a public bodyless type declaration.
+/// - A sibling provider `.terl` with a public bodyless type declaration.
 /// - A consumer document importing that type and using it in annotations.
 ///
 /// Output:
@@ -647,8 +628,8 @@ pub(super) fn definition_locations_resolve_imported_type_annotation() -> std_io:
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -693,7 +674,7 @@ pub id(value: ExternalUser): ExternalUser ->
 /// Verifies go-to-definition resolves imported public struct fields.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with a public struct containing public and
+/// - A sibling provider `.terl` with a public struct containing public and
 ///   private fields.
 /// - A consumer document importing the struct type and accessing fields through
 ///   a typed receiver parameter.
@@ -716,8 +697,8 @@ pub(super) fn definition_locations_resolve_imported_struct_field_reference() -> 
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -773,7 +754,7 @@ pub user_secret(user: ExternalUser): String ->
 /// Verifies go-to-definition resolves imported shape references.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with a public raw shape declaration.
+/// - A sibling provider `.terl` with a public raw shape declaration.
 /// - A consumer document importing and referencing that shape name.
 ///
 /// Output:
@@ -794,8 +775,8 @@ pub(super) fn definition_locations_resolve_imported_shape_reference() -> std_io:
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.

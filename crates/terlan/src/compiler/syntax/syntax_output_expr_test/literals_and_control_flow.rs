@@ -373,54 +373,6 @@ pub(super) fn syntax_output_keeps_constructor_call_candidates_as_named_calls() {
 }
 
 #[test]
-pub(super) fn syntax_output_includes_record_suffix_trees() {
-    let output = parse_module_as_syntax_output(
-        r#"
-        module record_suffix_trees.
-
-        field(user: Dynamic): Dynamic ->
-            user#foo.bar.
-
-        update(user: Dynamic): Dynamic ->
-            user#foo{bar: 2}.
-        "#,
-    )
-    .expect("syntax output record suffix trees");
-
-    let SyntaxDeclarationPayload::Function {
-        clauses: field_clauses,
-        ..
-    } = &output.declarations[0].payload
-    else {
-        panic!("expected field function declaration");
-    };
-    let access = &field_clauses[0].body;
-    assert_eq!(access.kind, SyntaxExprKind::RecordAccess);
-    assert_eq!(access.text.as_deref(), Some("foo.bar"));
-    assert_eq!(access.children.len(), 1);
-    assert_eq!(access.children[0].kind, SyntaxExprKind::Var);
-    assert_eq!(access.children[0].text.as_deref(), Some("user"));
-
-    let SyntaxDeclarationPayload::Function {
-        clauses: update_clauses,
-        ..
-    } = &output.declarations[1].payload
-    else {
-        panic!("expected update function declaration");
-    };
-    let update = &update_clauses[0].body;
-    assert_eq!(update.kind, SyntaxExprKind::RecordUpdate);
-    assert_eq!(update.text.as_deref(), Some("foo"));
-    assert_eq!(update.children.len(), 1);
-    assert_eq!(update.children[0].kind, SyntaxExprKind::Var);
-    assert_eq!(update.children[0].text.as_deref(), Some("user"));
-    assert_eq!(update.fields.len(), 1);
-    assert_eq!(update.fields[0].key, "bar");
-    assert_eq!(update.fields[0].value.kind, SyntaxExprKind::Int);
-    assert_eq!(update.fields[0].value.text.as_deref(), Some("2"));
-}
-
-#[test]
 pub(super) fn syntax_output_includes_sequence_primary_expr_trees() {
     let output = parse_module_as_syntax_output(
         r#"

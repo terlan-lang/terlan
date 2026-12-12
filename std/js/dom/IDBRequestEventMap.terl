@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type IDBRequestEventMap.
 
-pub (receiver: IDBRequestEventMap) error(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBRequestEventMap) error(): Event.
 
-pub (receiver: IDBRequestEventMap) success(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBRequestEventMap) success(): Event.

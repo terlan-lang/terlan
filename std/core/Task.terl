@@ -36,8 +36,7 @@ pub opaque type Task[T].
  * task representation without starting runtime work.
  */
 @compiler.intrinsic
-pub done[T](value: T): Task[T] ->
-    native.
+pub done[T](value: T): Task[T].
 
 /**
  * Creates an already-failed task.
@@ -48,8 +47,7 @@ pub done[T](value: T): Task[T] ->
  * failed task representation without throwing a target exception.
  */
 @compiler.intrinsic
-pub failed[T](error: Error): Task[T] ->
-    native.
+pub failed[T](error: Error): Task[T].
 
 /**
  * Creates a lazy task from work that has not started.
@@ -60,8 +58,7 @@ pub failed[T](error: Error): Task[T] ->
  * already-running task so target profiles can enforce their scheduling model.
  */
 @compiler.intrinsic
-pub deferred[T](work: () -> T): Task[T] ->
-    native.
+pub deferred[T](work: () -> T): Task[T].
 
 /**
  * Starts runtime work immediately.
@@ -73,8 +70,7 @@ pub deferred[T](work: () -> T): Task[T] ->
  * code makes the start boundary explicit.
  */
 @compiler.intrinsic
-pub spawn[T](work: () -> T): Task[T] ->
-    native.
+pub spawn[T](work: () -> T): Task[T].
 
 /**
  * Maps a successful task value.
@@ -85,8 +81,7 @@ pub spawn[T](work: () -> T): Task[T] ->
  * preserving the original error channel.
  */
 @compiler.intrinsic
-pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U] ->
-    native.
+pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U].
 
 /**
  * Chains a task into another task-producing computation.
@@ -97,8 +92,7 @@ pub (task: Task[T]) map[U](mapper: (T) -> U): Task[U] ->
  * nested callback chains into the user-facing source.
  */
 @compiler.intrinsic
-pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U] ->
-    native.
+pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U].
 
 /**
  * Recovers a failed task into a success value.
@@ -110,8 +104,7 @@ pub (task: Task[T]) then[U](next: (T) -> Task[U]): Task[U] ->
  * exposing target-specific exceptions.
  */
 @compiler.intrinsic
-pub (task: Task[T]) recover(handler: (Error) -> T): Task[T] ->
-    native.
+pub (task: Task[T]) recover(handler: (Error) -> T): Task[T].
 
 /**
  * Joins a task into a typed result.
@@ -123,5 +116,4 @@ pub (task: Task[T]) recover(handler: (Error) -> T): Task[T] ->
  * operation before backend emission.
  */
 @compiler.intrinsic
-pub (task: Task[T]) result(): Result[T, Error] ->
-    native.
+pub (task: Task[T]) result(): Result[T, Error].

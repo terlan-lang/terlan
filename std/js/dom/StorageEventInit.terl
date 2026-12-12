@@ -17,17 +17,17 @@ import std.js.String.{JsString}.
 
 pub opaque type StorageEventInit.
 
-pub (receiver: StorageEventInit) key(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEventInit) key(): Option[JsString].
 
-pub (receiver: StorageEventInit) new_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEventInit) new_value(): Option[JsString].
 
-pub (receiver: StorageEventInit) old_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEventInit) old_value(): Option[JsString].
 
-pub (receiver: StorageEventInit) storage_area(): Option[std.js.Dom.Storage] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEventInit) storage_area(): Option[std.js.Dom.Storage].
 
-pub (receiver: StorageEventInit) url(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageEventInit) url(): Option[JsString].

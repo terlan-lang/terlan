@@ -16,8 +16,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type TableDescriptor.
 
-pub (receiver: TableDescriptor) initial(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: TableDescriptor) initial(): JsNumber.
 
-pub (receiver: TableDescriptor) maximum(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TableDescriptor) maximum(): std.core.Option[JsNumber].

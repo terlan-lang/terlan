@@ -28,17 +28,17 @@ pub opaque type RTCPeerConnectionIceErrorEvent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCPeerConnectionIceErrorEvent/address)
  */
-pub (receiver: RTCPeerConnectionIceErrorEvent) address(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionIceErrorEvent) address(): Option[JsString].
 
-pub (receiver: RTCPeerConnectionIceErrorEvent) error_code(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionIceErrorEvent) error_code(): JsNumber.
 
-pub (receiver: RTCPeerConnectionIceErrorEvent) error_text(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionIceErrorEvent) error_text(): JsString.
 
-pub (receiver: RTCPeerConnectionIceErrorEvent) port(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionIceErrorEvent) port(): Option[JsNumber].
 
-pub (receiver: RTCPeerConnectionIceErrorEvent) url(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionIceErrorEvent) url(): JsString.

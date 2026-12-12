@@ -52,8 +52,8 @@ key_rule_names(): List[String] ->
         "PrimaryExpr",
         "Pattern",
         "ListPattern",
-        "CallExpr",
-        "ScopedCallExpr",
+        "FunCallSuffix",
+        "FieldSuffix",
         "RawMacroExpr",
         "ConfigDecl",
         "MetadataBlock",
@@ -182,17 +182,3 @@ pub normalize_phase_source(source: String, fingerprint: String): String ->
  */
 pub is_phase_golden(path: String): Bool ->
     path.ends_with(".core.golden").
-
-/**
- * Replaces a required generated digest marker without changing other lines.
- */
-pub normalize_digest_marker(source: String, marker: String, digest: String): Option[String] ->
-    case source.split_once(marker) {
-        Some({prefix, tail}) ->
-            case tail.split_once("\n") {
-                Some({_previous, remainder}) ->
-                    Some(prefix.append(marker).append(digest).append("\n").append(remainder));
-                None -> Some(prefix.append(marker).append(digest))
-            };
-        None -> None
-    }.

@@ -28,35 +28,35 @@ pub opaque type SVGFEPointLightElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/x)
  */
-pub (receiver: SVGFEPointLightElement) x(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEPointLightElement) x(): SVGAnimatedNumber.
 
 /**
  * The **`y`** read-only property of the SVGFEPointLightElement interface describes the vertical coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/y)
  */
-pub (receiver: SVGFEPointLightElement) y(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEPointLightElement) y(): SVGAnimatedNumber.
 
 /**
  * The **`z`** read-only property of the SVGFEPointLightElement interface describes the z-axis value of the position of an SVG filter primitive as a SVGAnimatedNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEPointLightElement/z)
  */
-pub (receiver: SVGFEPointLightElement) z(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEPointLightElement) z(): SVGAnimatedNumber.
 
+@compiler.intrinsic
 pub (receiver: SVGFEPointLightElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGFEPointLightElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

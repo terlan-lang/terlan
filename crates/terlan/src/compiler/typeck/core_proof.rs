@@ -379,11 +379,15 @@ pub(crate) fn core_constructor_identities(
     identities.extend(local_aliases.keys().filter_map(|name| {
         alias_constructor_schemes(name, &local_aliases).map(|_| (name.clone(), name.clone()))
     }));
+    let local_constructor_names = identities.keys().cloned().collect::<HashSet<_>>();
     identities.extend(
         resolved
             .imported_types
             .iter()
             .filter_map(|(local_name, imported)| {
+                if local_constructor_names.contains(local_name) {
+                    return None;
+                }
                 let interface = resolved.interface_map.get(&imported.source_module)?;
                 let signatures = interface.constructors.get(&imported.source_name)?;
                 signatures
@@ -402,6 +406,9 @@ pub(crate) fn core_constructor_identities(
             .imported_types
             .iter()
             .filter_map(|(local_name, imported)| {
+                if local_constructor_names.contains(local_name) {
+                    return None;
+                }
                 let interface = resolved.interface_map.get(&imported.source_module)?;
                 let interface_aliases = interface_type_aliases(interface);
                 alias_constructor_schemes(&imported.source_name, &interface_aliases).map(|_| {

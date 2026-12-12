@@ -21,9 +21,8 @@ pub(crate) use calls::{infer_syntax_expr_with_expected, qualified_constrained_me
 use casts::infer_syntax_cast_expr;
 use construction::{
     infer_generic_struct_construction, infer_imported_module_member_function_value_with_expected,
-    infer_syntax_constructor_chain, infer_syntax_field_access, infer_syntax_record_access,
-    infer_syntax_record_construct, infer_syntax_record_update, infer_syntax_template_instantiation,
-    public_record_field,
+    infer_syntax_constructor_chain, infer_syntax_field_access, infer_syntax_record_construct,
+    infer_syntax_template_instantiation, public_record_field,
 };
 use control_flow::{
     infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_fun_expr_with_parameters,
@@ -78,6 +77,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) fresh_type_var_floor: TypeVarId,
     pub(super) next_inference_var: &'a std::cell::Cell<TypeVarId>,
     pub(super) current_module: &'a str,
+    pub(super) sql_verifier: Option<&'a dyn super::sql_forms::SqlVerifier>,
     pub(super) database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
     pub(super) local_fns: &'a HashMap<(String, usize), FunctionSymbol>,
     pub(super) signatures: &'a HashMap<(String, usize), Vec<FunctionScheme>>,
@@ -172,6 +172,7 @@ where
         fresh_type_var_floor: ctx.fresh_type_var_floor,
         next_inference_var: ctx.next_inference_var,
         current_module: ctx.current_module,
+        sql_verifier: ctx.sql_verifier,
         database_schema: ctx.database_schema,
         local_fns: ctx.local_fns,
         signatures: ctx.signatures,
@@ -226,6 +227,7 @@ where
         fresh_type_var_floor: ctx.fresh_type_var_floor,
         next_inference_var: ctx.next_inference_var,
         current_module: ctx.current_module,
+        sql_verifier: ctx.sql_verifier,
         database_schema: ctx.database_schema,
         local_fns: ctx.local_fns,
         signatures: ctx.signatures,
@@ -523,7 +525,9 @@ pub(super) fn infer_syntax_expr(
                 .iter()
                 .map(|child| infer_syntax_expr(child, locals, ctx, subst, errors))
                 .collect::<Vec<_>>();
-            validate_sql_form_parameter_types(expr, &parameter_types, ctx, subst, errors);
+            if !validate_sql_form_parameter_types(expr, &parameter_types, ctx, subst, errors) {
+                return Type::Dynamic;
+            }
             validate_sql_form_row_type(expr, ctx, errors);
             let sql_result_type = infer_sql_form_result_type(expr, ctx, errors);
             if crate::terlan_typeck::raw_macros::raw_macro_requires_resolution_diagnostic(expr) {
@@ -537,13 +541,7 @@ pub(super) fn infer_syntax_expr(
         SyntaxExprKind::RecordConstruct => {
             infer_syntax_record_construct(expr, locals, ctx, subst, errors)
         }
-        SyntaxExprKind::RecordAccess => {
-            infer_syntax_record_access(expr, locals, ctx, subst, errors)
-        }
         SyntaxExprKind::FieldAccess => infer_syntax_field_access(expr, locals, ctx, subst, errors),
-        SyntaxExprKind::RecordUpdate => {
-            infer_syntax_record_update(expr, locals, ctx, subst, errors)
-        }
         SyntaxExprKind::TemplateInstantiate => {
             infer_syntax_template_instantiation(expr, locals, ctx, subst, errors)
         }

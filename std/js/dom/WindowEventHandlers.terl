@@ -18,16 +18,16 @@ import std.js.String.{JsString}.
 
 pub opaque type WindowEventHandlers.
 
+@compiler.intrinsic
 pub (receiver: WindowEventHandlers) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: WindowEventHandlers) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

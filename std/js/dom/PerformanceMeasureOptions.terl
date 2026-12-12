@@ -18,11 +18,11 @@ import std.js.String.{JsString}.
 
 pub opaque type PerformanceMeasureOptions.
 
-pub (receiver: PerformanceMeasureOptions) duration(): Option[DOMHighResTimeStamp] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceMeasureOptions) duration(): Option[DOMHighResTimeStamp].
 
-pub (receiver: PerformanceMeasureOptions) end(): Option[DOMHighResTimeStamp | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceMeasureOptions) end(): Option[DOMHighResTimeStamp | JsString].
 
-pub (receiver: PerformanceMeasureOptions) start(): Option[DOMHighResTimeStamp | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PerformanceMeasureOptions) start(): Option[DOMHighResTimeStamp | JsString].

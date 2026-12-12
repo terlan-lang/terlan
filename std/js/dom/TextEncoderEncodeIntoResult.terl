@@ -16,8 +16,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type TextEncoderEncodeIntoResult.
 
-pub (receiver: TextEncoderEncodeIntoResult) read(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextEncoderEncodeIntoResult) read(): JsNumber.
 
-pub (receiver: TextEncoderEncodeIntoResult) written(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextEncoderEncodeIntoResult) written(): JsNumber.

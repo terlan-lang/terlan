@@ -26,13 +26,13 @@ pub opaque type NodeList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NodeList/length)
  */
-pub (receiver: NodeList) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: NodeList) length(): JsNumber.
 
 /**
  * Returns a node from a `NodeList` by index.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/NodeList/item)
  */
-pub (receiver: NodeList) item(index: JsNumber): std.core.Option[std.js.Dom.Node] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NodeList) item(index: JsNumber): std.core.Option[std.js.Dom.Node].

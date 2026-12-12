@@ -36,15 +36,15 @@ pub struct StdGeneratedMetadataSummary {
 /// Runs the generated std metadata check.
 ///
 /// Inputs:
-/// - `root`: repository root containing `std/js` and `std/summaries`.
+/// - `root`: repository root containing generated `std/js` sources.
 ///
 /// Output:
-/// - Success when generated std JS sources, interfaces, tests, and summaries
-///   carry complete provenance with the correct artifact kind.
+/// - Success when generated std JS sources and tests carry complete provenance
+///   with the correct artifact kind.
 /// - Stable diagnostics listing missing, duplicate, or mismatched metadata.
 ///
 /// Transformation:
-/// - Scans generated `.terl`, `.terli`, and `std.js*.typi` files and validates
+/// - Scans generated `.terl` files and validates
 ///   the generator-owned provenance contract used by drift and review gates.
 pub fn run_std_generated_metadata(root: &Path) -> QualityResult<StdGeneratedMetadataSummary> {
     let files = collect_generated_std_files(root)?;
@@ -71,7 +71,6 @@ pub fn run_std_generated_metadata(root: &Path) -> QualityResult<StdGeneratedMeta
 fn collect_generated_std_files(root: &Path) -> QualityResult<Vec<PathBuf>> {
     let mut files = Vec::new();
     collect_js_sources(root, &root.join("std/js"), &mut files)?;
-    collect_summary_sources(root, &root.join("std/summaries"), &mut files)?;
     files.sort();
     Ok(files)
 }
@@ -93,33 +92,10 @@ fn collect_js_sources(root: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> Qual
     Ok(())
 }
 
-fn collect_summary_sources(
-    _root: &Path,
-    dir: &Path,
-    files: &mut Vec<PathBuf>,
-) -> QualityResult<()> {
-    let entries = fs::read_dir(dir)
-        .map_err(|err| format!("{}: failed to read directory: {err}", dir.display()))?;
-    for entry in entries {
-        let entry =
-            entry.map_err(|err| format!("{}: failed to read entry: {err}", dir.display()))?;
-        let path = entry.path();
-        if path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("std.js") && name.ends_with(".typi"))
-            && is_generated_file(&path)?
-        {
-            files.push(path);
-        }
-    }
-    Ok(())
-}
-
 fn is_terlan_source(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| matches!(extension, "terl" | "terli"))
+        .is_some_and(|extension| extension == "terl")
 }
 
 fn is_generated_file(path: &Path) -> QualityResult<bool> {
@@ -164,8 +140,6 @@ fn check_generated_metadata(root: &Path, file: &Path) -> QualityResult<Vec<Strin
 
 fn expected_artifact_kind(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
-        Some("terli") => "interface",
-        Some("typi") => "summary",
         _ if file
             .file_stem()
             .and_then(|stem| stem.to_str())

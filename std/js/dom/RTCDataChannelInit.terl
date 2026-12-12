@@ -17,20 +17,20 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCDataChannelInit.
 
-pub (receiver: RTCDataChannelInit) id(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) id(): Option[JsNumber].
 
-pub (receiver: RTCDataChannelInit) max_packet_life_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) max_packet_life_time(): Option[JsNumber].
 
-pub (receiver: RTCDataChannelInit) max_retransmits(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) max_retransmits(): Option[JsNumber].
 
-pub (receiver: RTCDataChannelInit) negotiated(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) negotiated(): Option[Bool].
 
-pub (receiver: RTCDataChannelInit) ordered(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) ordered(): Option[Bool].
 
-pub (receiver: RTCDataChannelInit) protocol(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDataChannelInit) protocol(): Option[std.js.String.JsString].

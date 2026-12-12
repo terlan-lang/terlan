@@ -529,8 +529,8 @@ pub(super) fn open_document_loads_local_typi_interfaces_for_resolution() {
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir).expect("create temp dir");
-    fs::write(
-        temp_dir.join("provider.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "module provider.\n\npub type Item = ok.\n",
     )
     .expect("write interface");

@@ -10,6 +10,16 @@ mod tests {
     };
 
     #[test]
+    fn retired_record_suffixes_are_rejected() {
+        for source in ["value#Point.x", "value#Point{x = 1}", "value#Point{x: 1}"] {
+            assert!(
+                parse_lalrpop_expression(source).is_err(),
+                "accepted {source}"
+            );
+        }
+    }
+
+    #[test]
     fn generated_boundary_preserves_token_spans_and_grammar_identity() {
         let source = "module app.Main.";
         let output = parse_lalrpop_token_output(source).expect("parse token boundary");
@@ -390,35 +400,11 @@ pub run(value: Int): Int ->
     }
 
     #[test]
-    fn generated_interface_parser_accepts_repository_interface_corpus() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut paths = Vec::new();
-        collect_interface_sources(&root, &mut paths);
-        paths.sort();
-        let mut parsed = 0usize;
-        for path in &paths {
-            let source = fs::read_to_string(path).expect("read Terlan interface source");
-            if !source.lines().any(|line| {
-                let line = line.trim();
-                line.starts_with("module ") && line.ends_with('.')
-            }) {
-                continue;
-            }
-            parsed += 1;
-            crate::terlan_syntax::parser::parse_interface_module(&source).unwrap_or_else(|error| {
-                panic!(
-                    "generated interface parser rejected {} at {:?}: {}",
-                    path.display(),
-                    error.span,
-                    error.message,
-                )
-            });
-        }
-        assert!(
-            parsed >= 1_000,
-            "expected broad interface corpus, found {}",
-            parsed,
-        );
+    fn generated_interface_parser_accepts_bodyless_callable_contracts() {
+        let source = "module example.Contract. pub opaque type Handle. pub open(path: String): Handle. pub (handle: Handle) close(): Unit.";
+        let module = crate::terlan_syntax::parser::parse_interface_module(source)
+            .expect("parse bodyless interface contract");
+        assert_eq!(module.declarations.len(), 3);
     }
 
     fn collect_terlan_sources(directory: &Path, output: &mut Vec<std::path::PathBuf>) {
@@ -428,7 +414,7 @@ pub run(value: Int): Int ->
             if path.is_dir() {
                 if !matches!(
                     path.file_name().and_then(|name| name.to_str()),
-                    Some(".git" | "target")
+                    Some(".git" | ".codex-worktrees" | ".terlan" | "_build" | "target")
                 ) {
                     collect_terlan_sources(&path, output);
                 }
@@ -440,24 +426,20 @@ pub run(value: Int): Int ->
             }
         }
     }
+}
 
-    fn collect_interface_sources(directory: &Path, output: &mut Vec<std::path::PathBuf>) {
-        for entry in fs::read_dir(directory).expect("read interface corpus directory") {
-            let entry = entry.expect("read interface corpus entry");
-            let path = entry.path();
-            if path.is_dir() {
-                if !matches!(
-                    path.file_name().and_then(|name| name.to_str()),
-                    Some(".git" | "target")
-                ) {
-                    collect_interface_sources(&path, output);
-                }
-            } else if path
-                .extension()
-                .is_some_and(|extension| extension == "terli" || extension == "typi")
-            {
-                output.push(path);
-            }
-        }
+#[test]
+fn header_rejects_missing_misplaced_and_lexically_invalid_declarations() {
+    for source in [
+        "",
+        "module app.Main",
+        "import foo. module app.Main.",
+        "@docs {} module app.Main.",
+        "module app.Main. \"",
+    ] {
+        assert!(
+            super::lalrpop_boundary::parse_lalrpop_module_header(source).is_err(),
+            "{source}"
+        );
     }
 }

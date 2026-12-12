@@ -1,8 +1,7 @@
 pub(super) use super::migration::{
     applied_migration_from_history_row, discover_migration_files, load_migration_files,
-    migration_history_insert_sql, migration_history_select_sql, migration_history_table_sql,
     pending_migration_engine_inputs, split_migration_sections, AppliedMigration,
-    MigrationDiagnostic, MIGRATION_HISTORY_TABLE,
+    MigrationDiagnostic,
 };
 pub(super) use std::fs;
 pub(super) use std::path::{Path, PathBuf};

@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DeviceOrientationEventInit.
 
-pub (receiver: DeviceOrientationEventInit) absolute(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEventInit) absolute(): Option[Bool].
 
-pub (receiver: DeviceOrientationEventInit) alpha(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEventInit) alpha(): Option[JsNumber].
 
-pub (receiver: DeviceOrientationEventInit) beta(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEventInit) beta(): Option[JsNumber].
 
-pub (receiver: DeviceOrientationEventInit) gamma(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceOrientationEventInit) gamma(): Option[JsNumber].

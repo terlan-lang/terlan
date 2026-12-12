@@ -19,17 +19,17 @@ pub opaque type CanvasTextDrawingStyles.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/font)
  */
-pub (receiver: CanvasTextDrawingStyles) font(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTextDrawingStyles) font(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/letterSpacing)
  */
-pub (receiver: CanvasTextDrawingStyles) letter_spacing(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTextDrawingStyles) letter_spacing(): JsString.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/wordSpacing)
  */
-pub (receiver: CanvasTextDrawingStyles) word_spacing(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasTextDrawingStyles) word_spacing(): JsString.

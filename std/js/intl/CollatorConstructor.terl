@@ -17,8 +17,8 @@ import std.js.{Array}.
 
 pub opaque type CollatorConstructor.
 
+@compiler.intrinsic
 pub (receiver: CollatorConstructor) supported_locales_of(
     locales: Array[JsString] | JsString,
     options: std.core.Option[std.js.Intl.CollatorOptions],
-): Array[JsString] ->
-    native.
+): Array[JsString].

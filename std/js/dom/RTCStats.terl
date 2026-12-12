@@ -14,8 +14,8 @@ module std.js.Dom.RTCStats.
 
 pub opaque type RTCStats.
 
-pub (receiver: RTCStats) id(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCStats) id(): std.js.String.JsString.
 
-pub (receiver: RTCStats) timestamp(): std.js.Dom.DOMHighResTimeStamp ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCStats) timestamp(): std.js.Dom.DOMHighResTimeStamp.

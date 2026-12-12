@@ -27,31 +27,31 @@ pub opaque type KeyframeEffect.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/pseudoElement)
  */
-pub (receiver: KeyframeEffect) pseudo_element(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyframeEffect) pseudo_element(): Option[std.js.String.JsString].
 
 /**
  * The **`target`** property of a KeyframeEffect interface represents the element or pseudo-element being animated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/target)
  */
-pub (receiver: KeyframeEffect) target_(): Option[std.js.Dom.Element] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyframeEffect) target_(): Option[std.js.Dom.Element].
 
 /**
  * The **`getKeyframes()`** method of a KeyframeEffect returns an Array of the computed keyframes that make up this animation along with their computed offsets.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/getKeyframes)
  */
-pub (receiver: KeyframeEffect) get_keyframes(): Array[std.js.Dom.ComputedKeyframe] ->
-    native.
+@compiler.intrinsic
+pub (receiver: KeyframeEffect) get_keyframes(): Array[std.js.Dom.ComputedKeyframe].
 
 /**
  * The **`setKeyframes()`** method of the KeyframeEffect interface replaces the keyframes that make up the affected `KeyframeEffect` with a new set of keyframes.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/KeyframeEffect/setKeyframes)
  */
+@compiler.intrinsic
 pub (receiver: KeyframeEffect) set_keyframes(
     keyframes: Option[std.js.Dom.PropertyIndexedKeyframes | Array[std.js.Dom.Keyframe]],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

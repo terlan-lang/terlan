@@ -26,8 +26,8 @@ pub opaque type JsNumber.
  * Transformation: asks the JavaScript target backend to wrap or reinterpret
  * the portable float at the platform boundary.
  */
-pub from_float(value: Float): JsNumber ->
-    native.
+@compiler.intrinsic
+pub from_float(value: Float): JsNumber.
 
 /**
  * Converts a JavaScript-native `JsNumber` into a portable Terlan `Float`.
@@ -37,8 +37,8 @@ pub from_float(value: Float): JsNumber ->
  * Transformation: asks the JavaScript target backend to produce a portable
  * float value from the target-native wrapper.
  */
-pub (value: JsNumber) to_float(): Float ->
-    native.
+@compiler.intrinsic
+pub (value: JsNumber) to_float(): Float.
 
 /**
  * Returns the portable string representation of a `JsNumber`.
@@ -48,5 +48,5 @@ pub (value: JsNumber) to_float(): Float ->
  * Transformation: asks the JavaScript target backend to stringify the
  * target-native number according to JavaScript number semantics.
  */
-pub (value: JsNumber) to_string(): String ->
-    native.
+@compiler.intrinsic
+pub (value: JsNumber) to_string(): String.

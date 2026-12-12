@@ -4,7 +4,7 @@ use super::support::*;
 ///
 /// Inputs:
 /// - In-memory LSP client/server duplex streams.
-/// - A sibling provider `.terli` with a public struct and public field.
+/// - A sibling provider `.terl` with a public struct and public field.
 /// - A consumer document importing the struct type and reading the field through
 ///   a typed receiver.
 ///
@@ -27,8 +27,8 @@ async fn declaration_request_returns_provider_location_for_imported_struct_field
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -97,7 +97,7 @@ pub struct ExternalUser {
     assert!(
         declaration_response.contains(&format!(
             r#""uri":"{}""#,
-            crate::lsp::uri::from_file_path(temp_dir.join("provider.terli"))
+            crate::lsp::uri::from_file_path(temp_dir.join("provider.terl"))
                 .map_err(|_| {
                     std_io::Error::new(ErrorKind::InvalidInput, "invalid provider URI")
                 })?

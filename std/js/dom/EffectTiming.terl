@@ -18,23 +18,23 @@ import std.js.String.{JsString}.
 
 pub opaque type EffectTiming.
 
-pub (receiver: EffectTiming) delay(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) delay(): Option[JsNumber].
 
-pub (receiver: EffectTiming) duration(): Option[std.js.Dom.CSSNumericValue | JsNumber | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) duration(): Option[std.js.Dom.CSSNumericValue | JsNumber | JsString].
 
-pub (receiver: EffectTiming) easing(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) easing(): Option[JsString].
 
-pub (receiver: EffectTiming) end_delay(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) end_delay(): Option[JsNumber].
 
-pub (receiver: EffectTiming) iteration_start(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) iteration_start(): Option[JsNumber].
 
-pub (receiver: EffectTiming) iterations(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) iterations(): Option[JsNumber].
 
-pub (receiver: EffectTiming) playback_rate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EffectTiming) playback_rate(): Option[JsNumber].

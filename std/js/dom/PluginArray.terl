@@ -27,23 +27,23 @@ pub opaque type PluginArray.
 /**
  * @deprecated
  */
-pub (receiver: PluginArray) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: PluginArray) length(): JsNumber.
 
 /**
  * @deprecated
  */
-pub (receiver: PluginArray) item(index: JsNumber): Option[Plugin] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PluginArray) item(index: JsNumber): Option[Plugin].
 
 /**
  * @deprecated
  */
-pub (receiver: PluginArray) named_item(name: std.js.String.JsString): Option[Plugin] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PluginArray) named_item(name: std.js.String.JsString): Option[Plugin].
 
 /**
  * @deprecated
  */
-pub (receiver: PluginArray) refresh(): std.core.Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: PluginArray) refresh(): std.core.Unit.

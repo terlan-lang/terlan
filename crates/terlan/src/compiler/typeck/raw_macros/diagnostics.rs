@@ -292,7 +292,13 @@ fn collect_raw_macro_diagnostics_in_expr(
         expr_span
     };
 
-    if expr.kind == SyntaxExprKind::RawMacro && raw_macro_requires_resolution_diagnostic(expr) {
+    // A typed SQL template is resolved during type inference, once its package
+    // verifier can see the interpolation types and catalog snapshot.
+    let typed_sql = expr.text.as_deref() == Some("sql") && expr.type_args.len() == 1;
+    if expr.kind == SyntaxExprKind::RawMacro
+        && !typed_sql
+        && raw_macro_requires_resolution_diagnostic(expr)
+    {
         diagnostics.push(Diagnostic {
             span: fallback_span,
             message: raw_macro_resolution_message_for_expr(expr),

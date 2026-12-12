@@ -17,14 +17,14 @@ import std.js.String.{JsString}.
 
 pub opaque type CookieStoreDeleteOptions.
 
-pub (receiver: CookieStoreDeleteOptions) domain(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieStoreDeleteOptions) domain(): Option[JsString].
 
-pub (receiver: CookieStoreDeleteOptions) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieStoreDeleteOptions) name(): JsString.
 
-pub (receiver: CookieStoreDeleteOptions) partitioned(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieStoreDeleteOptions) partitioned(): Option[Bool].
 
-pub (receiver: CookieStoreDeleteOptions) path(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieStoreDeleteOptions) path(): Option[JsString].

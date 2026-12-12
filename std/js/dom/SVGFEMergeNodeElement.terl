@@ -28,19 +28,19 @@ pub opaque type SVGFEMergeNodeElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFEMergeNodeElement/in1)
  */
-pub (receiver: SVGFEMergeNodeElement) in1(): std.js.Dom.SVGAnimatedString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFEMergeNodeElement) in1(): std.js.Dom.SVGAnimatedString.
 
+@compiler.intrinsic
 pub (receiver: SVGFEMergeNodeElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGFEMergeNodeElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

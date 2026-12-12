@@ -12,7 +12,7 @@ rules from any source style guide.
 
 ## Command Surface
 
-- `terlc lint <file.terl|file.terli|dir>` reports diagnostics only.
+- `terlc lint <file.terl|dir>` reports diagnostics only.
 - `terlc lint --fix <file.terl|file.terli|dir>` applies only proven-safe rewrites.
 - `terlc fmt` must not perform semantic call rewrites.
 

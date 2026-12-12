@@ -18,56 +18,56 @@ import std.js.String.{JsString}.
 
 pub opaque type MediaTrackSettings.
 
-pub (receiver: MediaTrackSettings) aspect_ratio(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) aspect_ratio(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) auto_gain_control(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) auto_gain_control(): Option[Bool].
 
-pub (receiver: MediaTrackSettings) background_blur(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) background_blur(): Option[Bool].
 
-pub (receiver: MediaTrackSettings) channel_count(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) channel_count(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) device_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) device_id(): Option[JsString].
 
-pub (receiver: MediaTrackSettings) display_surface(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) display_surface(): Option[JsString].
 
-pub (receiver: MediaTrackSettings) echo_cancellation(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) echo_cancellation(): Option[Bool].
 
-pub (receiver: MediaTrackSettings) facing_mode(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) facing_mode(): Option[JsString].
 
-pub (receiver: MediaTrackSettings) frame_rate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) frame_rate(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) group_id(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) group_id(): Option[JsString].
 
-pub (receiver: MediaTrackSettings) height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) height(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) noise_suppression(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) noise_suppression(): Option[Bool].
 
-pub (receiver: MediaTrackSettings) sample_rate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) sample_rate(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) sample_size(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) sample_size(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) torch(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) torch(): Option[Bool].
 
-pub (receiver: MediaTrackSettings) white_balance_mode(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) white_balance_mode(): Option[JsString].
 
-pub (receiver: MediaTrackSettings) width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) width(): Option[JsNumber].
 
-pub (receiver: MediaTrackSettings) zoom(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaTrackSettings) zoom(): Option[JsNumber].

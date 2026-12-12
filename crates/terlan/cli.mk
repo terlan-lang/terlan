@@ -121,7 +121,7 @@ self-host-error-parity-check: target/debug/terlc
 		target/quality/self-host-error-corpus \
 		error
 
-.PHONY: cli-help cli-check cli-build cli-test cli-test-fast cli-test-full cli-test-release cli-release-artifact-current cli-release-artifact-linux cli-clean vm-artifact-check cli-terlc-build-executable-check cli-terlan-vm-compiler-bridge-check browser-package-preflight js-stdlib-smoke-check static-profile-preflight static-docs-check web-profile-preflight serve-static-smoke serve-web-smoke static-command-check http-router-check http-observability-check http-tls-check http-acme-live-check web-compose-check template-contract-check artifact-template-check typed-template-interpolation-check typed-template-interpolation-vm-check typed-template-interpolation-js-check typed-template-interpolation-tooling-check typed-template-interpolation-backend-check function-language-surface-check repeated-let-syntax-check comprehension-guards-check flexible-shape-guards-check private-field-check db-command-check terlc-debugger-check terlc-debugger-selector-inventory native-boundary-postgres-check native-boundary-http-cookie-check native-boundary-postgres-docker-check repl-check sql-form-check sql-runtime-check api-schema-check runtime-release-dependency-check terlan-format-check terlan-lint-style-check terlan-readability-canonicalization-check terlan-grouped-binding-check terlan-function-reference-check formal-cli-phase-contract-gate formal-cli-build-gate formal-cli-js-gate formal-cli-rust-gate formal-cli-doc-gate formal-cli-a0-50-template-frontend-gate formal-cli-a0-54-constructor-contract-gate formal-cli-a0-55-function-clause-contract-gate formal-cli-a0-56-primary-expression-contract-gate formal-cli-a0-57-keyword-expression-contract-gate formal-cli-a0-58-calls-and-references-contract-gate formal-cli-a0-59-data-form-contract-gate formal-cli-a0-60-pattern-contract-gate formal-cli-a0-61-lexical-and-name-contract-gate formal-cli-a0-62-template-boundary-contract-gate formal-incremental-gate formal-phase-gate formal-directory-phase-gate
+.PHONY: cli-help cli-check cli-build cli-test cli-test-fast cli-test-full cli-test-release cli-release-artifact-current cli-release-artifact-linux cli-clean vm-artifact-check cli-terlc-build-executable-check cli-terlan-vm-compiler-bridge-check browser-package-preflight js-stdlib-smoke-check static-profile-preflight static-docs-check web-profile-preflight serve-static-smoke serve-web-smoke static-command-check http-router-check http-observability-check http-tls-check http-acme-live-check web-compose-check template-contract-check artifact-template-check typed-template-interpolation-check typed-template-interpolation-vm-check typed-template-interpolation-js-check typed-template-interpolation-tooling-check typed-template-interpolation-backend-check function-language-surface-check repeated-let-syntax-check comprehension-guards-check flexible-shape-guards-check private-field-check db-command-check terlc-debugger-check terlc-debugger-selector-inventory native-boundary-postgres-check native-boundary-http-cookie-check native-boundary-postgres-docker-check repl-check sql-form-check sql-runtime-check http-route-discovery-check runtime-release-dependency-check terlan-format-check terlan-lint-style-check terlan-readability-canonicalization-check terlan-grouped-binding-check terlan-function-reference-check formal-cli-phase-contract-gate formal-cli-build-gate formal-cli-js-gate formal-cli-rust-gate formal-cli-doc-gate formal-cli-a0-50-template-frontend-gate formal-cli-a0-54-constructor-contract-gate formal-cli-a0-55-function-clause-contract-gate formal-cli-a0-56-primary-expression-contract-gate formal-cli-a0-57-keyword-expression-contract-gate formal-cli-a0-58-calls-and-references-contract-gate formal-cli-a0-59-data-form-contract-gate formal-cli-a0-60-pattern-contract-gate formal-cli-a0-61-lexical-and-name-contract-gate formal-cli-a0-62-template-boundary-contract-gate formal-incremental-gate formal-phase-gate formal-directory-phase-gate
 
 cli-help:
 	@echo "  make browser-package-preflight - build and validate a JS browser package"
@@ -153,7 +153,7 @@ cli-help:
 	@echo "  make native-boundary-postgres-docker-check - run live Postgres native-boundary checks when configured"
 	@echo "  make sql-form-check - run typed SQL form parser/typechecker regressions"
 	@echo "  make sql-runtime-check - run typed SQL CoreIR regressions"
-	@echo "  make api-schema-check - run API contract, OpenAPI emit, and client import regressions"
+	@echo "  make http-route-discovery-check - run evaluated HTTP route and deployment discovery regressions"
 	@echo "  make runtime-release-dependency-check - require committed live Postgres/TLS runtime dependencies"
 	@echo "  make terlan-format-check - require canonical rustfmt-style Terlan sources"
 	@echo "  make terlan-lint-style-check - run public lint command and style diagnostics regressions"
@@ -939,12 +939,9 @@ sql-runtime-check:
 	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::run_inner_rejects_unsupported_operation_before_database_lookup -- --exact
 	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::malformed_invocation_returns_error_protocol -- --exact
 
-api-schema-check:
-	$(TERLC_EXACT_TEST) commands::api::evaluated_contract::tests::api_discovery_evaluates_computed_groups_closures_and_source_changes -- --exact
+http-route-discovery-check:
+	$(TERLC_EXACT_TEST) commands::deploy::routes::tests::handler_discovery_evaluates_computed_groups_closures_and_source_changes -- --exact
 	$(TERLC_EXACT_TEST) commands::deploy::semantic::tests::deployment_evaluates_returned_routes_and_imported_handlers -- --exact
-	$(TERLC_EXACT_TEST) commands::api::mod_test::api_emit_from_source_writes_route_openapi_paths -- --exact
-	$(TERLC_EXACT_TEST) commands::api::mod_test::api_import_generates_client_module_and_skip_manifest -- --exact
-	$(TERLC_EXACT_TEST) commands::api::mod_test::api_import_records_unsupported_operation_skips -- --exact
 
 runtime-release-dependency-check: | terlan-tvm-platform-matrix-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) runtime-release-dependency-check

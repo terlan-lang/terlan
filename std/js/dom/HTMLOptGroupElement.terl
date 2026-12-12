@@ -28,27 +28,27 @@ pub opaque type HTMLOptGroupElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptGroupElement/disabled)
  */
-pub (receiver: HTMLOptGroupElement) disabled(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOptGroupElement) disabled(): Bool.
 
 /**
  * The **`label`** property of the HTMLOptGroupElement interface is a string value that reflects the optgroup element's `label` attribute, which provides a textual label to the group of options.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOptGroupElement/label)
  */
-pub (receiver: HTMLOptGroupElement) label(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOptGroupElement) label(): JsString.
 
+@compiler.intrinsic
 pub (receiver: HTMLOptGroupElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLOptGroupElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

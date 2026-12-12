@@ -1,3 +1,7 @@
+#[cfg(any(
+    test,
+    all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+))]
 #[path = "postgres/batch.rs"]
 mod batch;
 #[cfg(test)]

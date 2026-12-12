@@ -16,8 +16,8 @@ import std.js.Dom.{MessageEvent}.
 
 pub opaque type MessagePortEventMap.
 
-pub (receiver: MessagePortEventMap) message(): MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: MessagePortEventMap) message(): MessageEvent.
 
-pub (receiver: MessagePortEventMap) messageerror(): MessageEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: MessagePortEventMap) messageerror(): MessageEvent.

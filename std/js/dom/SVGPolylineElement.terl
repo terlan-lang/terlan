@@ -23,16 +23,16 @@ import std.js.String.{JsString}.
  */
 pub opaque type SVGPolylineElement.
 
+@compiler.intrinsic
 pub (receiver: SVGPolylineElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGPolylineElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

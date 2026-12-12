@@ -17,11 +17,11 @@ pub opaque type SVGFitToViewBox.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/preserveAspectRatio)
  */
-pub (receiver: SVGFitToViewBox) preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFitToViewBox) preserve_aspect_ratio(): std.js.Dom.SVGAnimatedPreserveAspectRatio.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGMarkerElement/viewBox)
  */
-pub (receiver: SVGFitToViewBox) view_box(): std.js.Dom.SVGAnimatedRect ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFitToViewBox) view_box(): std.js.Dom.SVGAnimatedRect.

@@ -26,43 +26,43 @@ pub opaque type HTMLOListElement.
 /**
  * @deprecated
  */
-pub (receiver: HTMLOListElement) compact(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOListElement) compact(): Bool.
 
 /**
  * The **`reversed`** property of the HTMLOListElement interface indicates order of a list.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOListElement/reversed)
  */
-pub (receiver: HTMLOListElement) reversed(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOListElement) reversed(): Bool.
 
 /**
  * The **`start`** property of the HTMLOListElement interface indicates starting value of the ordered list, with default value of 1.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOListElement/start)
  */
-pub (receiver: HTMLOListElement) start(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOListElement) start(): std.js.Number.JsNumber.
 
 /**
  * The **`type`** property of the HTMLOListElement interface indicates the kind of marker to be used to display ordered list.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLOListElement/type)
  */
-pub (receiver: HTMLOListElement) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLOListElement) type_(): JsString.
 
+@compiler.intrinsic
 pub (receiver: HTMLOListElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLOListElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

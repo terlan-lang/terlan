@@ -26,13 +26,13 @@ pub opaque type SVGAnimatedAngle.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/animVal)
  */
-pub (receiver: SVGAnimatedAngle) anim_val(): SVGAngle ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAnimatedAngle) anim_val(): SVGAngle.
 
 /**
  * The **`baseVal`** read-only property of the SVGAnimatedAngle interface represents the base (non-animated) value of the associated `<angle>` on an SVG element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedAngle/baseVal)
  */
-pub (receiver: SVGAnimatedAngle) base_val(): SVGAngle ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAnimatedAngle) base_val(): SVGAngle.

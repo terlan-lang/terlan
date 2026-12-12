@@ -29,72 +29,72 @@ pub opaque type DOMTokenList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/length)
  */
-pub (receiver: DOMTokenList) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) length(): JsNumber.
 
 /**
  * The **`value`** property of the DOMTokenList interface is a stringifier that returns the value of the list serialized as a string, or clears and sets the list to the given value.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/value)
  */
-pub (receiver: DOMTokenList) value(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) value(): JsString.
 
-pub (receiver: DOMTokenList) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) to_string(): JsString.
 
 /**
  * The **`add()`** method of the DOMTokenList interface adds the given tokens to the list, omitting any that are already present.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/add)
  */
-pub (receiver: DOMTokenList) add(tokens: Array[JsString]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) add(tokens: Array[JsString]): Unit.
 
 /**
  * The **`contains()`** method of the DOMTokenList interface returns a boolean value — `true` if the underlying list contains the given token, otherwise `false`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/contains)
  */
-pub (receiver: DOMTokenList) contains(token: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) contains(token: JsString): Bool.
 
 /**
  * The **`item()`** method of the DOMTokenList interface returns an item in the list, determined by its position in the list, its index.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/item)
  */
-pub (receiver: DOMTokenList) item(index: JsNumber): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) item(index: JsNumber): Option[JsString].
 
 /**
  * The **`remove()`** method of the DOMTokenList interface removes the specified _tokens_ from the list.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/remove)
  */
-pub (receiver: DOMTokenList) remove(tokens: Array[JsString]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) remove(tokens: Array[JsString]): Unit.
 
 /**
  * The **`replace()`** method of the DOMTokenList interface replaces an existing token with a new token.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/replace)
  */
-pub (receiver: DOMTokenList) replace(token: JsString, new_token: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) replace(token: JsString, new_token: JsString): Bool.
 
 /**
  * The **`supports()`** method of the DOMTokenList interface returns `true` if a given `token` is in the associated attribute's supported tokens.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/supports)
  */
-pub (receiver: DOMTokenList) supports(token: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) supports(token: JsString): Bool.
 
 /**
  * The **`toggle()`** method of the DOMTokenList interface removes an existing token from the list and returns `false`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/DOMTokenList/toggle)
  */
-pub (receiver: DOMTokenList) toggle(token: JsString, force: Option[Bool]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: DOMTokenList) toggle(token: JsString, force: Option[Bool]): Bool.

@@ -49,11 +49,7 @@ fn expression_precedence(expr: &Expr) -> u8 {
         Expr::BinaryOp { op, .. } => binary_precedence(*op),
         Expr::Cast { .. } => PRECEDENCE_CAST,
         Expr::UnaryOp { .. } => PRECEDENCE_UNARY,
-        Expr::Call { .. }
-        | Expr::Index(_, _)
-        | Expr::RecordAccess { .. }
-        | Expr::FieldAccess { .. }
-        | Expr::RecordUpdate { .. } => PRECEDENCE_POSTFIX,
+        Expr::Call { .. } | Expr::Index(_, _) | Expr::FieldAccess { .. } => PRECEDENCE_POSTFIX,
         Expr::Int(_)
         | Expr::Float(_)
         | Expr::Atom(_)

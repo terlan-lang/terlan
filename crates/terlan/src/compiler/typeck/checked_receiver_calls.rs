@@ -130,6 +130,7 @@ pub(super) fn lowered_host_array(index: usize) -> Option<HostArrayArgument> {
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum CapturedReceiverCall {
+    CallableField,
     Adapter(ReceiverCall),
     Overload(ReceiverCall, Vec<usize>),
     Mutable(ReceiverCall, Vec<usize>),
@@ -303,6 +304,10 @@ pub(super) fn record_indexed(
     checked
 }
 
+pub(super) fn record_callable_field(expr: &SyntaxExprOutput) {
+    record_capture(expr, Some(CapturedReceiverCall::CallableField));
+}
+
 fn record_capture(expr: &SyntaxExprOutput, call: Option<CapturedReceiverCall>) {
     ACTIVE.with(|active| {
         let mut active = active.borrow_mut();
@@ -331,7 +336,8 @@ pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> 
             .get(&CallSite::new(expr)?)?
             .as_ref()?;
         match call {
-            CapturedReceiverCall::Indexed(_)
+            CapturedReceiverCall::CallableField
+            | CapturedReceiverCall::Indexed(_)
             | CapturedReceiverCall::Overload(_, _)
             | CapturedReceiverCall::Mutable(_, _)
             | CapturedReceiverCall::Primitive(_, _) => Some(call.clone()),

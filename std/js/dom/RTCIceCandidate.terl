@@ -28,85 +28,85 @@ pub opaque type RTCIceCandidate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/address)
  */
-pub (receiver: RTCIceCandidate) address(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) address(): Option[JsString].
 
 /**
  * The read-only property **`candidate`** on the RTCIceCandidate interface returns a string describing the candidate in detail.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/candidate)
  */
-pub (receiver: RTCIceCandidate) candidate(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) candidate(): JsString.
 
 /**
  * The **`foundation`** read-only property of the RTCIceCandidate interface is a string that allows correlation of candidates from a common network path on multiple RTCIceTransport objects.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/foundation)
  */
-pub (receiver: RTCIceCandidate) foundation(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) foundation(): Option[JsString].
 
 /**
  * The **RTCIceCandidate** interface's read-only **`port`** property contains the port number on the device at the address given by RTCIceCandidate.address at which the candidate's peer can be reached.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/port)
  */
-pub (receiver: RTCIceCandidate) port(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) port(): Option[JsNumber].
 
 /**
  * The **RTCIceCandidate** interface's read-only **`priority`** property specifies the candidate's priority according to the remote peer; the higher this value is, the better the remote peer considers the candidate to be.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/priority)
  */
-pub (receiver: RTCIceCandidate) priority(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) priority(): Option[JsNumber].
 
 /**
  * The **RTCIceCandidate** interface's read-only **`relatedAddress`** property is a string indicating the **related address** of a relay or reflexive candidate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/relatedAddress)
  */
-pub (receiver: RTCIceCandidate) related_address(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) related_address(): Option[JsString].
 
 /**
  * The **RTCIceCandidate** interface's read-only **`relatedPort`** property indicates the port number of reflexive or relay candidates.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/relatedPort)
  */
-pub (receiver: RTCIceCandidate) related_port(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) related_port(): Option[JsNumber].
 
 /**
  * The read-only **`sdpMLineIndex`** property on the RTCIceCandidate interface is a zero-based index of the m-line describing the media associated with the candidate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/sdpMLineIndex)
  */
-pub (receiver: RTCIceCandidate) sdp_m_line_index(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) sdp_m_line_index(): Option[JsNumber].
 
 /**
  * The read-only property **`sdpMid`** on the RTCIceCandidate interface returns a string specifying the media stream identification tag of the media component with which the candidate is associated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/sdpMid)
  */
-pub (receiver: RTCIceCandidate) sdp_mid(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) sdp_mid(): Option[JsString].
 
 /**
  * The read-only **`usernameFragment`** property on the RTCIceCandidate interface is a string indicating the username fragment ('ufrag') that uniquely identifies a single ICE interaction session.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/usernameFragment)
  */
-pub (receiver: RTCIceCandidate) username_fragment(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) username_fragment(): Option[JsString].
 
 /**
  * The RTCIceCandidate method **`toJSON()`** converts the `RTCIceCandidate` on which it's called into JSON.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCIceCandidate/toJSON)
  */
-pub (receiver: RTCIceCandidate) to_json(): std.js.Dom.RTCIceCandidateInit ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCIceCandidate) to_json(): std.js.Dom.RTCIceCandidateInit.

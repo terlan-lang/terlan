@@ -28,29 +28,29 @@ pub opaque type EventTarget.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)
  */
+@compiler.intrinsic
 pub (receiver: EventTarget) add_event_listener(
     type_: JsString,
     callback: Option[EventListenerOrEventListenerObject],
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)
  */
-pub (receiver: EventTarget) dispatch_event(event: std.js.Dom.Event): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventTarget) dispatch_event(event: std.js.Dom.Event): Bool.
 
 /**
  * The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)
  */
+@compiler.intrinsic
 pub (receiver: EventTarget) remove_event_listener(
     type_: JsString,
     callback: Option[EventListenerOrEventListenerObject],
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

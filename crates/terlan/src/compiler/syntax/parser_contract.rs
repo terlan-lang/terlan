@@ -296,7 +296,7 @@ pub(crate) fn contract_decl_class(declaration: &Decl) -> &'static str {
 /// - Classifies transitional raw placeholders without changing the main parse tree,
 ///   allowing parser-contract output to follow the canonical `ConfigDecl` rule.
 fn is_config_decl_kind(kind: &str) -> bool {
-    matches!(kind, "target" | "native" | "machine" | "static")
+    matches!(kind, "target" | "machine" | "static")
 }
 
 #[cfg(test)]

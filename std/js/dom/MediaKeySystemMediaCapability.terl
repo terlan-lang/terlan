@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type MediaKeySystemMediaCapability.
 
-pub (receiver: MediaKeySystemMediaCapability) content_type(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemMediaCapability) content_type(): Option[JsString].
 
-pub (receiver: MediaKeySystemMediaCapability) encryption_scheme(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemMediaCapability) encryption_scheme(): Option[JsString].
 
-pub (receiver: MediaKeySystemMediaCapability) robustness(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeySystemMediaCapability) robustness(): Option[JsString].

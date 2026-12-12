@@ -110,12 +110,20 @@ impl fmt::Debug for VmPostgresConnectConfig {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum VmPostgresQueryTarget {
     Pool(VmPostgresPool),
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     Transaction(VmPostgresTransaction),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum VmPostgresDriverQueryTarget {
     Pool(VmPostgresDriverPool),
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     Transaction(VmPostgresDriverTransaction),
 }
 
@@ -124,6 +132,7 @@ pub(crate) enum VmPostgresDriverQueryTarget {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum VmPostgresDecodeType {
     Dynamic,
+    #[cfg(test)]
     String,
     #[cfg(test)]
     Int,
@@ -162,6 +171,10 @@ pub(crate) enum VmPostgresDriverOperation {
         sql: String,
         parameters: Vec<json::Json>,
     },
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     BatchExecute {
         target: VmPostgresQueryTarget,
         driver_target: VmPostgresDriverQueryTarget,
@@ -175,10 +188,18 @@ pub(crate) enum VmPostgresDriverOperation {
         connection: VmPostgresConnection,
         driver_connection: VmPostgresDriverConnection,
     },
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     Commit {
         transaction: VmPostgresTransaction,
         driver_transaction: VmPostgresDriverTransaction,
     },
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     Rollback {
         transaction: VmPostgresTransaction,
         driver_transaction: VmPostgresDriverTransaction,
@@ -214,13 +235,25 @@ impl VmPostgresDriverOperation {
             Self::Query { one: true, .. } => "query_one",
             Self::Query { one: false, .. } => "query",
             Self::Execute { .. } => "execute",
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             Self::BatchExecute { .. } => "batch_execute",
             #[cfg(any(
                 test,
                 all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
             ))]
             Self::Begin { .. } => "begin",
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             Self::Commit { .. } => "commit",
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             Self::Rollback { .. } => "rollback",
             #[cfg(test)]
             Self::Prepare { .. } => "prepare",
@@ -230,9 +263,12 @@ impl VmPostgresDriverOperation {
 
     pub(super) fn sql_fingerprint(&self) -> Option<String> {
         let sql = match self {
-            Self::Query { sql, .. }
-            | Self::Execute { sql, .. }
-            | Self::BatchExecute { sql, .. } => sql,
+            Self::Query { sql, .. } | Self::Execute { sql, .. } => sql,
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
+            Self::BatchExecute { sql, .. } => sql,
             #[cfg(test)]
             Self::Prepare { sql, .. } => sql,
             _ => return None,
@@ -273,6 +309,10 @@ impl fmt::Debug for VmPostgresDriverOperation {
                 debug.field("driver_target", driver_target);
                 debug.field("parameter_count", &parameters.len());
             }
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             Self::BatchExecute {
                 target,
                 driver_target,
@@ -321,6 +361,10 @@ impl fmt::Debug for VmPostgresDriverOperation {
                 debug.field("connection", connection);
                 debug.field("driver_connection", driver_connection);
             }
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             Self::Commit {
                 transaction,
                 driver_transaction,

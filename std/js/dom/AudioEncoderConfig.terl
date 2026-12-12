@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type AudioEncoderConfig.
 
-pub (receiver: AudioEncoderConfig) bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderConfig) bitrate(): Option[JsNumber].
 
-pub (receiver: AudioEncoderConfig) codec(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderConfig) codec(): std.js.String.JsString.
 
-pub (receiver: AudioEncoderConfig) number_of_channels(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderConfig) number_of_channels(): JsNumber.
 
-pub (receiver: AudioEncoderConfig) opus(): Option[std.js.Dom.OpusEncoderConfig] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderConfig) opus(): Option[std.js.Dom.OpusEncoderConfig].
 
-pub (receiver: AudioEncoderConfig) sample_rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioEncoderConfig) sample_rate(): JsNumber.

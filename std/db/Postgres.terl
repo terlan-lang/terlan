@@ -106,6 +106,15 @@ pub (target: Pool | Connection) query_one(sql: String, params: List[Json]): Resu
 pub (target: Pool | Connection) execute(sql: String, params: List[Json]): Result[Int, Error].
 
 /**
+ * Executes trusted SQL containing multiple statements, such as a migration.
+ * The worker sends the complete batch without splitting SQL text. A Connection
+ * keeps the batch inside its current transaction. Bind application values with
+ * execute or query instead of interpolating them into a batch.
+ */
+@compiler.native
+pub (target: Pool | Connection) batch_execute(sql: String): Result[Unit, Error].
+
+/**
  * Runs a transaction body.
  *
  * Input: one pool and one function that receives a transaction connection.

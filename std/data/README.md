@@ -24,6 +24,11 @@ not in the compiler's runtime implementation directory.
 
 ## Core Model
 
+The JSON builders accept values satisfying `JsonEncodable[T]`. For example,
+`Json.object().put("application/json", {schema: schema})` encodes the record
+and takes a snapshot of its nested JSON value. Array `push` and `set` use the
+same rule.
+
 The source language sees JSON as an opaque value with explicit builder and
 accessor functions. The selected backend owns the actual JSON representation.
 Parsing and storage still use resource-backed NativeBoundary calls backed by

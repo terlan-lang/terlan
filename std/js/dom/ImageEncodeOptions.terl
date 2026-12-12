@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ImageEncodeOptions.
 
-pub (receiver: ImageEncodeOptions) quality(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageEncodeOptions) quality(): Option[std.js.Number.JsNumber].
 
-pub (receiver: ImageEncodeOptions) type_(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageEncodeOptions) type_(): Option[std.js.String.JsString].

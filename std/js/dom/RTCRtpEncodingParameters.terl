@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCRtpEncodingParameters.
 
-pub (receiver: RTCRtpEncodingParameters) active(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpEncodingParameters) active(): Option[Bool].
 
-pub (receiver: RTCRtpEncodingParameters) max_bitrate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpEncodingParameters) max_bitrate(): Option[JsNumber].
 
-pub (receiver: RTCRtpEncodingParameters) max_framerate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpEncodingParameters) max_framerate(): Option[JsNumber].
 
-pub (receiver: RTCRtpEncodingParameters) scale_resolution_down_by(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpEncodingParameters) scale_resolution_down_by(): Option[JsNumber].

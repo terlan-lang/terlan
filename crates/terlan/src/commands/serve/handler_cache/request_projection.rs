@@ -67,6 +67,7 @@ impl AotHandlerRuntime {
             module,
             generation: Arc::new(AotHandlerGeneration::load(image, sessions)?),
             router: None,
+            router_startup: None,
             primary_request_projection,
             request_projections,
         }

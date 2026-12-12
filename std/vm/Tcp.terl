@@ -42,8 +42,8 @@ pub opaque type TcpListener.
  * diagnostics to the selected VM runtime.
  */
 @target.vm {process_mailbox: true}
-pub listen(address: String): Result[TcpListener, Error] ->
-    native.
+@compiler.intrinsic
+pub listen(address: String): Result[TcpListener, Error].
 
 /**
  * Starts listening on a TCP address with an explicit accept backlog.
@@ -55,8 +55,8 @@ pub listen(address: String): Result[TcpListener, Error] ->
  * overloaded listeners expose backpressure instead of hidden host queues.
  */
 @target.vm {process_mailbox: true}
-pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error] ->
-    native.
+@compiler.intrinsic
+pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error].
 
 /**
  * Accepts a connected socket from a listener.
@@ -68,8 +68,8 @@ pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Erro
  * listener ownership inside the VM runtime.
  */
 @target.vm {process_mailbox: true}
-pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error] ->
-    native.
+@compiler.intrinsic
+pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error].
 
 /**
  * Connects to a TCP endpoint.
@@ -80,8 +80,8 @@ pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error] -
  * normalization to the selected VM runtime.
  */
 @target.vm {process_mailbox: true}
-pub connect(host: String, port: Int, timeout: Timeout): Result[TcpSocket, Error] ->
-    native.
+@compiler.intrinsic
+pub connect(host: String, port: Int, timeout: Timeout): Result[TcpSocket, Error].
 
 /**
  * Sends bytes on a connected socket.
@@ -92,8 +92,8 @@ pub connect(host: String, port: Int, timeout: Timeout): Result[TcpSocket, Error]
  * report target socket failures through the standard error channel.
  */
 @target.vm {process_mailbox: true}
-pub (socket: TcpSocket) send(bytes: Bytes): Result[Unit, Error] ->
-    native.
+@compiler.intrinsic
+pub (socket: TcpSocket) send(bytes: Bytes): Result[Unit, Error].
 
 /**
  * Receives bytes from a connected socket.
@@ -104,8 +104,8 @@ pub (socket: TcpSocket) send(bytes: Bytes): Result[Unit, Error] ->
  * selected VM runtime while keeping the protocol frame typed as `Bytes`.
  */
 @target.vm {process_mailbox: true}
-pub (socket: TcpSocket) receive(max_bytes: Int, timeout: Timeout): Result[Bytes, Error] ->
-    native.
+@compiler.intrinsic
+pub (socket: TcpSocket) receive(max_bytes: Int, timeout: Timeout): Result[Bytes, Error].
 
 /**
  * Closes a connected socket.
@@ -115,8 +115,8 @@ pub (socket: TcpSocket) receive(max_bytes: Int, timeout: Timeout): Result[Bytes,
  * Transformation: asks the selected VM runtime to close and release the socket handle.
  */
 @target.vm {process_mailbox: true}
-pub (mut socket: TcpSocket) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (mut socket: TcpSocket) close(): Unit.
 
 /**
  * Closes a TCP listener.
@@ -127,5 +127,5 @@ pub (mut socket: TcpSocket) close(): Unit ->
  * listener handle.
  */
 @target.vm {process_mailbox: true}
-pub (mut listener: TcpListener) close_listener(): Unit ->
-    native.
+@compiler.intrinsic
+pub (mut listener: TcpListener) close_listener(): Unit.

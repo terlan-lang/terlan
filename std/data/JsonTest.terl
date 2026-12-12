@@ -6,6 +6,7 @@
  */
 module std.data.JsonTest.
 
+import std.collections.Map.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Atom, Option, Result}.
@@ -544,3 +545,28 @@ pub object_keys_reject_non_objects(): Bool ->
 @test
 pub parse_reports_invalid_json(): Bool ->
     assert(Json.parse("{bad").is_err()).
+
+@test
+pub encode_nested_fields_and_list(): Bool ->
+    Json.encode({complete: true, items: [1, 2], meta: {name: "draft"}}).to_string() == "{\"complete\":true,\"items\":[1,2],\"meta\":{\"name\":\"draft\"}}".
+
+@test
+pub encode_string_keyed_map(): Bool ->
+    Json.encode(Map({"first", 1}, {"second", 2})).to_string() == "{\"first\":1,\"second\":2}".
+
+@test
+pub encode_nested_json_resources(): Bool ->
+    Json.encode({nested: Json.null()}).to_string() == "{\"nested\":null}".
+
+@test
+pub builders_encode_values_and_snapshot_nested_handles(): Bool ->
+    let object = Json.object().put("count", 2);
+    let items = Json.array().push(false).set(0, {schema: object}).push(["a", "b"]);
+    let updated = object.put("count", 3).put("items", items).put("labels", Map({"x", 1}));
+    updated.to_string() == "{\"count\":3,\"items\":[{\"schema\":{\"count\":2}},[\"a\",\"b\"]],\"labels\":{\"x\":1}}".
+
+@test
+pub builders_accept_nested_mutations(): Bool ->
+    let entry = Json.object();
+    let doc = Json.object().put("entry", entry.put("status", 201));
+    doc.to_string() == "{\"entry\":{\"status\":201}}".

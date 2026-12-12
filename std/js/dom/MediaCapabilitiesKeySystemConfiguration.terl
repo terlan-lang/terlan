@@ -18,17 +18,17 @@ import std.js.String.{JsString}.
 
 pub opaque type MediaCapabilitiesKeySystemConfiguration.
 
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) audio(): Option[KeySystemTrackConfiguration] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaCapabilitiesKeySystemConfiguration) audio(): Option[KeySystemTrackConfiguration].
 
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) init_data_type(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaCapabilitiesKeySystemConfiguration) init_data_type(): Option[JsString].
 
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) key_system(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaCapabilitiesKeySystemConfiguration) key_system(): JsString.
 
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) session_types(): Option[std.js.Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaCapabilitiesKeySystemConfiguration) session_types(): Option[std.js.Array[JsString]].
 
-pub (receiver: MediaCapabilitiesKeySystemConfiguration) video(): Option[KeySystemTrackConfiguration] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaCapabilitiesKeySystemConfiguration) video(): Option[KeySystemTrackConfiguration].

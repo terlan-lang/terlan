@@ -14,5 +14,5 @@ module std.js.Dom.ScreenOrientationEventMap.
 
 pub opaque type ScreenOrientationEventMap.
 
-pub (receiver: ScreenOrientationEventMap) change(): std.js.Dom.Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: ScreenOrientationEventMap) change(): std.js.Dom.Event.

@@ -17,8 +17,8 @@ import std.js.Dom.{CSSNumberish}.
 
 pub opaque type AnimationPlaybackEventInit.
 
-pub (receiver: AnimationPlaybackEventInit) current_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationPlaybackEventInit) current_time(): Option[CSSNumberish].
 
-pub (receiver: AnimationPlaybackEventInit) timeline_time(): Option[CSSNumberish] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnimationPlaybackEventInit) timeline_time(): Option[CSSNumberish].

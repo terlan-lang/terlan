@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type MediaQueryListEventInit.
 
-pub (receiver: MediaQueryListEventInit) matches(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaQueryListEventInit) matches(): Option[Bool].
 
-pub (receiver: MediaQueryListEventInit) media(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaQueryListEventInit) media(): Option[std.js.String.JsString].

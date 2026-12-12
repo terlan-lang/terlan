@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 /// Lists source declarations and clients for interface-first project checking.
 pub(crate) fn terlan_check_sources_in_dir(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
-    collect_terlan_sources_recursive(dir, &mut files, true)?;
+    collect_terlan_sources_recursive(dir, &mut files)?;
     files.sort();
     Ok(files)
 }
@@ -28,7 +28,6 @@ pub(crate) fn terlan_check_sources_in_dir(dir: &Path) -> std::io::Result<Vec<Pat
 pub(super) fn collect_terlan_sources_recursive(
     dir: &Path,
     files: &mut Vec<PathBuf>,
-    include_interfaces: bool,
 ) -> std::io::Result<()> {
     let entries = fs::read_dir(dir).map_err(|err| {
         std::io::Error::new(
@@ -62,11 +61,9 @@ pub(super) fn collect_terlan_sources_recursive(
             if ignored_source_directory(&path) {
                 continue;
             }
-            collect_terlan_sources_recursive(&path, files, include_interfaces)?;
+            collect_terlan_sources_recursive(&path, files)?;
         } else if file_type.is_file()
-            && (path.extension().and_then(|ext| ext.to_str()) == Some("terl")
-                || (include_interfaces
-                    && path.extension().and_then(|ext| ext.to_str()) == Some("terli")))
+            && path.extension().and_then(|ext| ext.to_str()) == Some("terl")
         {
             files.push(path);
         }

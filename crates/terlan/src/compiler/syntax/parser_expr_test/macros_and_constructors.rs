@@ -34,7 +34,7 @@ fn formal_raw_macro_expr_requires_immediate_raw_block() {
     let expr = parse_terlan_expr("sql{select * from users}").expect("parse raw macro expression");
     assert!(matches!(
         &expr,
-        Expr::RawMacro { name, type_args, interpolations, raw }
+        Expr::RawMacro { name, type_args, interpolations, raw, .. }
             if name == "sql"
                 && type_args.is_empty()
                 && interpolations.is_empty()
@@ -57,6 +57,7 @@ fn formal_typed_sql_raw_macro_expr_parses_result_type() {
         type_args,
         interpolations,
         raw,
+        ..
     } = expr
     else {
         panic!("expected typed sql raw macro expression");

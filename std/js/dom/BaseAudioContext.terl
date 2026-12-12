@@ -31,171 +31,171 @@ pub opaque type BaseAudioContext.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/audioWorklet)
  */
-pub (receiver: BaseAudioContext) audio_worklet(): std.js.Dom.AudioWorklet ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) audio_worklet(): std.js.Dom.AudioWorklet.
 
 /**
  * The `currentTime` read-only property of the BaseAudioContext interface returns a double representing an ever-increasing hardware timestamp in seconds that can be used for scheduling audio playback, visualizing timelines, etc.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/currentTime)
  */
-pub (receiver: BaseAudioContext) current_time(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) current_time(): JsNumber.
 
 /**
  * The `destination` property of the BaseAudioContext interface returns an AudioDestinationNode representing the final destination of all audio in the context.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/destination)
  */
-pub (receiver: BaseAudioContext) destination(): std.js.Dom.AudioDestinationNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) destination(): std.js.Dom.AudioDestinationNode.
 
 /**
  * The `listener` property of the BaseAudioContext interface returns an AudioListener object that can then be used for implementing 3D audio spatialization.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/listener)
  */
-pub (receiver: BaseAudioContext) listener(): std.js.Dom.AudioListener ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) listener(): std.js.Dom.AudioListener.
 
 /**
  * The `sampleRate` property of the BaseAudioContext interface returns a floating point number representing the sample rate, in samples per second, used by all nodes in this audio context.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/sampleRate)
  */
-pub (receiver: BaseAudioContext) sample_rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) sample_rate(): JsNumber.
 
 /**
  * The `createAnalyser()` method of the can be used to expose audio time and frequency data and create data visualizations.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createAnalyser)
  */
-pub (receiver: BaseAudioContext) create_analyser(): std.js.Dom.AnalyserNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_analyser(): std.js.Dom.AnalyserNode.
 
 /**
  * The `createBiquadFilter()` method of the BaseAudioContext interface creates a BiquadFilterNode, which represents a second order filter configurable as several different common filter types.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createBiquadFilter)
  */
-pub (receiver: BaseAudioContext) create_biquad_filter(): std.js.Dom.BiquadFilterNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_biquad_filter(): std.js.Dom.BiquadFilterNode.
 
 /**
  * The `createBuffer()` method of the BaseAudioContext Interface is used to create a new, empty AudioBuffer object, which can then be populated by data, and played via an AudioBufferSourceNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createBuffer)
  */
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) create_buffer(
     number_of_channels: JsNumber,
     length: JsNumber,
     sample_rate: JsNumber,
-): AudioBuffer ->
-    native.
+): AudioBuffer.
 
 /**
  * The `createBufferSource()` method of the BaseAudioContext Interface is used to create a new AudioBufferSourceNode, which can be used to play audio data contained within an AudioBuffer object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createBufferSource)
  */
-pub (receiver: BaseAudioContext) create_buffer_source(): std.js.Dom.AudioBufferSourceNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_buffer_source(): std.js.Dom.AudioBufferSourceNode.
 
 /**
  * The `createChannelMerger()` method of the BaseAudioContext interface creates a ChannelMergerNode, which combines channels from multiple audio streams into a single audio stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createChannelMerger)
  */
-pub (receiver: BaseAudioContext) create_channel_merger(number_of_inputs: Option[JsNumber]): std.js.Dom.ChannelMergerNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_channel_merger(number_of_inputs: Option[JsNumber]): std.js.Dom.ChannelMergerNode.
 
 /**
  * The `createChannelSplitter()` method of the BaseAudioContext Interface is used to create a ChannelSplitterNode, which is used to access the individual channels of an audio stream and process them separately.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createChannelSplitter)
  */
-pub (receiver: BaseAudioContext) create_channel_splitter(number_of_outputs: Option[JsNumber]): std.js.Dom.ChannelSplitterNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_channel_splitter(number_of_outputs: Option[JsNumber]): std.js.Dom.ChannelSplitterNode.
 
 /**
  * The **`createConstantSource()`** property of the BaseAudioContext interface creates a outputs a monaural (one-channel) sound signal whose samples all have the same value.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createConstantSource)
  */
-pub (receiver: BaseAudioContext) create_constant_source(): std.js.Dom.ConstantSourceNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_constant_source(): std.js.Dom.ConstantSourceNode.
 
 /**
  * The `createConvolver()` method of the BaseAudioContext interface creates a ConvolverNode, which is commonly used to apply reverb effects to your audio.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createConvolver)
  */
-pub (receiver: BaseAudioContext) create_convolver(): std.js.Dom.ConvolverNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_convolver(): std.js.Dom.ConvolverNode.
 
 /**
  * The `createDelay()` method of the which is used to delay the incoming audio signal by a certain amount of time.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createDelay)
  */
-pub (receiver: BaseAudioContext) create_delay(max_delay_time: Option[JsNumber]): std.js.Dom.DelayNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_delay(max_delay_time: Option[JsNumber]): std.js.Dom.DelayNode.
 
 /**
  * The `createDynamicsCompressor()` method of the BaseAudioContext Interface is used to create a DynamicsCompressorNode, which can be used to apply compression to an audio signal.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createDynamicsCompressor)
  */
-pub (receiver: BaseAudioContext) create_dynamics_compressor(): std.js.Dom.DynamicsCompressorNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_dynamics_compressor(): std.js.Dom.DynamicsCompressorNode.
 
 /**
  * The `createGain()` method of the BaseAudioContext interface creates a GainNode, which can be used to control the overall gain (or volume) of the audio graph.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createGain)
  */
-pub (receiver: BaseAudioContext) create_gain(): std.js.Dom.GainNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_gain(): std.js.Dom.GainNode.
 
 /**
  * The **`createIIRFilter()`** method of the BaseAudioContext interface creates an IIRFilterNode, which represents a general **infinite impulse response** (IIR) filter which can be configured to serve as various types of filter.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createIIRFilter)
  */
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) create_iir_filter(
     feedforward: Array[JsNumber],
     feedback: Array[JsNumber],
-): std.js.Dom.IIRFilterNode ->
-    native.
+): std.js.Dom.IIRFilterNode.
 
 /**
  * The `createOscillator()` method of the BaseAudioContext interface creates an OscillatorNode, a source representing a periodic waveform.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createOscillator)
  */
-pub (receiver: BaseAudioContext) create_oscillator(): std.js.Dom.OscillatorNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_oscillator(): std.js.Dom.OscillatorNode.
 
 /**
  * The `createPanner()` method of the BaseAudioContext Interface is used to create a new PannerNode, which is used to spatialize an incoming audio stream in 3D space.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createPanner)
  */
-pub (receiver: BaseAudioContext) create_panner(): std.js.Dom.PannerNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_panner(): std.js.Dom.PannerNode.
 
 /**
  * The `createPeriodicWave()` method of the BaseAudioContext interface is used to create a PeriodicWave.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createPeriodicWave)
  */
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) create_periodic_wave(
     real: Float32Array | Array[JsNumber],
     imag: Float32Array | Array[JsNumber],
     constraints: Option[std.js.Dom.PeriodicWaveConstraints],
-): std.js.Dom.PeriodicWave ->
-    native.
+): std.js.Dom.PeriodicWave.
 
 /**
  * The `createScriptProcessor()` method of the BaseAudioContext interface creates a ScriptProcessorNode used for direct audio processing.
@@ -203,51 +203,51 @@ pub (receiver: BaseAudioContext) create_periodic_wave(
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createScriptProcessor)
  */
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) create_script_processor(
     buffer_size: Option[JsNumber],
     number_of_input_channels: Option[JsNumber],
     number_of_output_channels: Option[JsNumber],
-): std.js.Dom.ScriptProcessorNode ->
-    native.
+): std.js.Dom.ScriptProcessorNode.
 
 /**
  * The `createStereoPanner()` method of the BaseAudioContext interface creates a StereoPannerNode, which can be used to apply stereo panning to an audio source.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createStereoPanner)
  */
-pub (receiver: BaseAudioContext) create_stereo_panner(): std.js.Dom.StereoPannerNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_stereo_panner(): std.js.Dom.StereoPannerNode.
 
 /**
  * The `createWaveShaper()` method of the BaseAudioContext interface creates a WaveShaperNode, which represents a non-linear distortion.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/createWaveShaper)
  */
-pub (receiver: BaseAudioContext) create_wave_shaper(): std.js.Dom.WaveShaperNode ->
-    native.
+@compiler.intrinsic
+pub (receiver: BaseAudioContext) create_wave_shaper(): std.js.Dom.WaveShaperNode.
 
 /**
  * The `decodeAudioData()` method of the BaseAudioContext Interface is used to asynchronously decode audio file data contained in an rate, then passed to a callback or promise.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/BaseAudioContext/decodeAudioData)
  */
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) decode_audio_data(
     audio_data: std.js.ArrayBuffer,
     success_callback: Option[Option[std.js.Dom.DecodeSuccessCallback]],
     error_callback: Option[Option[std.js.Dom.DecodeErrorCallback]],
-): std.js.Promise[AudioBuffer] ->
-    native.
+): std.js.Promise[AudioBuffer].
 
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: BaseAudioContext) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

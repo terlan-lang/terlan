@@ -24,13 +24,13 @@ pub opaque type SVGAnimatedBoolean.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedBoolean/animVal)
  */
-pub (receiver: SVGAnimatedBoolean) anim_val(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAnimatedBoolean) anim_val(): Bool.
 
 /**
  * The **`baseVal`** property of the SVGAnimatedBoolean interface is the value of the associated animatable boolean SVG attribute in its base (none-animated) state.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAnimatedBoolean/baseVal)
  */
-pub (receiver: SVGAnimatedBoolean) base_val(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAnimatedBoolean) base_val(): Bool.

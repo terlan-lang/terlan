@@ -24,13 +24,13 @@ pub opaque type RTCSessionDescription.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCSessionDescription/sdp)
  */
-pub (receiver: RTCSessionDescription) sdp(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCSessionDescription) sdp(): std.js.String.JsString.
 
 /**
  * The **`RTCSessionDescription.toJSON()`** method generates a ```js-nolint toJSON() ``` None.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/RTCSessionDescription/toJSON)
  */
-pub (receiver: RTCSessionDescription) to_json(): std.js.Dom.RTCSessionDescriptionInit ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCSessionDescription) to_json(): std.js.Dom.RTCSessionDescriptionInit.

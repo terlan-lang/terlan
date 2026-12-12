@@ -27,13 +27,13 @@ pub opaque type SpeechRecognitionResultList.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/length)
  */
-pub (receiver: SpeechRecognitionResultList) length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechRecognitionResultList) length(): JsNumber.
 
 /**
  * The **`item`** getter of the syntax.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SpeechRecognitionResultList/item)
  */
-pub (receiver: SpeechRecognitionResultList) item(index: JsNumber): std.js.Dom.SpeechRecognitionResult ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechRecognitionResultList) item(index: JsNumber): std.js.Dom.SpeechRecognitionResult.

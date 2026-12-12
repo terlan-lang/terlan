@@ -1,15 +1,12 @@
 #!/usr/bin/env -S terlc run
 import ci.ChangeClassifier.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.Console.{println}.
 import std.io.File.
 import std.system.{Arguments, Process}.
-
-import std.collections.List.
-import std.core.Option.{Option}.
 
 changed_paths(base: String, head: String): Option[List[String]] ->
     when {

@@ -33,6 +33,31 @@ fn database_handles_reject_foreign_owner_wrong_kind_stale_and_closed_actor() {
     assert_eq!(adapter.remote(7, &fresh, &[Kind::Pool]).unwrap(), remote(1));
 }
 #[test]
+fn batches_preserve_transaction_targets_and_reject_foreign_owners() {
+    let mut adapter = Adapter::default();
+    let connection = adapter.insert(7, Kind::Connection, remote(2)).unwrap();
+    let row = adapter.insert(7, Kind::Row, remote(3)).unwrap();
+    let store = ResourceStore::default();
+    let sql = ReplValue::String("SELECT ';'; SELECT 2;".into());
+    let batch = request("batch_execute", vec![connection.clone(), sql.clone()]);
+    assert!(adapter.prepare(8, &batch, &store).is_err());
+    assert!(adapter
+        .prepare(7, &request("batch_execute", vec![row, sql.clone()]), &store)
+        .is_err());
+    let pending = adapter.prepare(7, &batch, &store).unwrap().unwrap();
+    assert_eq!(pending.operation, "runtime.postgres.batch_execute");
+    assert_eq!(
+        pending.arguments,
+        vec![remote(2), Term::Text("SELECT ';'; SELECT 2;".into())]
+    );
+    assert!(matches!(pending.projection, Projection::Unit));
+    adapter
+        .prepare(7, &request("rollback", vec![connection]), &store)
+        .unwrap();
+    assert!(adapter.prepare(7, &batch, &store).is_err());
+}
+
+#[test]
 fn transaction_handle_is_revoked_before_terminal_submission() {
     let mut adapter = Adapter::default();
     let connection = adapter.insert(7, Kind::Connection, remote(2)).unwrap();

@@ -457,3 +457,88 @@ pub router(): Router ->
     drop(runtime);
     std::fs::remove_dir_all(fixture.root).unwrap();
 }
+
+#[test]
+fn startup_snapshot_is_isolated_and_cannot_change_routes_or_request_capabilities() {
+    use super::super::{session_service, AotHandlerGeneration};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    let fixture = compile_native_handler_fixture(
+        "source_router_startup",
+        "src/app/Startup.terl",
+        "app_Startup",
+        r#"module app.Startup.
+import std.collections.Map.
+import std.core.Option.{None, Some}.
+import std.http.{Router, Request, Response}.
+import std.system.Environment.
+
+pub router(): Router -> Router().get("/", (_request: Request) -> Response.text("offline")).
+pub configure_router(environment: Map[String, String]): Router ->
+    let title = case environment.get("TITLE") { Some(value) -> value; None -> "missing" };
+    let path = case environment.get("PATH") { Some(value) -> value; None -> "/" };
+    let text = if {
+        title == "effect" -> case Environment.get("HOME") { Some(value) -> value; None -> "missing" };
+        _ -> title
+    };
+    Router().get(path, (_request: Request) -> Response.text(text)).
+"#,
+    );
+    let load = |entries: &[(&str, &str)]| {
+        let runtime = AotHandlerRuntime {
+            module: "app.Startup".into(),
+            generation: Arc::new(
+                AotHandlerGeneration::load(&fixture.image, session_service::new_session_service())
+                    .unwrap(),
+            ),
+            router: None,
+            router_startup: None,
+            primary_request_projection: None,
+            request_projections: HashMap::new(),
+        };
+        runtime.admit_router_with_environment(Some(ReplValue::Map(
+            entries
+                .iter()
+                .map(|(key, value)| {
+                    (
+                        ReplValue::String((*key).into()),
+                        ReplValue::String((*value).into()),
+                    )
+                })
+                .collect(),
+        )))
+    };
+    let alpha = load(&[("TITLE", "alpha")]).unwrap();
+    let beta = load(&[("TITLE", "beta")]).unwrap();
+    for (runtime, expected) in [(&alpha, "alpha"), (&beta, "beta"), (&alpha, "alpha")] {
+        let router = runtime
+            .execute_http_router("app.Startup", "router", &mut |_| {})
+            .unwrap();
+        let RouterOutcome::Matched(route) = router.dispatch(RouteMethod::Get, "/").unwrap() else {
+            panic!("route missing")
+        };
+        let RouteTarget::Handler(handler) = route.target else {
+            panic!("handler missing")
+        };
+        let response = runtime
+            .execute_callable("app.Startup", &handler, vec![request("/")], &mut |_| {})
+            .unwrap();
+        let response =
+            crate::commands::serve::handler::decode_owned_response(response, &fixture.root)
+                .unwrap();
+        assert_eq!(response.body.as_bytes().unwrap(), expected.as_bytes());
+    }
+    let mismatch = load(&[("PATH", "/changed")])
+        .err()
+        .expect("route drift must fail");
+    assert!(mismatch.contains("serve.aot.startup_routes"), "{mismatch}");
+    let effect = load(&[("TITLE", "effect")])
+        .err()
+        .expect("ambient reads must fail");
+    assert!(effect.contains("serve.aot.startup_effect"), "{effect}");
+    assert!(
+        !effect.contains("HOME"),
+        "startup errors must not expose values"
+    );
+}

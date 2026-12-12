@@ -199,8 +199,7 @@ fn parse_bind_c_args_accepts_required_options() {
 /// - Repository root fixture manifest and a temporary output directory.
 ///
 /// Output:
-/// - Test assertions over generated source, interface, summary, and manifest
-///   files.
+/// - Test assertions over generated source, test, and manifest files.
 ///
 /// Transformation:
 /// - Runs the public generator function against the committed TypeScript
@@ -218,26 +217,13 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     .expect("JS DOM generation should succeed");
 
     assert!(out_dir.join("std/js/dom/Document.terl").exists());
-    assert!(out_dir.join("std/js/dom/Document.terli").exists());
     assert!(out_dir.join("std/js/Map.terl").exists());
     assert!(out_dir.join("std/js/Set.terl").exists());
-    assert!(out_dir
-        .join("std/summaries/std.js.Dom.Document.typi")
-        .exists());
-    assert!(out_dir.join("std/summaries/std.js.Map.typi").exists());
     assert!(out_dir.join("std/js/dom/DocumentTest.terl").exists());
     assert!(out_dir.join("std/js/dom/WebkitURL.terl").exists());
-    assert!(out_dir.join("std/js/dom/WebkitURL.terli").exists());
     assert!(out_dir.join("std/js/dom/WebkitURLTest.terl").exists());
-    assert!(out_dir
-        .join("std/summaries/std.js.Dom.WebkitURL.typi")
-        .exists());
     assert!(!out_dir.join("std/js/dom/webkitURL.terl").exists());
-    assert!(!out_dir.join("std/js/dom/webkitURL.terli").exists());
     assert!(!out_dir.join("std/js/dom/webkitURLTest.terl").exists());
-    assert!(!out_dir
-        .join("std/summaries/std.js.Dom.webkitURL.typi")
-        .exists());
     assert!(out_dir
         .join("std/js/manifests/std_js_bindings.json")
         .exists());
@@ -259,10 +245,11 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(document_source.contains("@source-interface Document"));
     assert!(document_source.contains("module std.js.Dom.Document."));
     assert!(document_source.contains("pub opaque type Document."));
+    assert!(document_source.contains("@compiler.intrinsic\npub (receiver: Document)"));
     assert!(document_source.contains(
-        "pub (receiver: Document) get_element_by_id(element_id: JsString): Option[HTMLElement] ->"
+        "pub (receiver: Document) get_element_by_id(element_id: JsString): Option[HTMLElement]."
     ));
-    assert!(document_source.contains("    native."));
+    assert!(!document_source.contains("    native."));
     assert_eq!(
         crate::terlan_syntax::format_source_module(&document_source)
             .expect("format generated DOM source"),
@@ -312,16 +299,16 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(
         map_source.contains("@returns true if an element in the Map existed and has been removed")
     );
-    assert!(map_source.contains("pub (receiver: Map[K, V]) get(key: K): std.core.Option[V] ->"));
-    assert!(map_source.contains("pub (receiver: Map[K, V]) set(key: K, value: V): Map[K, V] ->"));
+    assert!(map_source.contains("pub (receiver: Map[K, V]) get(key: K): std.core.Option[V]."));
+    assert!(map_source.contains("pub (receiver: Map[K, V]) set(key: K, value: V): Map[K, V]."));
     assert!(map_source.contains("Returns a specified element from the Map object."));
-    assert!(map_source.contains("pub (receiver: Map[K, V]) size(): std.js.Number.JsNumber ->"));
+    assert!(map_source.contains("pub (receiver: Map[K, V]) size(): std.js.Number.JsNumber."));
     assert!(map_source.contains("@returns the number of elements in the Map."));
 
     let regexp_source = fs::read_to_string(out_dir.join("std/js/RegExp.terl"))
         .expect("read generated RegExp source");
     assert!(regexp_source.contains(
-        "pub (receiver: RegExp) compile(pattern: JsString, flags: Option[JsString]): RegExp ->"
+        "pub (receiver: RegExp) compile(pattern: JsString, flags: Option[JsString]): RegExp."
     ));
 
     let binding_manifest =
@@ -330,10 +317,7 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(binding_manifest.contains("\"schema\": \"terlan.std.js.bindings.v1\""));
     assert!(binding_manifest.contains("\"module\": \"std.js.Dom.Document\""));
     assert!(binding_manifest.contains("\"module\": \"std.js.Map\""));
-    assert!(binding_manifest.contains("\"summary\": \"std/summaries/std.js.Dom.Document.typi\""));
-    assert!(binding_manifest.contains("\"summary\": \"std/summaries/std.js.Map.typi\""));
     assert!(binding_manifest.contains("\"source\": \"std/js/dom/Document.terl\""));
-    assert!(binding_manifest.contains("\"interface\": \"std/js/dom/Document.terli\""));
     assert!(binding_manifest.contains("\"test\": \"std/js/dom/DocumentTest.terl\""));
     assert!(
         binding_manifest.contains("\"skipped_manifest\": \"std/js/manifests/std_js_skipped.json\"")
@@ -360,22 +344,6 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
         );
     }
     assert!(generated_file_paths.contains("std/js/dom/Document.terl"));
-    assert!(generated_file_paths.contains("std/js/dom/Document.terli"));
-    assert!(generated_file_paths.contains("std/summaries/std.js.Dom.Document.typi"));
-    assert!(!generated_file_paths
-        .iter()
-        .any(|path| path.ends_with(".typi.deps")));
-    let generated_cache =
-        fs::read_to_string(out_dir.join("std/summaries/std.js.Dom.Document.typi.deps"))
-            .expect("disposable cache metadata is still generated");
-    let cache = crate::commands::artifacts::DependencyManifest::decode(&generated_cache)
-        .expect("generated cache manifest is valid");
-    assert!(
-        crate::terlan_syntax::syntax_contract_identity_matches_current(
-            &cache.syntax_contract_identity
-        )
-        .expect("current syntax identity")
-    );
     assert!(generated_file_paths.contains("std/js/dom/DocumentTest.terl"));
     assert!(!generated_file_paths.contains("std/js/manifests/std_js_bindings.json"));
 

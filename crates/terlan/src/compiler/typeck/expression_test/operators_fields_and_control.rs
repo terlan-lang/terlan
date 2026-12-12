@@ -322,14 +322,14 @@ pub email(user: User): String ->\n\
 ///
 /// Inputs:
 /// - A module declaring `User.#email`.
-/// - A local function updating `user#User { #email: ... }`.
+/// - A local function updating `User { #email: ... }`.
 ///
 /// Output:
 /// - Test passes when typechecking accepts the private field update inside the
 ///   defining module.
 ///
 /// Transformation:
-/// - Exercises record-update visibility metadata using the inferred receiver
+/// - Exercises construction visibility metadata using the inferred receiver
 ///   type.
 #[test]
 fn syntax_output_accepts_local_private_struct_field_update() {
@@ -342,7 +342,7 @@ pub struct User {\n\
 }.\n\
 \n\
 pub update(user: User): User ->\n\
-    user#User { #email: \"next@example.com\" }.\n\
+    User { #email: \"next@example.com\" }.\n\
 ",
     );
 
@@ -357,14 +357,14 @@ pub update(user: User): User ->\n\
 ///
 /// Inputs:
 /// - A module declaring `User.#email`.
-/// - A local function updating `user#User { email: ... }`.
+/// - A local function updating `User { email: ... }`.
 ///
 /// Output:
 /// - Test passes when typechecking reports that the field must be written as
 ///   `#email`.
 ///
 /// Transformation:
-/// - Confirms record updates apply the same visibility rule as field access.
+/// - Confirms nominal values apply the same visibility rule as field access.
 #[test]
 fn syntax_output_rejects_bare_update_to_private_struct_field() {
     let diagnostics = check_syntax_output(
@@ -376,7 +376,7 @@ pub struct User {\n\
 }.\n\
 \n\
 pub update(user: User): User ->\n\
-    user#User { email: \"next@example.com\" }.\n\
+    User { email: \"next@example.com\" }.\n\
 ",
     );
 

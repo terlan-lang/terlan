@@ -18,23 +18,23 @@ import std.js.String.{JsString}.
 
 pub opaque type VideoConfiguration.
 
-pub (receiver: VideoConfiguration) bitrate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) bitrate(): JsNumber.
 
-pub (receiver: VideoConfiguration) content_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) content_type(): JsString.
 
-pub (receiver: VideoConfiguration) framerate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) framerate(): JsNumber.
 
-pub (receiver: VideoConfiguration) has_alpha_channel(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) has_alpha_channel(): Option[Bool].
 
-pub (receiver: VideoConfiguration) height(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) height(): JsNumber.
 
-pub (receiver: VideoConfiguration) scalability_mode(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) scalability_mode(): Option[JsString].
 
-pub (receiver: VideoConfiguration) width(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoConfiguration) width(): JsNumber.

@@ -154,3 +154,37 @@ fn script_assertion_sequence_has_linear_failure_and_success_nodes() {
         assert_eq!(tree.matches("Int(42)").count(), 1);
     }
 }
+
+#[test]
+fn repository_scripts_use_the_production_parser_in_both_modes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut directories = [
+        "compiler",
+        "scripts",
+        "docs",
+        "crates/terlan/tests/fixtures",
+    ]
+    .map(|path| root.join(path))
+    .to_vec();
+    let mut count = 0;
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                directories.push(path);
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension == "terls")
+            {
+                let source = std::fs::read_to_string(&path).unwrap();
+                for parse in [parse_script, parse_script_for_format] {
+                    let module = parse(&source, "script.Validation")
+                        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                    assert_eq!(module.name, "script.Validation");
+                }
+                count += 1;
+            }
+        }
+    }
+    assert!(count >= 40, "script corpus unexpectedly small");
+}

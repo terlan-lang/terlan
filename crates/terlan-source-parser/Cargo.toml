@@ -1,0 +1,13 @@
+[package]
+name = "terlan-source-parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+terlan-grammar.workspace = true
+terlan-syntax-types.workspace = true
+terlan-generated-parser.workspace = true
+terlan-lexer.workspace = true
+lalrpop-util = { version = "=0.23.2", default-features = false }

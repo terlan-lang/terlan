@@ -19,11 +19,11 @@ module std.js.Dom.CaretPosition.
  */
 pub opaque type CaretPosition.
 
-pub (receiver: CaretPosition) offset(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CaretPosition) offset(): std.js.Number.JsNumber.
 
-pub (receiver: CaretPosition) offset_node(): std.js.Dom.Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: CaretPosition) offset_node(): std.js.Dom.Node.
 
-pub (receiver: CaretPosition) get_client_rect(): std.core.Option[std.js.Dom.DOMRect] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CaretPosition) get_client_rect(): std.core.Option[std.js.Dom.DOMRect].

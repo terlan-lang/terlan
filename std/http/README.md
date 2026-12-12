@@ -6,17 +6,7 @@ typed request, response, and error modules rather than backend server values.
 
 ## Responsibilities
 
-- `native/src/api_contract.rs` owns route identity and minimal deterministic
-  OpenAPI projection, independently of compiler/VM syntax. `api emit --source`
-  compiles the application and evaluates its public `router/0`, then admits the
-  returned descriptor through the same package validation as serving. Computed
-  paths, groups, imported handlers, and captured closures are supported. Exported
-  handlers retain their names; anonymous handlers use image-local callable IDs,
-  never captured payloads. Source paths must follow normal module layout and pass
-  compilation. This executes trusted application code, not sandboxed inspection;
-  no application native services are granted and resumable transitions are bounded.
-  Channels without schema support fail explicitly. Typed request/response schemas
-  are not yet projected. Semantic deployment plans use this same evaluator for
+- Semantic deployment plans evaluate
   public `router/0` entrypoints, including delegated routers without a direct
   Router import. Only returned routes enter the plan; discarded builder values
   do not. Native VM service and browser manifests also project evaluated descriptors, including

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -18,23 +18,10 @@ struct CachedDiscoveryCatalog {
 static DISCOVERY_CATALOGS: OnceLock<Mutex<HashMap<std::path::PathBuf, CachedDiscoveryCatalog>>> =
     OnceLock::new();
 
-/// Parses one interface file into a module interface.
-///
-/// Inputs: path to `.terli` or `.typi`. Output: module name plus interface when
-/// parsing succeeds. Transformation: reads source, parses interface syntax
-/// output, and converts it to an interface summary.
-pub fn parse_interface_file(path: &Path) -> Option<(String, ModuleInterface)> {
-    let content = fs::read_to_string(path).ok().or_else(|| {
-        let module = path.file_name()?.to_str()?.strip_suffix(".typi")?;
-        crate::commands::interface_cache::read_interface(path.parent()?, module)
-    })?;
-    parse_interface_text(&content)
-}
-
-/// Parses dependency entries from an interface dependency manifest.
+/// Parses dependency entries from an interface bundle manifest payload.
 ///
 /// Inputs:
-/// - `contents`: line-oriented `.typi.deps` manifest text.
+/// - `contents`: line-oriented manifest text decoded from the binary bundle.
 ///
 /// Output:
 /// - Ordered module/hash entries, or `None` when the count or an entry is
@@ -64,8 +51,8 @@ pub fn parse_interface_dependency_entries(contents: &str) -> Option<Vec<(String,
 /// Loads interface summaries from one directory.
 ///
 /// Inputs: directory path and accumulator. Output: accumulator is updated.
-/// Transformation: reads direct `.terli` and `.typi` files and inserts richer
-/// duplicate summaries preferentially.
+/// Transformation: reads the sole transactional `interfaces.typi` bundle and
+/// inserts richer duplicate interfaces preferentially.
 pub fn load_interfaces_from_dir(dir: &Path, acc: &mut HashMap<String, ModuleInterface>) {
     for (module_name, source) in crate::commands::interface_cache::read_all_interfaces(dir) {
         if let Some((parsed_name, interface)) = parse_interface_text(&source) {
@@ -77,49 +64,18 @@ pub fn load_interfaces_from_dir(dir: &Path, acc: &mut HashMap<String, ModuleInte
             insert_interface_if_not_poorer(acc, name, interface);
         }
     }
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return,
-    };
-
-    let mut paths = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .collect::<Vec<_>>();
-    // Load generated summaries first; handwritten interfaces have authority
-    // even when they intentionally expose fewer declarations.
-    paths.sort_by_key(|path| {
-        (
-            path.extension()
-                .is_some_and(|extension| extension == "terli"),
-            path.clone(),
-        )
-    });
-    for path in paths {
-        let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
-        if extension == "terli" || extension == "typi" {
-            if let Some((module_name, interface)) = parse_interface_file(&path) {
-                if extension == "terli" {
-                    acc.insert(module_name, interface);
-                } else {
-                    insert_interface_if_not_poorer(acc, module_name, interface);
-                }
-            }
-        }
-    }
 }
 
 /// Loads interfaces visible to one source file.
 ///
 /// Inputs: source file path. Output: interface map. Transformation: scans the
-/// source directory and nearest/std fallback trees for `.terli`/`.typi`
-/// summaries.
+/// source directory's binary bundle and compiler-embedded standard interfaces.
 pub fn load_interfaces_from_file_set(file_path: &str) -> HashMap<String, ModuleInterface> {
     let mut interfaces = HashMap::new();
     let current = Path::new(file_path);
     let base = current.parent().unwrap_or(Path::new("."));
     load_interfaces_from_dir(base, &mut interfaces);
-    load_std_interfaces(current, &mut interfaces);
+    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
     interfaces
 }
 
@@ -179,7 +135,7 @@ pub fn load_discovery_interfaces_for_symbol_from_file_set(
                 if !text_contains_identifier(&content, symbol) {
                     continue;
                 }
-                if let Some((module_name, interface)) = parse_interface_text(&content) {
+                if let Some((module_name, interface)) = parse_source_interface(path, &content) {
                     insert_interface_if_not_poorer(&mut loaded, module_name, interface);
                 }
             }
@@ -236,56 +192,11 @@ pub fn load_imported_interfaces_from_file_set(
     let base = current.parent().unwrap_or(Path::new("."));
     load_interfaces_from_dir(base, &mut interfaces);
 
-    let Some(summaries) = find_std_summaries_dir(current) else {
-        return interfaces;
-    };
-
-    let mut pending = syntax_module_import_identities(module)
+    let mut required = syntax_module_import_identities(module)
         .into_iter()
-        .collect::<Vec<_>>();
-    pending.extend(collapsed_summary_import_candidates(module));
-
-    // Public conformances provide receiver capabilities and therefore travel
-    // with their receiver types rather than requiring a trait-name import.
-    // Load the comparatively small conformance-bearing subset of the catalog,
-    // then follow its declared dependency edges through the normal closure.
-    if let Ok(entries) = fs::read_dir(&summaries) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|extension| extension.to_str()) != Some("typi") {
-                continue;
-            }
-            let Ok(text) = fs::read_to_string(&path) else {
-                continue;
-            };
-            if !text.contains("pub impl ") {
-                continue;
-            }
-            let Some((module_name, interface)) = parse_interface_file(&path) else {
-                continue;
-            };
-            if interface
-                .trait_conformances
-                .iter()
-                .any(|conformance| conformance.public && !conformance.is_negative)
-            {
-                pending.extend(interface.dependency_modules.iter().cloned());
-                insert_interface_if_not_poorer(&mut interfaces, module_name, interface);
-            }
-        }
-    }
-    let mut visited = HashSet::new();
-
-    while let Some(module_name) = pending.pop() {
-        if !visited.insert(module_name.clone()) {
-            continue;
-        }
-        let path = summaries.join(format!("{module_name}.typi"));
-        if let Some((parsed_name, interface)) = parse_interface_file(&path) {
-            pending.extend(interface.dependency_modules.iter().cloned());
-            insert_interface_if_not_poorer(&mut interfaces, parsed_name, interface);
-        }
-    }
+        .collect::<std::collections::BTreeSet<_>>();
+    required.extend(collapsed_summary_import_candidates(module));
+    crate::formal_pipeline::load_required_standard_interfaces(file_path, required, &mut interfaces);
 
     interfaces
 }
@@ -364,42 +275,6 @@ fn interface_payload_score(interface: &ModuleInterface) -> usize {
         + interface.functions.len()
 }
 
-/// Loads standard-library interfaces visible from a source path.
-///
-/// Inputs: current source path and accumulator. Output: accumulator is updated.
-/// Transformation: walks upward looking for a `std` tree, falling back to
-/// `./std` from the current working directory.
-fn load_std_interfaces(current: &Path, acc: &mut HashMap<String, ModuleInterface>) {
-    let mut dir = current.parent();
-    while let Some(candidate) = dir {
-        let std_dir = candidate.join("std");
-        if std_dir.is_dir() && load_interfaces_from_std_tree(&std_dir, acc) > 0 {
-            return;
-        }
-        dir = candidate.parent();
-    }
-
-    let cwd_std = Path::new("std");
-    if cwd_std.is_dir() {
-        load_interfaces_from_std_tree(cwd_std, acc);
-    }
-}
-
-/// Finds the nearest packaged summary directory, with the cwd fallback.
-fn find_std_summaries_dir(current: &Path) -> Option<std::path::PathBuf> {
-    let mut dir = current.parent();
-    while let Some(candidate) = dir {
-        let summaries = candidate.join("std/summaries");
-        if summaries.is_dir() {
-            return Some(summaries);
-        }
-        dir = candidate.parent();
-    }
-
-    let cwd_summaries = Path::new("std/summaries");
-    cwd_summaries.is_dir().then(|| cwd_summaries.to_path_buf())
-}
-
 /// Finds an ancestor std tree and computes its deterministic freshness seal.
 ///
 /// Discovery deliberately has no cwd fallback: an unrelated editor workspace
@@ -418,18 +293,11 @@ fn find_std_catalog(current: &Path) -> Option<(std::path::PathBuf, u64, Vec<std:
 
 /// Seals the file names, sizes, and mtimes consumed by std-tree discovery.
 fn std_tree_inventory(std_dir: &Path) -> Option<(u64, Vec<std::path::PathBuf>)> {
-    let mut entries = fs::read_dir(std_dir)
+    let mut entries = crate::formal_pipeline::terlan_sources_in_dir(std_dir)
         .ok()?
-        .flatten()
-        .filter(|entry| entry.path().is_dir())
-        .flat_map(|entry| fs::read_dir(entry.path()).into_iter().flatten().flatten())
-        .filter_map(|entry| {
-            let path = entry.path();
-            let extension = path.extension().and_then(|value| value.to_str());
-            if !matches!(extension, Some("terli" | "typi")) {
-                return None;
-            }
-            let metadata = entry.metadata().ok()?;
+        .into_iter()
+        .filter_map(|path| {
+            let metadata = fs::metadata(&path).ok()?;
             let modified = metadata
                 .modified()
                 .ok()?
@@ -461,27 +329,14 @@ fn std_tree_inventory(std_dir: &Path) -> Option<(u64, Vec<std::path::PathBuf>)> 
     Some((signature, files))
 }
 
-/// Loads interfaces from a standard-library tree.
-///
-/// Inputs: std root and accumulator. Output: number of newly added interfaces.
-/// Transformation: scans child directories for interface files using the same
-/// directory loader as project sources.
-fn load_interfaces_from_std_tree(
-    std_dir: &Path,
-    acc: &mut HashMap<String, ModuleInterface>,
-) -> usize {
-    let before = acc.len();
-    let entries = match fs::read_dir(std_dir) {
-        Ok(entries) => entries,
-        Err(_) => return 0,
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            load_interfaces_from_dir(&path, acc);
-        }
-    }
-
-    acc.len().saturating_sub(before)
+/// Parses one source provider into the public interface used by tooling.
+fn parse_source_interface(path: &Path, source: &str) -> Option<(String, ModuleInterface)> {
+    let syntax =
+        crate::formal_pipeline::parse_source_as_syntax_output(&path.to_string_lossy(), source)
+            .ok()?;
+    let module = syntax.module_name.clone();
+    Some((
+        module,
+        crate::terlan_hir::syntax_module_output_to_interface(&syntax),
+    ))
 }

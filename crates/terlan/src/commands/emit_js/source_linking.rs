@@ -45,47 +45,6 @@ pub(super) fn link_libraries_with_profile(
         if !seen.insert(module.clone()) {
             continue;
         }
-        if super::js_bindings::is_binding_module(&module) {
-            let path =
-                crate::commands::source_libraries::imported_std_summary_path(&module, source_path)
-                    .ok_or_else(|| SourceLinkError::Compile {
-                        module: module.clone(),
-                    })?;
-            let source =
-                std::fs::read_to_string(&path).map_err(|source| SourceLinkError::Read {
-                    path: path.clone(),
-                    source,
-                })?;
-            let syntax = crate::terlan_syntax::parse_interface_module_as_syntax_output(&source)
-                .map_err(|_| SourceLinkError::Compile {
-                    module: module.clone(),
-                })?;
-            if syntax.module_name != module {
-                return Err(SourceLinkError::ModuleMismatch {
-                    expected: module,
-                    actual: syntax.module_name,
-                });
-            }
-            // Qualified types in a generated summary can reference a host
-            // type alias without importing its defining module explicitly.
-            pending.extend(
-                crate::terlan_syntax::syntax_dependency_modules(&syntax)
-                    .into_iter()
-                    .filter(|dependency| {
-                        dependency.starts_with("std.js.")
-                            || super::js_bindings::is_binding_module(dependency)
-                    }),
-            );
-            let resolved = crate::terlan_hir::resolve_syntax_module_output_with_interfaces(
-                &syntax,
-                &std::collections::HashMap::new(),
-            )
-            .module;
-            let mut native = crate::terlan_typeck::lower_resolved_module_to_core(&resolved);
-            super::js_bindings::materialize(&mut native);
-            cores.push(native);
-            continue;
-        }
         let Some(path) =
             crate::commands::source_libraries::imported_std_source_path(&module, source_path)
         else {

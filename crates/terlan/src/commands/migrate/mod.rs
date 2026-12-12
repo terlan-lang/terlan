@@ -61,9 +61,7 @@ pub(crate) fn run(cmd: CliCommand) -> ExitCode {
         Ok(options) => options,
         Err(message) => {
             eprintln!("{message}");
-            eprintln!(
-                "usage: terlc migrate pattern-head [--write] [--json] <file.terl|file.terli|dir>"
-            );
+            eprintln!("usage: terlc migrate pattern-head [--write] [--json] <file.terl|dir>");
             return ExitCode::from(2);
         }
     };

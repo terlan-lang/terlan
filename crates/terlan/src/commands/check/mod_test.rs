@@ -15,12 +15,14 @@ fn parse_check_args_accepts_source_path_only() {
 }
 
 #[test]
-fn parse_check_args_accepts_interfaces_only_and_rejects_duplicates() {
-    assert_eq!(
-        parse_check_args(&args(&["--interfaces-only", "src"])).unwrap(),
-        (vec!["src".to_string()], None, true)
-    );
-    assert!(parse_check_args(&args(&["src", "--interfaces-only", "--interfaces-only"])).is_err());
+fn parse_check_args_rejects_removed_interfaces_only_option() {
+    for input in [
+        args(&["--interfaces-only", "src"]),
+        args(&["src", "--interfaces-only", "--interfaces-only"]),
+    ] {
+        let error = parse_check_args(&input).expect_err("interfaces come from source");
+        assert!(error.contains("--interfaces-only was removed"), "{error}");
+    }
 }
 
 #[test]

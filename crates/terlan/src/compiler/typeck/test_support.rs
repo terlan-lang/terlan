@@ -73,13 +73,13 @@ pub(super) fn check_syntax_output_with_std_interfaces(
 ///
 /// Inputs:
 /// - `source`: Terlan source text to parse and typecheck.
-/// - `interface_source`: provider module source parsed as an interface module.
+/// - `interface_source`: provider module source.
 ///
 /// Output:
 /// - Diagnostics produced by formal syntax-output typechecking.
 ///
 /// Transformation:
-/// - Parses the provider interface, converts it into `ModuleInterface`, resolves
+/// - Parses the provider source, converts it into `ModuleInterface`, resolves
 ///   the source module with that interface map, and invokes the typechecker.
 pub(super) fn check_syntax_output_with_interface(
     source: &str,
@@ -92,7 +92,7 @@ pub(super) fn check_syntax_output_with_interface(
 ///
 /// Inputs:
 /// - `source`: Terlan source text to parse and typecheck.
-/// - `interface_sources`: provider modules parsed as interface modules.
+/// - `interface_sources`: provider source modules.
 ///
 /// Output:
 /// - Diagnostics produced by formal syntax-output typechecking.
@@ -106,8 +106,9 @@ pub(super) fn check_syntax_output_with_interfaces(
 ) -> Vec<Diagnostic> {
     let mut interfaces = HashMap::new();
     for interface_source in interface_sources {
-        let interface_module = parse_interface_module_as_syntax_output(interface_source)
-            .unwrap_or_else(|err| panic!("failed to parse syntax interface fixture: {:?}", err));
+        let interface_module = parse_module_as_syntax_output(interface_source)
+            .or_else(|_| parse_interface_module_as_syntax_output(interface_source))
+            .unwrap_or_else(|err| panic!("failed to parse syntax provider fixture: {:?}", err));
         interfaces.insert(
             interface_module.module_name.clone(),
             syntax_module_output_to_interface(&interface_module),

@@ -30,104 +30,104 @@ pub opaque type ServiceWorkerRegistration.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/active)
  */
-pub (receiver: ServiceWorkerRegistration) active(): Option[ServiceWorker] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) active(): Option[ServiceWorker].
 
 /**
  * The **`cookies`** read-only property of the ServiceWorkerRegistration interface returns a reference to the CookieStoreManager interface, which enables a web app to subscribe to and unsubscribe from cookie change events in a service worker.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/cookies)
  */
-pub (receiver: ServiceWorkerRegistration) cookies(): std.js.Dom.CookieStoreManager ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) cookies(): std.js.Dom.CookieStoreManager.
 
 /**
  * The **`installing`** read-only property of the initially set to `null`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/installing)
  */
-pub (receiver: ServiceWorkerRegistration) installing(): Option[ServiceWorker] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) installing(): Option[ServiceWorker].
 
 /**
  * The **`navigationPreload`** read-only property of the ServiceWorkerRegistration interface returns the NavigationPreloadManager associated with the current service worker registration.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/navigationPreload)
  */
-pub (receiver: ServiceWorkerRegistration) navigation_preload(): std.js.Dom.NavigationPreloadManager ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) navigation_preload(): std.js.Dom.NavigationPreloadManager.
 
 /**
  * The **`pushManager`** read-only property of the support for subscribing, getting an active subscription, and accessing push permission status.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/pushManager)
  */
-pub (receiver: ServiceWorkerRegistration) push_manager(): std.js.Dom.PushManager ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) push_manager(): std.js.Dom.PushManager.
 
 /**
  * The **`scope`** read-only property of the ServiceWorkerRegistration interface returns a string representing a URL that defines a service worker's registration scope; that is, the range of URLs a service worker can control.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/scope)
  */
-pub (receiver: ServiceWorkerRegistration) scope(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) scope(): JsString.
 
 /**
  * The **`waiting`** read-only property of the set to `null`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/waiting)
  */
-pub (receiver: ServiceWorkerRegistration) waiting(): Option[ServiceWorker] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) waiting(): Option[ServiceWorker].
 
 /**
  * The **`getNotifications()`** method of the ServiceWorkerRegistration interface returns a list of the notifications in the order that they were created from the current origin via the current service worker registration.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/getNotifications)
  */
+@compiler.intrinsic
 pub (receiver: ServiceWorkerRegistration) get_notifications(
     filter: Option[std.js.Dom.GetNotificationOptions],
-): Promise[std.js.Array[std.js.Dom.Notification]] ->
-    native.
+): Promise[std.js.Array[std.js.Dom.Notification]].
 
 /**
  * The **`showNotification()`** method of the service worker.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/showNotification)
  */
+@compiler.intrinsic
 pub (receiver: ServiceWorkerRegistration) show_notification(
     title: JsString,
     options: Option[std.js.Dom.NotificationOptions],
-): Promise[Unit] ->
-    native.
+): Promise[Unit].
 
 /**
  * The **`unregister()`** method of the registration and returns a Promise.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/unregister)
  */
-pub (receiver: ServiceWorkerRegistration) unregister(): Promise[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) unregister(): Promise[Bool].
 
 /**
  * The **`update()`** method of the worker.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ServiceWorkerRegistration/update)
  */
-pub (receiver: ServiceWorkerRegistration) update(): Promise[ServiceWorkerRegistration] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ServiceWorkerRegistration) update(): Promise[ServiceWorkerRegistration].
 
+@compiler.intrinsic
 pub (receiver: ServiceWorkerRegistration) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: ServiceWorkerRegistration) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

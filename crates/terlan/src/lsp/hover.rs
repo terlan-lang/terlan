@@ -16,7 +16,7 @@ use crate::terlan_lsp::Backend;
 /// Builds hover documentation for a source position.
 ///
 /// Inputs:
-/// - `uri`: document URI used to discover packaged interface summaries.
+/// - `uri`: document URI used to discover packaged interfaces.
 /// - `document`: current open source document.
 /// - `position`: cursor position from the editor.
 ///
@@ -27,7 +27,7 @@ use crate::terlan_lsp::Backend;
 /// Transformation:
 /// - Extracts the identifier under the cursor, parses the current document,
 ///   then searches local syntax docs before falling back to visible
-///   `.typi`/`.terli` module interfaces packaged with the compiler/stdlib.
+///   module interfaces packaged in the compiler's binary interface bundle.
 pub(crate) fn hover_for_position(
     uri: &Uri,
     document: &OpenDocument,

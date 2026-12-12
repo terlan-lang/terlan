@@ -156,6 +156,8 @@ fn infer_syntax_binary_types(
             let normalized_right = apply_subst(right, subst);
             if is_int_like(&normalized_left) && is_int_like(&normalized_right) {
                 Type::Int
+            } else if normalized_left == Type::Float || normalized_right == Type::Float {
+                Type::Float
             } else {
                 Type::Number
             }
@@ -172,6 +174,8 @@ fn infer_syntax_binary_types(
             let normalized_right = apply_subst(right, subst);
             if is_int_like(&normalized_left) && is_int_like(&normalized_right) {
                 Type::Int
+            } else if normalized_left == Type::Float || normalized_right == Type::Float {
+                Type::Float
             } else {
                 Type::Number
             }

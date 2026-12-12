@@ -13,9 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use crate::commands::artifacts::{fingerprint, DependencyManifest};
-use crate::validation::phase_manifest::current_syntax_contract_identity;
-
 use super::ts_dom_manifest::{render_binding_manifest, render_skipped_manifest};
 use super::ts_dom_module_mapping::{
     map_declarations, map_ts_declarations_to_dom_modules, terlan_type_name, DomMemberPlan,
@@ -338,8 +335,7 @@ fn qualified_input_namespace(manifest_namespace: &str, source_namespace: &str) -
 /// - `mapping`: DOM module mapping result.
 ///
 /// Output:
-/// - `Ok(Vec<GeneratedBindingFile>)` with source, summary, test, and binding
-///   manifest files.
+/// - `Ok(Vec<GeneratedBindingFile>)` with source, test, and binding manifest files.
 /// - `Err(String)` when JSON manifest rendering fails.
 ///
 /// Transformation:
@@ -369,7 +365,6 @@ fn generated_files(
                                 &module.source_path,
                                 render_module_source(module, manifest, manifest_path),
                             )?;
-                            let summary = render_module_summary(module, manifest, manifest_path);
                             let test = canonicalize(
                                 &module.test_path,
                                 render_module_test(module, manifest, manifest_path),
@@ -378,31 +373,10 @@ fn generated_files(
                                 path: module.source_path.clone(),
                                 contents: source.clone(),
                             }];
-                            if manifest.emit_interfaces != Some(false) {
-                                files.push(GeneratedBindingFile {
-                                    path: module.interface_path.clone(),
-                                    contents: canonicalize(
-                                        &module.interface_path,
-                                        render_module_interface(module, manifest, manifest_path),
-                                    )?,
-                                });
-                            }
-                            files.extend([
-                                GeneratedBindingFile {
-                                    path: module.summary_path.clone(),
-                                    contents: summary.clone(),
-                                },
-                                GeneratedBindingFile {
-                                    path: format!("{}.deps", module.summary_path),
-                                    contents: render_module_summary_deps(
-                                        module, &source, &summary,
-                                    )?,
-                                },
-                                GeneratedBindingFile {
-                                    path: module.test_path.clone(),
-                                    contents: test,
-                                },
-                            ]);
+                            files.push(GeneratedBindingFile {
+                                path: module.test_path.clone(),
+                                contents: test,
+                            });
                             Ok(files)
                         })
                         .collect::<Result<Vec<_>, String>>()
@@ -454,9 +428,10 @@ fn generated_file_hashes(
     files: &[GeneratedBindingFile],
 ) -> Result<Vec<GeneratedBindingFileHash>, String> {
     let mut hashes_by_path = BTreeMap::new();
-    for file in files.iter().filter(|file| {
-        !file.path.starts_with("std/js/manifests/") && !file.path.ends_with(".typi.deps")
-    }) {
+    for file in files
+        .iter()
+        .filter(|file| !file.path.starts_with("std/js/manifests/"))
+    {
         let sha256 = sha256_hex(file.contents.as_bytes());
         if let Some(existing) = hashes_by_path.get(&file.path) {
             if existing != &sha256 {
@@ -473,37 +448,6 @@ fn generated_file_hashes(
         .into_iter()
         .map(|(path, sha256)| GeneratedBindingFileHash { path, sha256 })
         .collect())
-}
-
-/// Renders generated summary dependency metadata for one module.
-///
-/// Inputs:
-/// - `module`: generated module plan.
-/// - `source`: generated source text.
-/// - `summary`: generated summary text.
-///
-/// Output:
-/// - Encoded `.typi.deps` manifest text.
-///
-/// Transformation:
-/// - Produces the cache metadata required by std summary inventory checks
-///   without running generated TypeScript bindings back through the full
-///   compiler pipeline.
-fn render_module_summary_deps(
-    module: &DomModulePlan,
-    source: &str,
-    summary: &str,
-) -> Result<String, String> {
-    let syntax_contract_identity = current_syntax_contract_identity()?;
-    Ok(DependencyManifest {
-        module: module.module_path.clone(),
-        syntax_contract_identity,
-        source_hash: fingerprint(source.as_bytes()),
-        interface_hash: fingerprint(summary.as_bytes()),
-        interface_doc_hash: fingerprint(summary.as_bytes()),
-        dependencies: Vec::new(),
-    }
-    .encode())
 }
 
 /// Renders generated Terlan source for one DOM module.
@@ -524,37 +468,7 @@ fn render_module_source(
     manifest: &TsInputManifest,
     manifest_path: &Path,
 ) -> String {
-    render_module_contract(module, manifest, manifest_path, "source", true)
-}
-
-/// Renders generated interface text for one DOM module.
-fn render_module_interface(
-    module: &DomModulePlan,
-    manifest: &TsInputManifest,
-    manifest_path: &Path,
-) -> String {
-    render_module_contract(module, manifest, manifest_path, "interface", false)
-}
-
-/// Renders generated summary text for one DOM module.
-///
-/// Inputs:
-/// - `module`: planned DOM module.
-/// - `manifest`: validated input manifest.
-/// - `manifest_path`: user-supplied manifest path used for provenance.
-///
-/// Output:
-/// - Generated `.typi` summary text.
-///
-/// Transformation:
-/// - Reuses the generated interface contract so import/typecheck wiring can
-///   converge on the normal summary format in later gates.
-fn render_module_summary(
-    module: &DomModulePlan,
-    manifest: &TsInputManifest,
-    manifest_path: &Path,
-) -> String {
-    render_module_contract(module, manifest, manifest_path, "summary", false)
+    render_module_contract(module, manifest, manifest_path, "source")
 }
 
 /// Renders the shared generated contract text for one module.
@@ -564,20 +478,17 @@ fn render_module_summary(
 /// - `manifest`: validated input manifest.
 /// - `manifest_path`: user-supplied manifest path used for provenance.
 /// - `kind`: generated artifact kind label.
-/// - `include_bodies`: whether declarations need source bodies.
 ///
 /// Output:
-/// - Terlan contract text for source, interface, or summary output.
+/// - Terlan contract text for generated source output.
 ///
 /// Transformation:
-/// - Converts mapped module members into receiver-style declarations, adding
-///   `native` placeholder bodies only for `.terl` source artifacts.
+/// - Converts mapped module members into bodyless receiver declarations.
 fn render_module_contract(
     module: &DomModulePlan,
     manifest: &TsInputManifest,
     manifest_path: &Path,
     kind: &str,
-    include_bodies: bool,
 ) -> String {
     let mut output = render_module_header(module, manifest, manifest_path, kind);
     output.push_str(&format!("module {}.\n\n", module.module_path));
@@ -589,7 +500,7 @@ fn render_module_contract(
     }
     for member in &module.members {
         output.push('\n');
-        output.push_str(&render_member(module, member, include_bodies));
+        output.push_str(&render_member(module, member));
     }
     if let Some(methods) = module.callback_members() {
         let mut target = "binding_target".to_string();
@@ -613,17 +524,14 @@ fn render_module_contract(
             .collect::<Vec<_>>()
             .join(", ");
         output.push('\n');
-        output.push_str(&render_signature(
-            format!(
+        output.push_str(&render_signature(format!(
             "pub with_members[BindingTarget]({target}: BindingTarget, {parameters}): BindingTarget"
-        ),
-            include_bodies,
-        ));
+        )));
     }
     if manifest.generator.profile == "typescript-declarations" {
         for operation in super::ts_record_helpers::operations(module) {
             output.push('\n');
-            output.push_str(&operation.source(include_bodies));
+            output.push_str(&operation.source());
         }
     }
     output
@@ -721,10 +629,10 @@ fn render_module_header(
 ///
 /// Transformation:
 /// - Dispatches property and method members to their declaration renderers.
-fn render_member(module: &DomModulePlan, member: &DomMemberPlan, include_body: bool) -> String {
+fn render_member(module: &DomModulePlan, member: &DomMemberPlan) -> String {
     match member {
-        DomMemberPlan::Property(property) => render_property(module, property, include_body),
-        DomMemberPlan::Method(method) => render_method(module, method, include_body),
+        DomMemberPlan::Property(property) => render_property(module, property),
+        DomMemberPlan::Method(method) => render_method(module, method),
     }
 }
 
@@ -740,11 +648,7 @@ fn render_member(module: &DomModulePlan, member: &DomMemberPlan, include_body: b
 /// Transformation:
 /// - Represents properties as receiver getters for the first generated DOM
 ///   surface, preserving mutating setters for later gates.
-fn render_property(
-    module: &DomModulePlan,
-    property: &DomPropertyPlan,
-    include_body: bool,
-) -> String {
+fn render_property(module: &DomModulePlan, property: &DomPropertyPlan) -> String {
     let mut output = String::new();
     if let Some(doc) = &property.doc {
         output.push_str(&render_doc_block(doc));
@@ -764,7 +668,7 @@ fn render_property(
         property.terlan_name,
         return_annotation(&property.terlan_type)
     );
-    output.push_str(&render_signature(signature, include_body));
+    output.push_str(&render_signature(signature));
     output
 }
 
@@ -780,7 +684,7 @@ fn render_property(
 /// Transformation:
 /// - Emits normalized Terlan parameter names while retaining original JS names
 ///   in the module plan for later backend lowering.
-fn render_method(module: &DomModulePlan, method: &DomMethodPlan, include_body: bool) -> String {
+fn render_method(module: &DomModulePlan, method: &DomMethodPlan) -> String {
     let mut output = String::new();
     if let Some(doc) = &method.doc {
         output.push_str(&render_doc_block(doc));
@@ -823,7 +727,7 @@ fn render_method(module: &DomModulePlan, method: &DomMethodPlan, include_body: b
         method.constraint_list(&render_type_reference_name(module)),
         return_annotation(&method.return_type)
     );
-    output.push_str(&render_signature(signature, include_body));
+    output.push_str(&render_signature(signature));
     output
 }
 
@@ -959,24 +863,9 @@ pub(super) fn render_type_name(name: &str, type_params: &[String]) -> String {
     }
 }
 
-/// Renders a signature as either a source body or declaration.
-///
-/// Inputs:
-/// - `signature`: function signature without trailing punctuation.
-/// - `include_body`: whether to emit a `native` placeholder body.
-///
-/// Output:
-/// - Complete Terlan declaration text.
-///
-/// Transformation:
-/// - Keeps interface/summary artifacts declaration-only while making generated
-///   `.terl` source parseable by adding the required arrow body.
-fn render_signature(signature: String, include_body: bool) -> String {
-    if include_body {
-        format!("{signature} ->\n    native.\n")
-    } else {
-        format!("{signature}.\n")
-    }
+/// Renders a bodyless external binding declaration.
+fn render_signature(signature: String) -> String {
+    format!("@compiler.intrinsic\n{signature}.\n")
 }
 
 /// Renders method parameters.

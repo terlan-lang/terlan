@@ -16,11 +16,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ComputedKeyframe.
 
-pub (receiver: ComputedKeyframe) computed_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedKeyframe) computed_offset(): JsNumber.
 
-pub (receiver: ComputedKeyframe) easing(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedKeyframe) easing(): std.js.String.JsString.
 
-pub (receiver: ComputedKeyframe) offset(): std.core.Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ComputedKeyframe) offset(): std.core.Option[JsNumber].

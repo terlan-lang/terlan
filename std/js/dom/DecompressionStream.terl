@@ -19,8 +19,8 @@ module std.js.Dom.DecompressionStream.
  */
 pub opaque type DecompressionStream.
 
-pub (receiver: DecompressionStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DecompressionStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
 
-pub (receiver: DecompressionStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DecompressionStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].

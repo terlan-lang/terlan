@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type MediaPositionState.
 
-pub (receiver: MediaPositionState) duration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaPositionState) duration(): Option[JsNumber].
 
-pub (receiver: MediaPositionState) playback_rate(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaPositionState) playback_rate(): Option[JsNumber].
 
-pub (receiver: MediaPositionState) position(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaPositionState) position(): Option[JsNumber].

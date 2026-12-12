@@ -18,14 +18,14 @@ import std.js.String.{JsString}.
 
 pub opaque type RTCRtpCodec.
 
-pub (receiver: RTCRtpCodec) channels(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCodec) channels(): Option[JsNumber].
 
-pub (receiver: RTCRtpCodec) clock_rate(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCodec) clock_rate(): JsNumber.
 
-pub (receiver: RTCRtpCodec) mime_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCodec) mime_type(): JsString.
 
-pub (receiver: RTCRtpCodec) sdp_fmtp_line(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCodec) sdp_fmtp_line(): Option[JsString].

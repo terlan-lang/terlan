@@ -8,5 +8,5 @@ pub opaque type Undefined.
 /**
  * Returns the JavaScript `undefined` value.
  */
-pub value(): Undefined ->
-    native.
+@compiler.intrinsic
+pub value(): Undefined.

@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type Keyframe.
 
-pub (receiver: Keyframe) easing(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Keyframe) easing(): Option[std.js.String.JsString].
 
-pub (receiver: Keyframe) offset(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Keyframe) offset(): Option[std.js.Number.JsNumber].

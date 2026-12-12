@@ -17,23 +17,23 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type RTCEncodedVideoFrameMetadata.
 
-pub (receiver: RTCEncodedVideoFrameMetadata) dependencies(): Option[std.js.Array[JsNumber]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) dependencies(): Option[std.js.Array[JsNumber]].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) frame_id(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) frame_id(): Option[JsNumber].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) height(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) height(): Option[JsNumber].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) spatial_index(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) spatial_index(): Option[JsNumber].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) temporal_index(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) temporal_index(): Option[JsNumber].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) timestamp(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) timestamp(): Option[JsNumber].
 
-pub (receiver: RTCEncodedVideoFrameMetadata) width(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCEncodedVideoFrameMetadata) width(): Option[JsNumber].

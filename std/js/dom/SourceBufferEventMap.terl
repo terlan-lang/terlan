@@ -16,17 +16,17 @@ import std.js.Dom.{Event}.
 
 pub opaque type SourceBufferEventMap.
 
-pub (receiver: SourceBufferEventMap) abort(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferEventMap) abort(): Event.
 
-pub (receiver: SourceBufferEventMap) error(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferEventMap) error(): Event.
 
-pub (receiver: SourceBufferEventMap) update(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferEventMap) update(): Event.
 
-pub (receiver: SourceBufferEventMap) updateend(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferEventMap) updateend(): Event.
 
-pub (receiver: SourceBufferEventMap) updatestart(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferEventMap) updatestart(): Event.

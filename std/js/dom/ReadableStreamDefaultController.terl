@@ -26,21 +26,21 @@ pub opaque type ReadableStreamDefaultController[R].
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/desiredSize)
  */
-pub (receiver: ReadableStreamDefaultController[R]) desired_size(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableStreamDefaultController[R]) desired_size(): Option[std.js.Number.JsNumber].
 
 /**
  * The **`close()`** method of the ReadableStreamDefaultController interface closes the associated stream.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/close)
  */
-pub (receiver: ReadableStreamDefaultController[R]) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableStreamDefaultController[R]) close(): Unit.
 
 /**
  * The **`enqueue()`** method of the ```js-nolint enqueue(chunk) ``` - `chunk` - : The chunk to enqueue.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultController/enqueue)
  */
-pub (receiver: ReadableStreamDefaultController[R]) enqueue(chunk: Option[R]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadableStreamDefaultController[R]) enqueue(chunk: Option[R]): Unit.

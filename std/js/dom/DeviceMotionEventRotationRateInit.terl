@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DeviceMotionEventRotationRateInit.
 
-pub (receiver: DeviceMotionEventRotationRateInit) alpha(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRateInit) alpha(): Option[JsNumber].
 
-pub (receiver: DeviceMotionEventRotationRateInit) beta(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRateInit) beta(): Option[JsNumber].
 
-pub (receiver: DeviceMotionEventRotationRateInit) gamma(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DeviceMotionEventRotationRateInit) gamma(): Option[JsNumber].

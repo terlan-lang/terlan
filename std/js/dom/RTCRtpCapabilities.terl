@@ -16,8 +16,8 @@ import std.js.{Array}.
 
 pub opaque type RTCRtpCapabilities.
 
-pub (receiver: RTCRtpCapabilities) codecs(): Array[std.js.Dom.RTCRtpCodec] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCapabilities) codecs(): Array[std.js.Dom.RTCRtpCodec].
 
-pub (receiver: RTCRtpCapabilities) header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionCapability] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpCapabilities) header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionCapability].

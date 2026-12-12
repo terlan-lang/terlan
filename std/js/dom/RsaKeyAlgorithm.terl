@@ -14,8 +14,8 @@ module std.js.Dom.RsaKeyAlgorithm.
 
 pub opaque type RsaKeyAlgorithm.
 
-pub (receiver: RsaKeyAlgorithm) modulus_length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaKeyAlgorithm) modulus_length(): std.js.Number.JsNumber.
 
-pub (receiver: RsaKeyAlgorithm) public_exponent(): std.js.Dom.BigInteger ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaKeyAlgorithm) public_exponent(): std.js.Dom.BigInteger.

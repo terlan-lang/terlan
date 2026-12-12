@@ -12,10 +12,7 @@ pub execute(): Result[DriverState[Int], DriverFailure[ImportedFailure]] ->
 pub execute_mixed(
     outcome: Int,
 ): Result[AggregateTransition[ImportedState, ImportedObservation], MixedFailure] ->
-    ImportedModel().observe(
-        ImportedState(7, 10),
-        ImportedInput(42, outcome),
-    ).
+    ImportedModel().observe(ImportedState(7, 10), ImportedInput(42, outcome)).
 
 pub main(): Unit ->
     let _result = execute();

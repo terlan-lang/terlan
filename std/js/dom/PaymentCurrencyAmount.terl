@@ -16,8 +16,8 @@ import std.js.String.{JsString}.
 
 pub opaque type PaymentCurrencyAmount.
 
-pub (receiver: PaymentCurrencyAmount) currency(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentCurrencyAmount) currency(): JsString.
 
-pub (receiver: PaymentCurrencyAmount) value(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: PaymentCurrencyAmount) value(): JsString.

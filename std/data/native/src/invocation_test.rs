@@ -54,6 +54,11 @@ fn every_read_operation_executes_its_package_adapter() {
     let boolean = crate::r#bool(true);
     let null = crate::null();
     let cases = vec![
+        (
+            "encode",
+            vec![value(V::List(vec![V::Int(1), V::Bool(true)]))],
+            resource("[1,true]"),
+        ),
         ("null", vec![], R::Resource(crate::null())),
         (
             "bool",
@@ -237,11 +242,20 @@ fn every_read_operation_executes_its_package_adapter() {
         );
         // Corrupt every argument independently, not only the leading receiver.
         for index in 0..args.len() {
-            let saved = std::mem::replace(&mut args[index], R::Value(V::Unit));
+            let bad = if method == "encode" {
+                V::Tuple(vec![])
+            } else {
+                V::Unit
+            };
+            let saved = std::mem::replace(&mut args[index], R::Value(bad));
             let error = invoke(&operation, &args).unwrap_err();
             assert_eq!(invoke_registered(&operation, &args).unwrap_err(), error);
-            assert_eq!(error.code(), "dispatch.type", "{method} argument {index}");
-            assert!(error.message().contains(&format!("argument {index}")));
+            if method == "encode" {
+                assert_eq!(error.code(), "json.encoding");
+            } else {
+                assert_eq!(error.code(), "dispatch.type", "{method} argument {index}");
+                assert!(error.message().contains(&format!("argument {index}")));
+            }
             args[index] = saved;
         }
     }
@@ -258,7 +272,7 @@ fn every_read_operation_executes_its_package_adapter() {
 #[test]
 fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
     let cases = [
-        ("array_push", "[1]", vec![resource("2")], "[1,2]"),
+        ("array_push", "[1]", vec![R::Value(V::Int(2))], "[1,2]"),
         ("array_extend", "[1]", vec![resource("[2,3]")], "[1,2,3]"),
         (
             "array_set",
@@ -269,7 +283,7 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
         (
             "object_put",
             "{\"a\":1}",
-            vec![R::Value("b".into()), resource("2")],
+            vec![R::Value("b".into()), R::Value(V::Int(2))],
             "{\"a\":1,\"b\":2}",
         ),
         (
@@ -300,7 +314,7 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
                 .enumerate()
                 .map(|(current, value)| {
                     if index == current {
-                        R::Value(V::Unit)
+                        R::Value(V::Bytes(vec![0xff]))
                     } else {
                         match value {
                             R::Value(value) => R::Value(value.clone()),
@@ -310,8 +324,14 @@ fn all_mutations_preserve_source_snapshots_and_are_atomic_on_invalid_inputs() {
                 })
                 .collect();
             let error = mutate(&operation, &mut receiver, malformed).unwrap_err();
-            assert_eq!(error.code(), "dispatch.type");
-            assert!(error.message().contains(&format!("argument {}", index + 1)));
+            if index + 1 == args.len()
+                && matches!(method, "array_push" | "array_set" | "object_put")
+            {
+                assert_eq!(error.code(), "json.encoding");
+            } else {
+                assert_eq!(error.code(), "dispatch.type");
+                assert!(error.message().contains(&format!("argument {}", index + 1)));
+            }
             assert_eq!(receiver, original);
         }
         mutate(&operation, &mut receiver, args).unwrap();

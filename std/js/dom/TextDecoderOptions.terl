@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type TextDecoderOptions.
 
-pub (receiver: TextDecoderOptions) fatal(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextDecoderOptions) fatal(): Option[Bool].
 
-pub (receiver: TextDecoderOptions) ignore_bom(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextDecoderOptions) ignore_bom(): Option[Bool].

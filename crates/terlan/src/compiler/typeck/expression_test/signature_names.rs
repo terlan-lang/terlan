@@ -20,17 +20,12 @@ fn signatures_reject_unknown_and_unimported_types() {
 }
 
 #[test]
-fn signatures_require_the_selected_type_even_when_constructors_are_imported() {
+fn selected_constructors_retain_the_provider_owner_type_in_signatures() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "module names.MissingSelection.\nimport std.core.Result.{Err, Ok}.\npub f(value: Result[Int, String]): Result[Int, String] -> value.\n",
         "std/core/Result.terl",
     );
-    assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.message.contains("unknown type") && diagnostic.message.contains("Result")
-        }),
-        "{diagnostics:?}"
-    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

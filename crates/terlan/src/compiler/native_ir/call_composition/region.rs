@@ -288,6 +288,27 @@ where
             }
             None
         }
+        CoreExpr::Map(fields) => {
+            let values = fields
+                .iter()
+                .map(|field| field.value.clone())
+                .collect::<Vec<_>>();
+            composed_argument_region(
+                &values,
+                suspending,
+                is_composable,
+                result_name,
+                reserved,
+                "$native_map_field",
+                |values| {
+                    let mut fields = fields.clone();
+                    for (field, value) in fields.iter_mut().zip(values) {
+                        field.value = value;
+                    }
+                    CoreExpr::Map(fields)
+                },
+            )
+        }
         CoreExpr::RecordConstruct { name, fields } if !fields.is_empty() => {
             for (field_index, field) in fields.iter().enumerate() {
                 let Some(mut region) = composed_call_region_at(

@@ -27,32 +27,32 @@ pub opaque type ViewTransition.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ViewTransition/finished)
  */
-pub (receiver: ViewTransition) finished(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ViewTransition) finished(): Promise[Unit].
 
 /**
  * The **`ready`** read-only property of the `ready` will reject if the transition cannot begin.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ViewTransition/ready)
  */
-pub (receiver: ViewTransition) ready(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ViewTransition) ready(): Promise[Unit].
 
-pub (receiver: ViewTransition) types(): std.js.Dom.ViewTransitionTypeSet ->
-    native.
+@compiler.intrinsic
+pub (receiver: ViewTransition) types(): std.js.Dom.ViewTransitionTypeSet.
 
 /**
  * The **`updateCallbackDone`** read-only property of the `updateCallbackDone` is useful when you don't care about the success/failure of a same-document (SPA) view transition animation, and just want to know if and when the DOM is updated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ViewTransition/updateCallbackDone)
  */
-pub (receiver: ViewTransition) update_callback_done(): Promise[Unit] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ViewTransition) update_callback_done(): Promise[Unit].
 
 /**
  * The **`skipTransition()`** method of the ```js-nolint skipTransition() ``` None.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/ViewTransition/skipTransition)
  */
-pub (receiver: ViewTransition) skip_transition(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: ViewTransition) skip_transition(): Unit.

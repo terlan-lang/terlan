@@ -196,7 +196,7 @@ fn decode_checked_entry(
         return None;
     }
     if std::env::var_os("TERLAN_BUILD_LOW_MEMORY").is_some() {
-        if !low_memory_dependencies_are_current(&manifest, cache_dir) {
+        if !low_memory_dependencies_are_current(&manifest, cache_dir, Path::new(path)) {
             return None;
         }
         cached.core.interface =
@@ -244,22 +244,7 @@ fn decode_checked_entry(
     }) {
         return None;
     }
-    let (diagnostics, declared) =
-        crate::formal_pipeline::interface_contract::check_declared_interface_and_surface(
-            Path::new(path),
-            &cached.syntax_output,
-            &interfaces,
-        );
-    if !diagnostics.is_empty() {
-        return None;
-    }
     cached.core.interface = interface;
-    if let Some(interface) = declared {
-        crate::formal_pipeline::interface_contract::restrict_module_exports(
-            &mut cached.core,
-            &interface,
-        );
-    }
     if manifest.interface_hash
         != fingerprint(
             cached
@@ -306,25 +291,45 @@ fn decode_checked_entry(
 }
 
 /// Validates a prepared build dependency set without expanding every interface.
-fn low_memory_dependencies_are_current(manifest: &DependencyManifest, cache_dir: &Path) -> bool {
-    manifest.dependencies.iter().all(|(dependency, expected)| {
-        if let Some(path) = dependency
-            .strip_prefix("file:")
-            .or_else(|| dependency.strip_prefix("template:"))
-        {
-            return fs::read(path)
-                .ok()
-                .is_some_and(|bytes| fingerprint(&bytes) == *expected);
-        }
-        crate::commands::interface_cache::read_manifest(cache_dir, dependency).is_some_and(
-            |current| {
-                current.module == *dependency
-                    && current.interface_hash == *expected
-                    && syntax_contract_identity_matches_current(&current.syntax_contract_identity)
+fn low_memory_dependencies_are_current(
+    manifest: &DependencyManifest,
+    cache_dir: &Path,
+    source: &Path,
+) -> bool {
+    use crate::validation::sql_verifier::{dependency_identity, CACHE_KEY};
+    let verifier = dependency_identity(source).map(|identity| fingerprint(identity.as_bytes()));
+    let cached = manifest
+        .dependencies
+        .iter()
+        .find(|(key, _)| key == CACHE_KEY)
+        .map(|(_, hash)| *hash);
+    if verifier != cached {
+        return false;
+    }
+    manifest
+        .dependencies
+        .iter()
+        .filter(|(key, _)| key != CACHE_KEY)
+        .all(|(dependency, expected)| {
+            if let Some(path) = dependency
+                .strip_prefix("file:")
+                .or_else(|| dependency.strip_prefix("template:"))
+            {
+                return fs::read(path)
+                    .ok()
+                    .is_some_and(|bytes| fingerprint(&bytes) == *expected);
+            }
+            crate::commands::interface_cache::read_manifest(cache_dir, dependency).is_some_and(
+                |current| {
+                    current.module == *dependency
+                        && current.interface_hash == *expected
+                        && syntax_contract_identity_matches_current(
+                            &current.syntax_contract_identity,
+                        )
                         .unwrap_or(false)
-            },
-        )
-    })
+                },
+            )
+        })
 }
 
 /// Reconstructs the checked local interface without loading dependency graphs.

@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type DataView[TArrayBuffer].
 
-pub (receiver: DataView[TArrayBuffer]) buffer(): TArrayBuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) buffer(): TArrayBuffer.
 
-pub (receiver: DataView[TArrayBuffer]) byte_length(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) byte_length(): JsNumber.
 
-pub (receiver: DataView[TArrayBuffer]) byte_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) byte_offset(): JsNumber.
 
 /**
  * Gets the Float32 value at the specified byte offset from the start of the view. There is
@@ -32,8 +32,8 @@ pub (receiver: DataView[TArrayBuffer]) byte_offset(): JsNumber ->
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_float32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_float32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Gets the Float64 value at the specified byte offset from the start of the view. There is
@@ -41,16 +41,16 @@ pub (receiver: DataView[TArrayBuffer]) get_float32(byte_offset: JsNumber, little
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_float64(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_float64(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Gets the Int8 value at the specified byte offset from the start of the view. There is
  * no alignment constraint; multi-byte values may be fetched from any offset.
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  */
-pub (receiver: DataView[TArrayBuffer]) get_int8(byte_offset: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_int8(byte_offset: JsNumber): JsNumber.
 
 /**
  * Gets the Int16 value at the specified byte offset from the start of the view. There is
@@ -58,8 +58,8 @@ pub (receiver: DataView[TArrayBuffer]) get_int8(byte_offset: JsNumber): JsNumber
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_int16(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_int16(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Gets the Int32 value at the specified byte offset from the start of the view. There is
@@ -67,16 +67,16 @@ pub (receiver: DataView[TArrayBuffer]) get_int16(byte_offset: JsNumber, little_e
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_int32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_int32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Gets the Uint8 value at the specified byte offset from the start of the view. There is
  * no alignment constraint; multi-byte values may be fetched from any offset.
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  */
-pub (receiver: DataView[TArrayBuffer]) get_uint8(byte_offset: JsNumber): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_uint8(byte_offset: JsNumber): JsNumber.
 
 /**
  * Gets the Uint16 value at the specified byte offset from the start of the view. There is
@@ -84,8 +84,8 @@ pub (receiver: DataView[TArrayBuffer]) get_uint8(byte_offset: JsNumber): JsNumbe
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_uint16(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_uint16(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Gets the Uint32 value at the specified byte offset from the start of the view. There is
@@ -93,8 +93,8 @@ pub (receiver: DataView[TArrayBuffer]) get_uint16(byte_offset: JsNumber, little_
  * @param byteOffset The place in the buffer at which the value should be retrieved.
  * @param littleEndian If false or undefined, a big-endian value should be read.
  */
-pub (receiver: DataView[TArrayBuffer]) get_uint32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) get_uint32(byte_offset: JsNumber, little_endian: Option[Bool]): JsNumber.
 
 /**
  * Stores an Float32 value at the specified byte offset from the start of the view.
@@ -102,8 +102,8 @@ pub (receiver: DataView[TArrayBuffer]) get_uint32(byte_offset: JsNumber, little_
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_float32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_float32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.
 
 /**
  * Stores an Float64 value at the specified byte offset from the start of the view.
@@ -111,16 +111,16 @@ pub (receiver: DataView[TArrayBuffer]) set_float32(byte_offset: JsNumber, value:
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_float64(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_float64(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.
 
 /**
  * Stores an Int8 value at the specified byte offset from the start of the view.
  * @param byteOffset The place in the buffer at which the value should be set.
  * @param value The value to set.
  */
-pub (receiver: DataView[TArrayBuffer]) set_int8(byte_offset: JsNumber, value: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_int8(byte_offset: JsNumber, value: JsNumber): Unit.
 
 /**
  * Stores an Int16 value at the specified byte offset from the start of the view.
@@ -128,8 +128,8 @@ pub (receiver: DataView[TArrayBuffer]) set_int8(byte_offset: JsNumber, value: Js
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_int16(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_int16(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.
 
 /**
  * Stores an Int32 value at the specified byte offset from the start of the view.
@@ -137,16 +137,16 @@ pub (receiver: DataView[TArrayBuffer]) set_int16(byte_offset: JsNumber, value: J
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_int32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_int32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.
 
 /**
  * Stores an Uint8 value at the specified byte offset from the start of the view.
  * @param byteOffset The place in the buffer at which the value should be set.
  * @param value The value to set.
  */
-pub (receiver: DataView[TArrayBuffer]) set_uint8(byte_offset: JsNumber, value: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_uint8(byte_offset: JsNumber, value: JsNumber): Unit.
 
 /**
  * Stores an Uint16 value at the specified byte offset from the start of the view.
@@ -154,8 +154,8 @@ pub (receiver: DataView[TArrayBuffer]) set_uint8(byte_offset: JsNumber, value: J
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_uint16(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_uint16(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.
 
 /**
  * Stores an Uint32 value at the specified byte offset from the start of the view.
@@ -163,5 +163,5 @@ pub (receiver: DataView[TArrayBuffer]) set_uint16(byte_offset: JsNumber, value: 
  * @param value The value to set.
  * @param littleEndian If false or undefined, a big-endian value should be written.
  */
-pub (receiver: DataView[TArrayBuffer]) set_uint32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: DataView[TArrayBuffer]) set_uint32(byte_offset: JsNumber, value: JsNumber, little_endian: Option[Bool]): Unit.

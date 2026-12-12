@@ -26,29 +26,29 @@ pub opaque type CSSRotate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRotate/angle)
  */
-pub (receiver: CSSRotate) angle(): std.js.Dom.CSSNumericValue ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSRotate) angle(): std.js.Dom.CSSNumericValue.
 
 /**
  * The **`x`** property of the translating vector.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRotate/x)
  */
-pub (receiver: CSSRotate) x(): CSSNumberish ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSRotate) x(): CSSNumberish.
 
 /**
  * The **`y`** property of the translating vector.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRotate/y)
  */
-pub (receiver: CSSRotate) y(): CSSNumberish ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSRotate) y(): CSSNumberish.
 
 /**
  * The **`z`** property of the vector.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CSSRotate/z)
  */
-pub (receiver: CSSRotate) z(): CSSNumberish ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSRotate) z(): CSSNumberish.

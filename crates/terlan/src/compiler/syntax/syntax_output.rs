@@ -95,7 +95,6 @@ use super::formatter::literals::format_float_literal;
 
 use crate::terlan_syntax::{
     ebnf::{EbnfCompileError, EbnfCompileResult, EbnfSourceSpan},
-    lexer::lex,
     parse_tree::{
         Annotation, AnnotationEntry, AnnotationKeyOption, AnnotationSchemaEntry, AnnotationValue,
         BinaryLayoutField, CaseClause, ConstructorClause, ConstructorParam, Decl, Expr,
@@ -105,7 +104,6 @@ use crate::terlan_syntax::{
     parser::{parse_interface_module, parse_module},
     parser_contract::{contract_decl_class, decl_span, module_as_contract},
     syntax_contract::cached_canonical_terlan_syntax_contract_identity,
-    token::{Token, TokenKind},
 };
 
 /// Parses a Terlan module into syntax-output form.
@@ -227,19 +225,21 @@ fn module_as_syntax_output(
         .declarations
         .iter()
         .enumerate()
-        .map(|(index, declaration)| SyntaxDeclarationOutput {
-            index,
-            class: contract_decl_class(declaration).to_string(),
-            span: decl_span(declaration).into(),
-            docs: declaration_docs(declaration),
-            annotations: module
-                .declaration_annotations
-                .get(index)
-                .map(|annotations| annotations.iter().map(annotation_output).collect())
-                .unwrap_or_default(),
-            payload: declaration_payload(declaration),
+        .map(|(index, declaration)| {
+            Ok(SyntaxDeclarationOutput {
+                index,
+                class: contract_decl_class(declaration).to_string(),
+                span: decl_span(declaration).into(),
+                docs: declaration_docs(declaration),
+                annotations: module
+                    .declaration_annotations
+                    .get(index)
+                    .map(|annotations| annotations.iter().map(annotation_output).collect())
+                    .unwrap_or_default(),
+                payload: declaration_payload(declaration)?,
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<EbnfCompileResult<Vec<_>>>()?;
     validate_builtin_annotation_schemas(&declarations)?;
 
     Ok(SyntaxModuleOutput {
@@ -578,11 +578,13 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
         )
         .with_arity(args.len()),
         Expr::RawMacro {
+            span: macro_span,
             name,
             type_args,
             interpolations,
             raw,
         } => {
+            let span = (*macro_span).into();
             let mut output = expr_node!(
                 SyntaxExprKind::RawMacro,
                 Some(name.clone()),
@@ -618,17 +620,6 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             output.html_nodes = html_nodes;
             output
         }
-        Expr::RecordAccess { value, name, field } => expr_node!(
-            SyntaxExprKind::RecordAccess,
-            Some(format!("{name}.{field}")),
-            None,
-            None,
-            vec![expr_output_with_span(value, span)],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            span,
-        ),
         Expr::FieldAccess { value, field } => expr_node!(
             SyntaxExprKind::FieldAccess,
             Some(field.clone()),
@@ -637,24 +628,6 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             vec![expr_output_with_span(value, span)],
             Vec::new(),
             Vec::new(),
-            Vec::new(),
-            span,
-        ),
-        Expr::RecordUpdate {
-            value,
-            name,
-            fields,
-        } => expr_node!(
-            SyntaxExprKind::RecordUpdate,
-            Some(name.clone()),
-            None,
-            None,
-            vec![expr_output_with_span(value, span)],
-            Vec::new(),
-            fields
-                .iter()
-                .map(|field| expr_field_output_with_span(field, span))
-                .collect(),
             Vec::new(),
             span,
         ),

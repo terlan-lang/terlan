@@ -24,21 +24,21 @@ pub opaque type GamepadButton.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadButton/pressed)
  */
-pub (receiver: GamepadButton) pressed(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadButton) pressed(): Bool.
 
 /**
  * The **`touched`** property of the a button capable of detecting touch is currently touched (`true`) or not touched (`false`).
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadButton/touched)
  */
-pub (receiver: GamepadButton) touched(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadButton) touched(): Bool.
 
 /**
  * The **`GamepadButton.value`** property of the current state of analog buttons on many modern gamepads, such as the triggers.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/GamepadButton/value)
  */
-pub (receiver: GamepadButton) value(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: GamepadButton) value(): std.js.Number.JsNumber.

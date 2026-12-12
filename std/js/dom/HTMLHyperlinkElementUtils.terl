@@ -23,8 +23,8 @@ pub opaque type HTMLHyperlinkElementUtils.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/hash)
  */
-pub (receiver: HTMLHyperlinkElementUtils) hash(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) hash(): JsString.
 
 /**
  * Returns the hyperlink's URL's host and port (if different from the default port for the scheme).
@@ -33,8 +33,8 @@ pub (receiver: HTMLHyperlinkElementUtils) hash(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/host)
  */
-pub (receiver: HTMLHyperlinkElementUtils) host(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) host(): JsString.
 
 /**
  * Returns the hyperlink's URL's host.
@@ -43,8 +43,8 @@ pub (receiver: HTMLHyperlinkElementUtils) host(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/hostname)
  */
-pub (receiver: HTMLHyperlinkElementUtils) hostname(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) hostname(): JsString.
 
 /**
  * Returns the hyperlink's URL.
@@ -53,19 +53,19 @@ pub (receiver: HTMLHyperlinkElementUtils) hostname(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/href)
  */
-pub (receiver: HTMLHyperlinkElementUtils) href(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) href(): JsString.
 
-pub (receiver: HTMLHyperlinkElementUtils) to_string(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) to_string(): JsString.
 
 /**
  * Returns the hyperlink's URL's origin.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/origin)
  */
-pub (receiver: HTMLHyperlinkElementUtils) origin(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) origin(): JsString.
 
 /**
  * Returns the hyperlink's URL's password.
@@ -74,8 +74,8 @@ pub (receiver: HTMLHyperlinkElementUtils) origin(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/password)
  */
-pub (receiver: HTMLHyperlinkElementUtils) password(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) password(): JsString.
 
 /**
  * Returns the hyperlink's URL's path.
@@ -84,8 +84,8 @@ pub (receiver: HTMLHyperlinkElementUtils) password(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/pathname)
  */
-pub (receiver: HTMLHyperlinkElementUtils) pathname(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) pathname(): JsString.
 
 /**
  * Returns the hyperlink's URL's port.
@@ -94,8 +94,8 @@ pub (receiver: HTMLHyperlinkElementUtils) pathname(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/port)
  */
-pub (receiver: HTMLHyperlinkElementUtils) port(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) port(): JsString.
 
 /**
  * Returns the hyperlink's URL's scheme.
@@ -104,8 +104,8 @@ pub (receiver: HTMLHyperlinkElementUtils) port(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/protocol)
  */
-pub (receiver: HTMLHyperlinkElementUtils) protocol(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) protocol(): JsString.
 
 /**
  * Returns the hyperlink's URL's query (includes leading "?" if non-empty).
@@ -114,8 +114,8 @@ pub (receiver: HTMLHyperlinkElementUtils) protocol(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/search)
  */
-pub (receiver: HTMLHyperlinkElementUtils) search(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) search(): JsString.
 
 /**
  * Returns the hyperlink's URL's username.
@@ -124,5 +124,5 @@ pub (receiver: HTMLHyperlinkElementUtils) search(): JsString ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/HTMLAnchorElement/username)
  */
-pub (receiver: HTMLHyperlinkElementUtils) username(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLHyperlinkElementUtils) username(): JsString.

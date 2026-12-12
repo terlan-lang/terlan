@@ -283,7 +283,7 @@ native core module NativeArray {
     let err = extract_native_metadata(source, NativePolicy::NativeBoundaryOptional)
         .expect_err("native core module should not be a CLI artifact input");
 
-    assert!(err.contains("@compiler.native"));
+    assert!(err.contains("could not be parsed"));
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn compiler_native_metadata_extracts_std_json_operations() {
     assert_eq!(metadata.native_module, "std_data_json_native_boundary");
     assert_eq!(metadata.scheduler, "normal");
     assert_eq!(metadata.native_policy, NativePolicy::NativeBoundaryOptional);
-    assert_eq!(metadata.functions.len(), 33);
+    assert_eq!(metadata.functions.len(), 34);
     assert!(metadata.functions.contains(&NativeFunctionSignature {
         name: "to_string".to_string(),
         arity: 1,
@@ -413,8 +413,9 @@ fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
             "std.data.Json",
             json_std_source(),
             "std_data_json_native_boundary",
-            33,
+            34,
             &[
+                ("encode", 1, "std.data.json.encode"),
                 ("null", 0, "std.data.json.null"),
                 ("bool", 1, "std.data.json.bool"),
                 ("int", 1, "std.data.json.int"),
@@ -594,12 +595,13 @@ fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
             "std.db.Postgres",
             postgres_std_source(),
             "std_db_postgres_native_boundary",
-            11,
+            12,
             &[
                 ("connect", 1, "std.db.postgres.connect"),
                 ("query", 3, "std.db.postgres.query"),
                 ("query_one", 3, "std.db.postgres.query_one"),
                 ("execute", 3, "std.db.postgres.execute"),
+                ("batch_execute", 2, "std.db.postgres.batch_execute"),
                 ("begin", 1, "std.db.postgres.begin"),
                 ("commit", 1, "std.db.postgres.commit"),
                 ("rollback", 1, "std.db.postgres.rollback"),

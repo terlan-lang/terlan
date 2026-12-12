@@ -14,8 +14,8 @@ module std.js.Intl.DateTimeFormat.
 
 pub opaque type DateTimeFormat.
 
-pub (receiver: DateTimeFormat) format(date: std.core.Option[std.js.Date | std.js.Number.JsNumber]): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: DateTimeFormat) format(date: std.core.Option[std.js.Date | std.js.Number.JsNumber]): std.js.String.JsString.
 
-pub (receiver: DateTimeFormat) resolved_options(): std.js.Intl.ResolvedDateTimeFormatOptions ->
-    native.
+@compiler.intrinsic
+pub (receiver: DateTimeFormat) resolved_options(): std.js.Intl.ResolvedDateTimeFormatOptions.

@@ -2,4 +2,6 @@ module typed_css.WrongShorthandProperty.
 
 import std.css.keywords.Auto.
 import std.css.properties.{Margin, MarginInline}.
-pub invalid(): Margin.Checked -> Margin.pair(MarginInline.pair(Auto, Auto), Auto).
+
+pub invalid(): Margin.Checked ->
+    Margin.pair(MarginInline.pair(Auto, Auto), Auto).

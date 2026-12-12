@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type VideoDecoderSupport.
 
-pub (receiver: VideoDecoderSupport) config(): Option[std.js.Dom.VideoDecoderConfig] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderSupport) config(): Option[std.js.Dom.VideoDecoderConfig].
 
-pub (receiver: VideoDecoderSupport) supported(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: VideoDecoderSupport) supported(): Option[Bool].

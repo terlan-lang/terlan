@@ -14,8 +14,8 @@ module std.js.ReadonlySet.
 
 pub opaque type ReadonlySet[T].
 
-pub (receiver: ReadonlySet[T]) has(value: T): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadonlySet[T]) has(value: T): Bool.
 
-pub (receiver: ReadonlySet[T]) size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadonlySet[T]) size(): std.js.Number.JsNumber.

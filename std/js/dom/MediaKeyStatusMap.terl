@@ -25,13 +25,13 @@ pub opaque type MediaKeyStatusMap.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/size)
  */
-pub (receiver: MediaKeyStatusMap) size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeyStatusMap) size(): std.js.Number.JsNumber.
 
 /**
  * The **`has()`** method of the whether a value has been associated with the given key.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeyStatusMap/has)
  */
-pub (receiver: MediaKeyStatusMap) has(key_id: std.js.Dom.BufferSource): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeyStatusMap) has(key_id: std.js.Dom.BufferSource): Bool.

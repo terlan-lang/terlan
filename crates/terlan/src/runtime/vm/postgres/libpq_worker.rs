@@ -69,7 +69,7 @@ enum PendingPhase {
         parameters: Vec<json::Json>,
     },
     Reading,
-    Draining(VmPostgresDriverCompletion),
+    Draining(Result<VmPostgresDriverCompletion, postgres::PostgresError>),
 }
 
 #[derive(Debug)]
@@ -589,7 +589,7 @@ impl VmPostgresLibpqWorker {
                             "Postgres completed without a result.",
                         )
                     })?;
-                    let completion = self.decode_result(connection, &pending.task, result)?;
+                    let completion = self.decode_result(connection, &pending.task, result);
                     pending.phase = PendingPhase::Draining(completion);
                     self.set_wait(pending, VmPostgresIoInterest::Drive)?;
                 }
@@ -605,29 +605,38 @@ impl VmPostgresLibpqWorker {
                     return Ok(None);
                 }
                 if let Some(result) = connection.next_result()? {
-                    if matches!(pending.task, PendingTask::BatchExecute) {
+                    let error = if matches!(pending.task, PendingTask::BatchExecute) {
                         let status = result.status()?;
-                        if status == COMMAND_OK {
-                            self.set_wait(pending, VmPostgresIoInterest::Drive)?;
-                            return Ok(None);
+                        if status == COMMAND_OK || status == TUPLES_OK {
+                            None
+                        } else {
+                            Some(connection.result_error())
                         }
-                        return Err(pending
-                            .connection
-                            .as_mut()
-                            .expect("pending request owns its connection")
-                            .result_error());
+                    } else {
+                        Some(postgres::PostgresError::new(
+                            "postgres.query.multiple_results",
+                            "Postgres requests must contain exactly one statement.",
+                        ))
+                    };
+                    // Keep the first error, but consume through ReadyForQuery before
+                    // returning this connection to its transaction or pool. Rollback
+                    // must not race unread results from the failed statement.
+                    if let (Some(error), PendingPhase::Draining(completion)) =
+                        (error, &mut pending.phase)
+                    {
+                        if completion.is_ok() {
+                            *completion = Err(error);
+                        }
                     }
-                    return Err(postgres::PostgresError::new(
-                        "postgres.query.multiple_results",
-                        "Postgres requests must contain exactly one statement.",
-                    ));
+                    self.set_wait(pending, VmPostgresIoInterest::Drive)?;
+                    return Ok(None);
                 }
                 let PendingPhase::Draining(completion) =
                     std::mem::replace(&mut pending.phase, PendingPhase::Reading)
                 else {
                     unreachable!("matched draining phase")
                 };
-                return self.finish(pending, completion);
+                return self.finish(pending, completion?);
             }
         }
         Ok(None)
@@ -705,7 +714,7 @@ impl VmPostgresLibpqWorker {
             PendingTask::Execute if status == COMMAND_OK => result
                 .affected_rows()
                 .map(VmPostgresDriverCompletion::AffectedRows),
-            PendingTask::BatchExecute if status == COMMAND_OK => {
+            PendingTask::BatchExecute if status == COMMAND_OK || status == TUPLES_OK => {
                 Ok(VmPostgresDriverCompletion::Unit)
             }
             PendingTask::Begin | PendingTask::FinishTransaction if status == COMMAND_OK => {
@@ -758,6 +767,7 @@ impl VmPostgresLibpqWorker {
                         }),
                 })
             }
+            #[cfg(test)]
             VmPostgresDecodeType::String => {
                 postgres::string(row, column).map(VmPostgresDecodedValue::String)
             }

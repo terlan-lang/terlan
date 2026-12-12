@@ -14,8 +14,8 @@ module std.js.Dom.RTCDtlsTransportEventMap.
 
 pub opaque type RTCDtlsTransportEventMap.
 
-pub (receiver: RTCDtlsTransportEventMap) error(): std.js.Dom.RTCErrorEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDtlsTransportEventMap) error(): std.js.Dom.RTCErrorEvent.
 
-pub (receiver: RTCDtlsTransportEventMap) statechange(): std.js.Dom.Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDtlsTransportEventMap) statechange(): std.js.Dom.Event.

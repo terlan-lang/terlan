@@ -25,13 +25,13 @@ pub opaque type MediaKeys.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeys/createSession)
  */
-pub (receiver: MediaKeys) create_session(): std.js.Dom.MediaKeySession ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeys) create_session(): std.js.Dom.MediaKeySession.
 
 /**
  * The **`setServerCertificate()`** method of the MediaKeys interface provides a server certificate to be used to encrypt messages to the license server.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaKeys/setServerCertificate)
  */
-pub (receiver: MediaKeys) set_server_certificate(server_certificate: std.js.Dom.BufferSource): std.js.Promise[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaKeys) set_server_certificate(server_certificate: std.js.Dom.BufferSource): std.js.Promise[Bool].

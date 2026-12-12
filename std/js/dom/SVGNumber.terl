@@ -24,5 +24,5 @@ pub opaque type SVGNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGNumber/value)
  */
-pub (receiver: SVGNumber) value(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGNumber) value(): std.js.Number.JsNumber.

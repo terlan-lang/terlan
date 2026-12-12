@@ -75,7 +75,7 @@ pub same_id_with_a_different_region_path_or_module_is_not_a_join(): Bool ->
     (let changed_region = other_region.put("region", Json.int(1));
 let changed_path = other_path.put("path", Json.string("another:binding:0"));
 let foreign = observation(foreign_identity, "Bool").put("module", Json.string("decoy"));
-(when {
+when {
     Ok(found) <-
         BindingTypes.select(
             selection(
@@ -92,7 +92,7 @@ let foreign = observation(foreign_identity, "Bool").put("module", Json.string("d
 } else {
     _ -> false
 };
-found.code == "semantic.query.local_type_not_exported" and found.rows.length() == Ok(0))).
+found.code == "semantic.query.local_type_not_exported" and found.rows.length() == Ok(0)).
 
 @test
 pub conflicting_checker_visits_never_select_the_first_type(): Bool ->

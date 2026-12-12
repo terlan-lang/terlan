@@ -14,11 +14,11 @@ module std.js.Dom.RTCRtpHeaderExtensionParameters.
 
 pub opaque type RTCRtpHeaderExtensionParameters.
 
-pub (receiver: RTCRtpHeaderExtensionParameters) encrypted(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpHeaderExtensionParameters) encrypted(): std.core.Option[Bool].
 
-pub (receiver: RTCRtpHeaderExtensionParameters) id(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpHeaderExtensionParameters) id(): std.js.Number.JsNumber.
 
-pub (receiver: RTCRtpHeaderExtensionParameters) uri(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpHeaderExtensionParameters) uri(): std.js.String.JsString.

@@ -2,12 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::terlan_syntax::cached_canonical_terlan_syntax_contract_identity;
 use crate::CliCommand;
 
 const MANIFEST_FILE: &str = "terlan.toml";
 const GENERATED_OUTPUTS: &[&str] = &["_build/src", "_build/ebin"];
-const SOURCE_EXTENSIONS: &[&str] = &["terl", "terli"];
+const SOURCE_EXTENSIONS: &[&str] = &["terl"];
 const SCRIPT_EXTENSIONS: &[&str] = &["sh", "mk"];
 const SKIPPED_DIRS: &[&str] = &[".git", ".terlan", "target", "node_modules"];
 
@@ -118,7 +117,6 @@ fn doctor_project(project_dir: &Path) -> Result<Vec<DoctorFinding>, String> {
     scan_generated_outputs(&root, &mut findings);
     for path in project_files(&root)? {
         scan_source_file(&root, &path, &mut findings)?;
-        scan_summary_file(&root, &path, &mut findings);
         scan_script_file(&root, &path, &mut findings)?;
     }
     findings.sort_by(|left, right| {
@@ -230,103 +228,6 @@ fn scan_source_file(
         });
     }
     Ok(())
-}
-
-/// Checks summary contents without treating current caches as migration debris.
-fn scan_summary_file(root: &Path, path: &Path, findings: &mut Vec<DoctorFinding>) {
-    let is_typi = path.extension().and_then(|ext| ext.to_str()) == Some("typi");
-    if !is_typi {
-        return;
-    }
-    let valid = fs::read_to_string(path).is_ok_and(|text| {
-        crate::terlan_hir::parse_interface_text(&text).is_some() || valid_namespace_summary(&text)
-    });
-    if !valid {
-        findings.push(DoctorFinding {
-            path: relative_path(root, path),
-            code: "doctor_stale_summary_artifact",
-            message: "summary is not a current interface or namespace declaration".to_string(),
-            fix: "regenerate the malformed summary with the installed compiler".to_string(),
-        });
-    }
-    scan_summary_compiler_contract(root, path, findings);
-}
-
-/// Recognizes the stable namespace indexes shipped beside module interfaces.
-fn valid_namespace_summary(text: &str) -> bool {
-    let identifier = |name: &str| {
-        !name.is_empty()
-            && name.split('.').all(|part| {
-                let mut chars = part.chars();
-                chars
-                    .next()
-                    .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
-                    && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-            })
-    };
-    let mut lines = text.lines();
-    let Some(namespace) = lines.next() else {
-        return false;
-    };
-    identifier(namespace)
-        && lines.clone().next().is_some()
-        && lines.all(|line| line.strip_prefix("module ").is_some_and(identifier))
-}
-
-/// Scans `.typi` dependency metadata against the installed compiler contract.
-fn scan_summary_compiler_contract(root: &Path, path: &Path, findings: &mut Vec<DoctorFinding>) {
-    let deps_path = summary_dependency_path(path);
-    if !deps_path.exists() {
-        // Reviewed API declarations and namespace indexes need no cache sidecar.
-        return;
-    }
-
-    let Ok(deps_text) = fs::read_to_string(&deps_path) else {
-        findings.push(DoctorFinding {
-            path: relative_path(root, &deps_path),
-            code: "doctor_summary_unreadable_compiler_metadata",
-            message: "summary compiler metadata could not be read".to_string(),
-            fix: "delete the `.typi.deps` file or regenerate summaries with the installed compiler"
-                .to_string(),
-        });
-        return;
-    };
-    let Some(found) = summary_contract_fingerprint(&deps_text) else {
-        findings.push(DoctorFinding {
-            path: relative_path(root, &deps_path),
-            code: "doctor_summary_missing_compiler_metadata",
-            message: "summary metadata does not include a syntax-contract fingerprint".to_string(),
-            fix: "regenerate summaries with the installed compiler".to_string(),
-        });
-        return;
-    };
-    let Ok(current) = cached_canonical_terlan_syntax_contract_identity() else {
-        return;
-    };
-    if found != current.fingerprint {
-        findings.push(DoctorFinding {
-            path: relative_path(root, &deps_path),
-            code: "doctor_summary_compiler_mismatch",
-            message: format!(
-                "summary was generated for syntax contract `{found}`, but installed compiler expects `{}`",
-                current.fingerprint
-            ),
-            fix: "delete generated summaries and regenerate them with the installed compiler"
-                .to_string(),
-        });
-    }
-}
-
-/// Returns the sidecar metadata path for one `.typi` summary.
-fn summary_dependency_path(path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.deps", path.display()))
-}
-
-/// Extracts a syntax-contract fingerprint from summary dependency metadata.
-fn summary_contract_fingerprint(text: &str) -> Option<String> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("syntax_contract_fingerprint="))
-        .map(str::to_string)
 }
 
 /// Scans script and Make files for removed OTP-era command paths.

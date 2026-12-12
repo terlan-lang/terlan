@@ -16,8 +16,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type PlaneLayout.
 
-pub (receiver: PlaneLayout) offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: PlaneLayout) offset(): JsNumber.
 
-pub (receiver: PlaneLayout) stride(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: PlaneLayout) stride(): JsNumber.

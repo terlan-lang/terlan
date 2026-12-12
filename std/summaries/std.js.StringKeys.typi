@@ -1,8 +1,0 @@
-module std.js.StringKeys.
-import std.js.String.{*}.
-
-/// A JavaScript string drawn from the declared keys of Shape.
-
-pub opaque type StringKeys[Shape].
-
-pub (key: StringKeys[Shape]) as_string(): std.js.String.JsString.

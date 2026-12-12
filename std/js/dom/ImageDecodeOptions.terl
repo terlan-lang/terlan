@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ImageDecodeOptions.
 
-pub (receiver: ImageDecodeOptions) complete_frames_only(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecodeOptions) complete_frames_only(): Option[Bool].
 
-pub (receiver: ImageDecodeOptions) frame_index(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ImageDecodeOptions) frame_index(): Option[std.js.Number.JsNumber].

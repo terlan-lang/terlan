@@ -1248,17 +1248,11 @@ vm-web-deployment-profile-check: \
 	$(TERLAN_QUALITY) vm-web-deployment-profile
 
 
-# Runs the quality gate for route schema and generated client consistency
-vm-web-route-schema-client-check: \
-	vm-web-deployment-profile-check \
-	api-schema-check \
-	web-profile-preflight
-	$(TERLAN_QUALITY) vm-web-route-schema-client
-
-
 # Verifies the model-sync store against Postgres-backed persistence
 vm-model-sync-store-check: \
-	vm-web-route-schema-client-check \
+	vm-web-deployment-profile-check \
+	http-route-discovery-check \
+	web-profile-preflight \
 	native-boundary-postgres-check \
 	db-command-check
 	$(TERLC) test std/vm/ModelSyncTest.terl
@@ -2448,9 +2442,12 @@ vm-sql-macro-validation-check: vm-db-migration-command-check
 	$(TERLAN_QUALITY) vm-sql-macro-validation
 	test -s target/quality/vm-sql-macro-validation-report.json
 
-.PHONY: vm-db-migration-command-check
+.PHONY: vm-db-migration-command-check db-package-tools
+db-package-tools:
+	cargo build --locked -p terlan-migrations --bin terlan-migrations
+
 # Checks the VM database migration command against a live Postgres
-vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check
+vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check cli-build db-package-tools
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact --nocapture
 	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan --lib --features validation-union vm_db_migration_command
 	$(TERLAN_QUALITY) vm-db-migration-command

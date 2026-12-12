@@ -1,6 +1,0 @@
-//! Shared CSS keyword under. Generated; do not edit.
-
-module std.css.keywords.Under.
-
-pub type Under =
-    Atom["under"].

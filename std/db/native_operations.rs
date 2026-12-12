@@ -6,7 +6,8 @@ pub fn operation_arity(operation: &str) -> Option<usize> {
         | "std.db.postgres.begin"
         | "std.db.postgres.commit"
         | "std.db.postgres.rollback" => Some(1),
-        "std.db.postgres.string"
+        "std.db.postgres.batch_execute"
+        | "std.db.postgres.string"
         | "std.db.postgres.int"
         | "std.db.postgres.bool"
         | "std.db.postgres.json" => Some(2),

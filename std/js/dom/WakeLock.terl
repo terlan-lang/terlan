@@ -25,5 +25,5 @@ pub opaque type WakeLock.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WakeLock/request)
  */
-pub (receiver: WakeLock) request(): std.js.Promise[std.js.Dom.WakeLockSentinel] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WakeLock) request(): std.js.Promise[std.js.Dom.WakeLockSentinel].

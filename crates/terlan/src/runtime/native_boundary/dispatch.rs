@@ -509,6 +509,13 @@ pub fn dispatch(
                 .map(NativeBoundaryValue::Int)
                 .map_err(dispatch_postgres_error)
         }
+        "std.db.postgres.batch_execute" => {
+            let pool = expect_postgres_pool(operation, args, 0)?;
+            let sql = expect_text(operation, args, 1)?;
+            postgres::batch_execute(pool, sql)
+                .map(|()| NativeBoundaryValue::Unit)
+                .map_err(dispatch_postgres_error)
+        }
         "std.db.postgres.transaction" => {
             let _pool = expect_postgres_pool(operation, args, 0)?;
             Err(DispatchError::new(

@@ -299,48 +299,6 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     );
                 }
             }
-            SyntaxDeclarationPayload::Config { name, text, .. } if name == "native" => {
-                for native_sig in extract_native_function_signatures(text) {
-                    let key = (native_sig.name.clone(), native_sig.arity);
-                    let signature = FunctionSignature {
-                        name: native_sig.name.clone(),
-                        generic_params: Vec::new(),
-                        params: native_sig
-                            .params
-                            .iter()
-                            .map(|(param_name, annotation)| ParamSignature {
-                                name: param_name.clone(),
-                                annotation: qualify_syntax_type_text_with_binders(
-                                    annotation,
-                                    &imported_type_refs,
-                                    &[],
-                                ),
-                                is_mutable: false,
-                                default: None,
-                                default_text: None,
-                            })
-                            .collect(),
-                        return_type: qualify_syntax_type_text_with_binders(
-                            &native_sig.return_type,
-                            &imported_type_refs,
-                            &[],
-                        ),
-                        generic_bounds: Vec::new(),
-                        receiver_method: false,
-                        receiver_mutable: false,
-                        public: true,
-                        pure: false,
-                        docs: declaration.docs.clone(),
-                    };
-                    functions
-                        .entry(key.clone())
-                        .or_insert_with(|| signature.clone());
-                    function_overloads
-                        .entry(key)
-                        .or_insert_with(Vec::new)
-                        .push(signature);
-                }
-            }
             SyntaxDeclarationPayload::Import { .. }
             | SyntaxDeclarationPayload::Export { .. }
             | SyntaxDeclarationPayload::Constant { .. }

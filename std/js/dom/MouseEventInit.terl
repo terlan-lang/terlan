@@ -17,29 +17,29 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type MouseEventInit.
 
-pub (receiver: MouseEventInit) button(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) button(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) buttons(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) buttons(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) client_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) client_x(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) client_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) client_y(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) movement_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) movement_x(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) movement_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) movement_y(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) related_target(): Option[std.js.Dom.EventTarget] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) related_target(): Option[std.js.Dom.EventTarget].
 
-pub (receiver: MouseEventInit) screen_x(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) screen_x(): Option[JsNumber].
 
-pub (receiver: MouseEventInit) screen_y(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MouseEventInit) screen_y(): Option[JsNumber].

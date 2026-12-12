@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type EventInit.
 
-pub (receiver: EventInit) bubbles(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventInit) bubbles(): Option[Bool].
 
-pub (receiver: EventInit) cancelable(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventInit) cancelable(): Option[Bool].
 
-pub (receiver: EventInit) composed(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventInit) composed(): Option[Bool].

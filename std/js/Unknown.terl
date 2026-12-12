@@ -12,23 +12,23 @@ pub opaque type Unknown.
 /**
  * Returns the value when JavaScript identifies it as a string.
  */
-pub (value: Unknown) as_string(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (value: Unknown) as_string(): Option[JsString].
 
 /**
  * Returns the value when JavaScript identifies it as a boolean.
  */
-pub (value: Unknown) as_bool(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (value: Unknown) as_bool(): Option[Bool].
 
 /**
  * Provides a boolean as an unknown JavaScript value.
  */
-pub from_bool(value: Bool): Unknown ->
-    native.
+@compiler.intrinsic
+pub from_bool(value: Bool): Unknown.
 
 /**
  * Provides the same JavaScript object as an unknown value.
  */
-pub from_object(value: Object): Unknown ->
-    native.
+@compiler.intrinsic
+pub from_object(value: Object): Unknown.

@@ -17,8 +17,8 @@ import std.js.Dom.{MediaTrackConstraints}.
 
 pub opaque type DisplayMediaStreamOptions.
 
-pub (receiver: DisplayMediaStreamOptions) audio(): Option[Bool | MediaTrackConstraints] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DisplayMediaStreamOptions) audio(): Option[Bool | MediaTrackConstraints].
 
-pub (receiver: DisplayMediaStreamOptions) video(): Option[Bool | MediaTrackConstraints] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DisplayMediaStreamOptions) video(): Option[Bool | MediaTrackConstraints].

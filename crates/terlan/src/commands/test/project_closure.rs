@@ -26,9 +26,8 @@ use super::project_context::test_target_profile_options;
 ///   the first source-layout, duplicate-module, parse, or interface error.
 ///
 /// Transformation:
-/// - Indexes module paths without parsing unused sources, prefers an explicit
-///   `.terli` sibling, expands grouped imports into possible sibling providers,
-///   follows imports and qualified references breadth-first, and prepares files grouped by
+/// - Indexes module paths without parsing unused sources, expands grouped
+///   imports into possible sibling providers, follows imports and qualified references breadth-first, and prepares files grouped by
 ///   their original source-root order.
 pub(super) fn prepare_project_source_interface_closure(
     context: &TestProjectContext,
@@ -46,6 +45,7 @@ pub(super) fn prepare_project_source_interface_closure(
             )
         })?;
     let mut sources = Vec::new();
+    let mut seen_sources = BTreeSet::new();
     let mut discovered = 0_usize;
     for root in &context.compilation_source_roots {
         let files = crate::formal_pipeline::terlan_check_sources_in_dir(root)
@@ -54,6 +54,12 @@ pub(super) fn prepare_project_source_interface_closure(
         for file in files {
             let identity =
                 crate::commands::source_layout::expected_module_name_for_source_path(root, &file)?;
+            let canonical = file.canonicalize().map_err(|error| {
+                format!("cannot resolve project source {}: {error}", file.display())
+            })?;
+            if !seen_sources.insert((identity.clone(), canonical)) {
+                continue;
+            }
             sources.push(SourceModule {
                 identity,
                 root: root.clone(),
@@ -445,14 +451,9 @@ mod tests {
         .expect("invalid unused source");
         fs::write(
             root.join("app/Contract.terl"),
-            "module app.Contract.\npub broken(: Int -> 0.\n",
+            "module app.Contract.\npub value(): Int -> 9.\n",
         )
-        .expect("hidden implementation");
-        fs::write(
-            root.join("app/Contract.terli"),
-            "module app.Contract.\npub value(): Int.\n",
-        )
-        .expect("public interface");
+        .expect("contract source");
         let source = concat!(
             "module app.FocusedTest.\n",
             "import app.Reachable.\n",

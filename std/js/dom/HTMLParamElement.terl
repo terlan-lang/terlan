@@ -27,37 +27,37 @@ pub opaque type HTMLParamElement.
 /**
  * @deprecated
  */
-pub (receiver: HTMLParamElement) name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLParamElement) name(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLParamElement) type_(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLParamElement) type_(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLParamElement) value(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLParamElement) value(): JsString.
 
 /**
  * @deprecated
  */
-pub (receiver: HTMLParamElement) value_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLParamElement) value_type(): JsString.
 
+@compiler.intrinsic
 pub (receiver: HTMLParamElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: HTMLParamElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

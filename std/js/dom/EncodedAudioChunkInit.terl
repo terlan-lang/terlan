@@ -17,11 +17,11 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type EncodedAudioChunkInit.
 
-pub (receiver: EncodedAudioChunkInit) duration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunkInit) duration(): Option[JsNumber].
 
-pub (receiver: EncodedAudioChunkInit) timestamp(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunkInit) timestamp(): JsNumber.
 
-pub (receiver: EncodedAudioChunkInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunkInit) transfer(): Option[std.js.Array[std.js.ArrayBuffer]].

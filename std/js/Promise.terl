@@ -29,8 +29,8 @@ pub opaque type Promise[T].
  * Transformation: asks the JavaScript target backend to expose the portable
  * task as a promise at the target boundary.
  */
-pub from_task[T](task: Task[T]): Promise[T] ->
-    native.
+@compiler.intrinsic
+pub from_task[T](task: Task[T]): Promise[T].
 
 /**
  * Converts a JavaScript-native promise into a portable task.
@@ -40,11 +40,11 @@ pub from_task[T](task: Task[T]): Promise[T] ->
  * Transformation: asks the JavaScript target backend to observe the promise
  * through Terlan's portable task contract.
  */
-pub (promise: Promise[T]) to_task(): Task[T] ->
-    native.
+@compiler.intrinsic
+pub (promise: Promise[T]) to_task(): Task[T].
 
 /**
  * Registers callbacks for the result or rejection of a JavaScript promise.
  */
-pub (promise: Promise[T]) observe(on_value: (T) -> Unit, on_error: (Unknown) -> Unit): Unit ->
-    native.
+@compiler.intrinsic
+pub (promise: Promise[T]) observe(on_value: (T) -> Unit, on_error: (Unknown) -> Unit): Unit.

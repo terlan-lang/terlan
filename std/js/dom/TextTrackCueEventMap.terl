@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type TextTrackCueEventMap.
 
-pub (receiver: TextTrackCueEventMap) enter(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrackCueEventMap) enter(): Event.
 
-pub (receiver: TextTrackCueEventMap) exit(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrackCueEventMap) exit(): Event.

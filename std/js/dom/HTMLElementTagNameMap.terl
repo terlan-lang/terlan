@@ -16,338 +16,338 @@ import std.js.Dom.{HTMLElement, HTMLHeadingElement, HTMLModElement, HTMLQuoteEle
 
 pub opaque type HTMLElementTagNameMap.
 
-pub (receiver: HTMLElementTagNameMap) a(): std.js.Dom.HTMLAnchorElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) a(): std.js.Dom.HTMLAnchorElement.
 
-pub (receiver: HTMLElementTagNameMap) abbr(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) abbr(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) address(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) address(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) area(): std.js.Dom.HTMLAreaElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) area(): std.js.Dom.HTMLAreaElement.
 
-pub (receiver: HTMLElementTagNameMap) article(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) article(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) aside(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) aside(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) audio(): std.js.Dom.HTMLAudioElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) audio(): std.js.Dom.HTMLAudioElement.
 
-pub (receiver: HTMLElementTagNameMap) b(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) b(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) base(): std.js.Dom.HTMLBaseElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) base(): std.js.Dom.HTMLBaseElement.
 
-pub (receiver: HTMLElementTagNameMap) bdi(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) bdi(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) bdo(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) bdo(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) blockquote(): HTMLQuoteElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) blockquote(): HTMLQuoteElement.
 
-pub (receiver: HTMLElementTagNameMap) body(): std.js.Dom.HTMLBodyElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) body(): std.js.Dom.HTMLBodyElement.
 
-pub (receiver: HTMLElementTagNameMap) br(): std.js.Dom.HTMLBRElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) br(): std.js.Dom.HTMLBRElement.
 
-pub (receiver: HTMLElementTagNameMap) button(): std.js.Dom.HTMLButtonElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) button(): std.js.Dom.HTMLButtonElement.
 
-pub (receiver: HTMLElementTagNameMap) canvas(): std.js.Dom.HTMLCanvasElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) canvas(): std.js.Dom.HTMLCanvasElement.
 
-pub (receiver: HTMLElementTagNameMap) caption(): std.js.Dom.HTMLTableCaptionElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) caption(): std.js.Dom.HTMLTableCaptionElement.
 
-pub (receiver: HTMLElementTagNameMap) cite(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) cite(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) code(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) code(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) col(): HTMLTableColElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) col(): HTMLTableColElement.
 
-pub (receiver: HTMLElementTagNameMap) colgroup(): HTMLTableColElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) colgroup(): HTMLTableColElement.
 
-pub (receiver: HTMLElementTagNameMap) data(): std.js.Dom.HTMLDataElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) data(): std.js.Dom.HTMLDataElement.
 
-pub (receiver: HTMLElementTagNameMap) datalist(): std.js.Dom.HTMLDataListElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) datalist(): std.js.Dom.HTMLDataListElement.
 
-pub (receiver: HTMLElementTagNameMap) dd(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) dd(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) del(): HTMLModElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) del(): HTMLModElement.
 
-pub (receiver: HTMLElementTagNameMap) details(): std.js.Dom.HTMLDetailsElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) details(): std.js.Dom.HTMLDetailsElement.
 
-pub (receiver: HTMLElementTagNameMap) dfn(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) dfn(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) dialog(): std.js.Dom.HTMLDialogElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) dialog(): std.js.Dom.HTMLDialogElement.
 
-pub (receiver: HTMLElementTagNameMap) div_(): std.js.Dom.HTMLDivElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) div_(): std.js.Dom.HTMLDivElement.
 
-pub (receiver: HTMLElementTagNameMap) dl(): std.js.Dom.HTMLDListElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) dl(): std.js.Dom.HTMLDListElement.
 
-pub (receiver: HTMLElementTagNameMap) dt(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) dt(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) em(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) em(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) embed(): std.js.Dom.HTMLEmbedElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) embed(): std.js.Dom.HTMLEmbedElement.
 
-pub (receiver: HTMLElementTagNameMap) fieldset(): std.js.Dom.HTMLFieldSetElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) fieldset(): std.js.Dom.HTMLFieldSetElement.
 
-pub (receiver: HTMLElementTagNameMap) figcaption(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) figcaption(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) figure(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) figure(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) footer(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) footer(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) form(): std.js.Dom.HTMLFormElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) form(): std.js.Dom.HTMLFormElement.
 
-pub (receiver: HTMLElementTagNameMap) h1(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h1(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) h2(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h2(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) h3(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h3(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) h4(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h4(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) h5(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h5(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) h6(): HTMLHeadingElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) h6(): HTMLHeadingElement.
 
-pub (receiver: HTMLElementTagNameMap) head(): std.js.Dom.HTMLHeadElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) head(): std.js.Dom.HTMLHeadElement.
 
-pub (receiver: HTMLElementTagNameMap) header(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) header(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) hgroup(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) hgroup(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) hr(): std.js.Dom.HTMLHRElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) hr(): std.js.Dom.HTMLHRElement.
 
-pub (receiver: HTMLElementTagNameMap) html_(): std.js.Dom.HTMLHtmlElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) html_(): std.js.Dom.HTMLHtmlElement.
 
-pub (receiver: HTMLElementTagNameMap) i(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) i(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) iframe(): std.js.Dom.HTMLIFrameElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) iframe(): std.js.Dom.HTMLIFrameElement.
 
-pub (receiver: HTMLElementTagNameMap) img(): std.js.Dom.HTMLImageElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) img(): std.js.Dom.HTMLImageElement.
 
-pub (receiver: HTMLElementTagNameMap) input(): std.js.Dom.HTMLInputElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) input(): std.js.Dom.HTMLInputElement.
 
-pub (receiver: HTMLElementTagNameMap) ins(): HTMLModElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) ins(): HTMLModElement.
 
-pub (receiver: HTMLElementTagNameMap) kbd(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) kbd(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) label(): std.js.Dom.HTMLLabelElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) label(): std.js.Dom.HTMLLabelElement.
 
-pub (receiver: HTMLElementTagNameMap) legend(): std.js.Dom.HTMLLegendElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) legend(): std.js.Dom.HTMLLegendElement.
 
-pub (receiver: HTMLElementTagNameMap) li(): std.js.Dom.HTMLLIElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) li(): std.js.Dom.HTMLLIElement.
 
-pub (receiver: HTMLElementTagNameMap) link(): std.js.Dom.HTMLLinkElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) link(): std.js.Dom.HTMLLinkElement.
 
-pub (receiver: HTMLElementTagNameMap) main(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) main(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) map(): std.js.Dom.HTMLMapElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) map(): std.js.Dom.HTMLMapElement.
 
-pub (receiver: HTMLElementTagNameMap) mark(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) mark(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) menu(): std.js.Dom.HTMLMenuElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) menu(): std.js.Dom.HTMLMenuElement.
 
-pub (receiver: HTMLElementTagNameMap) meta(): std.js.Dom.HTMLMetaElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) meta(): std.js.Dom.HTMLMetaElement.
 
-pub (receiver: HTMLElementTagNameMap) meter(): std.js.Dom.HTMLMeterElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) meter(): std.js.Dom.HTMLMeterElement.
 
-pub (receiver: HTMLElementTagNameMap) nav(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) nav(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) noscript(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) noscript(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) object(): std.js.Dom.HTMLObjectElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) object(): std.js.Dom.HTMLObjectElement.
 
-pub (receiver: HTMLElementTagNameMap) ol(): std.js.Dom.HTMLOListElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) ol(): std.js.Dom.HTMLOListElement.
 
-pub (receiver: HTMLElementTagNameMap) optgroup(): std.js.Dom.HTMLOptGroupElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) optgroup(): std.js.Dom.HTMLOptGroupElement.
 
-pub (receiver: HTMLElementTagNameMap) option(): std.js.Dom.HTMLOptionElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) option(): std.js.Dom.HTMLOptionElement.
 
-pub (receiver: HTMLElementTagNameMap) output(): std.js.Dom.HTMLOutputElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) output(): std.js.Dom.HTMLOutputElement.
 
-pub (receiver: HTMLElementTagNameMap) p(): std.js.Dom.HTMLParagraphElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) p(): std.js.Dom.HTMLParagraphElement.
 
-pub (receiver: HTMLElementTagNameMap) picture(): std.js.Dom.HTMLPictureElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) picture(): std.js.Dom.HTMLPictureElement.
 
-pub (receiver: HTMLElementTagNameMap) pre(): std.js.Dom.HTMLPreElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) pre(): std.js.Dom.HTMLPreElement.
 
-pub (receiver: HTMLElementTagNameMap) progress(): std.js.Dom.HTMLProgressElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) progress(): std.js.Dom.HTMLProgressElement.
 
-pub (receiver: HTMLElementTagNameMap) q(): HTMLQuoteElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) q(): HTMLQuoteElement.
 
-pub (receiver: HTMLElementTagNameMap) rp(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) rp(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) rt(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) rt(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) ruby(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) ruby(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) s(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) s(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) samp(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) samp(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) script(): std.js.Dom.HTMLScriptElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) script(): std.js.Dom.HTMLScriptElement.
 
-pub (receiver: HTMLElementTagNameMap) search(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) search(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) section(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) section(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) select(): std.js.Dom.HTMLSelectElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) select(): std.js.Dom.HTMLSelectElement.
 
-pub (receiver: HTMLElementTagNameMap) slot(): std.js.Dom.HTMLSlotElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) slot(): std.js.Dom.HTMLSlotElement.
 
-pub (receiver: HTMLElementTagNameMap) small(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) small(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) source(): std.js.Dom.HTMLSourceElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) source(): std.js.Dom.HTMLSourceElement.
 
-pub (receiver: HTMLElementTagNameMap) span(): std.js.Dom.HTMLSpanElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) span(): std.js.Dom.HTMLSpanElement.
 
-pub (receiver: HTMLElementTagNameMap) strong(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) strong(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) style(): std.js.Dom.HTMLStyleElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) style(): std.js.Dom.HTMLStyleElement.
 
-pub (receiver: HTMLElementTagNameMap) sub(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) sub(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) summary(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) summary(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) sup(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) sup(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) table(): std.js.Dom.HTMLTableElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) table(): std.js.Dom.HTMLTableElement.
 
-pub (receiver: HTMLElementTagNameMap) tbody(): HTMLTableSectionElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) tbody(): HTMLTableSectionElement.
 
-pub (receiver: HTMLElementTagNameMap) td(): HTMLTableCellElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) td(): HTMLTableCellElement.
 
-pub (receiver: HTMLElementTagNameMap) template_(): std.js.Dom.HTMLTemplateElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) template_(): std.js.Dom.HTMLTemplateElement.
 
-pub (receiver: HTMLElementTagNameMap) textarea(): std.js.Dom.HTMLTextAreaElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) textarea(): std.js.Dom.HTMLTextAreaElement.
 
-pub (receiver: HTMLElementTagNameMap) tfoot(): HTMLTableSectionElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) tfoot(): HTMLTableSectionElement.
 
-pub (receiver: HTMLElementTagNameMap) th(): HTMLTableCellElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) th(): HTMLTableCellElement.
 
-pub (receiver: HTMLElementTagNameMap) thead(): HTMLTableSectionElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) thead(): HTMLTableSectionElement.
 
-pub (receiver: HTMLElementTagNameMap) time(): std.js.Dom.HTMLTimeElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) time(): std.js.Dom.HTMLTimeElement.
 
-pub (receiver: HTMLElementTagNameMap) title(): std.js.Dom.HTMLTitleElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) title(): std.js.Dom.HTMLTitleElement.
 
-pub (receiver: HTMLElementTagNameMap) tr(): std.js.Dom.HTMLTableRowElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) tr(): std.js.Dom.HTMLTableRowElement.
 
-pub (receiver: HTMLElementTagNameMap) track(): std.js.Dom.HTMLTrackElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) track(): std.js.Dom.HTMLTrackElement.
 
-pub (receiver: HTMLElementTagNameMap) u(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) u(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) ul(): std.js.Dom.HTMLUListElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) ul(): std.js.Dom.HTMLUListElement.
 
-pub (receiver: HTMLElementTagNameMap) var(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) var(): HTMLElement.
 
-pub (receiver: HTMLElementTagNameMap) video(): std.js.Dom.HTMLVideoElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) video(): std.js.Dom.HTMLVideoElement.
 
-pub (receiver: HTMLElementTagNameMap) wbr(): HTMLElement ->
-    native.
+@compiler.intrinsic
+pub (receiver: HTMLElementTagNameMap) wbr(): HTMLElement.

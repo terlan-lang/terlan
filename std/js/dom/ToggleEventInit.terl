@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type ToggleEventInit.
 
-pub (receiver: ToggleEventInit) new_state(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ToggleEventInit) new_state(): Option[JsString].
 
-pub (receiver: ToggleEventInit) old_state(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ToggleEventInit) old_state(): Option[JsString].

@@ -17,23 +17,23 @@ import std.js.String.{JsString}.
 
 pub opaque type NotificationOptions.
 
-pub (receiver: NotificationOptions) badge(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) badge(): Option[JsString].
 
-pub (receiver: NotificationOptions) body(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) body(): Option[JsString].
 
-pub (receiver: NotificationOptions) icon(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) icon(): Option[JsString].
 
-pub (receiver: NotificationOptions) lang(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) lang(): Option[JsString].
 
-pub (receiver: NotificationOptions) require_interaction(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) require_interaction(): Option[Bool].
 
-pub (receiver: NotificationOptions) silent(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) silent(): Option[Bool].
 
-pub (receiver: NotificationOptions) tag(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NotificationOptions) tag(): Option[JsString].

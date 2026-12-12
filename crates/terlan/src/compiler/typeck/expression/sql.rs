@@ -5,7 +5,7 @@ mod abi;
 use crate::database_schema::DatabaseColumnCodec;
 use crate::terlan_typeck::sql_forms::database::SqlDatabaseProjectionColumn;
 use abi::{
-    sql_row_decode_type_is_supported, sql_scalar_abi_type_is_supported, structural_option_inner,
+    sql_parameter_type, sql_row_decode_type_is_supported, structural_option_inner,
     SQL_ROW_DECODE_ABI_TYPE_SUMMARY, SQL_SCALAR_ABI_TYPE_SUMMARY,
 };
 
@@ -19,8 +19,8 @@ use abi::{
 /// - `errors`: mutable expression diagnostic sink.
 ///
 /// Output:
-/// - No direct return value; one indexed, source-spanned error is emitted for
-///   every parameter that cannot cross the current scalar SQL boundary.
+/// - Returns false when the selected package rejects the query. In that case
+///   its diagnostic is authoritative and there is no row shape to infer.
 ///
 /// Transformation:
 /// - Applies final substitutions and transparent aliases before accepting the
@@ -33,15 +33,16 @@ pub(super) fn validate_sql_form_parameter_types(
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
-) {
+) -> bool {
     if expr.kind != SyntaxExprKind::RawMacro || expr.text.as_deref() != Some("sql") {
-        return;
+        return true;
     }
     debug_assert_eq!(expr.children.len(), parameter_types.len());
-
+    let mut slots = Vec::with_capacity(parameter_types.len());
     for (index, (parameter, inferred)) in expr.children.iter().zip(parameter_types).enumerate() {
         let resolved = expand_type_aliases(&apply_subst(inferred, subst), ctx.aliases);
-        if sql_scalar_abi_type_is_supported(&resolved) {
+        if let Some(slot) = sql_parameter_type(&resolved) {
+            slots.push(slot);
             continue;
         }
         errors.push(spanned_expression_error(
@@ -54,6 +55,19 @@ pub(super) fn validate_sql_form_parameter_types(
             ),
         ));
     }
+    if slots.len() == parameter_types.len() {
+        if let (Some(verifier), Some(raw)) = (ctx.sql_verifier, expr.raw.as_deref()) {
+            match verifier.verify(raw, &slots, ctx.database_schema) {
+                Ok(Some(shape)) => crate::terlan_typeck::checked_lowering::record(expr, raw, shape),
+                Ok(None) => {}
+                Err(message) => {
+                    errors.push(spanned_expression_error(expr.span.into(), message));
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 /// Validates that a SQL form row type names a visible type.
@@ -88,23 +102,25 @@ pub(super) fn validate_sql_form_row_type(
         return;
     };
 
-    let database_projection = match ctx.database_schema {
-        Some(snapshot) => {
-            let Ok(statement) = crate::terlan_typeck::sql_forms::parse_single_postgres_statement(
-                &analysis.binding.sql,
-            ) else {
-                return;
-            };
-            match crate::terlan_typeck::sql_forms::statement_schema_projection(&statement, snapshot)
-            {
-                Ok(projection) => projection,
+    let database_projection = match (
+        crate::terlan_typeck::checked_lowering::statement(expr),
+        ctx.database_schema,
+    ) {
+        (Some(checked), _) => checked.schema_projection,
+        #[cfg(test)]
+        (None, Some(snapshot)) => {
+            match crate::validation::sql_verifier::fixture_analysis(
+                expr.raw.as_deref().unwrap_or_default(),
+                Some(snapshot),
+            ) {
+                Ok(shape) => shape.schema_projection,
                 Err(error) => {
-                    errors.push(spanned_expression_error(expr.span.into(), error.message()));
+                    errors.push(spanned_expression_error(expr.span.into(), error));
                     return;
                 }
             }
         }
-        None => None,
+        (None, _) => None,
     };
     let database_field_names = database_projection.as_ref().map(|projection| {
         projection

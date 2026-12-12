@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type PayerErrors.
 
-pub (receiver: PayerErrors) email(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PayerErrors) email(): Option[JsString].
 
-pub (receiver: PayerErrors) name(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PayerErrors) name(): Option[JsString].
 
-pub (receiver: PayerErrors) phone(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PayerErrors) phone(): Option[JsString].

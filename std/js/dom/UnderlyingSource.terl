@@ -16,14 +16,14 @@ import std.core.{Option}.
 
 pub opaque type UnderlyingSource[R].
 
-pub (receiver: UnderlyingSource[R]) auto_allocate_chunk_size(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingSource[R]) auto_allocate_chunk_size(): Option[std.js.Number.JsNumber].
 
-pub (receiver: UnderlyingSource[R]) cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingSource[R]) cancel(): Option[std.js.Dom.UnderlyingSourceCancelCallback].
 
-pub (receiver: UnderlyingSource[R]) pull(): Option[std.js.Dom.UnderlyingSourcePullCallback[R]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingSource[R]) pull(): Option[std.js.Dom.UnderlyingSourcePullCallback[R]].
 
-pub (receiver: UnderlyingSource[R]) start(): Option[std.js.Dom.UnderlyingSourceStartCallback[R]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UnderlyingSource[R]) start(): Option[std.js.Dom.UnderlyingSourceStartCallback[R]].

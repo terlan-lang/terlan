@@ -8,7 +8,7 @@ fn postgres_worker_manifest_is_vm_owned_complete_and_valid() {
     assert_eq!(manifest.runtime, NativeBoundaryRuntime::VmWorker);
     assert_eq!(manifest.transport, NativeBoundaryTransport::VmMailbox);
     assert_eq!(manifest.default_credit_limit, 64);
-    assert_eq!(manifest.exports.len(), 9);
+    assert_eq!(manifest.exports.len(), 10);
     assert_eq!(manifest.validate(), Ok(()));
 }
 
@@ -58,6 +58,7 @@ fn postgres_worker_manifest_covers_every_operation_and_owned_resource() {
         ("std.db.postgres.query", 3),
         ("std.db.postgres.query_one", 3),
         ("std.db.postgres.execute", 3),
+        ("std.db.postgres.batch_execute", 2),
         ("std.db.postgres.transaction", 2),
         ("std.db.postgres.string", 2),
         ("std.db.postgres.int", 2),

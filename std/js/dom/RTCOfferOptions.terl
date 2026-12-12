@@ -16,11 +16,11 @@ import std.core.{Option}.
 
 pub opaque type RTCOfferOptions.
 
-pub (receiver: RTCOfferOptions) ice_restart(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCOfferOptions) ice_restart(): Option[Bool].
 
-pub (receiver: RTCOfferOptions) offer_to_receive_audio(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCOfferOptions) offer_to_receive_audio(): Option[Bool].
 
-pub (receiver: RTCOfferOptions) offer_to_receive_video(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCOfferOptions) offer_to_receive_video(): Option[Bool].

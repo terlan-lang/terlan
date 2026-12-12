@@ -28,75 +28,75 @@ pub opaque type SVGFESpotLightElement.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/limitingConeAngle)
  */
-pub (receiver: SVGFESpotLightElement) limiting_cone_angle(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) limiting_cone_angle(): SVGAnimatedNumber.
 
 /**
  * The **`pointsAtX`** read-only property of the SVGFESpotLightElement interface reflects the pointsAtX attribute of the given feSpotLight element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/pointsAtX)
  */
-pub (receiver: SVGFESpotLightElement) points_at_x(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) points_at_x(): SVGAnimatedNumber.
 
 /**
  * The **`pointsAtY`** read-only property of the SVGFESpotLightElement interface reflects the pointsAtY attribute of the given feSpotLight element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/pointsAtY)
  */
-pub (receiver: SVGFESpotLightElement) points_at_y(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) points_at_y(): SVGAnimatedNumber.
 
 /**
  * The **`pointsAtZ`** read-only property of the SVGFESpotLightElement interface reflects the pointsAtZ attribute of the given feSpotLight element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/pointsAtZ)
  */
-pub (receiver: SVGFESpotLightElement) points_at_z(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) points_at_z(): SVGAnimatedNumber.
 
 /**
  * The **`specularExponent`** read-only property of the SVGFESpotLightElement interface reflects the specularExponent attribute of the given feSpotLight element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/specularExponent)
  */
-pub (receiver: SVGFESpotLightElement) specular_exponent(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) specular_exponent(): SVGAnimatedNumber.
 
 /**
  * The **`x`** read-only property of the SVGFESpotLightElement interface describes the horizontal coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/x)
  */
-pub (receiver: SVGFESpotLightElement) x(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) x(): SVGAnimatedNumber.
 
 /**
  * The **`y`** read-only property of the SVGFESpotLightElement interface describes the vertical coordinate of the position of an SVG filter primitive as a SVGAnimatedNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/y)
  */
-pub (receiver: SVGFESpotLightElement) y(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) y(): SVGAnimatedNumber.
 
 /**
  * The **`z`** read-only property of the SVGFESpotLightElement interface describes the z-axis value of the position of an SVG filter primitive as a SVGAnimatedNumber.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGFESpotLightElement/z)
  */
-pub (receiver: SVGFESpotLightElement) z(): SVGAnimatedNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGFESpotLightElement) z(): SVGAnimatedNumber.
 
+@compiler.intrinsic
 pub (receiver: SVGFESpotLightElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGFESpotLightElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

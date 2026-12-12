@@ -4,8 +4,6 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-#[path = "src/compiler/syntax/build_support/lalrpop_cache.rs"]
-mod lalrpop_cache;
 #[path = "src/build_support/source_revision.rs"]
 mod source_revision;
 
@@ -14,46 +12,6 @@ fn main() {
     emit_native_codegen_revision();
     emit_test_runner_revision();
     emit_native_build_policy();
-    generate_lalrpop_parser();
-}
-
-/// Generates the feature-independent parser once per grammar and lockfile.
-fn generate_lalrpop_parser() {
-    let grammar = Path::new("src/compiler/syntax/terlan_lalrpop.lalrpop");
-    let lockfile = Path::new("../../Cargo.lock");
-    println!("cargo:rerun-if-changed={}", grammar.display());
-    println!("cargo:rerun-if-changed={}", lockfile.display());
-    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR"));
-    let output = out_dir.join("compiler/syntax/terlan_lalrpop.rs");
-    let target_dir = env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
-    let manifest_dir = PathBuf::from(
-        env::var_os("CARGO_MANIFEST_DIR").expect("Cargo supplies CARGO_MANIFEST_DIR"),
-    );
-    let cache = lalrpop_cache::shared_root(target_dir.as_deref(), &out_dir, &manifest_dir);
-    let identity = cache.as_ref().map(|_| {
-        lalrpop_cache::identity(
-            &fs::read(grammar).expect("read Terlan LALRPOP grammar"),
-            &fs::read(lockfile).expect("read workspace lockfile"),
-        )
-    });
-    if cache
-        .as_ref()
-        .zip(identity.as_ref())
-        .is_some_and(|(root, identity)| {
-            lalrpop_cache::restore(root, identity, &output)
-                .expect("restore cached Terlan LALRPOP parser")
-        })
-    {
-        return;
-    }
-    lalrpop::Configuration::new()
-        .use_cargo_dir_conventions()
-        .process()
-        .expect("generate the Terlan LALRPOP parser");
-    if let Some((root, identity)) = cache.as_ref().zip(identity.as_ref()) {
-        lalrpop_cache::record(root, identity, &output)
-            .expect("record cached Terlan LALRPOP parser");
-    }
 }
 
 /// Binds checked-implementation caches to the compiler phases that produced
@@ -61,12 +19,21 @@ fn generate_lalrpop_parser() {
 fn emit_checked_frontend_revision() {
     let roots = [
         Path::new("src/compiler/syntax"),
+        Path::new("../terlan-source-parser/src"),
+        Path::new("../terlan-syntax-lowering/src"),
+        Path::new("../terlan-generated-parser/src"),
+        Path::new("../terlan-parser-generator/src"),
+        Path::new("../terlan-syntax-types/src"),
+        Path::new("../terlan-lexer/src"),
+        Path::new("../terlan-grammar/src"),
         Path::new("src/compiler/hir"),
         Path::new("src/compiler/typeck"),
         Path::new("src/formal_pipeline"),
         Path::new("src/validation"),
     ];
     let standalone_sources = [
+        Path::new("../../docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"),
+        Path::new("../terlan-generated-parser/build.rs"),
         Path::new("src/compiler/purity.rs"),
         Path::new("src/compiler/value_lifecycle.rs"),
         Path::new("src/database_schema.rs"),

@@ -14,5 +14,5 @@ module std.js.Dom.EncodedAudioChunkMetadata.
 
 pub opaque type EncodedAudioChunkMetadata.
 
-pub (receiver: EncodedAudioChunkMetadata) decoder_config(): std.core.Option[std.js.Dom.AudioDecoderConfig] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EncodedAudioChunkMetadata) decoder_config(): std.core.Option[std.js.Dom.AudioDecoderConfig].

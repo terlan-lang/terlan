@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ConstrainDoubleRange.
 
-pub (receiver: ConstrainDoubleRange) exact(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainDoubleRange) exact(): Option[JsNumber].
 
-pub (receiver: ConstrainDoubleRange) ideal(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainDoubleRange) ideal(): Option[JsNumber].

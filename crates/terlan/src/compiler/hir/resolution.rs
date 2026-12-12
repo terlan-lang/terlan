@@ -119,49 +119,6 @@ pub fn resolve_syntax_module_output_with_interfaces(
             SyntaxDeclarationPayload::Function { .. } | SyntaxDeclarationPayload::Method { .. } => {
                 add_syntax_function_symbol(declaration, &mut function_symbols, &mut diagnostics);
             }
-            SyntaxDeclarationPayload::Config { name, text, .. } if name == "native" => {
-                for native_sig in extract_native_function_signatures(text) {
-                    let key = (native_sig.name.clone(), native_sig.arity);
-                    if function_symbols.contains_key(&key) {
-                        diagnostics.push(Diagnostic {
-                            span: declaration.span.into(),
-                            message: format!(
-                                "duplicate function declaration: {} / {}",
-                                native_sig.name, native_sig.arity
-                            ),
-                        });
-                        continue;
-                    }
-                    function_symbols.insert(
-                        key,
-                        FunctionSymbol {
-                            name: native_sig.name.clone(),
-                            arity: native_sig.arity,
-                            generic_params: Vec::new(),
-                            params: native_sig
-                                .params
-                                .iter()
-                                .map(|(param_name, annotation)| ParamSignature {
-                                    name: param_name.clone(),
-                                    annotation: annotation.clone(),
-                                    is_mutable: false,
-                                    default: None,
-                                    default_text: None,
-                                })
-                                .collect(),
-                            return_type: native_sig.return_type.clone(),
-                            generic_bounds: Vec::new(),
-                            receiver_method: false,
-                            receiver_mutable: false,
-                            public: true,
-                            exported: true,
-                            pure: false,
-                            docs: declaration.docs.clone(),
-                            span: declaration.span.into(),
-                        },
-                    );
-                }
-            }
             SyntaxDeclarationPayload::Constructor { .. }
             | SyntaxDeclarationPayload::Constant { .. }
             | SyntaxDeclarationPayload::ConstFunction { .. }

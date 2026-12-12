@@ -2,4 +2,6 @@ module typed_css.WrongBorderColor.
 
 import std.css.keywords.{Solid, Thin}.
 import std.css.properties.Border.
-pub invalid(): Border.Checked -> Border.compose(Thin, Solid, "red").
+
+pub invalid(): Border.Checked ->
+    Border.compose(Thin, Solid, "red").

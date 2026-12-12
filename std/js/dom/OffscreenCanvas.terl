@@ -29,43 +29,43 @@ pub opaque type OffscreenCanvas.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OffscreenCanvas/height)
  */
-pub (receiver: OffscreenCanvas) height(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvas) height(): JsNumber.
 
 /**
  * The **`width`** property returns and sets the width of an OffscreenCanvas object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OffscreenCanvas/width)
  */
-pub (receiver: OffscreenCanvas) width(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvas) width(): JsNumber.
 
 /**
  * The **`OffscreenCanvas.convertToBlob()`** method creates a Blob object representing the image contained in the canvas.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OffscreenCanvas/convertToBlob)
  */
-pub (receiver: OffscreenCanvas) convert_to_blob(options: Option[std.js.Dom.ImageEncodeOptions]): std.js.Promise[std.js.Dom.Blob] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvas) convert_to_blob(options: Option[std.js.Dom.ImageEncodeOptions]): std.js.Promise[std.js.Dom.Blob].
 
 /**
  * The **`OffscreenCanvas.transferToImageBitmap()`** method creates an ImageBitmap object from the most recently rendered image of the `OffscreenCanvas`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OffscreenCanvas/transferToImageBitmap)
  */
-pub (receiver: OffscreenCanvas) transfer_to_image_bitmap(): std.js.Dom.ImageBitmap ->
-    native.
+@compiler.intrinsic
+pub (receiver: OffscreenCanvas) transfer_to_image_bitmap(): std.js.Dom.ImageBitmap.
 
+@compiler.intrinsic
 pub (receiver: OffscreenCanvas) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: OffscreenCanvas) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

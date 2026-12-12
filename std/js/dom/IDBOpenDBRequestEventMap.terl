@@ -16,8 +16,8 @@ import std.js.Dom.{IDBVersionChangeEvent}.
 
 pub opaque type IDBOpenDBRequestEventMap.
 
-pub (receiver: IDBOpenDBRequestEventMap) blocked(): IDBVersionChangeEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBOpenDBRequestEventMap) blocked(): IDBVersionChangeEvent.
 
-pub (receiver: IDBOpenDBRequestEventMap) upgradeneeded(): IDBVersionChangeEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBOpenDBRequestEventMap) upgradeneeded(): IDBVersionChangeEvent.

@@ -26,53 +26,53 @@ pub opaque type Response.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/headers)
  */
-pub (receiver: Response) headers(): std.js.Dom.Headers ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) headers(): std.js.Dom.Headers.
 
 /**
  * The **`ok`** read-only property of the Response interface contains a Boolean stating whether the response was successful (status in the range 200-299) or not.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/ok)
  */
-pub (receiver: Response) ok(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) ok(): Bool.
 
 /**
  * The **`redirected`** read-only property of the Response interface indicates whether or not the response is the result of a request you made which was redirected.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/redirected)
  */
-pub (receiver: Response) redirected(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) redirected(): Bool.
 
 /**
  * The **`status`** read-only property of the Response interface contains the HTTP status codes of the response.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)
  */
-pub (receiver: Response) status(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) status(): std.js.Number.JsNumber.
 
 /**
  * The **`statusText`** read-only property of the Response interface contains the status message corresponding to the HTTP status code in Response.status.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/statusText)
  */
-pub (receiver: Response) status_text(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) status_text(): JsString.
 
 /**
  * The **`url`** read-only property of the Response interface contains the URL of the response.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/url)
  */
-pub (receiver: Response) url(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) url(): JsString.
 
 /**
  * The **`clone()`** method of the Response interface creates a clone of a response object, identical in every way, but stored in a different variable.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/clone)
  */
-pub (receiver: Response) clone(): Response ->
-    native.
+@compiler.intrinsic
+pub (receiver: Response) clone(): Response.

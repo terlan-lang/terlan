@@ -33,7 +33,6 @@ This directory owns Terlan front-end compilation and compiler-owned contracts.
   Every field expression is still evaluated exactly once in source order;
   aggregate uses, unknown fields, patterns, indexes, and unsupported control
   forms conservatively retain the managed allocation.
-- `api_contract`: typed API contract extraction.
 
 ## Integration Points
 

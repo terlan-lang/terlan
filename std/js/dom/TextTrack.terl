@@ -28,75 +28,75 @@ pub opaque type TextTrack.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/activeCues)
  */
-pub (receiver: TextTrack) active_cues(): Option[TextTrackCueList] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) active_cues(): Option[TextTrackCueList].
 
 /**
  * The **`cues`** read-only property of the TextTrack interface returns a TextTrackCueList object containing all of the track's cues.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/cues)
  */
-pub (receiver: TextTrack) cues(): Option[TextTrackCueList] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) cues(): Option[TextTrackCueList].
 
 /**
  * The **`id`** read-only property of the TextTrack interface returns the ID of the track if it has one.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/id)
  */
-pub (receiver: TextTrack) id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) id(): JsString.
 
 /**
  * The **`inBandMetadataTrackDispatchType`** read-only property of the TextTrack interface returns the text track's in-band metadata dispatch type of the text track represented by the TextTrack object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/inBandMetadataTrackDispatchType)
  */
-pub (receiver: TextTrack) in_band_metadata_track_dispatch_type(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) in_band_metadata_track_dispatch_type(): JsString.
 
 /**
  * The **`label`** read-only property of the TextTrack interface returns a human-readable label for the text track, if it is available.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/label)
  */
-pub (receiver: TextTrack) label(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) label(): JsString.
 
 /**
  * The **`language`** read-only property of the TextTrack interface returns the language of the text track.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/language)
  */
-pub (receiver: TextTrack) language(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) language(): JsString.
 
 /**
  * The **`addCue()`** method of the TextTrack interface adds a new cue to the list of cues.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/addCue)
  */
-pub (receiver: TextTrack) add_cue(cue: TextTrackCue): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) add_cue(cue: TextTrackCue): Unit.
 
 /**
  * The **`removeCue()`** method of the TextTrack interface removes a cue from the list of cues.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/TextTrack/removeCue)
  */
-pub (receiver: TextTrack) remove_cue(cue: TextTrackCue): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: TextTrack) remove_cue(cue: TextTrackCue): Unit.
 
+@compiler.intrinsic
 pub (receiver: TextTrack) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: TextTrack) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

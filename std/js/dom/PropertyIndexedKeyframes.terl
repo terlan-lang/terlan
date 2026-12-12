@@ -19,8 +19,8 @@ import std.js.{Array}.
 
 pub opaque type PropertyIndexedKeyframes.
 
-pub (receiver: PropertyIndexedKeyframes) easing(): Option[Array[JsString] | JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyIndexedKeyframes) easing(): Option[Array[JsString] | JsString].
 
-pub (receiver: PropertyIndexedKeyframes) offset(): Option[Array[Option[JsNumber]] | JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: PropertyIndexedKeyframes) offset(): Option[Array[Option[JsNumber]] | JsNumber].

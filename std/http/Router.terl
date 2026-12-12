@@ -6,6 +6,13 @@
  * sequence without opening transports. Handlers accept `Request` and return
  * `Response`. Serving executes `router/0` once per admitted image generation;
  * the HTTP package validates its returned declarations and callbacks.
+ * A module may also export `configure_router(environment: Map[String, String]):
+ * Router`. Trusted server admission calls it once with a Unicode environment
+ * snapshot; offline builds call only `router/0`. The configured router must
+ * retain the declared route order, methods, paths, endpoint kinds, and fallback
+ * presence. Startup permits finite local computation and immutable captures;
+ * external capability calls, timers, and receives are rejected. Open database
+ * handles within their owning request or service actor, not during admission.
  */
 module std.http.Router.
 
@@ -24,6 +31,14 @@ import std.http.{Error, Request, Response}.
  */
 pub struct Router {
     #entries: List[Entry],
+}.
+
+/**
+ * A mounted endpoint's method or channel kind, and its path including group prefixes.
+ */
+pub struct RouteInfo {
+    method: String,
+    path: String,
 }.
 
 struct RequestPipeline {
@@ -98,6 +113,24 @@ type Entry =
     | LifecycleEntry
     | GroupStartEntry
     | GroupEndEntry.
+
+/**
+ * Lists mounted endpoints in registration order without executing their callbacks.
+ */
+pub (router: Router) routes(): List[RouteInfo] ->
+    route_info(router.#entries).
+
+route_info(entries: List[Entry]): List[RouteInfo] ->
+    case entries {
+        [] -> [];
+        [RouteEntry(method, path, _, _, _) | rest] ->
+            [RouteInfo(method = method, path = path) | route_info(rest)];
+        [SseEntry(path, _, _, _) | rest] ->
+            [RouteInfo(method = "SSE", path = path) | route_info(rest)];
+        [WebSocketEntry(path, _, _, _) | rest] ->
+            [RouteInfo(method = "WS", path = path) | route_info(rest)];
+        [_ | rest] -> route_info(rest)
+    }.
 
 append_entry(router: Router, entry: Entry): Router ->
     Router {#entries: List.concat(router.#entries, [entry])}.

@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type ResponseInit.
 
-pub (receiver: ResponseInit) status(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResponseInit) status(): Option[std.js.Number.JsNumber].
 
-pub (receiver: ResponseInit) status_text(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ResponseInit) status_text(): Option[std.js.String.JsString].

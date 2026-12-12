@@ -14,8 +14,8 @@ module std.js.Dom.HmacKeyGenParams.
 
 pub opaque type HmacKeyGenParams.
 
-pub (receiver: HmacKeyGenParams) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacKeyGenParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-pub (receiver: HmacKeyGenParams) length(): std.core.Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: HmacKeyGenParams) length(): std.core.Option[std.js.Number.JsNumber].

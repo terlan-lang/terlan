@@ -24,11 +24,33 @@ pub(crate) fn resolve_syntax_import(
     tables: &mut ImportResolutionTables<'_>,
 ) {
     let iface = interfaces.get(module_name);
+    if let (Some(iface), Some(item), Some(owner_name)) =
+        (iface, items.first(), module_name.rsplit('.').next())
+    {
+        // An explicit rename of the owner must not also bind its original
+        // spelling (which may shadow a builtin, such as fixed-size Array).
+        let owner_renamed = items
+            .iter()
+            .any(|item| item.name == owner_name && item.as_alias.is_some());
+        if !owner_renamed
+            && (iface.public_types.contains(owner_name) || iface.opaque_types.contains(owner_name))
+        {
+            let owner = ImportedItem {
+                local_name: owner_name.to_string(),
+                source_module: module_name.to_string(),
+                source_name: owner_name.to_string(),
+                visibility: TypeVisibility::Public,
+                span: item.span.into(),
+            };
+            if let Err(diagnostic) = insert_imported_type(owner, item.span.into(), tables.types) {
+                tables.diagnostics.push(diagnostic);
+            }
+        }
+    }
     for item in items {
         if item.name == "*" {
-            match iface {
-                Some(iface) => resolve_wildcard_import(module_name, item, iface, tables),
-                None => {}
+            if let Some(iface) = iface {
+                resolve_wildcard_import(module_name, item, iface, tables)
             }
             continue;
         }
@@ -36,10 +58,14 @@ pub(crate) fn resolve_syntax_import(
         if let Some(default_import) =
             resolve_default_type_import(module_name, item, interfaces, tables.types)
         {
+            let provider_module = default_import.source_module.clone();
             if let Err(diagnostic) =
                 insert_imported_type(default_import, item.span.into(), tables.types)
             {
                 tables.diagnostics.push(diagnostic);
+            }
+            if let Some(provider) = interfaces.get(&provider_module) {
+                resolve_wildcard_import(&provider_module, item, provider, tables);
             }
             continue;
         }
@@ -55,111 +81,108 @@ pub(crate) fn resolve_syntax_import(
 
         let local_name = item.as_alias.clone().unwrap_or_else(|| item.name.clone());
 
-        match iface {
-            Some(iface) => {
-                let has_public_type = iface.public_types.contains(&item.name)
-                    || iface.opaque_types.contains(&item.name);
-                let has_public_constructor = iface
-                    .constructors
-                    .get(&item.name)
-                    .is_some_and(|signatures| signatures.iter().any(|signature| signature.public));
-                let has_public_trait = iface.traits.contains_key(&item.name);
-                let has_public_constant = iface.constants.contains_key(&item.name);
+        if let Some(iface) = iface {
+            let has_public_type =
+                iface.public_types.contains(&item.name) || iface.opaque_types.contains(&item.name);
+            let has_public_constructor = iface
+                .constructors
+                .get(&item.name)
+                .is_some_and(|signatures| signatures.iter().any(|signature| signature.public));
+            let has_public_trait = iface.traits.contains_key(&item.name);
+            let has_public_constant = iface.constants.contains_key(&item.name);
 
-                if iface.private_types.contains(&item.name) {
+            if iface.private_types.contains(&item.name) {
+                tables.diagnostics.push(Diagnostic {
+                    span: item.span.into(),
+                    message: format!("type {module_name}.{} is private", item.name),
+                });
+                continue;
+            }
+
+            if !has_public_type
+                && !has_public_constructor
+                && !has_public_trait
+                && !has_public_constant
+            {
+                continue;
+            }
+
+            if has_public_constant {
+                if !is_screaming_snake_case(&local_name) {
                     tables.diagnostics.push(Diagnostic {
                         span: item.span.into(),
-                        message: format!("type {module_name}.{} is private", item.name),
+                        message: format!(
+                            "imported constant alias `{local_name}` must use SCREAMING_SNAKE_CASE"
+                        ),
                     });
                     continue;
                 }
-
-                if !has_public_type
-                    && !has_public_constructor
-                    && !has_public_trait
-                    && !has_public_constant
+                let imported = ImportedItem {
+                    local_name: local_name.clone(),
+                    source_module: module_name.to_string(),
+                    source_name: item.name.clone(),
+                    visibility: TypeVisibility::Public,
+                    span: item.span.into(),
+                };
+                if tables
+                    .constants
+                    .insert(local_name.clone(), imported)
+                    .is_some()
                 {
-                    continue;
-                }
-
-                if has_public_constant {
-                    if !is_screaming_snake_case(&local_name) {
-                        tables.diagnostics.push(Diagnostic {
-                            span: item.span.into(),
-                            message: format!(
-                                "imported constant alias `{local_name}` must use SCREAMING_SNAKE_CASE"
-                            ),
-                        });
-                        continue;
-                    }
-                    let imported = ImportedItem {
-                        local_name: local_name.clone(),
-                        source_module: module_name.to_string(),
-                        source_name: item.name.clone(),
-                        visibility: TypeVisibility::Public,
+                    tables.diagnostics.push(Diagnostic {
                         span: item.span.into(),
-                    };
-                    if tables
-                        .constants
-                        .insert(local_name.clone(), imported)
-                        .is_some()
-                    {
-                        tables.diagnostics.push(Diagnostic {
-                            span: item.span.into(),
-                            message: format!("duplicate imported constant `{local_name}`"),
-                        });
-                    }
-                }
-
-                if has_public_type {
-                    let imported = ImportedItem {
-                        local_name: local_name.clone(),
-                        source_module: module_name.to_string(),
-                        source_name: item.name.clone(),
-                        visibility: TypeVisibility::Public,
-                        span: item.span.into(),
-                    };
-                    if let Err(diagnostic) =
-                        insert_imported_type(imported, item.span.into(), tables.types)
-                    {
-                        tables.diagnostics.push(diagnostic);
-                        continue;
-                    }
-                }
-
-                if has_public_trait {
-                    let imported = ImportedItem {
-                        local_name: local_name.clone(),
-                        source_module: module_name.to_string(),
-                        source_name: item.name.clone(),
-                        visibility: TypeVisibility::Public,
-                        span: item.span.into(),
-                    };
-                    if let Err(diagnostic) =
-                        insert_imported_trait(imported, item.span.into(), tables.traits)
-                    {
-                        tables.diagnostics.push(diagnostic);
-                        continue;
-                    }
-                }
-
-                if has_public_constructor && !has_public_type && !has_public_trait {
-                    let imported = ImportedItem {
-                        local_name,
-                        source_module: module_name.to_string(),
-                        source_name: item.name.clone(),
-                        visibility: TypeVisibility::Public,
-                        span: item.span.into(),
-                    };
-                    if let Err(diagnostic) =
-                        insert_imported_type(imported, item.span.into(), tables.types)
-                    {
-                        tables.diagnostics.push(diagnostic);
-                        continue;
-                    }
+                        message: format!("duplicate imported constant `{local_name}`"),
+                    });
                 }
             }
-            None => {}
+
+            if has_public_type {
+                let imported = ImportedItem {
+                    local_name: local_name.clone(),
+                    source_module: module_name.to_string(),
+                    source_name: item.name.clone(),
+                    visibility: TypeVisibility::Public,
+                    span: item.span.into(),
+                };
+                if let Err(diagnostic) =
+                    insert_imported_type(imported, item.span.into(), tables.types)
+                {
+                    tables.diagnostics.push(diagnostic);
+                    continue;
+                }
+            }
+
+            if has_public_trait {
+                let imported = ImportedItem {
+                    local_name: local_name.clone(),
+                    source_module: module_name.to_string(),
+                    source_name: item.name.clone(),
+                    visibility: TypeVisibility::Public,
+                    span: item.span.into(),
+                };
+                if let Err(diagnostic) =
+                    insert_imported_trait(imported, item.span.into(), tables.traits)
+                {
+                    tables.diagnostics.push(diagnostic);
+                    continue;
+                }
+            }
+
+            if has_public_constructor && !has_public_type && !has_public_trait {
+                let imported = ImportedItem {
+                    local_name,
+                    source_module: module_name.to_string(),
+                    source_name: item.name.clone(),
+                    visibility: TypeVisibility::Public,
+                    span: item.span.into(),
+                };
+                if let Err(diagnostic) =
+                    insert_imported_type(imported, item.span.into(), tables.types)
+                {
+                    tables.diagnostics.push(diagnostic);
+                    continue;
+                }
+            }
         }
     }
 }

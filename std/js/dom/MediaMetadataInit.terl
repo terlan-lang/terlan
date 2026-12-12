@@ -17,14 +17,14 @@ import std.js.String.{JsString}.
 
 pub opaque type MediaMetadataInit.
 
-pub (receiver: MediaMetadataInit) album(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaMetadataInit) album(): Option[JsString].
 
-pub (receiver: MediaMetadataInit) artist(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaMetadataInit) artist(): Option[JsString].
 
-pub (receiver: MediaMetadataInit) artwork(): Option[std.js.Array[std.js.Dom.MediaImage]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaMetadataInit) artwork(): Option[std.js.Array[std.js.Dom.MediaImage]].
 
-pub (receiver: MediaMetadataInit) title(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaMetadataInit) title(): Option[JsString].

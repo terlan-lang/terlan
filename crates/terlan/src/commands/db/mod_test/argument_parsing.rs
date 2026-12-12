@@ -562,6 +562,10 @@ pub(super) fn local_database_dependencies_validate_project_compose_before_socket
     .expect("valid config")
     .expect("resolved config");
 
+    let missing = super::super::prepare_local_database_dependencies(&migrations, &config)
+        .expect_err("adapter selection must precede dependency validation");
+    assert!(missing.contains("error[db.migration.adapter_missing]"));
+    terlan_migrations::initialize_adapter(&root, "postgres.Commands").expect("initialize adapter");
     let error = super::super::prepare_local_database_dependencies(&migrations, &config)
         .expect_err("malformed declared dependency must fail");
 
@@ -588,6 +592,7 @@ pub(super) fn remote_database_commands_do_not_start_local_project_dependencies()
     .expect("valid config")
     .expect("resolved config");
 
+    terlan_migrations::initialize_adapter(&root, "postgres.Commands").expect("initialize adapter");
     let session = super::super::prepare_local_database_dependencies(&migrations, &config)
         .expect("remote target must not touch local dependencies");
 

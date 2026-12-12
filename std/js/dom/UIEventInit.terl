@@ -17,14 +17,14 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type UIEventInit.
 
-pub (receiver: UIEventInit) detail(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEventInit) detail(): Option[JsNumber].
 
-pub (receiver: UIEventInit) view(): Option[std.js.Dom.Window] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEventInit) view(): Option[std.js.Dom.Window].
 
 /**
  * @deprecated
  */
-pub (receiver: UIEventInit) which(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: UIEventInit) which(): Option[JsNumber].

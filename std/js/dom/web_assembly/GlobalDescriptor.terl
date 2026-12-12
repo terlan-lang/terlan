@@ -14,8 +14,8 @@ module std.js.Dom.WebAssembly.GlobalDescriptor.
 
 pub opaque type GlobalDescriptor[T].
 
-pub (receiver: GlobalDescriptor[T]) mutable(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: GlobalDescriptor[T]) mutable(): std.core.Option[Bool].
 
-pub (receiver: GlobalDescriptor[T]) value(): T ->
-    native.
+@compiler.intrinsic
+pub (receiver: GlobalDescriptor[T]) value(): T.

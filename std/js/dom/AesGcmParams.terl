@@ -17,11 +17,11 @@ import std.js.Dom.{BufferSource}.
 
 pub opaque type AesGcmParams.
 
-pub (receiver: AesGcmParams) additional_data(): Option[BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesGcmParams) additional_data(): Option[BufferSource].
 
-pub (receiver: AesGcmParams) iv(): BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesGcmParams) iv(): BufferSource.
 
-pub (receiver: AesGcmParams) tag_length(): Option[std.js.Number.JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesGcmParams) tag_length(): Option[std.js.Number.JsNumber].

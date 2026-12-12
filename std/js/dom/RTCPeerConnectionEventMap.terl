@@ -16,29 +16,29 @@ import std.js.Dom.{Event}.
 
 pub opaque type RTCPeerConnectionEventMap.
 
-pub (receiver: RTCPeerConnectionEventMap) connectionstatechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) connectionstatechange(): Event.
 
-pub (receiver: RTCPeerConnectionEventMap) datachannel(): std.js.Dom.RTCDataChannelEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) datachannel(): std.js.Dom.RTCDataChannelEvent.
 
-pub (receiver: RTCPeerConnectionEventMap) icecandidate(): std.js.Dom.RTCPeerConnectionIceEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) icecandidate(): std.js.Dom.RTCPeerConnectionIceEvent.
 
-pub (receiver: RTCPeerConnectionEventMap) icecandidateerror(): std.js.Dom.RTCPeerConnectionIceErrorEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) icecandidateerror(): std.js.Dom.RTCPeerConnectionIceErrorEvent.
 
-pub (receiver: RTCPeerConnectionEventMap) iceconnectionstatechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) iceconnectionstatechange(): Event.
 
-pub (receiver: RTCPeerConnectionEventMap) icegatheringstatechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) icegatheringstatechange(): Event.
 
-pub (receiver: RTCPeerConnectionEventMap) negotiationneeded(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) negotiationneeded(): Event.
 
-pub (receiver: RTCPeerConnectionEventMap) signalingstatechange(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) signalingstatechange(): Event.
 
-pub (receiver: RTCPeerConnectionEventMap) track(): std.js.Dom.RTCTrackEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCPeerConnectionEventMap) track(): std.js.Dom.RTCTrackEvent.

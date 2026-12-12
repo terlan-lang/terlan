@@ -22,16 +22,14 @@ const MIGRATION_FIXTURES: &[(&str, &str)] = &[
 
 const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
     (
-        "crates/terlan/src/commands/db/execution.rs",
+        "crates/terlan/src/commands/db/application_adapter.rs",
         &[
-            "pg_try_advisory_xact_lock",
-            "load_applied_migration_history_transaction",
-            "finish_transaction(transaction, false)",
-            "batch_execute_transaction",
-            "migration_failed_message",
-            "error[db.migration.failed]",
-            "error[db.migration.lock_conflict]",
-            "error[db.migration.history_divergent]",
+            "scripts/Migrate.terls",
+            "error[db.migration.adapter_missing]",
+            "pub(super) fn require",
+            "run_selected",
+            "TERLAN_DATABASE_URL",
+            "TERLAN_MIGRATIONS",
         ],
     ),
     (
@@ -42,10 +40,13 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
             "acquire_test_migration_lock",
             "VmPostgresDecodedValue::Null",
             "run_schema_snapshot_lifecycle",
+            "prove_failed_migration_is_atomic",
+            "initialize_adapter",
+            "POSTGRES_COMMAND_PACKAGE_REV",
         ],
     ),
     (
-        "crates/terlan/src/commands/db/snapshot.rs",
+        "crates/terlan-migrations/src/snapshot.rs",
         &[
             "schema_fingerprint",
             "migration_snapshot_id",
@@ -56,7 +57,7 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/terlan/src/database_schema.rs",
+        "crates/terlan-migrations/src/schema.rs",
         &[
             "discover_for_source",
             "snapshot_corrupt_message",
@@ -66,14 +67,14 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
-        "crates/terlan/src/commands/db/migration.rs",
+        "crates/terlan-migrations/src/migration.rs",
         &[
             "duplicate_migration_id_message",
             "error[db.migration.duplicate_id]",
         ],
     ),
     (
-        "crates/terlan/src/commands/db/status.rs",
+        "crates/terlan-migrations/src/status.rs",
         &[
             "MigrationStatusState::ChecksumMismatch",
             "MigrationStatusState::NameMismatch",
@@ -84,7 +85,7 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
             "migration_name_mismatch_message",
             "migration_out_of_order_message",
             "applied_at: Option<String>",
-            "AT TIME ZONE 'UTC'",
+            "migration history applied_at must use UTC offset",
             "error[db.migration.file_missing]",
             "error[db.migration.checksum_mismatch]",
             "error[db.migration.name_mismatch]",
@@ -97,7 +98,9 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
             "validate_development_database_config",
             "prepare_local_database_dependencies",
             "is_local_database_host",
-            "execute_migration_request",
+            "application_adapter::run",
+            "application_adapter::snapshot",
+            "application_adapter::require",
         ],
     ),
     (
@@ -114,10 +117,9 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
 
 const DIAGNOSTIC_COVERAGE: &[&str] = &[
     "db.migration.lock_conflict",
-    "db.migration.lock_protocol",
-    "db.migration.history_divergent",
+    "db.migration.adapter_missing",
     "db.migration.duplicate_id",
-    "db.migration.failed",
+    "db.migration.adapter",
     "db.migration.file_missing",
     "db.migration.checksum_mismatch",
     "db.migration.name_mismatch",
@@ -151,6 +153,8 @@ struct MigrationFixtureEvidence {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 struct LiveDatabaseEvidence {
     schema: String,
+    package_command_revision: String,
+    package_adapter_required: bool,
     migration_snapshot_id: String,
     schema_fingerprint: String,
     replay_migration_snapshot_id: String,
@@ -175,6 +179,19 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
                     "{relative}: missing VM database migration anchor `{anchor}`"
                 ));
             }
+        }
+    }
+
+    let router = read(root, "crates/terlan/src/commands/db/mod.rs")?;
+    for forbidden in [
+        "VmPostgresCommandClient",
+        "VmMigrationExecutor",
+        "capture_schema_snapshot",
+    ] {
+        if router.contains(forbidden) {
+            diagnostics.push(format!(
+                "database command router retains built-in execution: {forbidden}"
+            ));
         }
     }
 
@@ -225,6 +242,8 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
         "generated_at": null,
         "artifact_evidence": {
             "contract_fingerprint_sha256": contract_fingerprint,
+            "package_command_revision": live_evidence.package_command_revision,
+            "package_adapter_required": live_evidence.package_adapter_required,
             "migration_evidence": migration_evidence,
             "schema_fingerprint": live_evidence.schema_fingerprint,
             "migration_snapshot_id": live_evidence.migration_snapshot_id,
@@ -248,7 +267,7 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
                 "committed-after-lock-release",
                 "rolled-back",
                 "lock-conflict",
-                "history-divergent",
+                "adapter-missing",
                 "duplicate-id",
                 "migration-failed",
                 "file-missing",
@@ -301,8 +320,19 @@ fn load_live_database_evidence(root: &Path) -> QualityResult<LiveDatabaseEvidenc
         format!("{LIVE_EVIDENCE_PATH}: malformed live database evidence: {error}")
     })?;
     let mut diagnostics = Vec::new();
-    if evidence.schema != "terlan.vm-db-migration-live-evidence.v1" {
+    if evidence.schema != "terlan.vm-db-migration-live-evidence.v2" {
         diagnostics.push("unsupported live evidence schema".to_string());
+    }
+    if !evidence.package_adapter_required
+        || evidence.package_command_revision.len() != 40
+        || !evidence
+            .package_command_revision
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        diagnostics.push(
+            "live migration evidence must identify the required pinned package adapter".to_string(),
+        );
     }
     if evidence.migration_snapshot_id != evidence.replay_migration_snapshot_id {
         diagnostics.push("migration snapshot replay did not reproduce its identity".to_string());
@@ -400,18 +430,28 @@ fn parse_migration_filename(filename: &str) -> Result<(String, String), String> 
 
 fn validate_make_ownership(root: &Path) -> QualityResult<Vec<String>> {
     let makefile = read(root, "Makefile")?;
+    let recipes = read(root, "mk/vm-checks.mk")?;
     let required = [
-        "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check",
+        "vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check cli-build db-package-tools",
         "run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact",
-        "--features quality-tools --quiet -- vm-db-migration-command",
+        "$(TERLAN_QUALITY) vm-db-migration-command",
         "test -s target/quality/vm-db-migration-report.json",
         "vm-sql-macro-validation-check: vm-db-migration-command-check",
     ];
-    Ok(required
+    let mut diagnostics = required
         .iter()
-        .filter(|anchor| !makefile.contains(**anchor))
-        .map(|anchor| format!("Makefile: missing VM database migration gate anchor `{anchor}`"))
-        .collect())
+        .filter(|anchor| !recipes.contains(**anchor))
+        .map(|anchor| {
+            format!("mk/vm-checks.mk: missing VM database migration gate anchor `{anchor}`")
+        })
+        .collect::<Vec<_>>();
+    if !makefile
+        .lines()
+        .any(|line| line.trim() == "include mk/vm-checks.mk")
+    {
+        diagnostics.push("Makefile: missing include mk/vm-checks.mk".to_string());
+    }
+    Ok(diagnostics)
 }
 
 fn validate_report(report: &Value) -> QualityResult<()> {

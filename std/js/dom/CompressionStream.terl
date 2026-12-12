@@ -19,8 +19,8 @@ module std.js.Dom.CompressionStream.
  */
 pub opaque type CompressionStream.
 
-pub (receiver: CompressionStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CompressionStream) readable(): std.js.Dom.ReadableStream[std.js.Uint8Array[std.js.ArrayBuffer]].
 
-pub (receiver: CompressionStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CompressionStream) writable(): std.js.Dom.WritableStream[std.js.Dom.BufferSource].

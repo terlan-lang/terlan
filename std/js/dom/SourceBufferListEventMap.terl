@@ -16,8 +16,8 @@ import std.js.Dom.{Event}.
 
 pub opaque type SourceBufferListEventMap.
 
-pub (receiver: SourceBufferListEventMap) addsourcebuffer(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferListEventMap) addsourcebuffer(): Event.
 
-pub (receiver: SourceBufferListEventMap) removesourcebuffer(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: SourceBufferListEventMap) removesourcebuffer(): Event.

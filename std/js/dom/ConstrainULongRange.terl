@@ -17,8 +17,8 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type ConstrainULongRange.
 
-pub (receiver: ConstrainULongRange) exact(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainULongRange) exact(): Option[JsNumber].
 
-pub (receiver: ConstrainULongRange) ideal(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ConstrainULongRange) ideal(): Option[JsNumber].

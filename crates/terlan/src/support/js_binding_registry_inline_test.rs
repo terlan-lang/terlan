@@ -4,11 +4,11 @@ use super::*;
 fn local_binding_types_preserve_the_original_typescript_module() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(directory.path().join("metadata")).unwrap();
-    std::fs::write(directory.path().join("Host.typi"), "module app.Host.\n").unwrap();
+    std::fs::write(directory.path().join("Host.terl"), "module app.Host.\n").unwrap();
     let source = directory.path().join("Host.d.ts");
     std::fs::write(&source, "export interface Host<Value> { view?: Value; }\n").unwrap();
     let mut registry = Registry::default();
-    registry.merge(r#"{"outputs":[{"module":"app.Host","summary":"Host.typi","typescript_type":{"source":"Host.d.ts","name":"Host"},"members":[]}]}"#, Some(&directory.path().join("metadata/manifest.json"))).unwrap();
+    registry.merge(r#"{"outputs":[{"module":"app.Host","source":"Host.terl","typescript_type":{"source":"Host.d.ts","name":"Host"},"members":[]}]}"#, Some(&directory.path().join("metadata/manifest.json"))).unwrap();
     let declaration = &registry.typescript_types["app.Host"];
     assert_eq!(declaration.source, source.canonicalize().unwrap());
     assert_eq!(declaration.name, "Host");
@@ -18,8 +18,8 @@ fn local_binding_types_preserve_the_original_typescript_module() {
 fn generated_package_keeps_its_typescript_member_contract() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(directory.path().join("metadata")).unwrap();
-    std::fs::write(directory.path().join("Host.typi"), "module app.Host.\n").unwrap();
-    let manifest = r#"{"outputs":[{"module":"app.Host","summary":"Host.typi","members":[{"name":"listen","js_name":"onEvent","kind":"method","arity":2,"return_type":"Unit","parameters":[{"optional":false,"type":"(String) -> Unit"}]}]}]}"#;
+    std::fs::write(directory.path().join("Host.terl"), "module app.Host.\n").unwrap();
+    let manifest = r#"{"outputs":[{"module":"app.Host","source":"Host.terl","members":[{"name":"listen","js_name":"onEvent","kind":"method","arity":2,"return_type":"Unit","parameters":[{"optional":false,"type":"(String) -> Unit"}]}]}]}"#;
     let mut registry = Registry::default();
     registry
         .merge(
@@ -31,8 +31,8 @@ fn generated_package_keeps_its_typescript_member_contract() {
     assert_eq!(member.js_name, "onEvent");
     assert_eq!(member.parameters[0].ty, "(String) -> Unit");
     assert_eq!(
-        registry.summaries["app.Host"],
-        directory.path().join("Host.typi")
+        registry.sources["app.Host"],
+        directory.path().join("Host.terl")
     );
 }
 

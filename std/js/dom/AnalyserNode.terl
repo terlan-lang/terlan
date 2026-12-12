@@ -28,69 +28,69 @@ pub opaque type AnalyserNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/fftSize)
  */
-pub (receiver: AnalyserNode) fft_size(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) fft_size(): JsNumber.
 
 /**
  * The **`frequencyBinCount`** read-only property of the AnalyserNode interface contains the total number of data points available to AudioContext BaseAudioContext.sampleRate.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/frequencyBinCount)
  */
-pub (receiver: AnalyserNode) frequency_bin_count(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) frequency_bin_count(): JsNumber.
 
 /**
  * The **`maxDecibels`** property of the AnalyserNode interface is a double value representing the maximum power value in the scaling range for the FFT analysis data, for conversion to unsigned byte values — basically, this specifies the maximum value for the range of results when using `getByteFrequencyData()`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/maxDecibels)
  */
-pub (receiver: AnalyserNode) max_decibels(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) max_decibels(): JsNumber.
 
 /**
  * The **`minDecibels`** property of the AnalyserNode interface is a double value representing the minimum power value in the scaling range for the FFT analysis data, for conversion to unsigned byte values — basically, this specifies the minimum value for the range of results when using `getByteFrequencyData()`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/minDecibels)
  */
-pub (receiver: AnalyserNode) min_decibels(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) min_decibels(): JsNumber.
 
 /**
  * The **`smoothingTimeConstant`** property of the AnalyserNode interface is a double value representing the averaging constant with the last analysis frame.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/smoothingTimeConstant)
  */
-pub (receiver: AnalyserNode) smoothing_time_constant(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) smoothing_time_constant(): JsNumber.
 
 /**
  * The **`getByteFrequencyData()`** method of the AnalyserNode interface copies the current frequency data into a Uint8Array (unsigned byte array) passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/getByteFrequencyData)
  */
-pub (receiver: AnalyserNode) get_byte_frequency_data(array: Uint8Array[ArrayBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) get_byte_frequency_data(array: Uint8Array[ArrayBuffer]): Unit.
 
 /**
  * The **`getByteTimeDomainData()`** method of the AnalyserNode Interface copies the current waveform, or time-domain, data into a Uint8Array (unsigned byte array) passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/getByteTimeDomainData)
  */
-pub (receiver: AnalyserNode) get_byte_time_domain_data(array: Uint8Array[ArrayBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) get_byte_time_domain_data(array: Uint8Array[ArrayBuffer]): Unit.
 
 /**
  * The **`getFloatFrequencyData()`** method of the AnalyserNode Interface copies the current frequency data into a Float32Array array passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/getFloatFrequencyData)
  */
-pub (receiver: AnalyserNode) get_float_frequency_data(array: Float32Array[ArrayBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) get_float_frequency_data(array: Float32Array[ArrayBuffer]): Unit.
 
 /**
  * The **`getFloatTimeDomainData()`** method of the AnalyserNode Interface copies the current waveform, or time-domain, data into a Float32Array array passed into it.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/AnalyserNode/getFloatTimeDomainData)
  */
-pub (receiver: AnalyserNode) get_float_time_domain_data(array: Float32Array[ArrayBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: AnalyserNode) get_float_time_domain_data(array: Float32Array[ArrayBuffer]): Unit.

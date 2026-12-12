@@ -14,5 +14,5 @@ module std.js.Dom.EventListenerOptions.
 
 pub opaque type EventListenerOptions.
 
-pub (receiver: EventListenerOptions) capture(): std.core.Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventListenerOptions) capture(): std.core.Option[Bool].

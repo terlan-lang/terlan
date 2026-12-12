@@ -23,11 +23,11 @@ pub opaque type NonElementParentNode.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/getElementById)
  */
-pub (receiver: NonElementParentNode) get_element_by_id(element_id: JsString): Option[Element] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NonElementParentNode) get_element_by_id(element_id: JsString): Option[Element].
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     get_element_by_id: (JsString) -> Option[Element],
-): BindingTarget ->
-    native.
+): BindingTarget.

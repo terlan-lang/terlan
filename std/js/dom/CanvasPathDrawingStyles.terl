@@ -20,29 +20,29 @@ pub opaque type CanvasPathDrawingStyles.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineDashOffset)
  */
-pub (receiver: CanvasPathDrawingStyles) line_dash_offset(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPathDrawingStyles) line_dash_offset(): JsNumber.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/lineWidth)
  */
-pub (receiver: CanvasPathDrawingStyles) line_width(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPathDrawingStyles) line_width(): JsNumber.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/miterLimit)
  */
-pub (receiver: CanvasPathDrawingStyles) miter_limit(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPathDrawingStyles) miter_limit(): JsNumber.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getLineDash)
  */
-pub (receiver: CanvasPathDrawingStyles) get_line_dash(): Array[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPathDrawingStyles) get_line_dash(): Array[JsNumber].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/setLineDash)
  */
-pub (receiver: CanvasPathDrawingStyles) set_line_dash(segments: Array[JsNumber]): std.core.Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasPathDrawingStyles) set_line_dash(segments: Array[JsNumber]): std.core.Unit.

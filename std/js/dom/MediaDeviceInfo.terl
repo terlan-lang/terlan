@@ -27,21 +27,21 @@ pub opaque type MediaDeviceInfo.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaDeviceInfo/deviceId)
  */
-pub (receiver: MediaDeviceInfo) device_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaDeviceInfo) device_id(): JsString.
 
 /**
  * The **`groupId`** read-only property of the MediaDeviceInfo interface returns a string that is a group identifier.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaDeviceInfo/groupId)
  */
-pub (receiver: MediaDeviceInfo) group_id(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaDeviceInfo) group_id(): JsString.
 
 /**
  * The **`label`** read-only property of the MediaDeviceInfo interface returns a string describing this device (for example 'External USB Webcam').
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/MediaDeviceInfo/label)
  */
-pub (receiver: MediaDeviceInfo) label(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: MediaDeviceInfo) label(): JsString.

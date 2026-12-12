@@ -32,68 +32,6 @@ pub(super) fn pending_migration_engine_inputs_rejects_name_mismatch() {
     remove_dir(&directory);
 }
 
-/// Defines the canonical migration-history table SQL.
-///
-/// Inputs:
-/// - No runtime input.
-///
-/// Output:
-/// - Test passes when the table name and required columns are present.
-///
-/// Transformation:
-/// - Locks the database-history contract before the live Postgres adapter
-///   creates or queries the table.
-#[test]
-pub(super) fn migration_history_table_sql_defines_required_columns() {
-    let sql = migration_history_table_sql();
-
-    assert!(sql.contains(MIGRATION_HISTORY_TABLE));
-    assert!(sql.contains("version TEXT PRIMARY KEY"));
-    assert!(sql.contains("name TEXT NOT NULL"));
-    assert!(sql.contains("checksum TEXT NOT NULL"));
-    assert!(sql.contains("applied_at TIMESTAMPTZ NOT NULL DEFAULT now()"));
-}
-
-/// Defines the canonical migration-history read query.
-///
-/// Inputs:
-/// - No runtime input.
-///
-/// Output:
-/// - Test passes when the query reads the validated history columns in
-///   deterministic version order.
-///
-/// Transformation:
-/// - Locks the SQL text the future Postgres adapter will use before live
-///   database history loading is implemented.
-#[test]
-pub(super) fn migration_history_select_sql_reads_ordered_history_rows() {
-    assert_eq!(
-        migration_history_select_sql(),
-        "SELECT version, name, checksum, to_char(applied_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS applied_at FROM terlan_schema_migrations ORDER BY version ASC;"
-    );
-}
-
-/// Defines the canonical migration-history insert statement.
-///
-/// Inputs:
-/// - No runtime input.
-///
-/// Output:
-/// - Test passes when the statement records one applied migration through
-///   Postgres placeholders.
-///
-/// Transformation:
-/// - Keeps future adapter parameter binding aligned with the validated history
-///   row shape.
-#[test]
-pub(super) fn migration_history_insert_sql_records_one_applied_migration() {
-    assert_eq!(
-        migration_history_insert_sql(),
-        "INSERT INTO terlan_schema_migrations (version, name, checksum) VALUES ($1, $2, $3);"
-    );
-}
-
 /// Converts a valid database history row into applied migration metadata.
 ///
 /// Inputs:

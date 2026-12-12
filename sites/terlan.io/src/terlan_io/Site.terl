@@ -18,5 +18,5 @@ template DocsLayout from "../../templates/docs-layout.terl.html" {
     navigation: Template.Html,
     breadcrumbs: Template.Html,
     pagination: Template.Html,
-    toc: Template.Html
+    toc: Template.Html,
 }.

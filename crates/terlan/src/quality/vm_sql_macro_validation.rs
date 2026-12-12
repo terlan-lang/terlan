@@ -7,93 +7,10 @@ use sha2::{Digest, Sha256};
 
 use crate::terlan_quality::QualityResult;
 
-const CARGO_MANIFEST: &str = "crates/terlan/Cargo.toml";
 const REPORT_PATH: &str = "target/quality/vm-sql-macro-validation-report.json";
 const LIVE_EVIDENCE_PATH: &str = "target/quality/vm-db-migration-live-evidence.json";
 const STATIC_VALIDATION_MODE: &str = "compiler-static";
 const LIVE_VALIDATION_MODE: &str = "postgres-live";
-
-const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
-    (
-        "crates/terlan/src/commands/db/live_test.rs",
-        &[
-            "prove_live_sql_contracts",
-            "type_check_live_sql_contract",
-            "type_check_syntax_module_output_with_database_schema",
-            "bind_sql_parameters",
-            "live_sql_typed_row_decode",
-        ],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/validation.rs",
-        &["sqlparser", "PostgreSqlDialect", "Parser::parse_sql"],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/classification.rs",
-        &[
-            "classify_statement",
-            "statement_cardinality",
-            "statement_transaction_requirement",
-        ],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/projection.rs",
-        &["statement_projection_fields", "SqlProjectionError"],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/sql_forms/database.rs",
-        &[
-            "statement_schema_projection",
-            "SqlDatabaseProjectionColumn",
-            "UnknownRelation",
-            "UnknownColumn",
-            "UnknownQualifier",
-            "SelectItem::Wildcard",
-        ],
-    ),
-    (
-        "crates/terlan/src/database_schema.rs",
-        &[
-            "DatabaseSchemaSnapshot",
-            "DatabaseColumnCodec",
-            "for_schema_column",
-            "resolve",
-            "discover_for_source",
-            "validate_integrity",
-            "db.snapshot.ambiguous",
-            "db.snapshot.corrupt",
-        ],
-    ),
-    (
-        "crates/terlan/src/runtime/native/postgres/row.rs",
-        &["DatabaseColumnCodec::resolve", "DecodedValue"],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/expression/sql.rs",
-        &[
-            "validate_sql_form_parameter_types",
-            "validate_sql_form_row_type",
-            "validate_sql_database_column_type",
-            "Option",
-        ],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/expression/sql/abi.rs",
-        &[
-            "sql_scalar_abi_type_is_supported",
-            "sql_row_decode_type_is_supported",
-            "sql_row_scalar_type_is_supported",
-        ],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/mod.rs",
-        &["type_check_syntax_module_output_with_database_schema"],
-    ),
-    (
-        "crates/terlan/src/compiler/typeck/core_sql_lowering.rs",
-        &["CoreExpr::SqlQuery", "parameters"],
-    ),
-];
 
 const DIAGNOSTIC_COVERAGE: &[&str] = &[
     "malformed-sql",
@@ -129,7 +46,7 @@ const INFERRED_ROW_SHAPES: &[&str] = &[
 /// Summary produced by the SQL macro validation evidence gate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VmSqlMacroValidationSummary {
-    pub parser_version: String,
+    pub verifier_abi: String,
     pub validation_contract_fingerprint: String,
     pub diagnostic_count: usize,
     pub report_path: PathBuf,
@@ -137,6 +54,8 @@ pub struct VmSqlMacroValidationSummary {
 
 #[derive(Debug, Deserialize)]
 struct LiveSqlEvidence {
+    package_verifier_abi: String,
+    package_verifier_fingerprint: String,
     schema: String,
     migration_snapshot_id: String,
     schema_fingerprint: String,
@@ -148,32 +67,21 @@ struct LiveSqlEvidence {
     live_sql_typed_row_decode: bool,
 }
 
-/// Validates maintained-parser ownership and writes deterministic live SQL evidence.
+/// Validates live package-verifier and database execution evidence.
 pub fn run_vm_sql_macro_validation(root: &Path) -> QualityResult<VmSqlMacroValidationSummary> {
-    let manifest = read(root, CARGO_MANIFEST)?;
-    let parser_version = dependency_version(&manifest, "sqlparser")?;
-    let mut diagnostics = Vec::new();
-    if parser_version != "0.60.0" {
-        diagnostics.push(format!(
-            "{CARGO_MANIFEST}: sqlparser version drifted from reviewed 0.60.0 to {parser_version}"
-        ));
-    }
-
-    let mut hasher = Sha256::new();
-    hasher.update(format!("sqlparser={parser_version}\n"));
-    for (path, anchors) in SOURCE_CONTRACTS {
-        let source = read(root, path)?;
-        hasher.update(path.as_bytes());
-        hasher.update([0]);
-        hasher.update(source.as_bytes());
-        for anchor in *anchors {
-            if !source.contains(anchor) {
-                diagnostics.push(format!("{path}: missing SQL validation anchor `{anchor}`"));
-            }
-        }
-    }
-    diagnostics.extend(validate_make_ownership(root)?);
     let live = load_live_sql_evidence(root)?;
+    let verifier_abi = live.package_verifier_abi.clone();
+    let mut diagnostics = Vec::new();
+    if verifier_abi != "sql_analyze" {
+        diagnostics.push("live SQL evidence must identify package sql_analyze verification".into());
+    }
+    validate_sha256_identity(
+        &mut diagnostics,
+        "package verifier fingerprint",
+        Some(&live.package_verifier_fingerprint),
+    );
+    let mut hasher = Sha256::new();
+    hasher.update(read(root, LIVE_EVIDENCE_PATH)?);
     diagnostics.extend(validate_live_sql_evidence(&live));
     if !diagnostics.is_empty() {
         return Err(render_failure(&diagnostics));
@@ -182,10 +90,9 @@ pub fn run_vm_sql_macro_validation(root: &Path) -> QualityResult<VmSqlMacroValid
     let validation_contract_fingerprint = hex_digest(hasher.finalize().as_slice());
     let report = json!({
         "schema": "terlan.vm-sql-macro-validation.v1",
-        "parserCrate": {
-            "name": "sqlparser",
-            "version": parser_version,
-            "dialect": "PostgreSQL"
+        "packageVerifier": {
+            "abi": verifier_abi,
+            "fingerprint": live.package_verifier_fingerprint
         },
         "validationMode": LIVE_VALIDATION_MODE,
         "validationContractFingerprintSha256": validation_contract_fingerprint,
@@ -211,7 +118,7 @@ pub fn run_vm_sql_macro_validation(root: &Path) -> QualityResult<VmSqlMacroValid
     let report_path = write_report(root, &report)?;
 
     Ok(VmSqlMacroValidationSummary {
-        parser_version,
+        verifier_abi,
         validation_contract_fingerprint,
         diagnostic_count: DIAGNOSTIC_COVERAGE.len(),
         report_path,
@@ -230,7 +137,7 @@ fn validate_live_sql_evidence(evidence: &LiveSqlEvidence) -> Vec<String> {
         Some(&evidence.schema_fingerprint),
         Some(&evidence.migration_snapshot_id),
     );
-    if evidence.schema != "terlan.vm-db-migration-live-evidence.v1" {
+    if evidence.schema != "terlan.vm-db-migration-live-evidence.v2" {
         diagnostics.push(format!(
             "{LIVE_EVIDENCE_PATH}: unsupported evidence schema `{}`",
             evidence.schema
@@ -262,22 +169,6 @@ fn validate_live_sql_evidence(evidence: &LiveSqlEvidence) -> Vec<String> {
         }
     }
     diagnostics
-}
-
-fn dependency_version(manifest: &str, dependency: &str) -> QualityResult<String> {
-    manifest
-        .lines()
-        .map(str::trim)
-        .find_map(|line| {
-            let value = line.strip_prefix(dependency)?.trim_start();
-            let value = value.strip_prefix('=')?.trim();
-            value
-                .strip_prefix('"')
-                .and_then(|value| value.strip_suffix('"'))
-                .and_then(|value| value.strip_prefix('='))
-                .map(str::to_string)
-        })
-        .ok_or_else(|| format!("{CARGO_MANIFEST}: missing exact `{dependency}` dependency"))
 }
 
 fn validate_database_evidence(
@@ -322,22 +213,6 @@ fn validate_sha256_identity(diagnostics: &mut Vec<String>, label: &str, identity
             "postgres-live SQL validation requires a valid {label}"
         ));
     }
-}
-
-fn validate_make_ownership(root: &Path) -> QualityResult<Vec<String>> {
-    let makefile = read(root, "Makefile")?;
-    let required = [
-        "vm-sql-macro-validation-check:",
-        "--lib --features quality-tools sql",
-        "run_db_migration_and_snapshot_lifecycle_against_docker_postgres",
-        "vm-postgres-runtime-check: vm-sql-macro-validation-check",
-        "--features quality-tools --quiet -- vm-sql-macro-validation",
-    ];
-    Ok(required
-        .iter()
-        .filter(|anchor| !makefile.contains(**anchor))
-        .map(|anchor| format!("Makefile: missing SQL validation gate anchor `{anchor}`"))
-        .collect())
 }
 
 fn read(root: &Path, relative: &str) -> QualityResult<String> {

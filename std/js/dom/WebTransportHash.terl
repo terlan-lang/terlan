@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type WebTransportHash.
 
-pub (receiver: WebTransportHash) algorithm(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportHash) algorithm(): Option[std.js.String.JsString].
 
-pub (receiver: WebTransportHash) value(): Option[std.js.Dom.BufferSource] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebTransportHash) value(): Option[std.js.Dom.BufferSource].

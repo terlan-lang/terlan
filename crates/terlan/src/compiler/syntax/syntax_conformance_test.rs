@@ -185,6 +185,7 @@ fn expression_shape(expr: &Expr) -> String {
             type_args,
             interpolations,
             raw,
+            ..
         } => format!(
             "raw({name},{},{},{raw:?})",
             type_args.len(),

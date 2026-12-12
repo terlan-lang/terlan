@@ -17,8 +17,8 @@ import std.js.String.{JsString}.
 
 pub opaque type RTCDtlsFingerprint.
 
-pub (receiver: RTCDtlsFingerprint) algorithm(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDtlsFingerprint) algorithm(): Option[JsString].
 
-pub (receiver: RTCDtlsFingerprint) value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCDtlsFingerprint) value(): Option[JsString].

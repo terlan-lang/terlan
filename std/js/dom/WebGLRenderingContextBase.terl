@@ -22,143 +22,144 @@ pub opaque type WebGLRenderingContextBase.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/canvas)
  */
-pub (receiver: WebGLRenderingContextBase) canvas(): std.js.Dom.HTMLCanvasElement | std.js.Dom.OffscreenCanvas ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) canvas(): std.js.Dom.HTMLCanvasElement | std.js.Dom.OffscreenCanvas.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/drawingBufferHeight)
  */
-pub (receiver: WebGLRenderingContextBase) drawing_buffer_height(): GLsizei ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) drawing_buffer_height(): GLsizei.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/drawingBufferWidth)
  */
-pub (receiver: WebGLRenderingContextBase) drawing_buffer_width(): GLsizei ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) drawing_buffer_width(): GLsizei.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/activeTexture)
  */
-pub (receiver: WebGLRenderingContextBase) active_texture(texture: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) active_texture(texture: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/attachShader)
  */
-pub (receiver: WebGLRenderingContextBase) attach_shader(program: WebGLProgram, shader: WebGLShader): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) attach_shader(program: WebGLProgram, shader: WebGLShader): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bindAttribLocation)
  */
-pub (receiver: WebGLRenderingContextBase) bind_attrib_location(program: WebGLProgram, index: GLuint, name: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) bind_attrib_location(program: WebGLProgram, index: GLuint, name: JsString): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bindBuffer)
  */
-pub (receiver: WebGLRenderingContextBase) bind_buffer(target_: GLenum, buffer: Option[WebGLBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) bind_buffer(target_: GLenum, buffer: Option[WebGLBuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bindFramebuffer)
  */
-pub (receiver: WebGLRenderingContextBase) bind_framebuffer(target_: GLenum, framebuffer: Option[WebGLFramebuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) bind_framebuffer(target_: GLenum, framebuffer: Option[WebGLFramebuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bindRenderbuffer)
  */
-pub (receiver: WebGLRenderingContextBase) bind_renderbuffer(target_: GLenum, renderbuffer: Option[WebGLRenderbuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) bind_renderbuffer(target_: GLenum, renderbuffer: Option[WebGLRenderbuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/bindTexture)
  */
-pub (receiver: WebGLRenderingContextBase) bind_texture(target_: GLenum, texture: Option[WebGLTexture]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) bind_texture(target_: GLenum, texture: Option[WebGLTexture]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/blendColor)
  */
-pub (receiver: WebGLRenderingContextBase) blend_color(red: GLclampf, green: GLclampf, blue: GLclampf, alpha: GLclampf): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) blend_color(red: GLclampf, green: GLclampf, blue: GLclampf, alpha: GLclampf): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/blendEquation)
  */
-pub (receiver: WebGLRenderingContextBase) blend_equation(mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) blend_equation(mode: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/blendEquationSeparate)
  */
-pub (receiver: WebGLRenderingContextBase) blend_equation_separate(mode_rgb: GLenum, mode_alpha: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) blend_equation_separate(mode_rgb: GLenum, mode_alpha: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/blendFunc)
  */
-pub (receiver: WebGLRenderingContextBase) blend_func(sfactor: GLenum, dfactor: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) blend_func(sfactor: GLenum, dfactor: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/blendFuncSeparate)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) blend_func_separate(
     src_rgb: GLenum,
     dst_rgb: GLenum,
     src_alpha: GLenum,
     dst_alpha: GLenum,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/checkFramebufferStatus)
  */
-pub (receiver: WebGLRenderingContextBase) check_framebuffer_status(target_: GLenum): GLenum ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) check_framebuffer_status(target_: GLenum): GLenum.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/clear)
  */
-pub (receiver: WebGLRenderingContextBase) clear(mask: std.js.Dom.GLbitfield): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) clear(mask: std.js.Dom.GLbitfield): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/clearColor)
  */
-pub (receiver: WebGLRenderingContextBase) clear_color(red: GLclampf, green: GLclampf, blue: GLclampf, alpha: GLclampf): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) clear_color(red: GLclampf, green: GLclampf, blue: GLclampf, alpha: GLclampf): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/clearDepth)
  */
-pub (receiver: WebGLRenderingContextBase) clear_depth(depth: GLclampf): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) clear_depth(depth: GLclampf): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/clearStencil)
  */
-pub (receiver: WebGLRenderingContextBase) clear_stencil(s: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) clear_stencil(s: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/colorMask)
  */
-pub (receiver: WebGLRenderingContextBase) color_mask(red: GLboolean, green: GLboolean, blue: GLboolean, alpha: GLboolean): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) color_mask(red: GLboolean, green: GLboolean, blue: GLboolean, alpha: GLboolean): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/compileShader)
  */
-pub (receiver: WebGLRenderingContextBase) compile_shader(shader: WebGLShader): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) compile_shader(shader: WebGLShader): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/copyTexImage2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) copy_tex_image2_d(
     target_: GLenum,
     level: GLint,
@@ -168,12 +169,12 @@ pub (receiver: WebGLRenderingContextBase) copy_tex_image2_d(
     width: GLsizei,
     height: GLsizei,
     border: GLint,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/copyTexSubImage2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) copy_tex_sub_image2_d(
     target_: GLenum,
     level: GLint,
@@ -183,523 +184,523 @@ pub (receiver: WebGLRenderingContextBase) copy_tex_sub_image2_d(
     y: GLint,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createBuffer)
  */
-pub (receiver: WebGLRenderingContextBase) create_buffer(): WebGLBuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_buffer(): WebGLBuffer.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createFramebuffer)
  */
-pub (receiver: WebGLRenderingContextBase) create_framebuffer(): WebGLFramebuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_framebuffer(): WebGLFramebuffer.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createProgram)
  */
-pub (receiver: WebGLRenderingContextBase) create_program(): WebGLProgram ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_program(): WebGLProgram.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createRenderbuffer)
  */
-pub (receiver: WebGLRenderingContextBase) create_renderbuffer(): WebGLRenderbuffer ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_renderbuffer(): WebGLRenderbuffer.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createShader)
  */
-pub (receiver: WebGLRenderingContextBase) create_shader(type_: GLenum): Option[WebGLShader] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_shader(type_: GLenum): Option[WebGLShader].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/createTexture)
  */
-pub (receiver: WebGLRenderingContextBase) create_texture(): WebGLTexture ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) create_texture(): WebGLTexture.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/cullFace)
  */
-pub (receiver: WebGLRenderingContextBase) cull_face(mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) cull_face(mode: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteBuffer)
  */
-pub (receiver: WebGLRenderingContextBase) delete_buffer(buffer: Option[WebGLBuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_buffer(buffer: Option[WebGLBuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteFramebuffer)
  */
-pub (receiver: WebGLRenderingContextBase) delete_framebuffer(framebuffer: Option[WebGLFramebuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_framebuffer(framebuffer: Option[WebGLFramebuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteProgram)
  */
-pub (receiver: WebGLRenderingContextBase) delete_program(program: Option[WebGLProgram]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_program(program: Option[WebGLProgram]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteRenderbuffer)
  */
-pub (receiver: WebGLRenderingContextBase) delete_renderbuffer(renderbuffer: Option[WebGLRenderbuffer]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_renderbuffer(renderbuffer: Option[WebGLRenderbuffer]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteShader)
  */
-pub (receiver: WebGLRenderingContextBase) delete_shader(shader: Option[WebGLShader]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_shader(shader: Option[WebGLShader]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/deleteTexture)
  */
-pub (receiver: WebGLRenderingContextBase) delete_texture(texture: Option[WebGLTexture]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) delete_texture(texture: Option[WebGLTexture]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/depthFunc)
  */
-pub (receiver: WebGLRenderingContextBase) depth_func(func: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) depth_func(func: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/depthMask)
  */
-pub (receiver: WebGLRenderingContextBase) depth_mask(flag: GLboolean): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) depth_mask(flag: GLboolean): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/depthRange)
  */
-pub (receiver: WebGLRenderingContextBase) depth_range(z_near: GLclampf, z_far: GLclampf): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) depth_range(z_near: GLclampf, z_far: GLclampf): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/detachShader)
  */
-pub (receiver: WebGLRenderingContextBase) detach_shader(program: WebGLProgram, shader: WebGLShader): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) detach_shader(program: WebGLProgram, shader: WebGLShader): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/disable)
  */
-pub (receiver: WebGLRenderingContextBase) disable(cap: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) disable(cap: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/disableVertexAttribArray)
  */
-pub (receiver: WebGLRenderingContextBase) disable_vertex_attrib_array(index: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) disable_vertex_attrib_array(index: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/drawArrays)
  */
-pub (receiver: WebGLRenderingContextBase) draw_arrays(mode: GLenum, first: GLint, count: GLsizei): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) draw_arrays(mode: GLenum, first: GLint, count: GLsizei): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/drawElements)
  */
-pub (receiver: WebGLRenderingContextBase) draw_elements(mode: GLenum, count: GLsizei, type_: GLenum, offset: GLintptr): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) draw_elements(mode: GLenum, count: GLsizei, type_: GLenum, offset: GLintptr): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/enable)
  */
-pub (receiver: WebGLRenderingContextBase) enable(cap: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) enable(cap: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/enableVertexAttribArray)
  */
-pub (receiver: WebGLRenderingContextBase) enable_vertex_attrib_array(index: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) enable_vertex_attrib_array(index: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/finish)
  */
-pub (receiver: WebGLRenderingContextBase) finish(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) finish(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/flush)
  */
-pub (receiver: WebGLRenderingContextBase) flush(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) flush(): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/framebufferRenderbuffer)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) framebuffer_renderbuffer(
     target_: GLenum,
     attachment: GLenum,
     renderbuffertarget: GLenum,
     renderbuffer: Option[WebGLRenderbuffer],
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/framebufferTexture2D)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) framebuffer_texture2_d(
     target_: GLenum,
     attachment: GLenum,
     textarget: GLenum,
     texture: Option[WebGLTexture],
     level: GLint,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/frontFace)
  */
-pub (receiver: WebGLRenderingContextBase) front_face(mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) front_face(mode: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/generateMipmap)
  */
-pub (receiver: WebGLRenderingContextBase) generate_mipmap(target_: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) generate_mipmap(target_: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getActiveAttrib)
  */
-pub (receiver: WebGLRenderingContextBase) get_active_attrib(program: WebGLProgram, index: GLuint): Option[WebGLActiveInfo] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_active_attrib(program: WebGLProgram, index: GLuint): Option[WebGLActiveInfo].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getActiveUniform)
  */
-pub (receiver: WebGLRenderingContextBase) get_active_uniform(program: WebGLProgram, index: GLuint): Option[WebGLActiveInfo] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_active_uniform(program: WebGLProgram, index: GLuint): Option[WebGLActiveInfo].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getAttachedShaders)
  */
-pub (receiver: WebGLRenderingContextBase) get_attached_shaders(program: WebGLProgram): Option[Array[WebGLShader]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_attached_shaders(program: WebGLProgram): Option[Array[WebGLShader]].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getAttribLocation)
  */
-pub (receiver: WebGLRenderingContextBase) get_attrib_location(program: WebGLProgram, name: JsString): GLint ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_attrib_location(program: WebGLProgram, name: JsString): GLint.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getContextAttributes)
  */
-pub (receiver: WebGLRenderingContextBase) get_context_attributes(): Option[std.js.Dom.WebGLContextAttributes] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_context_attributes(): Option[std.js.Dom.WebGLContextAttributes].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getError)
  */
-pub (receiver: WebGLRenderingContextBase) get_error(): GLenum ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_error(): GLenum.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getProgramInfoLog)
  */
-pub (receiver: WebGLRenderingContextBase) get_program_info_log(program: WebGLProgram): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_program_info_log(program: WebGLProgram): Option[JsString].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getShaderInfoLog)
  */
-pub (receiver: WebGLRenderingContextBase) get_shader_info_log(shader: WebGLShader): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_shader_info_log(shader: WebGLShader): Option[JsString].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getShaderPrecisionFormat)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) get_shader_precision_format(
     shadertype: GLenum,
     precisiontype: GLenum,
-): Option[std.js.Dom.WebGLShaderPrecisionFormat] ->
-    native.
+): Option[std.js.Dom.WebGLShaderPrecisionFormat].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getShaderSource)
  */
-pub (receiver: WebGLRenderingContextBase) get_shader_source(shader: WebGLShader): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_shader_source(shader: WebGLShader): Option[JsString].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getSupportedExtensions)
  */
-pub (receiver: WebGLRenderingContextBase) get_supported_extensions(): Option[Array[JsString]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_supported_extensions(): Option[Array[JsString]].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getUniformLocation)
  */
-pub (receiver: WebGLRenderingContextBase) get_uniform_location(program: WebGLProgram, name: JsString): Option[WebGLUniformLocation] ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_uniform_location(program: WebGLProgram, name: JsString): Option[WebGLUniformLocation].
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/getVertexAttribOffset)
  */
-pub (receiver: WebGLRenderingContextBase) get_vertex_attrib_offset(index: GLuint, pname: GLenum): GLintptr ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) get_vertex_attrib_offset(index: GLuint, pname: GLenum): GLintptr.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/hint)
  */
-pub (receiver: WebGLRenderingContextBase) hint(target_: GLenum, mode: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) hint(target_: GLenum, mode: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isBuffer)
  */
-pub (receiver: WebGLRenderingContextBase) is_buffer(buffer: Option[WebGLBuffer]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_buffer(buffer: Option[WebGLBuffer]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isContextLost)
  */
-pub (receiver: WebGLRenderingContextBase) is_context_lost(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_context_lost(): Bool.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isEnabled)
  */
-pub (receiver: WebGLRenderingContextBase) is_enabled(cap: GLenum): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_enabled(cap: GLenum): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isFramebuffer)
  */
-pub (receiver: WebGLRenderingContextBase) is_framebuffer(framebuffer: Option[WebGLFramebuffer]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_framebuffer(framebuffer: Option[WebGLFramebuffer]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isProgram)
  */
-pub (receiver: WebGLRenderingContextBase) is_program(program: Option[WebGLProgram]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_program(program: Option[WebGLProgram]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isRenderbuffer)
  */
-pub (receiver: WebGLRenderingContextBase) is_renderbuffer(renderbuffer: Option[WebGLRenderbuffer]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_renderbuffer(renderbuffer: Option[WebGLRenderbuffer]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isShader)
  */
-pub (receiver: WebGLRenderingContextBase) is_shader(shader: Option[WebGLShader]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_shader(shader: Option[WebGLShader]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/isTexture)
  */
-pub (receiver: WebGLRenderingContextBase) is_texture(texture: Option[WebGLTexture]): GLboolean ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) is_texture(texture: Option[WebGLTexture]): GLboolean.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/lineWidth)
  */
-pub (receiver: WebGLRenderingContextBase) line_width(width: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) line_width(width: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/linkProgram)
  */
-pub (receiver: WebGLRenderingContextBase) link_program(program: WebGLProgram): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) link_program(program: WebGLProgram): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/pixelStorei)
  */
-pub (receiver: WebGLRenderingContextBase) pixel_storei(pname: GLenum, param: GLboolean | GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) pixel_storei(pname: GLenum, param: GLboolean | GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/polygonOffset)
  */
-pub (receiver: WebGLRenderingContextBase) polygon_offset(factor: GLfloat, units: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) polygon_offset(factor: GLfloat, units: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/renderbufferStorage)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) renderbuffer_storage(
     target_: GLenum,
     internalformat: GLenum,
     width: GLsizei,
     height: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/sampleCoverage)
  */
-pub (receiver: WebGLRenderingContextBase) sample_coverage(value: GLclampf, invert: GLboolean): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) sample_coverage(value: GLclampf, invert: GLboolean): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/scissor)
  */
-pub (receiver: WebGLRenderingContextBase) scissor(x: GLint, y: GLint, width: GLsizei, height: GLsizei): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) scissor(x: GLint, y: GLint, width: GLsizei, height: GLsizei): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/shaderSource)
  */
-pub (receiver: WebGLRenderingContextBase) shader_source(shader: WebGLShader, source: JsString): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) shader_source(shader: WebGLShader, source: JsString): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilFunc)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_func(func: GLenum, ref: GLint, mask: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_func(func: GLenum, ref: GLint, mask: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilFuncSeparate)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_func_separate(face: GLenum, func: GLenum, ref: GLint, mask: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_func_separate(face: GLenum, func: GLenum, ref: GLint, mask: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilMask)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_mask(mask: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_mask(mask: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilMaskSeparate)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_mask_separate(face: GLenum, mask: GLuint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_mask_separate(face: GLenum, mask: GLuint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilOp)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_op(fail: GLenum, zfail: GLenum, zpass: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_op(fail: GLenum, zfail: GLenum, zpass: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/stencilOpSeparate)
  */
-pub (receiver: WebGLRenderingContextBase) stencil_op_separate(face: GLenum, fail: GLenum, zfail: GLenum, zpass: GLenum): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) stencil_op_separate(face: GLenum, fail: GLenum, zfail: GLenum, zpass: GLenum): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/texParameter)
  */
-pub (receiver: WebGLRenderingContextBase) tex_parameterf(target_: GLenum, pname: GLenum, param: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) tex_parameterf(target_: GLenum, pname: GLenum, param: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/texParameter)
  */
-pub (receiver: WebGLRenderingContextBase) tex_parameteri(target_: GLenum, pname: GLenum, param: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) tex_parameteri(target_: GLenum, pname: GLenum, param: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform1f(location: Option[WebGLUniformLocation], x: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform1f(location: Option[WebGLUniformLocation], x: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform1i(location: Option[WebGLUniformLocation], x: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform1i(location: Option[WebGLUniformLocation], x: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform2f(location: Option[WebGLUniformLocation], x: GLfloat, y: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform2f(location: Option[WebGLUniformLocation], x: GLfloat, y: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform2i(location: Option[WebGLUniformLocation], x: GLint, y: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform2i(location: Option[WebGLUniformLocation], x: GLint, y: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform3f(location: Option[WebGLUniformLocation], x: GLfloat, y: GLfloat, z: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform3f(location: Option[WebGLUniformLocation], x: GLfloat, y: GLfloat, z: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform3i(location: Option[WebGLUniformLocation], x: GLint, y: GLint, z: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform3i(location: Option[WebGLUniformLocation], x: GLint, y: GLint, z: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) uniform4f(
     location: Option[WebGLUniformLocation],
     x: GLfloat,
     y: GLfloat,
     z: GLfloat,
     w: GLfloat,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/uniform)
  */
-pub (receiver: WebGLRenderingContextBase) uniform4i(location: Option[WebGLUniformLocation], x: GLint, y: GLint, z: GLint, w: GLint): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) uniform4i(location: Option[WebGLUniformLocation], x: GLint, y: GLint, z: GLint, w: GLint): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/useProgram)
  */
-pub (receiver: WebGLRenderingContextBase) use_program(program: Option[WebGLProgram]): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) use_program(program: Option[WebGLProgram]): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/validateProgram)
  */
-pub (receiver: WebGLRenderingContextBase) validate_program(program: WebGLProgram): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) validate_program(program: WebGLProgram): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/vertexAttrib)
  */
-pub (receiver: WebGLRenderingContextBase) vertex_attrib1f(index: GLuint, x: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) vertex_attrib1f(index: GLuint, x: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/vertexAttrib)
  */
-pub (receiver: WebGLRenderingContextBase) vertex_attrib2f(index: GLuint, x: GLfloat, y: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) vertex_attrib2f(index: GLuint, x: GLfloat, y: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/vertexAttrib)
  */
-pub (receiver: WebGLRenderingContextBase) vertex_attrib3f(index: GLuint, x: GLfloat, y: GLfloat, z: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) vertex_attrib3f(index: GLuint, x: GLfloat, y: GLfloat, z: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/vertexAttrib)
  */
-pub (receiver: WebGLRenderingContextBase) vertex_attrib4f(index: GLuint, x: GLfloat, y: GLfloat, z: GLfloat, w: GLfloat): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) vertex_attrib4f(index: GLuint, x: GLfloat, y: GLfloat, z: GLfloat, w: GLfloat): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/vertexAttribPointer)
  */
+@compiler.intrinsic
 pub (receiver: WebGLRenderingContextBase) vertex_attrib_pointer(
     index: GLuint,
     size: GLint,
@@ -707,11 +708,10 @@ pub (receiver: WebGLRenderingContextBase) vertex_attrib_pointer(
     normalized: GLboolean,
     stride: GLsizei,
     offset: GLintptr,
-): Unit ->
-    native.
+): Unit.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebGLRenderingContext/viewport)
  */
-pub (receiver: WebGLRenderingContextBase) viewport(x: GLint, y: GLint, width: GLsizei, height: GLsizei): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebGLRenderingContextBase) viewport(x: GLint, y: GLint, width: GLsizei, height: GLsizei): Unit.

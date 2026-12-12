@@ -27,29 +27,29 @@ pub opaque type StylePropertyMapReadOnly.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/size)
  */
-pub (receiver: StylePropertyMapReadOnly) size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: StylePropertyMapReadOnly) size(): std.js.Number.JsNumber.
 
 /**
  * The **`get()`** method of the object for the first value of the specified property.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/get)
  */
-pub (receiver: StylePropertyMapReadOnly) get(property: JsString): std.core.Option[CSSStyleValue] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StylePropertyMapReadOnly) get(property: JsString): std.core.Option[CSSStyleValue].
 
 /**
  * The **`getAll()`** method of the ```js-nolint getAll(property) ``` - `property` - : The name of the property to retrieve all values of.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/getAll)
  */
-pub (receiver: StylePropertyMapReadOnly) get_all(property: JsString): std.js.Array[CSSStyleValue] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StylePropertyMapReadOnly) get_all(property: JsString): std.js.Array[CSSStyleValue].
 
 /**
  * The **`has()`** method of the property is in the `StylePropertyMapReadOnly` object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StylePropertyMapReadOnly/has)
  */
-pub (receiver: StylePropertyMapReadOnly) has(property: JsString): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: StylePropertyMapReadOnly) has(property: JsString): Bool.

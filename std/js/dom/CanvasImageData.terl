@@ -21,30 +21,31 @@ pub opaque type CanvasImageData.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createImageData)
  */
-pub (receiver: CanvasImageData) create_image_data(sw: JsNumber, sh: JsNumber, settings: Option[ImageDataSettings]): ImageData ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasImageData) create_image_data(sw: JsNumber, sh: JsNumber, settings: Option[ImageDataSettings]): ImageData.
 
-pub (receiver: CanvasImageData) create_image_data_overload_2(image_data: ImageData): ImageData ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasImageData) create_image_data_overload_2(image_data: ImageData): ImageData.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/getImageData)
  */
+@compiler.intrinsic
 pub (receiver: CanvasImageData) get_image_data(
     sx: JsNumber,
     sy: JsNumber,
     sw: JsNumber,
     sh: JsNumber,
     settings: Option[ImageDataSettings],
-): ImageData ->
-    native.
+): ImageData.
 
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/putImageData)
  */
-pub (receiver: CanvasImageData) put_image_data(image_data: ImageData, dx: JsNumber, dy: JsNumber): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: CanvasImageData) put_image_data(image_data: ImageData, dx: JsNumber, dy: JsNumber): Unit.
 
+@compiler.intrinsic
 pub (receiver: CanvasImageData) put_image_data_overload_2(
     image_data: ImageData,
     dx: JsNumber,
@@ -53,5 +54,4 @@ pub (receiver: CanvasImageData) put_image_data_overload_2(
     dirty_y: JsNumber,
     dirty_width: JsNumber,
     dirty_height: JsNumber,
-): Unit ->
-    native.
+): Unit.

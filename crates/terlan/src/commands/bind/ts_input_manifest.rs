@@ -24,8 +24,6 @@ pub(super) struct TsInputManifest {
     pub(super) schema: String,
     pub(super) generator: TsInputGenerator,
     pub(super) target_profile: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) emit_interfaces: Option<bool>,
     pub(super) source_package: TsSourcePackage,
     pub(super) inputs: Vec<TsInputFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

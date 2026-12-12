@@ -25,8 +25,8 @@ pub opaque type Worklet.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Worklet/addModule)
  */
+@compiler.intrinsic
 pub (receiver: Worklet) add_module(
     module_url: std.js.Dom.URL | std.js.String.JsString,
     options: std.core.Option[std.js.Dom.WorkletOptions],
-): std.js.Promise[std.core.Unit] ->
-    native.
+): std.js.Promise[std.core.Unit].

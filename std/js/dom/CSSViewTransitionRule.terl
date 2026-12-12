@@ -16,8 +16,8 @@ import std.js.String.{JsString}.
 
 pub opaque type CSSViewTransitionRule.
 
-pub (receiver: CSSViewTransitionRule) navigation(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSViewTransitionRule) navigation(): JsString.
 
-pub (receiver: CSSViewTransitionRule) types(): std.js.Array[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CSSViewTransitionRule) types(): std.js.Array[JsString].

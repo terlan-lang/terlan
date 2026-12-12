@@ -17,8 +17,8 @@ import std.js.{Array}.
 
 pub opaque type IIRFilterOptions.
 
-pub (receiver: IIRFilterOptions) feedback(): Array[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IIRFilterOptions) feedback(): Array[JsNumber].
 
-pub (receiver: IIRFilterOptions) feedforward(): Array[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: IIRFilterOptions) feedforward(): Array[JsNumber].

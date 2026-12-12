@@ -23,30 +23,30 @@ import std.js.String.{JsString}.
  */
 pub opaque type SVGAElement.
 
-pub (receiver: SVGAElement) rel(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAElement) rel(): JsString.
 
-pub (receiver: SVGAElement) rel_list(): std.js.Dom.DOMTokenList ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAElement) rel_list(): std.js.Dom.DOMTokenList.
 
 /**
  * The **`SVGAElement.target`** read-only property of SVGAElement returns an SVGAnimatedString object that specifies the portion of a target window, frame, pane into which a document is to be opened when a link is activated.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/SVGAElement/target)
  */
-pub (receiver: SVGAElement) target_(): std.js.Dom.SVGAnimatedString ->
-    native.
+@compiler.intrinsic
+pub (receiver: SVGAElement) target_(): std.js.Dom.SVGAnimatedString.
 
+@compiler.intrinsic
 pub (receiver: SVGAElement) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: SVGAElement) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

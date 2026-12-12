@@ -3,4 +3,6 @@ module typed_css.WrongBorderParts.
 import std.css.Values.{Transparent}.
 import std.css.keywords.{Solid, Thin}.
 import std.css.properties.Border.
-pub invalid(): Border.Checked -> Border.compose(Solid, Thin, Transparent).
+
+pub invalid(): Border.Checked ->
+    Border.compose(Solid, Thin, Transparent).

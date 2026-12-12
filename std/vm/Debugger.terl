@@ -11,6 +11,6 @@ import std.core.Unit.
  * The VM resumes this call with `Unit` after a debugger continue, step, next,
  * or finish command. Native code publishes only owned continuation state.
  */
+@compiler.intrinsic
 @target.vm {process_mailbox: true}
-pub debug(): Unit ->
-    native.
+pub debug(): Unit.

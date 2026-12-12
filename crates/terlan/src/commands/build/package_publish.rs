@@ -181,7 +181,7 @@ pub(super) fn seal_publish_dry_run(
     };
     let provenance = digest_artifacts("terlan-package-provenance-v1", &artifacts);
     let public_api = digest_selected("terlan-package-public-api-v1", &artifacts, |artifact| {
-        artifact.path.ends_with(".terli") || artifact.kind == ArtifactKind::PublicApi
+        artifact.path.ends_with(".terl") || artifact.kind == ArtifactKind::PublicApi
     });
     let capabilities = package_capabilities(&manifest);
     let repository_url = public_repository_url(&manifest).map_err(|error| error.to_string())?;
@@ -587,9 +587,7 @@ fn artifact_records(
 }
 
 fn artifact_kind(path: &str, manifest: &ProjectManifest) -> ArtifactKind {
-    if path.ends_with(".terli") {
-        ArtifactKind::PublicApi
-    } else if path.ends_with(".md") || path.starts_with("docs/") {
+    if path.ends_with(".md") || path.starts_with("docs/") {
         ArtifactKind::Documentation
     } else if path.contains("generated") || path.ends_with(".d.ts") {
         ArtifactKind::GeneratedBinding

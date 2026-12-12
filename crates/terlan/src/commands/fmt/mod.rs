@@ -4,8 +4,7 @@ use std::process::ExitCode;
 
 use crate::terlan_syntax::{
     format_script_source, format_source_module_migrating_repeated_lets,
-    format_validated_interface_module, format_validated_source_module, migrate_repeated_let_source,
-    REPEATED_LET_BINDING_DIAGNOSTIC,
+    format_validated_source_module, migrate_repeated_let_source, REPEATED_LET_BINDING_DIAGNOSTIC,
 };
 
 /// Executes the `fmt` CLI command.
@@ -19,8 +18,8 @@ use crate::terlan_syntax::{
 /// - `ExitCode::from(1)` when reading/parsing fails.
 ///
 /// Transformation:
-/// - Reads a file path or walks a directory for `.terl`/`.terli` sources,
-///   parses each once as a module/interface depending on extension, validates
+/// - Reads a file path or walks a directory for `.terl` sources,
+///   parses each once as a module, validates
 ///   the tree through formal syntax output, then prints single-file output,
 ///   rewrites an explicitly requested single file, or rewrites directory-mode
 ///   files in place.
@@ -184,7 +183,7 @@ fn migrate_repeated_lets_path(path: &Path) -> ExitCode {
     }
 }
 
-/// Formats every Terlan source/interface file under a directory in place.
+/// Formats every Terlan source file under a directory in place.
 fn format_directory(root: &Path, mode: FormatMode) -> ExitCode {
     let paths = match collect_format_paths(root) {
         Ok(paths) => paths,
@@ -241,7 +240,7 @@ fn is_generated_do_not_edit(source: &str) -> bool {
     header.contains("@generated true") && header.contains("@do-not-edit true")
 }
 
-/// Collects `.terl` and `.terli` files under a directory in deterministic order.
+/// Collects `.terl` files under a directory in deterministic order.
 fn collect_format_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
     collect_format_paths_into(root, &mut paths)?;
@@ -275,11 +274,11 @@ fn is_format_source_path(path: &Path) -> bool {
     crate::terlan_html::is_terlan_artifact_template_path(path)
         || matches!(
             path.extension().and_then(|extension| extension.to_str()),
-            Some("terl" | "terli" | "terls")
+            Some("terl" | "terls")
         )
 }
 
-/// Parses either a source module or interface file by extension.
+/// Parses a source module or script by extension.
 ///
 /// Inputs:
 /// - `path`: command input path used to choose parser behavior.
@@ -291,7 +290,7 @@ fn is_format_source_path(path: &Path) -> bool {
 ///
 /// Transformation:
 /// - Parses each source once, validates the resulting tree through syntax
-///   output, and formats that same tree; `.terli` selects interface mode.
+///   output, and formats that same tree.
 fn parse_source(path: &str, source: &str) -> Result<String, String> {
     if crate::terlan_html::is_terlan_artifact_template_path(path) {
         crate::terlan_html::validate_artifact_template_structure(source, path).map_err(
@@ -305,11 +304,6 @@ fn parse_source(path: &str, source: &str) -> Result<String, String> {
         )?;
         crate::terlan_html::format_template_interpolations(source)
             .map_err(|error| format!("line {}: {}", error.line, error.message))
-    } else if path.ends_with(".terli") {
-        format_validated_interface_module(source).map_err(|error| match error {
-            crate::terlan_syntax::EbnfCompileError::Parse(message, _) => message,
-            crate::terlan_syntax::EbnfCompileError::Serialize(message) => message,
-        })
     } else if path.ends_with(".terls") {
         let formatted = format_script_source(source).map_err(|error| error.message)?;
         crate::terlan_syntax::parse_script_as_syntax_output(

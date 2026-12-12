@@ -29,197 +29,197 @@ pub opaque type Node.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/baseURI)
  */
-pub (receiver: Node) base_uri(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) base_uri(): JsString.
 
 /**
  * The read-only **`childNodes`** property of the Node interface returns a live the first child node is assigned index `0`.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/childNodes)
  */
-pub (receiver: Node) child_nodes(): std.js.Dom.NodeListOf[ChildNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) child_nodes(): std.js.Dom.NodeListOf[ChildNode].
 
 /**
  * The read-only **`firstChild`** property of the Node interface returns the node's first child in the tree, or `null` if the node has no children.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/firstChild)
  */
-pub (receiver: Node) first_child(): Option[ChildNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) first_child(): Option[ChildNode].
 
 /**
  * The read-only **`isConnected`** property of the Node interface returns a boolean indicating whether the node is connected (directly or indirectly) to a Document object.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/isConnected)
  */
-pub (receiver: Node) is_connected(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) is_connected(): Bool.
 
 /**
  * The read-only **`lastChild`** property of the Node interface returns the last child of the node, or `null` if there are no child nodes.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/lastChild)
  */
-pub (receiver: Node) last_child(): Option[ChildNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) last_child(): Option[ChildNode].
 
 /**
  * The read-only **`nextSibling`** property of the Node interface returns the node immediately following the specified one in their parent's Node.childNodes, or returns `null` if the specified node is the last child in the parent element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/nextSibling)
  */
-pub (receiver: Node) next_sibling(): Option[ChildNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) next_sibling(): Option[ChildNode].
 
 /**
  * The read-only **`nodeName`** property of Node returns the name of the current node as a string.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/nodeName)
  */
-pub (receiver: Node) node_name(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) node_name(): JsString.
 
 /**
  * The read-only **`nodeType`** property of a Node interface is an integer that identifies what the node is.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/nodeType)
  */
-pub (receiver: Node) node_type(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) node_type(): JsNumber.
 
 /**
  * The **`nodeValue`** property of the Node interface returns or sets the value of the current node.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/nodeValue)
  */
-pub (receiver: Node) node_value(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) node_value(): Option[JsString].
 
 /**
  * The read-only **`ownerDocument`** property of the Node interface returns the top-level document object of the node.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/ownerDocument)
  */
-pub (receiver: Node) owner_document(): Option[std.js.Dom.Document] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) owner_document(): Option[std.js.Dom.Document].
 
 /**
  * The read-only **`parentElement`** property of Node interface returns the DOM node's parent Element, or `null` if the node either has no parent, or its parent isn't a DOM Element.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/parentElement)
  */
-pub (receiver: Node) parent_element(): Option[std.js.Dom.HTMLElement] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) parent_element(): Option[std.js.Dom.HTMLElement].
 
 /**
  * The read-only **`parentNode`** property of the Node interface returns the parent of the specified node in the DOM tree.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/parentNode)
  */
-pub (receiver: Node) parent_node(): Option[std.js.Dom.ParentNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) parent_node(): Option[std.js.Dom.ParentNode].
 
 /**
  * The read-only **`previousSibling`** property of the Node interface returns the node immediately preceding the specified one in its parent's or `null` if the specified node is the first in that list.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/previousSibling)
  */
-pub (receiver: Node) previous_sibling(): Option[ChildNode] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) previous_sibling(): Option[ChildNode].
 
 /**
  * The **`textContent`** property of the Node interface represents the text content of the node and its descendants.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/textContent)
  */
-pub (receiver: Node) text_content(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) text_content(): Option[JsString].
 
 /**
  * The **`cloneNode()`** method of the Node interface returns a duplicate of the node on which this method was called.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/cloneNode)
  */
-pub (receiver: Node) clone_node(subtree: Option[Bool]): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) clone_node(subtree: Option[Bool]): Node.
 
 /**
  * The **`compareDocumentPosition()`** method of the Node interface reports the position of its argument node relative to the node on which it is called.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/compareDocumentPosition)
  */
-pub (receiver: Node) compare_document_position(other: Node): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) compare_document_position(other: Node): JsNumber.
 
 /**
  * The **`contains()`** method of the Node interface returns a boolean value indicating whether a node is a descendant of a given node, that is the node itself, one of its direct children (Node.childNodes), one of the children's direct children, and so on.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/contains)
  */
-pub (receiver: Node) contains(other: Option[Node]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) contains(other: Option[Node]): Bool.
 
 /**
  * The **`getRootNode()`** method of the Node interface returns the context object's root, which optionally includes the shadow root if it is available.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/getRootNode)
  */
-pub (receiver: Node) get_root_node(options: Option[std.js.Dom.GetRootNodeOptions]): Node ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) get_root_node(options: Option[std.js.Dom.GetRootNodeOptions]): Node.
 
 /**
  * The **`hasChildNodes()`** method of the Node interface returns a boolean value indicating whether the given Node has child nodes or not.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/hasChildNodes)
  */
-pub (receiver: Node) has_child_nodes(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) has_child_nodes(): Bool.
 
 /**
  * The **`isDefaultNamespace()`** method of the Node interface accepts a namespace URI as an argument.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/isDefaultNamespace)
  */
-pub (receiver: Node) is_default_namespace(namespace: Option[JsString]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) is_default_namespace(namespace: Option[JsString]): Bool.
 
 /**
  * The **`isEqualNode()`** method of the Node interface tests whether two nodes are equal.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/isEqualNode)
  */
-pub (receiver: Node) is_equal_node(other_node: Option[Node]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) is_equal_node(other_node: Option[Node]): Bool.
 
 /**
  * The **`isSameNode()`** method of the Node interface is a legacy alias the for the `===` strict equality operator.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/isSameNode)
  */
-pub (receiver: Node) is_same_node(other_node: Option[Node]): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) is_same_node(other_node: Option[Node]): Bool.
 
 /**
  * The **`lookupNamespaceURI()`** method of the Node interface takes a prefix as parameter and returns the namespace URI associated with it on the given node if found (and `null` if not).
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/lookupNamespaceURI)
  */
-pub (receiver: Node) lookup_namespace_uri(prefix: Option[JsString]): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) lookup_namespace_uri(prefix: Option[JsString]): Option[JsString].
 
 /**
  * The **`lookupPrefix()`** method of the Node interface returns a string containing the prefix for a given namespace URI, if present, and `null` if not.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/lookupPrefix)
  */
-pub (receiver: Node) lookup_prefix(namespace: Option[JsString]): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) lookup_prefix(namespace: Option[JsString]): Option[JsString].
 
 /**
  * The **`normalize()`** method of the Node interface puts the specified node and all of its sub-tree into a _normalized_ form.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Node/normalize)
  */
-pub (receiver: Node) normalize(): std.core.Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: Node) normalize(): std.core.Unit.

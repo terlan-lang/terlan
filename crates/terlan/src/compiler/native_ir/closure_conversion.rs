@@ -122,6 +122,7 @@ fn lower_escaping_closure_at(
     {
         if !contains_process_yield(body)
             && !expr_calls_suspending(body, suspending)
+            && !super::structured_case::contains_case(body)
             && infer_native_type_with_constructors(
                 body,
                 available_types,
@@ -237,6 +238,10 @@ fn lower_escaping_closure_at(
         .max()
         .map_or(0, |slot| slot.saturating_add(1));
     let mut lowered = Vec::with_capacity(bindings.len());
+    let empty_function_core_types = HashMap::new();
+    let function_core_types = yields
+        .environment
+        .map_or(&empty_function_core_types, |env| env.function_core_types);
     for CoreLetBinding { pattern, value } in bindings {
         let CorePattern::Var(name) = pattern else {
             return Err(
@@ -254,21 +259,20 @@ fn lower_escaping_closure_at(
             .ok_or_else(|| {
             format!("error[native_ir.closure_prefix_type]: cannot infer lexical binding `{name}`")
         })?;
-        lowered.push(lower_expr_with_constructors(
+        lowered.push(super::structured_case::lower_lexical_expr(
             value,
             &slots,
             &types,
-            identities,
-            function_types,
-            constructors,
-        )?);
-        let core_type = super::structured_case::core_expr_type(
-            value,
             &core_types,
-            yields
-                .environment
-                .map_or(&HashMap::new(), |env| env.function_core_types),
-        );
+            super::structured_case::StructuredCaseEnvironment {
+                functions: identities,
+                function_types,
+                function_core_types,
+                constructors,
+            },
+        )?);
+        let core_type =
+            super::structured_case::core_expr_type(value, &core_types, function_core_types);
         core_types.remove(name);
         if let Some(core_type) = core_type {
             core_types.insert(name.clone(), core_type);

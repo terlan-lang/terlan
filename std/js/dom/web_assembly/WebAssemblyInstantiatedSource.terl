@@ -14,8 +14,8 @@ module std.js.Dom.WebAssembly.WebAssemblyInstantiatedSource.
 
 pub opaque type WebAssemblyInstantiatedSource.
 
-pub (receiver: WebAssemblyInstantiatedSource) instance(): std.js.Dom.WebAssembly.Instance ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebAssemblyInstantiatedSource) instance(): std.js.Dom.WebAssembly.Instance.
 
-pub (receiver: WebAssemblyInstantiatedSource) module_(): std.js.Dom.WebAssembly.Module ->
-    native.
+@compiler.intrinsic
+pub (receiver: WebAssemblyInstantiatedSource) module_(): std.js.Dom.WebAssembly.Module.

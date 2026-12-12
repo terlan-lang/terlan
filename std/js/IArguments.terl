@@ -14,8 +14,8 @@ module std.js.IArguments.
 
 pub opaque type IArguments.
 
-pub (receiver: IArguments) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: IArguments) length(): std.js.Number.JsNumber.
 
-pub (receiver: IArguments) callee(): std.js.Function ->
-    native.
+@compiler.intrinsic
+pub (receiver: IArguments) callee(): std.js.Function.

@@ -9,7 +9,6 @@ use crate::formal_pipeline::{parse_source_as_syntax_output, terlan_check_sources
 use crate::terlan_syntax::SyntaxModuleOutput;
 
 /// Reads dependency APIs using the same package resolution as build and test.
-/// Handwritten interfaces take precedence over their implementations.
 pub(super) fn source_interfaces(
     checked_root: &Path,
 ) -> Result<Vec<(PathBuf, SyntaxModuleOutput)>, String> {
@@ -51,13 +50,6 @@ pub(super) fn interfaces_from_roots(
     let mut sources = Vec::new();
     for root in roots {
         for path in terlan_check_sources_in_dir(root).map_err(|error| error.to_string())? {
-            if path
-                .extension()
-                .is_some_and(|extension| extension == "terl")
-                && path.with_extension("terli").is_file()
-            {
-                continue;
-            }
             let text = crate::support::read_file(&path.to_string_lossy())?;
             let syntax =
                 parse_source_as_syntax_output(&path.to_string_lossy(), &text).map_err(|error| {

@@ -28,38 +28,38 @@ pub opaque type StorageManager.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/estimate)
  */
-pub (receiver: StorageManager) estimate(): Promise[StorageEstimate] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageManager) estimate(): Promise[StorageEstimate].
 
 /**
  * The **`getDirectory()`** method of the StorageManager interface is used to obtain a reference to a FileSystemDirectoryHandle object allowing access to a directory and its contents, stored in the origin private file system (OPFS).
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/getDirectory)
  */
-pub (receiver: StorageManager) get_directory(): Promise[FileSystemDirectoryHandle] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageManager) get_directory(): Promise[FileSystemDirectoryHandle].
 
 /**
  * The **`persist()`** method of the StorageManager interface requests permission to use persistent storage, and returns a Promise that resolves to `true` if permission is granted and bucket mode is persistent, and `false` otherwise.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persist)
  */
-pub (receiver: StorageManager) persist(): Promise[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageManager) persist(): Promise[Bool].
 
 /**
  * The **`persisted()`** method of the StorageManager interface returns a Promise that resolves to `true` if your site's storage bucket is persistent.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/StorageManager/persisted)
  */
-pub (receiver: StorageManager) persisted(): Promise[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: StorageManager) persisted(): Promise[Bool].
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     estimate: () -> Promise[StorageEstimate],
     get_directory: () -> Promise[FileSystemDirectoryHandle],
     persist: () -> Promise[Bool],
     persisted: () -> Promise[Bool],
-): BindingTarget ->
-    native.
+): BindingTarget.

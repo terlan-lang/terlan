@@ -227,6 +227,27 @@ pub(in crate::compiler::native_ir) fn infer_type(
             inferred.or_else(|| Some(call.return_type.clone()))
         }
         CoreExpr::Intrinsic(call) => Some(call.return_type.clone()),
+        CoreExpr::MutableReceiverCall {
+            receiver,
+            method,
+            target,
+            args,
+            ..
+        } => {
+            let arity = args.len() + 1;
+            target
+                .as_ref()
+                .and_then(|target| {
+                    let name = format!("{}.{}", target.module, target.function);
+                    common_concrete_return_type(callable_templates(
+                        templates, module, &name, arity,
+                    )?)
+                })
+                .or_else(|| {
+                    let receiver = infer_type(receiver, variables, templates, module)?;
+                    templates.receiver_result(method, arity, &receiver, module)
+                })
+        }
         CoreExpr::RemoteCall {
             type_args,
             module: owner,

@@ -45,7 +45,7 @@ pub(super) fn collect_user_annotation_schemas(
 fn annotation_schema_path_is_reserved(path: &[String]) -> bool {
     matches!(
         path.first().map(String::as_str),
-        Some("compiler" | "target" | "native")
+        Some("compiler" | "target")
     ) || matches!(path, [name] if name == "test" || name == "pure")
 }
 

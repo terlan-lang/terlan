@@ -78,10 +78,10 @@ pub trait NativeBridgeRuntime[Resource, Command, Reply] extends Supervised[Nativ
  * worker while keeping native ownership outside portable Terlan semantics.
  */
 @target.vm {process_mailbox: true}
+@compiler.intrinsic
 pub start[Resource](
     resource: Resource,
-)[NativeTransfer[Resource]]: Result[NativeBridge[Resource], Error] ->
-    native.
+)[NativeTransfer[Resource]]: Result[NativeBridge[Resource], Error].
 
 /**
  * Sends a synchronous command to a native bridge worker.
@@ -92,10 +92,10 @@ pub start[Resource](
  * and normalizes adapter failures into the standard typed error channel.
  */
 @target.vm {process_mailbox: true}
+@compiler.intrinsic
 pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply](
     command: Command,
-)[NativeTransfer[Command], NativeTransfer[Reply]]: Result[Reply, Error] ->
-    native.
+)[NativeTransfer[Command], NativeTransfer[Reply]]: Result[Reply, Error].
 
 /**
  * Disposes the native resource owned by a bridge worker.
@@ -106,8 +106,8 @@ pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply](
  * without exposing handle generations or disposal messages to Terlan source.
  */
 @target.vm {process_mailbox: true}
-pub (mut bridge: NativeBridge[Resource]) dispose[Resource](): Unit ->
-    native.
+@compiler.intrinsic
+pub (mut bridge: NativeBridge[Resource]) dispose[Resource](): Unit.
 
 /**
  * Stops the runtime bridge process.
@@ -118,5 +118,5 @@ pub (mut bridge: NativeBridge[Resource]) dispose[Resource](): Unit ->
  * any required native disposal policy has run.
  */
 @target.vm {process_mailbox: true}
-pub (mut bridge: NativeBridge[Resource]) stop[Resource](): Unit ->
-    native.
+@compiler.intrinsic
+pub (mut bridge: NativeBridge[Resource]) stop[Resource](): Unit.

@@ -224,6 +224,13 @@ pub(crate) fn collect_syntax_dependency_hashes(
     }
 
     if let Some(source_path) = source_path {
+        #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+        if let Some(identity) = crate::validation::sql_verifier::dependency_identity(source_path) {
+            out.push((
+                crate::validation::sql_verifier::CACHE_KEY.into(),
+                fingerprint(identity.as_bytes()),
+            ));
+        }
         let base_dir = source_path.parent().unwrap_or_else(|| Path::new("."));
         for declaration in &module.declarations {
             let SyntaxDeclarationPayload::Import {

@@ -14,5 +14,5 @@ module std.js.Dom.RsaPssParams.
 
 pub opaque type RsaPssParams.
 
-pub (receiver: RsaPssParams) salt_length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaPssParams) salt_length(): std.js.Number.JsNumber.

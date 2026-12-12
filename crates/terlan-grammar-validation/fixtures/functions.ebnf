@@ -1,0 +1,8 @@
+Program ::= { Function } .
+Function ::= "fn" [ Receiver ] Name "(" [ Parameters ] ")" "->" Sum "." .
+Receiver ::= "(" Name ":" "T" ")" .
+Parameters ::= Name { "," Name } .
+Name ::= "f" | "x" | "y" .
+Sum ::= Product { "+" Product } .
+Product ::= Atom { "*" Atom } .
+Atom ::= "0" | "1" | Name | "(" Sum ")" .

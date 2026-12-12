@@ -64,6 +64,7 @@ pub string(text: String): Response -> Response.json(Json.string(text)).
             } else {
                 "string"
             },
+            "encode",
             "to_string",
         ];
         let operations = if status == 400 {
@@ -152,6 +153,7 @@ pub handle(request: Request): Response ->
             .unwrap();
         let mut step = resume_json_step(step, &mut helpers, "parse");
         if canonical.is_some() {
+            step = resume_json_step(step, &mut helpers, "encode");
             step = resume_json_step(step, &mut helpers, "to_string");
         }
         let AotHandlerInvocationStep::Complete(value) = step else {

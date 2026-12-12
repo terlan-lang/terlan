@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type AudioDecoderSupport.
 
-pub (receiver: AudioDecoderSupport) config(): Option[std.js.Dom.AudioDecoderConfig] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderSupport) config(): Option[std.js.Dom.AudioDecoderConfig].
 
-pub (receiver: AudioDecoderSupport) supported(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: AudioDecoderSupport) supported(): Option[Bool].

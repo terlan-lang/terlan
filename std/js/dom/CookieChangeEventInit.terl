@@ -17,8 +17,8 @@ import std.js.Dom.{CookieList}.
 
 pub opaque type CookieChangeEventInit.
 
-pub (receiver: CookieChangeEventInit) changed(): Option[CookieList] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieChangeEventInit) changed(): Option[CookieList].
 
-pub (receiver: CookieChangeEventInit) deleted(): Option[CookieList] ->
-    native.
+@compiler.intrinsic
+pub (receiver: CookieChangeEventInit) deleted(): Option[CookieList].

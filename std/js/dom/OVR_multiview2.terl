@@ -27,6 +27,7 @@ pub opaque type OVR_multiview2.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/OVR_multiview2/framebufferTextureMultiviewOVR)
  */
+@compiler.intrinsic
 pub (receiver: OVR_multiview2) framebuffer_texture_multiview_ovr(
     target_: GLenum,
     attachment: GLenum,
@@ -34,11 +35,10 @@ pub (receiver: OVR_multiview2) framebuffer_texture_multiview_ovr(
     level: GLint,
     base_view_index: GLint,
     num_views: GLsizei,
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     framebuffer_texture_multiview_ovr: (GLenum, GLenum, Option[WebGLTexture], GLint, GLint, GLsizei) -> Unit,
-): BindingTarget ->
-    native.
+): BindingTarget.

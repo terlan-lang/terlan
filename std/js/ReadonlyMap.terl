@@ -14,11 +14,11 @@ module std.js.ReadonlyMap.
 
 pub opaque type ReadonlyMap[K, V].
 
-pub (receiver: ReadonlyMap[K, V]) get(key: K): std.core.Option[V] ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadonlyMap[K, V]) get(key: K): std.core.Option[V].
 
-pub (receiver: ReadonlyMap[K, V]) has(key: K): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadonlyMap[K, V]) has(key: K): Bool.
 
-pub (receiver: ReadonlyMap[K, V]) size(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: ReadonlyMap[K, V]) size(): std.js.Number.JsNumber.

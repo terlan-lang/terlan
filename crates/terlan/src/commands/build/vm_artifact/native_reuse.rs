@@ -17,7 +17,7 @@ use super::native_image::{
 };
 use super::output_cleanup;
 
-const REUSE_SCHEMA: &str = "terlan-native-reuse-v4";
+const REUSE_SCHEMA: &str = "terlan-native-reuse-v5";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct NativeReuseStamp {
@@ -38,12 +38,6 @@ pub(super) fn reuse_dependency_free_native_image(
 ) -> Result<bool, BuildOneError> {
     if !state.incremental || state.no_emit || !super::core_reuse::diagnostic_reuse_allowed() {
         return Ok(false);
-    }
-    match fs::symlink_metadata(Path::new(path).with_extension("terli")) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        // Contracted modules must pass declaration validation and export
-        // restriction even when their implementation source is unchanged.
-        _ => return Ok(false),
     }
     let Ok(source_text) = crate::support::read_file(path) else {
         return Ok(false);
@@ -322,12 +316,9 @@ fn source_identity(
     native_policy: &str,
     compiler_identity: &str,
 ) -> String {
-    let interface = fs::read(path.with_extension("terli"))
-        .map(|bytes| sha256_hex(&bytes))
-        .unwrap_or_else(|_| "no-interface".to_string());
     sha256_hex(
         format!(
-            "{REUSE_SCHEMA}\0{}\0{}\0{}\0{}\0{interface}\0{native_policy}\0{compiler_identity}",
+            "{REUSE_SCHEMA}\0{}\0{}\0{}\0{}\0{native_policy}\0{compiler_identity}",
             env!("CARGO_PKG_VERSION"),
             policy.cache_identity(),
             path.display(),

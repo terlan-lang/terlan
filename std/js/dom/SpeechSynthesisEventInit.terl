@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type SpeechSynthesisEventInit.
 
-pub (receiver: SpeechSynthesisEventInit) char_index(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisEventInit) char_index(): Option[JsNumber].
 
-pub (receiver: SpeechSynthesisEventInit) char_length(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisEventInit) char_length(): Option[JsNumber].
 
-pub (receiver: SpeechSynthesisEventInit) elapsed_time(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisEventInit) elapsed_time(): Option[JsNumber].
 
-pub (receiver: SpeechSynthesisEventInit) name(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisEventInit) name(): Option[std.js.String.JsString].
 
-pub (receiver: SpeechSynthesisEventInit) utterance(): std.js.Dom.SpeechSynthesisUtterance ->
-    native.
+@compiler.intrinsic
+pub (receiver: SpeechSynthesisEventInit) utterance(): std.js.Dom.SpeechSynthesisUtterance.

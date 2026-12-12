@@ -16,11 +16,11 @@ import std.js.Dom.{Event}.
 
 pub opaque type IDBTransactionEventMap.
 
-pub (receiver: IDBTransactionEventMap) abort(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBTransactionEventMap) abort(): Event.
 
-pub (receiver: IDBTransactionEventMap) complete(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBTransactionEventMap) complete(): Event.
 
-pub (receiver: IDBTransactionEventMap) error(): Event ->
-    native.
+@compiler.intrinsic
+pub (receiver: IDBTransactionEventMap) error(): Event.

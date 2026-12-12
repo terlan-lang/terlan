@@ -663,15 +663,22 @@ impl Backend {
         interface.public_types.contains(name)
             || interface.shapes.contains_key(name)
             || interface.traits.contains_key(name)
-            || interface.constructors.contains_key(name)
+            || interface
+                .constructors
+                .get(name)
+                .is_some_and(|signatures| signatures.iter().any(|signature| signature.public))
             || interface
                 .functions
-                .keys()
-                .any(|(function_name, _arity)| function_name == name)
+                .iter()
+                .any(|((function_name, _arity), signature)| {
+                    function_name == name && signature.public
+                })
             || interface
                 .function_overloads
-                .keys()
-                .any(|(function_name, _arity)| function_name == name)
+                .iter()
+                .any(|((function_name, _arity), signatures)| {
+                    function_name == name && signatures.iter().any(|signature| signature.public)
+                })
     }
 
     /// Reports whether provider artifacts visibly export an identifier.
@@ -753,7 +760,7 @@ impl Backend {
         }
     }
 
-    /// Finds the source/interface file and declaration range for a provider.
+    /// Finds the source file and declaration range for a provider.
     ///
     /// Inputs:
     /// - `current_dir`: directory containing the consumer document.
@@ -765,9 +772,8 @@ impl Backend {
     ///   symbol exists.
     ///
     /// Transformation:
-    /// - Checks source-like and generated-summary file names in deterministic
-    ///   order, then reuses the same document-symbol projector used for local
-    ///   definitions.
+    /// - Checks source file names in deterministic order, then reuses the same
+    ///   document-symbol projector used for local definitions.
     pub(in super::super) fn provider_definition_location(
         current_dir: &Path,
         module_name: &str,
@@ -781,7 +787,7 @@ impl Backend {
         )
     }
 
-    /// Finds a public struct field inside a provider source/interface file.
+    /// Finds a public struct field inside a provider source file.
     ///
     /// Inputs:
     /// - `current_dir`: directory containing the consumer document.
@@ -826,14 +832,14 @@ impl Backend {
     /// - `current_dir`: directory containing the original consumer document.
     /// - `module_name`: provider module to inspect.
     /// - `identifier`: visible symbol requested by the consumer or wrapper.
-    /// - `visited`: recursion guard for cyclic summary imports.
+    /// - `visited`: recursion guard for cyclic source imports.
     ///
     /// Output:
     /// - LSP location inside the first provider that declares the symbol.
     ///
     /// Transformation:
     /// - Checks provider files as before, then follows selected imports in
-    ///   provider summaries such as `import base.{add}. export add/2.` so
+    ///   provider sources such as `import base.{add}. export add/2.` so
     ///   editor navigation lands on the original public declaration.
     pub(in super::super) fn provider_definition_location_inner(
         current_dir: &Path,
@@ -871,10 +877,10 @@ impl Backend {
         None
     }
 
-    /// Resolves a provider-summary re-export to its selected import source.
+    /// Resolves a provider re-export to its selected import source.
     ///
     /// Inputs:
-    /// - `text`: provider source or interface summary.
+    /// - `text`: provider source.
     /// - `identifier`: symbol exported by the provider but not declared there.
     ///
     /// Output:
@@ -882,16 +888,14 @@ impl Backend {
     ///   name matches `identifier`.
     ///
     /// Transformation:
-    /// - Parses source and interface forms, ignores wildcard imports, and
+    /// - Parses source, ignores wildcard imports, and
     ///   preserves aliases so `import base.{add as plus}. export plus/2.`
     ///   navigates to `base.add`.
     pub(in super::super) fn provider_reexport_source(
         text: &str,
         identifier: &str,
     ) -> Option<(String, String)> {
-        let module = parse_module_as_syntax_output(text)
-            .or_else(|_| crate::terlan_syntax::parse_interface_module_as_syntax_output(text))
-            .ok()?;
+        let module = parse_module_as_syntax_output(text).ok()?;
         module.declarations.iter().find_map(|declaration| {
             let SyntaxDeclarationPayload::Import {
                 module_name,
@@ -915,20 +919,18 @@ impl Backend {
         })
     }
 
-    /// Builds document symbols for source or interface provider text.
+    /// Builds document symbols for provider source text.
     ///
     /// Inputs:
-    /// - `text`: provider source, `.terli`, or `.typi` content.
+    /// - `text`: provider source content.
     ///
     /// Output:
     /// - LSP symbols for parseable provider declarations.
     ///
     /// Transformation:
-    /// - Tries normal source parsing first, then interface-summary parsing so
-    ///   bodyless public declarations can still serve editor navigation.
+    /// - Parses normal source declarations for editor navigation.
     pub(in super::super) fn provider_document_symbols_for_text(text: &str) -> Vec<DocumentSymbol> {
         parse_module_as_syntax_output(text)
-            .or_else(|_| crate::terlan_syntax::parse_interface_module_as_syntax_output(text))
             .map(|module| vec![Self::module_document_symbol(text, &module)])
             .unwrap_or_default()
     }

@@ -28,43 +28,43 @@ pub opaque type EventSource.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventSource/readyState)
  */
-pub (receiver: EventSource) ready_state(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSource) ready_state(): std.js.Number.JsNumber.
 
 /**
  * The **`url`** read-only property of the URL of the source.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventSource/url)
  */
-pub (receiver: EventSource) url(): JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSource) url(): JsString.
 
 /**
  * The **`withCredentials`** read-only property of the the `EventSource` object was instantiated with CORS credentials set.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventSource/withCredentials)
  */
-pub (receiver: EventSource) with_credentials(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSource) with_credentials(): Bool.
 
 /**
  * The **`close()`** method of the EventSource interface closes the connection, if one is made, and sets the ```js-nolint close() ``` None.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventSource/close)
  */
-pub (receiver: EventSource) close(): Unit ->
-    native.
+@compiler.intrinsic
+pub (receiver: EventSource) close(): Unit.
 
+@compiler.intrinsic
 pub (receiver: EventSource) add_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[std.js.Dom.AddEventListenerOptions | Bool],
-): Unit ->
-    native.
+): Unit.
 
+@compiler.intrinsic
 pub (receiver: EventSource) remove_event_listener(
     type_: JsString,
     listener: EventListenerOrEventListenerObject,
     options: Option[Bool | std.js.Dom.EventListenerOptions],
-): Unit ->
-    native.
+): Unit.

@@ -328,7 +328,7 @@ pub evaluate(): Bool ->
 fn suspending_struct_result_projection_composes_before_boolean_control() {
     for expression in [
         "not read_summary().valid and read_summary().valid",
-        "not read_summary()#Summary.valid or read_summary()#Summary.valid",
+        "not read_summary().valid or read_summary().valid",
         "if { read_summary().valid -> read_summary().valid; true -> false }",
     ] {
         let source = format!(

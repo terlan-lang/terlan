@@ -259,9 +259,6 @@ pub use super::vm_web_lifecycle_health::{
     run_vm_web_lifecycle_health, VmWebLifecycleHealthSummary,
 };
 pub use super::vm_web_observability::{run_vm_web_observability, VmWebObservabilitySummary};
-pub use super::vm_web_route_schema_client::{
-    run_vm_web_route_schema_client, VmWebRouteSchemaClientSummary,
-};
 pub use super::vm_web_security_policy::{run_vm_web_security_policy, VmWebSecurityPolicySummary};
 pub use super::watch_mode_hot_reload::{run_watch_mode_hot_reload, WatchModeHotReloadSummary};
 pub use super::web_asset_pipeline::{run_web_asset_pipeline, WebAssetPipelineSummary};

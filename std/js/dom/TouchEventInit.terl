@@ -18,11 +18,11 @@ import std.js.{Array}.
 
 pub opaque type TouchEventInit.
 
-pub (receiver: TouchEventInit) changed_touches(): Option[Array[Touch]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TouchEventInit) changed_touches(): Option[Array[Touch]].
 
-pub (receiver: TouchEventInit) target_touches(): Option[Array[Touch]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TouchEventInit) target_touches(): Option[Array[Touch]].
 
-pub (receiver: TouchEventInit) touches(): Option[Array[Touch]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: TouchEventInit) touches(): Option[Array[Touch]].

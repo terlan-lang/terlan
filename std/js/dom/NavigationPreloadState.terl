@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type NavigationPreloadState.
 
-pub (receiver: NavigationPreloadState) enabled(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigationPreloadState) enabled(): Option[Bool].
 
-pub (receiver: NavigationPreloadState) header_value(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigationPreloadState) header_value(): Option[std.js.String.JsString].

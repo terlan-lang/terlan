@@ -14,5 +14,5 @@ module std.js.Dom.AesKeyAlgorithm.
 
 pub opaque type AesKeyAlgorithm.
 
-pub (receiver: AesKeyAlgorithm) length(): std.js.Number.JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: AesKeyAlgorithm) length(): std.js.Number.JsNumber.

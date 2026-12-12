@@ -26,8 +26,8 @@ pub opaque type CustomEvent[T].
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomEvent/detail)
  */
-pub (receiver: CustomEvent[T]) detail(): T ->
-    native.
+@compiler.intrinsic
+pub (receiver: CustomEvent[T]) detail(): T.
 
 /**
  * The **`CustomEvent.initCustomEvent()`** method initializes a CustomEvent object.
@@ -35,10 +35,10 @@ pub (receiver: CustomEvent[T]) detail(): T ->
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CustomEvent/initCustomEvent)
  */
+@compiler.intrinsic
 pub (receiver: CustomEvent[T]) init_custom_event(
     type_: std.js.String.JsString,
     bubbles: Option[Bool],
     cancelable: Option[Bool],
     detail: Option[T],
-): std.core.Unit ->
-    native.
+): std.core.Unit.

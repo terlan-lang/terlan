@@ -89,7 +89,7 @@ pub peer_rejects_missing_duplicate_failed_and_stale_cases(): Bool ->
     (let valid = peer(registered, false);
 let missing = peer(registered, false).put("cases", Json.array());
 let rows = case_rows(names);
-(when {
+when {
     Ok(first) <- rows.at(0)
 } else {
     _ -> false
@@ -107,7 +107,7 @@ admitted(valid, registered, false)
     and not admitted(failed, registered, false)
     and not admitted(stale, registered, false)
     and not admitted(wrong_compiler, registered, false)
-    and not admitted(wrong_snapshot, registered, false)))).
+    and not admitted(wrong_snapshot, registered, false))).
 
 @test
 pub resource_reconnect_is_required_for_large_fixture(): Bool ->

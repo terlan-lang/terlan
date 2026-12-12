@@ -18,8 +18,8 @@ import std.js.{Array}.
 
 pub opaque type LockManagerSnapshot.
 
-pub (receiver: LockManagerSnapshot) held(): Option[Array[LockInfo]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockManagerSnapshot) held(): Option[Array[LockInfo]].
 
-pub (receiver: LockManagerSnapshot) pending(): Option[Array[LockInfo]] ->
-    native.
+@compiler.intrinsic
+pub (receiver: LockManagerSnapshot) pending(): Option[Array[LockInfo]].

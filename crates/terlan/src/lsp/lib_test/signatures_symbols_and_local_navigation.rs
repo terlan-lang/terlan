@@ -61,8 +61,8 @@ async fn inlay_hint_request_returns_literal_binding_type_hint() -> std_io::Resul
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("provider.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("provider.terl"),
         "\
 module provider.
 
@@ -75,9 +75,8 @@ pub struct RemoteRecord {
 pub (record: RemoteRecord) remote_label(label: String, suffix: String = \"!\"): String.
 ",
     )?;
-    fs::create_dir_all(temp_dir.join("std/summaries"))?;
-    fs::write(
-        temp_dir.join("std/summaries/pkg.generated.Math.typi"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("pkg.generated.Math.terl"),
         "\
 module pkg.generated.Math.
 
@@ -624,7 +623,7 @@ pub display(user: User): String ->
 /// Verifies wildcard selected imports resolve public provider definitions.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with public function `to_string/1`.
+/// - A sibling provider `.terl` with public function `to_string/1`.
 /// - A consumer document importing `provider.{*}` and calling `to_string`.
 ///
 /// Output:
@@ -646,8 +645,8 @@ pub(super) fn definition_locations_resolve_wildcard_selected_imported_function(
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -692,7 +691,7 @@ pub caller(): String ->
 /// Verifies selected import aliases resolve to provider definitions.
 ///
 /// Inputs:
-/// - A sibling provider `.terli` with public function `to_string/1`.
+/// - A sibling provider `.terl` with public function `to_string/1`.
 /// - A consumer document importing `provider.{to_string as show}` and calling
 ///   `show`.
 ///
@@ -715,8 +714,8 @@ pub(super) fn definition_locations_resolve_selected_import_alias_to_provider() -
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    let provider_path = temp_dir.join("provider.terli");
-    fs::write(
+    let provider_path = temp_dir.join("provider.terl");
+    crate::commands::interface_cache::publish_fixture(
         &provider_path,
         "\
 module provider.
@@ -782,16 +781,16 @@ pub(super) fn definition_locations_reject_ambiguous_imported_symbol() -> std_io:
         std::process::id()
     ));
     fs::create_dir_all(&temp_dir)?;
-    fs::write(
-        temp_dir.join("left.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("left.terl"),
         "\
 module left.
 
 pub value(): Int.
 ",
     )?;
-    fs::write(
-        temp_dir.join("right.terli"),
+    crate::commands::interface_cache::publish_fixture(
+        temp_dir.join("right.terl"),
         "\
 module right.
 

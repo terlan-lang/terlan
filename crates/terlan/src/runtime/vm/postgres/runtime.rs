@@ -267,6 +267,10 @@ impl VmPostgresRuntime {
         )
     }
 
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     pub(crate) fn finish_transaction(
         &mut self,
         context: VmPostgresRequestContext<'_>,
@@ -829,6 +833,10 @@ impl VmPostgresRuntime {
         Ok(state)
     }
 
+    #[cfg(any(
+        test,
+        all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+    ))]
     fn active_transaction(
         &self,
         transaction: VmPostgresTransaction,
@@ -861,6 +869,10 @@ impl VmPostgresRuntime {
             VmPostgresQueryTarget::Pool(pool) => self
                 .owned_pool_mut(pool, owner)
                 .map(|state| VmPostgresDriverQueryTarget::Pool(state.driver_pool)),
+            #[cfg(any(
+                test,
+                all(feature = "postgres-libpq", not(feature = "serve-runtime-bin"))
+            ))]
             VmPostgresQueryTarget::Transaction(transaction) => self
                 .active_transaction(transaction, owner)
                 .map(|state| VmPostgresDriverQueryTarget::Transaction(state.driver_transaction)),

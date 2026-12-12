@@ -21,23 +21,23 @@ import std.js.Number.{JsNumber}.
  */
 pub opaque type VTTRegion.
 
-pub (receiver: VTTRegion) id(): std.js.String.JsString ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) id(): std.js.String.JsString.
 
-pub (receiver: VTTRegion) lines(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) lines(): JsNumber.
 
-pub (receiver: VTTRegion) region_anchor_x(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) region_anchor_x(): JsNumber.
 
-pub (receiver: VTTRegion) region_anchor_y(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) region_anchor_y(): JsNumber.
 
-pub (receiver: VTTRegion) viewport_anchor_x(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) viewport_anchor_x(): JsNumber.
 
-pub (receiver: VTTRegion) viewport_anchor_y(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) viewport_anchor_y(): JsNumber.
 
-pub (receiver: VTTRegion) width(): JsNumber ->
-    native.
+@compiler.intrinsic
+pub (receiver: VTTRegion) width(): JsNumber.

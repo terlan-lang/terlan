@@ -1,6 +1,0 @@
-//! Shared CSS keyword filled. Generated; do not edit.
-
-module std.css.keywords.Filled.
-
-pub type Filled =
-    Atom["filled"].

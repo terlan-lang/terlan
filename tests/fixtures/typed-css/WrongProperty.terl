@@ -4,4 +4,6 @@ import std.core.Option.
 import std.css.Values.{px}.
 import std.css.properties.Height.
 import std.css.properties.Width.{Checked}.
-pub invalid(): Option[Checked] -> Height.length(px(10.0)).
+
+pub invalid(): Option[Checked] ->
+    Height.length(px(10.0)).

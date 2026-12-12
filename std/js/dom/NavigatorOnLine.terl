@@ -17,5 +17,5 @@ pub opaque type NavigatorOnLine.
 /**
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Navigator/onLine)
  */
-pub (receiver: NavigatorOnLine) on_line(): Bool ->
-    native.
+@compiler.intrinsic
+pub (receiver: NavigatorOnLine) on_line(): Bool.

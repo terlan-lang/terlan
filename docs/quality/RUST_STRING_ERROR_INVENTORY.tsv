@@ -19,8 +19,6 @@ crates/terlan/src/benchmark/persistent_actor.rs	16	internal-helper	benchmark-err
 crates/terlan/src/benchmark/runtime_workloads.rs	13	internal-helper	benchmark-errors	0.0.9
 crates/terlan/src/benchmark/vm_artifact.rs	10	internal-helper	benchmark-errors	0.0.9
 crates/terlan/src/bin/terlan-self-host-core-image.rs	2	internal-helper	support-errors	0.0.9
-crates/terlan/src/commands/api/evaluated_contract.rs	3	internal-helper	command-errors	0.0.9
-crates/terlan/src/commands/api/mod.rs	8	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/artifacts.rs	8	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/bind/c_abi_binding_generator/generator.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/bind/c_abi_binding_generator/generator/adapter_rendering.rs	2	internal-helper	command-errors	0.0.9
@@ -111,6 +109,7 @@ crates/terlan/src/commands/db/history.rs	6	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/db/mod.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/db/snapshot.rs	14	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/deploy/mod.rs	4	internal-helper	command-errors	0.0.9
+crates/terlan/src/commands/deploy/routes.rs	1	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/deploy/semantic.rs	8	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/dev_dependencies.rs	18	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/doc/mod.rs	1	internal-helper	command-errors	0.0.9
@@ -189,6 +188,7 @@ crates/terlan/src/commands/serve/server_lifecycle.rs	15	internal-helper	command-
 crates/terlan/src/commands/serve/server_lifecycle/vm_stream.rs	5	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/serve/tls/acme_runtime.rs	5	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/source_layout.rs	2	internal-helper	command-errors	0.0.9
+crates/terlan/src/commands/source_router.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/sql_runtime.rs	11	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/static_site/asset_copy.rs	2	internal-helper	command-errors	0.0.9
 crates/terlan/src/commands/static_site/docs_artifacts.rs	8	internal-helper	command-errors	0.0.9

@@ -16,11 +16,11 @@ import std.js.Dom.{FontFaceSetLoadEvent}.
 
 pub opaque type FontFaceSetEventMap.
 
-pub (receiver: FontFaceSetEventMap) loading(): FontFaceSetLoadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSetEventMap) loading(): FontFaceSetLoadEvent.
 
-pub (receiver: FontFaceSetEventMap) loadingdone(): FontFaceSetLoadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSetEventMap) loadingdone(): FontFaceSetLoadEvent.
 
-pub (receiver: FontFaceSetEventMap) loadingerror(): FontFaceSetLoadEvent ->
-    native.
+@compiler.intrinsic
+pub (receiver: FontFaceSetEventMap) loadingerror(): FontFaceSetLoadEvent.

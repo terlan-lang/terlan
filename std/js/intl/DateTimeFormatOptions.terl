@@ -16,8 +16,8 @@ import std.core.{Option}.
 
 pub opaque type DateTimeFormatOptions.
 
-pub (receiver: DateTimeFormatOptions) hour12(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DateTimeFormatOptions) hour12(): Option[Bool].
 
-pub (receiver: DateTimeFormatOptions) time_zone(): Option[std.js.String.JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: DateTimeFormatOptions) time_zone(): Option[std.js.String.JsString].

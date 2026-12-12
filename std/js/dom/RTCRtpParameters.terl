@@ -16,11 +16,11 @@ import std.js.{Array}.
 
 pub opaque type RTCRtpParameters.
 
-pub (receiver: RTCRtpParameters) codecs(): Array[std.js.Dom.RTCRtpCodecParameters] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpParameters) codecs(): Array[std.js.Dom.RTCRtpCodecParameters].
 
-pub (receiver: RTCRtpParameters) header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionParameters] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpParameters) header_extensions(): Array[std.js.Dom.RTCRtpHeaderExtensionParameters].
 
-pub (receiver: RTCRtpParameters) rtcp(): std.js.Dom.RTCRtcpParameters ->
-    native.
+@compiler.intrinsic
+pub (receiver: RTCRtpParameters) rtcp(): std.js.Dom.RTCRtcpParameters.

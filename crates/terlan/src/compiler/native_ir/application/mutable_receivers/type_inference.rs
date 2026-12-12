@@ -183,9 +183,22 @@ pub(super) fn infer_core_type(
         CoreExpr::If { clauses } => common_branch_type(clauses.iter().map(|clause| {
             infer_core_type(&clause.body, variables, functions, targets, types, module)
         })),
-        CoreExpr::Case { clauses, .. } => common_branch_type(clauses.iter().map(|clause| {
-            infer_core_type(&clause.body, variables, functions, targets, types, module)
-        })),
+        CoreExpr::Case { scrutinee, clauses } => {
+            let pattern_type =
+                infer_core_type(scrutinee, variables, functions, targets, types, module)
+                    .map(|ty| super::case_pattern_type(&ty, types));
+            common_branch_type(clauses.iter().map(|clause| {
+                let mut locals = variables.clone();
+                if let Some(ty) = &pattern_type {
+                    super::super::super::generic_specialization::bind_pattern_types(
+                        &clause.pattern,
+                        ty,
+                        &mut locals,
+                    );
+                }
+                infer_core_type(&clause.body, &locals, functions, targets, types, module)
+            }))
+        }
         _ => None,
     }
 }

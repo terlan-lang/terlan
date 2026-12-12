@@ -16,11 +16,11 @@ import std.js.Dom.{BufferSource}.
 
 pub opaque type HkdfParams.
 
-pub (receiver: HkdfParams) hash(): std.js.Dom.HashAlgorithmIdentifier ->
-    native.
+@compiler.intrinsic
+pub (receiver: HkdfParams) hash(): std.js.Dom.HashAlgorithmIdentifier.
 
-pub (receiver: HkdfParams) info(): BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: HkdfParams) info(): BufferSource.
 
-pub (receiver: HkdfParams) salt(): BufferSource ->
-    native.
+@compiler.intrinsic
+pub (receiver: HkdfParams) salt(): BufferSource.

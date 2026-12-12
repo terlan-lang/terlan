@@ -1,6 +1,0 @@
-//! Shared CSS keyword miter. Generated; do not edit.
-
-module std.css.keywords.Miter.
-
-pub type Miter =
-    Atom["miter"].

@@ -103,25 +103,6 @@ impl ResolvedDatabaseConfig {
             DatabaseConfigSource::Environment => DATABASE_URL_ENV,
         }
     }
-
-    /// Returns a redacted target summary for database diagnostics.
-    ///
-    /// Inputs:
-    /// - `self`: resolved database configuration.
-    ///
-    /// Output:
-    /// - Host/database text without user info, password, query, or fragment
-    ///   data.
-    ///
-    /// Transformation:
-    /// - Parses the already validated URL and extracts only routing identity
-    ///   for destructive-command confirmation messages.
-    pub(super) fn target_summary(&self) -> String {
-        match parse_database_target(self.config.url()) {
-            Ok(target) => target.summary(),
-            Err(_) => "host=<invalid> database=<invalid>".to_string(),
-        }
-    }
 }
 
 /// Source of a database URL used by a live DB command.

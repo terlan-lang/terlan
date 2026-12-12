@@ -17,11 +17,11 @@ import std.js.String.{JsString}.
 
 pub opaque type RsaOtherPrimesInfo.
 
-pub (receiver: RsaOtherPrimesInfo) d(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaOtherPrimesInfo) d(): Option[JsString].
 
-pub (receiver: RsaOtherPrimesInfo) r(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaOtherPrimesInfo) r(): Option[JsString].
 
-pub (receiver: RsaOtherPrimesInfo) t(): Option[JsString] ->
-    native.
+@compiler.intrinsic
+pub (receiver: RsaOtherPrimesInfo) t(): Option[JsString].

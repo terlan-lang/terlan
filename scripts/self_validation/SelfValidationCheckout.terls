@@ -3,15 +3,13 @@
  * Qualifies a clean source-only checkout before repository self-validation.
  */
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.io.Console.{eprintln, println}.
+import std.io.File.FileError.
 import std.io.{Directory, File}.
 import std.system.Arguments.
-
-import std.core.Option.{Option}.
-import std.io.File.FileError.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[self_validation.checkout]: ", message));

@@ -17,17 +17,17 @@ import std.js.Number.{JsNumber}.
 
 pub opaque type OpusEncoderConfig.
 
-pub (receiver: OpusEncoderConfig) complexity(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OpusEncoderConfig) complexity(): Option[JsNumber].
 
-pub (receiver: OpusEncoderConfig) frame_duration(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OpusEncoderConfig) frame_duration(): Option[JsNumber].
 
-pub (receiver: OpusEncoderConfig) packetlossperc(): Option[JsNumber] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OpusEncoderConfig) packetlossperc(): Option[JsNumber].
 
-pub (receiver: OpusEncoderConfig) usedtx(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OpusEncoderConfig) usedtx(): Option[Bool].
 
-pub (receiver: OpusEncoderConfig) useinbandfec(): Option[Bool] ->
-    native.
+@compiler.intrinsic
+pub (receiver: OpusEncoderConfig) useinbandfec(): Option[Bool].
