@@ -11,3 +11,7 @@ mod dispatch_and_identity;
 #[cfg(test)]
 #[path = "receiver_method_test/resolution_and_defaults.rs"]
 mod resolution_and_defaults;
+
+#[cfg(test)]
+#[path = "receiver_method_test/import_aliases.rs"]
+mod import_aliases;

@@ -1,0 +1,171 @@
+use super::*;
+use crate::terlan_hir::{
+    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+};
+
+fn checked_core(source: &str, providers: &[&str]) -> CoreModule {
+    let module = parse_module_as_syntax_output(source).unwrap();
+    let mut interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&module);
+    for provider in providers {
+        let parsed = parse_module_as_syntax_output(provider).unwrap();
+        let interface = syntax_module_output_to_interface(&parsed);
+        let (name, interface) =
+            crate::terlan_hir::parse_interface_text(&interface.to_terlan_interface_text()).unwrap();
+        interfaces.insert(name, interface);
+    }
+    let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
+    assert!(
+        resolved.diagnostics.is_empty(),
+        "{:?}",
+        resolved.diagnostics
+    );
+    let (diagnostics, calls) = crate::terlan_typeck::checked_receiver_calls::capture(|| {
+        type_check_syntax_module_output(&module, &resolved)
+    });
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    calls.lower(|| lower_syntax_module_output_to_core(&module, &resolved))
+}
+
+fn body(core: &CoreModule, name: &str) -> CoreExpr {
+    core.functions
+        .iter()
+        .find(|f| f.name == name)
+        .unwrap()
+        .clauses[0]
+        .body
+        .core_expr
+        .clone()
+        .unwrap()
+}
+
+#[test]
+fn aliased_scalar_and_struct_receivers_keep_the_original_callable_identity() {
+    let core = checked_core(
+        r#"module alias.Consumer.
+import alias.Provider.{Mode, Box, name as label, value as contents}.
+pub scalar(): String -> Mode.FIRST.label().
+pub record(): Int -> Box(value = 7).contents().
+"#,
+        &[r#"module alias.Provider.
+pub type Mode: Int = FIRST = 1 | SECOND = 2.
+pub struct Box { value: Int }.
+pub (mode: Mode) name(): String -> "mode".
+pub (box: Box) value(): Int -> box.value.
+"#],
+    );
+    for (name, expected) in [("scalar", "name"), ("record", "value")] {
+        let CoreExpr::RemoteCall {
+            module,
+            function,
+            args,
+            ..
+        } = body(&core, name)
+        else {
+            panic!("lost selected provider")
+        };
+        assert_eq!(module, "alias.Provider");
+        assert_eq!(function, expected);
+        assert_eq!(args.len(), 1);
+    }
+}
+
+#[test]
+fn same_named_import_aliases_select_by_receiver_type() {
+    let core = checked_core(
+        r#"module alias.Consumer.
+import alias.Left.{Left, name as label}.
+import alias.Right.{Right, name as label}.
+pub left(value: Left): String -> value.label().
+pub right(value: Right): String -> value.label().
+"#,
+        &[
+            r#"module alias.Left.
+pub struct Left { value: Int }.
+pub (value: Left) name(): String -> "left".
+"#,
+            r#"module alias.Right.
+pub struct Right { value: Int }.
+pub (value: Right) name(): String -> "right".
+"#,
+        ],
+    );
+    for (name, expected) in [("left", "alias.Left"), ("right", "alias.Right")] {
+        let CoreExpr::RemoteCall {
+            module, function, ..
+        } = body(&core, name)
+        else {
+            panic!("lost selected provider")
+        };
+        assert_eq!(module, expected);
+        assert_eq!(function, "name");
+    }
+}
+
+#[test]
+fn receiver_alias_keeps_generic_return_relationships() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module alias.Consumer.
+import alias.Provider.{Box, value as contents}.
+pub get(box: Box[Int]): Int -> box.contents().
+"#,
+        r#"module alias.Provider.
+pub struct Box[T] { value: T }.
+pub (box: Box[T]) value(): T -> box.value.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn primitive_receiver_alias_lowers_as_an_intrinsic() {
+    let core = checked_core(
+        r#"module alias.Consumer.
+import std.core.String.{length as size}.
+pub count(value: String): Int -> value.size().
+"#,
+        &[],
+    );
+    assert!(
+        matches!(body(&core, "count"), CoreExpr::Intrinsic(_)),
+        "{:?}",
+        body(&core, "count")
+    );
+}
+
+#[test]
+fn mutable_receiver_alias_keeps_rebinding_and_provider_identity() {
+    let core = checked_core(
+        r#"module alias.Consumer.
+import alias.Provider.{Box, change as update}.
+pub change(box: Box): Unit -> box.update().
+"#,
+        &[r#"module alias.Provider.
+pub struct Box { value: Int }.
+pub (mut box: Box) change(): Unit -> box.
+"#],
+    );
+    let CoreExpr::MutableReceiverCall {
+        target: Some(target),
+        ..
+    } = body(&core, "change")
+    else {
+        panic!("lost mutable receiver")
+    };
+    assert_eq!(target.module, "alias.Provider");
+    assert_eq!(target.function, "change");
+}
+
+#[test]
+fn receiver_alias_does_not_make_an_unrelated_receiver_valid() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module alias.Consumer.
+import alias.Provider.{name as label}.
+pub invalid(): String -> 7.label().
+"#,
+        r#"module alias.Provider.
+pub struct Box { value: Int }.
+pub (box: Box) name(): String -> "box".
+"#,
+    );
+    assert!(!diagnostics.is_empty());
+}

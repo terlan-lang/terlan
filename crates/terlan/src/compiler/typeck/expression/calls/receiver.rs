@@ -297,7 +297,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                 let primitive_provider = candidate.imported_from.as_deref().is_some_and(|module| {
                     crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
                         module,
-                        method,
+                        candidate.source_name.as_deref().unwrap_or(method),
                         arg_types.len() + 1,
                     )
                     .is_some()
@@ -306,6 +306,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                     .overload
                     .as_ref()
                     .map(|(_, function)| function.as_str())
+                    .or(candidate.source_name.as_deref())
                     .or_else(|| {
                         (!adapters.is_empty()
                             && candidate.scheme.params.len() == arg_types.len()
@@ -313,7 +314,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                         .then_some(method)
                     });
                 if let Some(function) = function {
-                    if primitive_provider {
+                    if primitive_provider && candidate.source_name.is_none() {
                         *subst = trial_subst;
                         return Some(ty);
                     }
@@ -330,6 +331,11 @@ pub(super) fn infer_syntax_receiver_method_call(
                     };
                     if candidate.receiver_mutable {
                         crate::terlan_typeck::checked_receiver_calls::record_mutable(
+                            expr,
+                            Some(call),
+                        );
+                    } else if primitive_provider {
+                        crate::terlan_typeck::checked_receiver_calls::record_primitive(
                             expr,
                             Some(call),
                         );
