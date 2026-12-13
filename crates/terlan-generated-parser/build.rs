@@ -1,4 +1,9 @@
-use std::{env, fs, path::PathBuf};
+use std::{collections::HashMap, env, fs, path::PathBuf};
+
+#[path = "src/action_table.rs"]
+mod action_table;
+
+use action_table::{ActionTable, WIDTH};
 
 fn main() {
     // One deterministic generator; no runtime or generation fallback.
@@ -24,15 +29,73 @@ fn main() {
         .set_out_dir(&out)
         .process_file(path)
         .unwrap();
+    let lalrpop_seconds = started.elapsed().as_secs_f64();
+    let generated = fs::read_to_string(out.join("canonical_program.rs")).unwrap();
+    let packed = pack_actions(&generated);
+    fs::write(out.join("packed_program.rs"), &packed).unwrap();
     fs::write(
         out.join("generation-metrics.txt"),
         format!(
-            "lalrpop_seconds={:.3}\ngenerated_rust_bytes={}\n",
-            started.elapsed().as_secs_f64(),
-            fs::metadata(out.join("canonical_program.rs"))
-                .unwrap()
-                .len(),
+            "lalrpop_seconds={lalrpop_seconds:.3}\ngenerated_rust_bytes={}\npacked_rust_bytes={}\n",
+            generated.len(),
+            packed.len(),
         ),
     )
     .unwrap();
+}
+
+/// Only change the storage of the pinned LALRPOP emitter's dense terminal
+/// table. Keep its accessor, reductions, errors and EOF handling unchanged.
+fn pack_actions(source: &str) -> String {
+    const HEADER: &str = "const __ACTION: &[i32] = &[";
+    let (before, rest) = source
+        .split_once(HEADER)
+        .expect("expected LALRPOP 0.23.2 action table");
+    let (table, after) = rest
+        .split_once("];")
+        .expect("unterminated LALRPOP action table");
+    assert!(!after.contains(HEADER), "expected a single parser entry");
+    let actions: Vec<i32> = table
+        .lines()
+        .map(|line| line.split("//").next().unwrap())
+        .flat_map(|line| line.split(','))
+        .map(str::trim)
+        .filter(|cell| !cell.is_empty())
+        .map(|cell| cell.parse().expect("expected an integer LALRPOP action"))
+        .collect();
+    assert!(!actions.is_empty(), "empty LALRPOP action table");
+
+    // Assign IDs in source order. Hash iteration order never enters the output.
+    let mut unique = HashMap::new();
+    let mut blocks = Vec::new();
+    let mut ids = Vec::new();
+    for chunk in actions.chunks(WIDTH) {
+        let mut block = [0; WIDTH];
+        block[..chunk.len()].copy_from_slice(chunk);
+        let id = unique.entry(block).or_insert_with(|| {
+            let id = u32::try_from(blocks.len()).expect("too many action blocks");
+            blocks.push(block);
+            id
+        });
+        ids.push(*id);
+    }
+    let len = actions.len();
+    let packed = ActionTable {
+        len,
+        ids: &ids,
+        blocks: &blocks,
+    };
+    for (index, &action) in actions.iter().enumerate() {
+        assert_eq!(packed[index], action, "action mismatch at index {index}");
+    }
+    let id_type = if u16::try_from(blocks.len() - 1).is_ok() {
+        "u16"
+    } else {
+        "u32"
+    };
+    // A named static keeps the data shared across consuming codegen units.
+    format!(
+        "{before}static __ACTION: crate::action_table::ActionTable<'static, {id_type}> = \
+         crate::action_table::ActionTable {{ len: {len}, ids: &{ids:?}, blocks: &{blocks:?} }};{after}"
+    )
 }

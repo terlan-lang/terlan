@@ -3,4 +3,5 @@
 pub mod scanner_tokens {
     include!(concat!(env!("OUT_DIR"), "/canonical_program_tokens.rs"));
 }
-lalrpop_util::lalrpop_mod!(pub canonical_program);
+mod action_table;
+lalrpop_util::lalrpop_mod!(pub canonical_program, "/packed_program.rs");

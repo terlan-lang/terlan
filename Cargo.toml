@@ -161,11 +161,11 @@ lto = false
 
 # Terlan is a large monolithic compiler crate. Match the bounded dev/test
 # partition so release code generation has useful parallelism without asking
-# low-core hosted runners to link 256 compiler fragments. Level one keeps the
-# shipped compiler optimized while bounding LLVM work; dependencies retain
-# release level three.
+# low-core hosted runners to link 256 compiler fragments. Cargo 1.96 resets
+# symbol stripping when applying the package override, so set it here too.
 [profile.release.package.terlan]
 codegen-units = 64
+strip = "symbols"
 
 # Validation hashes complete toolchains and artifacts. Keep SHA-2's compression
 # backend optimized in developer/test tools without optimizing the whole compiler
