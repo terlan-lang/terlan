@@ -19,10 +19,27 @@ pub(crate) fn read_interface(cache_dir: &Path, module: &str) -> Option<String> {
         .and_then(|bytes| String::from_utf8(bytes).ok())
 }
 
+// Store the frontend identity together with the syntax fingerprint so old
+// readers also reject evidence from a different checker. The public syntax
+// contract and source hash remain independent of the compiler build.
+const CHECK_PREFIX: &str = concat!(
+    "checked-v1:",
+    env!("CARGO_PKG_VERSION"),
+    ":",
+    env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
+    ":",
+    env!("TERLAN_NATIVE_BUILD_POLICY_SHA256"),
+    ":",
+);
+
 pub(crate) fn read_manifest(cache_dir: &Path, module: &str) -> Option<DependencyManifest> {
     let stored = terlan_storage::interface_cache::read_manifest(cache_dir, module)?;
-    let mut syntax_contract_identity =
-        syntax_contract_identity_from_fingerprint(stored.syntax_fingerprint);
+    let mut syntax_contract_identity = syntax_contract_identity_from_fingerprint(
+        stored
+            .syntax_fingerprint
+            .strip_prefix(CHECK_PREFIX)?
+            .to_owned(),
+    );
     syntax_contract_identity.schema = stored.syntax_schema;
     syntax_contract_identity.fingerprint_algorithm = stored.syntax_algorithm;
     Some(DependencyManifest {
@@ -55,7 +72,10 @@ pub(crate) fn publish(cache_dir: &Path, entries: &[InterfacePublication]) -> Res
                         .syntax_contract_identity
                         .fingerprint_algorithm
                         .clone(),
-                    syntax_fingerprint: manifest.syntax_contract_identity.fingerprint.clone(),
+                    syntax_fingerprint: format!(
+                        "{CHECK_PREFIX}{}",
+                        manifest.syntax_contract_identity.fingerprint
+                    ),
                     source_hash: manifest.source_hash,
                     interface_hash: manifest.interface_hash,
                     interface_doc_hash: manifest.interface_doc_hash,
