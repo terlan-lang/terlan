@@ -821,9 +821,9 @@ jobs:
           retention-days: 90
 
   validation-support:
-    # Static support checks and native Terlan tests are independent owners.
-    # Run them concurrently so source checking never consumes the native
-    # compilation budget, while the aggregate result still requires both.
+    # All scopes are required. Shared source contracts run once, independent
+    # of project checks, semantic snapshots, other tests and release policy.
+    # The dedicated release-component-features job owns feature builds.
     needs: [changes, source-preflight, rust-suite-prepare]
     name: Compiler support validation (${{ matrix.scope }})
     runs-on: ubuntu-24.04
@@ -831,7 +831,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [checks, tests]
+        scope: [contracts, checks, semantic, packages, policy]
     # Toolchain restoration takes about two minutes before validation starts.
     # The validation command owns its separate fifteen-minute hard ceiling.
     timeout-minutes: 18

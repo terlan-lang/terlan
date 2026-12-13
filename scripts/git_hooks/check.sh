@@ -11,7 +11,14 @@ case "$hook_mode" in fast|full) ;; *) echo "unsupported hook mode: $hook_mode" >
 hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_terlan_scope=${TERLAN_HOSTED_TERLAN_SCOPE:-complete}
-case "$hosted_terlan_scope" in complete|checks|tests) ;; *) echo "unsupported hosted Terlan scope: $hosted_terlan_scope" >&2; exit 2 ;; esac
+case "$hosted_terlan_scope" in
+  complete|contracts|checks|semantic|packages|policy) ;;
+  *) echo "unsupported hosted Terlan scope: $hosted_terlan_scope" >&2; exit 2 ;;
+esac
+# Local admission owns every check. On hosted runners the required matrix
+# executes each of these groups once against the same candidate toolchain.
+owns_contracts=false
+case "$hosted_terlan_scope" in complete|contracts) owns_contracts=true ;; esac
 hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
 hosted_clippy=${TERLAN_HOSTED_CLIPPY:-0}
@@ -474,17 +481,18 @@ if [[ "$hook_mode" == fast ]]; then
   exit 0
 fi
 
-if preflight_has rust-format; then
+if [[ "$owns_contracts" == true ]] && preflight_has rust-format; then
   echo 'pre-commit: changed Rust formatting'
   "$terlc" run scripts/ci/scripts/CheckRustFormatting.terls -- --paths-file "$changes"
 fi
 
-if lane_has clippy; then
+# Hosted CI requires the separate release-component-features job.
+if [[ "$hosted_terlan_scope" == complete ]] && lane_has clippy; then
   echo 'pre-commit: exact release component feature sets'
   make --no-print-directory release-component-feature-check
 fi
 
-if preflight_has grammar; then
+if [[ "$owns_contracts" == true ]] && preflight_has grammar; then
   echo 'pre-commit: early canonical grammar and summary'
   TERLAN_EBNF_ROOT="$PWD" TERLAN_EBNF_COMPILER="$terlc" \
     "$terlc" run scripts/self_validation/EbnfValidator.terls
@@ -516,14 +524,14 @@ while IFS= read -r path; do
       ;;
   esac
 done < "$cumulative_changes"
-if (( ${#terlan_paths[@]} > 0 )); then
+if [[ "$owns_contracts" == true ]] && (( ${#terlan_paths[@]} > 0 )); then
   echo 'pre-commit: cumulative Terlan readability canonicalization'
   "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
   echo 'pre-commit: cumulative Terlan formatting'
   "$terlc" fmt --check "${terlan_paths[@]}"
 fi
 
-if preflight_has rust-lint-allowances; then
+if [[ "$owns_contracts" == true ]] && preflight_has rust-lint-allowances; then
   lint_allowance_schema=terlan-rust-lint-allowance-result-v1
   lint_allowance_key="$({
     printf '%s\n%s\n' "$lint_allowance_schema" "$compiler_validation_identity"
@@ -1147,9 +1155,7 @@ fi
 # source contracts before broad Cargo lanes, then mark them as consumed so
 # directly changed stdlib modules are not executed again by terlan.sh.
 if lane_has vm-contracts; then
-  if [[ "$hosted_terlan_scope" == tests ]]; then
-    echo 'pre-commit: VM contracts owned by hosted support checks'
-  else
+  if [[ "$owns_contracts" == true ]]; then
     run_vm_contracts_lane
   fi
   for module in "${vm_contract_modules[@]}"; do
@@ -1161,9 +1167,7 @@ if lane_has vm-contracts; then
   mv "$remaining_plan" "$plan"
 fi
 if lane_has core-contracts; then
-  if [[ "$hosted_terlan_scope" == tests ]]; then
-    echo 'pre-commit: core contracts owned by hosted support checks'
-  else
+  if [[ "$owns_contracts" == true ]]; then
     run_core_contracts_lane
   fi
   for module in "${core_contract_modules[@]}"; do
@@ -1188,10 +1192,13 @@ if lane_has clippy; then
 fi
 
 if lane_has typed-css; then
-  echo 'pre-commit: typed CSS generation, types, native values, and browser build'
-  npm ci --ignore-scripts --prefix tools/css
-  npm ci --ignore-scripts --prefix tools/web-toolchain
-  TERLC="$terlc" bash scripts/check_typed_css.sh
+  if [[ "$owns_contracts" == true ]]; then
+    echo 'pre-commit: typed CSS generation, types, native values, and browser build'
+    npm ci --ignore-scripts --prefix tools/css
+    npm ci --ignore-scripts --prefix tools/web-toolchain
+    TERLC="$terlc" bash scripts/check_typed_css.sh
+  fi
+  # All scopes must exclude the same generated inputs from project batches.
   typed_css_checked=true
   remaining_plan="${plan%.plan}.without-typed-css.plan"
   grep -Fvx 'typed-css' "$plan" > "$remaining_plan" || true
@@ -1199,7 +1206,8 @@ if lane_has typed-css; then
 fi
 # Generated Rust reports and source-structure policy fail before any broad
 # Terlan compilation. Directly affected compiler and source ownership follows.
-if lane_has terlan; then
+if [[ "$hosted_terlan_scope" == contracts ]]; then exit 0; fi
+if [[ "$hosted_terlan_scope" != policy ]] && lane_has terlan; then
   echo 'pre-commit: early terlan ownership and coverage'
   # Terlan tests may cross a capability boundary even when no Rust test lane
   # is selected.  Provision the worker at the test boundary so a clean CI
@@ -1212,11 +1220,9 @@ if lane_has terlan; then
     bash scripts/git_hooks/terlan.sh \
     "$changes" "$base" "$terlc" "$typed_css_checked" "$prechecked_terlan" \
     "$specialized_tests"
-  if [[ "$hosted_terlan_scope" == tests ]]; then
-    echo 'pre-commit: hosted Terlan test scope completed'
-    exit 0
-  fi
 fi
+# A plan without a Terlan lane must still run policy only once.
+case "$hosted_terlan_scope" in checks|semantic|packages) exit 0 ;; esac
 if lane_has summaries; then
   echo 'pre-commit: early summary drift'
   run_summaries_lane
