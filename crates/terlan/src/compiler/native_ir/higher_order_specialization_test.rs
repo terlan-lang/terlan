@@ -142,13 +142,32 @@ fn public_higher_order_export_uses_owned_closure_abi() {
     ));
 }
 
+/// Exercise both passes together with a captured value and a real base case.
+#[test]
+fn recursive_helper_preserves_the_captured_callback() {
+    let core = core(
+        r#"module higher_order_forwarding.
+
+walk(left: Int, total: Int, callback: (Int) -> Int): Int ->
+    if {
+        left == 0 -> total;
+        _ -> walk(left - 1, total + callback(left), callback)
+    }.
+
+pub sum(offset: Int): Int ->
+    walk(3, 0, ((n: Int) -> n + offset)).
+"#,
+    );
+    NativeModule::lower_application(&[&core]).expect("finite recursive callback context");
+}
+
 /// Verifies recursive template expansion is rejected instead of exhausting
 /// compiler stack or code size.
 #[test]
-fn recursive_higher_order_specialization_is_rejected() {
+fn recursive_callback_replacement_cannot_expand_without_bound() {
     let mut core = core(
         "module higher_order_recursive.\n\n\
-         apply(value: Int, callback: (Int) -> Int): Int -> apply(value, callback).\n\n\
+         apply(value: Int, callback: (Int) -> Int): Int -> apply(value, ((next: Int) -> callback(next))).\n\n\
          pub answer(): Int -> apply(1, ((value: Int) -> value)).\n",
     );
 
@@ -203,6 +222,11 @@ fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
     });
     let mut budget = super::specialization_budget::SpecializationBudget::default();
 
+    super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
+        &mut core,
+        &mut budget,
+    )
+    .expect("leave forwarding recursion for context specialization");
     super::higher_order_context::specialize_higher_order_contexts(&mut core, &mut budget)
         .expect("specialize recursive callsite contexts");
 

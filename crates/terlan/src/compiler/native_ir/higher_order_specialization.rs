@@ -47,7 +47,8 @@ struct HigherOrderSpecializer<'a> {
 /// Specializes every reachable call to a private higher-order helper.
 ///
 /// Public higher-order functions retain their owned-closure ABI. Private
-/// helpers are removed after every direct call has been expanded.
+/// helpers are removed after expansion. Recursive forwarding helpers use
+/// the following call-site context pass to close the cycle instead.
 #[cfg(test)]
 pub(super) fn specialize_higher_order_helpers(core: &mut CoreModule) -> Result<(), String> {
     let mut budget = super::specialization_budget::SpecializationBudget::default();
@@ -67,6 +68,7 @@ pub(super) fn specialize_higher_order_helpers_with_budget(
                 && !function.name.starts_with("$aot_generic_")
                 && !function.name.starts_with("$aot_comprehension_")
                 && has_function_parameter(function)
+                && !forwards_recursive_callbacks(function)
         })
         .map(higher_order_helper)
         .collect::<Result<HashMap<_, _>, _>>()?;
@@ -475,6 +477,30 @@ fn helper_shape_error(function: &CoreFunction) -> String {
         "error[native_ir.higher_order_helper_shape]: private helper `{}/{}` must have one unguarded variable-binding clause",
         function.name, function.arity
     )
+}
+
+/// Leave self-calls that pass through every callback to the bounded context
+/// specializer. The generated clone can call itself with the same closure ABI.
+fn forwards_recursive_callbacks(helper: &CoreFunction) -> bool {
+    let mut recursive = false;
+    let mut forwarded = true;
+    for clause in &helper.clauses {
+        let Some(body) = &clause.body.core_expr else {
+            continue;
+        };
+        super::application::dynamic_targets::walk_expressions(body, &mut |expr| {
+            if let CoreExpr::Call { function, args, .. } = expr {
+                if *function == helper.name && args.len() == helper.arity {
+                    recursive = true;
+                    forwarded &= helper.params.iter().zip(args).all(|(param, argument)| {
+                        !function_parameter_arity_is_some(param)
+                            || matches!(argument, CoreExpr::Var(name) if *name == param.name)
+                    });
+                }
+            }
+        });
+    }
+    recursive && forwarded
 }
 
 /// Reports whether one function accepts at least one function value.
