@@ -2,13 +2,22 @@ module dispatch.Contract.
 
 import std.core.Result.{Result}.
 
-pub struct Snapshot[State] {
-    state: State,
+/**
+ * Preserves the state returned by the trait.
+ */
+pub struct Snapshot[FsmState] {
+    state: FsmState,
 }.
 
-pub (value: Snapshot[State]) read(): State ->
-    value.state.
-
+/**
+ * Supplies the outer success value.
+ */
 pub trait Finish[Worker, State, Failure] {
     (worker: Worker) finish(previous: State, count: Int): Result[Snapshot[State], Failure].
 }.
+
+/**
+ * Projects the state using the provider’s parameter name.
+ */
+pub (value: Snapshot[FsmState]) read(): FsmState ->
+    value.state.

@@ -1,0 +1,28 @@
+module dispatch.Closed.
+
+import std.core.Option.{None, Option, Some}.
+
+/**
+ * Captures the projected state and the second result payload.
+ */
+pub struct Closed[State] {
+    value: State,
+    count: Int,
+}.
+
+/**
+ * Admits positive counts after both result calls succeed.
+ */
+pub constructor Closed[State] {
+    (value: State, count: Int): Option[Closed[State]] ->
+        if {
+            count > 0 -> Some(Closed {value: value, count: count});
+            _ -> None
+        }
+}.
+
+/**
+ * Returns the admitted payload to the generic caller.
+ */
+pub (state: Closed[State]) current(): State ->
+    state.value.
