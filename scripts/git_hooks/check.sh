@@ -770,6 +770,13 @@ run_specialized_rust_test_owners() {
       "${features[@]}" -- --list > "$inventory" || return $?
     "$orchestrator_path" --rust-test-owners crates/terlan/src/lib.rs \
       "$changed" "$inventory" > "$selectors" || return $?
+    # Keep owner discovery fail-closed. Required hosted library shards execute
+    # the entire validation-union inventory, but exclude the live PostgreSQL tests.
+    if [[ "$profile" == union && "$hosted_affected_rust_lanes" == skip &&
+          "$hosted_workspace_suite_mode" == skip ]]; then
+      echo 'pre-commit: hosted library shards run resolved union owners'
+      continue
+    fi
     while IFS= read -r filter; do
       [[ -n "$filter" ]] || continue
       echo "pre-commit: early changed Rust test owner ($profile): $filter"
