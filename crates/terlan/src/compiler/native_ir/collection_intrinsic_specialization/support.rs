@@ -519,7 +519,12 @@ pub(super) fn function_signature<'a>(
     {
         return Some(signature);
     }
-    let name = function.rsplit('.').next().unwrap_or(function);
+    // A qualified identity may be an unresolved trait operation. Its missing
+    // signature is not permission to borrow an unrelated provider's result.
+    if function.contains('.') {
+        return None;
+    }
+    let name = function;
     let mut matches = functions
         .iter()
         .filter(|((_, candidate, candidate_arity), _)| {

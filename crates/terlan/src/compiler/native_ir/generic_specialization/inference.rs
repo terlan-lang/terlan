@@ -349,25 +349,33 @@ fn infer_call_type(
     module: &str,
 ) -> Option<CoreType> {
     let fallback_candidates;
-    let candidates = if let Some(candidates) =
-        callable_templates(templates, module, function, args.len())
-    {
-        candidates
-    } else {
-        // Checked generic trait calls retain their qualified trait operation
-        // identity while the callable catalog contains concrete declaration-
-        // site implementations. Preserve the method identity here and let
-        // argument unification select the applicable implementation.
-        let method = function.rsplit('.').next()?;
-        let suffix = format!(".{method}");
-        fallback_candidates = templates
-            .functions
-            .iter()
-            .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
-            .flat_map(|(_, candidates)| candidates.iter().cloned())
-            .collect::<Vec<_>>();
-        (!fallback_candidates.is_empty()).then_some(fallback_candidates.as_slice())?
-    };
+    let candidates =
+        if let Some(candidates) = callable_templates(templates, module, function, args.len()) {
+            candidates
+        } else {
+            // Checked generic trait calls retain their qualified trait operation
+            // identity while the callable catalog contains concrete declaration-
+            // site implementations. Preserve the method identity here and let
+            // argument unification select the applicable implementation.
+            let method = function.rsplit('.').next()?;
+            let owner = function.strip_suffix(&format!(".{method}"))?;
+            let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
+            let suffix = format!(".{method}");
+            fallback_candidates = templates
+                .functions
+                .iter()
+                .filter(|((_, arity), _)| *arity == args.len())
+                .flat_map(|(_, candidates)| candidates.iter().cloned())
+                .filter(|candidate| match checked_trait_owner {
+                    Some(owner) => candidate.trait_method.as_ref().is_some_and(|identity| {
+                        identity.method == method
+                            && (identity.trait_name == owner || identity.dispatch_owner() == owner)
+                    }),
+                    None => candidate.name.ends_with(&suffix),
+                })
+                .collect::<Vec<_>>();
+            (!fallback_candidates.is_empty()).then_some(fallback_candidates.as_slice())?
+        };
     // Checked calls whose candidates share one concrete result need no
     // argument inference to determine that result. Performing it first walks
     // nested fluent receiver chains once per ancestor and grows exponentially.
