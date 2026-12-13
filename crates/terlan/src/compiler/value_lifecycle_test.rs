@@ -210,3 +210,29 @@ fn const_generic_import_bindings_preserve_provider_arity_and_aliases() {
         }
     }
 }
+
+#[test]
+fn const_generic_product_rewrites_each_sibling_once() {
+    let mut module = parse_module_as_syntax_output(
+        r#"
+module lifecycle.siblings.
+const LIMIT: Int = 1.
+const double(value: Int): Int -> value * 2.
+type Buffer[const N: Int] = Array[N, Int].
+pub pair(): Result[{Buffer[LIMIT], Buffer[double(LIMIT)]}, Int] -> Ok({#[1], #[1, 2]}).
+"#,
+    )
+    .expect("parse nested sibling applications");
+    let report = evaluate_and_substitute_module_constants(&mut module);
+    assert!(report.diagnostics.is_empty(), "{:#?}", report.diagnostics);
+    let result = module
+        .declarations
+        .iter()
+        .find_map(|declaration| match &declaration.payload {
+            SyntaxDeclarationPayload::Function {
+                name, return_type, ..
+            } if name == "pair" => Some(return_type.text.as_str()),
+            _ => None,
+        });
+    assert_eq!(result, Some("Result[{Buffer[1], Buffer[2]}, Int]"));
+}
