@@ -27,13 +27,20 @@ pub(super) fn prepend(
         .checked_add(1)
         .ok_or(ManagedMemoryError::CollectionTooLarge)?;
     validate_element_count(length)?;
-    if header.form != FORM_TREE || header.start != 0 {
+    if header.form != FORM_TREE {
         let mut elements = heap.list_elements_from(descriptor, list, 0)?;
         elements.insert(0, value);
         return heap.list_from_elements(descriptor, &elements);
     }
 
     let root = tree_summary(heap, descriptor, list)?;
+    if header.start != 0 {
+        // A tail view already has a slot before its visible range. Copy the
+        // path to that slot, preserving the original list and its other views.
+        let start = header.start - 1;
+        let tree = update_node(heap, descriptor, root, start, value)?;
+        return allocate_tree_root(heap, descriptor, tree, start, length);
+    }
     let prepended = prepend_node(heap, descriptor, root, value)?;
     let tree = match prepended.overflow {
         Some(overflow) => allocate_internal(heap, descriptor, &[overflow, prepended.node])?,

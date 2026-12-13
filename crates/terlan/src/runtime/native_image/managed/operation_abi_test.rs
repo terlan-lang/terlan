@@ -645,6 +645,18 @@ fn managed_value_equality_is_structural_and_checked() {
         .expect("different list");
     let operation = encode_managed_value_equal_operation(semantic);
 
+    let empty = heap.list_from_elements(descriptor, &[]).unwrap();
+    let tree = heap
+        .list_from_elements(descriptor, &[ManagedFieldValue::Int(1); 1024])
+        .unwrap();
+    let tail = heap.list_rest(descriptor, tree).unwrap().unwrap();
+    for (a, b) in [(empty, tail), (tail, empty), (tree, tail)] {
+        assert_eq!(
+            execute_managed_operation(&mut heap, &layouts, &operation, &[word(a), word(b)]),
+            Ok(0)
+        );
+    }
+
     assert!(!managed_abi_result_is_reference(&operation));
     assert_eq!(
         execute_managed_operation(&mut heap, &layouts, &operation, &[word(left), word(same)]),
