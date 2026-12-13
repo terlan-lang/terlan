@@ -5,7 +5,6 @@ syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
 export=id/1
 function=id/1 public=true params=X:Int:core=Int return=Int return_core=Int
 function_clause=id/1#0 patterns=Var:text=X:arity=0 core_patterns=Var(X) pattern_proof=lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(X)) guard=none body=Var:core=Var(X):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(X)):proof=lean-covered:text=X:arity=0
-binding_fingerprint=681689538db38de8
 binding=43de951018a4d5ed region=0f242f91df7fb65c name=X kind=Pattern path=function:id/1:function:id:clause:0:head:0
 binding_reference=43de951018a4d5ed name=X path=function:id/1:function:id:clause:0:body
 termination_schema=terlan.core_termination.v1

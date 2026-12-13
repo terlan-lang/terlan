@@ -378,7 +378,37 @@ fn typed_stage_snapshot(diagnostics: &[crate::terlan_typeck::Diagnostic]) -> Str
 
 /// Renders a deterministic CoreIR stage snapshot.
 fn core_stage_snapshot(core: &crate::terlan_typeck::CoreModule) -> String {
-    normalize_golden_text(&core.contract_text())
+    core.binding_identities
+        .validate()
+        .expect("valid binding evidence");
+    // The fingerprint includes source offsets. Validate it against the actual
+    // evidence above; snapshot binding identities and references, not offsets.
+    let semantic_contract = core
+        .contract_text()
+        .lines()
+        .filter(|line| !line.starts_with("binding_fingerprint="))
+        .collect::<Vec<_>>()
+        .join("\n");
+    normalize_golden_text(&semantic_contract)
+}
+
+#[test]
+fn phase_binding_snapshot_is_layout_independent_without_ignoring_stale_evidence() {
+    let lower = |source: &str| {
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source)
+            .expect("parse binding contract");
+        let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+        crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
+    };
+    let first = lower("module layout. pub identity(value: Int): Int -> value.");
+    let mut shifted = lower("module layout.\n\n// Layout has no binding semantics.\npub identity(value: Int): Int -> value.");
+    assert_ne!(
+        first.binding_identities.fingerprint,
+        shifted.binding_identities.fingerprint
+    );
+    assert_eq!(core_stage_snapshot(&first), core_stage_snapshot(&shifted));
+    shifted.binding_identities.fingerprint = first.binding_identities.fingerprint;
+    assert!(shifted.binding_identities.validate().is_err());
 }
 
 /// Asserts one fixture matches every phase-contract golden snapshot.

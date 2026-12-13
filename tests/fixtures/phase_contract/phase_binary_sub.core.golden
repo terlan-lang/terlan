@@ -5,7 +5,6 @@ syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
 export=subtract/2
 function=subtract/2 public=true params=x:Int:core=Int,y:Int:core=Int return=Int return_core=Int
 function_clause=subtract/2#0 patterns=Var:text=x:arity=0,Var:text=y:arity=0 core_patterns=Var(x),Var(y) pattern_proof=lean-covered,lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(x)),structural-core-pattern(freshness=runtime-bindings-required;target=Var(y)) guard=none body=BinaryOp:core=BinaryOp(-;Var(x), Var(y)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=BinaryOp(-;Var(x), Var(y))):proof=lean-covered:op=-:arity=2:children=[Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=lean-covered:text=x:arity=0;Var:core=Var(y):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(y)):proof=lean-covered:text=y:arity=0]
-binding_fingerprint=05aef141c73421db
 binding=700832e46c3d7e45 region=0581419ba6ccbb85 name=x kind=Pattern path=function:subtract/2:function:subtract:clause:0:head:0
 binding=68c008e468819395 region=0581419ba6ccbb85 name=y kind=Pattern path=function:subtract/2:function:subtract:clause:0:head:1
 binding_reference=700832e46c3d7e45 name=x path=function:subtract/2:function:subtract:clause:0:body:child:0

@@ -7,7 +7,6 @@ function=call_it/0 public=true params= return=Int return_core=Int
 function=identity/1 public=false params=x:Int:core=Int return=Int return_core=Int
 function_clause=call_it/0#0 patterns= core_patterns= pattern_proof= pattern_preservation= guard=none body=Call:core=Call(identity;Int(1)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Call(identity;Int(1))):proof=lean-covered:arity=1:children=[Var:core=Var(identity):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(identity)):proof=lean-covered:text=identity:arity=0;Int:core=Int(1):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Int(1)):proof=lean-covered:text=1:arity=0]
 function_clause=identity/1#0 patterns=Var:text=x:arity=0 core_patterns=Var(x) pattern_proof=lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(x)) guard=none body=Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=lean-covered:text=x:arity=0
-binding_fingerprint=1ddbb32c0e2c69fd
 binding=2a54c2287faceaf9 region=e5244c9d32f67118 name=x kind=Pattern path=function:identity/1:function:identity:clause:0:head:0
 binding_reference=2a54c2287faceaf9 name=x path=function:identity/1:function:identity:clause:0:body
 termination_schema=terlan.core_termination.v1

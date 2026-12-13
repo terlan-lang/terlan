@@ -5,7 +5,6 @@ syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
 export=same/2
 function=same/2 public=true params=x:Int:core=Int,y:Int:core=Int return=Bool return_core=Bool
 function_clause=same/2#0 patterns=Var:text=x:arity=0,Var:text=y:arity=0 core_patterns=Var(x),Var(y) pattern_proof=lean-covered,lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(x)),structural-core-pattern(freshness=runtime-bindings-required;target=Var(y)) guard=none body=BinaryOp:core=BinaryOp(==;Var(x), Var(y)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=BinaryOp(==;Var(x), Var(y))):proof=lean-covered:op===:arity=2:children=[Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=lean-covered:text=x:arity=0;Var:core=Var(y):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(y)):proof=lean-covered:text=y:arity=0]
-binding_fingerprint=916330cd56d7b6cb
 binding=3dce59b45a4b3fff region=32e5068dd1b235c3 name=x kind=Pattern path=function:same/2:function:same:clause:0:head:0
 binding=366b2fb456788d97 region=32e5068dd1b235c3 name=y kind=Pattern path=function:same/2:function:same:clause:0:head:1
 binding_reference=3dce59b45a4b3fff name=x path=function:same/2:function:same:clause:0:body:child:0
