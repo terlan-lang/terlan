@@ -533,12 +533,11 @@ fn run_built_native_image_with_runner_mode(
 ) -> Result<ExitCode, String> {
     let artifact = find_native_image_for_source(&state.out_dir, source_path)?;
     let mut command = Command::new(runner);
+    if streaming {
+        command.env("TERLAN_RUN_STDIO", "1");
+    }
     command.arg("run").arg(&artifact);
-    if source_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        == Some("terls")
-    {
+    if source_path.extension().is_some_and(|ext| ext == "terls") {
         command.arg("--script-eval");
     }
     command.arg("--").args(program_arguments);

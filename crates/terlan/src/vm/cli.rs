@@ -160,14 +160,33 @@ pub(super) fn run() -> ExitCode {
             storage_bindings,
         } => {
             let mut output = |line: &str| println!("{line}");
-            match run_path(
-                &source,
-                &entry,
-                result_mode,
-                &program_arguments,
-                &storage_bindings,
-                &mut output,
-            ) {
+            let result = if is_tvm_image_path(&source)
+                && std::env::var("TERLAN_RUN_STDIO").as_deref() == Ok("1")
+            {
+                match execution_shard_process::enter_stdio_image_owner() {
+                    Ok(Some(status)) => return status,
+                    Ok(None) => run_tvm_image_in_shard(
+                        &source,
+                        &entry,
+                        result_mode,
+                        &program_arguments,
+                        &storage_bindings,
+                        &mut output,
+                    )
+                    .map(|_| ()),
+                    Err(message) => Err(message),
+                }
+            } else {
+                run_path(
+                    &source,
+                    &entry,
+                    result_mode,
+                    &program_arguments,
+                    &storage_bindings,
+                    &mut output,
+                )
+            };
+            match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(message) => {
                     eprintln!("{message}");
