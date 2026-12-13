@@ -122,3 +122,55 @@ fn terminating_a_run_reaps_the_shard_even_during_request_delivery() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("execution_shard.terminate"));
     assert!(!std::path::Path::new(&format!("/proc/{shard}")).exists());
 }
+
+#[test]
+fn streaming_script_owns_stdin_and_stdout_across_shard_admission() {
+    use crate::aot_fixture_directory::FixtureDirectory;
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let fixture = FixtureDirectory::new("streaming-shard");
+    let root = fixture.path();
+    let script = root.join("echo.terls");
+    std::fs::write(
+        &script,
+        r#"import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.Console.{read_line, println}.
+
+echo(): Bool ->
+    case read_line(128) {
+        Ok(Some(line)) -> let _printed = println(line); echo();
+        Ok(None) -> true;
+        Err(_) -> false
+    }.
+
+assert(echo());
+Unit.
+"#,
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .env("TERLAN_RUN_STDIO", "1")
+        .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+        .arg("run")
+        .arg(&script)
+        .arg("--out-dir")
+        .arg(root.join("build"))
+        .arg("--cache-dir")
+        .arg(root.join("cache"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = b"first\nTVMSHRQ1\nlast\n";
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(result.stdout, input);
+}

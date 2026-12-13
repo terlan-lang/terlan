@@ -125,12 +125,6 @@ fn application_output_policy_separates_runs_tests_and_protocol_operations() {
 
 #[test]
 fn process_crash_enters_the_shared_restart_state_machine() {
-    let _persistent_owner: fn(&mut Command, &str) -> Result<ExitCode, String> =
-        supervise_runtime_owner;
-    let _interactive_owner: fn(&mut Command, &str) -> Result<ExitCode, String> =
-        supervise_interactive_owner;
-    let _interactive_entry: fn(&str) -> Result<Option<ExitCode>, String> =
-        enter_interactive_command_owner;
     let mut lifecycle = ProcessShardLifecycle::new("test-process-41").unwrap();
     let rendered = lifecycle.crash("error[execution_shard.crash]: signal 11".to_string());
 
