@@ -9,6 +9,7 @@ import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
 import std.io.Directory.{create_temporary, remove_all}.
 import std.io.File.{exists}.
+import std.system.Environment.
 
 @test
 pub median_preserves_units_and_handles_unordered_samples(): Bool ->
@@ -35,3 +36,17 @@ let rejected =
 let untouched = not exists(path);
 let removed = remove_all(directory) == Ok(Unit);
 rejected and untouched and removed).
+
+@test
+pub one_sample_checks_artifact_parity_and_reconstructs_both_workloads(): Bool ->
+    let compiler =
+        case Environment.get("TERLC") {
+            Some(path) -> path;
+            None -> String.append(Environment.current_directory(), "/target/debug/terlc")
+        };
+    when {
+        Ok(directory) <- create_temporary("terlan-compilation-suite-smoke-")
+    } else {
+        _ -> false
+    };
+    (let path = String.append(directory, "/samples"); let passed = Suite.run(compiler, path, 1, 1, 1) and Suite.summarize(path, 1) and not Suite.summarize(path, 3); let removed = remove_all(directory) == Ok(Unit); passed and removed).
