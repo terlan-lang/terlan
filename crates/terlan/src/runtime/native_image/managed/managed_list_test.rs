@@ -675,3 +675,49 @@ fn list_admission_rejects_wrong_types_nonfinite_values_and_descriptors() {
     assert_eq!(heap.list_first(&int_descriptor, empty), Ok(None));
     assert_eq!(heap.list_rest(&int_descriptor, empty), Ok(None));
 }
+
+/// Re-read regular and relaxed tail views across a moving collection.
+#[test]
+fn sliced_tree_lookup_and_traversal_agree_after_relocation() {
+    let descriptor =
+        ManagedListDescriptor::new("List[Int]", ManagedFieldType::Int).expect("descriptor");
+    for length in [1024, 1025] {
+        let mut heap = heap();
+        let values = ints(length);
+        let mut list = heap.list_from_elements(&descriptor, &values).expect("tree");
+        for _ in 0..31 {
+            list = heap
+                .list_rest(&descriptor, list)
+                .expect("rest")
+                .expect("tail");
+        }
+        let mut roots = [ManagedRoot::new(
+            heap.owner(),
+            RootLocation::ActorState { slot: 0 },
+            list.erase(),
+        )];
+        heap.collect(&mut roots, usize::MAX).expect("collect");
+        assert_eq!(
+            heap.list_first(&descriptor, list),
+            Err(ManagedMemoryError::StaleReference)
+        );
+        assert_eq!(
+            heap.list_elements(&descriptor, list),
+            Err(ManagedMemoryError::StaleReference)
+        );
+        let moved = roots[0].reference().cast();
+        let expected = &values[31..];
+        assert_eq!(heap.list_first(&descriptor, moved), Ok(Some(expected[0])));
+        assert_eq!(
+            heap.list_elements(&descriptor, moved).expect("traversal"),
+            expected
+        );
+        for (index, value) in expected.iter().enumerate() {
+            assert_eq!(heap.list_get(&descriptor, moved, index), Ok(*value));
+        }
+        assert_eq!(
+            heap.list_get(&descriptor, moved, expected.len()),
+            Err(ManagedMemoryError::CollectionIndexOutOfBounds)
+        );
+    }
+}

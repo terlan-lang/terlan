@@ -189,23 +189,20 @@ impl ActorHeap {
         descriptor: &ManagedListDescriptor,
         list: TvmRef<ManagedList>,
     ) -> Result<ManagedListProfile, ManagedMemoryError> {
-        let (header, payload) = read_root(self, descriptor, list)?;
+        let (header, _) = read_root(self, descriptor, list)?;
         match header.form {
             FORM_EMPTY => Ok(ManagedListProfile::Empty),
             FORM_INLINE => Ok(ManagedListProfile::Inline),
             FORM_TREE => {
                 let tree = self.reference_field(list, TREE_REFERENCE_OFFSET)?;
                 let node = read_node(self, descriptor, tree.cast())?;
-                if node.kind == NODE_RELAXED || node.relaxed_descendant {
+                if node.kind == NODE_RELAXED {
                     Ok(ManagedListProfile::RelaxedTree)
                 } else {
                     Ok(ManagedListProfile::RegularTree)
                 }
             }
-            _ => {
-                let _ = payload;
-                Err(ManagedMemoryError::CorruptedCollection)
-            }
+            _ => Err(ManagedMemoryError::CorruptedCollection),
         }
     }
 
@@ -216,7 +213,18 @@ impl ActorHeap {
         list: TvmRef<ManagedList>,
         index: usize,
     ) -> Result<ManagedFieldValue, ManagedMemoryError> {
-        let (header, payload) = read_root(self, descriptor, list)?;
+        let root = read_root(self, descriptor, list)?;
+        self.list_element(descriptor, list, root, index)
+    }
+
+    /// Reads from an already validated list root, including sliced trees.
+    fn list_element(
+        &self,
+        descriptor: &ManagedListDescriptor,
+        list: TvmRef<ManagedList>,
+        (header, payload): (RootHeader, &[u8]),
+        index: usize,
+    ) -> Result<ManagedFieldValue, ManagedMemoryError> {
         if index >= header.length {
             return Err(ManagedMemoryError::CollectionIndexOutOfBounds);
         }
@@ -231,7 +239,8 @@ impl ActorHeap {
                     .checked_add(index)
                     .ok_or(ManagedMemoryError::CorruptedCollection)?;
                 let tree = self.reference_field(list, TREE_REFERENCE_OFFSET)?;
-                node_get(self, descriptor, tree.cast(), absolute)
+                let node = read_node(self, descriptor, tree.cast())?;
+                traversal::node_get(self, descriptor, &node, absolute)
             }
             _ => Err(ManagedMemoryError::CorruptedCollection),
         }
@@ -243,10 +252,12 @@ impl ActorHeap {
         descriptor: &ManagedListDescriptor,
         list: TvmRef<ManagedList>,
     ) -> Result<Option<ManagedFieldValue>, ManagedMemoryError> {
-        if self.list_is_empty(descriptor, list)? {
+        let root = read_root(self, descriptor, list)?;
+        validate_element_count(root.0.length)?;
+        if root.0.length == 0 {
             Ok(None)
         } else {
-            self.list_get(descriptor, list, 0).map(Some)
+            self.list_element(descriptor, list, root, 0).map(Some)
         }
     }
 
@@ -404,14 +415,15 @@ impl ActorHeap {
     }
 }
 
-/// Decoded immutable private RRB node header.
+/// Validated RRB node. Its payload borrow prevents heap mutation or relocation.
 #[derive(Clone, Copy, Debug)]
-struct NodeHeader {
+struct NodeView<'a> {
+    reference: TvmRef<RrbNode>,
+    payload: &'a [u8],
     kind: u8,
     height: u8,
     count: usize,
     total: usize,
-    relaxed_descendant: bool,
 }
 
 /// Validates one list element against its exact scalar type or declared
@@ -449,61 +461,16 @@ fn decode_list_slot(
     decode_typed_slot(heap, object, payload, offset, descriptor.element_type)
 }
 
-/// Traverses one RRB node using regular arithmetic or relaxed cumulative sizes.
-fn node_get(
-    heap: &ActorHeap,
-    descriptor: &ManagedListDescriptor,
-    node: TvmRef<RrbNode>,
-    index: usize,
-) -> Result<ManagedFieldValue, ManagedMemoryError> {
-    let header = read_node(heap, descriptor, node)?;
-    if index >= header.total {
-        return Err(ManagedMemoryError::CollectionIndexOutOfBounds);
-    }
-    let payload = heap.read(node)?;
-    if header.kind == NODE_LEAF {
-        let offset = packed_slot_offset(descriptor.element_type, NODE_HEADER_BYTES, index)?;
-        return decode_list_slot(heap, descriptor, node.erase(), payload, offset);
-    }
-    let (child_index, child_start) = if header.kind == NODE_REGULAR {
-        let first: TvmRef<RrbNode> = heap.reference_field(node, NODE_HEADER_BYTES)?.cast();
-        let child_total = read_node(heap, descriptor, first)?.total;
-        (index / child_total, (index / child_total) * child_total)
-    } else if header.kind == NODE_RELAXED {
-        let sizes_offset = NODE_HEADER_BYTES + header.count * 8;
-        let mut prior = 0;
-        let mut selected = None;
-        for child in 0..header.count {
-            let cumulative = read_u64(payload, sizes_offset + child * 8)?;
-            if index < cumulative {
-                selected = Some((child, prior));
-                break;
-            }
-            prior = cumulative;
-        }
-        selected.ok_or(ManagedMemoryError::CorruptedCollection)?
-    } else {
-        return Err(ManagedMemoryError::CorruptedCollection);
-    };
-    if child_index >= header.count {
-        return Err(ManagedMemoryError::CorruptedCollection);
-    }
-    let child = heap
-        .reference_field(node, NODE_HEADER_BYTES + child_index * 8)?
-        .cast();
-    node_get(heap, descriptor, child, index - child_start)
-}
-
 /// Validates and reads one list root payload.
 fn read_root<'a>(
     heap: &'a ActorHeap,
     descriptor: &ManagedListDescriptor,
     list: TvmRef<ManagedList>,
 ) -> Result<(RootHeader, &'a [u8]), ManagedMemoryError> {
-    if heap.descriptor(list)?.semantic_id() != descriptor.semantic_id {
+    let (actual, payload) = heap.descriptor_and_payload(list)?;
+    if actual.semantic_id() != descriptor.semantic_id {
         return Err(ManagedMemoryError::ManagedTypeMismatch);
     }
-    let payload = heap.read(list)?;
     if read_u32(payload, 0)? != ROOT_MAGIC {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
@@ -532,18 +499,18 @@ fn read_root<'a>(
     ))
 }
 
-/// Validates and reads one private RRB node header.
-fn read_node(
-    heap: &ActorHeap,
+/// Validates a private RRB node and borrows its packed payload.
+fn read_node<'a>(
+    heap: &'a ActorHeap,
     descriptor: &ManagedListDescriptor,
     node: TvmRef<RrbNode>,
-) -> Result<NodeHeader, ManagedMemoryError> {
-    let semantic = heap.descriptor(node)?.semantic_id();
+) -> Result<NodeView<'a>, ManagedMemoryError> {
+    let (actual, payload) = heap.descriptor_and_payload(node)?;
+    let semantic = actual.semantic_id();
     if semantic != descriptor.leaf_semantic_id && semantic != descriptor.node_semantic_id {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
-    let payload = heap.read(node)?;
-    if read_u32(payload, 0)? != NODE_MAGIC {
+    if payload.len() < NODE_HEADER_BYTES || read_u32(payload, 0)? != NODE_MAGIC {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
     let kind = payload[4];
@@ -554,7 +521,6 @@ fn read_node(
             .map_err(|_| ManagedMemoryError::CorruptedCollection)?,
     ) as usize;
     let total = read_u64(payload, 8)?;
-    let relaxed_descendant = payload.get(5).is_some_and(|_| payload[4] == NODE_RELAXED);
     if count == 0
         || count > BRANCH_FACTOR
         || total == 0
@@ -564,12 +530,13 @@ fn read_node(
     {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
-    Ok(NodeHeader {
+    Ok(NodeView {
+        reference: node,
+        payload,
         kind,
         height,
         count,
         total,
-        relaxed_descendant,
     })
 }
 

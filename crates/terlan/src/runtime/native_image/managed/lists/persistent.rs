@@ -576,7 +576,7 @@ fn node_summary(
         reference,
         total: header.total,
         height: header.height,
-        relaxed: header.kind == NODE_RELAXED || header.relaxed_descendant,
+        relaxed: header.kind == NODE_RELAXED,
     })
 }
 
@@ -611,7 +611,7 @@ fn leaf_elements(
         return Err(ManagedMemoryError::CorruptedCollection);
     }
     (0..header.count)
-        .map(|index| node_get(heap, descriptor, leaf.reference, index))
+        .map(|index| traversal::node_get(heap, descriptor, &header, index))
         .collect()
 }
 

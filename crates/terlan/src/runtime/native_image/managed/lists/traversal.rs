@@ -4,6 +4,62 @@ use std::ops::Range;
 
 use super::*;
 
+/// Traverses one RRB node using regular arithmetic or relaxed cumulative sizes.
+pub(super) fn node_get(
+    heap: &ActorHeap,
+    descriptor: &ManagedListDescriptor,
+    node: &NodeView<'_>,
+    index: usize,
+) -> Result<ManagedFieldValue, ManagedMemoryError> {
+    if index >= node.total {
+        return Err(ManagedMemoryError::CollectionIndexOutOfBounds);
+    }
+    if node.kind == NODE_LEAF {
+        let offset = packed_slot_offset(descriptor.element_type, NODE_HEADER_BYTES, index)?;
+        return decode_list_slot(
+            heap,
+            descriptor,
+            node.reference.erase(),
+            node.payload,
+            offset,
+        );
+    }
+    let (child_index, child_start) = if node.kind == NODE_REGULAR {
+        let first: TvmRef<RrbNode> = heap
+            .reference_field(node.reference, NODE_HEADER_BYTES)?
+            .cast();
+        let first = read_node(heap, descriptor, first)?;
+        if index < first.total {
+            return node_get(heap, descriptor, &first, index);
+        }
+        let child_index = index / first.total;
+        (child_index, child_index * first.total)
+    } else if node.kind == NODE_RELAXED {
+        let sizes_offset = NODE_HEADER_BYTES + node.count * 8;
+        let mut prior = 0;
+        let mut selected = None;
+        for child in 0..node.count {
+            let cumulative = read_u64(node.payload, sizes_offset + child * 8)?;
+            if index < cumulative {
+                selected = Some((child, prior));
+                break;
+            }
+            prior = cumulative;
+        }
+        selected.ok_or(ManagedMemoryError::CorruptedCollection)?
+    } else {
+        return Err(ManagedMemoryError::CorruptedCollection);
+    };
+    if child_index >= node.count {
+        return Err(ManagedMemoryError::CorruptedCollection);
+    }
+    let child = heap
+        .reference_field(node.reference, NODE_HEADER_BYTES + child_index * 8)?
+        .cast();
+    let child = read_node(heap, descriptor, child)?;
+    node_get(heap, descriptor, &child, index - child_start)
+}
+
 pub(super) fn visit(
     heap: &ActorHeap,
     descriptor: &ManagedListDescriptor,
@@ -39,7 +95,8 @@ pub(super) fn visit(
                 .checked_add(start)
                 .ok_or(ManagedMemoryError::CorruptedCollection)?;
             let tree = heap.reference_field(list, TREE_REFERENCE_OFFSET)?.cast();
-            visit_node(heap, descriptor, tree, start..end, visitor)
+            let tree = read_node(heap, descriptor, tree)?;
+            visit_node(heap, descriptor, &tree, start..end, visitor)
         }
         _ => Err(ManagedMemoryError::CorruptedCollection),
     }
@@ -48,43 +105,41 @@ pub(super) fn visit(
 fn visit_node(
     heap: &ActorHeap,
     descriptor: &ManagedListDescriptor,
-    node: TvmRef<RrbNode>,
+    node: &NodeView<'_>,
     range: Range<usize>,
     visitor: &mut impl FnMut(ManagedFieldValue) -> Result<(), ManagedMemoryError>,
 ) -> Result<(), ManagedMemoryError> {
-    let header = read_node(heap, descriptor, node)?;
-    if range.start > range.end || range.end > header.total {
+    if range.start > range.end || range.end > node.total {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
-    let payload = heap.read(node)?;
-    if header.kind == NODE_LEAF {
-        if header.total != header.count {
+    if node.kind == NODE_LEAF {
+        if node.total != node.count {
             return Err(ManagedMemoryError::CorruptedCollection);
         }
         return visit_slots(
             heap,
             descriptor,
-            node.erase(),
-            payload,
+            node.reference.erase(),
+            node.payload,
             NODE_HEADER_BYTES,
             range,
             visitor,
         );
     }
     let mut prior = 0usize;
-    for index in 0..header.count {
+    for index in 0..node.count {
         let child = heap
-            .reference_field(node, NODE_HEADER_BYTES + index * 8)?
+            .reference_field(node.reference, NODE_HEADER_BYTES + index * 8)?
             .cast();
-        let child_header = read_node(heap, descriptor, child)?;
-        if child_header.height.checked_add(1) != Some(header.height) {
+        let child_view = read_node(heap, descriptor, child)?;
+        if child_view.height.checked_add(1) != Some(node.height) {
             return Err(ManagedMemoryError::CorruptedCollection);
         }
         let end = prior
-            .checked_add(child_header.total)
+            .checked_add(child_view.total)
             .ok_or(ManagedMemoryError::CorruptedCollection)?;
-        if header.kind == NODE_RELAXED
-            && read_u64(payload, NODE_HEADER_BYTES + header.count * 8 + index * 8)? != end
+        if node.kind == NODE_RELAXED
+            && read_u64(node.payload, NODE_HEADER_BYTES + node.count * 8 + index * 8)? != end
         {
             return Err(ManagedMemoryError::CorruptedCollection);
         }
@@ -92,14 +147,14 @@ fn visit_node(
             visit_node(
                 heap,
                 descriptor,
-                child,
+                &child_view,
                 range.start.saturating_sub(prior)..range.end.min(end) - prior,
                 visitor,
             )?;
         }
         prior = end;
     }
-    if prior != header.total {
+    if prior != node.total {
         return Err(ManagedMemoryError::CorruptedCollection);
     }
     Ok(())
