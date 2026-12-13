@@ -5,7 +5,6 @@ syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
 export=negate/1
 function=negate/1 public=true params=value:Int:core=Int return=Int return_core=Int
 function_clause=negate/1#0 patterns=Var:text=value:arity=0 core_patterns=Var(value) pattern_proof=lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(value)) guard=none body=UnaryOp:core=UnaryOp(-;Var(value)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=UnaryOp(-;Var(value))):proof=lean-covered:op=-:arity=1:children=[Var:core=Var(value):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(value)):proof=lean-covered:text=value:arity=0]
-binding_fingerprint=7d5c867780a3a3d2
 binding=12909aa9a9e4f432 region=7b729cc3467da5ee name=value kind=Pattern path=function:negate/1:function:negate:clause:0:head:0
 binding_reference=12909aa9a9e4f432 name=value path=function:negate/1:function:negate:clause:0:body:child:0
 termination_schema=terlan.core_termination.v1

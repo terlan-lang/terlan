@@ -5,7 +5,6 @@ syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
 export=greater_than/2
 function=greater_than/2 public=true params=x:Int:core=Int,y:Int:core=Int return=Bool return_core=Bool
 function_clause=greater_than/2#0 patterns=Var:text=x:arity=0,Var:text=y:arity=0 core_patterns=Var(x),Var(y) pattern_proof=lean-covered,lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(x)),structural-core-pattern(freshness=runtime-bindings-required;target=Var(y)) guard=none body=BinaryOp:core=BinaryOp(>;Var(x), Var(y)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=BinaryOp(>;Var(x), Var(y))):proof=lean-covered:op=>:arity=2:children=[Var:core=Var(x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(x)):proof=lean-covered:text=x:arity=0;Var:core=Var(y):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(y)):proof=lean-covered:text=y:arity=0]
-binding_fingerprint=a95016aff0360bab
 binding=5ad65f4f024fc9bc region=2999ec045dd0f426 name=x kind=Pattern path=function:greater_than/2:function:greater_than:clause:0:head:0
 binding=659f894f0905a524 region=2999ec045dd0f426 name=y kind=Pattern path=function:greater_than/2:function:greater_than:clause:0:head:1
 binding_reference=5ad65f4f024fc9bc name=x path=function:greater_than/2:function:greater_than:clause:0:body:child:0

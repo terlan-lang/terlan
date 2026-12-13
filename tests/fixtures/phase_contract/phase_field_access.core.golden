@@ -7,7 +7,6 @@ export=Point:type
 type=Point visibility=Public params= body= body_core=Struct(Point;x:Int)
 function=read/1 public=true params=point:Point:core=Named(Point) return=Int return_core=Int
 function_clause=read/1#0 patterns=Var:text=point:arity=0 core_patterns=Var(point) pattern_proof=lean-covered pattern_preservation=structural-core-pattern(freshness=runtime-bindings-required;target=Var(point)) guard=none body=FieldAccess:core=FieldAccess(Var(point).x):preservation=structural-core-expr(freshness=no-runtime-bindings;target=FieldAccess(Var(point).x)):proof=lean-covered:text=x:arity=1:children=[Var:core=Var(point):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(point)):proof=lean-covered:text=point:arity=0]
-binding_fingerprint=464022143e11f394
 binding=b84cc918beae1d28 region=30e4930401b2b93d name=point kind=Pattern path=function:read/1:function:read:clause:0:head:0
 binding_reference=b84cc918beae1d28 name=point path=function:read/1:function:read:clause:0:body:child:0
 termination_schema=terlan.core_termination.v1
