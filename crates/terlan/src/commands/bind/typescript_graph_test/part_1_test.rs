@@ -983,14 +983,16 @@ fn queried_generic_function_keeps_provider_types_and_the_record_return() {
     );
     let source =
         std::fs::read_to_string(options.output.join(service["source"].as_str().unwrap())).unwrap();
-    assert!(
-        source.contains("import std.js.Record.{PropertyKeyed, RawValue}."),
-        "{source}"
-    );
-    assert!(
-        source.contains("<T: PropertyKeyed[T], T: RawValue[T]>"),
-        "{source}"
-    );
+    for name in ["call", "call_without_options"] {
+        assert_generated_bounds(
+            &source,
+            name,
+            &[
+                "std.js.Record.PropertyKeyed[T]",
+                "std.js.Record.RawValue[T]",
+            ],
+        );
+    }
     let tokens = module(&bindings, "fixture.sdk.Tokens");
     assert_eq!(
         member(tokens, "proxy")["return_type"],
