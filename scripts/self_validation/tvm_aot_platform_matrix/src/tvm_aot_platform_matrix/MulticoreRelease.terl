@@ -517,10 +517,13 @@ mutation_rejected(report: Json, field: String, value: Json): Bool ->
 
 pub self_test(): Bool ->
     let root = Environment.current_directory();
+    let inventory_path = child(root, "docs/runtime/TVM_MULTICORE_INVARIANT_INVENTORY.json");
     when {
         Some(makefile) <- repository_make_source(root);
         Ok(workflow) <- read_text(child(root, ".github/workflows/release.yml"));
-        Ok(inventory_source) <- read_text(child(root, "docs/runtime/TVM_MULTICORE_INVARIANT_INVENTORY.json"));
+        Some(identity) <- required_source_identity(root);
+        Some(inventory_source) <- required_text(inventory_path, "runtime invariant inventory cannot be read");
+        Some(inventory_digest) <- required_digest(inventory_path, "runtime invariant inventory cannot be hashed");
         Ok(inventory) <- Json.parse(inventory_source);
         Ok(contract_source) <- read_text(child(root, "docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md"));
         Some(closeout) <-
@@ -531,18 +534,13 @@ pub self_test(): Bool ->
                 Json.object()
                     .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer.v1"))
                     .put("decision", Json.string("pass"))
-                    .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
-                    .put(
-                        "source_tree_sha256",
-                        Json.string(
-                            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-                        ),
-                    ),
+                    .put("source_revision", Json.string(identity.revision))
+                    .put("source_tree_sha256", Json.string(identity.sha256)),
                 inventory,
                 inventory_source,
                 contract_source,
-                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                identity.revision,
+                identity.sha256,
                 true,
                 "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
                 "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
@@ -551,6 +549,7 @@ pub self_test(): Bool ->
         _ -> false
     };
     if {
+        inventory_digest != sha256(inventory_source) -> failure("inventory digest does not match the parsed source");
         not validate_makefile(makefile) -> failure("release Make contract drifted");
         not validate_workflow(workflow) -> failure("release workflow contract drifted");
         not validate_closeout(closeout) -> failure("valid release closeout was rejected");
