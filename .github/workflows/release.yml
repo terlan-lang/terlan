@@ -25,7 +25,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  script-tools:
+    name: Build this run's script tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-terlan-script-runner
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: script-runner-${{ github.sha }}
+          path: target/script-runner
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
   revision:
+    needs: script-tools
     name: Require exact release revision
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -101,6 +120,8 @@ jobs:
       - name: Restore the typed candidate-plan verifier
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          from-workflow: "true"
       - name: Download the exact Compiler CI candidate plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -472,11 +493,9 @@ jobs:
           target: ${{ matrix.target.id }}
           native-providers: ${{ matrix.target.native-providers }}
 
-      - name: Setup Terlan release scripts
+      - name: Build target-native Terlan release scripts
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
-        with:
-          allow-compatible-fallback: "true"
 
       - name: Download exact target-native release binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -750,6 +769,8 @@ jobs:
       - name: Restore the typed candidate-plan executor
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          from-workflow: "true"
 
       - name: Download the verified candidate plan
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

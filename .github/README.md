@@ -65,29 +65,13 @@ same Chromium archive again.
 
 Compiler CI calls `source-preflight.yml` once. A change-classification job
 distinguishes product inputs from workflow and documentation contracts.
-The classifier is Terlan source with 100% declaration coverage. Separate
-content-addressed caches own the `terlc`/`terlan-vm` binaries, classifier image,
-and formatting images. The binary key excludes Rust test modules and Terlan
-library/script inputs, so test-only and orchestration-only commits cannot force
-a compiler rebuild; each compiled script key includes its actual standard
-library and source inputs plus the compiler binary that produced it. Change
-classification, source preflight, and candidate-plan generation deliberately
-use the newest compatible typed script runner: script capability is separate
-from release eligibility, so candidate tooling may orchestrate a red build.
-The compiler-suite preparation job is the sole owner that builds the exact
-candidate compiler, VM, worker, quality tool, and shared Rust harness. It
-restores the suite cache before building those tools, then publishes the exact
-tool cache for every downstream consumer. Only complete independent evidence
-permits publication.
-Source preflight does not restore Cargo registry or multi-gigabyte compiled
-Rust caches and does not compile Rust tests. Its inventory gate runs through the cached Terlan
-script runner; the compiler job is the sole owner of Rust test compilation.
-Compiled dependency caches are keyed by toolchain, target ABI, profile, and
-Cargo manifests rather than commit SHA, so source-only commits reuse the same
-dependency layer while Cargo fingerprints rebuild changed workspace code. The
-suite preparation job restores that layer before the exact candidate build;
-classification never delays source preflight by compiling Rust and no later
-job may independently rebuild the exact candidate toolchain.
+The classifier is Terlan source with 100% declaration coverage. Each workflow builds its
+Linux script tools once from the checkout. Other jobs download the artifact
+from the same run and verify the compiler inputs and binary digest before
+compiling the requested scripts. A missing artifact or failed verification
+fails the job. The classifier runs in its own five-minute job after the build.
+Target-native release jobs build locally for their platform. Cargo registry
+and Rust test harness caches remain independent of the script runner.
 Release-candidate validation runs compiler tests before the destructive clean
 artifact-budget measurement. The measurement remains authoritative, but it can
 no longer erase restored compiler inputs before the first test result appears.
