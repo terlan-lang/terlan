@@ -459,7 +459,11 @@ cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
 set -eu
 case "$*" in
   'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
-    printf 'preflight:negative-api\ncommands-doctor\nshell\n'
+    printf 'preflight:negative-api\n%s\nshell\n' "${HOOK_TEST_LANE:-commands-doctor}"
+    ;;
+  'test '*)
+    printf 'late-contract\n' >> "$HOOK_ORDER_CALLS"
+    exit 0
     ;;
   'run scripts/self_validation/StdlibValidationMain.terl -- negative-api')
     printf 'late-negative-api\n' >> "$HOOK_ORDER_CALLS"
@@ -507,6 +511,22 @@ refresh_early_toolchain
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-status-two.log"
+)
+# Later successful Terlan tests must never mask a failed Rust suite.
+(
+  cd "$temporary/early-bindings"
+  calls="$temporary/early-native-ir.calls"
+  : > "$calls"
+  status=0
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_TEST_LANE=native-ir \
+    HOOK_ORDER_CALLS="$calls" HOOK_CARGO_STATUS=101 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/early-native-ir.log" 2>&1 || status=$?
+  test "$status" = 101
+  grep -Fq 'compiler::native_ir::' "$calls"
+  test "$(wc -l < "$calls")" = 1
+  grep -Fq 'early affected Rust lane failed: native-ir' "$temporary/early-native-ir.log"
+  test -z "$(find cache -name 'native-ir-*.passed' -print -quit)"
 )
 # Successful affected Rust lanes are sealed by their admitted inputs. A retry
 # reuses that result, while an explicit forced run executes it again.
