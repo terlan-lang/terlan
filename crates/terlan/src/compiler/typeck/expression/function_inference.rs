@@ -68,14 +68,91 @@ pub(crate) fn infer_function_with_explicit_type_args(
     let first_var = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first_var);
     bind_explicit_call_type_args(&instantiated, function_name, type_args, ctx, subst)?;
-    infer_instantiated_function_with_bounds_from(
-        &instantiated,
-        function_name,
-        args,
-        ctx,
-        subst,
-        Some(first_var),
-    )
+    let infer = |trial: &mut HashMap<TypeVarId, Type>| {
+        infer_instantiated_function_with_bounds_from(
+            &instantiated,
+            function_name,
+            args,
+            ctx,
+            trial,
+            Some(first_var),
+        )
+    };
+    if !type_args.is_empty()
+        || instantiated.bounds.is_empty()
+        || !args.iter().any(is_union_alternative)
+    {
+        return infer(subst);
+    }
+
+    // Exact implementations win. Only reconsider a singleton after the
+    // ordinary call fails, keeping each trial's substitutions isolated.
+    let mut trial = subst.clone();
+    match infer(&mut trial) {
+        Ok(result) => {
+            *subst = trial;
+            Ok(result)
+        }
+        Err(original) => {
+            let mut contextual = subst.clone();
+            if infer_union_inputs(&instantiated, args, ctx, &mut contextual, first_var) {
+                if let Ok(result) = infer(&mut contextual) {
+                    *subst = contextual;
+                    return Ok(result);
+                }
+            }
+            Err(original)
+        }
+    }
+}
+
+fn is_union_alternative(ty: &Type) -> bool {
+    matches!(ty, Type::LiteralAtom(_))
+        || matches!(ty, Type::Tuple(items) if matches!(items.first(), Some(Type::LiteralAtom(_))))
+}
+
+fn infer_union_inputs(
+    scheme: &FunctionScheme,
+    args: &[Type],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    floor: TypeVarId,
+) -> bool {
+    let mut inputs = Vec::new();
+    let mut anchors = Vec::new();
+    for (index, (parameter, actual)) in scheme.params.iter().zip(args).enumerate() {
+        if defer_call_argument(scheme, index, ctx) {
+            continue;
+        }
+        if matches!(parameter, Type::Var(_)) && is_union_alternative(actual) {
+            inputs.push((parameter, actual));
+        } else {
+            if check_argument(parameter, actual, ctx, subst).is_err() {
+                return false;
+            }
+            let arg = apply_subst(actual, subst);
+            if max_type_var(&arg).is_none() && !matches!(arg, Type::Never | Type::Dynamic) {
+                anchors.push(parameter);
+            }
+        }
+    }
+    // A concrete argument in the same bound must identify the contract.
+    // The existing refinement pass declines conflicting implementations.
+    let mut anchored = scheme.clone();
+    anchored.bounds.retain(|bound| {
+        inputs
+            .iter()
+            .any(|(param, _)| bound.trait_args.contains(param))
+            && anchors.iter().any(|param| bound.trait_args.contains(param))
+    });
+    if anchored.bounds.is_empty() {
+        return false;
+    }
+    trait_bounds::refine_with_inputs(&anchored, ctx, subst, floor, &inputs);
+    inputs.iter().any(|(param, actual)| {
+        let domain = expand_type_aliases(&apply_subst(param, subst), ctx.aliases);
+        matches!(domain, Type::Union(_)) && is_subtype_with_aliases(actual, &domain, ctx.aliases)
+    })
 }
 
 fn call_type_var_floor(

@@ -292,7 +292,7 @@ struct TypeCheckInputs<'a> {
     database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
     import_maps: TypeCheckImportMaps,
     local_aliases: HashMap<String, TypeAlias>,
-    alias_extra_names: HashSet<String>,
+    local_type_names: HashSet<String>,
     kind_diagnostics: Vec<Diagnostic>,
     macro_decl_diagnostics: Vec<Diagnostic>,
     trait_decl_diagnostics: Vec<Diagnostic>,
@@ -360,7 +360,7 @@ fn type_check_syntax_module_with_inputs<'a>(
     alias_names.extend(resolved.imported_types.keys().cloned());
     let imported_type_names =
         imported_type_names_for_module(inputs.syntax_function_module, resolved);
-    alias_names.extend(inputs.alias_extra_names);
+    alias_names.extend(inputs.local_type_names);
     alias_names.extend(primitive_type_names());
     let function_signatures = inputs.function_signatures;
     let constructor_signatures = inputs.constructor_signatures;
@@ -523,7 +523,6 @@ fn type_check_prepared_syntax_module_output(
     let mut alias_names = local_type_names.clone();
     alias_names.extend(imported_aliases.keys().cloned());
     alias_names.extend(resolved.imported_types.keys().cloned());
-    alias_names.extend(collect_syntax_alias_extra_names(module));
     alias_names.extend(primitive_type_names());
     let trait_signatures = collect_syntax_trait_signatures(module, resolved);
     let trait_method_calls =
@@ -580,7 +579,7 @@ fn type_check_prepared_syntax_module_output(
         database_schema,
         import_maps: collect_syntax_import_maps(module, &resolved.interface_map),
         local_aliases: local_aliases.clone(),
-        alias_extra_names: collect_syntax_alias_extra_names(module),
+        local_type_names,
         kind_diagnostics: collect_syntax_kind_diagnostics(module, &trait_signatures, &aliases),
         macro_decl_diagnostics: check_syntax_macro_decl_signatures(module),
         trait_decl_diagnostics,
@@ -730,7 +729,6 @@ pub fn infer_syntax_expression_type(
     let mut alias_names = collect_syntax_type_names(module);
     alias_names.extend(imported_aliases.keys().cloned());
     alias_names.extend(resolved.imported_types.keys().cloned());
-    alias_names.extend(collect_syntax_alias_extra_names(module));
     let trait_signatures = collect_syntax_trait_signatures(module, resolved);
     let trait_method_calls =
         collect_syntax_trait_method_calls(module, &alias_names, &trait_signatures, resolved);

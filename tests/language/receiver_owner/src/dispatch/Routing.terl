@@ -1,0 +1,22 @@
+module dispatch.Routing.
+
+import std.core.Option.{Option}.
+
+pub struct Router {
+}.
+
+pub constructor Router {
+    (): Router ->
+        Router {}
+}.
+
+pub trait Route[R, Input] {
+    (receiver: R) route(value: Input): Int.
+}.
+
+pub impl Route[Router, Option[Int]] for Router {
+    (receiver: Router) route(value: Option[Int]): Int -> 1.
+}.
+
+pub (receiver: Router) forward[R: Route[R, Input], Input](destination: R, value: Input): Int ->
+    destination.route(value).

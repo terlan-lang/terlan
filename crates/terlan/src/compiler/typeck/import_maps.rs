@@ -779,25 +779,3 @@ pub(super) fn collect_syntax_type_aliases(
 
     aliases
 }
-
-/// Collects additional local names that should parse as type aliases.
-///
-/// Inputs:
-/// - `module`: syntax-output module containing struct declarations.
-///
-/// Output:
-/// - Set of struct names.
-///
-/// Transformation:
-/// - Exposes local struct names to type parsing as alias-like names so struct
-///   references are accepted consistently with aliases.
-pub(super) fn collect_syntax_alias_extra_names(module: &SyntaxModuleOutput) -> HashSet<String> {
-    module
-        .declarations
-        .iter()
-        .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::Struct { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
-}

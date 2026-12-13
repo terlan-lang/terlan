@@ -21,3 +21,10 @@ pub trait Finish[Worker, State, Failure] {
  */
 pub (value: Snapshot[FsmState]) read(): FsmState ->
     value.state.
+
+/**
+ * Opens a session with a distinct setup type.
+ */
+pub trait Opening[M, S, Setup, E] {
+    (node: M) open(previous: S, setup: Setup): Result[Snapshot[S], E].
+}.

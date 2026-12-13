@@ -11,6 +11,7 @@ mod trait_lookup;
 pub(super) use record_field_type::{is_projected_argument, refine as refine_record_field_types};
 pub(crate) use record_string_key::is_key_argument;
 pub(crate) use trait_bound_refinement::refine_call_local_trait_bounds;
+pub(super) use trait_bound_refinement::refine_with_inputs;
 pub(crate) use trait_lookup::*;
 
 pub(super) fn accepts_conditional_unknown_argument(

@@ -1,0 +1,69 @@
+use super::*;
+
+const OPTION: &str = include_str!("../../../../../../std/core/Option.terl");
+const INTEGERS: &str = r#"
+impl Route[Router, Option[Int]] for Router {
+    (receiver: Router) route(value: Option[Int]): Int -> 1.
+}.
+"#;
+const STRINGS: &str = r#"
+impl Route[Router, Option[String]] for Router {
+    (receiver: Router) route(value: Option[String]): Int -> 2.
+}.
+"#;
+
+fn check(implementations: &str, call: &str) -> Vec<Diagnostic> {
+    let source = format!(
+        r#"
+module example.Routing.
+import std.core.Option.{{None, Option, Some}}.
+struct Router {{}}.
+trait Route[R, Input] {{
+    (receiver: R) route(value: Input): Int.
+}}.
+{implementations}
+(receiver: Router) forward[R: Route[R, Input], Input](destination: R, value: Input): Int ->
+    destination.route(value).
+pub run(router: Router): Int -> router.{call}.
+"#
+    );
+    check_syntax_output_with_interfaces(&source, &[OPTION])
+}
+
+#[test]
+fn unique_union_contract_checks_payload_and_respects_explicit_types() {
+    for call in ["forward(router, Some(1))", "forward(router, None)"] {
+        let errors = check(INTEGERS, call);
+        assert!(errors.is_empty(), "{call}: {errors:#?}");
+    }
+    for call in [
+        r#"forward(router, Some("wrong"))"#,
+        "forward[Router, Option[String]](router, None)",
+    ] {
+        let errors = check(INTEGERS, call);
+        assert!(
+            errors.iter().any(|d| d.message.contains("forward")),
+            "{call}: {errors:#?}"
+        );
+    }
+}
+
+#[test]
+fn ambiguous_absence_requires_more_evidence_in_either_order() {
+    for implementations in [[INTEGERS, STRINGS], [STRINGS, INTEGERS]] {
+        let implementations = implementations.concat();
+        for call in [
+            "forward(router, Some(1))",
+            r#"forward(router, Some("one"))"#,
+            "forward[Router, Option[Int]](router, None)",
+        ] {
+            let errors = check(&implementations, call);
+            assert!(errors.is_empty(), "{call}: {errors:#?}");
+        }
+        let errors = check(&implementations, "forward(router, None)");
+        assert!(
+            errors.iter().any(|d| d.message.contains("forward")),
+            "{errors:#?}"
+        );
+    }
+}
