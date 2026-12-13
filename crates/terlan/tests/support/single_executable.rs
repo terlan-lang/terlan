@@ -232,6 +232,9 @@ fn compiled_service_serves_after_only_its_executable_is_deployed() {
         let mut command = sandbox(&executable);
         command.args([
             "--setenv",
+            "TERLAN_SERVE_COMPILER_DAEMON",
+            "1",
+            "--setenv",
             "PORT",
             &address.port().to_string(),
             "/app/program",
@@ -242,6 +245,7 @@ fn compiled_service_serves_after_only_its_executable_is_deployed() {
     let mut command = {
         let mut command = Command::new(&executable);
         command
+            .env("TERLAN_SERVE_COMPILER_DAEMON", "1")
             .env("PORT", address.port().to_string())
             .env_remove("TERLAN_SERVE_PORT");
         command
