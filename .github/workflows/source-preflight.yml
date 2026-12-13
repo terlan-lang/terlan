@@ -100,8 +100,7 @@ jobs:
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
         with:
-          # Source tests execute current std declarations against the compiler ABI.
-          allow-compatible-fallback: "false"
+          from-workflow: "true"
           quality-programs-required: ${{ inputs.rust_format || inputs.terlan_style }}
       - name: Check Rust lint allowance policy
         if: ${{ inputs.rust_format }}

@@ -96,7 +96,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  script-tools:
+    name: Build this run's script tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-terlan-script-runner
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: script-runner-${{ github.sha }}
+          path: target/script-runner
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
   changes:
+    needs: script-tools
     name: Classify validation scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -137,9 +156,8 @@ jobs:
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
         with:
-          allow-compatible-fallback: "true"
+          from-workflow: "true"
           classifier-required: "true"
-          allow-self-bootstrap: "false"
       - name: Resolve last compiler-validated main revision
         id: validated-main
         if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
@@ -199,33 +217,13 @@ jobs:
       - name: Classify changed files
         id: classify
         env:
-          SCRIPT_RUNNER_READY: ${{ steps.script-runner.outputs.ready }}
           RUNNER_VM: ${{ steps.script-runner.outputs.vm }}
           CLASSIFIER_IMAGE: ${{ steps.script-runner.outputs.classifier-image }}
           BASE_REVISION: ${{ steps.validation-base.outputs.revision }}
           HEAD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          case "$SCRIPT_RUNNER_READY" in
-            true)
-              "$RUNNER_VM" run "$CLASSIFIER_IMAGE" --script-eval -- \
-                "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
-              ;;
-            false)
-              echo 'No compatible cached runner; require the full validation scope' >&2
-              for field in \
-                source compiler dependencies generated \
-                generated-summaries generated-js-bindings generated-native-artifacts \
-                generated-release-manifest generated-tree-sitter \
-                rust-format rust-format-all terlan-style terlan-style-all \
-                ci-contracts editor release-tooling hooks workflow; do
-                printf '%s=true\n' "$field" >> "$GITHUB_OUTPUT"
-              done
-              ;;
-            *)
-              echo 'Script-runner readiness was not reported' >&2
-              exit 1
-              ;;
-          esac
+          "$RUNNER_VM" run "$CLASSIFIER_IMAGE" --script-eval -- \
+            "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
 
   source-preflight:
     needs: changes
@@ -288,7 +286,7 @@ jobs:
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
         with:
-          allow-compatible-fallback: "true"
+          from-workflow: "true"
 
       - name: Generate the exact release candidate plan
         run: |
@@ -380,12 +378,11 @@ jobs:
           cache-scope: ubuntu-24.04
           cache-profile: compiler-suite-ready
 
-      # This is the only job allowed to compile the exact candidate tools.
-      # Restoring the suite cache first lets the tools and test harness share
-      # one compiler-library build instead of populating competing caches.
-      - name: Build or restore exact candidate toolchain
+      - name: Download exact candidate toolchain
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          from-workflow: "true"
 
       - name: Reuse exact candidate toolchain
         run: |
@@ -848,6 +845,8 @@ jobs:
       - name: Restore exact candidate toolchain
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          from-workflow: "true"
 
       - name: Install native build dependencies
         uses: ./.github/actions/setup-native-dependencies

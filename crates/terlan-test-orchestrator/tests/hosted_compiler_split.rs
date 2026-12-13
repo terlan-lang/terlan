@@ -110,14 +110,12 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"workspace-$*\""));
     assert!(suite.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1"));
-    assert!(prepare.contains("Build or restore exact candidate toolchain"));
+    assert!(prepare.contains("Download exact candidate toolchain"));
     assert!(prepare.contains("needs: [changes]"));
     assert!(!prepare.contains("needs: [changes, source-preflight]"));
     assert!(
         prepare.find("Install Rust toolchain").unwrap()
-            < prepare
-                .find("Build or restore exact candidate toolchain")
-                .unwrap()
+            < prepare.find("Download exact candidate toolchain").unwrap()
     );
     assert!(prepare.contains("Prepare the union-feature library harness"));
     assert!(owners.contains("Require the exact prepared cache"));
@@ -203,8 +201,7 @@ fn final_compiler_gate_rejects_failed_or_missing_change_classification() {
 
 #[test]
 #[cfg(unix)]
-fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
-    use std::collections::BTreeSet;
+fn classification_runs_current_program_and_propagates_errors() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -231,20 +228,8 @@ fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
         .split("  source-preflight:\n")
         .next()
         .unwrap();
-    assert!(changes.contains("allow-self-bootstrap: \"false\""));
-    let output_keys = changes
-        .split("    outputs:\n")
-        .nth(1)
-        .unwrap()
-        .split("    steps:\n")
-        .next()
-        .unwrap();
-    let expected: BTreeSet<_> = output_keys
-        .lines()
-        .map(|line| line.trim().split(':').next().unwrap())
-        .filter(|key| *key != "validation-base")
-        .map(|key| format!("{key}=true"))
-        .collect();
+    assert!(changes.contains("needs: script-tools"));
+    assert!(!changes.contains("cargo build"));
     let step = changes
         .split("      - name: Classify changed files\n")
         .nth(1)
@@ -262,10 +247,9 @@ fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
     let runner = scratch.0.join("runner");
     fs::write(&runner, "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$CALL_LOG\"\nprintf 'source=false\\n' >> \"$GITHUB_OUTPUT\"\nexit \"${FAKE_EXIT:-0}\"\n").unwrap();
     fs::set_permissions(&runner, fs::Permissions::from_mode(0o700)).unwrap();
-    let invoke = |ready: &str, exit: &str| {
+    let invoke = |exit: &str| {
         Command::new("bash")
             .args(["-euc", &script])
-            .env("SCRIPT_RUNNER_READY", ready)
             .env("RUNNER_VM", &runner)
             .env("CLASSIFIER_IMAGE", "image")
             .env("BASE_REVISION", "base")
@@ -276,14 +260,7 @@ fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
             .output()
             .unwrap()
     };
-    assert!(invoke("false", "17").status.success());
-    let text = fs::read_to_string(&output_path).unwrap();
-    let actual: BTreeSet<_> = text.lines().map(str::to_owned).collect();
-    assert_eq!(actual, expected);
-    assert_eq!(actual.len(), text.lines().count());
-    assert!(!call_log.exists());
-    fs::write(&output_path, "").unwrap();
-    assert!(invoke("true", "0").status.success());
+    assert!(invoke("0").status.success());
     assert_eq!(fs::read_to_string(&output_path).unwrap(), "source=false\n");
     assert_eq!(
         fs::read_to_string(&call_log).unwrap(),
@@ -292,23 +269,21 @@ fn cold_classification_selects_every_gate_without_invoking_a_compiler() {
             output_path.display()
         )
     );
-    assert_eq!(invoke("true", "17").status.code(), Some(17));
-    assert!(!invoke("", "0").status.success());
+    assert_eq!(invoke("17").status.code(), Some(17));
 }
 
 #[test]
-fn cache_only_script_runner_skips_every_bootstrap_and_program_step() {
+fn script_runner_verifies_artifacts_before_running_programs() {
     let action = fs::read_to_string(
         repository_root().join(".github/actions/setup-terlan-script-runner/action.yml"),
     )
     .unwrap();
-    assert!(action.contains("value: ${{ steps.paths.outcome == 'success' }}"));
-    assert!(action.contains("ALLOW_SELF_BOOTSTRAP: ${{ inputs.allow-self-bootstrap }}"));
-    let tail = action
-        .split("    - name: Install Rust for self-bootstrap\n")
-        .nth(1)
+    assert!(!action.contains("actions/cache"));
+    assert!(!action.contains("run-id:"));
+    let download = action.find("actions/download-artifact@").unwrap();
+    let verify = action
+        .find("digest=$(bash scripts/git_hooks/toolchain_digest.sh")
         .unwrap();
-    for step in tail.split("    - name: ") {
-        assert!(step.contains("if: ${{ (inputs.allow-self-bootstrap == 'true' || steps.restored.outputs.usable == 'true')"), "unguarded bootstrap step: {step}");
-    }
+    let execute = action.find("target/script-runner/terlc build").unwrap();
+    assert!(download < verify && verify < execute);
 }
