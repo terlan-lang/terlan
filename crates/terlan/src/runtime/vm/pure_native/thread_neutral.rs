@@ -130,7 +130,13 @@ impl PureNativeSuspension {
             values: self.transition.values,
             result_type: self.resume.result_type,
             continuations: self.resume.continuations,
-            resume_count: self.resume.resume_count,
+            // Charge uninterrupted work. Only a completed external wait starts
+            // a new interval. Parking, retrying and cooperative yields do not.
+            resume_count: if super::execution::waits_for_external_wake(&self.transition.operation) {
+                0
+            } else {
+                self.resume.resume_count
+            },
             trace_call: self.trace_call,
         }
     }

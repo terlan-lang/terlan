@@ -60,3 +60,40 @@ fn parked_native_continuation_reuses_the_image_metadata_storage() {
     ));
     assert_eq!(resumed.owner_id, owner.as_u64());
 }
+
+/// A completed external operation starts a fresh interval after scheduler handoff.
+#[test]
+fn completed_external_transitions_reset_only_uninterrupted_work() {
+    use super::TvmTransitionOperation as Op;
+    for (operation, expected) in [
+        (Op::Capability, 0),
+        (Op::Receive, 0),
+        (Op::Timer, 0),
+        (Op::Yield, 7),
+        (Op::Send, 7),
+        (Op::Scheduling, 7),
+    ] {
+        use crate::runtime::vm::actor::VmActorRuntime;
+        use crate::runtime::vm::process::VmProcessSource;
+        use crate::runtime::vm::pure_native::{
+            pure_native_transport_test::typed_mailbox_boundary, PureNativeExecution,
+            PureNativeExecutionContext, PureNativeExecutionRuntime,
+        };
+
+        let mut actors = VmActorRuntime::default();
+        let owner = actors.spawn_root(VmProcessSource::new("typed.Mailbox", "round_trip", 0));
+        let mut boundary = typed_mailbox_boundary();
+        let mut execution = PureNativeExecutionRuntime::runtime_default().unwrap();
+        let mut context = PureNativeExecutionContext::new(owner, &mut execution);
+        let PureNativeExecution::Suspended(mut suspension) = boundary
+            .begin_call_for_actor(&mut actors, &mut context, "round_trip", &[])
+            .expect("first real transition")
+        else {
+            panic!("mailbox call must suspend");
+        };
+        suspension.transition.operation = operation;
+        suspension.resume.resume_count = 7;
+        assert_eq!(suspension.resume_count(), 7);
+        assert_eq!(suspension.into_resume_state().resume_count, expected);
+    }
+}
