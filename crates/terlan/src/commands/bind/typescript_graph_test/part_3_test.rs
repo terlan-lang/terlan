@@ -413,8 +413,9 @@ fn generic_method_retains_the_string_keyed_record_bound() {
         let source =
             std::fs::read_to_string(options.output.join(registry["source"].as_str().unwrap()))
                 .unwrap();
-        assert!(source.contains("import std.js.Record.{StringKeyed}."));
-        assert!(source.contains("<T: StringKeyed[T]>"));
+        for operation in ["install", "forwarded"] {
+            assert_generated_bounds(&source, operation, &["std.js.Record.StringKeyed[T]"]);
+        }
         assert!(!registry["members"]
             .as_array()
             .unwrap()
@@ -1431,10 +1432,10 @@ fn generic_string_key_properties_keep_their_domain_and_mutability() {
                 .join(format!("{name}.terl")),
         )
         .unwrap();
-        assert!(source.lines().any(|line| {
-            line.contains("set_from_[TKey]<TKey: ")
-                && line.contains("StringKey[S, TKey]>(value: TKey)")
-        }));
+        assert_generated_bounds(&source, "set_from_", &["std.js.Record.StringKey[S, TKey]"]);
+        let setter = generated_function(&source, "set_from_");
+        assert_eq!(setter.generic_params, ["TKey"]);
+        assert_eq!(setter.params.last().unwrap().annotation, "TKey");
     }
 }
 
@@ -1481,11 +1482,13 @@ fn closed_indexed_lookup_preserves_key_and_result_constraints() {
     );
     let generated =
         std::fs::read_to_string(options.output.join("fixture/sdk/Source.terl")).unwrap();
-    assert!(
-        generated.contains(
-            "<K: std.js.Record.FieldType[Settings, K, TFieldValue], K: std.js.Record.StringKey[Settings, K]>"
-        ),
-        "{generated}"
+    assert_generated_bounds(
+        &generated,
+        "read",
+        &[
+            "std.js.Record.FieldType[fixture.sdk.Settings, K, TFieldValue]",
+            "std.js.Record.StringKey[fixture.sdk.Settings, K]",
+        ],
     );
     assert_eq!(read["return_type"], "TFieldValue");
     assert!(read["partial"].is_null());

@@ -22,6 +22,45 @@ fn fixture(sources: &[(&str, &str)]) -> (tempfile::TempDir, Options, Value) {
     (root, options, bindings)
 }
 
+fn generated_interface(source: &str) -> crate::terlan_hir::ModuleInterface {
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source)
+        .expect("generated source must parse");
+    crate::terlan_hir::syntax_module_output_to_interface(&syntax)
+}
+
+fn generated_function(source: &str, name: &str) -> crate::terlan_hir::FunctionSignature {
+    generated_interface(source)
+        .functions
+        .into_values()
+        .find(|function| function.name == name)
+        .unwrap_or_else(|| panic!("missing generated declaration {name}"))
+}
+
+fn assert_generated_bounds(source: &str, name: &str, expected: &[&str]) {
+    let function = generated_function(source, name);
+    let bounds = function
+        .generic_bounds
+        .iter()
+        .map(|bound| crate::terlan_hir::public_type_text(bound))
+        .collect::<Vec<_>>();
+    let actual =
+        crate::terlan_typeck::core_generic_bounds_from_texts(&bounds, &function.generic_params)
+            .expect("generated constraints must lower to Core types");
+    let expected = expected
+        .iter()
+        .map(|bound| {
+            crate::terlan_typeck::core_type_from_text(bound).expect("expected trait application")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(actual.len(), expected.len(), "{name}: {actual:?}");
+    for bound in expected {
+        assert!(
+            actual.contains(&bound),
+            "{name}: missing {bound:?} in {actual:?}"
+        );
+    }
+}
+
 fn module<'a>(bindings: &'a Value, name: &str) -> &'a Value {
     bindings["outputs"]
         .as_array()
