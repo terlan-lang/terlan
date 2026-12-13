@@ -268,7 +268,7 @@ impl PropertyProjection {
             .iter()
             .map(FieldProjection::constraint)
             .collect::<Vec<_>>();
-        format!(" [{}]", bounds.join(", "))
+        crate::terlan_hir::render_head_generic_bounds(&bounds, &self.type_parameters())
     }
 }
 
@@ -398,10 +398,18 @@ impl DomMethodPlan {
                 | TsCallKind::ReceiverFactory { .. }
         )
     }
-    pub(super) fn constraint_list(&self, receiver: &str) -> String {
+    pub(super) fn constraint_list(&self, receiver: &str, generics: &[String]) -> String {
         let mut constraints = self
             .callable_bounds
             .iter()
+            // A concrete function shape already proves Callable. Keep this
+            // evidence in the manifest, without inventing a source type binder.
+            .filter(|ty| {
+                !matches!(
+                    crate::terlan_typeck::core_type_from_text(ty),
+                    Some(crate::terlan_typeck::CoreType::Arrow { .. })
+                )
+            })
             .map(|ty| format!("std.js.Callable.Callable[{ty}]"))
             .collect::<Vec<_>>();
         constraints.extend(
@@ -464,11 +472,7 @@ impl DomMethodPlan {
                 self.type_params[0], self.return_type
             ));
         }
-        if constraints.is_empty() {
-            String::new()
-        } else {
-            format!(" [{}]", constraints.join(", "))
-        }
+        crate::terlan_hir::render_head_generic_bounds(&constraints, generics)
     }
     pub(super) fn generic_declarations(&self) -> impl Iterator<Item = String> + '_ {
         self.type_params

@@ -141,7 +141,7 @@ impl RecordOperation {
         self.fields.first()?.field_projection.as_ref()
     }
 
-    fn constraints(&self) -> String {
+    fn constraints(&self, generics: &[String]) -> String {
         if let Some(projection) = self.projection() {
             return projection.constraint_list();
         }
@@ -157,11 +157,7 @@ impl RecordOperation {
         if let Some([shape, key]) = &self.string_key_bound {
             bounds.push(format!("std.js.Record.StringKey[{shape}, {key}]"));
         }
-        if bounds.is_empty() {
-            String::new()
-        } else {
-            format!(" [{}]", bounds.join(", "))
-        }
+        crate::terlan_hir::render_head_generic_bounds(&bounds, generics)
     }
 
     fn arguments(&self) -> Vec<(String, String)> {
@@ -196,10 +192,10 @@ impl RecordOperation {
             |projection| generics(&projection.generic_declarations()),
         );
         format!(
-            "@compiler.intrinsic\npub {receiver}{}{}({parameters}){}: {}.\n",
+            "@compiler.intrinsic\npub {receiver}{}{}{}({parameters}): {}.\n",
             self.name,
             type_parameters,
-            self.constraints(),
+            self.constraints(&self.type_parameters),
             self.result
         )
     }
@@ -279,10 +275,10 @@ impl RecordOperation {
         }
         type_parameters.extend_from_slice(&self.type_parameters);
         format!(
-            "pub {}_typechecks{}({parameters}){}: {} ->\n    {}.{}{}({values}).\n",
+            "pub {}_typechecks{}{}({parameters}): {} ->\n    {}.{}{}({values}).\n",
             self.name,
             generics(&type_parameters),
-            self.constraints(),
+            self.constraints(&type_parameters),
             self.result,
             module.module_path,
             self.name,

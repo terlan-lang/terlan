@@ -1672,13 +1672,23 @@ fn callable_tuple_bounds_are_preserved_through_alias_specialization() {
         source.contains("pub opaque type Annotation[+ T]"),
         "{source}"
     );
-    assert!(source.contains("[std.js.Callable.Callable[T]]"), "{source}");
+    assert!(
+        source.contains("<T: std.js.Callable[T]>"),
+        "{source}"
+    );
     let fixed = member(module(&bindings, "fixture.sdk.Fixed"), "pack");
     assert_eq!(
         fixed["callable_bounds"],
         serde_json::json!(["(std.js.String.JsString) -> Bool"])
     );
     assert_eq!(fixed["parameters"][1]["type"], fixed["callable_bounds"][0]);
+    let fixed_source =
+        std::fs::read_to_string(options.output.join("fixture/sdk/Fixed.terl")).unwrap();
+    assert!(
+        fixed_source.contains("item_1: (JsString) -> Bool"),
+        "{fixed_source}"
+    );
+    assert!(!fixed_source.contains("Callable["), "{fixed_source}");
     assert!(bindings["skipped"]
         .as_array()
         .unwrap()

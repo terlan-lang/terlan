@@ -1472,7 +1472,10 @@ fn tagged_record_construction_preserves_string_record_bounds_through_aliases() {
         let source =
             std::fs::read_to_string(options.output.join(message["source"].as_str().unwrap()))
                 .unwrap();
-        assert!(source.contains("StringKeyed[T], RawValue[T]"), "{source}");
+        assert!(
+            source.contains("<T: StringKeyed[T], T: RawValue[T]>"),
+            "{source}"
+        );
     }
     for name in ["fixture.sdk.Restricted", "fixture.sdk.RestrictedForwarded"] {
         let alias = module(&bindings, name);

@@ -86,7 +86,7 @@ fn render_property_test(module: &DomModulePlan, property: &DomPropertyPlan) -> S
             projection.constraint_list()
         });
     format!(
-        "pub {}_typechecks{}(receiver: {}){constraints}: {} ->\n    receiver.{}().\n",
+        "pub {}_typechecks{}{constraints}(receiver: {}): {} ->\n    receiver.{}().\n",
         property.terlan_name,
         test_generics(&generics),
         render_type_reference_name(module),
@@ -168,11 +168,11 @@ fn render_method_test(module: &DomModulePlan, method: &DomMethodPlan) -> String 
         arguments.insert(0, "receiver".into());
     }
     format!(
-        "pub {}_typechecks{}({}){}: {} ->\n    {receiver}.{}{selected_type}({}).\n",
+        "pub {}_typechecks{}{}({}): {} ->\n    {receiver}.{}{selected_type}({}).\n",
         method.terlan_name,
         test_generics(&generics),
+        method.constraint_list(&render_type_reference_name(module), &generics),
         params.join(", "),
-        method.constraint_list(&render_type_reference_name(module)),
         return_annotation(&method.return_type),
         method.terlan_name,
         arguments.join(", ")
