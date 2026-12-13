@@ -292,7 +292,7 @@ pub struct Label { value: Int }.
 pub impl Show[Label] for Label {
     (value: Label) to_string(): String -> "label:${value.value}".
 }.
-render[T]<T: Show[T]>(value: T): String -> "<${value}>".
+render[T: Show[T]](value: T): String -> "<${value}>".
 pub check(): Bool ->
     "${42} ${-7} ${true} ${1.5} ${"text"} ${Unit}" == "42 -7 true 1.5 text unit"
     and render(Label { value: 7 }) == "<label:7>"

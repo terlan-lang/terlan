@@ -836,7 +836,7 @@ fn syntax_output_preserves_impl_method_generics_through_serialization() {
         r#"
 module impl_method_scope.
 pub impl Choose for Owner {
-    (owner: Owner) select[Value]<Value: Show[Value]>(value: Value): Value -> value.
+    (owner: Owner) select[Value: Show[Value]](value: Value): Value -> value.
 }.
 "#,
     )

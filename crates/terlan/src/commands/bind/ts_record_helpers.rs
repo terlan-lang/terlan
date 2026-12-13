@@ -141,9 +141,9 @@ impl RecordOperation {
         self.fields.first()?.field_projection.as_ref()
     }
 
-    fn constraints(&self, generics: &[String]) -> String {
+    fn render_generics(&self, generics: &[String]) -> String {
         if let Some(projection) = self.projection() {
-            return projection.constraint_list();
+            return projection.render_generics(generics);
         }
         let mut bounds = self
             .object_bounds
@@ -157,7 +157,7 @@ impl RecordOperation {
         if let Some([shape, key]) = &self.string_key_bound {
             bounds.push(format!("std.js.Record.StringKey[{shape}, {key}]"));
         }
-        crate::terlan_hir::render_head_generic_bounds(&bounds, generics)
+        crate::terlan_hir::render_callable_type_params(&bounds, generics)
     }
 
     fn arguments(&self) -> Vec<(String, String)> {
@@ -188,15 +188,12 @@ impl RecordOperation {
             .map(|ty| format!("(receiver: {ty}) "))
             .unwrap_or_default();
         let type_parameters = self.projection().map_or_else(
-            || generics(&self.type_parameters),
-            |projection| generics(&projection.generic_declarations()),
+            || self.render_generics(&self.type_parameters),
+            |projection| projection.render_generics(&projection.generic_declarations()),
         );
         format!(
-            "@compiler.intrinsic\npub {receiver}{}{}{}({parameters}): {}.\n",
-            self.name,
-            type_parameters,
-            self.constraints(&self.type_parameters),
-            self.result
+            "@compiler.intrinsic\npub {receiver}{}{}({parameters}): {}.\n",
+            self.name, type_parameters, self.result
         )
     }
 
@@ -275,10 +272,9 @@ impl RecordOperation {
         }
         type_parameters.extend_from_slice(&self.type_parameters);
         format!(
-            "pub {}_typechecks{}{}({parameters}): {} ->\n    {}.{}{}({values}).\n",
+            "pub {}_typechecks{}({parameters}): {} ->\n    {}.{}{}({values}).\n",
             self.name,
-            generics(&type_parameters),
-            self.constraints(&type_parameters),
+            self.render_generics(&type_parameters),
             self.result,
             module.module_path,
             self.name,

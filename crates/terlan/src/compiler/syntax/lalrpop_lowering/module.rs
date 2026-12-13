@@ -222,42 +222,10 @@ pub(super) fn metadata_bool(node: &LalrpopSyntaxNode, key: &str) -> bool {
         == Some("true")
 }
 
-pub(super) fn head_constraint_texts(
-    context: &LalrpopLoweringContext<'_>,
-    nodes: &[LalrpopSyntaxNode],
-) -> Vec<String> {
+pub(super) fn head_constraint_texts(nodes: &[LalrpopSyntaxNode]) -> Vec<String> {
     nodes
         .iter()
-        .flat_map(|node| {
-            let raw = context.text(node.span);
-            let inner = raw
-                .strip_prefix('<')
-                .and_then(|value| value.strip_suffix('>'))
-                .unwrap_or(raw);
-            let mut parts = Vec::new();
-            let mut start = 0usize;
-            let mut depth = 0usize;
-            use crate::terlan_syntax::{lex, TokenKind};
-            let Ok(tokens) = lex(inner) else {
-                return vec![inner.trim().to_string()];
-            };
-            for token in tokens {
-                match token.kind {
-                    TokenKind::LBracket | TokenKind::LParen | TokenKind::LBrace => depth += 1,
-                    TokenKind::RBracket | TokenKind::RParen | TokenKind::RBrace => {
-                        depth = depth.saturating_sub(1)
-                    }
-                    TokenKind::Comma if depth == 0 => {
-                        parts.push(inner[start..token.start].trim().to_string());
-                        start = token.end;
-                    }
-                    _ => {}
-                }
-            }
-            parts.push(inner[start..].trim().to_string());
-            parts
-        })
-        .filter(|constraint| !constraint.is_empty())
+        .map(|node| node.text.clone().expect("lowered callable bound"))
         .collect()
 }
 

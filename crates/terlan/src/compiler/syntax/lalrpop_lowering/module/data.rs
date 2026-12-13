@@ -562,10 +562,8 @@ fn lower_trait_method(
         },
         return_type: context.type_expression(&node.children[return_index]),
         generic_bounds: {
-            let mut bounds = head_constraint_texts(
-                context,
-                &node.children[head_constraints_start..params_start],
-            );
+            let mut bounds =
+                head_constraint_texts(&node.children[head_constraints_start..params_start]);
             bounds.extend(text_nodes(
                 context,
                 &node.children[constraints_start..return_index],

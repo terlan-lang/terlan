@@ -222,7 +222,7 @@ fn parses_function_declaration_with_head_constraints() {
     let source = r#"
 module bounds_demo.
 
-pub debug[A]<A: Eq[A] + Show[A]>(X: A, Y: A): Text ->
+pub debug[A: Eq[A] + Show[A]](X: A, Y: A): Text ->
     case Eq.equal(X, Y) {
         true -> Show.render(X);
         false -> "neq"
@@ -639,14 +639,14 @@ pub struct User {
 }.
 
 pub trait Show[T] {
-    show[A]<A: Eq[A]>(value: A): String.
+    show[A: Eq[A]](value: A): String.
 }.
 
-pub (user: User) label[A]<A: Show[A]>(value: A): String ->
+pub (user: User) label[A: Show[A]](value: A): String ->
     Show.show(value).
 
 pub impl Show[User] for User {
-    show[A]<A: Eq[A]>(value: A): String ->
+    show[A: Eq[A]](value: A): String ->
         "user".
 }.
 "#;

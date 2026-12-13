@@ -57,7 +57,7 @@ receive_value[T](_witness: List[T]): T ->
     let message = Process.receive[T]();
     Message.unwrap[T](message).
 
-send_value[T]<T: ActorMessage>(request: SendRequest[T]): Unit ->
+send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
     let message = Message.wrap[T](request.value);
     Process.send[T](request.process, message).
 

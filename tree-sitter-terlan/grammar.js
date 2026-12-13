@@ -21,6 +21,7 @@ module.exports = grammar({
   externals: ($) => [$._sql_raw_block, $._interpolated_string],
 
   conflicts: ($) => [
+    [$.implication_type_parameter, $._type_name_ref],
     [$._top_level_item, $.function_declaration],
     [$.expression, $.raw_macro_expression],
     [$.identifier, $.raw_macro_expression],
@@ -315,7 +316,7 @@ module.exports = grammar({
           optional($.pub_keyword),
           optional($.receiver),
         field("name", $.identifier),
-        optional($.type_parameters),
+        optional(alias($.callable_type_parameters, $.type_parameters)),
         $.parameters,
         optional(seq(":", $.type_expression)),
         optional($.guard_clause),
@@ -328,7 +329,7 @@ module.exports = grammar({
     function_signature: ($) =>
       seq(
         field("name", $.identifier),
-        optional($.type_parameters),
+        optional(alias($.callable_type_parameters, $.type_parameters)),
         $.parameters,
         optional(seq(":", $.type_expression)),
         "."
@@ -354,14 +355,31 @@ module.exports = grammar({
 
     type_parameters: ($) => seq("[", commaSep1($._type_parameter), "]"),
 
+    callable_type_parameters: ($) =>
+      seq("[", commaSepNoTrailing(choice(
+        $.const_type_parameter,
+        seq($._type_binder, optional($.trait_bounds))
+      )), "]"),
+
+    trait_bounds: ($) => seq(":", sep1($.type_expression, "+")),
+
     _type_parameter: ($) =>
-      choice($.type_identifier, $.const_type_parameter, $.implication_type_parameter),
+      choice($._type_binder, $.const_type_parameter),
+
+    _type_binder: ($) =>
+      seq(optional(choice("+", "-")), choice(
+        seq($.type_identifier, optional($.higher_kind_arity)),
+        $.implication_type_parameter
+      )),
+
+    higher_kind_arity: ($) =>
+      seq("[", commaSepNoTrailing(seq(optional(choice("+", "-")), "_")), "]"),
 
     const_type_parameter: ($) =>
       seq("const", field("name", $.type_identifier), ":", field("kind", choice("Int", "Bool", "Atom"))),
 
     implication_type_parameter: ($) =>
-      seq($.type_identifier, "=>", $.structural_evidence_shape),
+      seq($.type_identifier, optional($.higher_kind_arity), "=>", $.structural_evidence_shape),
 
     structural_evidence_shape: ($) =>
       seq("{", commaSep1($.implication_field), "}"),

@@ -1,0 +1,75 @@
+==================
+callable trait bounds share the type parameter list
+==================
+
+module app.Bounds.
+
+pub keep[T: Show[T] + Equal[T], U](value: T, other: U): T ->
+  value.
+
+pub map[F[_]: Functor[F], A](value: F[A]): F[A] ->
+  value.
+
+---
+
+(source_file
+  (module_declaration
+    (qualified_identifier))
+  (function_declaration
+    (pub_keyword)
+    (identifier)
+    (type_parameters
+      (type_identifier)
+      (trait_bounds
+        (type_expression
+          (generic_type
+            (type_identifier)
+            (type_expression
+              (type_identifier))))
+        (type_expression
+          (generic_type
+            (type_identifier)
+            (type_expression
+              (type_identifier)))))
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type_expression
+          (type_identifier))))
+    (type_expression
+      (type_identifier))
+    (expression
+      (identifier)))
+  (function_declaration
+    (pub_keyword)
+    (identifier)
+    (type_parameters
+      (type_identifier)
+      (higher_kind_arity)
+      (trait_bounds
+        (type_expression
+          (generic_type
+            (type_identifier)
+            (type_expression
+              (type_identifier)))))
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type_expression
+          (generic_type
+            (type_identifier)
+            (type_expression
+              (type_identifier))))))
+    (type_expression
+      (generic_type
+        (type_identifier)
+        (type_expression
+          (type_identifier))))
+    (expression
+      (identifier))))

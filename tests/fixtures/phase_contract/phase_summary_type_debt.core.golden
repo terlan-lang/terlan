@@ -1,7 +1,7 @@
 schema=terlan.core_ir.v1
 module=phase_summary_type_debt
 source_kind=Module
-syntax_contract_fingerprint=fnv1a64:0cda8f8ddc545e34
+syntax_contract_fingerprint=fnv1a64:e80178e41165e95f
 export=Point:type
 type=Point visibility=Public params= body= body_core=Struct(Point;x:Int,y:Int)
 termination_schema=terlan.core_termination.v1

@@ -10,7 +10,7 @@ fn lower(source: &str) -> CoreModule {
 
 #[test]
 fn generic_trait_qualification_preserves_proof_model_requirement() {
-    let core = lower("module generic_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. pub compare[A]<A: Eq[A]>(left: A, right: A): Bool -> Eq.equal(left, right).");
+    let core = lower("module generic_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. pub compare[A: Eq[A]](left: A, right: A): Bool -> Eq.equal(left, right).");
     let function = core
         .functions
         .iter()
@@ -55,7 +55,7 @@ fn concrete_trait_rewrite_refreshes_preservation_target() {
 /// A function generic remains the selected trait argument beside a namesake type.
 #[test]
 fn concrete_trait_rewrite_preserves_function_generic_binder() {
-    let core = lower("module binder_collision. pub opaque type State. pub trait Identity[T] { identity(value: T): T. }. pub apply[State]<State: Identity[State]>(value: State): State -> Identity[State].identity(value).");
+    let core = lower("module binder_collision. pub opaque type State. pub trait Identity[T] { identity(value: T): T. }. pub apply[State: Identity[State]](value: State): State -> Identity[State].identity(value).");
     let function = core
         .functions
         .iter()

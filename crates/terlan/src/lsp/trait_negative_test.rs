@@ -41,7 +41,7 @@ pub impl JsonEncode[T] for T {
     (value: T) encode(): String -> \"generic\".
 }.
 pub impl not JsonEncode[SecretKey].
-pub encode_any[T]<T: JsonEncode[T]>(value: T): String -> value.encode().
+pub encode_any[T: JsonEncode[T]](value: T): String -> value.encode().
 pub leak(value: SecretKey): String -> encode_any(value).
 "
         .to_string(),

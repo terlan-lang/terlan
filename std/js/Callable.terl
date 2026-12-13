@@ -106,7 +106,7 @@ pub type UndefinedOr[Result] = Result | Undefined.
  * Preserves a parameterless callback and its result type as a never-rest function.
  */
 @compiler.intrinsic
-pub from_nullary_function[Result]<Result: std.js.Callable.Callable[() -> Result]>(
+pub from_nullary_function[Result: std.js.Callable.Callable[() -> Result]](
     callback: () -> Result,
 ): VariadicFunction[NeverArguments, Result].
 

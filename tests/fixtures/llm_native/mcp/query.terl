@@ -36,7 +36,7 @@ pub impl Encode[Int] for Int {
     (value: Int) encode(): String -> "integer".
 }.
 
-pub encode_bound[T]<T: Encode[T]>(value: T): String ->
+pub encode_bound[T: Encode[T]](value: T): String ->
     value.encode().
 
 pub positive(value: Int): Int ->

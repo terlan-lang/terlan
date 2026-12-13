@@ -259,16 +259,13 @@ impl PropertyProjection {
         self.parameters(false)
     }
 
-    pub(super) fn constraint_list(&self) -> String {
-        if self.fields.is_empty() {
-            return String::new();
-        }
+    pub(super) fn render_generics(&self, generics: &[String]) -> String {
         let bounds = self
             .fields
             .iter()
             .map(FieldProjection::constraint)
             .collect::<Vec<_>>();
-        crate::terlan_hir::render_head_generic_bounds(&bounds, &self.type_parameters())
+        crate::terlan_hir::render_callable_type_params(&bounds, generics)
     }
 }
 
@@ -398,7 +395,7 @@ impl DomMethodPlan {
                 | TsCallKind::ReceiverFactory { .. }
         )
     }
-    pub(super) fn constraint_list(&self, receiver: &str, generics: &[String]) -> String {
+    pub(super) fn render_generics(&self, receiver: &str, generics: &[String]) -> String {
         let mut constraints = self
             .callable_bounds
             .iter()
@@ -472,7 +469,7 @@ impl DomMethodPlan {
                 self.type_params[0], self.return_type
             ));
         }
-        crate::terlan_hir::render_head_generic_bounds(&constraints, generics)
+        crate::terlan_hir::render_callable_type_params(&constraints, generics)
     }
     pub(super) fn generic_declarations(&self) -> impl Iterator<Item = String> + '_ {
         self.type_params

@@ -59,10 +59,13 @@ not a source token; trailing whitespace and comments are permitted.
   commas would require a coordinated language change, not an EBNF-only edit.
 - Callable parameters may name a trait directly, such as
   `(router: Router) filter(filter: RequestFilter): Router`. Named trait
-  arguments preserve shared concrete types. Advanced obligations can use the
-  existing declaration-head constraints. Constraint lists after `)` are syntax
-  errors on functions, receiver methods, trait methods, and implementations;
-  interfaces and scripts follow the same rule.
+  arguments preserve shared concrete types. Declare type parameters and their
+  bounds together in square brackets. For example, `keep[T: Show + Equal, U]`
+  declares two parameters and requires both traits on `T`. An explicit
+  application such as `run[M: Strategy[M, State], State]` keeps the supplied
+  trait arguments in order. Functions, receiver methods, trait methods,
+  implementations, interfaces and scripts all use the same syntax. Separate
+  constraint lists and angle brackets in a callable head are syntax errors.
 - Ordinary expression assignment targets indexed locations. Plain `x = y`
   is not general expression assignment; script bindings and named arguments
   have separate rules. `mut` receiver behavior is described under Methods.

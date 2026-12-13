@@ -31,7 +31,7 @@ pub positive_generic_method_name(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
             CanonicalSurface.parse(
-                "module demo.User.\npub (user: User) convert[T]<T: Convertible[T]>(value: T): T -> value.\n",
+                "module demo.User.\npub (user: User) convert[T: Convertible[T]](value: T): T -> value.\n",
             ),
         );
     case lowered_module.declarations {

@@ -15,7 +15,7 @@ pub trait Score[T] {
     (value: T) score(): Int.
 }.
 
-pub score_with[T]<T: Score[T]>(value: T): Int ->
+pub score_with[T: Score[T]](value: T): Int ->
     value.score().
 "#,
     )
@@ -80,7 +80,7 @@ pub trait Score[T] {
     (value: T) score(): Int.
 }.
 
-pub score_with[T]<T: Score[T]>(value: T): Int ->
+pub score_with[T: Score[T]](value: T): Int ->
     value.score().
 "#,
     )
@@ -188,7 +188,7 @@ import fixture.Lookup.
 import std.core.Result.{Result}.
 import fixture.Lookup.{Lookup}.
 
-pub resolve[Provider, Value, Failure]<Provider: Lookup[Provider, Value, Failure]>(
+pub resolve[Provider: Lookup[Provider, Value, Failure], Value, Failure](
     provider: Provider,
 ): Result[Value, Failure] ->
     provider.lookup().
