@@ -543,7 +543,7 @@ preserved and cleaned).
 @test
 pub type_queries_expose_core_alias_payload_without_inventing_constructor_inhabitants(): Bool ->
     when {
-        Ok(context) <- fixture("module sample.\npub type Flag = Enabled | Disabled.\n");
+        Ok(context) <- fixture("module sample.\npub type Flag = Atom[\"enabled\"] | Atom[\"disabled\"].\n");
         Ok(entity) <- selected(context, "type", "Flag", 0);
         Ok(result) <- run(context, entity, "type", 16_384, 10_000, Json.null());
         Ok(value) <- first_value(result);
@@ -578,7 +578,7 @@ pub imported_include_aliases_resolve_to_exact_provider_snapshot_entities(): Bool
             source_fixture(
                 [
                     Input(
-                        path = "library.terli",
+                        path = "library.terl",
                         contents = "module library.\npub struct Base { code: Int }.\n",
                         document_version = 0,
                     ),

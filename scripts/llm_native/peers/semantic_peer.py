@@ -14,7 +14,7 @@ def load(path):
 
 
 def validate(root, snapshot_path, catalog_path):
-    assert version("jsonschema") == "4.25.1"
+    assert version("jsonschema") == "4.26.0"
     snapshot, catalog = load(snapshot_path), load(catalog_path)
     fixture_path = root / "tests/fixtures/llm_native/semantic/sources.json"
     fixture = load(fixture_path)
@@ -51,7 +51,7 @@ def validate(root, snapshot_path, catalog_path):
         if row["kind"] == "pattern":
             assert row["owner"] in entity_by_id
             assert entity_by_id[row["owner"]]["kind"] in {"function", "trait", "type"}
-    assert any(row["kind"] == "trait" and row["origin"]["path"] == "library.terli" for row in rows)
+    assert any(row["kind"] == "trait" and row["origin"]["path"] == "library.terl" for row in rows)
     assert any(row["kind"] == "binding" and row["origin"]["path"] == "main.terl" for row in rows)
     return {
         "schema": "terlan.semantic.live-schema-evidence.v1",

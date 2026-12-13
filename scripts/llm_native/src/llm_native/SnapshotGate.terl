@@ -237,7 +237,7 @@ pub admit_peer(
         and Evidence.text(report, "snapshot_digest") == snapshot_digest
         and Evidence.text(report, "catalog_digest") == catalog_digest
         and Evidence.text(report, "fixture_digest") == fixture_digest
-        and Evidence.text(validator, "jsonschema") == "4.25.1"
+        and Evidence.text(validator, "jsonschema") == "4.26.0"
         and Evidence.number(report, "source_count") == 2
         and Evidence.number(report, "entity_count") >= 6
         and count == 6

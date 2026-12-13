@@ -4,7 +4,7 @@
 module llm_native.GateTest.
 
 import llm_native.{Baseline, Evidence, Gate, SnapshotGate}.
-import std.core.Option.{Some}.
+import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{String, Unit}.
 import std.crypto.Hash.
@@ -33,7 +33,7 @@ peer(cases: String, digest: String): Json ->
         String.concat(
             [
                 "{\"schema\":\"terlan.semantic.contract-evidence.v1\",\"status\":\"passed\",\"kind\":\"schema_validation\",",
-                "\"mcp_protocol_version\":\"2025-11-25\",\"peer_versions\":{\"jsonschema\":\"4.25.1\",\"mcp\":\"1.30.0\"},",
+                "\"mcp_protocol_version\":\"2025-11-25\",\"peer_versions\":{\"jsonschema\":\"4.26.0\",\"mcp\":\"2.3.0\"},",
                 "\"source_closure_digest\":\"",
                 digest,
                 "\",\"case_count\":1,\"cases\":",
@@ -242,7 +242,7 @@ pub snapshot_gate_rejects_empty_peer_and_stale_compiled_sources(): Bool ->
             .put("snapshot_digest", Json.string("snapshot"))
             .put("catalog_digest", Json.string("catalog"))
             .put("fixture_digest", Json.string("fixture"))
-            .put("validator", Json.object().put("jsonschema", Json.string("4.25.1")))
+            .put("validator", Json.object().put("jsonschema", Json.string("4.26.0")))
             .put("source_count", Json.int(2))
             .put("entity_count", Json.int(12))
             .put("entity_kinds", kinds);

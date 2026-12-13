@@ -8,7 +8,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from mcp import types
-from pydantic import ValidationError
+from mcp_types.version import LATEST_HANDSHAKE_VERSION
+from pydantic import TypeAdapter, ValidationError
 
 
 def load(path):
@@ -23,8 +24,8 @@ def validate(root):
     contract_path = root / "compiler/semantic/contract.json"
     contract = load(contract_path)
     assert contract["schema"] == "terlan.semantic.service-contract.v1"
-    assert contract["mcp_protocol_version"] == types.LATEST_PROTOCOL_VERSION
-    assert version("jsonschema") == "4.25.1" and version("mcp") == "1.30.0"
+    assert contract["mcp_protocol_version"] == LATEST_HANDSHAKE_VERSION
+    assert version("jsonschema") == "4.26.0" and version("mcp") == "2.3.0"
     schemas = {}
     inputs = [contract_path]
     spec_root = root / "tests/fixtures/llm_native/mcp"
@@ -88,7 +89,7 @@ def validate(root):
     assert wire["cases"]
     inputs.append(wire_path)
     wire_rows, wire_seen = [], set()
-    models = {name: getattr(types, name) for name in
+    models = {name: TypeAdapter(getattr(types, name)) for name in
               ("JSONRPCMessage", "Tool", "CallToolResult", "ReadResourceResult")}
     for case in wire["cases"]:
         assert case["id"] not in wire_seen
@@ -97,7 +98,7 @@ def validate(root):
             if case["model"] == "McpSpecMessage":
                 accepted = spec_validator.is_valid(case["message"])
             else:
-                models[case["model"]].model_validate(case["message"], strict=True)
+                models[case["model"]].validate_python(case["message"], strict=True)
                 accepted = True
         except ValidationError:
             accepted = False
@@ -137,7 +138,7 @@ def validate(root):
         "wire_spec_case_count": sum(case["model"] == "McpSpecMessage" for case in wire["cases"]),
         "limitations": ["Schema acceptance is not runtime/compiler verification.",
                          "Tool descriptors are SDK-validated fixtures, not server interoperability.",
-                         "SDK 1.30.0 requires an error ID; the official schema validates anonymous errors permitted by MCP."],
+                         "The official MCP schema validates anonymous errors."],
     }
 
 

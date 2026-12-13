@@ -272,7 +272,6 @@ capture_staged(
 ): Result[Json, Failure] ->
     let source_filename =
         if {
-            original.ends_with(".terli") -> "source.terli";
             original.ends_with(".terls") -> "source.terls";
             _ -> "source.terl"
         };
@@ -334,13 +333,13 @@ pub capture_file(
     store: String,
 ): Result[Json, Failure] ->
     when {
-        true <- safe_logical_path(logical)
+        true <- safe_logical_path(logical) and not path.ends_with(".terli")
     } else {
         _ ->
             Err(
                 Failure(
                     code = "semantic.snapshot.path",
-                    message = "Logical source path must remain inside the workspace.",
+                    message = "A snapshot requires a safe workspace path and an implementation or script.",
                 ),
             )
     };
@@ -383,13 +382,13 @@ pub capture_overlay(
     store: String,
 ): Result[Json, Failure] ->
     when {
-        true <- safe_logical_path(logical) and document_version > 0
+        true <- safe_logical_path(logical) and not path.ends_with(".terli") and document_version > 0
     } else {
         _ ->
             Err(
                 Failure(
                     code = "semantic.snapshot.overlay",
-                    message = "Overlay requires a safe logical path and a positive document version.",
+                    message = "Overlay requires a safe source path and a positive document version.",
                 ),
             )
     };
