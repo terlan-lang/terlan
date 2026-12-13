@@ -76,5 +76,5 @@ pub(crate) fn core_const_function_termination_evidence(
             })
         })
         .collect::<Vec<_>>();
-    analyze_core_function_termination(&functions)
+    analyze_core_function_termination(&module.module_name, &functions)
 }

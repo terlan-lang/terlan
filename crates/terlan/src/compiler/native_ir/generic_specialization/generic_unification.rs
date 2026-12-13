@@ -11,6 +11,24 @@ pub(in crate::compiler::native_ir) fn unify(
     generic_params: &[String],
     substitution: &mut HashMap<String, CoreType>,
 ) -> Result<(), String> {
+    // State-first inference can see the standard Unit representation before
+    // it sees a value argument. Bind the same witness in either order.
+    if matches!(concrete, CoreType::AtomLiteral(atom) if atom == "unit") {
+        return unify(
+            template,
+            &CoreType::Named("Unit".into()),
+            generic_params,
+            substitution,
+        );
+    }
+    if matches!(template, CoreType::AtomLiteral(atom) if atom == "unit") {
+        return unify(
+            &CoreType::Named("Unit".into()),
+            concrete,
+            generic_params,
+            substitution,
+        );
+    }
     if matches!(template, CoreType::String | CoreType::Binary)
         && (concrete.js_string_literal().is_some()
             || matches!(concrete, CoreType::Named(name)

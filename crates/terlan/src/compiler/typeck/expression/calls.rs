@@ -615,6 +615,13 @@ fn infer_syntax_call_with_arg_types(
         }
 
         if ctx.current_constructor_target == Some(function_name) {
+            if arg_types.len() == 1 {
+                if let Some(value) =
+                    infer_opaque_constructor(function_name, arg_types, ctx.aliases, errors)
+                {
+                    return value;
+                }
+            }
             if let Some(constructed) = infer_default_struct_constructor_call(
                 function_name,
                 arg_types,

@@ -292,3 +292,24 @@ fn repeated_generic_witness_joins_a_narrowed_tuple_field() {
     unify(&parameter, &broad, &parameters, &mut substitution).unwrap();
     assert_eq!(substitution["T"], broad);
 }
+
+#[test]
+fn unit_setup_has_one_generic_witness_in_both_argument_orders() {
+    let parameter = CoreType::Named("Setup".into());
+    let parameters = ["Setup".into()];
+    let atom = CoreType::AtomLiteral("unit".into());
+    let unit = CoreType::Named("Unit".into());
+    for inputs in [[&atom, &unit], [&unit, &atom]] {
+        let mut substitution = HashMap::new();
+        for input in inputs {
+            unify(&parameter, input, &parameters, &mut substitution).unwrap();
+        }
+        assert_eq!(substitution["Setup"], unit);
+        for other in [
+            CoreType::Named("app.Unit".into()),
+            CoreType::AtomLiteral("other".into()),
+        ] {
+            assert!(unify(&parameter, &other, &parameters, &mut substitution).is_err());
+        }
+    }
+}

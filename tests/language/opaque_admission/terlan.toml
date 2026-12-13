@@ -1,0 +1,7 @@
+[package]
+name = "opaque-admission-regressions"
+version = "0.0.11"
+
+[build]
+source_roots = ["src"]
+artifact = "library"

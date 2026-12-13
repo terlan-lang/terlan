@@ -1,0 +1,16 @@
+module admission.Positive.
+
+import std.core.Result.{Err, Ok, Result}.
+
+pub opaque type Positive = Int.
+
+pub constructor Positive {
+    (value: Int): Result[Positive, Int] ->
+        if {
+            value <= 0 -> Err(value);
+            _ -> Ok(Positive(value))
+        }
+}.
+
+pub admit(value: Int): Result[Positive, Int] ->
+    Positive(value).
