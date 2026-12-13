@@ -31,8 +31,15 @@ runs:
         if [[ "$TERLAN_INSTALL_LEAN" == true ]]; then
           packages+=(elan zstd)
         fi
-        sudo apt-get update
-        sudo apt-get install --yes "${packages[@]}"
+        # All these packages come from Ubuntu. Ignore unrelated feeds on
+        # hosted runners without changing the runner's configured sources.
+        sources=/etc/apt/sources.list.d/ubuntu.sources
+        apt_options=()
+        if [[ -s "$sources" ]]; then
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=false)
+        fi
+        sudo apt-get "${apt_options[@]}" update
+        sudo apt-get "${apt_options[@]}" install --yes "${packages[@]}"
         # Hosted Ubuntu 24.04 requires this for the actual fail-closed sandbox,
         # both at the validation-tool bootstrap and capability-worker boundary.
         if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
