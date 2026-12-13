@@ -663,7 +663,7 @@ fn render_property(module: &DomModulePlan, property: &DomPropertyPlan) -> String
         },
     );
     let signature = format!(
-        "pub (receiver: {}) {}{generics}(){constraints}: {}",
+        "pub (receiver: {}) {}{generics}{constraints}(): {}",
         render_type_reference_name(module),
         property.terlan_name,
         return_annotation(&property.terlan_type)
@@ -717,14 +717,17 @@ fn render_method(module: &DomModulePlan, method: &DomMethodPlan) -> String {
     };
     generics.extend(method.generic_declarations());
     let signature = format!(
-        "pub {receiver}{}({}){}: {}",
+        "pub {receiver}{}{}({}): {}",
         if generics.is_empty() {
             method.terlan_name.clone()
         } else {
             format!("{}[{}]", method.terlan_name, generics.join(", "))
         },
+        method.constraint_list(
+            &render_type_reference_name(module),
+            &[module.type_params.clone(), generics].concat(),
+        ),
         parameters,
-        method.constraint_list(&render_type_reference_name(module)),
         return_annotation(&method.return_type)
     );
     output.push_str(&render_signature(signature));

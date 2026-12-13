@@ -414,7 +414,7 @@ fn generic_method_retains_the_string_keyed_record_bound() {
             std::fs::read_to_string(options.output.join(registry["source"].as_str().unwrap()))
                 .unwrap();
         assert!(source.contains("import std.js.Record.{StringKeyed}."));
-        assert!(source.contains("[StringKeyed[T]]"));
+        assert!(source.contains("<T: StringKeyed[T]>"));
         assert!(!registry["members"]
             .as_array()
             .unwrap()
@@ -1432,7 +1432,8 @@ fn generic_string_key_properties_keep_their_domain_and_mutability() {
         )
         .unwrap();
         assert!(source.lines().any(|line| {
-            line.contains("set_from_[TKey](value: TKey)") && line.contains("StringKey[S, TKey]")
+            line.contains("set_from_[TKey]<TKey: ")
+                && line.contains("StringKey[S, TKey]>(value: TKey)")
         }));
     }
 }
@@ -1482,7 +1483,7 @@ fn closed_indexed_lookup_preserves_key_and_result_constraints() {
         std::fs::read_to_string(options.output.join("fixture/sdk/Source.terl")).unwrap();
     assert!(
         generated.contains(
-            "[std.js.Record.FieldType[Settings, K, TFieldValue], std.js.Record.StringKey[Settings, K]]"
+            "<K: std.js.Record.FieldType[Settings, K, TFieldValue], K: std.js.Record.StringKey[Settings, K]>"
         ),
         "{generated}"
     );

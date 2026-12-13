@@ -988,7 +988,7 @@ fn queried_generic_function_keeps_provider_types_and_the_record_return() {
         "{source}"
     );
     assert!(
-        source.contains("[PropertyKeyed[T], RawValue[T]]"),
+        source.contains("<T: PropertyKeyed[T], T: RawValue[T]>"),
         "{source}"
     );
     let tokens = module(&bindings, "fixture.sdk.Tokens");

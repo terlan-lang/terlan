@@ -12,6 +12,7 @@ mod interface_conversion;
 mod interface_loading;
 mod interface_parse_cache;
 mod interface_render;
+pub(crate) use interface_render::render_head_generic_bounds;
 mod model;
 mod naming;
 mod resolution;

@@ -682,7 +682,7 @@ fn render_direct_trait_parameters(
 ///
 /// Transformation:
 /// - Retains `T: Trait` constraints in their parser-supported head position.
-fn render_head_generic_bounds(bounds: &[String], generic_params: &[String]) -> String {
+pub(crate) fn render_head_generic_bounds(bounds: &[String], generic_params: &[String]) -> String {
     let bounds = bounds
         .iter()
         .map(|bound| {
@@ -710,6 +710,8 @@ fn head_generic_bound(bound: &str, generic_params: &[String]) -> Option<String> 
         .iter()
         .filter_map(|parameter| {
             let name = parameter
+                .split("=>")
+                .next()?
                 .split('[')
                 .next()?
                 .trim()
