@@ -120,8 +120,14 @@ fn references_equal(
                 let descriptor = collection
                     .list_descriptor()
                     .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-                let left = heap.list_elements(descriptor, left.cast::<ManagedList>())?;
-                let right = heap.list_elements(descriptor, right.cast::<ManagedList>())?;
+                let left = left.cast::<ManagedList>();
+                let right = right.cast::<ManagedList>();
+                // Comparing a tail with [] must not walk its remaining tree.
+                if heap.list_length(descriptor, left)? != heap.list_length(descriptor, right)? {
+                    return Ok(false);
+                }
+                let left = heap.list_elements(descriptor, left)?;
+                let right = heap.list_elements(descriptor, right)?;
                 ordered_values_equal(
                     heap,
                     layouts,

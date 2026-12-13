@@ -180,3 +180,31 @@ fn oversized_root_is_rejected_before_materialization() {
         Err(ManagedMemoryError::CollectionTooLarge)
     );
 }
+
+/// Prepending to a tail view must not rebuild its entire remaining suffix.
+#[test]
+fn prepend_to_tail_copies_one_path_and_preserves_both_inputs() {
+    let descriptor = ManagedListDescriptor::new("List[Int]", ManagedFieldType::Int).unwrap();
+    let mut heap = heap(1 << 20);
+    let values = (0..4096).map(ManagedFieldValue::Int).collect::<Vec<_>>();
+    let original = heap.list_from_elements(&descriptor, &values).unwrap();
+    let mut tail = original;
+    for skipped in 1..=35 {
+        tail = heap.list_rest(&descriptor, tail).unwrap().unwrap();
+        if !matches!(skipped, 1 | 31 | 32 | 33 | 35) {
+            continue;
+        }
+        let before = heap.object_count();
+        let replacement = ManagedFieldValue::Int(-1);
+        let result = heap.list_prepend(&descriptor, tail, replacement).unwrap();
+        assert!(heap.object_count() - before < BRANCH_FACTOR);
+        let actual = heap.list_elements(&descriptor, result).unwrap();
+        assert_eq!(actual[0], replacement);
+        assert_eq!(&actual[1..], &values[skipped..]);
+        assert_eq!(
+            heap.list_elements(&descriptor, tail).unwrap(),
+            values[skipped..]
+        );
+    }
+    assert_eq!(heap.list_elements(&descriptor, original).unwrap(), values);
+}
