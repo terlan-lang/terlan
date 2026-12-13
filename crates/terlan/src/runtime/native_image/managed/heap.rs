@@ -1,6 +1,6 @@
 //! Actor-local bump allocation and precise semispace collection.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::atomic::AtomicU32;
@@ -538,21 +538,22 @@ impl ActorHeap {
         roots: &mut [ManagedRoot],
         work_budget_bytes: usize,
     ) -> Result<CollectionStats, ManagedMemoryError> {
-        let live_offsets = self.trace_live_offsets(roots, work_budget_bytes)?;
+        let mut forwarding = self.trace_live_offsets(roots, work_budget_bytes)?;
         let bytes_before = self.space.len();
         let objects_before = self.objects.len();
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
         let mut new_objects = ObjectTable::default();
         let mut new_external_strings = BTreeMap::new();
-        let mut relocation = HashMap::with_capacity(live_offsets.len());
-
-        for (old_offset, metadata) in self
-            .objects
-            .entries
-            .iter()
-            .filter(|(offset, _)| live_offsets.contains(offset))
+        let mut work_bytes = 0;
+        for ((old_offset, metadata), destination) in
+            self.objects.entries.iter().zip(&mut forwarding)
         {
+            if *destination == u32::MAX {
+                continue;
+            }
+            // Tracing already checked this sum plus external storage.
+            work_bytes += metadata.descriptor.size() + METADATA_WORK_BYTES;
             let new_offset = align_up(new_space.len(), metadata.descriptor.alignment())?;
             new_space.resize(new_offset, 0);
             let source = self
@@ -560,7 +561,7 @@ impl ActorHeap {
                 .get(*old_offset..*old_offset + metadata.descriptor.size())
                 .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
             new_space.extend_from_slice(source);
-            relocation.insert(*old_offset, new_offset);
+            *destination = new_offset as u32;
             new_objects.insert(new_offset, metadata.clone());
             if let Some(external) = self.external_strings.get(old_offset) {
                 new_external_strings.insert(new_offset, external.clone());
@@ -572,17 +573,15 @@ impl ActorHeap {
             &new_objects,
             self.token,
             new_token,
-            &relocation,
+            &self.objects,
+            &forwarding,
         )?;
         for root in roots.iter_mut() {
             if root.owner() != self.owner {
                 return Err(ManagedMemoryError::CrossActorReference);
             }
             let old_offset = self.resolve_offset(root.reference())?;
-            let new_offset = relocation
-                .get(&old_offset)
-                .copied()
-                .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
+            let new_offset = support::forwarded_offset(&self.objects, &forwarding, old_offset)?;
             root.relocate(reference_with_token(new_token, new_offset)?);
         }
 
@@ -598,16 +597,7 @@ impl ActorHeap {
             bytes_after: self.space.len(),
             objects_before,
             objects_after: self.objects.len(),
-            work_bytes: live_offsets
-                .iter()
-                .map(|offset| {
-                    self.objects
-                        .get(relocation.get(offset).expect("live object was relocated"))
-                        .map_or(0, |metadata| {
-                            metadata.descriptor.size() + METADATA_WORK_BYTES
-                        })
-                })
-                .sum(),
+            work_bytes,
         })
     }
 
@@ -639,7 +629,7 @@ impl ActorHeap {
         if self.reuse_underutilized_count >= REUSE_UNDERUTILIZED_LIMIT {
             self.space
                 .shrink_to(INITIAL_HEAP_BYTES.min(self.limits.soft_bytes));
-            self.objects.entries.shrink_to(32);
+            self.objects.shrink_for_reuse();
             self.reuse_underutilized_count = 0;
         }
         self.retired_tokens.clear();
@@ -668,25 +658,34 @@ impl ActorHeap {
         &self,
         roots: &[ManagedRoot],
         work_budget_bytes: usize,
-    ) -> Result<HashSet<usize>, ManagedMemoryError> {
+    ) -> Result<Vec<u32>, ManagedMemoryError> {
+        // A valid object starts below u32::MAX. Mark live entries on enqueue
+        // so shared objects occupy one queue slot. Ordered copying replaces
+        // the marks with destination offsets before any field is relocated.
+        let mut forwarding = vec![u32::MAX; self.objects.len()];
         let mut queue = VecDeque::new();
+        let mut enqueue = |encoded, queue: &mut VecDeque<usize>| {
+            let offset = self.decode_reference_offset(encoded)?;
+            let index = self
+                .objects
+                .index_of(offset)
+                .ok_or(ManagedMemoryError::UnknownReference)?;
+            if forwarding[index] == u32::MAX {
+                forwarding[index] = 0;
+                queue.push_back(index);
+            }
+            Ok::<_, ManagedMemoryError>(())
+        };
         for root in roots {
             if root.owner() != self.owner {
                 return Err(ManagedMemoryError::CrossActorReference);
             }
-            queue.push_back(self.resolve_offset(root.reference())?);
+            enqueue(root.reference().encoded().get(), &mut queue)?;
         }
-        let mut live = HashSet::new();
         let mut work = 0_usize;
-        while let Some(offset) = queue.pop_front() {
-            if !live.insert(offset) {
-                continue;
-            }
-            let metadata = self
-                .objects
-                .get(&offset)
-                .ok_or(ManagedMemoryError::UnknownReference)?;
-            let external_bytes = self.external_strings.get(&offset).map_or(0, Bytes::len);
+        while let Some(index) = queue.pop_front() {
+            let (offset, metadata) = &self.objects.entries[index];
+            let external_bytes = self.external_strings.get(offset).map_or(0, Bytes::len);
             work = work
                 .checked_add(metadata.descriptor.size() + external_bytes + METADATA_WORK_BYTES)
                 .ok_or(ManagedMemoryError::CollectionBudgetExceeded)?;
@@ -695,13 +694,11 @@ impl ActorHeap {
             }
             for reference_offset in metadata.descriptor.reference_offsets() {
                 let encoded = read_reference(&self.space, offset + reference_offset)?;
-                queue.push_back(
-                    self.resolve_encoded(encoded)
-                        .map_err(|_| ManagedMemoryError::CorruptedRelocationMetadata)?,
-                );
+                enqueue(encoded, &mut queue)
+                    .map_err(|_| ManagedMemoryError::CorruptedRelocationMetadata)?;
             }
         }
-        Ok(live)
+        Ok(forwarding)
     }
 
     /// Resolves a typed reference into a validated active-space offset.

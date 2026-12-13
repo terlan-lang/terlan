@@ -1,10 +1,9 @@
 //! Pointer encoding and relocation helpers for actor-local heaps.
 
 use super::{
-    ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectMetadata, ObjectTable, TvmRef,
-    INITIAL_HEAP_BYTES, NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
+    ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectTable, TvmRef, INITIAL_HEAP_BYTES,
+    NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
 };
-use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -146,18 +145,15 @@ impl ActorHeap {
         self.reclaim_for_reuse();
         self.space
             .shrink_to(INITIAL_HEAP_BYTES.min(self.limits.soft_bytes));
-        self.objects.entries.shrink_to(32);
+        self.objects.shrink_for_reuse();
         self.reuse_underutilized_count = 0;
     }
 
     /// Returns host allocation capacity retained by this reusable heap.
     pub(crate) fn retained_capacity_bytes(&self) -> usize {
-        self.space.capacity().saturating_add(
-            self.objects
-                .entries
-                .capacity()
-                .saturating_mul(std::mem::size_of::<(usize, ObjectMetadata)>()),
-        )
+        self.space
+            .capacity()
+            .saturating_add(self.objects.retained_capacity_bytes())
     }
 }
 
@@ -217,13 +213,29 @@ pub(super) fn write_reference(
     Ok(())
 }
 
+/// Resolves only exact, live object starts from the previous semispace.
+pub(super) fn forwarded_offset(
+    old_objects: &ObjectTable,
+    forwarding: &[u32],
+    offset: usize,
+) -> Result<usize, ManagedMemoryError> {
+    old_objects
+        .index_of(offset)
+        .and_then(|index| forwarding.get(index))
+        .copied()
+        .filter(|destination| *destination != u32::MAX)
+        .map(|destination| destination as usize)
+        .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)
+}
+
 /// Rewrites every copied managed field using the completed relocation table.
 pub(super) fn relocate_object_fields(
     space: &mut [u8],
     objects: &ObjectTable,
     old_token: u32,
     new_token: u32,
-    relocation: &HashMap<usize, usize>,
+    old_objects: &ObjectTable,
+    forwarding: &[u32],
 ) -> Result<(), ManagedMemoryError> {
     for (object_offset, metadata) in &objects.entries {
         for reference_offset in metadata.descriptor.reference_offsets() {
@@ -234,10 +246,7 @@ pub(super) fn relocate_object_fields(
             let old_offset = (encoded & OFFSET_MASK)
                 .checked_sub(1)
                 .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
-            let new_offset = relocation
-                .get(&old_offset)
-                .copied()
-                .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
+            let new_offset = forwarded_offset(old_objects, forwarding, old_offset)?;
             let relocated = reference_with_token::<()>(new_token, new_offset)?;
             write_reference(
                 space,
