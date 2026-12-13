@@ -284,18 +284,14 @@ impl PureNativeExecutionRuntime {
                 "error[execution_shard.continuation_stale]: actor {owner_id} has no parked continuation to collect"
             )
         })?;
-        let mut roots = pending
-            .managed
-            .iter_mut()
-            .chain(
-                pending
-                    .completions
-                    .iter_mut()
-                    .filter_map(|frame| frame.managed.as_mut()),
-            )
-            .collect::<Vec<_>>();
+        let roots = pending.managed.iter_mut().chain(
+            pending
+                .completions
+                .iter_mut()
+                .filter_map(|frame| frame.managed.as_mut()),
+        );
         self.managed
-            .collect_owner_with_continuation_stack(owner_id, &mut roots)?;
+            .collect_owner_with_continuation_stack(owner_id, roots)?;
         Ok(())
     }
 
