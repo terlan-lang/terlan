@@ -1,0 +1,6 @@
+module sample.Cadence.
+
+/**
+ * Identifies one sampling interval with a singleton type.
+ */
+pub type Cadence.
