@@ -25,10 +25,10 @@
  */
 module std.css.properties.MaxInlineSize.
 
-import std.core.Option.{None as Absent, Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.css.Values.
 import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{FitContent, MaxContent, MinContent, None, Stretch}.
+import std.css.keywords.{FitContent, MaxContent, MinContent, Stretch}.
 
 pub opaque type Checked = SerializedValue.
 
@@ -42,7 +42,7 @@ pub struct Property {
 pub length(value: Length): Option[Checked] ->
     case length_amount(value) >= 0 {
         true -> Some(Checked(serialize("max-inline-size", length_css(value))));
-        false -> Absent
+        false -> None
     }.
 
 /**
@@ -52,5 +52,5 @@ pub length(value: Length): Option[Checked] ->
 pub percentage(value: Percentage): Option[Checked] ->
     case percentage_amount(value) >= 0 {
         true -> Some(Checked(serialize("max-inline-size", percentage_css(value))));
-        false -> Absent
+        false -> None
     }.

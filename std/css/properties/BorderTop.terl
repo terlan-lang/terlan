@@ -65,10 +65,10 @@
  */
 module std.css.properties.BorderTop.
 
-import std.core.Option.{None as Absent, Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.css.Values.
 import std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
-import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, Medium, None, Outset, Ridge, Solid, Thick, Thin}.
+import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, Medium, Outset, Ridge, Solid, Thick, Thin}.
 
 pub opaque type CheckedLineWidth = SerializedValue.
 
@@ -102,7 +102,7 @@ pub struct Property {
 pub length(value: Length): Option[Checked] ->
     case length_amount(value) >= 0 {
         true -> Some(Checked(serialize("border-top", length_css(value))));
-        false -> Absent
+        false -> None
     }.
 
 /**
@@ -111,7 +111,7 @@ pub length(value: Length): Option[Checked] ->
 pub line_width_length(value: Length): Option[CheckedLineWidth] ->
     case length_amount(value) >= 0 {
         true -> Some(CheckedLineWidth(serialize("border-top", length_css(value))));
-        false -> Absent
+        false -> None
     }.
 
 line_width_value(

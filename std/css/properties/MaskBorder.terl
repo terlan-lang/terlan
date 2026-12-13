@@ -36,11 +36,11 @@
  */
 module std.css.properties.MaskBorder.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None, Some}.
 import std.core.{Float, Option}.
 import std.css.Values.
 import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{Alpha, Luminance, None, Repeat, Round, Space, Stretch}.
+import std.css.keywords.{Alpha, Luminance, Repeat, Round, Space, Stretch}.
 
 pub opaque type Checked = SerializedValue.
 
@@ -54,7 +54,7 @@ pub struct Property {
 pub number(value: Float): Option[Checked] ->
     case value >= 0 {
         true -> Some(Checked(serialize("mask-border", std.core.Float.to_string(value))));
-        false -> Absent
+        false -> None
     }.
 
 /**
@@ -63,5 +63,5 @@ pub number(value: Float): Option[Checked] ->
 pub percentage(value: Percentage): Option[Checked] ->
     case percentage_amount(value) >= 0 {
         true -> Some(Checked(serialize("mask-border", percentage_css(value))));
-        false -> Absent
+        false -> None
     }.

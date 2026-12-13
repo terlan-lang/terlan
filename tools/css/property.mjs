@@ -20,15 +20,27 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
   if(repeated){repeated={...repeated,atoms:supported(repeated.atoms)};if(!repeated.atoms.length)repeated=null;}
   let grouped=groupedValues(grammar,definitions,new Set(),property.name);
   if(grouped){grouped={...grouped,groups:grouped.groups.map(g=>({...g,atoms:supported(g.atoms)}))};if(grouped.groups.some(g=>!g.atoms.length))grouped=null;}
-  const keywords=unique([...atoms,...(repeated?.atoms??[]),...(grouped?.groups.flatMap(g=>g.atoms)??[])].filter(a=>a.kind==='keyword'&&!globalCss.has(a.name)).map(a=>a.name)).sort();
+  const bounded=atom=>atom.kind==='primitive'&&(typeof atom.range?.min==='number'||typeof atom.range?.max==='number');
+  const allAtoms=[...atoms,...(repeated?.atoms??[]),...(grouped?.groups.flatMap(g=>g.atoms)??[])];
+  const keywords=unique(allAtoms.filter(a=>a.kind==='keyword'&&!globalCss.has(a.name)).map(a=>a.name)).sort();
+  // The shared CSS none keyword aliases Option.None. Checked properties
+  // already need that type for their failure branch.
+  const shareNone=keywordModule && keywords.includes('none') && allAtoms.some(bounded);
+  const absent=shareNone?'None':'Absent';
+  const noneImport=shareNone?'None':'None as Absent';
   const reservedHere=new Set([...reserved,...(grouped?.groups.flatMap(g=>[`${typeName(g.name)}Part`,`Checked${typeName(g.name)}`])??[])]);
   const names=new Map(keywords.map(keyword=>{const n=typeName(keyword);return [keyword,reservedHere.has(n)?n+'Keyword':n];}));
   const imports=new Set(), declarations=[],functions=[];
-  const types=new Set(),helpers=new Set(),payloads=[];
+  const types=new Set(),coreTypes=new Set(),helpers=new Set(),payloads=[];
   if(!keywordModule)for(const [keyword,n] of names){
     if(docs?.values[keyword])declarations.push(comment(docs.values[keyword]+(docs.valueSources?.[keyword]?`\n\nAuthor guide: ${docs.valueSources[keyword]}`:'')));
     declarations.push(`pub type ${n} = Atom[${JSON.stringify(keyword)}].`);
-  } else for(const [keyword,local] of names){const canonical=canonicalKeyword(keyword);imports.add(`import ${keywordModule}.${canonical}.{${canonical===local?canonical:`${canonical} as ${local}`}}.`);}
+  } else for(const [keyword,local] of names){
+    if(shareNone && keyword==='none')continue;
+    const canonical=canonicalKeyword(keyword);
+    const alias=canonical===local?'':`.{${canonical} as ${local}}`;
+    imports.add(`import ${keywordModule}.${canonical}${alias}.`);
+  }
   const keywordTypes=values=>unique(values.filter(a=>a.kind==='keyword'&&!globalCss.has(a.name)).map(a=>names.get(a.name)));
   const sharedType=atom=>{
     const type=primitives.get(atom.name)?.[0]??(atom.name==='integer'?'Int':'Float');
@@ -36,17 +48,16 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
     if(atom.name==='color'){types.add('Transparent');types.add('CurrentColor');return 'Color | Transparent | CurrentColor';}
     return type;
   };
-  const bounded=atom=>atom.kind==='primitive'&&(typeof atom.range?.min==='number'||typeof atom.range?.max==='number');
   const serialize=(atom)=>{
     const primitive=primitives.get(atom.name);
     if(primitive){imports.add('import std.css.Values.');return `std.css.Values.${primitive[1]}(value)`;}
-    const type=atom.name==='integer'?'Int':'Float';imports.add(`import std.core.${type}.`);return `std.core.${type}.to_string(value)`;
+    const type=atom.name==='integer'?'Int':'Float';coreTypes.add(type);return `std.core.${type}.to_string(value)`;
   };
   const checked=(values,type,prefix='')=>{
     const constrained=values.filter(bounded);if(!constrained.length)return false;
     types.add('SerializedValue');helpers.add('serialize');
     declarations.push(`pub opaque type ${type} = SerializedValue.`);
-    imports.add('import std.core.Option.{None as Absent, Some}.');imports.add('import std.core.Option.');
+    coreTypes.add('Option');
     const byPrimitive=Map.groupBy(constrained,atom=>atom.name);
     for(const alternatives of byPrimitive.values()){
       const atom=alternatives[0],parameter=sharedType(atom);
@@ -59,16 +70,16 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
         return bounds.join(' and ');
       });
       const condition=conditions.length===1?conditions[0]:conditions.map(value=>`(${value})`).join(' or ');
-      functions.push(`${comment(`Checks the ${property.name} ${atom.name} range. Returns Some when ${condition.replaceAll(amount,'amount')}; otherwise returns None.`)}\npub ${prefix+atom.name}(value: ${parameter}): Option[${type}] ->\n    case ${condition} {\n        true -> Some(${type}(serialize(${JSON.stringify(property.name)}, ${serialize(atom)})));\n        false -> Absent\n    }.`);
+      functions.push(`${comment(`Checks the ${property.name} ${atom.name} range. Returns Some when ${condition.replaceAll(amount,'amount')}; otherwise returns None.`)}\npub ${prefix+atom.name}(value: ${parameter}): Option[${type}] ->\n    case ${condition} {\n        true -> Some(${type}(serialize(${JSON.stringify(property.name)}, ${serialize(atom)})));\n        false -> ${absent}\n    }.`);
     }
     return true;
   };
   const choices=(values,checkedType)=>unique([...keywordTypes(values),...values.filter(a=>a.kind==='primitive'&&!bounded(a)).flatMap(atom=>sharedType(atom).split(' | ')),...(checkedType?[checkedType]:[])]);
-  const physical = type => type.split(' | ').map(name => {
+  const physical = (type, checkedPart) => type.split(' | ').map(name => {
     const keyword = [...names].find(([,local])=>local===name)?.[0];
     if (keyword) return `Atom[${JSON.stringify(keyword)}]`;
-    if (name.startsWith('Checked')) return 'std.css.Values.SerializedValue';
-    if (['Length','Percentage','Color','Angle','Time','SerializedValue'].includes(name)) return 'std.css.Values.'+name;
+    if (name.startsWith('Checked')) return 'SerializedValue';
+    if (['Length','Percentage','Color','Angle','Time','SerializedValue'].includes(name)) return checkedPart ? name : 'std.css.Values.'+name;
     if (name==='Transparent') return 'Atom["transparent"]';
     if (name==='CurrentColor') return 'Atom["currentColor"]';
     return name;
@@ -83,8 +94,8 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
     const hasCheck=checked(repeated.atoms,'CheckedComponent','component_');
     const component=choices(repeated.atoms,hasCheck?'CheckedComponent':null).join(' | ');
     declarations.push(`pub type Component = ${component}.`);
-    if (hasCheck) functions.push(`component_value(value: Component): ${physical(component)} ->\n    value.`);
-    payloads.push(`{Atom["css_parts"], List[${physical(component)}]}`);
+    if (hasCheck) functions.push(`component_value(value: Component): ${physical(component, hasCheck)} ->\n    value.`);
+    payloads.push(`{Atom["css_parts"], List[${physical(component, hasCheck)}]}`);
     const parameters=['first','second','third','fourth'],arities=['single','pair','triple','quad'];
     for(let count=repeated.min;count<=repeated.max;count++){
       const selected=parameters.slice(0,count);
@@ -101,8 +112,8 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
       const hasCheck=checked(group.atoms,check,identifier(group.name)+'_');
       const allowed=choices(group.atoms,hasCheck?check:null).join(' | ');
       declarations.push(`pub type ${part} = ${allowed}.`);
-      parameters.push(`${parameter}: ${part}`);tupleTypes.push(physical(allowed));
-      if (hasCheck) functions.push(`${parameter}_value(value: ${part}): ${physical(allowed)} ->\n    value.`);
+      parameters.push(`${parameter}: ${part}`);tupleTypes.push(physical(allowed, hasCheck));
+      if (hasCheck) functions.push(`${parameter}_value(value: ${part}): ${physical(allowed, hasCheck)} ->\n    value.`);
       tupleValues.push(hasCheck?`${parameter}_value(${parameter})`:parameter);
     }
     payloads.push(`{Atom["css_parts"], {${tupleTypes.join(', ')}}}`);
@@ -111,6 +122,12 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
   if(payloads.length)declarations.push(`pub opaque type Checked = ${unique(payloads).join(' | ')}.`);
   const fieldChoices=unique([...choices(atoms,null),...globals,...(payloads.length?['Checked']:[])]);
   for(const name of globals)types.add(name);
+  if(coreTypes.size===1){
+    imports.add(`import std.core.Option.{${noneImport}, Option, Some}.`);
+  } else if(coreTypes.size>1){
+    imports.add(`import std.core.Option.{${noneImport}, Some}.`);
+    imports.add(`import std.core.{${[...coreTypes].sort().join(', ')}}.`);
+  }
   if(types.size)imports.add(`import std.css.Values.{${[...types].sort().join(', ')}}.`);
   if(helpers.size)imports.add(`import std.css.Values.{${[...helpers].sort().join(', ')}}.`);
   const meanings=keywordModule?keywords.filter(k=>docs?.values[k]).map(k=>`- ${k}: ${docs.values[k]}${docs.valueSources?.[k]?' See '+docs.valueSources[k]:''}`).join('\n'):'';
