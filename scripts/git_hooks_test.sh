@@ -992,7 +992,7 @@ grep -Fq 'candidate compiler produced an empty validation plan' \
 grep -Fq 'pre-commit: exact release component feature sets' \
   "$(dirname "$driver")/git_hooks/check.sh"
 release_component_hook_block=$(sed -n \
-  '/^if lane_has clippy; then$/,/^fi$/p' \
+  '/^if .*lane_has clippy; then$/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh" | head -5)
 grep -Fq 'make --no-print-directory release-component-feature-check' \
   <<< "$release_component_hook_block"
@@ -1354,7 +1354,7 @@ if grep -Fq -- '--cache-dir "$workflow_contract_cache/self-test-cache"' \
   echo 'Workflow changes still compile the complete platform matrix' >&2
   exit 1
 fi
-terlan_lane=$(sed -n '/^if lane_has terlan;/,/^fi$/p' \
+terlan_lane=$(sed -n '/^if .*lane_has terlan;/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'ensure_native_test_companions' <<< "$terlan_lane"
 commands_lane=$(sed -n '/^    commands)/,/^      ;;/p' \
@@ -1741,6 +1741,26 @@ grep -Eq '(^| )test ' "$temporary/terlan-lane-tests.calls"
 if grep -Eq '(^| )check ' "$temporary/terlan-lane-tests.calls"; then
   echo 'Terlan tests scope repeated source checks' >&2; exit 1
 fi
+# Splitting the native queue by project must preserve the complete command
+# multiset, including coverage flags. The shared source checks run only once.
+(
+  cd "$temporary/terlan-lane"
+  mkdir -p compiler/semantic/src
+  touch compiler/semantic/terlan.toml
+  cp src/DeclaredTest.terl compiler/semantic/src/ImportedTest.terl
+  cp changes.txt partition.txt
+  echo compiler/semantic/src/ImportedTest.terl >> partition.txt
+  for scope in complete checks semantic packages; do
+    TERLAN_HOOK_TERLAN_SCOPE="$scope" TERLAN_LANE_CALLS="$temporary/partition-$scope.calls" \
+      bash "$(dirname "$driver")/git_hooks/terlan.sh" \
+        partition.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
+        > "$temporary/partition-$scope.log" 2>&1
+  done
+  grep -Fq 'compiler/semantic/src/ImportedTest.terl' "$temporary/partition-semantic.calls"
+  grep -Fq 'src/DeclaredTest.terl' "$temporary/partition-packages.calls"
+  diff -u <(sort "$temporary/partition-complete.calls") \
+    <(sort "$temporary"/partition-{checks,semantic,packages}.calls)
+)
 first_call_count=$(wc -l < "$temporary/terlan-lane.calls")
 (
   cd "$temporary/terlan-lane"

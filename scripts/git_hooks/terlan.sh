@@ -10,7 +10,7 @@ specialized_tests=${6:-/dev/null}
 timings=${TERLAN_HOOK_TIMINGS:-1}
 case "$timings" in 0|1) ;; *) echo 'TERLAN_HOOK_TIMINGS must be 0 or 1' >&2; exit 2 ;; esac
 scope=${TERLAN_HOOK_TERLAN_SCOPE:-complete}
-case "$scope" in complete|checks|tests) ;; *) echo 'invalid Terlan hook scope' >&2; exit 2 ;; esac
+case "$scope" in complete|checks|tests|semantic|packages) ;; *) echo 'invalid Terlan hook scope' >&2; exit 2 ;; esac
 terlan_cache_dir=${TERLAN_HOOK_TERLAN_CACHE_DIR:-}
 receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-}
 receipt_schema=terlan-hook-validation-v3
@@ -188,6 +188,7 @@ run_queued_terlan_tests() {
   # their focused owners first so a compiler failure cannot hide behind a
   # sequence of otherwise-cheap package tests.
   for priority in compiler package; do
+    case "$scope:$priority" in semantic:package|packages:compiler) continue ;; esac
     for root in "${roots[@]}"; do
       case "$root" in
         compiler/semantic)
@@ -295,5 +296,5 @@ done < "$changes"
 # Reject source and interface errors before paying for native test images.
 # One compiler process checks every queued path in a project so dependency
 # discovery and interface loading are shared rather than repeated per file.
-[[ "$scope" == tests ]] || run_queued_checks
+case "$scope" in complete|checks) run_queued_checks ;; esac
 [[ "$scope" == checks ]] || run_queued_terlan_tests
