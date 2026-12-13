@@ -803,8 +803,22 @@ fn lightweight_host_target_matches_cranelift_codegen_identity() {
 #[test]
 fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
     let fixture = TestFiles::new("elf");
-    // Resolve the test process explicitly because objcopy has its own /proc/self.
-    let executable = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
+    // Keep the real ELF sections without copying the entire Rust test harness.
+    let source = fixture.root.join("main.rs");
+    let executable = fixture.root.join("main");
+    fs::write(&source, r#"fn main() { println!("ELF fixture"); }"#).expect("write fixture");
+    let output = Command::new("rustc")
+        .arg("-Cstrip=symbols")
+        .arg(&source)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .expect("compile ELF fixture");
+    assert!(
+        output.status.success(),
+        "ELF fixture compilation failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let original = fs::read(&executable).expect("read test executable");
     let (code_digest, immutable_data_digest) =
         native_section_digests(&original).expect("digest native sections");
@@ -918,7 +932,7 @@ impl TestFiles {
         Self { root }
     }
 
-    /// Reuse one output path across variants of the same large test binary.
+    /// Reuse one output path across descriptor variants.
     fn embed(&self, executable: &Path, descriptor: &TvmExecutableDescriptor) -> Vec<u8> {
         let descriptor_path = self.root.join("image.descriptor");
         let image_path = self.root.join("image.tvm");
