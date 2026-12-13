@@ -568,7 +568,20 @@ pub(super) fn instantiated_result_type(
     // to another generic call would bind that call to a callee-local name
     // and freeze the name into a scrutinee cast before specialization.
     if let CoreType::Named(name) = &signature.result {
-        if signature.generic_params.contains(name) && !values.contains_key(name) {
+        // Unifying T with itself needs no substitution. A caller that
+        // supplied T through a parameter still owns that symbolic result.
+        let parameter = std::slice::from_ref(name);
+        let supplied = signature
+            .params
+            .iter()
+            .zip(argument_types)
+            .any(|(ty, actual)| {
+                contains_generic_parameter(ty, parameter)
+                    && actual
+                        .as_ref()
+                        .is_some_and(|ty| contains_generic_parameter(ty, parameter))
+            });
+        if signature.generic_params.contains(name) && !values.contains_key(name) && !supplied {
             return None;
         }
     }
