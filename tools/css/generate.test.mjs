@@ -116,10 +116,13 @@ test('named unordered groups produce distinct part types and a complete composit
     const {source, grouped} = generateProperty({name: 'example', syntax: `<line-width> ${combinator} <line-style> ${combinator} <color>`, href: 'spec'}, definitions);
     assert.equal(grouped.combinator, combinator);
     assert.match(source, /pub opaque type CheckedLineWidth = SerializedValue/);
+    assert.match(source, /import std\.core\.Option\.\{None, Option, Some\}/);
+    assert.doesNotMatch(source, /import std\.css\.keywords\.None\./);
+    assert.match(source, /false -> None/);
     assert.match(source, /pub type LineStylePart = None \| Solid/);
     assert.match(source, /pub line_width_length\(value: Length\): Option\[CheckedLineWidth\]/);
     assert.match(source, /length_amount\(value\) >= 0 and std.css.Values.length_amount\(value\) <= 100/);
-    assert.match(source, /import std\.css\.keywords\.Solid\.\{Solid\}/);
+    assert.match(source, /import std\.css\.keywords\.Solid\.\n/);
     assert.doesNotMatch(source, /pub line_style_solid\(/);
     assert.match(source, /pub \(line_width: LineWidthPart\) compose\(line_style: LineStylePart, color: ColorPart\): Checked/);
     assert.match(source, /\{Atom\["css_parts"\], \{line_width_value\(line_width\), line_style, color\}\}/);
@@ -151,7 +154,7 @@ test('scoped grouped aliases retain constraints and CSS-wide keywords stay out o
 test('properties import one shared keyword declaration', () => {
   const properties = ['align-items', 'justify-content'].map(name => generateProperty({name, syntax: 'flex-end | normal', href: 'spec'}, new Map()));
   for (const {source} of properties) {
-    assert.match(source, /import std\.css\.keywords\.FlexEnd\.\{FlexEnd\}/);
+    assert.match(source, /import std\.css\.keywords\.FlexEnd\.\n/);
     assert.doesNotMatch(source, /pub type (FlexEnd|Normal)/);
   }
   const shared = [...generateKeywords(properties.flatMap(p => p.keywords)).values()].join("\n");

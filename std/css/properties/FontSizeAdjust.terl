@@ -26,10 +26,10 @@
  */
 module std.css.properties.FontSizeAdjust.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None, Some}.
 import std.core.{Float, Option}.
 import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
-import std.css.keywords.{FromFont, None}.
+import std.css.keywords.FromFont.
 
 pub opaque type Checked = SerializedValue.
 
@@ -43,5 +43,5 @@ pub struct Property {
 pub number(value: Float): Option[Checked] ->
     case value >= 0 {
         true -> Some(Checked(serialize("font-size-adjust", std.core.Float.to_string(value))));
-        false -> Absent
+        false -> None
     }.

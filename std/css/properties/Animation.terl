@@ -79,10 +79,10 @@
  */
 module std.css.properties.Animation.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None, Some}.
 import std.core.{Float, Option}.
 import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Time, Unset, serialize}.
-import std.css.keywords.{Alternate, AlternateReverse, Auto, Backwards, Both, Ease, EaseIn, EaseInOut, EaseOut, Forwards, Infinite, Linear, None, Normal, Paused, Reverse, Running, StepEnd, StepStart}.
+import std.css.keywords.{Alternate, AlternateReverse, Auto, Backwards, Both, Ease, EaseIn, EaseInOut, EaseOut, Forwards, Infinite, Linear, Normal, Paused, Reverse, Running, StepEnd, StepStart}.
 
 pub opaque type Checked = SerializedValue.
 
@@ -96,5 +96,5 @@ pub struct Property {
 pub number(value: Float): Option[Checked] ->
     case value >= 0 {
         true -> Some(Checked(serialize("animation", std.core.Float.to_string(value))));
-        false -> Absent
+        false -> None
     }.

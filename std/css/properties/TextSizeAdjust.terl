@@ -24,10 +24,10 @@
  */
 module std.css.properties.TextSizeAdjust.
 
-import std.core.Option.{None as Absent, Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.css.Values.
 import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
-import std.css.keywords.{Auto, None}.
+import std.css.keywords.Auto.
 
 pub opaque type Checked = SerializedValue.
 
@@ -42,5 +42,5 @@ pub struct Property {
 pub percentage(value: Percentage): Option[Checked] ->
     case percentage_amount(value) >= 0 {
         true -> Some(Checked(serialize("text-size-adjust", percentage_css(value))));
-        false -> Absent
+        false -> None
     }.

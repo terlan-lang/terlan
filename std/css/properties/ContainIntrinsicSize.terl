@@ -24,10 +24,9 @@
  */
 module std.css.properties.ContainIntrinsicSize.
 
-import std.core.Option.{None as Absent, Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.css.Values.
 import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
-import std.css.keywords.None.
 
 pub opaque type CheckedComponent = SerializedValue.
 
@@ -48,7 +47,7 @@ pub struct Property {
 pub length(value: Length): Option[Checked] ->
     case length_amount(value) >= 0 {
         true -> Some(Checked(serialize("contain-intrinsic-size", length_css(value))));
-        false -> Absent
+        false -> None
     }.
 
 /**
@@ -58,7 +57,7 @@ pub length(value: Length): Option[Checked] ->
 pub component_length(value: Length): Option[CheckedComponent] ->
     case length_amount(value) >= 0 {
         true -> Some(CheckedComponent(serialize("contain-intrinsic-size", length_css(value))));
-        false -> Absent
+        false -> None
     }.
 
 component_value(value: Component): Atom["none"] | SerializedValue ->
