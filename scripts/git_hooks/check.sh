@@ -960,7 +960,7 @@ run_affected_rust_lane() {
       ;;
     test-orchestrator) run_test_orchestrator_lane ;;
     rust-boundary-audit) run_focused_rust_crate terlan-rust-boundary-audit ;;
-    *) affected_rust_lane_supported=false; return 2 ;;
+    *) affected_rust_lane_supported=false; return 0 ;;
   esac
 }
 
@@ -1081,7 +1081,7 @@ run_shape_implication_contract_lane() {
   "$terlc" test tests/language/ShapeImplicationTest.terl
 }
 
-rust_lane_receipt_schema=terlan-affected-rust-lane-v1
+rust_lane_receipt_schema=terlan-affected-rust-lane-v2
 rust_lane_receipt_dir="$CARGO_TARGET_DIR/validation-results/rust-lanes"
 workspace_lane_selected=false
 rust_lane_key() {
@@ -1098,7 +1098,7 @@ rust_lane_key() {
   } | git hash-object --stdin
 }
 run_cached_affected_rust_lane() {
-  local lane=$1 key receipt temporary status
+  local lane=$1 key receipt temporary
   if [[ "$lane" == workspace ]]; then workspace_lane_selected=true; fi
   if [[ "$lane" == workspace && "$hosted_workspace_suite_mode" == skip ]]; then
     echo 'pre-commit: canonical Rust suite owned by parallel hosted jobs'
@@ -1114,8 +1114,8 @@ run_cached_affected_rust_lane() {
     echo "pre-commit: reuse affected Rust lane $lane ($key)"
     return 0
   fi
-  if run_affected_rust_lane "$lane"; then status=0; else status=$?; fi
-  if (( status != 0 )); then return "$status"; fi
+  run_affected_rust_lane "$lane"
+  if [[ "$affected_rust_lane_supported" == false ]]; then return 0; fi
   test ! -L "$rust_lane_receipt_dir"
   mkdir -p "$rust_lane_receipt_dir"
   temporary=$(mktemp "$rust_lane_receipt_dir/.rust-lane.XXXXXX")
@@ -1298,16 +1298,17 @@ while IFS= read -r lane; do
     esac
   fi
   affected_rust_lane_supported=true
-  if run_cached_affected_rust_lane "$lane"; then
-    echo "pre-commit: early affected Rust lane passed: $lane"
+  # Testing a function in an if condition suppresses errexit throughout
+  # its callees. A later successful contract could then seal a failed lane.
+  set -E
+  trap 'lane_status=$?; echo "pre-commit: early affected Rust lane failed: $lane" >&2; exit "$lane_status"' ERR
+  run_cached_affected_rust_lane "$lane"
+  trap - ERR
+  set +E
+  if [[ "$affected_rust_lane_supported" == false ]]; then
+    printf '%s\n' "$lane" >> "$remaining_plan"
   else
-    lane_status=$?
-    if [[ "$affected_rust_lane_supported" == false ]]; then
-      printf '%s\n' "$lane" >> "$remaining_plan"
-    else
-      echo "pre-commit: early affected Rust lane failed: $lane" >&2
-      exit "$lane_status"
-    fi
+    echo "pre-commit: early affected Rust lane passed: $lane"
   fi
 done < "$plan"
 mv "$remaining_plan" "$plan"
