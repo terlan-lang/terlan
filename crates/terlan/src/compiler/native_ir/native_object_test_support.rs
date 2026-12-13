@@ -356,16 +356,13 @@ pub(super) fn assert_managed_native_object_invocations(
             let (scalar_captures, mut parked) = runtime
                 .park_continuation_captures(8_001, continuation_id, &capture_types, capture_values)
                 .expect("park linked-object continuation captures");
-            let mut roots = parked
-                .iter_mut()
-                .chain(
-                    completions
-                        .iter_mut()
-                        .filter_map(|completion| completion.managed.as_mut()),
-                )
-                .collect::<Vec<_>>();
+            let roots = parked.iter_mut().chain(
+                completions
+                    .iter_mut()
+                    .filter_map(|completion| completion.managed.as_mut()),
+            );
             runtime
-                .collect_owner_with_continuation_stack(8_001, &mut roots)
+                .collect_owner_with_continuation_stack(8_001, roots)
                 .expect("collect linked-object continuation roots");
             arguments = runtime
                 .restore_continuation_captures(

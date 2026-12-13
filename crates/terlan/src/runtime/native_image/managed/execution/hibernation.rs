@@ -10,10 +10,10 @@ fn collection_work_budget(limits: super::HeapLimits) -> usize {
 impl ManagedExecutionRuntime {
     /// Collects one actor while retaining every frame in its VM-owned
     /// completion stack as a precise root set.
-    pub(crate) fn collect_owner_with_continuation_stack(
+    pub(crate) fn collect_owner_with_continuation_stack<'a>(
         &mut self,
         owner_id: u64,
-        pending: &mut [&mut PendingManagedCaptures],
+        pending: impl Iterator<Item = &'a mut PendingManagedCaptures>,
     ) -> Result<Option<CollectionStats>, String> {
         if !self
             .heaps
@@ -22,7 +22,10 @@ impl ManagedExecutionRuntime {
         {
             return Ok(None);
         }
-        self.hibernate_owner_with_continuation_stack(owner_id, pending)
+        // Most safepoints do not collect. Walk the completion stack only
+        // when its captures must be traced and rewritten after relocation.
+        let mut roots = pending.collect::<Vec<_>>();
+        self.hibernate_owner_with_continuation_stack(owner_id, &mut roots)
     }
 
     /// Precisely compacts one live actor to parked continuation and mailbox roots.
@@ -128,6 +131,54 @@ mod tests {
         for hard in [4096, 256 * 1024 * 1024] {
             let limits = HeapLimits::new(1024, hard).unwrap();
             assert_eq!(collection_work_budget(limits), 2 * hard);
+        }
+    }
+
+    #[test]
+    fn safepoint_traces_every_frame_only_when_collection_is_due() {
+        use super::super::{ManagedExecutionRuntime, TvmBoundaryType};
+
+        let owner = 41;
+        let mut runtime = ManagedExecutionRuntime::runtime_default().unwrap();
+        runtime.limits = HeapLimits::new(1024, 8192).unwrap();
+        runtime.allocate_string_value(owner, "garbage").unwrap();
+        let types = [TvmBoundaryType::String];
+        let mut frames = ["current", "completion"].map(|text| {
+            let word = runtime.allocate_string_value(owner, text).unwrap();
+            let (_, captured) = runtime
+                .park_continuation_captures(owner, 1, &types, &[word])
+                .unwrap();
+            captured.unwrap()
+        });
+        let mut visited = 0;
+        let skipped = runtime
+            .collect_owner_with_continuation_stack(
+                owner,
+                frames.iter_mut().inspect(|_| visited += 1),
+            )
+            .unwrap();
+        assert!(skipped.is_none());
+        assert_eq!(visited, 0);
+        runtime
+            .allocate_string_value(owner, &"x".repeat(1024))
+            .unwrap();
+        let stats = runtime
+            .collect_owner_with_continuation_stack(
+                owner,
+                frames.iter_mut().inspect(|_| visited += 1),
+            )
+            .unwrap()
+            .expect("heap reached its soft limit");
+        assert_eq!(visited, 2);
+        assert_eq!(stats.objects_after, 2);
+        for (frame, expected) in frames.into_iter().zip(["current", "completion"]) {
+            let words = runtime
+                .restore_continuation_captures(owner, 1, &types, &[], Some(frame))
+                .unwrap();
+            assert_eq!(
+                runtime.materialize_string_value(owner, words[0]).unwrap(),
+                expected
+            );
         }
     }
 }
