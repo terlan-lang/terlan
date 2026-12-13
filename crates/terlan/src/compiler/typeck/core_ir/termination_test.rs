@@ -226,3 +226,44 @@ fn typed_process_cycles_distinguish_productive_and_unproductive_persistence() {
         CoreTerminationState::IntentionalPersistent
     );
 }
+
+#[test]
+fn receiver_cycles_preserve_exact_module_ownership_through_normalization() {
+    let mut module = checked(
+        "module cursor.Chunk.\n\
+         pub run(n: Int): Int -> step(n).\n\
+         step(n: Int): Int -> run(n).\n",
+    );
+    for owner in ["cursor.Chunk", "other.Chunk"] {
+        let local = owner == module.module;
+        for normalized in [false, true] {
+            for function in &mut module.functions {
+                let target = if function.name == "run" {
+                    "step"
+                } else {
+                    "run"
+                };
+                let args = vec![CoreExpr::Var("n".into())];
+                function.clauses[0].body.core_expr = Some(if normalized {
+                    CoreExpr::Call {
+                        function: format!("{owner}.{target}"),
+                        type_args: vec![],
+                        args,
+                    }
+                } else {
+                    CoreExpr::RemoteCall {
+                        module: owner.into(),
+                        function: target.into(),
+                        type_args: vec![],
+                        args,
+                    }
+                });
+            }
+            module.termination = analyze_core_termination(&module);
+            for name in ["run", "step"] {
+                let proof = evidence(&module, name, 1);
+                assert_eq!(proof.recursive_calls.len(), if local { 2 } else { 0 });
+            }
+        }
+    }
+}

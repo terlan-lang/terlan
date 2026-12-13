@@ -282,7 +282,17 @@ fn rewrite_expr(
                 (receiver_type_evidence, argument_types.as_mut())
             {
                 if let Some(receiver_type) = argument_types.first_mut() {
-                    *receiver_type = receiver;
+                    // Dispatch can identify the owner without carrying its type
+                    // arguments. Keep the concrete application inferred from
+                    // the payload when both identify the same declaration.
+                    let erases_arguments = matches!(
+                        (&receiver, &*receiver_type),
+                        (CoreType::Named(owner), CoreType::Apply { constructor, .. })
+                            if owner == constructor
+                    );
+                    if !erases_arguments {
+                        *receiver_type = receiver;
+                    }
                 }
             }
             if let (Some(template), Some(argument_types)) = (template, &argument_types) {

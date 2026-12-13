@@ -259,7 +259,7 @@ pub fn lower_syntax_module_output_to_core(
         );
     }
     let native_operations = core_syntax_native_operations(module);
-    opaque_values::lower(module, &mut function_clauses);
+    opaque_values::lower(module, &core.constructors, &mut function_clauses);
     let constructor_identities = core_constructor_identities(module, resolved, &core.constructors);
     resolve_constructor_identities_in_function_clauses(
         &mut function_clauses,

@@ -255,14 +255,23 @@ struct FunctionFacts {
 
 /// Analyzes core termination.
 pub fn analyze_core_termination(module: &CoreModule) -> CoreTerminationEvidence {
-    analyze_core_function_termination(&module.functions)
+    analyze_core_function_termination(&module.module, &module.functions)
+}
+
+struct LocalFunctions<'a> {
+    module: &'a str,
+    keys: BTreeSet<(String, usize)>,
 }
 
 pub(crate) fn analyze_core_function_termination(
+    module: &str,
     functions: &[CoreFunction],
 ) -> CoreTerminationEvidence {
     let keys = functions.iter().map(function_key).collect::<Vec<_>>();
-    let known = keys.iter().cloned().collect::<BTreeSet<_>>();
+    let known = LocalFunctions {
+        module,
+        keys: keys.iter().cloned().collect(),
+    };
     let facts = functions
         .iter()
         .map(|function| analyze_function(function, &known))
@@ -358,7 +367,7 @@ fn function_key(function: &CoreFunction) -> (String, usize) {
     (function.name.clone(), function.arity)
 }
 
-fn analyze_function(function: &CoreFunction, known: &BTreeSet<(String, usize)>) -> FunctionFacts {
+fn analyze_function(function: &CoreFunction, known: &LocalFunctions<'_>) -> FunctionFacts {
     let mut facts = FunctionFacts::default();
     for clause in &function.clauses {
         let mut environment = AnalysisEnvironment::default();
@@ -450,18 +459,28 @@ fn bind_pattern(
 fn collect_expr(
     expr: &CoreExpr,
     caller: &CoreFunction,
-    known: &BTreeSet<(String, usize)>,
+    known: &LocalFunctions<'_>,
     environment: &mut AnalysisEnvironment,
     facts: &mut FunctionFacts,
     tail_position: bool,
 ) {
     match expr {
-        CoreExpr::Call { function, args, .. } => {
+        CoreExpr::Call { function, args, .. } | CoreExpr::RemoteCall { function, args, .. } => {
             for argument in args {
                 collect_expr(argument, caller, known, environment, facts, false);
             }
-            let key = (function.clone(), args.len());
-            if known.contains(&key) {
+            // Checked receivers carry an owner before native normalization and
+            // a qualified function afterwards. Only local edges form this graph.
+            let name = match expr {
+                CoreExpr::RemoteCall { module, .. } if module != known.module => return,
+                CoreExpr::Call { .. } => function
+                    .rsplit_once('.')
+                    .filter(|(owner, _)| *owner == known.module)
+                    .map_or(function.as_str(), |(_, local)| local),
+                _ => function.as_str(),
+            };
+            let key = (name.to_owned(), args.len());
+            if known.keys.contains(&key) {
                 let mut boundaries = environment.boundaries.clone();
                 if tail_position {
                     boundaries.insert(CoreProductivityBoundary::ReductionSafepoint);
@@ -469,7 +488,7 @@ fn collect_expr(
                 facts.calls.push(CoreRecursiveCallEvidence {
                     caller: caller.name.clone(),
                     caller_arity: caller.arity,
-                    callee: function.clone(),
+                    callee: key.0,
                     callee_arity: args.len(),
                     argument_relations: args
                         .iter()
@@ -606,7 +625,7 @@ fn collect_expr(
             }
             collect_expr(record, caller, known, environment, facts, false);
         }
-        CoreExpr::RemoteCall { args, .. } | CoreExpr::ConstructorCall { args, .. } => {
+        CoreExpr::ConstructorCall { args, .. } => {
             for argument in args {
                 collect_expr(argument, caller, known, environment, facts, false);
             }
@@ -645,7 +664,7 @@ fn collect_case_clause(
     clause: &CoreCaseClause,
     scrutinee: &CoreExpr,
     caller: &CoreFunction,
-    known: &BTreeSet<(String, usize)>,
+    known: &LocalFunctions<'_>,
     environment: &AnalysisEnvironment,
     facts: &mut FunctionFacts,
     tail_position: bool,
@@ -678,7 +697,7 @@ fn collect_case_clause(
 fn collect_if_clause(
     clause: &CoreIfClause,
     caller: &CoreFunction,
-    known: &BTreeSet<(String, usize)>,
+    known: &LocalFunctions<'_>,
     environment: &AnalysisEnvironment,
     facts: &mut FunctionFacts,
     tail_position: bool,

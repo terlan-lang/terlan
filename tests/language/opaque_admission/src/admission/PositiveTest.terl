@@ -1,0 +1,18 @@
+module admission.PositiveTest.
+
+import admission.Positive.{Positive, admit}.
+import std.core.Result.{Err, Ok, Result}.
+
+forward[T](value: T): T ->
+    value.
+
+@test
+pub public_constructor_preserves_success(): Bool ->
+    case forward(Positive(7)) {
+        Ok(value) -> Ok(value) == admit(7) and Ok(value) != Positive(8);
+        Err(_) -> false
+    }.
+
+@test
+pub only_constructor_body_can_wrap_the_representation(): Bool ->
+    admit(0) == Err(0) and Positive(-2) == Err(-2).
