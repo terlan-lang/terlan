@@ -9,6 +9,47 @@ performance, compiler correctness, and predictable publication are production
 release requirements. Self-hosting continues in parallel as experimental work;
 it is not a build, commit, release-candidate, or publication prerequisite.
 
+## Language consistency and inference
+
+Treat 0.0.11 as a consolidation release. Finish existing contracts, remove
+duplicate forms and verify behavior in real consumers. Keep the existing
+compiler performance, runtime, ownership and publication gates. Use the
+[five language proposals](../language/RECEIVERS_AND_INFERENCE_PROPOSALS.md)
+for examples, migration rules and detailed acceptance checks.
+
+- [ ] **Contextual inference.** Resolve direct union alternatives through a
+  unique applicable trait contract. Preserve concrete receiver results through
+  grouped bindings and native lowering. Execute the literal Unit, Some and None
+  regressions, reject ambiguous and incompatible calls, and check providers
+  independently of their consumers.
+- [ ] **Implementation owners.** Bind `Self` to the exact implementation target.
+  Validate direct, imported and generic owners before migrating owner-only
+  trait parameters. Preserve independent arguments, including cross-type
+  conversions. Reject mismatched owners and obsolete public arities.
+- [ ] **Standard receivers.** Inventory public operations, migrate duplicate
+  call forms and document intentional free functions. Verify intrinsic
+  selection, evaluation order, persistent snapshots, explicit disposal and
+  mutable receiver write-back in std and first-party packages.
+- [ ] **Redundant declarations.** Remove repeated binders when the receiver
+  already supplies them. Compare normalized signatures, bounds and call
+  identities before and after each edit. Preserve explicit evidence where
+  inference is ambiguous. Record breaking arity changes and migrate callers.
+- [ ] **Grammar discipline.** Use the executable EBNF as the single grammar.
+  Declare callable bounds once in square brackets, as in `[T: Validate]`.
+  Reject both angle-only and split parameter lists. Verify source, generated
+  interfaces, bindings, formatter round trips, std and downstream consumers.
+  Preserve ordinary comparison operators and the order of trait arguments.
+  Apply the proposals through existing type positions and call forms. Require
+  a distinct semantic need, parser checks and formatter round trips for each
+  syntax change. Confirm semantic changes reuse generated parser artifacts.
+
+Close each item against the exact release candidate. Record the compiler
+revision, positive and negative checks, affected consumer results and any
+public migration in the release evidence. See the [square-bracket migration
+checks](evidence/SQUARE_GENERICS_2026-12-13.md) for the initial parser
+and consumer results. The [session replay measurements](evidence/SESSION_REPLAY_RUNTIME_2026-12-13.md)
+track the separate runtime and elapsed-time gates.
+
 ## P11-1: Bounded compiler planning
 
 Observed pre-0.0.11 baselines range from 22 to 125 seconds and 0.50 to 3.13
