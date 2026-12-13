@@ -803,8 +803,8 @@ fn lightweight_host_target_matches_cranelift_codegen_identity() {
 #[test]
 fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
     let fixture = TestFiles::new("elf");
-    let executable = fixture.root.join("test-executable");
-    fs::copy("/proc/self/exe", &executable).expect("copy running test executable");
+    // Resolve the test process explicitly because objcopy has its own /proc/self.
+    let executable = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let original = fs::read(&executable).expect("read test executable");
     let (code_digest, immutable_data_digest) =
         native_section_digests(&original).expect("digest native sections");
@@ -813,8 +813,7 @@ fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
         code_digest,
         immutable_data_digest,
     };
-    let image = fixture.embed(&executable, &valid);
-    let image_bytes = fs::read(&image).expect("read image");
+    let image_bytes = fixture.embed(&executable, &valid);
 
     let inspection =
         inspect_tvm_image(&image_bytes, "native-test-target").expect("inspect valid native image");
@@ -830,15 +829,17 @@ fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
         .context()
         .contains("descriptor_section"));
 
+    drop(original);
+    drop(image_bytes);
+
     let mut bad_digest = descriptor();
     bad_digest.integrity = TvmImageIntegrity {
         code_digest: [9; 32],
         immutable_data_digest,
     };
-    let bad_digest_image = fixture.embed_named(&executable, &bad_digest, "bad-digest");
     assert!(inspect_tvm_image(
-        &fs::read(bad_digest_image).expect("read bad-digest image"),
-        "native-test-target",
+        &fixture.embed(&executable, &bad_digest),
+        "native-test-target"
     )
     .expect_err("bad code digest must fail")
     .context()
@@ -846,27 +847,23 @@ fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
 
     valid.runtime_abi_min = 1;
     valid.runtime_abi_max = 1;
-    let incompatible = fixture.embed_named(&executable, &valid, "incompatible");
-    assert!(inspect_tvm_image(
-        &fs::read(incompatible).expect("read incompatible image"),
-        "native-test-target",
-    )
-    .expect_err("unsupported ABI must fail")
-    .context()
-    .contains("runtime_abi"));
+    assert!(
+        inspect_tvm_image(&fixture.embed(&executable, &valid), "native-test-target")
+            .expect_err("unsupported ABI must fail")
+            .context()
+            .contains("runtime_abi")
+    );
 
     valid.runtime_abi_min = 3;
     valid.runtime_abi_max = 3;
     valid.native_boundary_min = 2;
     valid.native_boundary_max = 2;
-    let incompatible_adapter = fixture.embed_named(&executable, &valid, "incompatible-adapter");
-    assert!(inspect_tvm_image(
-        &fs::read(incompatible_adapter).expect("read incompatible adapter image"),
-        "native-test-target",
-    )
-    .expect_err("unsupported public adapter ABI must fail")
-    .context()
-    .contains("native_boundary"));
+    assert!(
+        inspect_tvm_image(&fixture.embed(&executable, &valid), "native-test-target")
+            .expect_err("unsupported public adapter ABI must fail")
+            .context()
+            .contains("native_boundary")
+    );
 }
 
 fn assert_error(bytes: &[u8], expected: &str) {
@@ -921,18 +918,10 @@ impl TestFiles {
         Self { root }
     }
 
-    fn embed(&self, executable: &Path, descriptor: &TvmExecutableDescriptor) -> PathBuf {
-        self.embed_named(executable, descriptor, "valid")
-    }
-
-    fn embed_named(
-        &self,
-        executable: &Path,
-        descriptor: &TvmExecutableDescriptor,
-        name: &str,
-    ) -> PathBuf {
-        let descriptor_path = self.root.join(format!("{name}.descriptor"));
-        let image_path = self.root.join(format!("{name}.tvm"));
+    /// Reuse one output path across variants of the same large test binary.
+    fn embed(&self, executable: &Path, descriptor: &TvmExecutableDescriptor) -> Vec<u8> {
+        let descriptor_path = self.root.join("image.descriptor");
+        let image_path = self.root.join("image.tvm");
         fs::write(
             &descriptor_path,
             encode_descriptor(descriptor).expect("encode fixture descriptor"),
@@ -948,7 +937,7 @@ impl TestFiles {
             .status()
             .expect("run objcopy; binutils is required by this gate");
         assert!(status.success(), "objcopy failed with {status}");
-        image_path
+        fs::read(image_path).expect("read embedded image")
     }
 }
 
