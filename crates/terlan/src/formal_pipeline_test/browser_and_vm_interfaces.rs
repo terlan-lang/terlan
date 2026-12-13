@@ -1,5 +1,16 @@
 use super::*;
 
+fn assert_callable_bound(function: &crate::terlan_hir::FunctionSignature, expected: &str) {
+    let actual = crate::terlan_typeck::core_generic_bounds_from_texts(
+        &function.generic_bounds,
+        &function.generic_params,
+    )
+    .expect("embedded callable constraints must lower to Core types");
+    let expected =
+        crate::terlan_typeck::core_type_from_text(expected).expect("expected trait application");
+    assert_eq!(actual, vec![expected]);
+}
+
 /// Verifies generated DOM summaries resolve for the browser JS profile.
 ///
 /// Inputs:
@@ -154,7 +165,7 @@ fn embedded_std_interfaces_include_beam_bridge_contracts() {
         .get(&("send".to_string(), 2))
         .expect("Process.send function");
     assert_eq!(process_send.generic_params, vec!["T"]);
-    assert_eq!(process_send.generic_bounds, vec!["ActorMessage[T]"]);
+    assert_callable_bound(process_send, "ActorMessage[T]");
 
     let message = interfaces
         .get("std.vm.Message")
@@ -257,7 +268,7 @@ fn embedded_std_interfaces_include_beam_bridge_contracts() {
     assert!(cluster_send.receiver_method);
     assert_eq!(cluster_send.return_type, "SendResult");
     assert_eq!(cluster_send.generic_params, vec!["Payload"]);
-    assert_eq!(cluster_send.generic_bounds, vec!["SendAcrossNode[Payload]"]);
+    assert_callable_bound(cluster_send, "SendAcrossNode[Payload]");
     let cluster_send_with = cluster
         .functions
         .get(&("send_with".to_string(), 4))
@@ -265,10 +276,7 @@ fn embedded_std_interfaces_include_beam_bridge_contracts() {
     assert!(cluster_send_with.receiver_method);
     assert_eq!(cluster_send_with.return_type, "SendResult");
     assert_eq!(cluster_send_with.generic_params, vec!["Payload"]);
-    assert_eq!(
-        cluster_send_with.generic_bounds,
-        vec!["SendAcrossNode[Payload]"]
-    );
+    assert_callable_bound(cluster_send_with, "SendAcrossNode[Payload]");
     let acknowledge = cluster
         .functions
         .get(&("acknowledge".to_string(), 2))
