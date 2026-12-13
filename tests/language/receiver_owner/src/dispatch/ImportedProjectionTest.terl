@@ -1,0 +1,17 @@
+module dispatch.ImportedProjectionTest.
+
+import dispatch.Contract.{Opening, Snapshot}.
+import dispatch.Projection.{Projection}.
+import std.core.Result.{Ok}.
+import std.core.Unit.
+
+@test
+pub imported_projection_survives_when(): Bool ->
+    let node = Projection();
+    when {
+        Ok(opening) <- node.open(7, Unit);
+        Ok(next) <- node.prepare(opening.read())
+    } else {
+        _ -> false
+    };
+    next.read() == 7.

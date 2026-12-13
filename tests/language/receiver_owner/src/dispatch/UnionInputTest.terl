@@ -1,0 +1,22 @@
+module dispatch.UnionInputTest.
+
+import dispatch.Routing.{Router, forward}.
+import std.core.Option.{None, Option, Some}.
+
+@test
+pub some_value(): Bool ->
+    let router = Router();
+    router.forward(router, Some(1)) == 1.
+
+@test
+pub absent_value(): Bool ->
+    let router = Router();
+    router.forward(router, None) == 1.
+
+typed_value(): Option[Int] ->
+    Some(1).
+
+@test
+pub already_typed_value(): Bool ->
+    let router = Router();
+    router.forward(router, typed_value()) == 1.

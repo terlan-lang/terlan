@@ -1613,7 +1613,6 @@ pub tag_count(tags: Boxed[Binary]): Int ->
     let aliases = collect_syntax_type_aliases(&module);
     let imported_aliases = HashMap::new();
     let imported_names = HashMap::new();
-    let extra_names = collect_syntax_alias_extra_names(&module);
     let alias_names = collect_syntax_type_names(&module);
     let function_signatures = collect_syntax_function_signatures(
         &module,
@@ -1650,7 +1649,7 @@ pub tag_count(tags: Boxed[Binary]): Int ->
                 && types.contains(&Type::LiteralAtom("disabled".to_string()))
     ));
     assert_eq!(aliases.get("Boxed").expect("Boxed alias").params.len(), 1);
-    assert!(extra_names.contains("User"));
+    assert!(alias_names.contains("User"));
     let ok_signature = function_signatures
         .get(&("ok".to_string(), 0))
         .and_then(|signatures| signatures.first())

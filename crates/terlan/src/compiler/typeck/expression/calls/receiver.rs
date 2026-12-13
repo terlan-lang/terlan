@@ -796,7 +796,11 @@ fn infer_trait_receiver_method_call(
 fn checked_dispatch_parameter_type(ty: &Type, provider_module: &str) -> Option<CoreType> {
     let mut ty = crate::terlan_typeck::checked_receiver_calls::checked_parameter_type(ty)?;
     ty.visit_names_mut(&mut |name| {
-        if !name.contains('.') {
+        // A provider emits the primitive Unit in its method identity. A
+        // consumer may see the same type through its imported public path.
+        if matches!(name.as_str(), "std.core.Unit" | "std.core.Unit.Unit") {
+            *name = "Unit".to_string();
+        } else if name != "Unit" && !name.contains('.') {
             *name = crate::terlan_hir::public_type_path(provider_module, name);
         }
     });

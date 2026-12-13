@@ -418,15 +418,20 @@ pub(crate) fn collect_trait_bound_impl_type_args(
 ) -> HashMap<String, Vec<Vec<Type>>> {
     let mut impl_type_args = HashMap::new();
     for ((trait_name, _), methods) in trait_method_calls {
-        let candidates: &mut Vec<Vec<Type>> = impl_type_args.entry(trait_name.clone()).or_default();
         for method in methods {
-            if candidates
-                .iter()
-                .any(|existing| existing == &method.impl_type_args)
-            {
-                continue;
+            // Method tables also contain empty declaration keys. A canonical
+            // empty key must not hide a local impl registered by its import
+            // spelling. Keep evidence under the selected dispatch identity.
+            for identity in [trait_name, &method.dispatch_trait_name] {
+                let candidates: &mut Vec<Vec<Type>> =
+                    impl_type_args.entry(identity.clone()).or_default();
+                if !candidates
+                    .iter()
+                    .any(|existing| existing == &method.impl_type_args)
+                {
+                    candidates.push(method.impl_type_args.clone());
+                }
             }
-            candidates.push(method.impl_type_args.clone());
         }
     }
     impl_type_args

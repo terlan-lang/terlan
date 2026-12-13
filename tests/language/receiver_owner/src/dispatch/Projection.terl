@@ -1,0 +1,16 @@
+module dispatch.Projection.
+
+import dispatch.Contract.{Opening, Snapshot}.
+import std.core.Result.{Ok, Result}.
+import std.core.Unit.
+
+pub struct Projection {
+}.
+
+pub impl Opening[Projection, Int, Unit, Int] for Projection {
+    (node: Projection) open(previous: Int, setup: Unit): Result[Snapshot[Int], Int] ->
+        Ok(Snapshot(state = previous)).
+}.
+
+pub (node: Projection) prepare(previous: Int): Result[Snapshot[Int], Int] ->
+    Ok(Snapshot(state = previous)).

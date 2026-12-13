@@ -301,7 +301,6 @@ pub(crate) fn core_receiver_method_dispatch_signatures(
     let mut alias_names = collect_syntax_type_names(module);
     alias_names.extend(imported_aliases.keys().cloned());
     alias_names.extend(resolved.imported_types.keys().cloned());
-    alias_names.extend(collect_syntax_alias_extra_names(module));
     alias_names.extend(primitive_type_names());
 
     collect_syntax_receiver_method_dispatch_signatures_with_imports(

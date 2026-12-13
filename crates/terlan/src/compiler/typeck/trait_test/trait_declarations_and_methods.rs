@@ -631,6 +631,52 @@ pub observe(model: Model, state: State, input: Input): Outcome[Transition[State,
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
 }
 
+#[test]
+pub(super) fn imported_receiver_infers_factory_output_from_local_explicit_impl() {
+    let contract = r#"
+module factory.Batch.
+pub trait Factory[Provider, Value] {
+    (provider: Provider) build(sequence: Int): Value.
+}.
+pub type Batch.
+pub (batch: Batch) make[Provider, Value](provider: Factory[Provider, Value]): Value -> provider.build(1).
+"#;
+    let diagnostics = check_syntax_output_with_interfaces(
+        r#"
+module factory.Consumer.
+import factory.Batch.{Batch, Factory}.
+struct Names { prefix: String }.
+impl Factory[Names, String] for Names {
+    (provider: Names) build(sequence: Int): String -> provider.prefix.
+}.
+pub check(): String -> let batch = Batch; batch.make(Names(prefix = "Task")).
+"#,
+        &[contract],
+    );
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    let ambiguous = check_syntax_output_with_interfaces(
+        r#"
+module factory.Ambiguous.
+import factory.Batch.{Batch, Factory}.
+type Names.
+impl Factory[Names, String] for Names {
+    (provider: Names) build(sequence: Int): String -> "Task".
+}.
+impl Factory[Names, Int] for Names {
+    (provider: Names) build(sequence: Int): Int -> sequence.
+}.
+pub check(): String -> let batch = Batch; batch.make(Names).
+"#,
+        &[contract],
+    );
+    assert!(
+        ambiguous
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("no receiver method")),
+        "multiple factory outputs must remain ambiguous: {ambiguous:#?}"
+    );
+}
+
 /// A local declaration-site conformance keeps imported nominal arguments
 /// qualified while it completes output-only generic parameters.
 #[test]

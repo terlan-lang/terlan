@@ -16,6 +16,18 @@ pub(crate) fn refine_call_local_trait_bounds(
     subst: &mut HashMap<TypeVarId, Type>,
     call_local_var_floor: TypeVarId,
 ) {
+    refine_with_inputs(scheme, ctx, subst, call_local_var_floor, &[]);
+}
+
+/// Only use a union domain if each supplied alternative fits that candidate.
+/// Distinct applicable substitutions remain ambiguous, regardless of order.
+pub(crate) fn refine_with_inputs(
+    scheme: &FunctionScheme,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    call_local_var_floor: TypeVarId,
+    inputs: &[(&Type, &Type)],
+) {
     for bound in &scheme.bounds {
         if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND
             || js_record_field_bound(&bound.trait_name, ctx).is_some()
@@ -113,6 +125,16 @@ pub(crate) fn refine_call_local_trait_bounds(
                 .iter()
                 .any(|(id, value)| *id < ctx.fresh_type_var_floor && subst.get(id) != Some(value))
             {
+                continue;
+            }
+            if inputs.iter().any(|(param, actual)| {
+                if !bound.trait_args.contains(param) {
+                    return false;
+                }
+                let domain = expand_type_aliases(&apply_subst(param, &trial), ctx.aliases);
+                !matches!(domain, Type::Union(_))
+                    || !is_subtype_with_aliases(actual, &domain, ctx.aliases)
+            }) {
                 continue;
             }
             let projection = local_ids
