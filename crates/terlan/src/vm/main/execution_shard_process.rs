@@ -671,6 +671,18 @@ fn execution_shard_executable() -> Result<PathBuf, String> {
 }
 
 fn exchange(request: Request) -> Result<Vec<String>, String> {
+    // A standalone run owns an isolated child group. Terminal signals sent
+    // to the launcher cannot reach that group without explicit cleanup.
+    #[cfg(unix)]
+    let mut signals = matches!(request, Request::Run { .. })
+        .then(|| {
+            signal_hook::iterator::Signals::new([
+                signal_hook::consts::SIGTERM,
+                signal_hook::consts::SIGINT,
+            ])
+        })
+        .transpose()
+        .map_err(|error| format!("error[execution_shard.signal]: {error}"))?;
     let application_output_policy = application_output_policy(&request);
     let allows_application_output = application_output_policy != ApplicationOutputPolicy::Reject;
     let request = encode_request(&request)?;
@@ -685,7 +697,7 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
         .map_err(|error| format!("error[execution_shard.launch]: {error}"))?;
     let child_id = child.id();
     let mut lifecycle = ProcessShardLifecycle::new(&format!("process-{child_id}"))?;
-    let mut input = child
+    let input = child
         .take_stdin()
         .ok_or_else(|| "error[execution_shard.launch]: missing child stdin".to_string())?;
     let stdout = child
@@ -700,9 +712,25 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
     let stderr_reader = thread::spawn(move || {
         read_bounded_with_forwarding(stderr, MAX_FRAME_BYTES, forward_stderr)
     });
-    let write_result = write_frame(&mut input, REQUEST_MAGIC, &request);
-    drop(input);
+    // Keep cancellation responsive even when the child stops reading
+    // a request larger than the pipe buffer.
+    let writer = thread::spawn(move || write_frame(input, REQUEST_MAGIC, &request));
     let status = loop {
+        #[cfg(unix)]
+        if let Some(signal) = signals
+            .as_mut()
+            .and_then(|signals| signals.pending().next())
+        {
+            child.finish().map_err(|error| {
+                format!("error[execution_shard.terminate]: stop shard {child_id}: {error}")
+            })?;
+            let _ = writer.join();
+            let _ = stdout_reader.join();
+            let _ = stderr_reader.join();
+            return Err(format!(
+                "error[execution_shard.terminate]: stopped shard {child_id} after signal {signal}"
+            ));
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => thread::sleep(POLL_INTERVAL),
@@ -713,6 +741,9 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
             }
         }
     };
+    let write_result = writer
+        .join()
+        .map_err(|_| "error[execution_shard.capture]: stdin writer panicked".to_string())?;
     let stdout = join_reader(stdout_reader, "stdout")?;
     let stderr = join_reader(stderr_reader, "stderr")?;
     if !status.success() {

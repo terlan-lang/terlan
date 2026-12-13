@@ -72,3 +72,53 @@ fn repeated_native_shard_crashes_exhaust_restart_budget_and_quarantine() {
         .expect("launch VM after quarantining failed shard");
     assert!(healthy.status.success());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn terminating_a_run_reaps_the_shard_even_during_request_delivery() {
+    use rustix::process::{kill_process, Pid, Signal};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let stub = dir.path().join("blocked-shard");
+    let ready = dir.path().join("ready");
+    // Simulate a shard that started a helper but has stopped reading stdin.
+    // The helper inherits the output pipes, so joining both readers also
+    // requires the supervisor to terminate the entire isolated group.
+    fs::write(&stub, "#!/bin/sh\nsleep 30 &\necho $$ > \"$READY\"\nwait\n").unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut launcher = Command::new(env!("CARGO_BIN_EXE_terlan-vm"))
+        .env("TERLAN_VM_RUNNER", &stub)
+        .env("READY", &ready)
+        .args(["run", "blocked.tvm", "--"])
+        .args(std::iter::repeat_n("x".repeat(8192), 32))
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let shard = loop {
+        if let Some(pid) = fs::read_to_string(&ready)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+        {
+            break pid;
+        }
+        assert!(Instant::now() < deadline, "shard did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    kill_process(Pid::from_raw(launcher.id() as i32).unwrap(), Signal::TERM).unwrap();
+    while launcher.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "launcher did not stop its helper"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = launcher.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("execution_shard.terminate"));
+    assert!(!std::path::Path::new(&format!("/proc/{shard}")).exists());
+}
