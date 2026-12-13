@@ -831,7 +831,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [contracts, checks, semantic, packages, policy]
+        scope: [contracts, checks, semantic, packages, artifacts, policy]
     # Toolchain restoration takes about two minutes before validation starts.
     # The validation command owns its separate fifteen-minute hard ceiling.
     timeout-minutes: 18

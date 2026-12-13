@@ -778,7 +778,7 @@ grep -Fq '"$quality_path" rust-docs' \
 grep -Fq 'link the exact staged test orchestrator' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'ensure_optimized_compiler' <<< "$release_contract_body" \
-  || grep -Fq 'ensure_release_tools' <<< "$release_contract_body"; then
+  || grep -Fq 'run_artifact_budget' <<< "$release_contract_body"; then
   echo 'Release contract rebuilt optimized compiler tools unnecessarily' >&2; exit 1
 fi
 grep -Fq 'TERLAN_VALIDATION_BOOTSTRAPPED=1' <<< "$release_contract_body"
@@ -1247,7 +1247,7 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 64')" -eq 1
 grep -Fq "echo 'pre-commit: prepare exact candidate toolchain'" \
   "$check_driver"
-if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
+if grep -Fq 'run_artifact_budget' <<< "$proof_evidence_block"; then
   echo 'Proof evidence rebuilt release-profile compiler unnecessarily' >&2
   exit 1
 fi
@@ -1256,7 +1256,7 @@ release_manifest_block=$(sed -n \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq '"$terlc" build tests/js/fixtures/JsConstructorTypesTest.terl' \
   <<< "$release_manifest_block"
-if grep -Fq 'ensure_release_tools' <<< "$release_manifest_block"; then
+if grep -Fq 'run_artifact_budget' <<< "$release_manifest_block"; then
   echo 'Release manifest rebuilt optimized compiler tools unnecessarily' >&2
   exit 1
 fi
@@ -1281,18 +1281,63 @@ grep -Fq "grep -Fvx 'native-bindings'" <<< "$workspace_native_binding_block"
 grep -Fq 'canonical Rust suite owns native binding contracts' \
   <<< "$workspace_native_binding_block"
 
-# The executable budget owns four binaries in both profiles. Planner bootstrap
-# already provides debug terlc and terlan-vm; the budget lane must explicitly
-# provide the remaining debug native worker before invoking its validator.
-native_worker_build_pattern='cargo '
-native_worker_build_pattern+='build --locked -p terlan --bin terlan-native-worker'
-native_worker_build_line=$(grep -n -F "$native_worker_build_pattern" \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1 | tail -1)
-executable_budget_line=$(grep -n -F -- '-- --check-executables "$CARGO_TARGET_DIR"' \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
-test -n "$native_worker_build_line"
-test -n "$executable_budget_line"
-test "$native_worker_build_line" -lt "$executable_budget_line"
+# A failed executable budget must fail both local and hosted admission.
+# The policy job must never build it a second time.
+(
+  cd "$temporary/early-bindings"
+  printf 'README.md\n' > changes.txt
+  cat > cache/debug/terlc <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+if [[ $2 == scripts/git_hooks/scripts/Plan.terls ]]; then
+  printf 'preflight:artifact-budget\nshell\n'
+  exit 0
+fi
+test "$2" = scripts/self_validation/BuildArtifactBudgetTest.terl
+test "$4" = --check-executables
+test "$5" = "$CARGO_TARGET_DIR"
+test -f "$5/debug/worker-built"
+for profile in debug release; do
+  for program in terlc terlan-vm terlan-native-worker terlan-test-orchestrator; do
+    test -x "$5/$profile/$program"
+  done
+done
+exit 43
+TERLC
+  cat > bin/cargo <<'CARGO'
+#!/usr/bin/env bash
+set -eu
+if [[ $1 == -Vv ]]; then echo 'cargo fixture 1'; exit 0; fi
+echo "$*" >> cargo.calls
+if [[ $1 == clean ]]; then rm -f cache/release/terlan-test-orchestrator; exit 0; fi
+test "$1" = build
+profile=debug
+if [[ " $* " == *' --release '* ]]; then profile=release; fi
+mkdir -p "cache/$profile"
+for program in terlc terlan-vm terlan-native-worker terlan-test-orchestrator; do
+  if [[ " $* " == *" --bin $program "* || " $* " == *" -p $program "* ]]; then
+    if [[ $profile/$program == debug/terlan-native-worker ]]; then
+      touch cache/debug/worker-built
+    else
+      cp cache/debug/terlc "cache/$profile/$program"
+    fi
+  fi
+done
+CARGO
+  refresh_early_toolchain
+  for scope in complete artifacts policy; do
+    rm -f cache/debug/worker-built cache/.terlan-test-orchestrator-input cargo.calls
+    status=0
+    PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" TERLAN_HOSTED_TERLAN_SCOPE="$scope" \
+      bash "$check_driver" changes.txt unused > "$temporary/budget-$scope.log" 2>&1 || status=$?
+    if [[ $scope == policy ]]; then
+      test "$status" = 0
+      test ! -s cargo.calls
+    else
+      test "$status" = 43
+    fi
+  done
+)
 
 # Rust lanes that execute native capability integration tests must provision
 # their declared companion once and pass its exact path to every test child.
