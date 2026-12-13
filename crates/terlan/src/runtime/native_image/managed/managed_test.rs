@@ -493,3 +493,42 @@ fn public_managed_reference_is_pointer_width_and_opaque() {
         Err(ManagedMemoryError::InvalidContinuation)
     );
 }
+
+/// Shared edges must be charged once and retain identity after compaction.
+#[test]
+fn shared_roots_and_fields_use_one_forwarding_destination() {
+    let owner = actor(8);
+    let mut heap = ActorHeap::new(owner, limits()).unwrap();
+    let scalar = descriptor("example.SharedLeaf", 8, vec![]);
+    let dead = heap.allocate::<u64>(scalar.clone(), &[0; 8], &[]).unwrap();
+    let leaf = heap.allocate::<u64>(scalar, &[1; 8], &[]).unwrap();
+    let parent = heap
+        .allocate::<u64>(
+            descriptor("example.SharedParent", 16, vec![0, 8]),
+            &[0; 16],
+            &[(0, leaf.erase()), (8, leaf.erase())],
+        )
+        .unwrap();
+    let mut roots = [
+        ManagedRoot::new(owner, RootLocation::ActorState { slot: 0 }, parent.erase()),
+        ManagedRoot::new(owner, RootLocation::ActorState { slot: 1 }, leaf.erase()),
+    ];
+    let budget = 8 + 16 + 2 * 32;
+    assert_eq!(
+        heap.collect(&mut roots, budget - 1),
+        Err(ManagedMemoryError::CollectionBudgetExceeded)
+    );
+    assert_eq!(roots[1].reference(), leaf.erase());
+    assert_eq!(heap.read(dead).unwrap(), &[0; 8]);
+    let stats = heap.collect(&mut roots, budget).unwrap();
+    assert_eq!(stats.objects_after, 2);
+    assert_eq!(stats.work_bytes, budget);
+    for offset in [0, 8] {
+        assert_eq!(
+            heap.reference_field(roots[0].reference(), offset).unwrap(),
+            roots[1].reference()
+        );
+    }
+    assert_eq!(heap.read(roots[1].reference()).unwrap(), &[1; 8]);
+    assert_eq!(heap.read(leaf), Err(ManagedMemoryError::StaleReference));
+}

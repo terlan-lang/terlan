@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use super::ManagedTypeDescriptor;
@@ -8,38 +7,16 @@ pub(super) struct ObjectMetadata {
     pub(super) descriptor: Arc<ManagedTypeDescriptor>,
 }
 
-/// Offset-ordered metadata for append-only semispace objects.
-///
-/// Managed allocation is monotonic until collection or rollback, so a tree
-/// node per object only adds allocator traffic to the actor hot path. A compact
-/// vector preserves ordered lookup and precise traversal without per-object
-/// host allocations.
-const LOOKUP_CACHE_SLOTS: usize = 4;
+/// Page starts bound lookup to a small contiguous run of object headers.
+/// Heap offsets fit in 32 bits and each object occupies at least one byte,
+/// so the index costs four bytes per 128 bytes of addressed heap space.
+const PAGE_BYTES: usize = 128;
 
-#[derive(Debug)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct ObjectTable {
     pub(super) entries: Vec<(usize, ObjectMetadata)>,
-    cached_indices: [AtomicUsize; LOOKUP_CACHE_SLOTS],
-}
-
-impl Clone for ObjectTable {
-    fn clone(&self) -> Self {
-        Self {
-            entries: self.entries.clone(),
-            cached_indices: std::array::from_fn(|index| {
-                AtomicUsize::new(self.cached_indices[index].load(Ordering::Relaxed))
-            }),
-        }
-    }
-}
-
-impl Default for ObjectTable {
-    fn default() -> Self {
-        Self {
-            entries: Vec::new(),
-            cached_indices: std::array::from_fn(|_| AtomicUsize::new(usize::MAX)),
-        }
-    }
+    // First object starting at or after each page (including skipped pages).
+    page_starts: Vec<u32>,
 }
 
 impl ObjectTable {
@@ -53,28 +30,39 @@ impl ObjectTable {
 
     pub(super) fn clear(&mut self) {
         self.entries.clear();
-        self.clear_lookup_cache();
+        self.page_starts.clear();
     }
 
+    pub(super) fn shrink_for_reuse(&mut self) {
+        self.entries.shrink_to(32);
+        self.page_starts.shrink_to(4);
+    }
+
+    pub(super) fn retained_capacity_bytes(&self) -> usize {
+        self.entries
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(usize, ObjectMetadata)>())
+            .saturating_add(
+                self.page_starts
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<u32>()),
+            )
+    }
+
+    #[inline]
     pub(super) fn get(&self, offset: &usize) -> Option<&ObjectMetadata> {
-        let cache = &self.cached_indices[Self::cache_slot(*offset)];
-        let cached_index = cache.load(Ordering::Relaxed);
-        if let Some((cached_offset, metadata)) = self.entries.get(cached_index) {
-            if cached_offset == offset {
-                return Some(metadata);
+        self.index_of(*offset).map(|index| &self.entries[index].1)
+    }
+
+    #[inline]
+    pub(super) fn index_of(&self, offset: usize) -> Option<usize> {
+        let start = *self.page_starts.get(offset / PAGE_BYTES)? as usize;
+        for (i, &(candidate, _)) in self.entries[start..].iter().enumerate() {
+            if candidate >= offset {
+                return (candidate == offset).then_some(start + i);
             }
         }
-        if let Some((last_offset, metadata)) = self.entries.last() {
-            if last_offset == offset {
-                return Some(metadata);
-            }
-        }
-        let index = self
-            .entries
-            .binary_search_by_key(offset, |(object_offset, _)| *object_offset)
-            .ok()?;
-        cache.store(index, Ordering::Relaxed);
-        Some(&self.entries[index].1)
+        None
     }
 
     pub(super) fn contains_key(&self, offset: &usize) -> bool {
@@ -86,6 +74,10 @@ impl ObjectTable {
             self.entries.last().is_none_or(|(prior, _)| *prior < offset),
             "managed objects must be appended in offset order"
         );
+        let page = offset / PAGE_BYTES;
+        if page >= self.page_starts.len() {
+            self.page_starts.resize(page + 1, self.entries.len() as u32);
+        }
         self.entries.push((offset, metadata));
     }
 
@@ -94,17 +86,11 @@ impl ObjectTable {
             .entries
             .partition_point(|(object_offset, _)| *object_offset < offset);
         self.entries.truncate(retained);
-        self.clear_lookup_cache();
-    }
-
-    fn cache_slot(offset: usize) -> usize {
-        (offset / std::mem::size_of::<usize>()) & (LOOKUP_CACHE_SLOTS - 1)
-    }
-
-    fn clear_lookup_cache(&self) {
-        for cached in &self.cached_indices {
-            cached.store(usize::MAX, Ordering::Relaxed);
-        }
+        let pages = self
+            .entries
+            .last()
+            .map_or(0, |(last, _)| last / PAGE_BYTES + 1);
+        self.page_starts.truncate(pages);
     }
 }
 
@@ -129,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn lookup_cache_preserves_table_semantics_across_truncation_and_clear() {
+    fn page_index_preserves_table_semantics_across_truncation_and_clear() {
         let mut table = ObjectTable::default();
         for index in 0_u8..6 {
             table.insert(usize::from(index) * 8, metadata(index));
@@ -148,5 +134,31 @@ mod tests {
         table.clear();
         assert!(table.is_empty());
         assert!(table.get(&0).is_none());
+    }
+
+    #[test]
+    fn page_index_rejects_gaps_and_rebuilds_after_rollback() {
+        let mut table = ObjectTable::default();
+        for offset in [0, 120, 128, 136, 1024] {
+            table.insert(offset, metadata(1));
+        }
+        let snapshot = table.clone();
+        table.truncate_from(136);
+        table.insert(144, metadata(2));
+        table.insert(520, metadata(3));
+        for offset in 0..=1032 {
+            assert_eq!(
+                snapshot.contains_key(&offset),
+                [0, 120, 128, 136, 1024].contains(&offset)
+            );
+            assert_eq!(
+                table.contains_key(&offset),
+                [0, 120, 128, 144, 520].contains(&offset)
+            );
+        }
+        table.truncate_from(0);
+        table.insert(8, metadata(4));
+        assert!(table.contains_key(&8));
+        assert!(!table.contains_key(&0));
     }
 }
