@@ -564,6 +564,14 @@ pub(super) fn instantiated_result_type(
             unify(parameter, argument, &signature.generic_params, &mut values).ok()?;
         }
     }
+    // A bare unbound result has no structural context to offer. Passing it
+    // to another generic call would bind that call to a callee-local name
+    // and freeze the name into a scrutinee cast before specialization.
+    if let CoreType::Named(name) = &signature.result {
+        if signature.generic_params.contains(name) && !values.contains_key(name) {
+            return None;
+        }
+    }
     Some(substitute(
         &signature.result,
         &signature.generic_params,
