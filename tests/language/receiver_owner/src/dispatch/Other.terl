@@ -1,0 +1,6 @@
+module dispatch.Other.
+
+import std.core.Result.{Ok, Result}.
+
+pub finish(value: Int, step: Int, active: Bool): Result[Int, Bool] ->
+    Ok(value + step).

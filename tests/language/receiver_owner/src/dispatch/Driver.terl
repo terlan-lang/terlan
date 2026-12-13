@@ -1,0 +1,18 @@
+module dispatch.Driver.
+
+import dispatch.Contract.{Finish, read}.
+import dispatch.Other.{finish as finish_count}.
+import std.core.Result.{Err, Ok, Result}.
+
+pub run[Worker, State, Failure]<Worker: Finish[Worker, State, Failure]>(
+    worker: Worker,
+    previous: State,
+): Result[{State, Int}, Failure] ->
+    case worker.finish(previous, 3) {
+        Err(reason) -> Err(reason);
+        Ok(finalization) ->
+            case finish_count(1, 2, true) {
+                Err(_) -> Ok({previous, 0});
+                Ok(total) -> Ok({finalization.read(), total})
+            }
+    }.

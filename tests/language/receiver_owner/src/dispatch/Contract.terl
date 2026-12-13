@@ -1,0 +1,14 @@
+module dispatch.Contract.
+
+import std.core.Result.{Result}.
+
+pub struct Snapshot[State] {
+    state: State,
+}.
+
+pub (value: Snapshot[State]) read(): State ->
+    value.state.
+
+pub trait Finish[Worker, State, Failure] {
+    (worker: Worker) finish(previous: State, count: Int): Result[Snapshot[State], Failure].
+}.

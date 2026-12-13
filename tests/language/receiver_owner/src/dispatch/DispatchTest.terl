@@ -1,0 +1,18 @@
+module dispatch.DispatchTest.
+
+import dispatch.Contract.{Finish, Snapshot}.
+import dispatch.Driver.{run}.
+import std.core.Result.{Ok, Result}.
+
+pub struct Worker {
+    enabled: Bool,
+}.
+
+pub impl Finish[Worker, Bool, Int] for Worker {
+    (worker: Worker) finish(previous: Bool, count: Int): Result[Snapshot[Bool], Int] ->
+        Ok(Snapshot(state = worker.enabled and previous)).
+}.
+
+@test
+pub trait_result_preserves_state(): Bool ->
+    run[Worker, Bool, Int](Worker(enabled = true), true) == Ok({true, 3}).

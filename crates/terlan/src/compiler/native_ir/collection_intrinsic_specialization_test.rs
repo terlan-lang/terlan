@@ -6,6 +6,35 @@ use crate::terlan_typeck::{
 };
 
 #[test]
+fn qualified_call_does_not_borrow_an_unrelated_short_name_result() {
+    use super::collection_intrinsic_specialization::{specialize_expr, FunctionSignature};
+    let functions = HashMap::from([(
+        ("storage".into(), "rename".into(), 1),
+        FunctionSignature {
+            generic_params: Vec::new(),
+            params: vec![CoreType::Int],
+            result: CoreType::String,
+        },
+    )]);
+    let trait_owner = crate::terlan_typeck::bound_trait_dispatch_owner("resource.Provider");
+    for (name, expected) in [
+        (format!("{trait_owner}.rename"), None),
+        ("missing.rename".into(), None),
+        ("storage.rename".into(), Some(CoreType::String)),
+    ] {
+        let mut expression = CoreExpr::Call {
+            function: name,
+            type_args: Vec::new(),
+            args: vec![CoreExpr::Int(1)],
+        };
+        assert_eq!(
+            specialize_expr(&mut expression, &HashMap::new(), &functions, "consumer"),
+            expected
+        );
+    }
+}
+
+#[test]
 fn lexical_callback_return_type_shadows_unrelated_function_signatures() {
     use super::collection_intrinsic_specialization::{specialize_expr, FunctionSignature};
     let functions = HashMap::from([(
