@@ -1741,6 +1741,28 @@ grep -Eq '(^| )test ' "$temporary/terlan-lane-tests.calls"
 if grep -Eq '(^| )check ' "$temporary/terlan-lane-tests.calls"; then
   echo 'Terlan tests scope repeated source checks' >&2; exit 1
 fi
+# The benchmark needs one joint image with both coverage owners whether
+# the change selects the runner alone or also touches the suite test.
+(
+  cd "$temporary/terlan-lane"
+  root=scripts/benchmarks/compilation
+  dir=$root/src/compilation_benchmark
+  mkdir -p "$dir"
+  touch "$root/terlan.toml"
+  for owner in Runner Suite; do
+    cp src/Declared.terl "$dir/$owner.terl"
+    cp src/DeclaredTest.terl "$dir/${owner}Test.terl"
+  done
+  printf '%s\n' "$dir/Runner.terl" > benchmark.txt
+  for scope in complete packages; do
+    calls="$temporary/benchmark-$scope.calls"
+    TERLAN_HOOK_TERLAN_SCOPE="$scope" TERLAN_LANE_CALLS="$calls" \
+      bash "$(dirname "$driver")/git_hooks/terlan.sh" benchmark.txt unused "$PWD/terlc" false
+    test "$(grep -c '^test ' "$calls")" = 1
+    grep -Fxq "test $dir/RunnerTest.terl $dir/SuiteTest.terl --coverage --coverage-source $dir/Runner.terl --coverage-source $dir/Suite.terl --coverage-threshold 100" "$calls"
+    printf '%s\n' "$dir/Suite.terl" "$dir/SuiteTest.terl" >> benchmark.txt
+  done
+)
 # Splitting the native queue by project must preserve the complete command
 # multiset, including coverage flags. The shared source checks run only once.
 (
