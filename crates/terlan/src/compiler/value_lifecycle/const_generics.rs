@@ -433,52 +433,52 @@ pub(super) fn rewrite_const_generic_type_text(
     evaluator: &mut Evaluator,
     span: EbnfSourceSpan,
 ) -> Result<String, ValueLifecycleDiagnostic> {
-    let Some(open) = text.find('[') else {
-        return Ok(text.to_string());
-    };
-    let Some(close) = matching_bracket(text, open) else {
-        return Ok(text.to_string());
-    };
-    let owner_start = text[..open]
-        .rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'))
-        .map_or(0, |index| index + 1);
-    let owner = &text[owner_start..open];
-    let mut args = split_top_level_const_args(&text[open + 1..close]);
-    if let Some(spec) = specs.get(owner) {
-        if spec.len() != args.len() {
-            return Err(diagnostic(
-                "CONST_GENERIC_ARITY",
-                format!(
-                    "const-generic type `{owner}` expects {} arguments, found {}",
-                    spec.len(),
-                    args.len()
-                ),
-                span,
-            ));
-        }
-        for (arg, parameter) in args.iter_mut().zip(spec) {
-            if let Some(parameter) = parameter {
-                *arg = resolve_const_generic_argument(arg, parameter, in_scope, evaluator, span)?;
-            } else {
+    // Visit siblings in the original input. Only nested arguments recurse,
+    // so substitutions that change length cannot move the cursor backwards.
+    let mut remaining = text;
+    let mut rewritten = String::with_capacity(text.len());
+    while let Some(open) = remaining.find('[') {
+        let Some(close) = matching_bracket(remaining, open) else {
+            break;
+        };
+        let owner_start = remaining[..open]
+            .rmatch_indices(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'))
+            .next()
+            .map_or(0, |(index, ch)| index + ch.len());
+        let owner = &remaining[owner_start..open];
+        let mut args = split_top_level_const_args(&remaining[open + 1..close]);
+        if let Some(spec) = specs.get(owner) {
+            if spec.len() != args.len() {
+                return Err(diagnostic(
+                    "CONST_GENERIC_ARITY",
+                    format!(
+                        "const-generic type `{owner}` expects {} arguments, found {}",
+                        spec.len(),
+                        args.len()
+                    ),
+                    span,
+                ));
+            }
+            for (arg, parameter) in args.iter_mut().zip(spec) {
+                if let Some(parameter) = parameter {
+                    *arg =
+                        resolve_const_generic_argument(arg, parameter, in_scope, evaluator, span)?;
+                } else {
+                    *arg = rewrite_const_generic_type_text(arg, specs, in_scope, evaluator, span)?;
+                }
+            }
+        } else {
+            for arg in &mut args {
                 *arg = rewrite_const_generic_type_text(arg, specs, in_scope, evaluator, span)?;
             }
         }
-    } else {
-        for arg in &mut args {
-            *arg = rewrite_const_generic_type_text(arg, specs, in_scope, evaluator, span)?;
-        }
+        rewritten.push_str(&remaining[..=open]);
+        rewritten.push_str(&args.join(", "));
+        rewritten.push(']');
+        remaining = &remaining[close + 1..];
     }
-    let rebuilt = format!(
-        "{}[{}]{}",
-        &text[..open],
-        args.join(", "),
-        &text[close + 1..]
-    );
-    if rebuilt[close.min(rebuilt.len())..].contains('[') {
-        rewrite_const_generic_type_text(&rebuilt, specs, in_scope, evaluator, span)
-    } else {
-        Ok(rebuilt)
-    }
+    rewritten.push_str(remaining);
+    Ok(rewritten)
 }
 
 pub(super) fn resolve_const_generic_argument(
