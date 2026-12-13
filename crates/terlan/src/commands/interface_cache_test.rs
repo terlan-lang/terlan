@@ -31,3 +31,34 @@ fn compiler_manifest_round_trips_through_shared_storage() {
     );
     assert_eq!(read_manifest(root.path(), "app.Main"), Some(manifest));
 }
+
+#[test]
+fn foreign_frontend_evidence_cannot_skip_a_source_check() {
+    use terlan_storage::interface_cache as storage;
+
+    let root = tempdir().unwrap();
+    let module = "app.Main";
+    let identity = current_syntax_contract_identity().unwrap();
+    for prefix in ["", "checked-v1:same-version:other-frontend:policy:"] {
+        let manifest = storage::Manifest {
+            syntax_schema: identity.schema.clone(),
+            syntax_algorithm: identity.fingerprint_algorithm.clone(),
+            syntax_fingerprint: format!("{prefix}{}", identity.fingerprint),
+            source_hash: 1,
+            interface_hash: 2,
+            interface_doc_hash: 3,
+            dependencies: vec![],
+        };
+        storage::publish(
+            root.path(),
+            &[storage::Publication {
+                module: module.to_owned(),
+                interface: b"module app.Main.".to_vec(),
+                manifest: Some(manifest),
+            }],
+        )
+        .unwrap();
+        assert!(storage::read_manifest(root.path(), module).is_some());
+        assert!(read_manifest(root.path(), module).is_none());
+    }
+}
