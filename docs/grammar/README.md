@@ -293,85 +293,36 @@ name and arity are visible. External code may use values of the opaque type but
 may not construct, deconstruct, or coerce them through the representation type
 unless public functions expose that behavior.
 
-## Interface-First Module Development
+## Module interfaces
 
-A handwritten `.terli` file declares a module's public contract independently
-of its `.terl` implementation. For example, `src/ledger/Money.terli` can contain:
+Declare a public contract in the module's `.terl` source. The compiler derives
+the interface from its public declarations. For example, save this module as
+`src/ledger/Money.terl`.
 
 ```terlan
 module ledger.Money.
 
-pub opaque type Money.
+pub struct Money {
+    pence: Int,
+}.
 
-@pure
-pub of_pence(pence: Int): Money.
-
-@pure
-pub add(left: Money, right: Money): Money.
+pub (value: Money) amount(): Int ->
+    value.pence.
 ```
 
-Check the interface or the complete source-root design:
+Check the source tree, write an interface bundle, then verify the bundle
+against the source.
 
 ```sh
-terlc check src/ledger/Money.terli
-terlc check src --interfaces-only
+terlc check src
+terlc interface src/ledger/Money.terl --out-dir build/interfaces
+terlc interface --check src/ledger/Money.terl --out-dir build/interfaces
 ```
 
-The project command checks every `.terli` and every `.terl` client that has no
-sibling `.terli`. It skips paired implementation files entirely, so they can be
-absent or unfinished. Interfaces are collected across the source root before
-checking imports, signatures, and clients. Module names follow the same
-source-root-relative layout as implementation modules. Nested projects and
-generated build/cache directories are excluded from this discovery.
-
-After implementations are available, `terlc check src` checks them against their
-sibling interfaces as well as checking clients. Single-file implementation
-checks and builds also enforce the sibling contract. A changed contract is
-revalidated when loading an incremental checked implementation.
-Single-file checks validate reachable handwritten interface dependencies,
-including transitive imports and qualified type references. Unrelated unfinished
-interfaces do not prevent checking an independent module.
-Project checks also resolve external interfaces from `--cache-dir` and revalidate
-reachable handwritten contracts there, including during incremental checks.
-Source-root declarations take precedence over cached copies.
-Interface imports are validated even when no implementation body uses them yet.
-Project and batch checks collect adjacent dependency summaries from every source
-directory before expanding inherited fields. Inherited field types keep their
-provider's identity, even when a child declares a type with the same short name.
-
-To publish a checked declaration for another project, use
-`terlc interface src/ledger/Money.terli --out-dir build/interfaces`. The command
-validates handwritten declarations and their dependencies before emitting
-`.typi` summaries. Passing an implementation with a sibling `.terli` checks
-conformance and exports the declared API. Batch generation validates every
-contract before writing any summary.
-Batch argument order does not change inherited fields or dependency fingerprints;
-implementations and handwritten declarations share the same expansion graph.
-
-Handwritten interfaces take precedence over generated `.typi` summaries. An
-implementation may contain additional helpers, but clients resolve only the
-declared API. Public functions must preserve parameter and return types, generic
-constraints, receiver mutability, and default arguments. Renaming ordinary
-generic parameters or function parameters does not change a function contract.
-An operation's overload set must be declared completely; additional helpers
-use a different name or arity and stay out of backend exports.
-Opaque types must remain opaque. Transparent representations and public struct
-fields must agree with the declaration. Purity can be strengthened; a declared
-`@pure` operation requires a compiler-checked pure implementation.
-Implementations may use private transparent aliases for compatible public types;
-generated public signatures and TypeScript declarations preserve the contract's
-types. Private opaque types keep their distinct identities.
-
-Interface checking does not generate executable CoreIR or claim application
-proof evidence. Its phase manifest records CoreIR as skipped. In a project
-manifest directory, interface reports use `<module>.interface.phase-manifest.json`
-so they do not overwrite implementation reports. Projects containing handwritten
-interfaces recheck the declared graph on each check; generated implementation
-cache entries are not published by the interface-only operation.
-
-Opaque types enforce representation boundaries. They do not prove business
-invariants such as nonnegative money: validate constructors and test those
-properties in the implementation.
+The generated file is `build/interfaces/interfaces.typi`. A missing or
+stale entry fails verification. Update the source and regenerate the bundle
+when its public contract changes. Use an opaque type when callers must go
+through a constructor to establish an invariant.
 
 An explicit constructor's declared result is an ordinary `TypeExpr`; it is not
 restricted to the type named by the constructor declaration. Checked

@@ -182,8 +182,8 @@ pub schema_report(report: Json, expected_digest: String, expected_ids: List[Stri
         and text(report, "kind") == "schema_validation"
         and text(report, "source_closure_digest") == expected_digest
         and text(report, "mcp_protocol_version") == "2025-11-25"
-        and text(peers, "jsonschema") == "4.25.1"
-        and text(peers, "mcp") == "1.30.0"
+        and text(peers, "jsonschema") == "4.26.0"
+        and text(peers, "mcp") == "2.3.0"
         and not List.is_empty(expected_ids)
         and List.length(actual_ids) == List.length(expected_ids)
         and List.is_empty(List.subtract(actual_ids, expected_ids))
@@ -390,9 +390,6 @@ pub semantic_paths(): List[String] ->
         "std/mcp/Protocol.terl",
         "std/mcp/ProtocolTest.terl",
         "std/mcp/Stdio.terl",
-        "std/summaries/std.io.Console.typi",
-        "std/summaries/std.mcp.Protocol.typi",
-        "std/summaries/std.mcp.Stdio.typi",
         "tests/fixtures/llm_native/mcp/query.terl",
         "tests/fixtures/llm_native/semantic/sources.json",
     ].

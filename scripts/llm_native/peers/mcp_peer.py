@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-from datetime import timedelta
 import hashlib
 from importlib.metadata import version
 import json
@@ -14,11 +13,12 @@ import time
 from jsonschema import Draft202012Validator
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
-from mcp.shared.exceptions import McpError
+from mcp.shared.exceptions import MCPError
+from pydantic import TypeAdapter
 
 
 async def validate(args):
-    assert version("mcp") == "1.30.0" and version("jsonschema") == "4.25.1"
+    assert version("mcp") == "2.3.0" and version("jsonschema") == "4.26.0"
     root = args.root.resolve()
     compiler = args.compiler.resolve()
     schemas = root / "compiler/semantic/schemas"
@@ -54,34 +54,34 @@ async def validate(args):
                                       cwd=str(root), env=dict(os.environ, TERLAN_RUN_STDIO="1"))
     with args.stderr.open("x") as errlog:
         async with stdio_client(parameters, errlog=errlog) as (incoming, outgoing):
-            async with ClientSession(incoming, outgoing, read_timeout_seconds=timedelta(seconds=120)) as client:
+            async with ClientSession(incoming, outgoing, read_timeout_seconds=120) as client:
                 initialized = await client.initialize()
-                assert initialized.protocolVersion == "2025-11-25"
+                assert initialized.protocol_version == "2025-11-25"
                 assert initialized.capabilities.tools is not None
                 assert initialized.capabilities.resources is not None
                 assert not initialized.capabilities.resources.subscribe
-                passed("mcp.initialize", initialized.model_dump(mode="json"))
+                passed("mcp.initialize", initialized.model_dump(mode="json", by_alias=True))
                 await client.send_ping()
                 passed("mcp.ping", {})
 
                 listed = await client.list_tools()
                 assert [tool.name for tool in listed.tools] == ["terlan_query"]
                 tool = listed.tools[0]
-                assert tool.outputSchema is not None
-                assert tool.inputSchema == read("query")
-                Draft202012Validator.check_schema(tool.inputSchema)
-                Draft202012Validator.check_schema(tool.outputSchema)
-                output_validator = Draft202012Validator(tool.outputSchema)
-                artifacts["tool"] = tool.model_dump(mode="json")
+                assert tool.output_schema is not None
+                assert tool.input_schema == read("query")
+                Draft202012Validator.check_schema(tool.input_schema)
+                Draft202012Validator.check_schema(tool.output_schema)
+                output_validator = Draft202012Validator(tool.output_schema)
+                artifacts["tool"] = tool.model_dump(mode="json", by_alias=True)
                 passed("mcp.tool-discovery-and-schemas", {"tool": tool.name})
 
                 resources, token, tokens = [], None, set()
                 resume_token, resource_pages = None, []
                 while True:
-                    page = await client.list_resources(cursor=token)
+                    page = await client.list_resources(params=types.PaginatedRequestParams(cursor=token))
                     resources.extend(page.resources)
                     resource_pages.append([str(row.uri) for row in page.resources])
-                    token = page.nextCursor
+                    token = page.next_cursor
                     if token is None:
                         break
                     assert token not in tokens
@@ -118,7 +118,7 @@ async def validate(args):
                 artifacts["entities"] = entities
                 passed("mcp.bounded-schema-valid-resources", {"entities": len(entities)})
                 templates = await client.list_resource_templates()
-                assert templates.resourceTemplates == []
+                assert templates.resource_templates == []
                 passed("mcp.empty-template-discovery", {})
 
                 decide = next(row for row in entities if row["kind"] == "function" and row["name"] == "decide")
@@ -133,9 +133,9 @@ async def validate(args):
 
                 async def call(arguments, failed=False):
                     response = await client.call_tool("terlan_query", arguments)
-                    assert response.isError is failed
-                    assert isinstance(response.structuredContent, dict)
-                    document = response.structuredContent
+                    assert response.is_error is failed
+                    assert isinstance(response.structured_content, dict)
+                    document = response.structured_content
                     output_validator.validate(document)
                     (errors if failed else result_validator).validate(document)
                     assert len(response.content) == 1 and isinstance(response.content[0], types.TextContent)
@@ -308,28 +308,28 @@ async def validate(args):
                 try:
                     await client.call_tool("unknown.tool", {})
                     raise AssertionError("Unknown tool accepted")
-                except McpError as error:
+                except MCPError as error:
                     assert error.error.code == -32602
                 passed("mcp.unknown-tool-protocol-error", {"code": -32602})
                 try:
-                    await client.list_resources(cursor="c:" + "0" * 64)
+                    await client.list_resources(params=types.PaginatedRequestParams(cursor="c:" + "0" * 64))
                     raise AssertionError("Forged resource continuation accepted")
-                except McpError as error:
+                except MCPError as error:
                     assert error.error.code == -32602
                 passed("mcp.forged-resource-cursor", {"code": -32602})
                 try:
                     await client.read_resource("file:///etc/passwd")
                     raise AssertionError("Unadmitted URI accepted")
-                except McpError as error:
+                except MCPError as error:
                     assert error.error.code == -32002
                 passed("mcp.resource-uri-confinement", {"code": -32002})
 
     if args.require_resource_pagination:
         with args.stderr.open("a") as errlog:
             async with stdio_client(parameters, errlog=errlog) as (incoming, outgoing):
-                async with ClientSession(incoming, outgoing, read_timeout_seconds=timedelta(seconds=120)) as client:
+                async with ClientSession(incoming, outgoing, read_timeout_seconds=120) as client:
                     await client.initialize()
-                    continued = await client.list_resources(cursor=resume_token)
+                    continued = await client.list_resources(params=types.PaginatedRequestParams(cursor=resume_token))
                     assert [str(row.uri) for row in continued.resources] == resource_pages[1]
         passed("mcp.resource-continuation-survives-reconnect", {"continuation": resume_token,
                "first_connection_pages": len(resource_pages)})
@@ -376,7 +376,7 @@ async def validate(args):
     for reply in replies:
         spec_validator.validate(reply)
         if "id" in reply:
-            types.JSONRPCMessage.model_validate(reply, strict=True)
+            TypeAdapter(types.JSONRPCMessage).validate_python(reply, strict=True)
     assert "id" not in replies[0]
     assert [(row.get("id"), row.get("error", {}).get("code")) for row in replies] == [
         (None, -32700), (0, -32002), (1, None), (2, -32602), (3, -32602), (4, -32600),

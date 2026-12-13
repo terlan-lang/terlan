@@ -35,7 +35,7 @@ text(value: Json, key: String): String ->
 
 library(scalar: String): Input ->
     Input(
-        path = "library.terli",
+        path = "library.terl",
         contents = "module library.\npub type Item = " + scalar + ".\n",
         document_version = 0,
     ).
@@ -93,7 +93,7 @@ pub source_order_is_canonical_and_imported_declarations_remain_available(): Bool
     } else {
         _ -> false
     };
-    (let stable = text(first, "snapshot_id") == text(second, "snapshot_id"); let origins = text(origin, "path") == "library.terli" and text(binding, "owner") == "main"; let cleaned = Directory.remove_all(root) == Ok(Unit); stable and origins and cleaned).
+    (let stable = text(first, "snapshot_id") == text(second, "snapshot_id"); let origins = text(origin, "path") == "library.terl" and text(binding, "owner") == "main"; let cleaned = Directory.remove_all(root) == Ok(Unit); stable and origins and cleaned).
 
 @test
 pub changed_dependency_interface_rejects_stale_entity_content(): Bool ->
@@ -177,7 +177,7 @@ pub changing_any_frozen_source_makes_the_set_unreadable(): Bool ->
         _ -> false
     };
     (let id = text(snapshot, "snapshot_id");
-let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/input_0.terli", "changed") == Ok(Unit);
+let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/input_0.terl", "changed") == Ok(Unit);
 let rejected =
     case Catalog.index(root + "/store", id) {
         Err(_) -> true;
@@ -207,6 +207,15 @@ let escaping =
         Err(reason) -> reason.code == "semantic.snapshot.source_set";
         _ -> false
     };
+let retired_interface =
+    case capture(
+        "/missing/compiler",
+        [Input(path = "library.terli", contents = "", document_version = 0)],
+        root + "/store",
+    ) {
+        Err(reason) -> reason.code == "semantic.snapshot.source_set";
+        _ -> false
+    };
 let negative =
     case capture("/missing/compiler", [client(-1)], root + "/store") {
         Err(reason) -> reason.code == "semantic.snapshot.source_set";
@@ -214,4 +223,4 @@ let negative =
     };
 let unpublished = not File.exists(root + "/store");
 let cleaned = Directory.remove_all(root) == Ok(Unit);
-duplicate and escaping and negative and unpublished and cleaned).
+duplicate and escaping and retired_interface and negative and unpublished and cleaned).

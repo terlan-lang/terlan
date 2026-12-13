@@ -213,10 +213,10 @@ that separate contract.
 canonically sorts source-root-relative paths, and checks them against the same
 source-interface graph as the authoritative project compiler. Each unit retains
 its own checked Core, public interface, source declarations, and diagnostics.
-Checked `.terli` files expose declarations without pretending to contain an
-implementation. Input is limited to 1,024 files and 8 MiB of source; duplicate
-paths, traversal, excluded cache paths, and negative versions fail before
-compilation. The source-root exporter applies the compiler's existing module
+Supply providers and clients as `.terl` files. Input is limited to 1,024
+files and 8 MiB of source. The snapshot rejects unsupported extensions,
+duplicate paths, traversal, excluded cache paths and negative document
+versions before compilation. The source-root exporter applies the compiler's existing module
 layout validation. Supplied bytes are immutable inputs, not a claim about the
 current contents of a separately edited workspace.
 

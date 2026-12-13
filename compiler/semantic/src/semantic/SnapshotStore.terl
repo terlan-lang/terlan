@@ -82,11 +82,8 @@ directory(store: String, id: String): String ->
 /**
  * Storage names are generated from inventory positions, never source paths.
  */
-pub source_filename(path: String, index: Int): String ->
-    "input_" + Json.to_string(Json.int(index)) + if {
-    path.ends_with(".terli") -> ".terli";
-    _ -> ".terl"
-}.
+pub source_filename(index: Int): String ->
+    "input_" + Json.to_string(Json.int(index)) + ".terl".
 
 source_set_rows_valid(
     folder: String,
@@ -107,8 +104,9 @@ source_set_rows_valid(
         } else {
             _ -> false
         };
-        (let filename = source_filename(text(source, "path"), index);
-text(file, "file_name") == filename
+        (let filename = source_filename(index);
+text(source, "path").ends_with(".terl")
+    and text(file, "file_name") == filename
     and Json.to_string(recorded) == Json.to_string(source)
     and text(source_row, "path") == text(source, "path")
     and text(exported, "source_digest") == text(source, "digest")
@@ -119,7 +117,7 @@ text(file, "file_name") == filename
 sources_valid(folder: String, marker: Json, document: Json, exported: Json): Bool ->
     if {
         text(marker, "schema") == "terlan.semantic.snapshot-store.v1" -> let name = text(marker, "source_filename");
-        (name == "source.terl" or name == "source.terli" or name == "source.terls")
+        (name == "source.terl" or name == "source.terls")
             and Hash.sha256_file(folder + "/" + name) == Ok(text(marker, "source_digest"))
             and text(exported, "source_digest") == text(marker, "source_digest");
         text(marker, "schema") == "terlan.semantic.snapshot-store.v2" -> when {

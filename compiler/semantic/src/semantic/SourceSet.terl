@@ -64,7 +64,7 @@ valid(values: List[Input], previous: String, remaining_bytes: Int): Bool ->
         [input | rest] ->
             Snapshot.safe_logical_path(input.path)
                 and allowed_segments(input.path.split("/"))
-                and (input.path.ends_with(".terl") or input.path.ends_with(".terli"))
+                and input.path.ends_with(".terl")
                 and input.path.compare(previous) == Gt
                 and input.document_version >= 0
                 and input.contents.byte_size() <= remaining_bytes
@@ -83,7 +83,7 @@ freeze(values: List[Input], stage: String, mut sources: Json, mut files: Json, i
         [] -> true;
         [input | rest] ->
             let directory = stage + "/context/" + String.join(parents(input.path.split("/")), "/");
-            let filename = SnapshotStore.source_filename(input.path, index);
+            let filename = SnapshotStore.source_filename(index);
             let source =
                 Json.object()
                     .put("path", Json.string(input.path))

@@ -177,13 +177,13 @@ pub imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys(
             fixture(
                 [
                     Input(
-                        path = "fixture/Provider.terli",
-                        contents = "module fixture.Provider.\npub pick(input: Int): Int.\npub pick(input: Bool): Bool.\n",
+                        path = "fixture/Provider.terl",
+                        contents = "module fixture.Provider.\npub pick(input: Int): Int -> input.\npub pick(input: Bool): Bool -> input.\n",
                         document_version = 0,
                     ),
                     Input(
-                        path = "fixture/Decoy.terli",
-                        contents = "module fixture.Decoy.\npub pick(input: Int): Int.\npub pick(input: Bool): Bool.\n",
+                        path = "fixture/Decoy.terl",
+                        contents = "module fixture.Decoy.\npub pick(input: Int): Int -> input.\npub pick(input: Bool): Bool -> input.\n",
                         document_version = 0,
                     ),
                     Input(
@@ -193,9 +193,9 @@ pub imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys(
                     ),
                 ],
             );
-        Ok(first) <- selected(context, "function", "pick", "fixture/Provider.terli", 0);
-        Ok(second) <- selected(context, "function", "pick", "fixture/Provider.terli", 1);
-        Ok(decoy) <- selected(context, "function", "pick", "fixture/Decoy.terli", 0);
+        Ok(first) <- selected(context, "function", "pick", "fixture/Provider.terl", 0);
+        Ok(second) <- selected(context, "function", "pick", "fixture/Provider.terl", 1);
+        Ok(decoy) <- selected(context, "function", "pick", "fixture/Decoy.terl", 0);
         Ok(left) <- query(context, first, 65_536, 10_000, Json.null());
         Ok(right) <- query(context, second, 65_536, 10_000, Json.null());
         Ok(unused) <- query(context, decoy, 65_536, 10_000, Json.null());
@@ -226,13 +226,13 @@ pub rejected_import_provider_trials_never_publish_references(): Bool ->
             fixture(
                 [
                     Input(
-                        path = "one.terli",
-                        contents = "module one.\npub pick(input: Int): Int.\n",
+                        path = "one.terl",
+                        contents = "module one.\npub pick(input: Int): Int -> input.\n",
                         document_version = 0,
                     ),
                     Input(
-                        path = "two.terli",
-                        contents = "module two.\npub pick(input: Bool): Bool.\n",
+                        path = "two.terl",
+                        contents = "module two.\npub pick(input: Bool): Bool -> input.\n",
                         document_version = 0,
                     ),
                     Input(
@@ -242,8 +242,8 @@ pub rejected_import_provider_trials_never_publish_references(): Bool ->
                     ),
                 ],
             );
-        Ok(first) <- selected(context, "function", "pick", "one.terli", 0);
-        Ok(second) <- selected(context, "function", "pick", "two.terli", 0);
+        Ok(first) <- selected(context, "function", "pick", "one.terl", 0);
+        Ok(second) <- selected(context, "function", "pick", "two.terl", 0);
         Ok(left) <- query(context, first, 65_536, 10_000, Json.null());
         Ok(right) <- query(context, second, 65_536, 10_000, Json.null());
         Ok(left_value) <- value(left);
