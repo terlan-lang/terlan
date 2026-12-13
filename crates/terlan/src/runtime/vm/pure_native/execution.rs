@@ -50,7 +50,7 @@ const HARD_MAX_NATIVE_RESUME_COUNT: usize = 16_777_216;
 static MAX_NATIVE_RESUME_COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
 /// Reports whether retrying a resident transition requires an external event.
-fn waits_for_external_wake(operation: &TvmTransitionOperation) -> bool {
+pub(super) fn waits_for_external_wake(operation: &TvmTransitionOperation) -> bool {
     matches!(
         operation,
         TvmTransitionOperation::Receive
