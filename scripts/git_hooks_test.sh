@@ -2347,6 +2347,8 @@ RESOLVER
   }
   bash() { printf '%s\n' "$*" >> postgres-calls; return "${OWNER_PG_FAIL:-0}"; }
   run_compiler_heavy_rust_tests() { printf '%s\n' "$1" >> calls; return "${OWNER_TEST_FAIL:-0}"; }
+  hosted_affected_rust_lanes=run
+  hosted_workspace_suite_mode=complete
   run_specialized_rust_test_owners
   test "$(cat calls)" = actual::tests::
   grep -Fq -- '--features validation-union -- --list' inventory-calls
@@ -2360,6 +2362,20 @@ RESOLVER
     test "$status" != 0
     unset "OWNER_${failure}_FAIL"
   done
+  : > calls
+  : > postgres-calls
+  hosted_affected_rust_lanes=skip
+  run_specialized_rust_test_owners
+  test "$(cat calls)" = actual::tests::
+  : > calls
+  : > postgres-calls
+  hosted_workspace_suite_mode=skip
+  run_specialized_rust_test_owners
+  test ! -s calls
+  grep -Fq 'commands::db::live_test::' postgres-calls
+  status=0
+  OWNER_RESOLVE_FAIL=1 run_specialized_rust_test_owners || status=$?
+  test "$status" = 37
   printf '%s\n' old/deleted_test.rs > "$specialized_rust_tests"
   : > calls
   : > inventory-calls
