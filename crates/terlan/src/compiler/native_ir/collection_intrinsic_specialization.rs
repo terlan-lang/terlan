@@ -165,7 +165,7 @@ pub(super) fn specialize_expr(
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) if value == "Unit" => Some(CoreType::Named("Unit".to_string())),
-        CoreExpr::Atom(_) => Some(CoreType::Atom),
+        CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
         CoreExpr::Var(_) => specialize_variable(expr, variables),
         CoreExpr::Lam {
             params,

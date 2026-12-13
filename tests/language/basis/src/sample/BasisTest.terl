@@ -1,0 +1,23 @@
+module sample.BasisTest.
+
+import sample.Cadence.{Cadence}.
+import sample.Input.{Input}.
+import std.core.Result.{Err, Ok}.
+
+pub struct Model[Basis] {
+    basis: Basis,
+}.
+
+observe[Basis](model: Model[Basis], input: Input[Basis]): Bool ->
+    model.basis == input.basis.
+
+make_model(): Model[Cadence] ->
+    Model(basis = Cadence).
+
+@test
+pub tracks_basis(): Bool ->
+    let model = make_model();
+    case Input(Cadence) {
+        Err(_) -> false;
+        Ok(input) -> observe(model, input)
+    }.

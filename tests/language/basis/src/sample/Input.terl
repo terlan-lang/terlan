@@ -1,0 +1,18 @@
+module sample.Input.
+
+import std.core.Result.{Ok, Result}.
+
+/**
+ * Carries the sampling basis across a package-local module boundary.
+ */
+pub struct Input[Basis] {
+    basis: Basis,
+}.
+
+/**
+ * Wraps the input in a result to exercise success-pattern inference.
+ */
+pub constructor Input[Basis] {
+    (basis: Basis): Result[Input[Basis], Int] ->
+        Ok(Input {basis: basis})
+}.
