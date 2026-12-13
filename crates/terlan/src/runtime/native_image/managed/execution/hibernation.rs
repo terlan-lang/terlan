@@ -1,8 +1,11 @@
 use super::ManagedExecutionRuntime;
-use super::{ManagedRoot, PendingManagedCaptures, DEFAULT_HARD_HEAP_BYTES};
+use super::{ManagedRoot, PendingManagedCaptures};
 use crate::runtime::native_image::managed::CollectionStats;
 
-const HIBERNATION_COLLECTION_WORK_BYTES: usize = DEFAULT_HARD_HEAP_BYTES * 2;
+/// Account for payload and tracing metadata against the admitted actor limit.
+fn collection_work_budget(limits: super::HeapLimits) -> usize {
+    limits.hard_bytes.saturating_mul(2)
+}
 
 impl ManagedExecutionRuntime {
     /// Collects one actor while retaining every frame in its VM-owned
@@ -81,12 +84,13 @@ impl ManagedExecutionRuntime {
             );
         }
 
-        let collection = match heap.collect(&mut roots, HIBERNATION_COLLECTION_WORK_BYTES) {
+        let work_budget = collection_work_budget(self.limits);
+        let collection = match heap.collect(&mut roots, work_budget) {
             Ok(collection) => collection,
             Err(error) => {
                 self.heaps.insert(owner_id, heap);
                 return Err(format!(
-                    "error[managed_execution.hibernate_collection]: {error}"
+                    "error[managed_execution.hibernate_collection]: {error} (work budget {work_budget} bytes, heap limit {} bytes)", self.limits.hard_bytes
                 ));
             }
         };
@@ -107,5 +111,23 @@ impl ManagedExecutionRuntime {
         }
         self.heaps.insert(owner_id, heap);
         Ok(Some(collection))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::{HeapLimits, DEFAULT_HARD_HEAP_BYTES},
+        collection_work_budget,
+    };
+
+    #[test]
+    fn collection_budget_tracks_the_configured_heap_without_changing_defaults() {
+        let default = HeapLimits::new(1024, DEFAULT_HARD_HEAP_BYTES).unwrap();
+        assert_eq!(collection_work_budget(default), 128 * 1024 * 1024);
+        for hard in [4096, 256 * 1024 * 1024] {
+            let limits = HeapLimits::new(1024, hard).unwrap();
+            assert_eq!(collection_work_budget(limits), 2 * hard);
+        }
     }
 }
