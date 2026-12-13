@@ -60,9 +60,9 @@ use router_materialization::materialize_router;
 pub(super) use session_service::http_session_maintenance_for;
 use session_service::http_session_service_for;
 use source_generation::cached_source_entry;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(super) use source_generation::run_compiler_daemon;
 pub(super) use source_generation::stage_source_generation;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(super) use source_generation::{install_source_compiler, run_compiler_daemon};
 const CACHE_ERROR: &str = "error[serve.aot.cache]: native handler cache lock poisoned";
 
 static HANDLER_CACHE: OnceLock<RwLock<HashMap<PathBuf, HandlerCacheEntry>>> = OnceLock::new();

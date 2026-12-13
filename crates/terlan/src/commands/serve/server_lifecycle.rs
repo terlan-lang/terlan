@@ -102,7 +102,7 @@ pub(crate) struct DirectoryServerHandle {
     pub(crate) local_addr: String,
 }
 
-pub(super) fn run_parsed(mut args: ServeArgs) -> ExitCode {
+pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCode>) -> ExitCode {
     if let Err(message) = validate_web_package(&args.web_root) {
         eprintln!("{message}");
         return ExitCode::from(1);
@@ -174,9 +174,10 @@ pub(super) fn run_parsed(mut args: ServeArgs) -> ExitCode {
         eprintln!("{message}");
         return ExitCode::from(1);
     }
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    if std::env::var_os("TERLAN_SERVE_COMPILER_DAEMON").is_some() {
-        return handler_cache::run_compiler_daemon(&args.web_root);
+    if let Some(run_daemon) = daemon {
+        if std::env::var_os("TERLAN_SERVE_COMPILER_DAEMON").is_some() {
+            return run_daemon(&args.web_root);
+        }
     }
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     match enter_lean_serve_runtime() {
@@ -437,6 +438,8 @@ pub(crate) fn prewarm_dynamic_handler_sources_from_project(
     web_root: &Path,
     project_root: &Path,
 ) -> Result<(), String> {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    handler_cache::install_source_compiler();
     prepare_dynamic_handler_sources(web_root, project_root, false)
 }
 

@@ -32,6 +32,16 @@ struct CompilerDaemon {
     stdout: BufReader<std::process::ChildStdout>,
 }
 
+// Only terlc installs source compilation. Persisted-image executables must
+// have no link-time reference to the compiler, even in a unified Cargo build.
+type SourceCompiler = fn(&Path, &Path, &str, String, String) -> ServeResult<HandlerCacheEntry>;
+static SOURCE_COMPILER: OnceLock<SourceCompiler> = OnceLock::new();
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(in crate::commands::serve) fn install_source_compiler() {
+    SOURCE_COMPILER.get_or_init(|| compile_source_generation);
+}
+
 static COMPILER_DAEMON: OnceLock<Mutex<Option<CompilerDaemon>>> = OnceLock::new();
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -116,15 +126,12 @@ pub(super) fn cached_source_entry(
             .insert(source_path.to_path_buf(), entry.clone());
         return Ok(entry);
     }
-    #[cfg(all(feature = "serve-runtime-bin", not(feature = "native-codegen"), not(test)))]
-    return Err(
-        "error[serve.aot.runtime_mode]: compiler-free runtime requires persisted generation metadata"
-            .into(),
-    );
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    {
-        compile_source_generation(web_root, source_path, expected_module, source, checksum)
-    }
+    #[cfg(test)]
+    install_source_compiler();
+    let compile = SOURCE_COMPILER.get().ok_or_else(|| {
+        "error[serve.aot.runtime_mode]: compiler-free runtime requires persisted generation metadata".to_string()
+    })?;
+    compile(web_root, source_path, expected_module, source, checksum)
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

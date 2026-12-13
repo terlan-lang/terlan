@@ -10,7 +10,8 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    run_parsed(args)
+    handler_cache::install_source_compiler();
+    run_parsed(args, Some(handler_cache::run_compiler_daemon))
 }
 
 /// Executes the compiler-free persisted-image runtime entrypoint.
@@ -22,5 +23,5 @@ pub(crate) fn run_serve_runtime(raw_args: Vec<String>) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    run_parsed(args)
+    run_parsed(args, None)
 }
