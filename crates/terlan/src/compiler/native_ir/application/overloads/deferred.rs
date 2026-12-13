@@ -27,7 +27,56 @@ pub(in crate::compiler::native_ir::application) fn resolve_typed_overloads(
 ) -> NativeIrResult<DeferredOverloads> {
     let mut groups = collect_overload_groups(cores)?;
     rename_overload_declarations(cores, &groups)?;
-    trait_methods::collect(cores, &mut groups);
+    // A module and its namesake trait share the bare owner path. That path
+    // belongs to the declared function when present. Checked trait calls use
+    // distinct instance or bound owners, even when another root imports both.
+    let mut dispatch = HashMap::new();
+    trait_methods::collect(cores, &mut dispatch);
+    if !dispatch.is_empty() {
+        for core in cores.iter() {
+            for function in &core.functions {
+                dispatch.remove(&(core.module.clone(), function.name.clone(), function.arity));
+            }
+        }
+        for (key, candidates) in dispatch {
+            groups.entry(key).or_insert(candidates);
+        }
+    }
     rewrite_application(cores, &groups)?;
     Ok(DeferredOverloads(groups))
+}
+
+/// Ordinary imports and same-named trait dispatch keep distinct bodies even
+/// when both providers are retained by separate roots in one application.
+#[cfg(test)]
+#[test]
+fn selected_function_keeps_its_body_beside_same_named_trait() {
+    crate::compiler::native_ir::source_constructor_test::check_source_roots(
+        &[
+            r#"
+module priority.Direct.
+import priority.Rank.{rank}.
+apply(value: Int, callback: (Int) -> Int): Int -> callback(value).
+pub check(): Bool -> rank(1) == 11 and apply(1, (value) -> rank(value)) == 11.
+"#,
+            r#"
+module priority.Bound.
+import priority.Rank.{Rank}.
+by_trait[T: Rank[T]](value: T): Int -> value.rank().
+pub check(): Bool -> by_trait(1) == 21 and by_trait(true) == 30.
+"#,
+            r#"
+module priority.Rank.
+pub trait Rank[T] { (value: T) rank(): Int. }.
+pub rank(value: Int): Int -> value + 10.
+pub impl Rank[Int] for Int {
+    (value: Int) rank(): Int -> value + 20.
+}.
+pub impl Rank[Bool] for Bool {
+    (_value: Bool) rank(): Int -> 30.
+}.
+"#,
+        ],
+        &[0, 1],
+    );
 }
