@@ -4,6 +4,7 @@ use super::{
     ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectTable, TvmRef, INITIAL_HEAP_BYTES,
     NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
 };
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -42,12 +43,66 @@ impl HeapLimits {
     }
 }
 
+/// External payloads are charged per live header, even when storage is shared.
+#[derive(Clone, Debug, Default)]
+pub(super) struct ExternalStrings {
+    values: BTreeMap<usize, Bytes>,
+    bytes: usize,
+}
+
+impl ExternalStrings {
+    /// Borrows out-of-line bytes for an exact object start.
+    pub(super) fn get(&self, offset: &usize) -> Option<&Bytes> {
+        self.values.get(offset)
+    }
+
+    /// New objects and relocated survivors each have a unique, budgeted offset.
+    pub(super) fn insert(&mut self, offset: usize, value: Bytes) {
+        self.bytes += value.len();
+        let previous = self.values.insert(offset, value);
+        debug_assert!(previous.is_none());
+    }
+
+    /// Release only the suffix discarded by an allocation or mailbox rollback.
+    pub(super) fn truncate_from(&mut self, start: usize) {
+        while let Some(entry) = self.values.last_entry() {
+            if *entry.key() < start {
+                break;
+            }
+            self.bytes -= entry.remove().len();
+        }
+    }
+
+    /// Release all storage and charges before reusing the heap.
+    pub(super) fn clear(&mut self) {
+        self.values.clear();
+        self.bytes = 0;
+    }
+}
+
 impl ActorHeap {
+    /// Check the aligned end of a new allocation against all retained payload.
+    pub(super) fn check_payload_limit(&self, end: usize) -> Result<(), ManagedMemoryError> {
+        let remaining = self
+            .limits
+            .hard_bytes
+            .saturating_sub(self.external_strings.bytes);
+        if end > remaining || end > OFFSET_MASK {
+            return Err(ManagedMemoryError::AllocationLimitExceeded);
+        }
+        Ok(())
+    }
+
+    /// Includes both semispace padding and separately owned string storage.
+    fn payload_bytes(&self) -> usize {
+        self.space.len() + self.external_strings.bytes
+    }
+
     /// Reports whether allocation has crossed the actor's adaptive collection
     /// threshold. A live set above the configured soft floor receives bounded
     /// growth room instead of being recopied at every subsequent safepoint.
     pub fn should_collect(&self) -> bool {
-        self.allocated_bytes() >= self.next_collection_bytes
+        self.payload_bytes() >= self.next_collection_bytes
     }
 
     /// Gives a surviving live set proportional room before its next copy.
@@ -59,7 +114,7 @@ impl ActorHeap {
             .saturating_sub(reserve)
             .max(self.limits.soft_bytes);
         self.next_collection_bytes = self
-            .allocated_bytes()
+            .payload_bytes()
             .saturating_mul(2)
             .max(self.limits.soft_bytes)
             .min(ceiling);
@@ -77,26 +132,14 @@ impl ActorHeap {
         length: &[u8],
         value: Bytes,
     ) -> Result<TvmRef<T>, ManagedMemoryError> {
-        let destination_end = align_up(self.space.len(), descriptor.alignment())?
+        let offset = align_up(self.space.len(), descriptor.alignment())?;
+        let end = offset
             .checked_add(descriptor.size())
+            .and_then(|end| end.checked_add(value.len()))
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
-        let retained =
-            self.external_strings
-                .values()
-                .try_fold(destination_end, |bytes, value| {
-                    bytes
-                        .checked_add(value.len())
-                        .ok_or(ManagedMemoryError::AllocationLimitExceeded)
-                })?;
-        if retained
-            .checked_add(value.len())
-            .ok_or(ManagedMemoryError::AllocationLimitExceeded)?
-            > self.limits.hard_bytes
-        {
-            return Err(ManagedMemoryError::AllocationLimitExceeded);
-        }
+        self.check_payload_limit(end)?;
         let reference = self.allocate_reference_free_parts(descriptor, &[length])?;
-        self.remember_external_string(reference.erase(), value)?;
+        self.external_strings.insert(offset, value);
         Ok(reference)
     }
 
@@ -107,17 +150,6 @@ impl ActorHeap {
     ) -> Result<Option<&Bytes>, ManagedMemoryError> {
         let offset = self.resolve_offset(reference)?;
         Ok(self.external_strings.get(&offset))
-    }
-
-    /// Associates cloned immutable storage with an already allocated placeholder.
-    pub(crate) fn remember_external_string(
-        &mut self,
-        reference: TvmRef<()>,
-        value: Bytes,
-    ) -> Result<(), ManagedMemoryError> {
-        let offset = self.resolve_offset(reference)?;
-        self.external_strings.insert(offset, value);
-        Ok(())
     }
 
     /// Draws a fresh generation from an owner-local reservation.

@@ -1,7 +1,7 @@
 //! Atomic transfer and retention of actor-owned immutable graphs.
 
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl ActorHeap {
     /// Copies one immutable graph atomically into a receiver-owned mailbox fragment.
@@ -70,11 +70,15 @@ impl ActorHeap {
                         .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let copied =
-                staged.allocate::<()>(metadata.descriptor.clone(), &payload, &references)?;
-            if let Some(external) = self.external_strings.get(source_offset) {
-                staged.remember_external_string(copied, external.clone())?;
-            }
+            let copied = if let Some(external) = self.external_strings.get(source_offset) {
+                staged.allocate_external_string_storage(
+                    metadata.descriptor.clone(),
+                    &payload,
+                    external.clone(),
+                )?
+            } else {
+                staged.allocate::<()>(metadata.descriptor.clone(), &payload, &references)?
+            };
             relocated.insert(*source_offset, copied);
         }
         let copied_root = relocated
@@ -169,7 +173,7 @@ impl ActorHeap {
         }
         self.space.truncate(start);
         self.objects.truncate_from(start);
-        self.external_strings.retain(|offset, _| *offset < start);
+        self.external_strings.truncate_from(start);
         Ok(())
     }
 

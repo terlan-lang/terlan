@@ -1,6 +1,6 @@
 //! Actor-local bump allocation and precise semispace collection.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::atomic::AtomicU32;
@@ -29,7 +29,7 @@ use descriptor_cache::{
 use object_table::{ObjectMetadata, ObjectTable};
 use support::{
     align_up, next_token, read_reference, reference_with_token, relocate_object_fields,
-    write_reference,
+    write_reference, ExternalStrings,
 };
 pub use support::{CollectionStats, HeapLimits};
 
@@ -56,7 +56,7 @@ pub struct ActorHeap {
     next_collection_bytes: usize,
     space: Vec<u8>,
     objects: ObjectTable,
-    external_strings: BTreeMap<usize, Bytes>,
+    external_strings: ExternalStrings,
     collections: u64,
     reuse_underutilized_count: u8,
 }
@@ -83,7 +83,7 @@ impl ActorHeap {
             next_collection_bytes: limits.soft_bytes,
             space: Vec::with_capacity(limits.soft_bytes.min(INITIAL_HEAP_BYTES)),
             objects: ObjectTable::default(),
-            external_strings: BTreeMap::new(),
+            external_strings: ExternalStrings::default(),
             collections: 0,
             reuse_underutilized_count: 0,
         })
@@ -120,8 +120,7 @@ impl ActorHeap {
             Err(error) => {
                 self.space.truncate(space_len);
                 self.objects.truncate_from(space_len);
-                self.external_strings
-                    .retain(|offset, _| *offset < space_len);
+                self.external_strings.truncate_from(space_len);
                 Err(error)
             }
         }
@@ -167,9 +166,7 @@ impl ActorHeap {
         let end = offset
             .checked_add(descriptor.size())
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
-        if end > self.limits.hard_bytes || end > OFFSET_MASK {
-            return Err(ManagedMemoryError::AllocationLimitExceeded);
-        }
+        self.check_payload_limit(end)?;
         self.space.resize(end, 0);
         if let Err(error) = initialize(&mut self.space[offset..end]) {
             self.space.truncate(original_len);
@@ -209,9 +206,7 @@ impl ActorHeap {
         let end = offset
             .checked_add(payload_size)
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
-        if end > self.limits.hard_bytes || end > OFFSET_MASK {
-            return Err(ManagedMemoryError::AllocationLimitExceeded);
-        }
+        self.check_payload_limit(end)?;
         self.space.resize(offset, 0);
         for part in parts {
             self.space.extend_from_slice(part);
@@ -247,9 +242,7 @@ impl ActorHeap {
         let end = offset
             .checked_add(payload_size)
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
-        if end > self.limits.hard_bytes || end > OFFSET_MASK {
-            return Err(ManagedMemoryError::AllocationLimitExceeded);
-        }
+        self.check_payload_limit(end)?;
         self.space.reserve(end.saturating_sub(original_len));
         self.space.resize(offset, 0);
         self.space.extend_from_slice(prefix);
@@ -290,9 +283,7 @@ impl ActorHeap {
         let end = offset
             .checked_add(payload_size)
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
-        if end > self.limits.hard_bytes || end > OFFSET_MASK {
-            return Err(ManagedMemoryError::AllocationLimitExceeded);
-        }
+        self.check_payload_limit(end)?;
         self.space.reserve(end.saturating_sub(original_len));
         self.space.resize(offset, 0);
         for part in parts {
@@ -544,7 +535,7 @@ impl ActorHeap {
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
         let mut new_objects = ObjectTable::default();
-        let mut new_external_strings = BTreeMap::new();
+        let mut new_external_strings = ExternalStrings::default();
         for ((old_offset, metadata), destination) in
             self.objects.entries.iter().zip(&mut forwarding)
         {

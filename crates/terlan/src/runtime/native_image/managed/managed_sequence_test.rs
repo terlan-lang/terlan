@@ -239,3 +239,143 @@ fn collection_reports_the_full_external_string_budget_once() {
         Err(ManagedMemoryError::StaleReference)
     );
 }
+
+#[test]
+fn external_storage_counts_toward_inline_limits_and_collection_pressure() {
+    let mut heap =
+        ActorHeap::new(ActorId::new(74).unwrap(), HeapLimits::new(24, 32).unwrap()).unwrap();
+    heap.allocate_shared_string(Bytes::from_static(b"12345678"))
+        .unwrap();
+    assert!(!heap.should_collect());
+    let live = heap
+        .allocate_shared_string(Bytes::from_static(b"abcdefgh"))
+        .unwrap();
+    assert!(heap.should_collect());
+    assert_eq!(
+        heap.allocate_bytes(b""),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+
+    let mut roots = [ManagedRoot::new(
+        heap.owner(),
+        RootLocation::ActorState { slot: 0 },
+        live.erase(),
+    )];
+    heap.collect(&mut roots, 1024).unwrap();
+    assert!(!heap.should_collect());
+    assert_eq!(
+        heap.read_string(roots[0].reference().cast()),
+        Ok("abcdefgh")
+    );
+    heap.allocate_bytes(b"12345678").unwrap();
+    assert_eq!(
+        heap.allocate_string(""),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+}
+
+#[test]
+fn receiver_reserves_external_storage_and_refunds_rolled_back_graphs() {
+    let mut source = heap();
+    let value = source
+        .allocate_shared_string(Bytes::from_static(b"abcdefgh"))
+        .unwrap();
+    let copy = |receiver: &mut ActorHeap| {
+        source.copy_message_graph_to(
+            value.erase(),
+            managed_string_semantic_id(),
+            receiver,
+            1,
+            1024,
+        )
+    };
+    let receiver = |limit| {
+        ActorHeap::new(
+            ActorId::new(75).unwrap(),
+            HeapLimits::new(8, limit).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut short = receiver(31);
+    let prior = short
+        .allocate_shared_string(Bytes::from_static(b"12345678"))
+        .unwrap();
+    assert_eq!(
+        copy(&mut short),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    assert_eq!(short.object_count(), 1);
+    assert_eq!(short.read_string(prior), Ok("12345678"));
+
+    let mut exact = receiver(32);
+    exact
+        .allocate_shared_string(Bytes::from_static(b"12345678"))
+        .unwrap();
+    let fragment = copy(&mut exact).unwrap();
+    assert_eq!(
+        exact.read_string(fragment.root_reference().cast()),
+        Ok("abcdefgh")
+    );
+    assert_eq!(
+        exact.allocate_bytes(b""),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    exact.rollback_message_graph(&fragment).unwrap();
+    assert_eq!(exact.object_count(), 1);
+    copy(&mut exact).unwrap();
+}
+
+#[test]
+fn failed_allocation_and_heap_reuse_release_external_charges() {
+    let mut heap =
+        ActorHeap::new(ActorId::new(76).unwrap(), HeapLimits::new(8, 16).unwrap()).unwrap();
+    let fill = |heap: &mut ActorHeap| heap.allocate_shared_string(Bytes::from_static(b"12345678"));
+    let result = heap.with_allocation_transaction(|heap| {
+        fill(heap)?;
+        heap.allocate_bytes(b"oversize")
+    });
+    assert_eq!(result, Err(ManagedMemoryError::AllocationLimitExceeded));
+    assert_eq!(heap.object_count(), 0);
+    fill(&mut heap).unwrap();
+    heap.reclaim_all();
+    fill(&mut heap).unwrap();
+    heap.reclaim_for_reuse();
+    fill(&mut heap).unwrap();
+}
+
+#[test]
+fn mixed_payload_limit_applies_to_aggregates_and_borrowed_ranges() {
+    let mut heap =
+        ActorHeap::new(ActorId::new(77).unwrap(), HeapLimits::new(8, 40).unwrap()).unwrap();
+    let external = heap
+        .allocate_shared_string(Bytes::from_static(b"abcdefgh"))
+        .unwrap();
+    let inline = heap.allocate_string("abcd").unwrap();
+    let before = (heap.allocated_bytes(), heap.object_count());
+    let descriptor = Arc::new(
+        ManagedTypeDescriptor::new(
+            SemanticTypeId::from_canonical("quota.Pair").unwrap(),
+            16,
+            8,
+            Vec::new(),
+            AllocationClass::Young,
+        )
+        .unwrap(),
+    );
+    assert_eq!(
+        heap.allocate::<()>(descriptor, &[0; 16], &[]),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    assert_eq!(
+        heap.concatenate_strings(inline, inline),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    assert_eq!(
+        heap.prepend_string_literal("efgh", inline),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    assert_eq!((heap.allocated_bytes(), heap.object_count()), before);
+    assert_eq!(heap.read_string(external), Ok("abcdefgh"));
+    assert_eq!(heap.read_string(inline), Ok("abcd"));
+    heap.allocate_bytes(b"").unwrap();
+}
