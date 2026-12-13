@@ -176,6 +176,12 @@ run_terlan_test() {
     coverage_sources+=("")
   fi
   tested_terlan+=("$1")
+  # Suite drives the runner through real compiler invocations. A runner-only
+  # edit still needs that coverage, even if the suite itself did not change.
+  if [[ "$coverage_source" == scripts/benchmarks/compilation/src/compilation_benchmark/Runner.terl &&
+        "$require_coverage" == true ]]; then
+    run_terlan_test "${coverage_source%/*}/SuiteTest.terl" "${coverage_source%/*}/Suite.terl" true
+  fi
 }
 run_queued_terlan_tests() {
   local roots=() root index previous priority
