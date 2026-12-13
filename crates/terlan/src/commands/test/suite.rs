@@ -681,7 +681,9 @@ fn run_terlan_vm_test_file_group(
     let test_batches = vec![test_cases];
     let output_style = TestOutputStyle::from_diagnostic_format(state.diagnostic_format);
     let mut failed = false;
-    let mut module_success = vec![true; runnable_modules.len()];
+    // A failed image build skips every module in its batch. Only completed
+    // execution reports can contribute to a reusable module result.
+    let mut passed_tests = vec![0; runnable_modules.len()];
     for (batch_index, batch) in test_batches.into_iter().enumerate() {
         let test_roots = batch
             .iter()
@@ -748,7 +750,6 @@ fn run_terlan_vm_test_file_group(
                 Err(message) => {
                     eprintln!("{message}");
                     failed = true;
-                    module_success[module_index] = false;
                     continue;
                 }
             };
@@ -758,9 +759,10 @@ fn run_terlan_vm_test_file_group(
             } else {
                 print_runtime_test_report(&report, output_style);
             }
-            if !report.is_success() {
+            if report.is_success() {
+                passed_tests[module_index] += selected_tests.len();
+            } else {
                 failed = true;
-                module_success[module_index] = false;
             }
         }
         if let Some(coverage) = coverage.as_deref_mut() {
@@ -791,7 +793,7 @@ fn run_terlan_vm_test_file_group(
         if args.no_run {
             continue;
         }
-        if module_success[module_index] {
+        if passed_tests[module_index] == module.tests.len() {
             if let Some(fingerprint) = module.result_fingerprint.as_deref() {
                 if let Err(message) =
                     store_cached_test_result(&cache_root, "terlan-vm", fingerprint)

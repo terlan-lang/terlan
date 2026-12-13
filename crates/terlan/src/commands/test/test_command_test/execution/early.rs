@@ -1,5 +1,57 @@
 use super::*;
 
+/// A shared image failure must leave every module pending on the next run.
+#[test]
+fn failed_native_image_never_caches_unexecuted_tests() {
+    let dir = crate::support::test_fs::TestDirectory::new("native_suite", "failed_image");
+    let root = dir.path();
+    let tests = root.join("tests");
+    fs::create_dir_all(tests.join("app")).expect("create tests");
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.0.0\"\n\n[build]\nsource_roots = [\"tests\"]\n",
+    )
+    .expect("write manifest");
+    for module in ["FirstTest", "SecondTest"] {
+        fs::write(
+            tests.join(format!("app/{module}.terl")),
+            format!("module app.{module}.\n\n@test\npub passes(): Bool -> true.\n"),
+        )
+        .expect("write test");
+    }
+    let state = CliState {
+        out_dir: root.join("out"),
+        cache_dir: Some(root.join(".terlan")),
+        ..CliState::default()
+    };
+    let execute = || {
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![tests.to_string_lossy().into_owned()],
+            },
+            state.clone(),
+        )
+    };
+    let workspace = state.out_dir.join("test-aot");
+    fs::create_dir_all(&state.out_dir).expect("create output");
+    fs::write(&workspace, b"occupied").expect("block native image construction");
+    let results = root.join(".terlan/test-results/terlan-vm");
+    for _ in 0..2 {
+        assert_eq!(execute(), ExitCode::from(1));
+        assert!(!results.exists() || fs::read_dir(&results).unwrap().next().is_none());
+    }
+    fs::remove_file(&workspace).expect("unblock native image construction");
+    assert_eq!(execute(), ExitCode::SUCCESS);
+    assert_eq!(fs::read_dir(&results).expect("completed tests").count(), 2);
+    fs::remove_dir_all(&workspace).expect("remove image");
+    assert_eq!(execute(), ExitCode::SUCCESS);
+    assert!(
+        !workspace.exists(),
+        "successful modules must remain reusable"
+    );
+}
+
 /// Verifies `--no-run` admits the native test image without executing it.
 #[test]
 fn native_no_run_compiles_failing_test_without_claiming_execution() {
