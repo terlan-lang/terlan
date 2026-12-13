@@ -12,7 +12,7 @@ hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_terlan_scope=${TERLAN_HOSTED_TERLAN_SCOPE:-complete}
 case "$hosted_terlan_scope" in
-  complete|contracts|checks|semantic|packages|policy) ;;
+  complete|contracts|checks|semantic|packages|artifacts|policy) ;;
   *) echo "unsupported hosted Terlan scope: $hosted_terlan_scope" >&2; exit 2 ;;
 esac
 # Local admission owns every check. On hosted runners the required matrix
@@ -583,7 +583,6 @@ if [[ "$owns_contracts" == true ]] && preflight_has rust-lint-allowances; then
   fi
 fi
 
-release_tools_ready=false
 quality_tools_ready=false
 orchestrator_ready=false
 orchestrator_path=
@@ -596,15 +595,19 @@ ensure_candidate_compiler() {
   build_exact_candidate_compiler
   compiler_validation_identity=$compiler_input_key
 }
-ensure_release_tools() {
-  if [[ "$release_tools_ready" == false ]]; then
-    echo 'pre-commit: build required release tools once'
-    cargo build --release --locked -p terlan \
-      --bin terlc --bin terlan-vm --bin terlan-native-worker
-    release_tools_ready=true
-  fi
-  terlc="$CARGO_TARGET_DIR/release/terlc"
-  export TERLC="$terlc"
+run_artifact_budget() {
+  preflight_has artifact-budget || return 0
+  echo 'pre-commit: canonical executable size budget'
+  # Orchestrator admission can clean stale Cargo outputs. Do it before
+  # building the optimized executable whose size is about to be measured.
+  ensure_orchestrator
+  cargo build --release --locked -p terlan \
+    --bin terlc --bin terlan-vm --bin terlan-native-worker
+  cargo build --locked -p terlan --bin terlan-native-worker
+  cargo build --release --locked -p terlan-test-orchestrator --bin terlan-test-orchestrator
+  TERLAN_REPOSITORY_ROOT="$PWD" TERLC="$CARGO_TARGET_DIR/release/terlc" \
+    "$CARGO_TARGET_DIR/release/terlc" run scripts/self_validation/BuildArtifactBudgetTest.terl \
+      -- --check-executables "$CARGO_TARGET_DIR"
 }
 ensure_quality_tools() {
   if [[ "$quality_tools_ready" == false ]]; then
@@ -1152,6 +1155,13 @@ fi
 # compiler and repeatedly report a failure that the candidate already fixes.
 ensure_candidate_compiler
 
+# Cold release binaries and the two Rust test profiles need independent
+# hosted budgets. Both jobs are required by the compiler support matrix.
+if [[ "$hosted_terlan_scope" == artifacts ]]; then
+  run_artifact_budget
+  exit 0
+fi
+
 if [[ "$hosted_workspace_suite_mode" == only ]]; then
   echo "pre-commit: run isolated hosted Rust suite (${TERLAN_TEST_SUITE_SCOPE:-complete})"
   run_workspace_suite
@@ -1384,14 +1394,8 @@ if lane_has native-bindings; then
   echo 'pre-commit: native binding generation, drift, and compiled protocols'
   make --no-print-directory native-binding-consistency-check
 fi
-if preflight_has artifact-budget; then
-  echo 'pre-commit: canonical executable size budget'
-  ensure_release_tools
-  cargo build --locked -p terlan --bin terlan-native-worker
-  cargo build --release --locked -p terlan-test-orchestrator --bin terlan-test-orchestrator
-  ensure_orchestrator
-  TERLAN_REPOSITORY_ROOT="$PWD" "$terlc" run scripts/self_validation/BuildArtifactBudgetTest.terl \
-    -- --check-executables "$CARGO_TARGET_DIR"
+if [[ "$hosted_terlan_scope" == complete ]]; then
+  run_artifact_budget
 fi
 if preflight_has release-manifest; then
   echo 'pre-commit: standard-library release manifest'
