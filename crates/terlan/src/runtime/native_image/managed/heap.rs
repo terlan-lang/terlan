@@ -538,22 +538,19 @@ impl ActorHeap {
         roots: &mut [ManagedRoot],
         work_budget_bytes: usize,
     ) -> Result<CollectionStats, ManagedMemoryError> {
-        let mut forwarding = self.trace_live_offsets(roots, work_budget_bytes)?;
+        let (mut forwarding, work_bytes) = self.trace_live_offsets(roots, work_budget_bytes)?;
         let bytes_before = self.space.len();
         let objects_before = self.objects.len();
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
         let mut new_objects = ObjectTable::default();
         let mut new_external_strings = BTreeMap::new();
-        let mut work_bytes = 0;
         for ((old_offset, metadata), destination) in
             self.objects.entries.iter().zip(&mut forwarding)
         {
             if *destination == u32::MAX {
                 continue;
             }
-            // Tracing already checked this sum plus external storage.
-            work_bytes += metadata.descriptor.size() + METADATA_WORK_BYTES;
             let new_offset = align_up(new_space.len(), metadata.descriptor.alignment())?;
             new_space.resize(new_offset, 0);
             let source = self
@@ -653,12 +650,12 @@ impl ActorHeap {
         self.owner = owner;
     }
 
-    /// Traces every object reachable from precise roots without mutating the heap.
+    /// Returns the live marks and the exact charge, including external storage.
     fn trace_live_offsets(
         &self,
         roots: &[ManagedRoot],
         work_budget_bytes: usize,
-    ) -> Result<Vec<u32>, ManagedMemoryError> {
+    ) -> Result<(Vec<u32>, usize), ManagedMemoryError> {
         // A valid object starts below u32::MAX. Mark live entries on enqueue
         // so shared objects occupy one queue slot. Ordered copying replaces
         // the marks with destination offsets before any field is relocated.
@@ -698,7 +695,7 @@ impl ActorHeap {
                     .map_err(|_| ManagedMemoryError::CorruptedRelocationMetadata)?;
             }
         }
-        Ok(forwarding)
+        Ok((forwarding, work))
     }
 
     /// Resolves a typed reference into a validated active-space offset.

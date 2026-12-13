@@ -201,3 +201,41 @@ fn reused_heap_releases_large_capacity_after_sustained_small_requests() {
     assert!(large_capacity > 256 * 1024);
     assert!(heap.retained_capacity_bytes() < large_capacity / 2);
 }
+
+#[test]
+fn collection_reports_the_full_external_string_budget_once() {
+    let mut heap = heap();
+    let dead = heap
+        .allocate_shared_string(Bytes::from_static(b"dead"))
+        .unwrap();
+    let text = "live λ";
+    let value = heap
+        .allocate_shared_string(Bytes::from_static(text.as_bytes()))
+        .unwrap();
+    let mut roots = [0, 1].map(|slot| {
+        ManagedRoot::new(
+            heap.owner(),
+            RootLocation::ActorState { slot },
+            value.erase(),
+        )
+    });
+    let budget = MANAGED_SEQUENCE_HEADER_BYTES + text.len() + 32;
+    assert_eq!(
+        heap.collect(&mut roots, budget - 1),
+        Err(ManagedMemoryError::CollectionBudgetExceeded)
+    );
+    assert_eq!(heap.collection_count(), 0);
+    assert_eq!(heap.read_string(dead), Ok("dead"));
+    assert!(roots.iter().all(|root| root.reference() == value.erase()));
+
+    let stats = heap.collect(&mut roots, budget).unwrap();
+    assert_eq!(stats.work_bytes, budget);
+    assert_eq!(stats.objects_after, 1);
+    assert_eq!(stats.bytes_after, MANAGED_SEQUENCE_HEADER_BYTES);
+    assert_eq!(roots[0].reference(), roots[1].reference());
+    assert_eq!(heap.read_string(roots[0].reference().cast()), Ok(text));
+    assert_eq!(
+        heap.read_string(value),
+        Err(ManagedMemoryError::StaleReference)
+    );
+}
