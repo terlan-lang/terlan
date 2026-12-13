@@ -322,16 +322,15 @@ impl ModuleInterface {
                     .skip(1)
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
-                let head_bounds =
-                    render_head_generic_bounds(&function.generic_bounds, &function.generic_params);
+                let type_params =
+                    render_callable_type_params(&function.generic_bounds, &function.generic_params);
                 out.push_str(&format!(
-                    "pub ({}{}: {}) {}{}{}({}): {}.\n\n",
+                    "pub ({}{}: {}) {}{}({}): {}.\n\n",
                     receiver_mut,
                     receiver.name,
                     normalize_type_text(&receiver.annotation),
                     function.name,
-                    render_type_params(Some(&function.generic_params)),
-                    head_bounds,
+                    type_params,
                     params.join(", "),
                     normalize_type_text(&function.return_type)
                 ));
@@ -342,13 +341,12 @@ impl ModuleInterface {
                 .iter()
                 .map(render_param_signature)
                 .collect::<Vec<_>>();
-            let head_bounds =
-                render_head_generic_bounds(&function.generic_bounds, &function.generic_params);
+            let type_params =
+                render_callable_type_params(&function.generic_bounds, &function.generic_params);
             out.push_str(&format!(
-                "pub {}{}{}({}): {}.\n\n",
+                "pub {}{}({}): {}.\n\n",
                 function.name,
-                render_type_params(Some(&function.generic_params)),
-                head_bounds,
+                type_params,
                 params.join(", "),
                 normalize_type_text(&function.return_type)
             ));
@@ -420,14 +418,13 @@ impl ModuleInterface {
                     .skip(usize::from(method.has_receiver))
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
-                let head_bounds =
-                    render_head_generic_bounds(&method.generic_bounds, &method.generic_params);
+                let type_params =
+                    render_callable_type_params(&method.generic_bounds, &method.generic_params);
                 out.push_str(&format!(
-                    "    {}{}{}{}({}): {}",
+                    "    {}{}{}({}): {}",
                     receiver,
                     method_name,
-                    render_type_params(Some(&method.generic_params)),
-                    head_bounds,
+                    type_params,
                     params.join(", "),
                     normalize_type_text(&method.return_type)
                 ));
@@ -672,17 +669,8 @@ fn render_direct_trait_parameters(
     });
 }
 
-/// Renders declaration-head callable constraints for interface declarations.
-///
-/// Inputs:
-/// - `bounds`: preserved callable constraint texts.
-///
-/// Output:
-/// - Empty text for no head constraints, otherwise `<...>`.
-///
-/// Transformation:
-/// - Retains `T: Trait` constraints in their parser-supported head position.
-pub(crate) fn render_head_generic_bounds(bounds: &[String], generic_params: &[String]) -> String {
+/// Attach checked obligations to their binders in a single parameter list.
+pub(crate) fn render_callable_type_params(bounds: &[String], generic_params: &[String]) -> String {
     let bounds = bounds
         .iter()
         .map(|bound| {
@@ -690,11 +678,7 @@ pub(crate) fn render_head_generic_bounds(bounds: &[String], generic_params: &[St
                 .expect("checked callable constraint must have a declaration-head representation")
         })
         .collect::<Vec<_>>();
-    if bounds.is_empty() {
-        String::new()
-    } else {
-        format!("<{}>", normalize_type_text(&bounds.join(", ")))
-    }
+    crate::terlan_syntax::callable_params::render(generic_params, &bounds)
 }
 
 /// Existing head constraints retain an explicitly applied trait exactly. An
@@ -708,17 +692,7 @@ fn head_generic_bound(bound: &str, generic_params: &[String]) -> Option<String> 
     let (_, arguments) = super::trait_parameters::trait_application(bound)?;
     let names = generic_params
         .iter()
-        .filter_map(|parameter| {
-            let name = parameter
-                .split("=>")
-                .next()?
-                .split('[')
-                .next()?
-                .trim()
-                .trim_start_matches(['+', '-']);
-            (!name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_'))
-                .then_some(name)
-        })
+        .filter_map(|parameter| crate::terlan_syntax::callable_params::binder_name(parameter))
         .collect::<Vec<_>>();
     let tokens = crate::terlan_syntax::lex(&arguments.join(", ")).ok()?;
     let name = tokens

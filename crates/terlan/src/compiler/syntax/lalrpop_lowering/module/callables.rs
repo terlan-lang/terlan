@@ -73,7 +73,6 @@ pub(super) fn lower_function(
     normalize_structural_parameter_names(context, children, params_start, &mut params);
     validate_parameter_defaults(context, node, &params, children, params_start)?;
     let mut generic_bounds = head_constraint_texts(
-        context,
         children
             .get(head_constraints_start..params_start)
             .unwrap_or_default(),
@@ -298,8 +297,7 @@ pub(super) fn lower_method(
         ),
         is_public,
         generic_bounds: {
-            let mut bounds =
-                head_constraint_texts(context, &children[head_constraints_start..params_start]);
+            let mut bounds = head_constraint_texts(&children[head_constraints_start..params_start]);
             bounds.extend(text_list(
                 context,
                 &children[constraints_start..return_index],

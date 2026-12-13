@@ -14,7 +14,7 @@ module generic_trait.Caller.
 import generic_trait.Library.{Measure}.
 struct Value { number: Int }.
 impl Measure[Value] for Value { (value: Value) measure(): Int -> value.number. }.
-measure[T]<T: Measure[T]>(value: T): Int -> value.measure().
+measure[T: Measure[T]](value: T): Int -> value.measure().
 pub check(): Bool -> measure(Value { number: 42 }) == 42 and measure(7) == 7.
 "#,
         r#"
@@ -90,7 +90,7 @@ fn generic_bound_preserves_its_checked_trait_provider() {
 module bound_dispatch.Main.
 import bound_dispatch.Model.{Model}.
 import bound_dispatch.Rank.{Rank}.
-rank[T]<T: Rank[T]>(value: T): Int -> value.rank().
+rank[T: Rank[T]](value: T): Int -> value.rank().
 pub check(): Bool -> Model().rank() == 1 and rank(Model()) == 2.
 "#,
         r#"
@@ -808,8 +808,8 @@ fn imported_declaration_site_traits_dispatch_and_satisfy_bounds() {
 module multi.Consumer.
 import multi.Contract.{First, Second}.
 import multi.Value.{Value}.
-call_first[T]<T: First[T]>(value: T): Int -> value.first().
-call_second[T]<T: Second[T]>(value: T, increment: Int): Int ->
+call_first[T: First[T]](value: T): Int -> value.first().
+call_second[T: Second[T]](value: T, increment: Int): Int ->
     value.second(increment).
 pub check(): Bool ->
     let value = Value(4);
@@ -845,7 +845,7 @@ module generic_owner.Consumer.
 import generic_owner.Contract.{Validate}.
 import generic_owner.Value.{Generic}.
 import generic_owner.Contract.{Validate}.
-validate_with[T]<T: Validate[T]>(value: T): Bool -> value.validate().
+validate_with[T: Validate[T]](value: T): Bool -> value.validate().
 pub check(): Bool ->
     let value = Generic(42);
     validate_with(value).
@@ -877,7 +877,7 @@ import bound.Producer.{Producer}.
 import bound.Model.{Model}.
 import bound.Producer.{Producer}.
 import std.core.Option.{Option}.
-same[M, S]<M: Producer[M, S]>(model: M, state: S): S -> state.
+same[M: Producer[M, S], S](model: M, state: S): S -> state.
 pub check(): Bool ->
     let model = Model();
     when { Some(initial) <- model.initial() } else {
@@ -923,7 +923,7 @@ pub struct Implementation implements Handler[Implementation, Message, Output, In
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
     Ok(Output(message.value())).
-handle_with[Implementation, Message, Output, Failure]<Implementation: Handler[Implementation, Message, Output, Failure]>(
+handle_with[Implementation: Handler[Implementation, Message, Output, Failure], Message, Output, Failure](
     implementation: Implementation,
     message: Message,
 ): Result[Output, Failure] ->
@@ -1081,7 +1081,7 @@ import std.core.Result.{Ok}.
 import generic_result.Contract.{Lookup}.
 import generic_result.Provider.{Failure, Provider}.
 import std.core.Result.{Result}.
-resolve[ProviderType, Value, FailureType]<ProviderType: Lookup[ProviderType, Value, FailureType]>(
+resolve[ProviderType: Lookup[ProviderType, Value, FailureType], Value, FailureType](
     provider: ProviderType,
 ): Result[Value, FailureType] ->
     provider.lookup().

@@ -77,18 +77,16 @@ fn render_member_test(module: &DomModulePlan, member: &DomMemberPlan) -> String 
 ///   property method and mapped return type.
 fn render_property_test(module: &DomModulePlan, property: &DomPropertyPlan) -> String {
     let mut generics = module.type_params.clone();
-    let constraints = property
-        .field_projection
-        .as_ref()
-        .map_or_else(String::new, |projection| {
-            generics.retain(|param| !projection.owners().any(|(name, _)| param == name));
-            generics.extend(projection.generic_declarations());
-            projection.constraint_list()
-        });
+    let type_parameters = if let Some(projection) = &property.field_projection {
+        generics.retain(|param| !projection.owners().any(|(name, _)| param == name));
+        generics.extend(projection.generic_declarations());
+        projection.render_generics(&generics)
+    } else {
+        test_generics(&generics)
+    };
     format!(
-        "pub {}_typechecks{}{constraints}(receiver: {}): {} ->\n    receiver.{}().\n",
+        "pub {}_typechecks{type_parameters}(receiver: {}): {} ->\n    receiver.{}().\n",
         property.terlan_name,
-        test_generics(&generics),
         render_type_reference_name(module),
         return_annotation(&property.terlan_type),
         property.terlan_name
@@ -168,10 +166,9 @@ fn render_method_test(module: &DomModulePlan, method: &DomMethodPlan) -> String 
         arguments.insert(0, "receiver".into());
     }
     format!(
-        "pub {}_typechecks{}{}({}): {} ->\n    {receiver}.{}{selected_type}({}).\n",
+        "pub {}_typechecks{}({}): {} ->\n    {receiver}.{}{selected_type}({}).\n",
         method.terlan_name,
-        test_generics(&generics),
-        method.constraint_list(&render_type_reference_name(module), &generics),
+        method.render_generics(&render_type_reference_name(module), &generics),
         params.join(", "),
         return_annotation(&method.return_type),
         method.terlan_name,

@@ -361,6 +361,21 @@ pub split_top_level(source: String, delimiter: Int): List[String] ->
     split_at(source, delimiter, 0, 0, initial(), List[String]()).
 
 @pure
+contains_unquoted_at(source: String, expected: Int, index: Int, state: ScanState): Bool ->
+    if {
+        index == source.byte_size() -> false;
+        state.quote_byte == 0 and source.utf8_byte_at(index) == expected -> true;
+        _ -> contains_unquoted_at(source, expected, index + 1, step(state, source.utf8_byte_at(index)))
+    }.
+
+/**
+ * Matches an ASCII byte at any nesting depth outside quoted literals.
+ */
+@pure
+pub contains_unquoted(source: String, expected: Int): Bool ->
+    contains_unquoted_at(source, expected, 0, initial()).
+
+@pure
 top_level_byte_at(source: String, expected: Int, index: Int, state: ScanState): Int ->
     if {
         index == source.byte_size() -> -1;

@@ -166,10 +166,10 @@ pub trait Show[T] {
     show(value: T): String.
 }.
 
-pub head[A]<A: Equal + Show>(value: A): A ->
+pub head[A: Equal + Show](value: A): A ->
     value.
 
-pub post[A]<A: Equal[A] + Show[A]>(value: A): A ->
+pub post[A: Equal[A] + Show[A]](value: A): A ->
     value.
 "#,
     )
@@ -208,7 +208,7 @@ pub trait Show[T] {
     show(value: T): String.
 }.
 
-pub identity[A]<A: Show[A]>(value: A): A ->
+pub identity[A: Show[A]](value: A): A ->
     value.
 "#,
     )

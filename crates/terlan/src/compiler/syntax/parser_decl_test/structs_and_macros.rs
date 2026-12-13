@@ -344,11 +344,11 @@ pub trait Monoid[A] extends Semigroup[A], Eq[A] {
 }
 
 #[test]
-fn parses_function_declaration_with_angle_generic_bounds() {
+fn parses_function_declaration_with_square_generic_bounds() {
     let source = r#"
 module bounds_demo.
 
-pub debug<A: Eq + Show>(X: A, Y: A): Text ->
+pub debug[A: Eq + Show](X: A, Y: A): Text ->
     case Eq.equal(X, Y) {
         true -> Show.render(X);
         false -> "neq"
@@ -369,31 +369,48 @@ pub debug<A: Eq + Show>(X: A, Y: A): Text ->
 }
 
 #[test]
-fn angle_generic_bounds_preserve_nested_arrows_and_literal_delimiters() {
-    for head in [
-        r#"[T, U]<T: Convert[() -> T, U] + Tag[Atom[",]"]], U: Marker>"#,
-        r#"<T: Convert[() -> T, U] + Tag[Atom[",]"]], U: Marker>"#,
-    ] {
-        let source = format!("module bounds. pub keep{head}(value: T, other: U): T -> value.");
-        let module = parse_module(&source).expect("parse nested head constraints");
-        let Decl::Function(function) = &module.declarations[0] else {
-            panic!("function")
-        };
-        assert_eq!(function.generic_params, vec!["T", "U"]);
-        assert_eq!(
-            function.generic_bounds,
-            vec![r#"T: Convert[() -> T, U] + Tag[Atom[",]"]]"#, "U: Marker",]
-        );
-    }
+fn square_generic_bounds_preserve_nested_arrows_and_literal_delimiters() {
+    let head = r#"[T: Convert[() -> T, U] + Tag[Atom[",]"]], U: Marker]"#;
+    let source = format!("module bounds. pub keep{head}(value: T, other: U): T -> value.");
+    let module = parse_module(&source).expect("parse nested head constraints");
+    let Decl::Function(function) = &module.declarations[0] else {
+        panic!("function")
+    };
+    assert_eq!(function.generic_params, vec!["T", "U"]);
+    assert_eq!(
+        function.generic_bounds,
+        vec![r#"T: Convert[() -> T, U] + Tag[Atom[",]"]]"#, "U: Marker",]
+    );
 }
 
 #[test]
-fn parses_trait_method_with_angle_generic_bounds() {
+fn rejects_angle_parameters_and_separate_bound_lists() {
+    for head in ["<T>", "<T: Show>", "[T]<T: Show>", "[const N: Int: Show]"] {
+        let source = format!("module bounds. pub keep{head}(value: T): T -> value.");
+        assert!(parse_module(&source).is_err(), "{source}");
+        let source = format!("module bounds. trait Keep {{ keep{head}(value: T): T. }}.");
+        assert!(parse_module(&source).is_err(), "{source}");
+    }
+    for signature in [
+        "f(value: Vector<Int>): Int",
+        "f(value: Int): Option<Int>",
+        "f[T: Show<T>](value: T): T",
+        "f(value: List[Option<Int>]): Int",
+    ] {
+        let source = format!("module bounds. pub {signature} -> value.");
+        assert!(parse_module(&source).is_err(), "{source}");
+    }
+    parse_module("module bounds. inside(x: Int): Bool -> x > 0 and x < 10.")
+        .expect("comparison operators remain available");
+}
+
+#[test]
+fn parses_trait_method_with_square_generic_bounds() {
     let source = r#"
 module bounds_trait.
 
 pub trait Logger[A] {
-    debug<A: Eq + Show>(Value: A): Text.
+    debug[A: Eq + Show](Value: A): Text.
 }.
 "#;
 

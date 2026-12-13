@@ -35,7 +35,7 @@ positive_native_signature(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
             Parser.parse_surface(
-                "module demo.Function.\n@compiler.native\npub read[T]<T: Readable[T]>(value: T): Result[String, Error].\n",
+                "module demo.Function.\n@compiler.native\npub read[T: Readable[T]](value: T): Result[String, Error].\n",
             ),
         );
     case lowered_module.declarations {

@@ -71,14 +71,51 @@ append_values(left: List[String], right: List[String]): List[String] ->
     }.
 
 @pure
+binder_name(parameter: String): String ->
+    let value = String.trim(parameter);
+    let name =
+        if {
+            value.starts_with("+") or value.starts_with("-") -> String.trim(value.utf8_slice(1, value.byte_size() - 1));
+            _ -> value
+        };
+    let kind = Delimited.top_level_byte(name, 91);
+    let implication = Delimited.top_level_pair(name, 61, 62);
+    if {
+        kind >= 0 and (implication < 0 or kind < implication) -> String.trim(name.utf8_slice(0, kind));
+        implication >= 0 -> String.trim(name.utf8_slice(0, implication));
+        _ -> name
+    }.
+
+@pure
+bound_separator(entry: String): Int ->
+    if {
+        String.trim(entry).starts_with("const ") -> -1;
+        _ -> Delimited.top_level_byte(entry, 58)
+    }.
+
+@pure
+unbounded_parameters(entries: List[String]): List[String] ->
+    case entries {
+        [] -> List[String]();
+        [entry | rest] ->
+            let colon = bound_separator(entry);
+            let parameter =
+                if {
+                    colon < 0 -> String.trim(entry);
+                    _ -> String.trim(entry.utf8_slice(0, colon))
+                };
+            [parameter | unbounded_parameters(rest)]
+    }.
+
+@pure
 head_values(entries: List[String]): List[String] ->
     case entries {
         [] -> List[String]();
         [entry | rest] ->
-            let colon = Delimited.top_level_byte(entry, 58);
+            let colon = bound_separator(entry);
             if {
                 colon < 0 -> head_values(rest);
-                _ -> let subject = String.trim(entry.utf8_slice(0, colon));
+                _ -> let subject = binder_name(entry.utf8_slice(0, colon));
                 let traits = entry.utf8_slice(colon + 1, entry.byte_size() - colon - 1);
                 append_values(
                     apply_subject(subject, Delimited.split_top_level(traits, 43)),
@@ -92,12 +129,17 @@ head_values(entries: List[String]): List[String] ->
  */
 @pure
 pub head(source: String): CallableHead ->
-    let open = Delimited.top_level_byte(source, 60);
+    let open = Delimited.top_level_byte(source, 91);
+    let angle = Delimited.top_level_byte(source, 60);
     let parameters = Delimited.top_level_byte(source, 40);
     if {
+        angle >= 0 and (parameters < 0 or angle < parameters) -> CallableHead(
+            source,
+            CallableConstraints(false, List[TypeParse](), "use square brackets for type parameters"),
+        );
         open < 0 or parameters >= 0 and open > parameters -> CallableHead(source, parse(""));
         _ -> let rest = source.utf8_slice(open + 1, source.byte_size() - open - 1);
-        let close = Delimited.top_level_byte(rest, 62);
+        let close = Delimited.top_level_byte(rest, 93);
         if {
             close < 0 -> CallableHead(
                 source,
@@ -107,7 +149,8 @@ pub head(source: String): CallableHead ->
                     "unclosed declaration-head constraints",
                 ),
             );
-            _ -> let values = parse_values(head_values(Delimited.split_top_level(rest.utf8_slice(0, close), 44)));
+            _ -> let entries = Delimited.split_top_level(rest.utf8_slice(0, close), 44);
+            let values = parse_values(head_values(entries));
             let constraints =
                 CallableConstraints(
                     all_valid(values),
@@ -117,10 +160,12 @@ pub head(source: String): CallableHead ->
                         _ -> first_error(values)
                     },
                 );
-            CallableHead(
-                source.utf8_slice(0, open) + rest.utf8_slice(close + 1, rest.byte_size() - close - 1),
-                constraints,
-            )
+            let signature =
+                if {
+                    List.is_empty(values) -> source;
+                    _ -> source.utf8_slice(0, open + 1) + String.join(unbounded_parameters(entries), ", ") + rest.utf8_slice(close, rest.byte_size() - close)
+                };
+            CallableHead(signature, constraints)
         }
     }.
 

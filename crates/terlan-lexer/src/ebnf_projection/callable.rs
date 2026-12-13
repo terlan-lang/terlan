@@ -68,26 +68,6 @@ pub(super) fn boundaries(tokens: &[Token]) -> Boundaries {
             };
             cursor = close + 1;
         }
-        if kind(cursor) == Some(&TokenKind::Lt) {
-            let mut depth = 0usize;
-            let mut closing = None;
-            for next in cursor..significant.len() {
-                match kind(next) {
-                    Some(TokenKind::Lt) => depth += 1,
-                    Some(TokenKind::Gt) => {
-                        depth -= 1;
-                        if depth == 0 {
-                            closing = Some(next);
-                            break;
-                        }
-                    }
-                    Some(TokenKind::Semicolon | TokenKind::EOF) => break,
-                    _ => {}
-                }
-            }
-            let Some(close) = closing else { continue };
-            cursor = close + 1;
-        }
         if kind(cursor) != Some(&TokenKind::LParen) {
             continue;
         }
@@ -145,7 +125,7 @@ mod tests {
 
     #[test]
     fn identifies_signatures_without_parsing_their_parameters() {
-        let source = "plain(): Int. generic[T]<T: Show[T]>(x: T): T. const answer(): Int -> 42. (self: Thing) read(): Int. trait View { render(): String. }";
+        let source = "plain(): Int. generic[T: Show[T]](x: T): T. const answer(): Int -> 42. (self: Thing) read(): Int. trait View { render(): String. }";
         let tokens = crate::lex(source).unwrap();
         let names: Vec<_> = boundaries(&tokens)
             .starts
@@ -157,7 +137,7 @@ mod tests {
 
     #[test]
     fn trailing_constraint_lists_do_not_form_callable_boundaries() {
-        let source = "legacy[T](value: T)[Show[T]]: T. current[T]<T: Show[T]>(value: T): T.";
+        let source = "legacy[T](value: T)[Show[T]]: T. current[T: Show[T]](value: T): T.";
         let tokens = crate::lex(source).unwrap();
         let names: Vec<_> = boundaries(&tokens)
             .starts

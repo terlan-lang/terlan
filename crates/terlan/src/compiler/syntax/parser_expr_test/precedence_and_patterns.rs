@@ -128,7 +128,7 @@ fn module_if_expr_accepts_nested_wildcard_fallback_clauses() {
         r#"
 module test.Other.
 
-pub binary_search_range(items: Vector<Int>, target: Int, low: Int, high: Int): Option<Int> ->
+pub binary_search_range(items: Vector[Int], target: Int, low: Int, high: Int): Option[Int] ->
     if {
       low > high -> None;
       _ ->

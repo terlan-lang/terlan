@@ -653,17 +653,14 @@ fn render_property(module: &DomModulePlan, property: &DomPropertyPlan) -> String
     if let Some(doc) = &property.doc {
         output.push_str(&render_doc_block(doc));
     }
-    let (generics, constraints) = property.field_projection.as_ref().map_or_else(
-        || (String::new(), String::new()),
-        |projection| {
-            (
-                format!("[{}]", projection.generic_declarations().join(", ")),
-                projection.constraint_list(),
-            )
-        },
-    );
+    let generics = property
+        .field_projection
+        .as_ref()
+        .map_or_else(String::new, |projection| {
+            projection.render_generics(&projection.generic_declarations())
+        });
     let signature = format!(
-        "pub (receiver: {}) {}{generics}{constraints}(): {}",
+        "pub (receiver: {}) {}{generics}(): {}",
         render_type_reference_name(module),
         property.terlan_name,
         return_annotation(&property.terlan_type)
@@ -718,15 +715,8 @@ fn render_method(module: &DomModulePlan, method: &DomMethodPlan) -> String {
     generics.extend(method.generic_declarations());
     let signature = format!(
         "pub {receiver}{}{}({}): {}",
-        if generics.is_empty() {
-            method.terlan_name.clone()
-        } else {
-            format!("{}[{}]", method.terlan_name, generics.join(", "))
-        },
-        method.constraint_list(
-            &render_type_reference_name(module),
-            &[module.type_params.clone(), generics].concat(),
-        ),
+        method.terlan_name,
+        method.render_generics(&render_type_reference_name(module), &generics),
         parameters,
         return_annotation(&method.return_type)
     );

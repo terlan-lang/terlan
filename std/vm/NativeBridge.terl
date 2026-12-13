@@ -91,7 +91,7 @@ pub start[Resource](resource: NativeTransfer[Resource]): Result[NativeBridge[Res
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply]<Reply: NativeTransfer>(
+pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply: NativeTransfer](
     command: NativeTransfer[Command],
 ): Result[Reply, Error].
 

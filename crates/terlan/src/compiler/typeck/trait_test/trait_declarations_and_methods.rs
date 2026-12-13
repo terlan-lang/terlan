@@ -383,7 +383,7 @@ pub trait Eq[A] {\n\
     (left: A) equal(right: A): Bool.\n\
 }.\n\
 \n\
-pub is_same[A]<A: Eq[A]>(left: A, right: A): Bool ->\n\
+pub is_same[A: Eq[A]](left: A, right: A): Bool ->\n\
     left.equal(right).\n\
 ",
     );
@@ -553,8 +553,8 @@ pub (value: Value) second(increment: Int): Int -> value.number + increment.\n";
 module multi.Consumer.\n\
 import multi.Contract.{First, Second}.\n\
 import multi.Value.{Value}.\n\
-call_first[T]<T: First[T]>(value: T): Int -> value.first().\n\
-call_second[T]<T: Second[T]>(value: T, increment: Int): Int ->\n\
+call_first[T: First[T]](value: T): Int -> value.first().\n\
+call_second[T: Second[T]](value: T, increment: Int): Int ->\n\
     value.second(increment).\n\
 pub verify(): Bool ->\n\
     let value = Value(4);\n\
@@ -614,7 +614,7 @@ import generic.Streaming.{Streaming}.
 import generic.Model.{Failure, Input, Model, Observation, State}.
 import generic.Outcome.{Outcome}.
 import generic.Transition.{Transition}.
-observe_with[M, S, I, O, F]<M: Streaming[M, S, I, O, F]>(
+observe_with[M: Streaming[M, S, I, O, F], S, I, O, F](
     model: M,
     state: S,
     input: I,
@@ -653,7 +653,7 @@ import message.Envelope.{Envelope}.
 import message.Handler.{Handler}.
 pub struct Inbox implements Handler[Inbox, Envelope, Int, Bool] {}.
 pub (inbox: Inbox) handle(message: Envelope): Int -> message.value.
-handle_with[Owner, Message, Output, Failure]<Owner: Handler[Owner, Message, Output, Failure]>(
+handle_with[Owner: Handler[Owner, Message, Output, Failure], Message, Output, Failure](
     owner: Owner,
     message: Message,
 ): Output ->

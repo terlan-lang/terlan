@@ -90,7 +90,7 @@ import app.Model.{Model}.
 import app.Builder.{Builder}.
 import app.Pair.{Pair}.
 import std.core.Option.{Option}.
-build_with[M, First, Second]<M: Builder[M, First, Second]>(model: M): Option[Pair[First, Second]] ->
+build_with[M: Builder[M, First, Second], First, Second](model: M): Option[Pair[First, Second]] ->
     model.build().
 same[T](left: T, right: T): Bool -> left == right.
 pub check(): Bool ->

@@ -314,20 +314,14 @@ fn callable(
                 let mut parameters = Vec::new();
                 let mut constraints = Vec::new();
                 for part in rules(part) {
-                    if rule(part) == Some("TypeParams") {
-                        for param in rules(part) {
-                            parameters.push(type_parameter(source, param)?);
-                        }
-                    } else if rule(part) == Some("CallableHeadConstraints") {
-                        constraints.push(leaf(source, part, Kind::Type)?);
-                    } else if rule(part) == Some("AngleTypeParam") {
-                        let name = child(part, "TypeName")?;
-                        parameters.push(leaf(source, name, Kind::Type)?);
-                        if rules(part).any(|child| rule(child) == Some("AngleTypeBounds")) {
-                            constraints.push(leaf(source, part, Kind::Type)?);
-                        }
-                    } else {
-                        parameters.push(type_parameter(source, part)?);
+                    parameters.push(type_parameter(source, part)?);
+                    if let Some(bounds) =
+                        rules(part).find(|node| rule(node) == Some("CallableTypeBounds"))
+                    {
+                        let name = child(child(part, "TypeBinder")?, "TypeVar")?;
+                        let text =
+                            format!("{}: {}", spelling(source, name)?, spelling(source, bounds)?);
+                        constraints.push(branch(part, Kind::Type, Some(text), vec![]));
                     }
                 }
                 generic_count += parameters.len();
@@ -432,27 +426,16 @@ fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn type_parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if rule(node) == Some("AngleTypeParam") {
-        let bounds = rules(node)
-            .filter(|part| rule(part) == Some("AngleTypeBounds"))
-            .flat_map(rules)
-            .map(|bound| lower_type(source, bound))
-            .collect::<Result<_>>()?;
-        return Ok(branch(
-            node,
-            Kind::Type,
-            Some(spelling(source, node)?.into()),
-            bounds,
-        ));
+    if let Some(param) = rules(node).find(|part| rule(part) == Some("ConstTypeParam")) {
+        return leaf(source, param, Kind::Type);
     }
-
+    let node = child(node, "TypeBinder")?;
     let mut variance = None;
     let mut values = Vec::new();
     let mut end = node.start;
     for part in rules(node) {
         end = part.end;
         match rule(part) {
-            Some("ConstTypeParam") => return leaf(source, part, Kind::Type),
             Some("Variance") => variance = Some(spelling(source, part)?.into()),
             Some("TypeVar") => {}
             Some("ImplicationConstraint") => values.push(evidence(source, part)?),

@@ -585,7 +585,7 @@ pub(super) fn format_method(method: &MethodDecl) -> String {
 /// Formats a function signature.
 ///
 /// Inputs: function name, generic parameters, generic bounds, params, and
-/// return type. Output: `name[Types]<Bounds>(params): Type` text. Transformation:
+/// return type. Output: `name[T: Bound](params): Type` text. Transformation:
 /// formats callable constraints and params in source order and normalizes type
 /// expressions through `format_type_expr`.
 pub(super) fn format_function_signature(
@@ -608,16 +608,10 @@ fn format_function_signature_with_patterns(
 ) -> String {
     let mut out = String::new();
     out.push_str(name);
-    if !generic_params.is_empty() {
-        out.push('[');
-        out.push_str(&generic_params.join(", "));
-        out.push(']');
-    }
-    if !generic_bounds.is_empty() {
-        out.push('<');
-        out.push_str(&generic_bounds.join(", "));
-        out.push('>');
-    }
+    out.push_str(&crate::terlan_syntax::callable_params::render(
+        generic_params,
+        generic_bounds,
+    ));
     let signature_head = out.clone();
     let rendered_params = params
         .iter()
@@ -714,16 +708,10 @@ pub(super) fn format_trait_decl(trait_decl: &TraitDecl) -> String {
             &method.params[..]
         };
         out.push_str(&method.name);
-        if !method.generic_params.is_empty() {
-            out.push('[');
-            out.push_str(&method.generic_params.join(", "));
-            out.push(']');
-        }
-        if !method.generic_bounds.is_empty() {
-            out.push('<');
-            out.push_str(&method.generic_bounds.join(", "));
-            out.push('>');
-        }
+        out.push_str(&crate::terlan_syntax::callable_params::render(
+            &method.generic_params,
+            &method.generic_bounds,
+        ));
         if !params.is_empty() {
             out.push('(');
             out.push_str(

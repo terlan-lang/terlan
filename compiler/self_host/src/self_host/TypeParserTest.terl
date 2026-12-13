@@ -1,6 +1,7 @@
-/** Positive and negative contracts for self-hosted type parsing. */
+/**
+ * Positive and negative contracts for self-hosted type parsing.
+ */
 module self_host.TypeParserTest.
-
 
 import self_host.TypeParser.
 import self_host.TypeSyntax.{AppliedType, ExistentialType, FunctionType, ImplicationType, MapType, UnionType}.
@@ -34,6 +35,9 @@ negative_types(): Bool ->
     not TypeParser.parse("Result[String, Error").valid
         and not TypeParser.parse("Ready | | Failed").valid
         and not TypeParser.parse("([)]").valid
+        and not TypeParser.parse("List<Option[Int]>").valid
+        and not TypeParser.parse("List[Option<Int>]").valid
+        and TypeParser.parse("Atom[\"<\"]").valid
         and not TypeParser.parse("").valid.
 
 pub self_test(): Bool ->

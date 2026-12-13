@@ -30,7 +30,7 @@ pub constructor DriverState[State] {
         DriverState {state: state}
 }.
 
-pub run[Implementation, State, Failure]<Implementation: Adapter[Implementation, State, Failure]>(
+pub run[Implementation: Adapter[Implementation, State, Failure], State, Failure](
     implementation: Implementation,
     state: State,
 ): Result[DriverState[State], DriverFailure[Failure]] ->

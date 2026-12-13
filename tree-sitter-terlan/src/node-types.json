@@ -982,6 +982,11 @@
     }
   },
   {
+    "type": "higher_kind_arity",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "identifier",
     "named": true,
     "fields": {}
@@ -1167,6 +1172,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "higher_kind_arity",
+          "named": true
+        },
         {
           "type": "structural_evidence_shape",
           "named": true
@@ -2475,6 +2484,21 @@
     }
   },
   {
+    "type": "trait_bounds",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "trait_declaration",
     "named": true,
     "fields": {
@@ -2648,7 +2672,15 @@
           "named": true
         },
         {
+          "type": "higher_kind_arity",
+          "named": true
+        },
+        {
           "type": "implication_type_parameter",
+          "named": true
+        },
+        {
+          "type": "trait_bounds",
           "named": true
         },
         {

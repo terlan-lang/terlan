@@ -2362,12 +2362,12 @@
   {
     "expected": "Module { name: \"forms\", docs: [], declarations: [Function(FunctionDecl { name: \"debug\", has_receiver: false, generic_params: [\"A\"], params: [Param { name: \"X\", annotation: TypeExpr { text: \"A\", span: Span { start: 37, end: 38 } }, is_mutable: false, default: None, span: Span { start: 34, end: 38 } }], return_type: TypeExpr { text: \"Text\", span: Span { start: 41, end: 45 } }, is_public: false, is_macro: false, generic_bounds: [\"A: Eq + Show\"], clauses: [FunctionClause { patterns: [Var(\"X\")], parameter_types: [], body: Call { callee: Atom(\"render\"), type_args: [], args: [Var(\"X\")], arg_names: [None], remote: Some(\"Show\"), is_fun_value: false }, span: Span { start: 14, end: 63 }, guard: None }], docs: [], span: Span { start: 14, end: 63 } })], declaration_annotations: [[]], span: Span { start: 0, end: 64 } }",
     "mode": "module",
-    "source": "module forms. debug<A: Eq + Show>(X: A): Text -> Show.render(X)."
+    "source": "module forms. debug[A: Eq + Show](X: A): Text -> Show.render(X)."
   },
   {
-    "expected": "Module { name: \"forms\", docs: [], declarations: [Function(FunctionDecl { name: \"identity\", has_receiver: false, generic_params: [\"F[_]\", \"A\"], params: [Param { name: \"value\", annotation: TypeExpr { text: \"F[A]\", span: Span { start: 52, end: 56 } }, is_mutable: false, default: None, span: Span { start: 45, end: 56 } }], return_type: TypeExpr { text: \"F[A]\", span: Span { start: 59, end: 63 } }, is_public: true, is_macro: false, generic_bounds: [\"A: Show\"], clauses: [FunctionClause { patterns: [Var(\"value\")], parameter_types: [], body: Var(\"value\"), span: Span { start: 18, end: 72 }, guard: None }], docs: [], span: Span { start: 18, end: 72 } })], declaration_annotations: [[]], span: Span { start: 0, end: 73 } }",
+    "expected": "Module { name: \"forms\", docs: [], declarations: [Function(FunctionDecl { name: \"identity\", has_receiver: false, generic_params: [\"F[_]\", \"A\"], params: [Param { name: \"value\", annotation: TypeExpr { text: \"F[A]\", span: Span { start: 49, end: 53 } }, is_mutable: false, default: None, span: Span { start: 42, end: 53 } }], return_type: TypeExpr { text: \"F[A]\", span: Span { start: 56, end: 60 } }, is_public: true, is_macro: false, generic_bounds: [\"A: Show\"], clauses: [FunctionClause { patterns: [Var(\"value\")], parameter_types: [], body: Var(\"value\"), span: Span { start: 18, end: 69 }, guard: None }], docs: [], span: Span { start: 18, end: 69 } })], declaration_annotations: [[]], span: Span { start: 0, end: 70 } }",
     "mode": "module",
-    "source": "module forms. pub identity[F[_], A]<A: Show>(value: F[A]): F[A] -> value."
+    "source": "module forms. pub identity[F[_], A: Show](value: F[A]): F[A] -> value."
   },
   {
     "expected": "Module { name: \"forms\", docs: [], declarations: [Struct(StructDecl { name: \"User\", generic_params: [], includes: [\"Show[User]\"], implements: [], fields: [StructFieldDecl { name: \"id\", annotation: TypeExpr { text: \"Int\", span: Span { start: 52, end: 55 } }, default: None, is_private: false, docs: [], span: Span { start: 48, end: 55 } }], is_public: false, docs: [], span: Span { start: 14, end: 58 } })], declaration_annotations: [[]], span: Span { start: 0, end: 58 } }",
@@ -2377,7 +2377,7 @@
   {
     "expected": "Module { name: \"forms\", docs: [], declarations: [Trait(TraitDecl { name: \"Logger\", params: [\"A\"], super_traits: [], methods: [TraitMethodDecl { name: \"debug\", has_receiver: false, generic_params: [\"A\"], params: [Param { name: \"X\", annotation: TypeExpr { text: \"A\", span: Span { start: 55, end: 56 } }, is_mutable: false, default: None, span: Span { start: 52, end: 56 } }], return_type: TypeExpr { text: \"Text\", span: Span { start: 59, end: 63 } }, generic_bounds: [\"A: Eq + Show\"], default_body: None, is_pure: false, docs: [], is_public: false, span: Span { start: 32, end: 63 } }], constants: [], is_public: false, docs: [], span: Span { start: 14, end: 67 } })], declaration_annotations: [[]], span: Span { start: 0, end: 67 } }",
     "mode": "module",
-    "source": "module forms. trait Logger[A] { debug<A: Eq + Show>(X: A): Text. }."
+    "source": "module forms. trait Logger[A] { debug[A: Eq + Show](X: A): Text. }."
   },
   {
     "expected": "Module { name: \"forms\", docs: [], declarations: [Type(TypeDecl { name: \"Buffer\", params: [\"const N: Int\", \"T\"], variants: [TypeExpr { text: \"Array[N, T]\", span: Span { start: 45, end: 56 } }], variant_docs: [[]], representation: None, valued_arms: [], implements: [], is_public: false, is_opaque: false, docs: [], span: Span { start: 14, end: 57 } })], declaration_annotations: [[]], span: Span { start: 0, end: 57 } }",
@@ -2425,9 +2425,9 @@
     "source": "module forms. value(): Value -> input as Map[String, Int]."
   },
   {
-    "expected": "Module { name: \"forms\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [Param { name: \"input\", annotation: TypeExpr { text: \"Vector<Int>\", span: Span { start: 27, end: 38 } }, is_mutable: false, default: None, span: Span { start: 20, end: 38 } }], return_type: TypeExpr { text: \"Option<Int>\", span: Span { start: 41, end: 52 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [Var(\"input\")], parameter_types: [], body: Var(\"None\"), span: Span { start: 14, end: 60 }, guard: None }], docs: [], span: Span { start: 14, end: 60 } })], declaration_annotations: [[]], span: Span { start: 0, end: 61 } }",
+    "expected": "Module { name: \"forms\", docs: [], declarations: [Function(FunctionDecl { name: \"value\", has_receiver: false, generic_params: [], params: [Param { name: \"input\", annotation: TypeExpr { text: \"Vector[Int]\", span: Span { start: 27, end: 38 } }, is_mutable: false, default: None, span: Span { start: 20, end: 38 } }], return_type: TypeExpr { text: \"Option[Int]\", span: Span { start: 41, end: 52 } }, is_public: false, is_macro: false, generic_bounds: [], clauses: [FunctionClause { patterns: [Var(\"input\")], parameter_types: [], body: Var(\"None\"), span: Span { start: 14, end: 60 }, guard: None }], docs: [], span: Span { start: 14, end: 60 } })], declaration_annotations: [[]], span: Span { start: 0, end: 61 } }",
     "mode": "module",
-    "source": "module forms. value(input: Vector<Int>): Option<Int> -> None."
+    "source": "module forms. value(input: Vector[Int]): Option[Int] -> None."
   },
   {
     "expected": "Module { name: \"from.Main\", docs: [], declarations: [], declaration_annotations: [], span: Span { start: 0, end: 17 } }",

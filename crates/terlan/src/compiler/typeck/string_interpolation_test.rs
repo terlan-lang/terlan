@@ -32,7 +32,7 @@ fn string_interpolation_bound_matching_preserves_universal_implementations() {
         r#"module blanket.
 pub trait Render[T] { (value: T) render(): String. }.
 pub impl Render[T] for T { (value: T) render(): String -> "value". }.
-render[T]<T: Render[T]>(value: T): String -> value.render().
+render[T: Render[T]](value: T): String -> value.render().
 pub generic[V](value: V): String -> render(value).
 "#,
     );
@@ -44,7 +44,7 @@ fn string_interpolation_accepts_primitive_and_bound_generic_values() {
     let errors = diagnostics(
         r#"module interpolate.
 import std.core.String.{Show}.
-pub render[T]<T: Show[T]>(value: T): String -> "value: ${value}".
+pub render[T: Show[T]](value: T): String -> "value: ${value}".
 pub demo(): String -> "${42} ${true} ${render(7)}".
 "#,
     );

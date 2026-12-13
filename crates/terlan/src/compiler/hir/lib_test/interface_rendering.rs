@@ -14,9 +14,9 @@ fn interface_head_bounds_preserve_imported_nested_and_output_obligations() {
         r#"
 module head_interface.
 pub trait Functor[F[_]] { map[A](value: F[A]): F[A]. }.
-pub map[F[_], A]<F: Functor[F]>(value: F[A]): F[A].
-pub output[T]<T: dependency.Transfer[T]>(): T.
-pub nested[T]<T: dependency.Transfer[{first: T, second: String}]>(value: T): T.
+pub map[F[_]: Functor[F], A](value: F[A]): F[A].
+pub output[T: dependency.Transfer[T]](): T.
+pub nested[T: dependency.Transfer[{first: T, second: String}]](value: T): T.
 "#,
     )
     .expect("parse interface constraints");
@@ -138,9 +138,9 @@ import dependency.Types.{Payload, State, Value}.
 import dependency.Capability.{Capability}.
 pub const DEFAULT: Value = 0.
 pub type Status: Value = ACTIVE = 1.
-pub identity[State]<State: Capability[State]>(value: Value): Value -> value.
+pub identity[State: Capability[State]](value: Value): Value -> value.
 pub trait Transform[State] extends Capability[State] {
-    transform[Payload]<Payload: Capability[Payload]>(state: State, payload: Payload, value: Value): Value.
+    transform[Payload: Capability[Payload]](state: State, payload: Payload, value: Value): Value.
 }.
 "#,
     )
@@ -1067,7 +1067,7 @@ pub trait Show[T] {
     show(value: T): String.
 }.
 
-pub identity[F[_], A]<A: Show>(value: F[A]): F[A] ->
+pub identity[F[_], A: Show](value: F[A]): F[A] ->
     value.
 
 pub trait Functor[F[_]] {
@@ -1087,7 +1087,7 @@ pub trait Functor[F[_]] {
     assert_eq!(signature.generic_bounds, vec!["A: Show"]);
     assert!(interface
         .to_terlan_interface_text()
-        .contains("pub identity[F[_], A]<A: Show>(value: F[A]): F[A]."));
+        .contains("pub identity[F[_], A: Show](value: F[A]): F[A]."));
     assert!(interface
         .to_terlan_interface_text()
         .contains("map[A, B](value: F[A], f: (A) -> B): F[B]."));

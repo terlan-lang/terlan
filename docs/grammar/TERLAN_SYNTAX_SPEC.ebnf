@@ -166,12 +166,12 @@ RawMacroName ::= LowerIdent .
 HtmlBlockExpr ::= "html" RawBlock .
 
 TypeName ::= UpperIdent .
-CallableTypeParams ::= TypeParams [ CallableHeadConstraints ] | "<" AngleTypeParam { "," AngleTypeParam } ">" .
-CallableHeadConstraints ::= "<" AngleTypeParam { "," AngleTypeParam } ">" .
-AngleTypeParam ::= TypeName [ ":" AngleTypeBounds ] .
-AngleTypeBounds ::= TypeExpr { "+" TypeExpr } .
+CallableTypeParams ::= "[" CallableTypeParam { "," CallableTypeParam } "]" .
+CallableTypeParam ::= ConstTypeParam | TypeBinder [ ":" CallableTypeBounds ] .
+CallableTypeBounds ::= TypeExpr { "+" TypeExpr } .
 TypeParams ::= "[" TypeParam { "," TypeParam } "]" .
-TypeParam ::= ConstTypeParam | [ Variance ] TypeVar [ HigherKindArity ] [ ImplicationConstraint ] .
+TypeParam ::= ConstTypeParam | TypeBinder .
+TypeBinder ::= [ Variance ] TypeVar [ HigherKindArity ] [ ImplicationConstraint ] .
 ConstTypeParam ::= "const" ConstName ":" ConstKind .
 ConstKind ::= TypeName .
 ImplicationConstraint ::= "=>" ( StructuralEvidenceShape | LocalName TightDot QualifiedTypeTail [ TypeArgs ] ) .
@@ -218,7 +218,7 @@ TypeArrow ::= TypeUnion | LambdaOpen [ TypeExpr { "," TypeExpr } ] ")" "->" Type
 TypeExprList ::= TypeExpr { "," TypeExpr } .
 TypePrimary ::= NamedType | AtomTypeLiteral | TypePlaceholder | AppliedTypeRef | TypeTuple | TypeList | TypeKeyedContainer | TypeLiteral | "(" TypeExpr ")" .
 ExistentialType ::= "exists" TypeVar { "," TypeVar } ( "." | SelectorDot ) TypeExpr .
-TypeArgs ::= "[" TypeArgumentList "]" | "<" TypeArgumentList ">" .
+TypeArgs ::= "[" TypeArgumentList "]" .
 TypeArgumentList ::= TypeArgument { "," TypeArgument } .
 TypeArgument ::= TypeExpr [ "+" TypeExpr ] .
 NamedType ::= LowerIdent "(" ( TypeKeyedField { "," TypeKeyedField } [ "," ] | TypeExpr { "," TypeExpr } [ "," ] ) ")" | TypeName "(" [ TypeKeyedField { "," TypeKeyedField } [ "," ] ] ")" .

@@ -761,27 +761,27 @@ pub struct User {
 }.
 
 pub trait Show[T] {
-    show[A]<A: Eq[A]>(value: A): String.
+    show[A: Eq[A]](value: A): String.
 }.
 
-pub debug[A]<A: Show[A] + Eq[A]>(value: A): String ->
+pub debug[A: Show[A] + Eq[A]](value: A): String ->
     Show.show(value).
 
-pub (user: User) label[A]<A: Show[A]>(value: A): String ->
+pub (user: User) label[A: Show[A]](value: A): String ->
     Show.show(value).
 
 pub impl Show[User] for User {
-    show[A]<A: Eq[A]>(value: A): String ->
+    show[A: Eq[A]](value: A): String ->
         "user".
 }.
 "#;
 
     let output = format_source_module(source).expect("format callable constraint lists");
 
-    assert!(output.contains("show[A]<A: Eq[A]>(value: A): String."));
-    assert!(output.contains("pub debug[A]<A: Show[A] + Eq[A]>(value: A): String ->"));
-    assert!(output.contains("pub (user: User) label[A]<A: Show[A]>(value: A): String ->"));
-    assert!(output.contains("show[A]<A: Eq[A]>(value: A): String ->"));
+    assert!(output.contains("show[A: Eq[A]](value: A): String."));
+    assert!(output.contains("pub debug[A: Show[A] + Eq[A]](value: A): String ->"));
+    assert!(output.contains("pub (user: User) label[A: Show[A]](value: A): String ->"));
+    assert!(output.contains("show[A: Eq[A]](value: A): String ->"));
     let reparsed = parse_module(&output).expect("reparse formatted callable constraint lists");
     assert_eq!(format_module(&reparsed), output);
 }
