@@ -45,17 +45,17 @@ pub(super) fn managed_allocate_inner(
     // SAFETY: `with_dispatch` created this runtime pointer from an exclusive
     // borrow and does not expose it beyond the synchronous invocation.
     let runtime = unsafe { &mut *context.runtime };
-    if super::super::operation_abi::is_projection_operation(layout) {
-        let projection = runtime.heap_ref(context.owner_id).and_then(|heap| {
+    if let Some(projection) = super::super::operation_abi::decode_projection_operation(layout) {
+        let projected = runtime.heap_ref(context.owner_id).and_then(|heap| {
             super::super::operation_abi::execute_projection_operation(
                 heap,
                 &runtime.layouts,
-                layout,
+                projection,
                 fields,
             )
             .map_err(|error| format!("error[managed_execution.allocate]: {error}"))
         });
-        return match projection {
+        return match projected {
             Ok(projected) => {
                 // SAFETY: non-null caller-owned storage remains live for this
                 // synchronous callback and receives one native word.

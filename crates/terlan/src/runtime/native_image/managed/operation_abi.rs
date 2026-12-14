@@ -429,17 +429,9 @@ pub(crate) fn execute_managed_operation(
     }
     let operation = decode_operation(encoded)?;
     let reference = match operation {
-        ManagedOperation::Project { semantic, field } => {
-            let [aggregate] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            return project_field(heap, layouts, semantic, field, *aggregate);
-        }
-        ManagedOperation::ProjectScalar { semantic, field } => {
-            let [aggregate] = words else {
-                return Err(ManagedMemoryError::InvalidAggregateArity);
-            };
-            return project_field(heap, layouts, semantic, field, *aggregate);
+        ManagedOperation::Project { semantic, field }
+        | ManagedOperation::ProjectScalar { semantic, field } => {
+            return execute_projection_operation(heap, layouts, (semantic, field), words);
         }
         ManagedOperation::StringMapGetOption {
             map_semantic,
@@ -578,6 +570,7 @@ pub(crate) fn execute_managed_operation(
 
 #[path = "operation_abi/codec.rs"]
 mod codec;
+pub(super) use codec::decode_projection_operation;
 use codec::{decode_operation, header, ManagedOperation};
 
 fn field_at(encoded: &[u8], offset: usize) -> Result<usize, ManagedMemoryError> {
@@ -631,29 +624,13 @@ fn project_field(
     Ok(field_word(value))
 }
 
-/// Reports whether one exact immutable operation is a field projection.
-pub(super) fn is_projection_operation(encoded: &[u8]) -> bool {
-    encoded.len() == PROJECT_BYTES
-        && encoded.get(..4) == Some(MAGIC)
-        && encoded.get(4..6) == Some(&VERSION.to_le_bytes())
-        && encoded
-            .get(6)
-            .is_some_and(|operation| matches!(*operation, PROJECT | PROJECT_SCALAR))
-        && encoded.get(7) == Some(&0)
-}
-
-/// Executes one read-only projection without entering the allocation path.
+/// Executes one decoded projection without entering the allocation path.
 pub(super) fn execute_projection_operation(
     heap: &ActorHeap,
     layouts: &ManagedLayoutRegistry,
-    encoded: &[u8],
+    (semantic, field): (SemanticTypeId, usize),
     words: &[i64],
 ) -> Result<u64, ManagedMemoryError> {
-    let (semantic, field) = match decode_operation(encoded)? {
-        ManagedOperation::Project { semantic, field }
-        | ManagedOperation::ProjectScalar { semantic, field } => (semantic, field),
-        _ => return Err(ManagedMemoryError::InvalidManagedOperation),
-    };
     let [aggregate] = words else {
         return Err(ManagedMemoryError::InvalidAggregateArity);
     };

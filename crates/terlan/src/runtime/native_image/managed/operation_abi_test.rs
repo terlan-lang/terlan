@@ -1522,3 +1522,67 @@ fn response_updates_are_persistent_and_preserve_repeated_headers() {
         assert_eq!(heap.read_string(value.cast()), Ok(expected));
     }
 }
+
+#[test]
+fn read_only_projection_decoder_matches_general_dispatch() {
+    use super::{decode_operation, decode_projection_operation, ManagedOperation};
+    let check = |bytes: &[u8]| {
+        let expected = match decode_operation(bytes) {
+            Ok(ManagedOperation::Project { semantic, field })
+            | Ok(ManagedOperation::ProjectScalar { semantic, field }) => Some((semantic, field)),
+            _ => None,
+        };
+        assert_eq!(decode_projection_operation(bytes), expected);
+    };
+    let id = semantic(REQUEST);
+    for encode in [
+        encode_aggregate_field_operation,
+        encode_aggregate_scalar_field_operation,
+    ] {
+        let mut bytes = encode(id, u32::MAX as usize).expect("project");
+        assert_eq!(
+            decode_projection_operation(&bytes),
+            Some((id, u32::MAX as usize))
+        );
+        for end in 0..bytes.len() {
+            assert!(decode_projection_operation(&bytes[..end]).is_none());
+        }
+        for index in 0..super::HEADER_BYTES {
+            let original = bytes[index];
+            for byte in 0..=u8::MAX {
+                bytes[index] = byte;
+                check(&bytes);
+                if index != 6 && byte != original {
+                    assert!(decode_projection_operation(&bytes).is_none());
+                }
+            }
+            bytes[index] = original;
+        }
+        bytes.push(0);
+        assert!(decode_projection_operation(&bytes).is_none());
+    }
+}
+
+#[test]
+fn read_only_projection_checks_operands_and_reads_the_same_words() {
+    use super::{decode_projection_operation, execute_projection_operation};
+    let layouts = registry();
+    let mut heap = heap();
+    let (request, _) = request_fixture(&mut heap, &layouts, 1);
+    for bytes in [
+        encode_aggregate_field_operation(semantic(REQUEST), 1).unwrap(),
+        encode_aggregate_scalar_field_operation(semantic(REQUEST), 0).unwrap(),
+    ] {
+        let projection = decode_projection_operation(&bytes).unwrap();
+        let expected =
+            execute_managed_operation(&mut heap, &layouts, &bytes, &[word(request)]).unwrap();
+        let read = |words: &[i64]| execute_projection_operation(&heap, &layouts, projection, words);
+        assert_eq!(read(&[word(request)]), Ok(expected));
+        assert_eq!(read(&[]), Err(ManagedMemoryError::InvalidAggregateArity));
+        assert_eq!(
+            read(&[0, 0]),
+            Err(ManagedMemoryError::InvalidAggregateArity)
+        );
+        assert!(read(&[0]).is_err());
+    }
+}

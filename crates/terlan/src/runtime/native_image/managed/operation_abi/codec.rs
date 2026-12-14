@@ -74,30 +74,49 @@ pub(super) fn header(operation: u8) -> Vec<u8> {
     encoded
 }
 
-/// Decodes one exact operation payload and rejects extensions or truncation.
-pub(super) fn decode_operation(encoded: &[u8]) -> Result<ManagedOperation<'_>, ManagedMemoryError> {
+/// Accept only the supported generic ABI version and reserved flags.
+fn opcode(encoded: &[u8]) -> Option<u8> {
     if encoded.len() < HEADER_BYTES
         || encoded.get(..4) != Some(MAGIC)
         || encoded.get(4..6) != Some(&VERSION.to_le_bytes())
         || encoded[7] != 0
     {
+        return None;
+    }
+    Some(encoded[6])
+}
+
+fn projection_fields(encoded: &[u8]) -> Result<(SemanticTypeId, usize), ManagedMemoryError> {
+    if encoded.len() != PROJECT_BYTES {
         return Err(ManagedMemoryError::InvalidAggregateAbi);
     }
-    match encoded[6] {
-        PROJECT if encoded.len() == PROJECT_BYTES => {
-            let semantic = semantic_at(encoded, HEADER_BYTES)?;
-            let field = encoded
-                .get(HEADER_BYTES + SEMANTIC_BYTES..PROJECT_BYTES)
-                .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
-                .map(u32::from_le_bytes)
-                .and_then(|value| usize::try_from(value).ok())
-                .ok_or(ManagedMemoryError::InvalidAggregateAbi)?;
-            Ok(ManagedOperation::Project { semantic, field })
-        }
-        PROJECT_SCALAR if encoded.len() == PROJECT_BYTES => {
-            let semantic = semantic_at(encoded, HEADER_BYTES)?;
-            let field = field_at(encoded, HEADER_BYTES + SEMANTIC_BYTES)?;
-            Ok(ManagedOperation::ProjectScalar { semantic, field })
+    Ok((
+        semantic_at(encoded, HEADER_BYTES)?,
+        field_at(encoded, HEADER_BYTES + SEMANTIC_BYTES)?,
+    ))
+}
+
+/// Recognize and decode a read-only projection in one pass. Other requests
+/// stay on the normal dispatch path, including malformed operations.
+pub(in super::super) fn decode_projection_operation(
+    encoded: &[u8],
+) -> Option<(SemanticTypeId, usize)> {
+    if encoded.len() != PROJECT_BYTES || !matches!(opcode(encoded)?, PROJECT | PROJECT_SCALAR) {
+        return None;
+    }
+    projection_fields(encoded).ok()
+}
+
+/// Decodes one exact operation payload and rejects extensions or truncation.
+pub(super) fn decode_operation(encoded: &[u8]) -> Result<ManagedOperation<'_>, ManagedMemoryError> {
+    match opcode(encoded).ok_or(ManagedMemoryError::InvalidAggregateAbi)? {
+        kind @ (PROJECT | PROJECT_SCALAR) => {
+            let (semantic, field) = projection_fields(encoded)?;
+            if kind == PROJECT {
+                Ok(ManagedOperation::Project { semantic, field })
+            } else {
+                Ok(ManagedOperation::ProjectScalar { semantic, field })
+            }
         }
         STRING_MAP_GET_OPTION if encoded.len() == MAP_GET_BYTES => {
             Ok(ManagedOperation::StringMapGetOption {
