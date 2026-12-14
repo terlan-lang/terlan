@@ -326,11 +326,7 @@ printf 'module std.core.Int.\n' > "$temporary/early-bindings/std/core/Int.terl"
 printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt"
 (
   cd "$temporary/early-bindings"
-  {
-    printf '%s\n' terlan-staged-compiler-input-v7
-    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
-    git ls-files -s -z -- scripts
-  } | git hash-object --stdin > cache/.terlan-compiler-input
+  bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$PWD" > cache/.terlan-compiler-input
   refresh_early_toolchain
 )
 (
@@ -1562,11 +1558,7 @@ git init --quiet --initial-branch=main "$temporary/report-handoff"
 git -C "$temporary/report-handoff" add .
 (
   cd "$temporary/report-handoff"
-  {
-    printf '%s\n' terlan-staged-compiler-input-v7
-    git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo docs/grammar/TERLAN_SYNTAX_SPEC.ebnf
-    git ls-files -s -z -- scripts
-  } | git hash-object --stdin > cache/.terlan-compiler-input
+  bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$PWD" > cache/.terlan-compiler-input
   bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" cache/debug \
     > cache/.terlan-compiler-binaries
   : > "$temporary/report-handoff.calls"

@@ -43,6 +43,19 @@ specialized_tests="${changes%.txt}.specialized-tests.txt"
 specialized_rust_tests="${changes%.txt}.specialized-rust-tests.txt"
 prechecked_terlan="${changes%.txt}.prechecked-terlan.txt"
 compiler_input_key=$(bash "$hook_directory/compiler_input_key.sh" "$PWD")
+# Local full admission uses the same development dependencies as the
+# workspace integration runner. Hosted jobs own their preparation separately.
+prepare_workspace_integration=false
+if [[ -f Cargo.toml && "$hook_mode" == full && "$hosted_source_preflight" == 0 \
+  && "$hosted_affected_rust_lanes" == run && "$hosted_workspace_suite_mode" == complete ]]; then
+  prepare_workspace_integration=true
+  compiler_input_key=$(
+    {
+      printf '%s\n' local-workspace-integration-v1 "$compiler_input_key"
+      git ls-files -s -z -- ':(glob)**/Cargo.toml'
+    } | git hash-object --stdin
+  )
+fi
 compiler_input_receipt="$CARGO_TARGET_DIR/.terlan-compiler-input"
 compiler_binary_receipt="$CARGO_TARGET_DIR/.terlan-compiler-binaries"
 exact_compiler_inputs=false
@@ -212,9 +225,14 @@ native_test_companions_ready=false
 candidate_compiler_ready=false
 build_exact_candidate_compiler() {
   echo 'pre-commit: build exact candidate compiler and companions once'
-  cargo build --locked -p terlan \
-    --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-    --features validation-union
+  local -a selection=(-p terlan --features validation-union)
+  if [[ "$prepare_workspace_integration" == true ]]; then
+    # Cargo builds these tools again for integration if their transitive
+    # features differ. Only prepare binaries here. The suite still runs them.
+    selection=(--workspace --test integration --features terlan/validation-union)
+  fi
+  cargo build --locked "${selection[@]}" \
+    --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality
   local temporary_binary_receipt temporary_compiler_receipt temporary_worker_receipt
   temporary_compiler_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-input.XXXXXX")
   printf '%s\n' "$compiler_input_key" > "$temporary_compiler_receipt"
