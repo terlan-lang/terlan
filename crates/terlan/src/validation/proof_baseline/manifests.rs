@@ -825,7 +825,7 @@ const PHASE_TRAIT_MANIFEST_COUNTS: &[ManifestCount] = &[
     count("summary_only_expr", 0),
     count("typed_core_pattern", 2),
     count("summary_only_pattern", 0),
-    count("typed_core_type", 3),
+    count("typed_core_type", 6),
     count("summary_only_type", 0),
     count("checked_preservation_expr", 4),
     count("checked_preservation_pattern", 2),

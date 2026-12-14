@@ -264,7 +264,7 @@ pub(crate) const fn next_lean_model_candidate_baselines() -> &'static [ContractB
             "body=Call:core=RemoteCall(__receiver__:equal;Var(left),Var(right)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=RemoteCall(__receiver__:equal;Var(left),Var(right))):proof=proof-model-required",
             "children=[FieldAccess:core=FieldAccess(Var(left).equal):preservation=structural-core-expr(freshness=no-runtime-bindings;target=FieldAccess(Var(left).equal)):proof=lean-covered:text=equal:arity=1:children=[Var:core=Var(left):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(left)):proof=lean-covered:text=left:arity=0];Var:core=Var(right):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(right)):proof=lean-covered:text=right:arity=0]",
             "metadata=functions:1 types:0 constructors:0 proof_readiness:proof-model-required",
-            "typed_core_expr:4 summary_only_expr:0 typed_core_pattern:2 summary_only_pattern:0 typed_core_type:3 summary_only_type:0",
+            "typed_core_expr:4 summary_only_expr:0 typed_core_pattern:2 summary_only_pattern:0 typed_core_type:6 summary_only_type:0",
             "checked_preservation_expr:4 checked_preservation_pattern:2 checked_preservation_expr_structural:4 checked_preservation_pattern_structural:2",
         ],
     }]

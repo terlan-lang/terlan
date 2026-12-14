@@ -1,6 +1,35 @@
 use super::super::binding_identity::CoreBindingIdentityEvidence;
 use super::*;
 use crate::terlan_hir::ModuleInterface;
+use serde::{Deserialize, Serialize};
+
+/// Location of a type annotation in a trait declaration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CoreTraitTypePosition {
+    /// Zero-based argument index, including any receiver.
+    Parameter(usize),
+    /// Declared result of a method.
+    Return,
+    /// Declared type of a trait constant.
+    Constant,
+}
+
+/// A trait signature annotation retained independently of executable functions.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CoreTraitType {
+    /// Declaring trait in this module.
+    pub trait_name: String,
+    /// Whether this signature is part of the public interface.
+    pub public: bool,
+    /// Method or constant name.
+    pub member: String,
+    /// Location within the member signature.
+    pub position: CoreTraitTypePosition,
+    /// Annotation retained even when structured lowering is incomplete.
+    pub annotation: String,
+    /// Structured type evidence for proof coverage.
+    pub core_ty: Option<CoreType>,
+}
 
 /// Exact selected-function import provenance retained for typed call selection.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -91,6 +120,9 @@ pub struct CoreModule {
     pub constructors: Vec<CoreConstructorDecl>,
     /// Validated external template render plans owned by this Core module.
     pub templates: Vec<CoreTemplateRenderPlan>,
+    /// Trait member annotations ordered by trait, member and signature position.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trait_types: Vec<CoreTraitType>,
     /// Backend-neutral trait conformance facts represented by this Core module.
     pub trait_conformances: Vec<CoreTraitConformance>,
     /// Exact immutable binding identities and resolved local references.
@@ -336,6 +368,17 @@ impl CoreModule {
                 core_type_contract_text(constructor.core_return_type.as_ref()),
                 physical,
                 implementation
+            )
+        }));
+        lines.extend(self.trait_types.iter().map(|ty| {
+            format!(
+                "trait_type={}.{} public={} position={:?} annotation={} core={}",
+                ty.trait_name,
+                ty.member,
+                ty.public,
+                ty.position,
+                ty.annotation,
+                core_type_contract_text(ty.core_ty.as_ref())
             )
         }));
         lines.extend(self.trait_conformances.iter().map(|conformance| {

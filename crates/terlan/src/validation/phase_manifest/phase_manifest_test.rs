@@ -874,3 +874,62 @@ fn phase_manifest_core_proof_coverage_rejects_unresolved_constructor_pattern_can
         "unexpected error"
     );
 }
+
+#[test]
+fn trait_only_modules_retain_typed_signature_evidence_without_functions() {
+    use crate::terlan_typeck::{
+        lower_resolved_module_to_core, lower_syntax_module_output_to_core, CoreModule,
+        CoreTraitTypePosition::{Constant, Parameter, Return},
+    };
+
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+        r#"module example.
+        pub trait Validate[T] {
+            (value: T) valid(limit: Int): Bool.
+            const MAX: Int.
+        }.
+        trait Local[T] {
+            (value: T) valid(): Bool.
+        }."#,
+    )
+    .unwrap();
+    let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+    let interface = lower_resolved_module_to_core(&resolved);
+    assert_eq!(interface.metadata.typed_core_type_count, 4);
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    assert!(core.functions.is_empty());
+    assert!(core.constructors.is_empty());
+    let coverage = PhaseManifestCoreProofCoverage::from_core_metadata(&core.metadata);
+    coverage.validate_typed_payload_consistency().unwrap();
+    assert_eq!(coverage.typed_core_type, 6);
+    assert_eq!(coverage.summary_only_type, 0);
+    assert_eq!(coverage.readiness, "no-expressions");
+    let positions = core
+        .trait_types
+        .iter()
+        .map(|ty| {
+            assert!(ty.core_ty.is_some());
+            assert_eq!(ty.public, ty.trait_name == "Validate");
+            (
+                ty.trait_name.as_str(),
+                ty.member.as_str(),
+                ty.position,
+                ty.annotation.as_str(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        positions,
+        [
+            ("Local", "valid", Parameter(0), "T"),
+            ("Local", "valid", Return, "Bool"),
+            ("Validate", "MAX", Constant, "Int"),
+            ("Validate", "valid", Parameter(0), "T"),
+            ("Validate", "valid", Parameter(1), "Int"),
+            ("Validate", "valid", Return, "Bool"),
+        ]
+    );
+    let encoded = serde_json::to_vec(&core).unwrap();
+    let decoded: CoreModule = serde_json::from_slice(&encoded).unwrap();
+    assert_eq!(decoded.trait_types, core.trait_types);
+}

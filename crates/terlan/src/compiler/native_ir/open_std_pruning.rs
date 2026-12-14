@@ -223,6 +223,7 @@ pub(crate) fn rooted_application_to_function_roots(
                 .collect(),
             constructors: core.constructors.clone(),
             templates: core.templates.clone(),
+            trait_types: core.trait_types.clone(),
             trait_conformances: core.trait_conformances.clone(),
             binding_identities: core.binding_identities.clone(),
             termination: core.termination.clone(),

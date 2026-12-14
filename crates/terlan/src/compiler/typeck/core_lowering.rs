@@ -1,6 +1,7 @@
 use super::*;
 
 mod constructor_functions;
+mod trait_types;
 pub(super) use constructor_functions::canonicalize_physical_atom;
 #[path = "core_lowering/default_arguments.rs"]
 mod default_arguments;
@@ -33,7 +34,8 @@ pub fn lower_resolved_module_to_core(resolved: &ResolvedModule) -> CoreModule {
     let types = lower_core_types(&resolved.interface);
     let functions = lower_core_functions(&resolved.interface);
     let constructors = lower_core_constructors(&resolved.interface);
-    let metadata = core_module_metadata(&functions, &types, &constructors);
+    let trait_types = trait_types::from_interface(&resolved.interface);
+    let metadata = core_module_metadata(&functions, &types, &constructors, &trait_types);
 
     let mut core = CoreModule {
         schema: CORE_IR_SCHEMA.to_string(),
@@ -50,6 +52,7 @@ pub fn lower_resolved_module_to_core(resolved: &ResolvedModule) -> CoreModule {
         functions,
         constructors,
         templates: Vec::new(),
+        trait_types,
         trait_conformances: Vec::new(),
         binding_identities: CoreBindingIdentityEvidence::default(),
         termination: CoreTerminationEvidence::default(),
@@ -284,7 +287,13 @@ pub fn lower_syntax_module_output_to_core(
             .cmp(&right.name)
             .then_with(|| left.arity.cmp(&right.arity))
     });
-    core.metadata = core_module_metadata(&core.functions, &core.types, &core.constructors);
+    trait_types::include_private(&mut core.trait_types, &prepared_module);
+    core.metadata = core_module_metadata(
+        &core.functions,
+        &core.types,
+        &core.constructors,
+        &core.trait_types,
+    );
     core.binding_identities = binding_identities;
     core.termination = analyze_core_termination(&core);
     core

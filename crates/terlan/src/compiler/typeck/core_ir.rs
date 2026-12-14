@@ -15,7 +15,10 @@ pub use intrinsics::{
     CoreEffectSet, CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic,
     CoreRuntimeCapability,
 };
-pub use module::{CoreModule, CoreModuleMetadata, CoreSelectedFunctionImport};
+pub use module::{
+    CoreModule, CoreModuleMetadata, CoreSelectedFunctionImport, CoreTraitType,
+    CoreTraitTypePosition,
+};
 pub use patterns::{
     CoreBinaryPatternDescriptor, CoreBinaryPatternEndian, CoreBinaryPatternField,
     CoreMapPatternField, CorePattern, CoreRecordPatternField, CoreStringPatternCapture,

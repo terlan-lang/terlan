@@ -125,6 +125,7 @@ struct CoreConstructorIdentityCounts {
 ///   summaries.
 /// - `types`: Core type declarations whose bodies may carry typed Core
 ///   payloads.
+/// - `trait_types`: Member annotations from local trait declarations.
 /// - `constructors`: Core constructor declarations whose signature types may
 ///   carry typed Core payloads.
 ///
@@ -142,6 +143,7 @@ pub(crate) fn core_module_metadata(
     functions: &[CoreFunction],
     types: &[CoreTypeDecl],
     constructors: &[CoreConstructorDecl],
+    trait_types: &[CoreTraitType],
 ) -> CoreModuleMetadata {
     let mut expr_coverage = CoreProofCoverageCounts::default();
     let mut expr_payloads = CoreExprPayloadCounts::default();
@@ -185,6 +187,9 @@ pub(crate) fn core_module_metadata(
     }
     for constructor in constructors {
         count_core_constructor_type_payloads(constructor, &mut type_payloads);
+    }
+    for ty in trait_types {
+        count_core_type_payload(ty.core_ty.as_ref(), &mut type_payloads);
     }
     let combined_coverage = combined_core_proof_coverage(&expr_coverage, &pattern_coverage);
 

@@ -361,6 +361,7 @@ fn core_module_with_functions(module: &str, functions: Vec<CoreFunction>) -> Cor
         functions,
         constructors: Vec::new(),
         templates: Vec::new(),
+        trait_types: Vec::new(),
         trait_conformances: Vec::new(),
         binding_identities: Default::default(),
         termination: Default::default(),
