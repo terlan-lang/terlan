@@ -170,3 +170,65 @@ pub named(value: Int): Int -> value.add(other = 2).
         assert_eq!(restored, syntax);
     }
 }
+
+impl SyntaxExprOutput {
+    /// Compare written expressions independently of where they occur.
+    /// Keep the original spans and ordinary equality intact for diagnostics.
+    pub fn same_syntax(&self, other: &Self) -> bool {
+        let mut left = self.clone();
+        let mut right = other.clone();
+        clear_expression_spans(&mut left);
+        clear_expression_spans(&mut right);
+        left == right
+    }
+}
+
+/// Clear positions throughout a temporary expression used for comparison.
+fn clear_expression_spans(expr: &mut SyntaxExprOutput) {
+    expr.span = Default::default();
+    for ty in &mut expr.type_args {
+        ty.span = Default::default();
+    }
+    clear_html_spans(&mut expr.html_nodes);
+    for child in &mut expr.children {
+        clear_expression_spans(child);
+    }
+    for guard in expr.let_guards.iter_mut().filter_map(Option::as_deref_mut) {
+        clear_expression_spans(guard);
+    }
+    for field in &mut expr.fields {
+        clear_expression_spans(&mut field.value);
+    }
+    for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
+        for ty in clause.parameter_types.iter_mut().flatten() {
+            ty.span = Default::default();
+        }
+        if let Some(guard) = clause.guard.as_deref_mut() {
+            clear_expression_spans(guard);
+        }
+        clear_expression_spans(&mut clause.body);
+    }
+    if let Some(after) = &mut expr.try_after {
+        clear_expression_spans(&mut after.trigger);
+        clear_expression_spans(&mut after.body);
+    }
+}
+
+/// Include expressions in element attributes, slots and nested HTML content.
+fn clear_html_spans(nodes: &mut [SyntaxHtmlNodeOutput]) {
+    for node in nodes {
+        match node {
+            SyntaxHtmlNodeOutput::Text { .. } => {}
+            SyntaxHtmlNodeOutput::Expr { expr } => clear_expression_spans(expr),
+            SyntaxHtmlNodeOutput::NamedSlot { slot } => clear_html_spans(&mut slot.children),
+            SyntaxHtmlNodeOutput::Element { element } => {
+                for attr in &mut element.attrs {
+                    if let Some(super::SyntaxHtmlAttrValueOutput::Expr { expr }) = &mut attr.value {
+                        clear_expression_spans(expr);
+                    }
+                }
+                clear_html_spans(&mut element.children);
+            }
+        }
+    }
+}

@@ -106,7 +106,10 @@ fn call(name: &str, args: Vec<Expr>) -> Expr {
         callee: Box::new(Expr::Atom(name.into())),
         type_args: Vec::new(),
         arg_names: vec![None; args.len()],
-        args,
+        args: super::parse_tree::CallArguments {
+            values: args,
+            source: None,
+        },
         remote: Some("std.core.String".into()),
         is_fun_value: false,
     }

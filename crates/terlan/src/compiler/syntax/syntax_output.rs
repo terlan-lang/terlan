@@ -468,9 +468,15 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             remote,
             is_fun_value,
         } => {
+            let source = args.source.as_deref();
+            let span = source.map_or(span, |site| site.call.into());
+            let callee_span = source.map_or(span, |site| site.callee.into());
             let mut children = Vec::with_capacity(args.len() + 1);
-            children.push(expr_output_with_span(callee, span));
-            children.extend(args.iter().map(|arg| expr_output_with_span(arg, span)));
+            children.push(expr_output_with_span(callee, callee_span));
+            children.extend(args.iter().enumerate().map(|(index, arg)| {
+                let arg_span = source.map_or(span, |site| site.arguments[index].into());
+                expr_output_with_span(arg, arg_span)
+            }));
             let mut output = expr_node!(
                 if *is_fun_value {
                     SyntaxExprKind::FunctionCall

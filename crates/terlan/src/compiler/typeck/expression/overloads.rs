@@ -134,6 +134,9 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
     }
 }
 
+type InterfaceSelection<'a> =
+    Result<Option<(Type, &'a crate::terlan_hir::FunctionSignature)>, CallFailure<(usize, &'a str)>>;
+
 pub(super) fn infer_interface_function_overload_with_selection<'a>(
     interface: &'a ModuleInterface,
     function_name: &str,
@@ -142,7 +145,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<Option<(Type, &'a crate::terlan_hir::FunctionSignature)>, String> {
+) -> InterfaceSelection<'a> {
     let key = (function_name.to_string(), arg_types.len());
     let candidates = interface
         .function_overloads
@@ -167,9 +170,10 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
                 "cannot parse imported function signature {} / {}",
                 display_name,
                 arg_types.len()
-            ));
+            )
+            .into());
         };
-        return infer_function_with_explicit_type_args(
+        return infer_function_call(
             &scheme,
             Some(display_name),
             arg_types,
@@ -177,7 +181,14 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
             ctx,
             subst,
         )
-        .map(|ty| Some((ty, signature)));
+        .map(|ty| Some((ty, signature)))
+        .map_err(|failure| match failure {
+            CallFailure::Argument(index, message) => match signature.params.get(index) {
+                Some(param) => CallFailure::Argument((index, param.name.as_str()), message),
+                None => CallFailure::Call(message),
+            },
+            CallFailure::Call(message) => CallFailure::Call(message),
+        });
     }
 
     let mut matches = Vec::new();
@@ -210,7 +221,8 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
             "cannot parse imported overload signature {} / {}",
             display_name,
             arg_types.len()
-        )),
+        )
+        .into()),
         0 => Err(format!(
             "no overload of {} / {} accepts [{}]",
             display_name,
@@ -220,7 +232,8 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
                 .map(pretty_type)
                 .collect::<Vec<_>>()
                 .join(", ")
-        )),
+        )
+        .into()),
         _ => Err(format!(
             "ambiguous overload of {} / {} for [{}]",
             display_name,
@@ -230,6 +243,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
                 .map(pretty_type)
                 .collect::<Vec<_>>()
                 .join(", ")
-        )),
+        )
+        .into()),
     }
 }

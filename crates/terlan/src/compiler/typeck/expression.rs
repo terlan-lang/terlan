@@ -275,12 +275,15 @@ const SPANNED_EXPR_ERROR_PREFIX: &str = "\u{1f}terlan-span:";
 /// - Prefixes the message with a private marker consumed only when expression
 ///   errors are converted back into public diagnostics.
 fn spanned_expression_error(span: Span, message: impl Into<String>) -> String {
+    // Keep a more precise argument span when a selected import supplies
+    // its declaration as a fallback location.
+    let message = message.into();
+    if message.starts_with(SPANNED_EXPR_ERROR_PREFIX) {
+        return message;
+    }
     format!(
         "{}{}:{}:{}",
-        SPANNED_EXPR_ERROR_PREFIX,
-        span.start,
-        span.end,
-        message.into()
+        SPANNED_EXPR_ERROR_PREFIX, span.start, span.end, message
     )
 }
 

@@ -412,6 +412,54 @@ pub struct ListComprehensionGenerator {
     pub source: Box<Expr>,
 }
 
+/// Argument values in source order. The parser keeps source locations
+/// separate from the values so generated calls can inherit an outer span.
+#[derive(Clone)]
+pub struct CallArguments {
+    pub(crate) values: Vec<Expr>,
+    pub(crate) source: Option<Box<CallSource>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct CallSource {
+    pub(crate) call: Span,
+    pub(crate) callee: Span,
+    pub(crate) arguments: Box<[Span]>,
+}
+
+// Display the expression list independently of its source coordinates.
+impl std::fmt::Debug for CallArguments {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.values.fmt(f)
+    }
+}
+
+impl std::ops::Deref for CallArguments {
+    type Target = Vec<Expr>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.values
+    }
+}
+
+impl<'a> IntoIterator for &'a CallArguments {
+    type Item = &'a Expr;
+    type IntoIter = std::slice::Iter<'a, Expr>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.values.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut CallArguments {
+    type Item = &'a mut Expr;
+    type IntoIter = std::slice::IterMut<'a, Expr>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.values.iter_mut()
+    }
+}
+
 /// Expression syntax tree produced by the parser.
 #[derive(Debug, Clone)]
 pub enum Expr {
@@ -449,7 +497,7 @@ pub enum Expr {
     Call {
         callee: Box<Expr>,
         type_args: Vec<TypeExpr>,
-        args: Vec<Expr>,
+        args: CallArguments,
         arg_names: Vec<Option<String>>,
         remote: Option<String>,
         is_fun_value: bool,

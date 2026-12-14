@@ -230,7 +230,7 @@ fn repeated_fallback_case_pair(expr: &SyntaxExprOutput) -> bool {
         if nested.clauses.iter().any(|clause| {
             clause.guard.is_none()
                 && !expression_reads_pattern_binding(&clause.body, &clause.patterns)
-                && expressions_equal_ignoring_spans(fallback, &clause.body)
+                && fallback.same_syntax(&clause.body)
         }) {
             return true;
         }
@@ -258,37 +258,6 @@ fn expression_reads_any_name(expr: &SyntaxExprOutput, names: &[&str]) -> bool {
         || expression_children(expr)
             .into_iter()
             .any(|child| expression_reads_any_name(child, names))
-}
-
-fn expressions_equal_ignoring_spans(left: &SyntaxExprOutput, right: &SyntaxExprOutput) -> bool {
-    let mut left = left.clone();
-    let mut right = right.clone();
-    clear_expression_spans(&mut left);
-    clear_expression_spans(&mut right);
-    left == right
-}
-
-fn clear_expression_spans(expr: &mut SyntaxExprOutput) {
-    expr.span = Default::default();
-    for child in &mut expr.children {
-        clear_expression_spans(child);
-    }
-    for guard in expr.let_guards.iter_mut().filter_map(Option::as_deref_mut) {
-        clear_expression_spans(guard);
-    }
-    for field in &mut expr.fields {
-        clear_expression_spans(&mut field.value);
-    }
-    for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
-        if let Some(guard) = clause.guard.as_deref_mut() {
-            clear_expression_spans(guard);
-        }
-        clear_expression_spans(&mut clause.body);
-    }
-    if let Some(after) = &mut expr.try_after {
-        clear_expression_spans(&mut after.trigger);
-        clear_expression_spans(&mut after.body);
-    }
 }
 
 /// Builds diagnostics for multi-expression callbacks with throwaway names.

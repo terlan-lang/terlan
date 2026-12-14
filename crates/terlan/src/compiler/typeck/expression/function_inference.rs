@@ -65,6 +65,34 @@ pub(crate) fn infer_function_with_explicit_type_args(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<Type, String> {
+    infer_function_call(scheme, function_name, args, type_args, ctx, subst).map_err(|failure| {
+        match failure {
+            CallFailure::Argument(_, message) | CallFailure::Call(message) => message,
+        }
+    })
+}
+
+/// Preserve the failing declaration slot until the caller can map it to
+/// the supplied expression. A bound or arity failure has no single slot.
+pub(super) enum CallFailure<P> {
+    Call(String),
+    Argument(P, String),
+}
+
+impl<P> From<String> for CallFailure<P> {
+    fn from(message: String) -> Self {
+        Self::Call(message)
+    }
+}
+
+pub(super) fn infer_function_call(
+    scheme: &FunctionScheme,
+    function_name: Option<&str>,
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<Type, CallFailure<usize>> {
     let first_var = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first_var);
     bind_explicit_call_type_args(&instantiated, function_name, type_args, ctx, subst)?;
@@ -270,20 +298,21 @@ pub(super) fn is_projected_call_argument(
 
 /// Infers an instantiated callable while permitting its own fresh variables
 /// to be completed by a unique visible trait conformance.
-pub(crate) fn infer_instantiated_function_with_bounds_from(
+fn infer_instantiated_function_with_bounds_from(
     scheme: &FunctionScheme,
     function_name: Option<&str>,
     args: &[Type],
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
     call_local_var_floor: Option<TypeVarId>,
-) -> Result<Type, String> {
+) -> Result<Type, CallFailure<usize>> {
     if scheme.params.len() != args.len() {
         return Err(format!(
             "wrong arity for function call: expected {} args, found {}",
             scheme.params.len(),
             args.len()
-        ));
+        )
+        .into());
     }
 
     // A singleton argument must not fix a shared generic before a later
@@ -334,7 +363,8 @@ pub(crate) fn infer_instantiated_function_with_bounds_from(
                     continue;
                 }
             }
-            check_argument(expected, actual, ctx, subst)?;
+            check_argument(expected, actual, ctx, subst)
+                .map_err(|message| CallFailure::Argument(index, message))?;
         }
     }
     if let Some(call_local_var_floor) = call_local_var_floor {
@@ -351,9 +381,13 @@ pub(crate) fn infer_instantiated_function_with_bounds_from(
                 continue;
             }
             let mut trial = subst.clone();
-            check_argument(&expected, actual, ctx, &mut trial)?;
+            check_argument(&expected, actual, ctx, &mut trial)
+                .map_err(|message| CallFailure::Argument(index, message))?;
             if expected != apply_subst(&expected, &trial) {
-                return Err("a NoInfer argument cannot determine the expected type".into());
+                return Err(CallFailure::Argument(
+                    index,
+                    "a NoInfer argument cannot determine the expected type".into(),
+                ));
             }
             *subst = trial;
         }

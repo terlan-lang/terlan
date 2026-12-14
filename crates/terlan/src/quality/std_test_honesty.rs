@@ -319,7 +319,7 @@ fn is_assert_false_false(expr: &SyntaxExprOutput) -> bool {
 fn is_assert_equal_identity(expr: &SyntaxExprOutput) -> bool {
     call_name(expr).is_some_and(|name| name == "assert_equal")
         && expr.children.len() == 3
-        && expr.children[1] == expr.children[2]
+        && expr.children[1].same_syntax(&expr.children[2])
 }
 
 /// Returns table-specific fake-test reasons for one test body.

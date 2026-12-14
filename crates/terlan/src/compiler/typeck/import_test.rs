@@ -5,6 +5,9 @@ pub(super) use super::*;
 #[path = "import_test/alias_imports.rs"]
 mod alias_imports;
 #[cfg(test)]
+#[path = "import_test/call_locations.rs"]
+mod call_locations;
+#[cfg(test)]
 #[path = "import_test/imported_function_trait_bounds.rs"]
 mod imported_function_trait_bounds;
 #[cfg(test)]

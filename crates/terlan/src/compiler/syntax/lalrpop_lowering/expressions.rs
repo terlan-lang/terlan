@@ -2,8 +2,9 @@ use super::{
     super::{
         lalrpop_syntax::{LalrpopSyntaxNode, LalrpopSyntaxNodeKind},
         parse_tree::{
-            BinaryLayoutField, BinaryOp, CaseClause, Expr, FunctionClause, IfClause, LetBinding,
-            ListComprehensionGenerator, MapExprField, Pattern, TryAfterClause, TypeExpr, UnaryOp,
+            BinaryLayoutField, BinaryOp, CallArguments, CallSource, CaseClause, Expr,
+            FunctionClause, IfClause, LetBinding, ListComprehensionGenerator, MapExprField,
+            Pattern, TryAfterClause, TypeExpr, UnaryOp,
         },
     },
     binary_layout,
@@ -164,6 +165,7 @@ fn lower_call(
         .collect();
     let mut args = Vec::new();
     let mut arg_names = Vec::new();
+    let mut spans = Vec::new();
     let mut saw_named = false;
     for argument in &node.children[1 + type_arg_count..] {
         if argument.kind == LalrpopSyntaxNodeKind::IndexAssign
@@ -175,6 +177,7 @@ fn lower_call(
             require_children(context, argument, 2)?;
             saw_named = true;
             arg_names.push(argument.children[0].text.clone());
+            spans.push(argument.children[1].span);
             args.push(lower_expression(context, &argument.children[1])?);
         } else {
             if saw_named {
@@ -184,9 +187,18 @@ fn lower_call(
                 ));
             }
             arg_names.push(None);
+            spans.push(argument.span);
             args.push(lower_expression(context, argument)?);
         }
     }
+    let args = CallArguments {
+        values: args,
+        source: Some(Box::new(CallSource {
+            call: node.span,
+            callee: callee.span,
+            arguments: spans.into_boxed_slice(),
+        })),
+    };
     let grouped_callee = callee.kind == LalrpopSyntaxNodeKind::Group;
     let lowered_callee = lower_expression(context, callee)?;
     let (callee, remote, is_fun_value) = if let Expr::FieldAccess { value, field } = lowered_callee

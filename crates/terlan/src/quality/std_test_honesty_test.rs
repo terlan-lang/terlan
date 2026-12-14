@@ -24,6 +24,8 @@ fn std_test_honesty_rejects_fake_test_patterns() {
         r#"
 module sample.FakeTest.
 
+value(n: Int): Int -> n.
+
 @test
 pub literal_true(): Bool ->
     true.
@@ -49,6 +51,10 @@ pub identity_assertion(): Bool ->
     std.test.Test.assert_equal(1, 1).
 
 @test
+pub repeated_nested_call(): Bool ->
+    std.test.Test.assert_equal(value(1), value(1)).
+
+@test
 pub generated_surface_is_declared(): Bool ->
     SomeApi.exists().
 
@@ -67,6 +73,7 @@ pub router_surface_is_declared(): Bool ->
         "direct_assert_true",
         "direct_assert_false_false",
         "identity_assertion",
+        "repeated_nested_call",
         "generated_surface_is_declared",
         "router_surface_is_declared",
     ] {
@@ -81,11 +88,11 @@ pub router_surface_is_declared(): Bool ->
 /// Verifies non-identical assertions pass the honesty gate.
 ///
 /// Inputs:
-/// - A temporary std test file with one real assertion against different
+/// - A temporary std test file with real assertions against different
 ///   syntax expressions.
 ///
 /// Output:
-/// - Success summary with one checked file and one checked test.
+/// - Success summary with one checked file and two checked tests.
 ///
 /// Transformation:
 /// - Prevents the gate from rejecting ordinary executable assertions.
@@ -98,16 +105,22 @@ fn std_test_honesty_accepts_non_identity_assertions() {
         r#"
 module sample.RealTest.
 
+value(n: Int): Int -> n.
+
 @test
 pub addition_is_stable(): Bool ->
     std.test.Test.assert_equal(3, 1 + 2).
+
+@test
+pub different_nested_arguments(): Bool ->
+    std.test.Test.assert_equal(value(3), value(1 + 2)).
 "#,
     );
 
     let summary = run_std_test_honesty_for_dir(&root, Path::new("std")).expect("honest tests");
 
     assert_eq!(summary.checked_file_count, 1);
-    assert_eq!(summary.checked_test_count, 1);
+    assert_eq!(summary.checked_test_count, 2);
     fs::remove_dir_all(root).expect("remove fixture");
 }
 

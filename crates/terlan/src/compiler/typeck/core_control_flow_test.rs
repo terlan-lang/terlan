@@ -181,17 +181,17 @@ pub choose(x: Int): Int ->\n\
 
 #[test]
 fn syntax_output_lowering_to_core_records_case_core_expr_with_guard() {
-    let module = parse_module_as_syntax_output(
-        "\
-module core_case_guard_boundary.\n\
-\
-pub choose(value: Int): Int ->\n\
-    case value {\n\
-        value where is_type(value, Int) -> 1;\n\
-        _ -> 0\n\
-    }.\n",
-    )
-    .unwrap_or_else(|err| panic!("failed to parse syntax output fixture: {:?}", err));
+    let source = "module core_case_guard_boundary.
+pub choose(value: Int): Int ->
+    case value {
+        value where is_type(value, Int) -> 1;
+        _ -> 0
+    }.
+";
+    let guard = "is_type(value, Int)";
+    let start = source.find(guard).unwrap();
+    let module = parse_module_as_syntax_output(source)
+        .unwrap_or_else(|err| panic!("failed to parse syntax output fixture: {:?}", err));
     let resolved = resolve_syntax_module_output(&module).module;
     let core = lower_syntax_module_output_to_core(&module, &resolved);
 
@@ -216,7 +216,7 @@ pub choose(value: Int): Int ->\n\
                         ],
                         return_type: CoreType::Bool,
                         effects: core_pure_effect_set(),
-                        span: Span::new(37, 123),
+                        span: Span::new(start, start + guard.len()),
                     })),
                     body: CoreExpr::Int(1),
                 },

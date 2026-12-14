@@ -466,13 +466,12 @@ pub(super) fn infer_syntax_receiver_method_call(
         .map(|candidate| pretty_type(&candidate.receiver_type))
         .collect::<Vec<_>>()
         .join(", ");
-    errors.push(format!(
-        "no receiver method `{}` / {} for {}; candidates: {}",
-        method,
-        arg_types.len(),
-        pretty_type(receiver_type),
-        candidate_types
-    ));
+    let actual = pretty_type(receiver_type);
+    let arity = arg_types.len();
+    let message = format!(
+        "no receiver method `{method}` / {arity} for {actual}; candidates: {candidate_types}"
+    );
+    errors.push(spanned_expression_error(expr.span.into(), message));
     Some(Type::Dynamic)
 }
 fn checked_receiver_overload(
