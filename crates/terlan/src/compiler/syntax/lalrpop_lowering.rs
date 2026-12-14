@@ -14,6 +14,7 @@ use super::{
     lalrpop_syntax::{LalrpopModuleSyntaxOutput, LalrpopSourceIndex, LalrpopSyntaxNode},
     parse_tree::{Expr, Module, Pattern, TypeExpr},
     span::Span,
+    token::Token,
 };
 
 /// Stable failure produced after generated parsing but before checked syntax.
@@ -54,15 +55,17 @@ pub(crate) fn lower_lalrpop_pattern(
 pub(crate) fn lower_lalrpop_module(
     source: &str,
     output: &LalrpopModuleSyntaxOutput,
+    tokens: &[Token],
 ) -> LalrpopLoweringResult<Module> {
-    module::lower_module(source, output, false)
+    module::lower_module(source, output, tokens, false)
 }
 
 pub(crate) fn lower_lalrpop_interface_module(
     source: &str,
     output: &LalrpopModuleSyntaxOutput,
+    tokens: &[Token],
 ) -> LalrpopLoweringResult<Module> {
-    module::lower_module(source, output, true)
+    module::lower_module(source, output, tokens, true)
 }
 
 pub(crate) struct LalrpopLoweringContext<'source> {

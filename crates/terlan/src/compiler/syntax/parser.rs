@@ -78,10 +78,21 @@ pub type ParserError = ParseError;
 /// Parses a full canonical Terlan source module through the generated parser.
 pub(crate) fn parse_module(input: &str) -> ParseResult<Module> {
     ensure_syntax_contract_valid().map_err(syntax_contract_parse_error)?;
-    if let Some(error) = super::lalrpop_diagnostics::module_preflight(input) {
+    // Preserve diagnostic precedence for invalid input. Source-level
+    // diagnostics may be more specific than the first lexical error.
+    let tokens = lex_tokens(input);
+    if let Some(error) =
+        super::lalrpop_diagnostics::module_preflight(input, tokens.as_deref().unwrap_or_default())
+    {
         return Err(boundary_error(error));
     }
-    parse_generated_module(input)
+    let tokens = tokens?;
+    ensure_token_nesting_within_limit(&tokens)?;
+    let generated = super::lalrpop_boundary::parse_lalrpop_module_syntax(input)
+        .map_err(|error| super::lalrpop_diagnostics::module_diagnostic(input, error))
+        .map_err(boundary_error)?;
+    super::lalrpop_lowering::lower_lalrpop_module(input, &generated, &tokens)
+        .map_err(lowering_error)
 }
 
 /// Parses a headerless executable Terlan script.
@@ -134,7 +145,8 @@ fn parse_script_with_assertion_guards(
     if lower_assertions {
         script_assertions::guard(&normalized, &mut generated);
     }
-    super::lalrpop_lowering::lower_lalrpop_module(&normalized, &generated).map_err(lowering_error)
+    super::lalrpop_lowering::lower_lalrpop_module(&normalized, &generated, &tokens)
+        .map_err(lowering_error)
 }
 
 #[path = "script_assertions.rs"]
@@ -173,8 +185,9 @@ pub(crate) fn parse_interface_module(input: &str) -> ParseResult<Module> {
     let generated = super::lalrpop_boundary::parse_lalrpop_interface_syntax(input)
         .map_err(|error| super::lalrpop_diagnostics::module_diagnostic(input, error))
         .map_err(boundary_error)?;
-    let mut module = super::lalrpop_lowering::lower_lalrpop_interface_module(input, &generated)
-        .map_err(lowering_error)?;
+    let mut module =
+        super::lalrpop_lowering::lower_lalrpop_interface_module(input, &generated, &tokens)
+            .map_err(lowering_error)?;
     let source_index = LalrpopSourceIndex::new(input);
     for declaration in &mut module.declarations {
         if let Decl::Type(type_declaration) = declaration {
@@ -217,15 +230,6 @@ pub(crate) fn repeated_let_migration_offsets(input: &str) -> ParseResult<Vec<usi
     let migrated = insert_repeated_lets(input, &offsets);
     parse_module(&migrated)?;
     Ok(offsets)
-}
-
-fn parse_generated_module(input: &str) -> ParseResult<Module> {
-    let tokens = lex_tokens(input)?;
-    ensure_token_nesting_within_limit(&tokens)?;
-    let generated = super::lalrpop_boundary::parse_lalrpop_module_syntax(input)
-        .map_err(|error| super::lalrpop_diagnostics::module_diagnostic(input, error))
-        .map_err(boundary_error)?;
-    super::lalrpop_lowering::lower_lalrpop_module(input, &generated).map_err(lowering_error)
 }
 
 fn migrated_repeated_let_source(input: &str) -> ParseResult<String> {

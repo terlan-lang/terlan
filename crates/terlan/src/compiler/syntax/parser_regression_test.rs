@@ -29,7 +29,12 @@ fn production_parser_preserves_captured_ast_errors_and_lexical_protocol() {
                 let syntax = boundary::parse_lalrpop_interface_syntax(source).unwrap();
                 format!(
                     "{:?}",
-                    lalrpop_lowering::lower_lalrpop_interface_module(source, &syntax).unwrap()
+                    lalrpop_lowering::lower_lalrpop_interface_module(
+                        source,
+                        &syntax,
+                        &super::lexer::lex(source).unwrap()
+                    )
+                    .unwrap()
                 )
             }
             "module_error" => {

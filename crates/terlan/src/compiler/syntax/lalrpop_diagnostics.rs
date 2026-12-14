@@ -2,7 +2,12 @@
 
 use std::collections::HashSet;
 
-use super::{lalrpop_boundary::LalrpopBoundaryError, lexer::lex, span::Span, token::TokenKind};
+use super::{
+    lalrpop_boundary::LalrpopBoundaryError,
+    lexer::lex,
+    span::Span,
+    token::{Token, TokenKind},
+};
 
 pub(super) fn expression_preflight(source: &str) -> Option<LalrpopBoundaryError> {
     if source.trim() == "_" {
@@ -90,8 +95,12 @@ pub(super) fn module_diagnostic(
     fallback
 }
 
-pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
-    let trivia = trivia_spans(source);
+pub(super) fn module_preflight(source: &str, tokens: &[Token]) -> Option<LalrpopBoundaryError> {
+    let trivia = trivia_spans(tokens);
+    let significant: Vec<_> = tokens
+        .iter()
+        .filter(|token| !super::lalrpop_projection::is_trivia(&token.kind))
+        .collect();
     if let Some(start) = source.find("impl Contract[") {
         if source[start..].contains("=>") || source[start..].contains("->") {
             return Some(diagnostic(
@@ -108,7 +117,7 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
             start + 9,
         ));
     }
-    if let Some(duplicate) = duplicate_field_in_braces(source) {
+    if let Some(duplicate) = duplicate_field_in_braces(source, tokens) {
         let message = if source[..duplicate].contains("=>") {
             "ambiguous_implication: structural implication field names must be unique within each shape"
         } else {
@@ -145,17 +154,11 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
             start + 2,
         ));
     }
-    if let Some(start) = lex(source).ok().and_then(|tokens| {
-        let tokens = tokens
-            .iter()
-            .filter(|token| !super::lalrpop_projection::is_trivia(&token.kind))
-            .collect::<Vec<_>>();
-        tokens.windows(2).find_map(|pair| {
-            (pair[0].kind == TokenKind::Dot
-                && pair[1].kind == TokenKind::LParen
-                && pair[0].end == pair[1].start)
-                .then_some(pair[0].start)
-        })
+    if let Some(start) = significant.windows(2).find_map(|pair| {
+        (pair[0].kind == TokenKind::Dot
+            && pair[1].kind == TokenKind::LParen
+            && pair[0].end == pair[1].start)
+            .then_some(pair[0].start)
     }) {
         return Some(diagnostic(
             "function-value dot-call syntax was removed; use `callee(args)`",
@@ -163,14 +166,14 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
             start + 2,
         ));
     }
-    if let Some(start) = unsupported_when_guard(source) {
+    if let Some(start) = unsupported_when_guard(&significant) {
         return Some(diagnostic(
             "Terlan clause guards use `where`; `when` is not supported",
             start,
             start + 4,
         ));
     }
-    if let Some(error) = repeated_let_diagnostic(source) {
+    if let Some(error) = repeated_let_diagnostic(source, &significant) {
         return Some(error);
     }
     if let Some(start) = source
@@ -279,7 +282,11 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
             start + 2,
         ));
     }
-    if let Some((start, end)) = significant_token_span(source, "derives") {
+    if let Some((start, end)) = significant
+        .iter()
+        .find(|token| token.text == "derives")
+        .map(|token| (token.start, token.end))
+    {
         return Some(diagnostic("expected LBrace", start, end));
     }
     if let Some(start) = source.find("impl Contract[") {
@@ -321,7 +328,7 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
     None
 }
 
-fn repeated_let_diagnostic(source: &str) -> Option<LalrpopBoundaryError> {
+fn repeated_let_diagnostic(source: &str, significant: &[&Token]) -> Option<LalrpopBoundaryError> {
     if let Some(start) = source.find("when {} else") {
         return Some(diagnostic(
             "refutable when requires at least one binding",
@@ -336,44 +343,30 @@ fn repeated_let_diagnostic(source: &str) -> Option<LalrpopBoundaryError> {
             start + 7,
         ));
     }
-    if let Ok(tokens) = lex(source) {
-        let significant = tokens
-            .iter()
-            .filter(|token| {
-                !matches!(
-                    token.kind,
-                    TokenKind::Comment
-                        | TokenKind::DocComment
-                        | TokenKind::DocBlockComment
-                        | TokenKind::ModuleDocComment
-                )
-            })
-            .collect::<Vec<_>>();
-        let mut in_let_sequence = false;
-        for (index, token) in significant.iter().enumerate() {
-            match token.kind {
-                TokenKind::Let => in_let_sequence = true,
-                TokenKind::Dot => in_let_sequence = false,
-                TokenKind::Semicolon if in_let_sequence => {
-                    let candidate = significant.get(index + 1);
-                    let equals = significant.get(index + 2);
-                    if candidate.is_some_and(|candidate| {
-                        matches!(candidate.kind, TokenKind::Atom | TokenKind::Var)
-                    }) && equals.is_some_and(|equals| equals.kind == TokenKind::Equals)
-                    {
-                        let candidate = candidate.expect("checked implicit binding candidate");
-                        return Some(diagnostic(
+    let mut in_let_sequence = false;
+    for (index, token) in significant.iter().enumerate() {
+        match token.kind {
+            TokenKind::Let => in_let_sequence = true,
+            TokenKind::Dot => in_let_sequence = false,
+            TokenKind::Semicolon if in_let_sequence => {
+                let candidate = significant.get(index + 1);
+                let equals = significant.get(index + 2);
+                if candidate.is_some_and(|candidate| {
+                    matches!(candidate.kind, TokenKind::Atom | TokenKind::Var)
+                }) && equals.is_some_and(|equals| equals.kind == TokenKind::Equals)
+                {
+                    let candidate = candidate.expect("checked implicit binding candidate");
+                    return Some(diagnostic(
                             "subsequent local binding must start with `let`; insert `let` before this binding",
                             candidate.start,
                             candidate.end,
                         ));
-                    }
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
-    if let Some((start, close)) = refutable_when_group(source) {
+    if let Some((start, close)) = refutable_when_group(significant) {
         let body = &source[start + "when {".len()..close];
         if body.matches("<-").count() > 1 && has_top_level_comma(body) {
             return Some(diagnostic(
@@ -464,51 +457,15 @@ fn comma_grouped_let_binding(source: &str) -> bool {
     false
 }
 
-fn significant_token_span(source: &str, text: &str) -> Option<(usize, usize)> {
-    lex(source).ok()?.into_iter().find_map(|token| {
-        (!matches!(
-            token.kind,
-            TokenKind::Comment
-                | TokenKind::DocBlockComment
-                | TokenKind::DocComment
-                | TokenKind::ModuleDocComment
-        ) && token.text == text)
-            .then_some((token.start, token.end))
-    })
-}
-
-fn trivia_spans(source: &str) -> Vec<(usize, usize)> {
-    lex(source)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|token| {
-            matches!(
-                token.kind,
-                TokenKind::Comment
-                    | TokenKind::DocBlockComment
-                    | TokenKind::DocComment
-                    | TokenKind::ModuleDocComment
-            )
-            .then_some((token.start, token.end))
-        })
+fn trivia_spans(tokens: &[Token]) -> Vec<(usize, usize)> {
+    tokens
+        .iter()
+        .filter(|token| super::lalrpop_projection::is_trivia(&token.kind))
+        .map(|token| (token.start, token.end))
         .collect()
 }
 
-fn refutable_when_group(source: &str) -> Option<(usize, usize)> {
-    let tokens = lex(source).ok()?;
-    let significant = tokens
-        .iter()
-        .filter(|token| {
-            !matches!(
-                token.kind,
-                TokenKind::Comment
-                    | TokenKind::DocBlockComment
-                    | TokenKind::DocComment
-                    | TokenKind::ModuleDocComment
-                    | TokenKind::EOF
-            )
-        })
-        .collect::<Vec<_>>();
+fn refutable_when_group(significant: &[&Token]) -> Option<(usize, usize)> {
     for index in 0..significant.len().saturating_sub(1) {
         if significant[index].kind != TokenKind::When
             || significant[index + 1].kind != TokenKind::LBrace
@@ -555,13 +512,10 @@ fn has_top_level_comma(source: &str) -> bool {
     false
 }
 
-fn duplicate_field_in_braces(source: &str) -> Option<usize> {
+fn duplicate_field_in_braces(source: &str, tokens: &[Token]) -> Option<usize> {
     if !source.contains("=>") && !source.lines().any(|line| line.contains(" type ")) {
         return None;
     }
-    let Ok(tokens) = lex(source) else {
-        return None;
-    };
     let mut scopes = Vec::<Option<HashSet<String>>>::new();
     let mut previous_significant = None;
     for (index, token) in tokens.iter().enumerate() {
@@ -611,12 +565,7 @@ fn duplicate_field_in_braces(source: &str) -> Option<usize> {
     None
 }
 
-fn unsupported_when_guard(source: &str) -> Option<usize> {
-    let tokens = lex(source).ok()?;
-    let significant = tokens
-        .iter()
-        .filter(|token| !super::lalrpop_projection::is_trivia(&token.kind))
-        .collect::<Vec<_>>();
+fn unsupported_when_guard(significant: &[&Token]) -> Option<usize> {
     significant.iter().enumerate().find_map(|(index, token)| {
         (token.kind == TokenKind::When
             && significant

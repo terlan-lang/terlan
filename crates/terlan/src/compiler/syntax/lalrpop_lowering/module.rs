@@ -7,9 +7,8 @@ use super::{
         lalrpop_syntax::{
             LalrpopModuleSyntaxOutput, LalrpopSyntaxNode, LalrpopSyntaxNodeKind as Kind,
         },
-        lexer::lex,
         parse_tree::{Decl, ExportDecl, ExportItem, Module},
-        token::TokenKind,
+        token::{Token, TokenKind},
     },
     LalrpopLoweringContext, LalrpopLoweringResult,
 };
@@ -17,16 +16,17 @@ use super::{
 pub(super) fn lower_module(
     source: &str,
     output: &LalrpopModuleSyntaxOutput,
+    tokens: &[Token],
     is_interface: bool,
 ) -> LalrpopLoweringResult<Module> {
     let context = LalrpopLoweringContext::new(source);
     let declarations = output.root.children.get(1..).unwrap_or_default();
-    let docs = module_docs(source);
-    reject_misplaced_module_docs(source, &output.root.children[0])?;
-    let item_docs = declaration_docs(source, &output.root.children[0], declarations);
+    let docs = module_docs(tokens);
+    reject_misplaced_module_docs(tokens, &output.root.children[0])?;
+    let item_docs = declaration_docs(tokens, &output.root.children[0], declarations);
     let mut lowered = Vec::with_capacity(declarations.len());
     let mut declaration_annotations = Vec::with_capacity(declarations.len());
-    for (index, node) in declarations.iter().enumerate() {
+    for (node, docs) in declarations.iter().zip(item_docs) {
         let (annotations, declaration) = split_annotations(node);
         declaration_annotations.push(
             annotations
@@ -34,12 +34,7 @@ pub(super) fn lower_module(
                 .map(|node| annotations::lower_annotation(&context, node))
                 .collect::<LalrpopLoweringResult<Vec<_>>>()?,
         );
-        let declaration = lower_declaration(
-            &context,
-            declaration,
-            item_docs.get(index).cloned().unwrap_or_default(),
-            is_interface,
-        )?;
+        let declaration = lower_declaration(&context, declaration, docs, is_interface)?;
         if let Decl::Function(next) = declaration {
             if let Some(Decl::Function(previous)) = lowered.last_mut() {
                 if previous.name == next.name
@@ -132,10 +127,9 @@ fn split_annotations(node: &LalrpopSyntaxNode) -> (&[LalrpopSyntaxNode], &Lalrpo
     (&node.children[..count], node)
 }
 
-fn module_docs(source: &str) -> Vec<String> {
-    lex(source)
-        .unwrap_or_default()
-        .into_iter()
+fn module_docs(tokens: &[Token]) -> Vec<String> {
+    tokens
+        .iter()
         .take_while(|token| {
             matches!(
                 token.kind,
@@ -148,30 +142,30 @@ fn module_docs(source: &str) -> Vec<String> {
                 TokenKind::ModuleDocComment | TokenKind::DocBlockComment
             )
         })
-        .map(|token| token.text)
+        .map(|token| token.text.clone())
         .collect()
 }
 
 fn declaration_docs(
-    source: &str,
+    tokens: &[Token],
     module: &LalrpopSyntaxNode,
     declarations: &[LalrpopSyntaxNode],
 ) -> Vec<Vec<String>> {
-    let tokens = lex(source).unwrap_or_default();
     let mut previous_end = module.span.end;
     declarations
         .iter()
         .map(|declaration| {
-            let docs = tokens
+            // Synthetic script declarations can be out of source order.
+            // Locate each gap independently in the ordered token stream.
+            let start = tokens.partition_point(|token| token.start < previous_end);
+            let docs = tokens[start..]
                 .iter()
+                .take_while(|token| token.end <= declaration.span.start)
                 .filter(|token| {
-                    token.start >= previous_end
-                        && token.end <= declaration.span.start
-                        && matches!(
-                            token.kind,
-                            TokenKind::DocComment | TokenKind::DocBlockComment
-                        )
-                        && !token.text.contains("@module")
+                    matches!(
+                        token.kind,
+                        TokenKind::DocComment | TokenKind::DocBlockComment
+                    ) && !token.text.contains("@module")
                 })
                 .map(|token| token.text.clone())
                 .collect();
@@ -182,10 +176,10 @@ fn declaration_docs(
 }
 
 fn reject_misplaced_module_docs(
-    source: &str,
+    tokens: &[Token],
     module: &LalrpopSyntaxNode,
 ) -> LalrpopLoweringResult<()> {
-    if let Some(token) = lex(source).unwrap_or_default().into_iter().find(|token| {
+    if let Some(token) = tokens.iter().find(|token| {
         token.start >= module.span.end
             && (token.kind == TokenKind::ModuleDocComment
                 || (token.kind == TokenKind::DocBlockComment && token.text.contains("@module")))
