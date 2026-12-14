@@ -14,7 +14,7 @@ use callable_lookup::{
     specialize_callable_result, CallableSignatures,
 };
 pub(crate) use selected_imports::resolve as resolve_selected_imports;
-use type_scoring::{argument_contract, expand_alias, type_match_score};
+use type_scoring::{argument_contract, nominal_field_type, type_match_score};
 
 #[derive(Clone, Debug)]
 /// One source overload and its deterministic NativeIR-facing identity.
@@ -561,10 +561,16 @@ fn rewrite_expr(
             }
         }
         CoreExpr::ConstructorCall {
-            constructor, args, ..
+            constructor,
+            constructor_identity,
+            type_args,
+            args,
         } => {
-            rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            Some(CoreType::Named(constructor.clone()))
+            let arguments =
+                rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            type_scoring::tagged_constructor(identity, type_args, &arguments, aliases)
+                .or_else(|| Some(CoreType::Named(constructor.clone())))
         }
         CoreExpr::RecordConstruct { name, fields }
         | CoreExpr::TemplateInstantiate { name, fields } => {
@@ -712,26 +718,6 @@ fn rewrite_expr(
         CoreExpr::RemoteFunRef { .. } => None,
     };
     Ok(inferred)
-}
-
-/// Recovers one checked field type from a nominal or structural receiver.
-fn nominal_field_type(
-    base: &CoreType,
-    field: &str,
-    aliases: &AliasBodies,
-    depth: usize,
-) -> Option<CoreType> {
-    match base {
-        CoreType::Struct { fields, .. } => fields
-            .iter()
-            .find(|candidate| candidate.name == field)
-            .map(|candidate| candidate.ty.clone()),
-        CoreType::Named(_) | CoreType::Apply { .. } if depth < 16 => {
-            let expanded = expand_alias(base, aliases)?;
-            nominal_field_type(&expanded, field, aliases, depth + 1)
-        }
-        _ => None,
-    }
 }
 
 /// Rewrites a homogeneous expression list and returns parallel inferred types.

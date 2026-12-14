@@ -1,6 +1,7 @@
 //! Structural compatibility scoring for static overload selection.
 
-use super::{core_type_contract_text, AliasBodies, CoreType};
+use super::{core_type_contract_text, AliasBodies, CoreTupleTypeElem, CoreType};
+use crate::compiler::native_ir::generic_specialization::unify;
 
 /// Scores structural compatibility, preferring exact nested type matches.
 pub(super) fn type_match_score(
@@ -92,6 +93,65 @@ fn type_match_score_at(
     }
 }
 
+/// Recovers one checked field type from a nominal or structural receiver.
+pub(super) fn nominal_field_type(
+    base: &CoreType,
+    field: &str,
+    aliases: &AliasBodies,
+    depth: usize,
+) -> Option<CoreType> {
+    match base {
+        CoreType::Struct { fields, .. } => fields
+            .iter()
+            .find(|candidate| candidate.name == field)
+            .map(|candidate| candidate.ty.clone()),
+        CoreType::Named(_) | CoreType::Apply { .. } if depth < 16 => {
+            let expanded = expand_alias(base, aliases)?;
+            nominal_field_type(&expanded, field, aliases, depth + 1)
+        }
+        _ => None,
+    }
+}
+
+/// A tagged constructor carries the payload types of its declaration. Retain
+/// that application so union scoring can compare each arm with the payload.
+pub(super) fn tagged_constructor(
+    identity: &str,
+    explicit: &[CoreType],
+    arguments: &[Option<CoreType>],
+    aliases: &AliasBodies,
+) -> Option<CoreType> {
+    let declaration = aliases.get(identity)?;
+    let CoreType::Tuple(fields) = &declaration.body else {
+        return None;
+    };
+    let (CoreTupleTypeElem::Type(CoreType::AtomLiteral(_)), payload) = fields.split_first()? else {
+        return None;
+    };
+    let params = &declaration.params;
+    if params.is_empty() || payload.len() != arguments.len() || explicit.len() > params.len() {
+        return None;
+    }
+    let mut values = params
+        .iter()
+        .cloned()
+        .zip(explicit.iter().cloned())
+        .collect();
+    for (field, argument) in payload.iter().zip(arguments) {
+        if let Some(actual) = argument {
+            let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = field;
+            unify(ty, actual, params, &mut values).ok()?;
+        }
+    }
+    Some(CoreType::Apply {
+        constructor: identity.to_owned(),
+        args: params
+            .iter()
+            .map(|param| values.remove(param))
+            .collect::<Option<_>>()?,
+    })
+}
+
 /// Expands one transparent alias application with its concrete arguments.
 pub(super) fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreType> {
     let (name, args) = match ty {
@@ -124,4 +184,65 @@ pub(super) fn argument_contract(arguments: &[Option<CoreType>]) -> String {
         .map(|argument| core_type_contract_text(argument.as_ref()))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::native_ir::source_constructor_test::check_sources;
+
+    #[test]
+    fn overloaded_receivers_keep_generic_variant_payloads() {
+        check_sources(&[r#"
+module sample.Updates.
+pub type Cleared.
+pub type Assigned[T] = {Atom["assigned"], value: T}.
+pub type Setting[T] = Cleared | Assigned[T].
+pub struct Draft { name: Setting[String] }.
+pub struct Patch { name: Setting[String] }.
+pub (draft: Draft) rename(value: Setting[String]): Draft -> Draft { name: value }.
+pub (patch: Patch) rename(value: Setting[String]): Patch -> Patch { name: value }.
+pub check(): Bool ->
+    let draft = Draft { name: Cleared };
+    let patch = Patch { name: Cleared };
+    let a = draft.rename(Assigned("first"));
+    let b = patch.rename(Assigned("second"));
+    a.name == Assigned("first") and b.name == Assigned("second")
+        and a.rename(Cleared).name == Cleared and b.rename(Cleared).name == Cleared.
+"#]);
+    }
+
+    #[test]
+    fn generic_tagged_payloads_respect_identity_and_argument_types() {
+        let alias = super::super::AliasBody {
+            params: vec!["T".into()],
+            body: CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("pair".into())),
+                CoreTupleTypeElem::Type(CoreType::Named("T".into())),
+                CoreTupleTypeElem::Type(CoreType::Named("T".into())),
+            ]),
+        };
+        let aliases = AliasBodies::from([("app.Pair".into(), alias)]);
+        let args = [Some(CoreType::String), Some(CoreType::String)];
+        let actual = tagged_constructor("app.Pair", &[], &args, &aliases).unwrap();
+        let expected = CoreType::Apply {
+            constructor: "app.Pair".into(),
+            args: vec![CoreType::Int],
+        };
+        assert_eq!(type_match_score(&expected, &actual, &aliases), None);
+        assert_eq!(tagged_constructor("other.Pair", &[], &args, &aliases), None);
+        assert_eq!(
+            tagged_constructor(
+                "app.Pair",
+                &[],
+                &[Some(CoreType::String), Some(CoreType::Int)],
+                &aliases
+            ),
+            None
+        );
+        assert_eq!(
+            tagged_constructor("app.Pair", &[], &[None, None], &aliases),
+            None
+        );
+    }
 }
