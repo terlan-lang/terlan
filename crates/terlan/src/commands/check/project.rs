@@ -10,7 +10,7 @@ use crate::commands::artifacts::{
 use crate::commands::source_layout::validate_module_layout;
 use crate::formal_pipeline::{
     compile_syntax_module_with_interfaces, parse_source_as_syntax_output,
-    terlan_check_sources_in_dir,
+    terlan_check_sources_in_dir, ModuleSource,
 };
 use crate::terlan_syntax::SyntaxSourceKind;
 use crate::validation::target_profile::{TargetInferenceInput, TargetProfileCheckOptions};
@@ -63,8 +63,7 @@ pub(super) fn run_with_roots(
             Ok(syntax) => syntax,
             Err(_) => {
                 let result = compile_syntax_module_with_interfaces(
-                    &file.to_string_lossy(),
-                    &source,
+                    ModuleSource::Text(&file.to_string_lossy(), &source),
                     state.diagnostic_format,
                     crate::formal_pipeline::InterfaceInputs::new(None, None),
                     state.native_policy,
@@ -143,16 +142,16 @@ pub(super) fn run_with_roots(
     inputs.sort_by_key(|(path, _, _)| path.clone());
     let mut failed = false;
     let mut publications = Vec::new();
-    for (file, source, syntax) in inputs {
+    for input in inputs {
         let result = compile_syntax_module_with_interfaces(
-            &file.to_string_lossy(),
-            &source,
+            ModuleSource::Prepared(&input),
             state.diagnostic_format,
             crate::formal_pipeline::InterfaceInputs::new(Some(&cache_dir), Some(&source_graph)),
             state.native_policy,
             target,
             TargetProfileCheckOptions::default(),
         );
+        let (file, source, syntax) = input;
         if !interfaces_only {
             let interface = result
                 .checked_interface
@@ -369,12 +368,10 @@ pub(super) fn run_selected(
                 move || {
                     let mut compiled = Vec::new();
                     for index in (worker..selected_inputs.len()).step_by(worker_count) {
-                        let (file, source, _) = selected_inputs[index];
                         compiled.push((
                             index,
                             compile_syntax_module_with_interfaces(
-                                &file.to_string_lossy(),
-                                source,
+                                ModuleSource::Prepared(selected_inputs[index]),
                                 state.diagnostic_format,
                                 crate::formal_pipeline::InterfaceInputs::new(
                                     Some(cache_dir),

@@ -164,3 +164,36 @@ pub choose(value: Int, pair: {Int, Int}): Int ->
         .any(|reference| reference.name == "value"));
 }
 use super::*;
+
+#[test]
+fn prepared_syntax_preserves_native_policy_and_type_diagnostics() {
+    let check = |source: &str, policy| {
+        let path = PathBuf::from("fixture/Selected.terl");
+        let syntax = parse_source_as_syntax_output(&path.to_string_lossy(), source).unwrap();
+        let input = (path, source.to_owned(), syntax);
+        compile_syntax_module_with_interfaces(
+            ModuleSource::Prepared(&input),
+            DiagnosticFormat::Text {
+                color: crate::ColorChoice::Never,
+            },
+            InterfaceInputs::new(None, None),
+            policy,
+            TargetProfile::Vm,
+            TargetProfileCheckOptions::default(),
+        )
+    };
+    let native = check(
+        "module fixture.Selected.\n@compiler.native\npub value(): Int.\n",
+        NativePolicy::Pure,
+    );
+    assert_eq!(native.exit_code, ExitCode::from(1));
+    assert_eq!(native.parse_diagnostics[0].code, "NATIVE_POLICY");
+
+    let invalid = check(
+        "module fixture.Selected.\npub value(): Int -> true.\n",
+        NativePolicy::NativeBoundaryOptional,
+    );
+    assert_eq!(invalid.exit_code, ExitCode::from(1));
+    assert!(invalid.parse_diagnostics.is_empty());
+    assert!(!invalid.typecheck_diagnostics.is_empty());
+}

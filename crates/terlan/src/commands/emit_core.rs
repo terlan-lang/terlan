@@ -81,8 +81,7 @@ fn export_with_interfaces(
                 crate::terlan_typeck::binding_type_observations::capture(|| {
                     crate::terlan_typeck::call_observations::capture(|| {
                         crate::formal_pipeline::compile_syntax_module_with_interfaces(
-                            path,
-                            source,
+                            crate::formal_pipeline::ModuleSource::Text(path, source),
                             // The pipeline's JSON diagnostic renderer writes to stdout. Keep
                             // that channel exclusively for this command's single artifact;
                             // the same structured diagnostics are embedded below.

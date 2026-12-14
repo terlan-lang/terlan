@@ -360,8 +360,7 @@ pub(crate) fn compile_syntax_module_through_phases_with_diagnostics_for_profile_
     target_profile_options: TargetProfileCheckOptions,
 ) -> CompileSyntaxModuleThroughPhasesResult {
     compile_syntax_module_with_interfaces(
-        path,
-        source,
+        ModuleSource::Text(path, source),
         diagnostic_format,
         InterfaceInputs::new(cache_dir, None),
         native_policy,
@@ -398,19 +397,32 @@ impl<'a> InterfaceInputs<'a> {
     }
 }
 
+/// Project preparation retains the path, source bytes and raw parse together.
+/// Expansion takes its own copy so the shared input remains unchanged.
+pub(crate) enum ModuleSource<'a> {
+    Text(&'a str, &'a str),
+    Prepared(&'a (PathBuf, String, SyntaxModuleOutput)),
+}
+
 /// Checks a source against an explicitly collected project interface graph.
 /// Supplied interfaces override caches and inferred implementation summaries.
 /// The caller owns validation of the graph's explicit source modules; reachable
 /// external declarations remain subject to validation here.
 pub(crate) fn compile_syntax_module_with_interfaces(
-    path: &str,
-    source: &str,
+    input: ModuleSource<'_>,
     diagnostic_format: DiagnosticFormat,
     interfaces: InterfaceInputs<'_>,
     native_policy: NativePolicy,
     target_profile: TargetProfile,
     target_profile_options: TargetProfileCheckOptions,
 ) -> CompileSyntaxModuleThroughPhasesResult {
+    let (path, source, prepared) = match input {
+        ModuleSource::Text(path, source) => (std::borrow::Cow::Borrowed(path), source, None),
+        ModuleSource::Prepared((path, source, syntax)) => {
+            (path.to_string_lossy(), source.as_str(), Some(syntax))
+        }
+    };
+    let path: &str = &path;
     let InterfaceInputs {
         cache_dir,
         source_graph: supplied_interfaces,
@@ -446,7 +458,11 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     }
     timings.mark("native-policy");
 
-    let syntax_output = match parse_source_as_syntax_output(path, source) {
+    let parsed = match prepared {
+        Some(syntax) => Ok(syntax.clone()),
+        None => parse_source_as_syntax_output(path, source),
+    };
+    let syntax_output = match parsed {
         Ok(output) => output,
         Err(crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span)) => {
             crate::support::emit_diagnostic(
@@ -484,7 +500,11 @@ pub(crate) fn compile_syntax_module_with_interfaces(
             return result;
         }
     };
-    timings.mark("parse");
+    timings.mark(if prepared.is_some() {
+        "prepared-syntax"
+    } else {
+        "parse"
+    });
 
     let mut interfaces = supplied_interfaces.map_or_else(
         || interface_loading::load_module_interfaces(path, cache_dir, &syntax_output, linked),
@@ -849,8 +869,7 @@ pub(crate) fn compile_syntax_module_with_interface_graph(
     target_profile_options: TargetProfileCheckOptions,
 ) -> Result<CheckedSyntaxModuleArtifacts, ExitCode> {
     let result = compile_syntax_module_with_interfaces(
-        path,
-        source,
+        ModuleSource::Text(path, source),
         diagnostic_format,
         interfaces,
         native_policy,
