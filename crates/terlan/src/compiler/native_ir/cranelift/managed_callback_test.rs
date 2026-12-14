@@ -1381,3 +1381,123 @@ unsafe extern "C" fn fail(
     77
 }
 "#;
+
+#[test]
+fn repeated_projections_only_reuse_dominating_successful_reads() {
+    use crate::runtime::native_image::managed::encode_aggregate_scalar_field_operation;
+
+    unsafe extern "C" fn project(
+        context: *mut c_void,
+        _: *const u8,
+        _: u64,
+        fields: *const i64,
+        count: u64,
+        result: *mut u64,
+    ) -> i32 {
+        if count != 1 || fields.is_null() || result.is_null() || context.is_null() {
+            return 41;
+        }
+        // SAFETY: The test owns this trace for the synchronous call and the
+        // generated callback passes one input word and one output slot.
+        unsafe {
+            let input = fields.read();
+            (*context.cast::<Vec<i64>>()).push(input);
+            if input == -1 {
+                return 42;
+            }
+            result.write(input as u64);
+        }
+        0
+    }
+
+    let id = SemanticTypeId::from_canonical("Projection.Pair").unwrap();
+    let read = |index| NativeExpr::ManagedOperation {
+        encoded: encode_aggregate_scalar_field_operation(id, 0)
+            .unwrap()
+            .into(),
+        args: vec![NativeExpr::Param(index)],
+    };
+    let binary = |operator, left, right| NativeExpr::Binary {
+        operator,
+        operand_type: NativeType::Int,
+        left: Box::new(left),
+        right: Box::new(right),
+    };
+    // A read in a selected arm cannot supply either its sibling or a later
+    // merge. A read in the first condition is available on both paths.
+    let inner = NativeExpr::If {
+        clauses: vec![
+            (NativeExpr::Param(2), read(1)),
+            (NativeExpr::Bool(true), NativeExpr::Int(0)),
+        ],
+    };
+    let body = NativeExpr::If {
+        clauses: vec![
+            (
+                binary(
+                    NativeBinaryOperator::GreaterThan,
+                    read(0),
+                    NativeExpr::Int(0),
+                ),
+                binary(NativeBinaryOperator::Add, read(0), read(1)),
+            ),
+            (
+                NativeExpr::Bool(true),
+                binary(NativeBinaryOperator::Add, inner, read(1)),
+            ),
+        ],
+    };
+    let module = NativeModule {
+        name: "Projection".to_owned(),
+        functions: vec![NativeFunction {
+            export_id: 101,
+            name: "choose".to_owned(),
+            public: true,
+            arity: 3,
+            source_module: "Projection".to_owned(),
+            source_function: "choose".to_owned(),
+            source_arity: 3,
+            callable_captures: Vec::new(),
+            params: vec![
+                NativeType::ManagedRef(id),
+                NativeType::ManagedRef(id),
+                NativeType::Bool,
+            ],
+            return_type: NativeType::Int,
+            body,
+        }],
+        continuations: vec![],
+        managed_layouts: vec![],
+        managed_collections: vec![],
+        atoms: vec![],
+    };
+    let object = emit_native_application_object("projection", &[module]).unwrap();
+    let (library, root) = link_test_library("projection", &object);
+    // SAFETY: The compiler emitted this dispatch symbol with the test ABI.
+    let dispatch = unsafe {
+        *library
+            .get::<NativeDispatch>(b"terlan_native_dispatch_v4")
+            .unwrap()
+    };
+    for (args, expected, inputs) in [
+        ([11, 31, 0], Ok(42), vec![11, 31]),
+        ([-2, 21, 1], Ok(42), vec![-2, 21, 21]),
+        ([-2, 42, 0], Ok(42), vec![-2, 42]),
+        ([-1, 42, 1], Err(42), vec![-1]),
+        ([11, -1, 0], Err(42), vec![11, -1]),
+    ] {
+        let mut trace = Vec::<i64>::new();
+        let result = invoke_dispatch(
+            dispatch,
+            std::ptr::from_mut(&mut trace).cast(),
+            project as *const c_void,
+            std::ptr::null(),
+            101,
+            &args,
+        );
+        assert_eq!(result, expected, "{args:?}");
+        assert_eq!(trace, inputs, "{args:?}");
+    }
+    drop(library);
+    fs::remove_dir_all(root).expect("remove generated projection fixture");
+}

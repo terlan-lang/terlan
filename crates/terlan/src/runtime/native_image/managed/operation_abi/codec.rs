@@ -98,9 +98,7 @@ fn projection_fields(encoded: &[u8]) -> Result<(SemanticTypeId, usize), ManagedM
 
 /// Recognize and decode a read-only projection in one pass. Other requests
 /// stay on the normal dispatch path, including malformed operations.
-pub(in super::super) fn decode_projection_operation(
-    encoded: &[u8],
-) -> Option<(SemanticTypeId, usize)> {
+pub(crate) fn decode_projection_operation(encoded: &[u8]) -> Option<(SemanticTypeId, usize)> {
     if encoded.len() != PROJECT_BYTES || !matches!(opcode(encoded)?, PROJECT | PROJECT_SCALAR) {
         return None;
     }

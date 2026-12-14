@@ -77,8 +77,7 @@ pub(super) fn return_from_synchronous_completion(
                 module,
                 value,
                 params,
-                function_ids,
-                managed_layouts,
+                &mut super::ExpressionScope::new(function_ids, managed_layouts),
                 error_block,
             )
         })

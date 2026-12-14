@@ -47,8 +47,7 @@ pub(super) fn emit_try(
         module,
         protected,
         params,
-        function_ids,
-        managed_layouts,
+        &mut super::ExpressionScope::new(function_ids, managed_layouts),
         caught,
     )?;
     let mut success_params = params.to_vec();
@@ -58,8 +57,7 @@ pub(super) fn emit_try(
         module,
         success,
         &success_params,
-        function_ids,
-        managed_layouts,
+        &mut super::ExpressionScope::new(function_ids, managed_layouts),
         caught,
     )?;
     builder
@@ -76,8 +74,7 @@ pub(super) fn emit_try(
         module,
         failure,
         &failure_params,
-        function_ids,
-        managed_layouts,
+        &mut super::ExpressionScope::new(function_ids, managed_layouts),
         cleanup_error,
     )?;
     builder
@@ -127,8 +124,7 @@ fn emit_cleanup(
             module,
             expression,
             params,
-            function_ids,
-            managed_layouts,
+            &mut super::ExpressionScope::new(function_ids, managed_layouts),
             outer_error,
         )?;
     }

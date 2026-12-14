@@ -103,8 +103,7 @@ pub(super) fn emit_wrapped_call_yield(
             module,
             value,
             params,
-            function_ids,
-            managed_layouts,
+            &mut super::ExpressionScope::new(function_ids, managed_layouts),
             error_block,
         )?;
         let offset = i32::try_from(index.saturating_mul(8))

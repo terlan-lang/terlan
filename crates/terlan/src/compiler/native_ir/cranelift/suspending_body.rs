@@ -33,8 +33,7 @@ pub(super) fn emit_suspending_body(
                     module,
                     binding,
                     &locals,
-                    function_ids,
-                    managed_layouts,
+                    &mut super::ExpressionScope::new(function_ids, managed_layouts),
                     error_block,
                 )?;
                 locals.push(value);
@@ -63,8 +62,7 @@ pub(super) fn emit_suspending_body(
                         module,
                         value,
                         params,
-                        function_ids,
-                        managed_layouts,
+                        &mut super::ExpressionScope::new(function_ids, managed_layouts),
                         error_block,
                     )?;
                     let offset = i32::try_from(index.saturating_mul(8)).map_err(|_| {
@@ -112,8 +110,7 @@ pub(super) fn emit_suspending_body(
                         module,
                         arg,
                         params,
-                        function_ids,
-                        managed_layouts,
+                        &mut super::ExpressionScope::new(function_ids, managed_layouts),
                         error_block,
                     )
                 })
@@ -309,8 +306,7 @@ pub(super) fn emit_suspending_body(
                     module,
                     operand,
                     params,
-                    function_ids,
-                    managed_layouts,
+                    &mut super::ExpressionScope::new(function_ids, managed_layouts),
                     error_block,
                 )
             })?;
@@ -362,8 +358,7 @@ pub(super) fn emit_suspending_body(
                     module,
                     operand,
                     params,
-                    function_ids,
-                    managed_layouts,
+                    &mut super::ExpressionScope::new(function_ids, managed_layouts),
                     error_block,
                 )
             })?;
@@ -554,8 +549,7 @@ pub(super) fn emit_suspending_body(
                     module,
                     condition,
                     params,
-                    function_ids,
-                    managed_layouts,
+                    &mut super::ExpressionScope::new(function_ids, managed_layouts),
                     error_block,
                 )?;
                 let selected = builder.create_block();
@@ -579,8 +573,7 @@ pub(super) fn emit_suspending_body(
                 module,
                 body,
                 params,
-                function_ids,
-                managed_layouts,
+                &mut super::ExpressionScope::new(function_ids, managed_layouts),
                 error_block,
             )?;
             let ok = builder.ins().iconst(types::I32, i64::from(status::OK));

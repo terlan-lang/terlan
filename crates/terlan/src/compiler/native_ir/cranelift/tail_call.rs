@@ -66,8 +66,7 @@ pub(super) fn emit_suspending_tail_call(
                 module,
                 argument,
                 params,
-                function_ids,
-                managed_layouts,
+                &mut super::ExpressionScope::new(function_ids, managed_layouts),
                 error_block,
             )
         })

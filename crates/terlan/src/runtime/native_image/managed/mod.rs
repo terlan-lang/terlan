@@ -61,12 +61,12 @@ pub use maps::{
     ManagedScalarKeySemantics, ManagedStringKeySemantics,
 };
 pub(crate) use operation_abi::execute_managed_operation;
-#[cfg(any(test, feature = "native-codegen"))]
-pub(crate) use operation_abi::managed_abi_result_is_reference;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use operation_abi::{
     decode_aggregate_field_projection, scalar_string_projection_rewrite,
 };
+#[cfg(any(test, feature = "native-codegen"))]
+pub(crate) use operation_abi::{decode_projection_operation, managed_abi_result_is_reference};
 pub use operation_abi::{
     encode_aggregate_append_pair_operation, encode_aggregate_append_value_operation,
     encode_aggregate_field_operation, encode_aggregate_replace_field_operation,

@@ -13,7 +13,8 @@ use super::super::suspension::{has_reduction_yield, is_suspending, suspension_va
 use super::super::{status, NativeExpr, NativeFunction, NativeModule, NativeType};
 use super::setup::declare_image_func_in_func;
 use super::{
-    emit_expr, emit_suspending_body, NativeFunctionCatalog, NativeTailFrame, NativeTransitionFrame,
+    emit_expr, emit_suspending_body, ExpressionScope, NativeFunctionCatalog, NativeTailFrame,
+    NativeTransitionFrame,
 };
 
 pub(super) const RUNTIME_ARGUMENT_COUNT: usize = 5;
@@ -455,12 +456,24 @@ fn emit_pure_tail_body(
     catalog: NativeFunctionCatalog<'_>,
     tail: NativeTailFrame<'_>,
 ) -> super::super::NativeIrResult<()> {
+    let mut scope = ExpressionScope::new(catalog.ids, catalog.managed_layouts);
+    emit_pure_tail_path(builder, module, body, params, catalog, tail, &mut scope)
+}
+
+fn emit_pure_tail_path(
+    builder: &mut FunctionBuilder<'_>,
+    module: &mut ObjectModule,
+    body: &NativeExpr,
+    params: &[Value],
+    catalog: NativeFunctionCatalog<'_>,
+    tail: NativeTailFrame<'_>,
+    scope: &mut ExpressionScope<'_>,
+) -> super::super::NativeIrResult<()> {
     let NativeFunctionCatalog {
         ids: function_ids,
         parameter_types,
         suspending: function_suspending,
         managed_returns: function_managed_returns,
-        managed_layouts,
         ..
     } = catalog;
     let NativeTailFrame {
@@ -474,33 +487,19 @@ fn emit_pure_tail_body(
         NativeExpr::Let { bindings, body } => {
             let mut locals = params.to_vec();
             for binding in bindings {
-                let value = emit_expr(
-                    builder,
-                    module,
-                    binding,
-                    &locals,
-                    function_ids,
-                    managed_layouts,
-                    error_block,
-                )?;
+                let value = emit_expr(builder, module, binding, &locals, scope, error_block)?;
                 locals.push(value);
             }
-            emit_pure_tail_body(builder, module, body, &locals, catalog, tail)
+            emit_pure_tail_path(builder, module, body, &locals, catalog, tail, scope)
         }
         NativeExpr::If { clauses } => {
             for (condition, body) in clauses {
                 if matches!(condition, NativeExpr::Bool(true)) {
-                    return emit_pure_tail_body(builder, module, body, params, catalog, tail);
+                    return emit_pure_tail_path(
+                        builder, module, body, params, catalog, tail, scope,
+                    );
                 }
-                let condition = emit_expr(
-                    builder,
-                    module,
-                    condition,
-                    params,
-                    function_ids,
-                    managed_layouts,
-                    error_block,
-                )?;
+                let condition = emit_expr(builder, module, condition, params, scope, error_block)?;
                 let selected = builder.create_block();
                 let next = builder.create_block();
                 let is_true = builder.ins().icmp_imm_s(
@@ -510,7 +509,9 @@ fn emit_pure_tail_body(
                 );
                 builder.ins().brif(is_true, selected, &[], next, &[]);
                 builder.switch_to_block(selected);
-                emit_pure_tail_body(builder, module, body, params, catalog, tail)?;
+                let branch = scope.mark();
+                emit_pure_tail_path(builder, module, body, params, catalog, tail, scope)?;
+                scope.restore(branch);
                 builder.switch_to_block(next);
             }
             let status = builder
@@ -538,17 +539,7 @@ fn emit_pure_tail_body(
             })?;
             let mut call_args = args
                 .iter()
-                .map(|argument| {
-                    emit_expr(
-                        builder,
-                        module,
-                        argument,
-                        params,
-                        function_ids,
-                        managed_layouts,
-                        error_block,
-                    )
-                })
+                .map(|argument| emit_expr(builder, module, argument, params, scope, error_block))
                 .collect::<Result<Vec<_>, _>>()?;
             call_args.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
             let function_ref = declare_image_func_in_func(module, function_id, builder.func);
@@ -620,15 +611,7 @@ fn emit_pure_tail_body(
                 );
             }
             let (callee, arguments) = super::indirect::emit_operands(callee, args, |operand| {
-                emit_expr(
-                    builder,
-                    module,
-                    operand,
-                    params,
-                    function_ids,
-                    managed_layouts,
-                    error_block,
-                )
+                emit_expr(builder, module, operand, params, scope, error_block)
             })?;
             let call_value = super::indirect::emit_invoke_closure(
                 builder,
@@ -674,17 +657,7 @@ fn emit_pure_tail_body(
         NativeExpr::TailCall { function, args, .. } => {
             let argument_values = args
                 .iter()
-                .map(|arg| {
-                    emit_expr(
-                        builder,
-                        module,
-                        arg,
-                        params,
-                        function_ids,
-                        managed_layouts,
-                        error_block,
-                    )
-                })
+                .map(|arg| emit_expr(builder, module, arg, params, scope, error_block))
                 .collect::<Result<Vec<_>, _>>()?;
             let mut values = argument_values.clone();
             values.splice(0..0, params[..RUNTIME_ARGUMENT_COUNT].iter().copied());
@@ -746,15 +719,7 @@ fn emit_pure_tail_body(
             Ok(())
         }
         _ => {
-            let value = emit_expr(
-                builder,
-                module,
-                body,
-                params,
-                function_ids,
-                managed_layouts,
-                error_block,
-            )?;
+            let value = emit_expr(builder, module, body, params, scope, error_block)?;
             let ok = builder.ins().iconst(types::I32, i64::from(status::OK));
             builder.ins().return_(&[ok, value]);
             Ok(())

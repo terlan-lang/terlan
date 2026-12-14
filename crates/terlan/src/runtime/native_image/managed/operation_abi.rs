@@ -570,7 +570,7 @@ pub(crate) fn execute_managed_operation(
 
 #[path = "operation_abi/codec.rs"]
 mod codec;
-pub(super) use codec::decode_projection_operation;
+pub(crate) use codec::decode_projection_operation;
 use codec::{decode_operation, header, ManagedOperation};
 
 fn field_at(encoded: &[u8], offset: usize) -> Result<usize, ManagedMemoryError> {
