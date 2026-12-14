@@ -1431,7 +1431,6 @@ grep -Fq 'TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts"' <<< "$workspace_suite"
 grep -Fq 'cargo test --profile dev --locked -p terlan --lib' <<< "$workspace_suite"
 grep -Fq -- '--features validation-union --no-run' <<< "$workspace_suite"
 grep -Fq 'shard_count=$("$orchestrator_path" --library-shard-count)' <<< "$workspace_suite"
-grep -Fq 'shard <= shard_count' <<< "$workspace_suite"
 grep -Fq 'TERLAN_TEST_SUITE_SCOPE="library-shard-$shard"' <<< "$workspace_suite"
 grep -Fq 'TERLAN_TEST_REQUIRE_SHARD_RECEIPTS=' <<< "$workspace_suite"
 grep -Fq 'parallel Rust library shards failed' <<< "$workspace_suite"
@@ -2487,6 +2486,20 @@ if scope.startswith('library-shard-'):
         data['peak'] = max(data['peak'], data['active'])
         data['seen'].append(shard)
         state.seek(0); state.truncate(); json.dump(data, state)
+    if os.environ.get("MOCK_WAIT_ANY"):
+        # Owner 5 can finish only after another owner has reused the
+        # slot left by owner 4. A FIFO wait would block here.
+        if shard == 5:
+            pathlib.Path("started").touch()
+        if shard == 3:
+            assert pathlib.Path("started").exists(), "longest shard was left to the end"
+            pathlib.Path("replacement").touch()
+        signal = {4: "started", 5: "replacement"}.get(shard)
+        if signal:
+            deadline = time.monotonic() + 10
+            while not pathlib.Path(signal).exists():
+                assert time.monotonic() < deadline, "idle slot was not reused"
+                time.sleep(0.01)
     time.sleep(0.06 if shard % 2 else 0.02)
     with open('state', 'r+') as state:
         fcntl.flock(state, fcntl.LOCK_EX)
@@ -2502,8 +2515,11 @@ report.parent.mkdir(parents=True, exist_ok=True)
 report.write_text('{}')
 ORCHESTRATOR
   chmod +x "$orchestrator_path"
-  for failed_shard in '' 2; do
-    rm -f state closed
+  if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
+    export MOCK_WAIT_ANY=1
+  fi
+  for failed_shard in '' 4 2 1; do
+    rm -f state closed replacement started
     export MOCK_FAIL_SHARD="$failed_shard"
     status=0
     run_workspace_suite || status=$?

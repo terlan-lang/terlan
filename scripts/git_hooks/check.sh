@@ -1010,10 +1010,41 @@ run_workspace_suite() {
     fi
     echo "pre-commit: Rust library shards: $shard_count owners, at most $shard_jobs concurrent"
     status=0
-    for ((shard = 1; shard <= shard_count; shard++)); do
+    # The final partition includes the long browser interop check. Start
+    # from that end so the other owners can finish while it is running.
+    local finished slot
+    for ((shard = shard_count; shard >= 1; shard--)); do
       if (( ${#pids[@]} >= shard_jobs )); then
-        if ! wait "${pids[0]}"; then status=1; fi
-        pids=("${pids[@]:1}")
+        finished=
+        # A completed child can disappear from Bash's active jobs while
+        # its exact PID status remains available to wait.
+        for pid in "${pids[@]}"; do
+          if ! kill -0 "$pid" 2>/dev/null; then
+            finished=$pid
+            break
+          fi
+        done
+        if [[ -n "$finished" ]]; then
+          if ! wait "$finished"; then status=1; fi
+        elif (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
+          # Restrict wait to this suite so other hook jobs keep their status.
+          if ! wait -n -p finished "${pids[@]}" 2>/dev/null && [[ -n "${finished:-}" ]]; then
+            status=1
+          fi
+        fi
+        # Older shells and jobs that finished during the scan still have
+        # explicit PID statuses. Never count an unobserved exit as a pass.
+        if [[ -z "${finished:-}" ]]; then
+          finished=${pids[0]}
+          if ! wait "$finished"; then status=1; fi
+        fi
+        for slot in "${!pids[@]}"; do
+          if [[ "${pids[slot]}" == "$finished" ]]; then
+            unset 'pids[slot]'
+            break
+          fi
+        done
+        pids=("${pids[@]}")
       fi
       TERLC="$TERLAN_RUST_SUITE_TERLC" \
       TERLAN_VALIDATION_BOOTSTRAPPED=1 \
