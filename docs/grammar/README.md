@@ -293,6 +293,27 @@ name and arity are visible. External code may use values of the opaque type but
 may not construct, deconstruct, or coerce them through the representation type
 unless public functions expose that behavior.
 
+A constructor with the same name as an opaque type owns calls to that name.
+Inside its own body a one-argument call wraps the representation. Other
+functions in the defining module call the declared constructor, even when
+the argument count differs. An arity error cannot bypass validation.
+
+When two factories need to wrap independently, give both factories distinct
+names and leave the type name available for wrapping inside the module.
+
+```terlan
+module measures.Weight.
+import std.core.Result.{Result, Ok, Err}.
+pub opaque type Weight = Int.
+pub type Failure: Int = NEGATIVE = 1.
+
+pub from_total(n: Int): Result[Weight, Failure] ->
+    if { n < 0 -> Err(Failure.NEGATIVE); _ -> Ok(Weight(n)) }.
+
+pub from_net(gross: Int, tare: Int): Result[Weight, Failure] ->
+    if { tare < 0 or gross < tare -> Err(Failure.NEGATIVE); _ -> Ok(Weight(gross - tare)) }.
+```
+
 ## Module interfaces
 
 Declare a public contract in the module's `.terl` source. The compiler derives

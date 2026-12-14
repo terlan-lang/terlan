@@ -81,3 +81,35 @@ pub inspect(event: Event): Int -> case event {
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn explicit_opaque_factory_shadows_wrapping_only_outside_its_body() {
+    let source = r#"
+module probe.Factory.
+import std.core.Result.{Result, Ok, Err}.
+pub opaque type Weight = Int.
+pub type Failure: Int = NEGATIVE = 1.
+pub constructor Weight {
+    (a: Int, b: Int): Result[Weight, Failure] ->
+        if { a < 0 -> Err(Failure.NEGATIVE); _ -> Ok(Weight(a + b)) }
+}.
+pub from_total(n: Int): Result[Weight, Failure] -> Ok(Weight(n)).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let error = &diagnostics[0];
+    assert!(
+        error
+            .message
+            .contains("constructor Weight has arity mismatch"),
+        "{diagnostics:?}"
+    );
+    assert_eq!(&source[error.span.start..error.span.end], "Weight(n)");
+    for valid in [
+        source.replace("constructor Weight", "constructor FromParts"),
+        source.replace("Ok(Weight(n))", "Weight(n, 0)"),
+    ] {
+        let diagnostics = check_syntax_output(&valid);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+}
