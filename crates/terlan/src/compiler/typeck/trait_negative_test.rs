@@ -548,3 +548,50 @@ pub save[T: Persistable](value: T): Int -> 1."#,
         "{diagnostics:?}"
     );
 }
+
+/// Imported handles stay non-durable through renaming, records and containers.
+#[test]
+fn snapshot_checks_opaque_provider_identity() {
+    let providers = [
+        r#"module std.vm.PersistentActor.
+pub trait Persistable[T] { (value: T) persist(): T. }.
+pub impl Persistable[T] for T { (value: T) persist(): T -> value. }.
+pub save[T: Persistable](value: T): Int -> 1."#,
+        r#"module data.Stream.
+pub opaque type Cursor.
+pub struct Packet[T] { data: T }.
+pub struct Wrapper { packet: Packet[Cursor] }."#,
+        "module std.vm.Bytes. pub opaque type Bytes.",
+    ];
+    let cases = [
+        ("import data.Stream.{Cursor as Handle}.", "Handle", true),
+        ("import data.Stream.{Wrapper}.", "List[Wrapper]", true),
+        ("opaque type Cursor.", "Cursor", true),
+        (
+            "opaque type Cursor. opaque type Local = {Int, Cursor}.",
+            "Local",
+            true,
+        ),
+        ("struct Cursor { index: Int }.", "Cursor", false),
+        ("opaque type Count = Int.", "Count", false),
+        ("import std.vm.Bytes.{Bytes}.", "List[Bytes]", false),
+        ("opaque type Bytes.", "Bytes", true),
+    ];
+    for (decl, ty, denied) in cases {
+        let source = format!(
+            "module app.Write. import std.vm.PersistentActor.{{Persistable, save}}. {decl}
+             pub write(data: {ty}): Int -> save(data)."
+        );
+        let diagnostics = check_syntax_output_with_interfaces(&source, &providers);
+        if denied {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("non_persistable_state")),
+                "{decl} {ty}: {diagnostics:?}"
+            );
+        } else {
+            assert!(diagnostics.is_empty(), "{decl} {ty}: {diagnostics:?}");
+        }
+    }
+}

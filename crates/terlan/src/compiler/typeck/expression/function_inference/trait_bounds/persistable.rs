@@ -58,7 +58,30 @@ pub(super) fn check(
                 ) {
                     return Err(reject(format!("{} belongs to an actor", pretty_type(&ty))));
                 }
+                // Only VM value codecs can justify storing opaque values
+                // without examining their representation. Always check their
+                // type arguments, including empty containers.
+                if has_value_codec(owner, name) {
+                    pending.extend(args.iter().cloned());
+                    continue;
+                }
                 if owner == ctx.current_module {
+                    if let Some(alias) = ctx.aliases.get(name).filter(|alias| alias.is_opaque) {
+                        if alias.body == Type::Never || alias.params.len() != args.len() {
+                            return Err(reject(format!(
+                                "{} has no durable representation",
+                                pretty_type(&ty)
+                            )));
+                        }
+                        let mapping = alias
+                            .params
+                            .iter()
+                            .copied()
+                            .zip(args.iter().cloned())
+                            .collect();
+                        pending.push(substitute_type_vars(&alias.body, &mapping));
+                        continue;
+                    }
                     if let Some(scheme) = ctx.struct_schemes.get(name) {
                         if scheme.params.len() != args.len() {
                             return Err(reject(format!("incomplete record {}", pretty_type(&ty))));
@@ -84,6 +107,14 @@ pub(super) fn check(
                         continue;
                     }
                 } else if let Some(provider) = ctx.interface_map.get(owner) {
+                    // Interfaces deliberately hide opaque bodies. A blanket
+                    // implementation alone is no proof that a handle is data.
+                    if provider.opaque_types.contains(name) {
+                        return Err(reject(format!(
+                            "{} has no public durable representation",
+                            pretty_type(&ty)
+                        )));
+                    }
                     if let Some(fields) = provider.struct_fields.get(name) {
                         let params = provider
                             .type_params
@@ -112,6 +143,12 @@ pub(super) fn check(
                 pending.push((**element).clone())
             }
             Type::Map(fields) => pending.extend(fields.iter().map(|f| f.value.clone())),
+            Type::Term | Type::Dynamic | Type::Existential { .. } => {
+                return Err(reject(format!(
+                    "{} hides the stored value type",
+                    pretty_type(&ty)
+                )));
+            }
             Type::Function { .. } | Type::Callable { .. } => {
                 return Err(reject("a callable cannot be restored as data".to_owned()))
             }
@@ -119,6 +156,18 @@ pub(super) fn check(
         }
     }
     Ok(())
+}
+
+/// These VM terms have a structural encoding independent of native handles.
+fn has_value_codec(owner: &str, name: &str) -> bool {
+    matches!(
+        (owner, name),
+        ("std.vm.Bytes", "Bytes")
+            | ("std.vm.BitString", "BitString")
+            | ("std.collections.List", "List")
+            | ("std.collections.Map", "Map")
+            | ("std.collections.Set", "Set")
+    )
 }
 
 /// Bound both the depth of nested substitutions and total type traversal.
