@@ -427,6 +427,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                     CallFailure::Argument(_, message) | CallFailure::Call(message) => message,
                 };
                 if message.starts_with("unproven_implication:")
+                    || message.starts_with("non_persistable_state:")
                     || message.starts_with("unproven record key:")
                     || message.starts_with("unproven record payload:")
                     || (message.contains("trait bound") && message.contains("explicitly denied"))

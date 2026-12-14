@@ -484,3 +484,67 @@ pub trait Encode[T] { (value: T) encode(): String. }.\n",
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
+
+/// Wrapping a handle or an explicitly denied value cannot make it durable.
+#[test]
+fn snapshot_rejects_nested_actor_state() {
+    for (declaration, ty, expected) in [
+        ("", "Process[Int]", "Process"),
+        ("", "Message[Int]", "Message"),
+        ("", "Resource[Int]", "Resource"),
+        ("struct Data { items: List[{Int, Process[Int]}] }.", "Data", "Process"),
+        ("struct Box[T] { item: T }.", "Box[Message[Int]]", "Message"),
+        ("struct Hidden { value: Int }. impl not Persistable[Hidden]. struct Data { hidden: Hidden }.", "Data", "Hidden"),
+    ] {
+        let source = format!(r#"
+module forbidden.
+import std.vm.PersistentActor.{{ActorId, SchemaId, SnapshotPlan, Persistable, snapshot}}.
+import std.vm.Process.{{Process, Resource}}.
+import std.vm.Message.{{Message}}.
+{declaration}
+pub plan(actor: ActorId, schema: SchemaId, state: {ty}): SnapshotPlan ->
+    actor.snapshot(schema, 1, state).
+"#);
+        let diagnostics=check_syntax_output_with_std_interfaces(&source,"std/vm/PersistentActor.terl");
+        assert!(diagnostics.iter().any(|d|d.message.contains("non_persistable_state") && d.message.contains(expected)), "{ty}: {diagnostics:?}");
+    }
+}
+
+/// Only a binding to the VM resource carries its restriction.
+#[test]
+fn snapshot_accepts_local_process_record() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module ordinary.
+import std.vm.PersistentActor.{ActorId, SchemaId, SnapshotPlan, Persistable, snapshot}.
+pub struct Process[T] { value: T }.
+pub plan(actor: ActorId, schema: SchemaId, state: Process[Int]): SnapshotPlan ->
+    actor.snapshot(schema, 1, state).
+"#,
+        "std/vm/PersistentActor.terl",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// The caller cannot omit an actor-local field by importing a record alone.
+#[test]
+fn snapshot_checks_foreign_record_storage() {
+    let contracts = [
+        r#"module std.vm.PersistentActor.
+pub trait Persistable[T] { (value: T) persist(): T. }.
+pub impl Persistable[T] for T { (value: T) persist(): T -> value. }.
+pub save[T: Persistable](value: T): Int -> 1."#,
+        "module std.vm.Process. pub opaque type Process[T].",
+        "module account.Data. import std.vm.Process.{Process as Child}. pub struct Data { child: Child[Int] }.",
+    ];
+    let diagnostics=check_syntax_output_with_interfaces(
+        "module account.Writer. import std.vm.PersistentActor.{Persistable, save}. import account.Data.{Data}. pub write(data: Data): Int -> save(data).",
+        &contracts,
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("non_persistable_state") && d.message.contains("Process")),
+        "{diagnostics:?}"
+    );
+}

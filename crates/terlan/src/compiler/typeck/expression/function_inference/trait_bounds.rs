@@ -2,6 +2,7 @@ use super::*;
 
 mod js_record_bounds;
 mod json_encodable;
+mod persistable;
 mod record_field_type;
 mod record_payload;
 mod record_shape_bound;
@@ -541,6 +542,9 @@ fn check_function_bounds_with_structural_subst(
             .into());
         }
 
+        if let [state] = resolved_args.as_slice() {
+            persistable::check(&bound.trait_name, state, context, ctx)?;
+        }
         if !trait_has_bound_implementation(&bound.trait_name, &resolved_args, ctx) {
             return Err(format!(
                 "at `{}` call site: expected trait bound `{}`",

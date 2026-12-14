@@ -471,6 +471,24 @@ fn infer_qualified_interface_struct_field(
         return Some(Type::Dynamic);
     }
 
+    Some(interface_field_type(
+        interface,
+        generic_params,
+        &field_signature.annotation,
+        args,
+        ctx,
+    ))
+}
+
+/// Resolve the provider's type names before substituting the caller's actual
+/// arguments. Inspecting storage for evidence never grants field access.
+pub(super) fn interface_field_type(
+    interface: &ModuleInterface,
+    generic_params: &[String],
+    annotation: &str,
+    args: &[Type],
+    ctx: &ExprInferContext<'_>,
+) -> Type {
     let mut vars = HashMap::new();
     let mut next_var: TypeVarId = 0;
     for param in generic_params {
@@ -479,13 +497,8 @@ fn infer_qualified_interface_struct_field(
     }
     let mut type_names = interface_type_names(interface);
     type_names.extend(unique_global_alias_short_names(ctx.aliases));
-    let parsed = parse_type_expr(
-        &field_signature.annotation,
-        &type_names,
-        &mut vars,
-        &mut next_var,
-    )
-    .unwrap_or(Type::Dynamic);
+    let parsed =
+        parse_type_expr(annotation, &type_names, &mut vars, &mut next_var).unwrap_or(Type::Dynamic);
     let parsed = expand_type_aliases(&parsed, &interface_type_aliases(interface));
     let parsed = qualify_type_names(&parsed, &interface_qualified_type_names(interface));
     let parsed = expand_interface_global_aliases(&parsed, ctx.aliases);
@@ -494,7 +507,7 @@ fn infer_qualified_interface_struct_field(
         .enumerate()
         .map(|(index, _)| (index, args[index].clone()))
         .collect::<HashMap<_, _>>();
-    Some(substitute_type_vars(&parsed, &mapping))
+    substitute_type_vars(&parsed, &mapping)
 }
 
 /// Infers `Module.function` as an imported function value.
