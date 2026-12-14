@@ -161,3 +161,34 @@ fn checked_source_preserves_only_the_matching_directory_owner() {
     assert!(read_manifest(cache.path(), "app.Moved").is_some());
     assert!(read_manifest(cache.path(), "app.Standalone").is_some());
 }
+
+#[test]
+fn concurrent_checked_sources_keep_their_directory_owners() {
+    let cache = tempdir().unwrap();
+    let roots = (0..4).map(|_| tempdir().unwrap()).collect::<Vec<_>>();
+    let start = std::sync::Barrier::new(roots.len());
+    std::thread::scope(|scope| {
+        for (index, root) in roots.iter().enumerate() {
+            let cache = cache.path();
+            let start = &start;
+            scope.spawn(move || {
+                let module = format!("demo.Module{index}");
+                let source = root.path().join("Main.terl");
+                fs::write(&source, "source").unwrap();
+                start.wait();
+                for version in 0..8 {
+                    let entry = publication(&module, "checked", version);
+                    super::publish_directory(cache, root.path(), std::slice::from_ref(&entry))
+                        .unwrap();
+                    super::publish_checked_source(cache, &source, &entry).unwrap();
+                }
+            });
+        }
+    });
+    for (index, root) in roots.iter().enumerate() {
+        let module = format!("demo.Module{index}");
+        assert_eq!(read_manifest(cache.path(), &module).unwrap().source_hash, 7);
+        super::publish_directory(cache.path(), root.path(), &[]).unwrap();
+        assert!(read_interface(cache.path(), &module).is_none());
+    }
+}

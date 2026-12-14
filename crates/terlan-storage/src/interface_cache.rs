@@ -160,8 +160,10 @@ fn publish_batch(
         )
     })?;
     let mut connection = open_writable(cache_dir)?;
+    // Reserve the writer before reading directory ownership. Two deferred
+    // readers cannot both upgrade to writers, even with a busy timeout.
     let transaction = connection
-        .transaction()
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|error| format!("cannot start interface cache transaction: {error}"))?;
     if let Scope::Directory(root) = scope {
         replace_directory_members(&transaction, root, entries)
