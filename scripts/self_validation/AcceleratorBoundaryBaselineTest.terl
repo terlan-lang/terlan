@@ -169,7 +169,12 @@ package_evidence_from_json(contract: Json, report: Json): Json ->
     } else {
         _ -> Json.null()
     };
-    (let evidence = Json.object(); let _contract_schema = evidence.put("contract_schema", Json.string("terlan.cuda-baseline-contract.v1")); let _execution_schema = evidence.put("execution_schema", Json.string("terlan.cuda-baseline-freeze.v1")); let _interfaces = evidence.put("interfaces", string_array(interface_names)); let _package = evidence.put("package", package); evidence).
+    let evidence = Json.object();
+    let _contract_schema = evidence.put("contract_schema", Json.string("terlan.cuda-baseline-contract.v1"));
+    let _execution_schema = evidence.put("execution_schema", Json.string("terlan.cuda-baseline-freeze.v1"));
+    let _interfaces = evidence.put("interfaces", string_array(interface_names));
+    let _package = evidence.put("package", package);
+    evidence.
 
 string_field(value: Json, name: String): Option[String] ->
     when {

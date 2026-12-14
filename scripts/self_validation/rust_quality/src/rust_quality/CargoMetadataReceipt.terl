@@ -219,24 +219,24 @@ file_cases(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let attempt = fixture_attempt(source);
-when {
-    Ok(_source) <- File.write_text(path, source);
-    Ok(_attempt) <- File.write_text(attempt_path, attempt);
-    Ok(_valid) <- read(root);
-    Ok(_corrupt) <- File.write_text(path, String.append(source, " "));
-    Err(_bad_hash) <- read(root);
-    Ok(_restored) <- File.write_text(path, source);
-    Ok(_failed) <- File.write_text(attempt_path, String.replace(attempt, "succeeded", "failed"));
-    Err(_failed_attempt) <- read(root);
-    Ok(_removed) <- File.delete(attempt_path);
-    Err(_missing_attempt) <- read(root);
-    Err(_over_limit) <- read_sized(path, 1);
-    Ok(untouched) <- File.read_text(path)
-} else {
-    _ -> false
-};
-untouched == source).
+    let attempt = fixture_attempt(source);
+    when {
+        Ok(_source) <- File.write_text(path, source);
+        Ok(_attempt) <- File.write_text(attempt_path, attempt);
+        Ok(_valid) <- read(root);
+        Ok(_corrupt) <- File.write_text(path, String.append(source, " "));
+        Err(_bad_hash) <- read(root);
+        Ok(_restored) <- File.write_text(path, source);
+        Ok(_failed) <- File.write_text(attempt_path, String.replace(attempt, "succeeded", "failed"));
+        Err(_failed_attempt) <- read(root);
+        Ok(_removed) <- File.delete(attempt_path);
+        Err(_missing_attempt) <- read(root);
+        Err(_over_limit) <- read_sized(path, 1);
+        Ok(untouched) <- File.read_text(path)
+    } else {
+        _ -> false
+    };
+    untouched == source.
 
 file_self_test(): Bool ->
     when {
@@ -244,13 +244,13 @@ file_self_test(): Bool ->
     } else {
         _ -> false
     };
-    (let passed = file_cases(root);
-when {
-    Ok(_removed) <- Directory.remove_all(root)
-} else {
-    _ -> false
-};
-passed).
+    let passed = file_cases(root);
+    when {
+        Ok(_removed) <- Directory.remove_all(root)
+    } else {
+        _ -> false
+    };
+    passed.
 
 /**
  * Checks byte admission and the actual filesystem handoff with owned cleanup.

@@ -149,17 +149,17 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = exercise(root, origin, vm, image);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "AOT preparation rehearsal passed: cold, warm, optional inputs, changed evidence, rejected revision, recovery";
-            _ -> "AOT preparation rehearsal failed"
-        },
-    );
-valid and removed).
+    let valid = exercise(root, origin, vm, image);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "AOT preparation rehearsal passed: cold, warm, optional inputs, changed evidence, rejected revision, recovery";
+                _ -> "AOT preparation rehearsal failed"
+            },
+        );
+    valid and removed.

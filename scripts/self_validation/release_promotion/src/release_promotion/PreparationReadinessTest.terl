@@ -194,13 +194,13 @@ inventory_scale(origin: String): Bool ->
         Err(reason) -> fail(concat(["inventory scale: ", reason]));
         _ -> fail("inventory scale")
     };
-    (let paths = split(source, "\n");
-let valid = CandidateFiles.merge_self_test(paths);
-let _printed =
-    Console.println(
-        append("[readiness rehearsal] merging tracked paths: ", to_string(length(paths))),
-    );
-valid).
+    let paths = split(source, "\n");
+    let valid = CandidateFiles.merge_self_test(paths);
+    let _printed =
+        Console.println(
+            append("[readiness rehearsal] merging tracked paths: ", to_string(length(paths))),
+        );
+    valid.
 
 /**
  * Executes the actual graph; constructed reports are not release certification.
@@ -211,26 +211,26 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> fail("temporary fixture directory")
     };
-    (let valid =
-    supported_artifact_platform_contract()
-        and inventory_scale(origin)
-        and fixture(root, origin, vm, image)
-        and cold_and_warm(root)
-        and interrupted(root)
-        and invalidated(root);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        Err(_reason) -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "readiness owner rehearsal passed";
-            _ -> "readiness owner rehearsal failed"
-        },
-    );
-valid and removed).
+    let valid =
+        supported_artifact_platform_contract()
+            and inventory_scale(origin)
+            and fixture(root, origin, vm, image)
+            and cold_and_warm(root)
+            and interrupted(root)
+            and invalidated(root);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            Err(_reason) -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "readiness owner rehearsal passed";
+                _ -> "readiness owner rehearsal failed"
+            },
+        );
+    valid and removed.
 
 @test
 pub supported_artifact_platform_contract(): Bool ->

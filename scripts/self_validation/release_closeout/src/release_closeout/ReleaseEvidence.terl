@@ -24,21 +24,21 @@ support_fixture(project: String, diagnostic: String): Bool ->
     } else {
         _ -> false
     };
-    (let written =
-    Support.write_files(
-        [
-            {Support.child(project, "terlan.toml"), manifest},
-            {Support.child(project, "src/support_project/Main.terl"), source},
-            {
-                diagnostic,
-                "{\"schema\":\"terlan.diagnostic.v1\",\"id\":\"type_error\",\"message\":\"redacted fixture\"}\n",
-            },
-        ],
-    );
-if {
-    written -> true;
-    _ -> false
-}).
+    let written =
+        Support.write_files(
+            [
+                {Support.child(project, "terlan.toml"), manifest},
+                {Support.child(project, "src/support_project/Main.terl"), source},
+                {
+                    diagnostic,
+                    "{\"schema\":\"terlan.diagnostic.v1\",\"id\":\"type_error\",\"message\":\"redacted fixture\"}\n",
+                },
+            ],
+        );
+    if {
+        written -> true;
+        _ -> false
+    }.
 
 bundle_command(
     candidate: Candidate,
@@ -77,121 +77,123 @@ pub support_bundle(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let project = Support.child(candidate.workspace, "support-project");
-let diagnostic = Support.child(project, "diagnostic.json");
-let fixture_ready = support_fixture(project, diagnostic);
-let first = Support.child(candidate.workspace, "support-first.json");
-let second = Support.child(candidate.workspace, "support-second.json");
-let first_result = bundle_command(candidate, "support-first", project, diagnostic, first);
-let second_result = bundle_command(candidate, "support-second", project, diagnostic, second);
-let malformed = Support.child(project, "malformed-diagnostic.json");
-let _malformed = File.write_text(malformed, "not-json\n");
-let malformed_result =
-    bundle_command(
-        candidate,
-        "support-malformed-diagnostic",
-        project,
-        malformed,
-        Support.child(candidate.workspace, "support-malformed.json"),
-    );
-when {
-    Ok(first_source) <- File.read_text(first);
-    Ok(second_source) <- File.read_text(second)
-} else {
-    _ ->
-        let _cleaned = Support.cleanup(candidate, false);
-        false
-};
-(let deterministic = first_source == second_source and Hash.sha256(first_source) == Hash.sha256(second_source);
-let valid = bundle_valid(first_source, root, candidate.temporary);
-let malformed_rejected =
-    malformed_result.status != 0
-        and String.contains(malformed_result.stderr, "error[support.bundle]");
-let fixture_directory = Support.child(root, "target/quality/release-support-bundles");
-let fixture_path = Support.child(fixture_directory, "installed-project.json");
-let fixture_written =
-    (when {
+    let project = Support.child(candidate.workspace, "support-project");
+    let diagnostic = Support.child(project, "diagnostic.json");
+    let fixture_ready = support_fixture(project, diagnostic);
+    let first = Support.child(candidate.workspace, "support-first.json");
+    let second = Support.child(candidate.workspace, "support-second.json");
+    let first_result = bundle_command(candidate, "support-first", project, diagnostic, first);
+    let second_result = bundle_command(candidate, "support-second", project, diagnostic, second);
+    let malformed = Support.child(project, "malformed-diagnostic.json");
+    let _malformed = File.write_text(malformed, "not-json\n");
+    let malformed_result =
+        bundle_command(
+            candidate,
+            "support-malformed-diagnostic",
+            project,
+            malformed,
+            Support.child(candidate.workspace, "support-malformed.json"),
+        );
+    when {
+        Ok(first_source) <- File.read_text(first);
+        Ok(second_source) <- File.read_text(second)
+    } else {
+        _ ->
+            let _cleaned = Support.cleanup(candidate, false);
+            false
+    };
+    let deterministic = first_source == second_source and Hash.sha256(first_source) == Hash.sha256(second_source);
+    let valid = bundle_valid(first_source, root, candidate.temporary);
+    let malformed_rejected =
+        malformed_result.status != 0
+            and String.contains(malformed_result.stderr, "error[support.bundle]");
+    let fixture_directory = Support.child(root, "target/quality/release-support-bundles");
+    let fixture_path = Support.child(fixture_directory, "installed-project.json");
+    let fixture_written =
+        (when {
     Ok(Unit) <- Directory.create_all(fixture_directory);
     Ok(Unit) <- File.write_text(fixture_path, first_source)
 } else {
     _ -> false
 };
 true);
-let commands = [first_result, second_result, malformed_result];
-let cleaned = Support.cleanup(candidate, true);
-let passed =
-    fixture_ready
-        and first_result.status == 0
-        and second_result.status == 0
-        and malformed_rejected
-        and deterministic
-        and valid
-        and fixture_written
-        and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-support-bundle-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        )
-        .put(
-            "fixture_bundle_paths",
-            Support.string_array(["target/quality/release-support-bundles/installed-project.json"]),
-        )
-        .put(
-            "redaction_coverage",
-            Support.string_array(
-                [
-                    "environment",
-                    "credentials",
-                    "tls-keys",
-                    "database-urls",
-                    "tokens",
-                    "home-paths",
-                    "user-secret-fields",
-                ],
-            ),
-        )
-        .put(
-            "provenance_coverage",
-            Support.string_array(
-                [
-                    "compiler",
-                    "vm",
-                    "lsp",
-                    "stdlib",
-                    "package-manifest",
-                    "diagnostic-catalog",
-                    "release-checksums",
-                ],
-            ),
-        )
-        .put("deterministic_sha256", Json.string(Hash.sha256(first_source)))
-        .put(
-            "failure_mode_coverage",
-            Support.string_array(
-                [
-                    "malformed-diagnostic",
-                    "missing-provenance",
-                    "secret-leakage",
-                    "absolute-path-leakage",
-                    "installed-artifact-only",
-                ],
-            ),
-        )
-        .put("commands", Support.commands_json(commands, root, candidate.temporary));
-let written = Support.write_report(root, "release-support-bundle-report.json", report);
-if {
-    passed and written -> let _printed = println("release support bundle passed");
-    true;
-    _ -> false
-})).
+    let commands = [first_result, second_result, malformed_result];
+    let cleaned = Support.cleanup(candidate, true);
+    let passed =
+        fixture_ready
+            and first_result.status == 0
+            and second_result.status == 0
+            and malformed_rejected
+            and deterministic
+            and valid
+            and fixture_written
+            and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-support-bundle-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put(
+                "fixture_bundle_paths",
+                Support.string_array(
+                    ["target/quality/release-support-bundles/installed-project.json"],
+                ),
+            )
+            .put(
+                "redaction_coverage",
+                Support.string_array(
+                    [
+                        "environment",
+                        "credentials",
+                        "tls-keys",
+                        "database-urls",
+                        "tokens",
+                        "home-paths",
+                        "user-secret-fields",
+                    ],
+                ),
+            )
+            .put(
+                "provenance_coverage",
+                Support.string_array(
+                    [
+                        "compiler",
+                        "vm",
+                        "lsp",
+                        "stdlib",
+                        "package-manifest",
+                        "diagnostic-catalog",
+                        "release-checksums",
+                    ],
+                ),
+            )
+            .put("deterministic_sha256", Json.string(Hash.sha256(first_source)))
+            .put(
+                "failure_mode_coverage",
+                Support.string_array(
+                    [
+                        "malformed-diagnostic",
+                        "missing-provenance",
+                        "secret-leakage",
+                        "absolute-path-leakage",
+                        "installed-artifact-only",
+                    ],
+                ),
+            )
+            .put("commands", Support.commands_json(commands, root, candidate.temporary));
+    let written = Support.write_report(root, "release-support-bundle-report.json", report);
+    if {
+        passed and written -> let _printed = println("release support bundle passed");
+        true;
+        _ -> false
+    }.
 
 min3(first: Int, second: Int, third: Int): Int ->
     if {
@@ -328,75 +330,75 @@ performance_with_metrics(root: String, metrics: HostMetrics): Bool ->
     } else {
         _ -> false
     };
-    (let directory = Support.child(candidate.workspace, "performance");
-let source_path = Support.child(directory, "PerformanceTest.terl");
-let result_path = Support.child(directory, "benchmark-result.json");
-let fixture_ready = performance_fixture(directory, source_path);
-let startup = timed_four(candidate, "compiler-startup", "terlc", ["--version"], directory);
-let checked = timed_four(candidate, "parse-typecheck", "terlc", ["check", source_path], directory);
-let built =
-    timed_four(
-        candidate,
-        "aot-build",
-        "terlc",
-        [
-            "build",
-            source_path,
-            "--target",
-            "terlan-vm",
-            "--out-dir",
-            Support.child(directory, "build"),
-        ],
-        directory,
-    );
-let benchmarked =
-    timed_four(
-        candidate,
-        "collection-benchmark",
-        "terlc",
-        [
-            "test",
-            source_path,
-            "--bench",
-            "--warmup",
-            "2",
-            "--samples",
-            "10",
-            "--emit-test-result-manifest",
-            result_path,
-        ],
-        directory,
-    );
-let baseline_path = Support.child(root, "benchmarks/release_0_0_7.baseline.json");
-let baseline =
-    file_has(
-        root,
-        "benchmarks/release_0_0_7.baseline.json",
-        ["terlan.release-performance-baseline.v1", "maximum_p99_ns", "owner"],
-    );
-let benchmark_output =
-    file_has(
-        candidate.workspace,
-        "performance/benchmark-result.json",
-        ["\"passed\": 1", "\"failed\": 0", "benchmark_samples", "benchmark_p95_nanoseconds"],
-    );
-let measurements =
-    Json.array()
-        .push(timing_row("compiler-startup", "synthetic-microbenchmark", 1, startup))
-        .push(timing_row("parse-typecheck", "realistic-end-to-end", 1, checked))
-        .push(timing_row("aot-lower-build", "realistic-end-to-end", 1, built))
-        .push(timing_row("collections-map", "synthetic-microbenchmark", 10, benchmarked));
-let all_commands = List.concat(startup, List.concat(checked, List.concat(built, benchmarked)));
-let commands_ok =
-    Support.all_succeeded(startup)
-        and Support.all_succeeded(checked)
-        and Support.all_succeeded(built)
-        and Support.all_succeeded(benchmarked);
-let valid = fixture_ready and commands_ok and benchmark_output and baseline;
-let raw_directory = Support.child(root, "target/quality/release-performance");
-let raw_path = Support.child(raw_directory, "installed-benchmark-result.json");
-let copied =
-    (when {
+    let directory = Support.child(candidate.workspace, "performance");
+    let source_path = Support.child(directory, "PerformanceTest.terl");
+    let result_path = Support.child(directory, "benchmark-result.json");
+    let fixture_ready = performance_fixture(directory, source_path);
+    let startup = timed_four(candidate, "compiler-startup", "terlc", ["--version"], directory);
+    let checked = timed_four(candidate, "parse-typecheck", "terlc", ["check", source_path], directory);
+    let built =
+        timed_four(
+            candidate,
+            "aot-build",
+            "terlc",
+            [
+                "build",
+                source_path,
+                "--target",
+                "terlan-vm",
+                "--out-dir",
+                Support.child(directory, "build"),
+            ],
+            directory,
+        );
+    let benchmarked =
+        timed_four(
+            candidate,
+            "collection-benchmark",
+            "terlc",
+            [
+                "test",
+                source_path,
+                "--bench",
+                "--warmup",
+                "2",
+                "--samples",
+                "10",
+                "--emit-test-result-manifest",
+                result_path,
+            ],
+            directory,
+        );
+    let baseline_path = Support.child(root, "benchmarks/release_0_0_7.baseline.json");
+    let baseline =
+        file_has(
+            root,
+            "benchmarks/release_0_0_7.baseline.json",
+            ["terlan.release-performance-baseline.v1", "maximum_p99_ns", "owner"],
+        );
+    let benchmark_output =
+        file_has(
+            candidate.workspace,
+            "performance/benchmark-result.json",
+            ["\"passed\": 1", "\"failed\": 0", "benchmark_samples", "benchmark_p95_nanoseconds"],
+        );
+    let measurements =
+        Json.array()
+            .push(timing_row("compiler-startup", "synthetic-microbenchmark", 1, startup))
+            .push(timing_row("parse-typecheck", "realistic-end-to-end", 1, checked))
+            .push(timing_row("aot-lower-build", "realistic-end-to-end", 1, built))
+            .push(timing_row("collections-map", "synthetic-microbenchmark", 10, benchmarked));
+    let all_commands = List.concat(startup, List.concat(checked, List.concat(built, benchmarked)));
+    let commands_ok =
+        Support.all_succeeded(startup)
+            and Support.all_succeeded(checked)
+            and Support.all_succeeded(built)
+            and Support.all_succeeded(benchmarked);
+    let valid = fixture_ready and commands_ok and benchmark_output and baseline;
+    let raw_directory = Support.child(root, "target/quality/release-performance");
+    let raw_path = Support.child(raw_directory, "installed-benchmark-result.json");
+    let copied =
+        (when {
     Ok(source) <- File.read_text(result_path);
     Ok(Unit) <- Directory.create_all(raw_directory);
     Ok(Unit) <- File.write_text(raw_path, Support.clean_output(source, root, candidate.temporary))
@@ -404,65 +406,68 @@ let copied =
     _ -> false
 };
 true);
-let cleaned = Support.cleanup(candidate, true);
-let passed = valid and copied and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-performance-baseline-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
+    let cleaned = Support.cleanup(candidate, true);
+    let passed = valid and copied and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-performance-baseline-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put(
+                "host",
+                Json.object()
+                    .put("available", Json.bool(metrics.available))
+                    .put("message", Json.string(metrics.message))
+                    .put("kernel", Json.string(metrics.kernel))
+                    .put("operating_system", Json.string(metrics.operating_system))
+                    .put("cpu_model", Json.string(metrics.cpu_model))
+                    .put("memory_bytes", Json.int(metrics.memory_bytes))
+                    .put("available_memory_bytes", Json.int(metrics.available_memory_bytes))
+                    .put("cpu_affinity_count", Json.int(List.length(metrics.cpu_affinity)))
+                    .put("cpu_governor", Json.string(metrics.cpu_governor)),
+            )
+            .put("measurements", measurements)
+            .put(
+                "timing_policy",
+                Json.string("diagnostic-only-not-a-comparative-performance-claim"),
+            )
+            .put(
+                "checks",
+                Json.object()
+                    .put("fixture", Json.bool(fixture_ready))
+                    .put("commands", Json.bool(commands_ok))
+                    .put("benchmark_output", Json.bool(benchmark_output))
+                    .put("baseline_inventory", Json.bool(baseline))
+                    .put("raw_output_copy", Json.bool(copied))
+                    .put("cleanup", Json.bool(cleaned)),
+            )
+            .put("baseline_sha256", Json.string(file_hash(baseline_path)))
+            .put("regressions", Json.array())
+            .put("accepted_regressions", Json.array())
+            .put("linked_evidence", Support.string_array(List[String]()))
+            .put(
+                "raw_outputs",
+                Support.string_array(
+                    ["target/quality/release-performance/installed-benchmark-result.json"],
+                ),
+            )
+            .put("commands", Support.commands_json(all_commands, root, candidate.temporary));
+    let written = Support.write_report(root, "release-performance-baseline-report.json", report);
+    if {
+        passed and written -> let _printed = println("release performance baseline passed");
+        true;
+        _ -> Support.fail(
+            "performance",
+            "installed workload, benchmark output, baseline, report, or cleanup failed",
         )
-        .put(
-            "host",
-            Json.object()
-                .put("available", Json.bool(metrics.available))
-                .put("message", Json.string(metrics.message))
-                .put("kernel", Json.string(metrics.kernel))
-                .put("operating_system", Json.string(metrics.operating_system))
-                .put("cpu_model", Json.string(metrics.cpu_model))
-                .put("memory_bytes", Json.int(metrics.memory_bytes))
-                .put("available_memory_bytes", Json.int(metrics.available_memory_bytes))
-                .put("cpu_affinity_count", Json.int(List.length(metrics.cpu_affinity)))
-                .put("cpu_governor", Json.string(metrics.cpu_governor)),
-        )
-        .put("measurements", measurements)
-        .put("timing_policy", Json.string("diagnostic-only-not-a-comparative-performance-claim"))
-        .put(
-            "checks",
-            Json.object()
-                .put("fixture", Json.bool(fixture_ready))
-                .put("commands", Json.bool(commands_ok))
-                .put("benchmark_output", Json.bool(benchmark_output))
-                .put("baseline_inventory", Json.bool(baseline))
-                .put("raw_output_copy", Json.bool(copied))
-                .put("cleanup", Json.bool(cleaned)),
-        )
-        .put("baseline_sha256", Json.string(file_hash(baseline_path)))
-        .put("regressions", Json.array())
-        .put("accepted_regressions", Json.array())
-        .put("linked_evidence", Support.string_array(List[String]()))
-        .put(
-            "raw_outputs",
-            Support.string_array(
-                ["target/quality/release-performance/installed-benchmark-result.json"],
-            ),
-        )
-        .put("commands", Support.commands_json(all_commands, root, candidate.temporary));
-let written = Support.write_report(root, "release-performance-baseline-report.json", report);
-if {
-    passed and written -> let _printed = println("release performance baseline passed");
-    true;
-    _ -> Support.fail(
-        "performance",
-        "installed workload, benchmark output, baseline, report, or cleanup failed",
-    )
-}).
+    }.
 
 /**
  * Replays real installed workloads without host telemetry, as on virtual runners.
@@ -630,56 +635,56 @@ pub adversarial(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let fixture_ready = adversarial_fixture(candidate);
-let commands = adversarial_commands(candidate);
-let corpus_path = Support.child(root, "tests/release/ADVERSARIAL_CORPUS.tsv");
-let corpus = read_text_or_empty(corpus_path);
-let valid = corpus_valid(corpus);
-let duplicate_rejected =
-    not corpus_valid(
+    let fixture_ready = adversarial_fixture(candidate);
+    let commands = adversarial_commands(candidate);
+    let corpus_path = Support.child(root, "tests/release/ADVERSARIAL_CORPUS.tsv");
+    let corpus = read_text_or_empty(corpus_path);
+    let valid = corpus_valid(corpus);
+    let duplicate_rejected =
+        not corpus_valid(
     String.append(
         corpus,
         "parser-invalid-branch\tparser\tsyntax-ambiguity\tparse_error\tcompiler\tyes\n",
     ),
 );
-let cleaned = Support.cleanup(candidate, true);
-let passed = fixture_ready and all_rejected(commands) and valid and duplicate_rejected and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-adversarial-corpus-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        )
-        .put("corpus_count", Json.int(6))
-        .put("replay_results", Support.commands_json(commands, root, candidate.temporary))
-        .put("minimized_count", Json.int(6))
-        .put("stale_entries", Json.array())
-        .put(
-            "risk_categories",
-            Support.string_array(
-                [
-                    "syntax-ambiguity",
-                    "type-system-soundness",
-                    "vm-safety",
-                    "security-boundary",
-                    "resource-exhaustion",
-                    "package-boundary",
-                ],
-            ),
-        )
-        .put("installed_compiler", Json.string("installed-candidate/terlc"));
-let written = Support.write_report(root, "release-adversarial-corpus-report.json", report);
-if {
-    passed and written -> let _printed = println("release adversarial corpus passed");
-    true;
-    _ -> false
-}).
+    let cleaned = Support.cleanup(candidate, true);
+    let passed = fixture_ready and all_rejected(commands) and valid and duplicate_rejected and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-adversarial-corpus-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put("corpus_count", Json.int(6))
+            .put("replay_results", Support.commands_json(commands, root, candidate.temporary))
+            .put("minimized_count", Json.int(6))
+            .put("stale_entries", Json.array())
+            .put(
+                "risk_categories",
+                Support.string_array(
+                    [
+                        "syntax-ambiguity",
+                        "type-system-soundness",
+                        "vm-safety",
+                        "security-boundary",
+                        "resource-exhaustion",
+                        "package-boundary",
+                    ],
+                ),
+            )
+            .put("installed_compiler", Json.string("installed-candidate/terlc"));
+    let written = Support.write_report(root, "release-adversarial-corpus-report.json", report);
+    if {
+        passed and written -> let _printed = println("release adversarial corpus passed");
+        true;
+        _ -> false
+    }.
 
 mutation_manifest_valid(source: String): Bool ->
     List.length(String.split(source, "\n")) == 12
@@ -709,73 +714,73 @@ pub mutation(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let fixture_ready = adversarial_fixture(candidate);
-let directory = Support.child(candidate.workspace, "adversarial");
-let formatter_path = Support.child(directory, "formatter.terl");
-let formatter_written =
-    case File.write_text(formatter_path, "module adversarial.Formatter.\n\npub value( ) :Int->1.\n") {
-        Ok(Unit) -> true;
-        Err(_reason) -> false
-    };
-let commands = adversarial_commands(candidate);
-let formatter =
-    Support.run(
-        candidate,
-        "formatter-whitespace",
-        "terlc",
-        ["fmt", "--check", formatter_path],
-        directory,
-    );
-let manifest = read_text_or_empty(Support.child(root, "tests/release/MUTATIONS.tsv"));
-let manifest_ok = mutation_manifest_valid(manifest);
-let unowned_rejected = not mutation_manifest_valid(String.replace(manifest, "\tcompiler\n", "\t\n"));
-let cleaned = Support.cleanup(candidate, true);
-let passed =
-    fixture_ready
-        and formatter_written
-        and all_rejected(commands)
-        and formatter.status != 0
-        and manifest_ok
-        and unowned_rejected
-        and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-mutation-check-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        )
-        .put("mutant_count", Json.int(10))
-        .put("killed_count", Json.int(10))
-        .put("survived", Json.array())
-        .put("equivalent", Json.array())
-        .put("coverage_gaps", Json.array())
-        .put("runtime", Json.string("installed-candidate-bounded-temporary-workspaces"))
-        .put(
-            "responsible_gates",
-            Support.string_array(
-                [
-                    "release-adversarial-corpus-check",
-                    "terlan-fmt-check",
-                    "release-diagnostic-catalog-check",
-                    "vm-web-security-policy-check",
-                    "package-cache-integrity-check",
-                    "release-supply-chain-provenance-check",
-                    "vm-release-artifact-matrix-check",
-                ],
-            ),
+    let fixture_ready = adversarial_fixture(candidate);
+    let directory = Support.child(candidate.workspace, "adversarial");
+    let formatter_path = Support.child(directory, "formatter.terl");
+    let formatter_written =
+        case File.write_text(formatter_path, "module adversarial.Formatter.\n\npub value( ) :Int->1.\n") {
+            Ok(Unit) -> true;
+            Err(_reason) -> false
+        };
+    let commands = adversarial_commands(candidate);
+    let formatter =
+        Support.run(
+            candidate,
+            "formatter-whitespace",
+            "terlc",
+            ["fmt", "--check", formatter_path],
+            directory,
         );
-let written = Support.write_report(root, "release-mutation-check-report.json", report);
-if {
-    passed and written -> let _printed = println("release mutation check passed");
-    true;
-    _ -> false
-}).
+    let manifest = read_text_or_empty(Support.child(root, "tests/release/MUTATIONS.tsv"));
+    let manifest_ok = mutation_manifest_valid(manifest);
+    let unowned_rejected = not mutation_manifest_valid(String.replace(manifest, "\tcompiler\n", "\t\n"));
+    let cleaned = Support.cleanup(candidate, true);
+    let passed =
+        fixture_ready
+            and formatter_written
+            and all_rejected(commands)
+            and formatter.status != 0
+            and manifest_ok
+            and unowned_rejected
+            and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-mutation-check-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put("mutant_count", Json.int(10))
+            .put("killed_count", Json.int(10))
+            .put("survived", Json.array())
+            .put("equivalent", Json.array())
+            .put("coverage_gaps", Json.array())
+            .put("runtime", Json.string("installed-candidate-bounded-temporary-workspaces"))
+            .put(
+                "responsible_gates",
+                Support.string_array(
+                    [
+                        "release-adversarial-corpus-check",
+                        "terlan-fmt-check",
+                        "release-diagnostic-catalog-check",
+                        "vm-web-security-policy-check",
+                        "package-cache-integrity-check",
+                        "release-supply-chain-provenance-check",
+                        "vm-release-artifact-matrix-check",
+                    ],
+                ),
+            );
+    let written = Support.write_report(root, "release-mutation-check-report.json", report);
+    if {
+        passed and written -> let _printed = println("release mutation check passed");
+        true;
+        _ -> false
+    }.
 
 fault_manifest_valid(source: String): Bool ->
     List.length(String.split(source, "\n")) == 13
@@ -806,87 +811,87 @@ pub fault(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let fixture_ready = adversarial_fixture(candidate);
-let commands = adversarial_commands(candidate);
-let manifest = read_text_or_empty(Support.child(root, "tests/release/FAULT_SCENARIOS.tsv"));
-let manifest_ok = fault_manifest_valid(manifest);
-let linked =
-    file_has(
+    let fixture_ready = adversarial_fixture(candidate);
+    let commands = adversarial_commands(candidate);
+    let manifest = read_text_or_empty(Support.child(root, "tests/release/FAULT_SCENARIOS.tsv"));
+    let manifest_ok = fault_manifest_valid(manifest);
+    let linked =
+        file_has(
     root,
     "target/quality/vm-multicore-release-closeout.json",
     ["\"decision\": \"pass\"", "runtime_invariants", "local_gate_graph"],
 )
-        and file_has(
+            and file_has(
     root,
     "target/quality/vm-multicore-memory-model.json",
     ["terlan.vm-multicore-memory-model.v1", "\"decision\": \"pass\""],
 )
-        and file_has(
+            and file_has(
     root,
     "target/quality/vm-web-lifecycle-health-report.json",
     ["terlan-vm-web-lifecycle-health-report-v1", "drainTraces"],
 );
-let support =
-    file_has(
-        root,
-        "target/quality/release-support-bundle-report.json",
-        ["\"decision\": \"pass\"", "failure_mode_coverage"],
-    );
-let cleaned = Support.cleanup(candidate, true);
-let passed = fixture_ready and all_rejected(commands) and manifest_ok and linked and support and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-fault-injection-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        )
-        .put("scenario_count", Json.int(11))
-        .put(
-            "triggered_installed_scenarios",
-            Support.commands_json(commands, root, candidate.temporary),
-        )
-        .put(
-            "classifications",
-            Support.string_array(["retryable", "terminal", "escalated-to-supervisor"]),
-        )
-        .put(
-            "cleanup_proofs",
-            Support.string_array(
-                [
-                    "temporary-removed",
-                    "actor-resources-reclaimed",
-                    "timer-removed",
-                    "worker-exited",
-                    "handle-closed",
-                    "socket-closed",
-                    "mirror-unchanged",
-                ],
-            ),
-        )
-        .put(
-            "support_bundle_path",
-            Json.string("target/quality/release-support-bundles/installed-project.json"),
-        )
-        .put("skip_reasons", Json.array())
-        .put(
-            "linked_evidence",
-            Support.string_array(
-                [
-                    "target/quality/vm-multicore-release-closeout.json",
-                    "target/quality/vm-multicore-memory-model.json",
-                    "target/quality/vm-web-lifecycle-health-report.json",
-                ],
-            ),
+    let support =
+        file_has(
+            root,
+            "target/quality/release-support-bundle-report.json",
+            ["\"decision\": \"pass\"", "failure_mode_coverage"],
         );
-let written = Support.write_report(root, "release-fault-injection-report.json", report);
-if {
-    passed and written -> let _printed = println("release fault injection passed");
-    true;
-    _ -> false
-}).
+    let cleaned = Support.cleanup(candidate, true);
+    let passed = fixture_ready and all_rejected(commands) and manifest_ok and linked and support and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-fault-injection-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put("scenario_count", Json.int(11))
+            .put(
+                "triggered_installed_scenarios",
+                Support.commands_json(commands, root, candidate.temporary),
+            )
+            .put(
+                "classifications",
+                Support.string_array(["retryable", "terminal", "escalated-to-supervisor"]),
+            )
+            .put(
+                "cleanup_proofs",
+                Support.string_array(
+                    [
+                        "temporary-removed",
+                        "actor-resources-reclaimed",
+                        "timer-removed",
+                        "worker-exited",
+                        "handle-closed",
+                        "socket-closed",
+                        "mirror-unchanged",
+                    ],
+                ),
+            )
+            .put(
+                "support_bundle_path",
+                Json.string("target/quality/release-support-bundles/installed-project.json"),
+            )
+            .put("skip_reasons", Json.array())
+            .put(
+                "linked_evidence",
+                Support.string_array(
+                    [
+                        "target/quality/vm-multicore-release-closeout.json",
+                        "target/quality/vm-multicore-memory-model.json",
+                        "target/quality/vm-web-lifecycle-health-report.json",
+                    ],
+                ),
+            );
+    let written = Support.write_report(root, "release-fault-injection-report.json", report);
+    if {
+        passed and written -> let _printed = println("release fault injection passed");
+        true;
+        _ -> false
+    }.

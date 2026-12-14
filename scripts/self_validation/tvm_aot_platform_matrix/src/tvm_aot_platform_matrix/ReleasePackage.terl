@@ -368,21 +368,21 @@ finish_package(
     } else {
         _ -> failure("metadata", "cannot build release metadata")
     };
-    (let release_metadata_entry = metadata_entry(metadata_path);
-let binary_metadata = concat(binaries.payloads, [release_metadata_entry | List[Payload]()]);
-let checksum_entries = concat(binary_metadata, packaged_payloads);
-case ReleasePayload.write_install_metadata(dist(root), platform, version, checksum_entries) {
-    None -> failure("metadata", "cannot write install metadata");
-    Some(generated) ->
-        let archive_entries = concat(checksum_entries, generated_entries(generated));
-        case archive_staging(root, platform, archive_entries) {
-            Some(artifact) ->
-                let relative = ReleasePayload.child("dist", platform.artifact);
-                let _printed = println(relative);
-                File.exists(artifact);
-            None -> false
-        }
-}).
+    let release_metadata_entry = metadata_entry(metadata_path);
+    let binary_metadata = concat(binaries.payloads, [release_metadata_entry | List[Payload]()]);
+    let checksum_entries = concat(binary_metadata, packaged_payloads);
+    case ReleasePayload.write_install_metadata(dist(root), platform, version, checksum_entries) {
+        None -> failure("metadata", "cannot write install metadata");
+        Some(generated) ->
+            let archive_entries = concat(checksum_entries, generated_entries(generated));
+            case archive_staging(root, platform, archive_entries) {
+                Some(artifact) ->
+                    let relative = ReleasePayload.child("dist", platform.artifact);
+                    let _printed = println(relative);
+                    File.exists(artifact);
+                None -> false
+            }
+    }.
 
 /**
  * Packages the current-platform release binaries and complete shared payload.

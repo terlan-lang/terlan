@@ -133,23 +133,23 @@ phase_rows(
             } else {
                 _ -> false
             };
-            (let row = Json.object();
-let _shape =
-    row
-        .put(
-            "workload",
-            Json.string(
-                if {
-                    records -> "records-generics";
-                    _ -> "scalar-calls"
-                },
-            ),
-        );
-let _phase = row.put("phase", Json.string(phase));
-let _median = row.put("median_wall_time_ns", Json.int(time));
-let _samples = row.put("sample_count", Json.int(repetitions));
-let _row = rows.push(row);
-phase_rows(rows, directory, records, repetitions, rest))
+            let row = Json.object();
+            let _shape =
+                row
+                    .put(
+                        "workload",
+                        Json.string(
+                            if {
+                                records -> "records-generics";
+                                _ -> "scalar-calls"
+                            },
+                        ),
+                    );
+            let _phase = row.put("phase", Json.string(phase));
+            let _median = row.put("median_wall_time_ns", Json.int(time));
+            let _samples = row.put("sample_count", Json.int(repetitions));
+            let _row = rows.push(row);
+            phase_rows(rows, directory, records, repetitions, rest)
     }.
 
 pub run(compiler: String, directory: String, count: Int, width: Int, repetitions: Int): Bool ->
@@ -168,7 +168,8 @@ pub run(compiler: String, directory: String, count: Int, width: Int, repetitions
         } else {
             _ -> false
         };
-        (let passed = samples(compiler, directory, count, width, 1, repetitions); summarize_result(directory, repetitions, passed))
+        let passed = samples(compiler, directory, count, width, 1, repetitions);
+        summarize_result(directory, repetitions, passed)
     }.
 
 pub summarize(directory: String, repetitions: Int): Bool ->

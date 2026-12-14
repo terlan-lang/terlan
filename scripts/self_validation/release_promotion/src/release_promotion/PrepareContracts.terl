@@ -41,26 +41,26 @@ pub declare(
     } else {
         _ -> Err("invalid owned platform contract command or tool path")
     };
-    (let name = String.append("platform-contract-", command);
-Ok(
-    PreparationOwner.owner(
-        name,
-        context.revision,
-        "x86_64-unknown-linux-gnu",
-        "validator-contract",
-        context.runtime_tools,
-        context.sources,
-        [vm, image],
-        OwnerStorage.child(root, vm),
-        ["run", OwnerStorage.child(root, image), "--script-eval", "--", command],
-        context.environment,
-        String.concat(["target/quality/", context.revision, "-", name, ".receipt.json"]),
-        "TERLAN_TVM_CONTRACT_OUTPUT",
-        "terlan.validator-contract-receipt.v1",
-        expected,
-        300_000,
-    ),
-)).
+    let name = String.append("platform-contract-", command);
+    Ok(
+        PreparationOwner.owner(
+            name,
+            context.revision,
+            "x86_64-unknown-linux-gnu",
+            "validator-contract",
+            context.runtime_tools,
+            context.sources,
+            [vm, image],
+            OwnerStorage.child(root, vm),
+            ["run", OwnerStorage.child(root, image), "--script-eval", "--", command],
+            context.environment,
+            String.concat(["target/quality/", context.revision, "-", name, ".receipt.json"]),
+            "TERLAN_TVM_CONTRACT_OUTPUT",
+            "terlan.validator-contract-receipt.v1",
+            expected,
+            300_000,
+        ),
+    ).
 
 pub prepare(root: String, vm: String, image: String, command: String): Result[Decision, String] ->
     when {

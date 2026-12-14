@@ -1150,38 +1150,38 @@ validate_classes(report: Json, policy: Json, findings: List[String]): List[Strin
     } else {
         _ -> ["report is missing or adds unaccounted artifact classes" | findings]
     };
-    (let required =
-    [
-        "coverage",
-        "debug_build_scripts",
-        "debug_dependencies",
-        "debug_incremental",
-        "debug_profile",
-        "release",
-        "total_target",
-    ];
-let checked =
-    append_finding(
-        findings,
-        not same_strings(keys, required),
-        "report is missing or adds unaccounted artifact classes",
-    );
-let total_checked =
-    case json_int(classes, "total_target") {
-        Some(total) ->
-            append_finding(
-                checked,
-                total > total_max,
-                "total target footprint exceeds policy maximum",
-            );
-        None -> checked
-    };
-validate_maximum_members(
-    classes,
-    maxima,
-    ["coverage", "debug_build_scripts", "debug_dependencies", "debug_incremental", "release"],
-    total_checked,
-)).
+    let required =
+        [
+            "coverage",
+            "debug_build_scripts",
+            "debug_dependencies",
+            "debug_incremental",
+            "debug_profile",
+            "release",
+            "total_target",
+        ];
+    let checked =
+        append_finding(
+            findings,
+            not same_strings(keys, required),
+            "report is missing or adds unaccounted artifact classes",
+        );
+    let total_checked =
+        case json_int(classes, "total_target") {
+            Some(total) ->
+                append_finding(
+                    checked,
+                    total > total_max,
+                    "total target footprint exceeds policy maximum",
+                );
+            None -> checked
+        };
+    validate_maximum_members(
+        classes,
+        maxima,
+        ["coverage", "debug_build_scripts", "debug_dependencies", "debug_incremental", "release"],
+        total_checked,
+    ).
 
 validate_maximum_members(
     actual: Json,
@@ -1351,13 +1351,13 @@ validate_roots(report: Json, findings: List[String]): List[String] ->
     } else {
         _ -> ["duplicate or missing target roots" | findings]
     };
-    (when {
-    Some(children) <- json_member(report, "unaccounted_target_children");
-    Ok(0) <- children.length()
-} else {
-    _ -> ["unaccounted top-level target artifact classes are present" | findings]
-};
-findings).
+    when {
+        Some(children) <- json_member(report, "unaccounted_target_children");
+        Ok(0) <- children.length()
+    } else {
+        _ -> ["unaccounted top-level target artifact classes are present" | findings]
+    };
+    findings.
 
 print_findings(findings: List[String]): Bool ->
     let _header = eprintln("Build artifact budget check failed:");
@@ -1386,29 +1386,29 @@ pub check(repository: String, policy: Json, report: Json): Bool ->
             } else {
                 _ -> false
             };
-            (let _passed =
-    println(
-        String.append(
-            "Build artifact budget passed: ",
-            String.append(
-                Int.to_string(total),
-                String.append(
-                    " / ",
+            let _passed =
+                println(
                     String.append(
-                        Int.to_string(maximum),
+                        "Build artifact budget passed: ",
                         String.append(
-                            " bytes; ",
+                            Int.to_string(total),
                             String.append(
-                                Int.to_string(count),
-                                " clean/warm/invalidation/profile lanes measured.",
+                                " / ",
+                                String.append(
+                                    Int.to_string(maximum),
+                                    String.append(
+                                        " bytes; ",
+                                        String.append(
+                                            Int.to_string(count),
+                                            " clean/warm/invalidation/profile lanes measured.",
+                                        ),
+                                    ),
+                                ),
                             ),
                         ),
                     ),
-                ),
-            ),
-        ),
-    );
-true);
+                );
+            true;
         findings -> print_findings(findings)
     }.
 

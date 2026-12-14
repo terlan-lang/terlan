@@ -25,17 +25,17 @@ pub invalid_repetition_count_never_starts_work(): Bool ->
     } else {
         _ -> false
     };
-    (let path = String.append(directory, "/samples");
-let rejected =
-    not Suite.run("missing-compiler", path, 1, 1, 0)
-        and not Suite.run("missing-compiler", path, 1, 1, 2)
-        and not Suite.run("missing-compiler", path, 1, 1, 33)
-        and not Comparison.run("missing-compiler", path, 1, 1, 0)
-        and not Comparison.run("missing-compiler", path, 1, 1, 2)
-        and not Comparison.run("missing-compiler", directory, 1, 1, 1);
-let untouched = not exists(path);
-let removed = remove_all(directory) == Ok(Unit);
-rejected and untouched and removed).
+    let path = String.append(directory, "/samples");
+    let rejected =
+        not Suite.run("missing-compiler", path, 1, 1, 0)
+            and not Suite.run("missing-compiler", path, 1, 1, 2)
+            and not Suite.run("missing-compiler", path, 1, 1, 33)
+            and not Comparison.run("missing-compiler", path, 1, 1, 0)
+            and not Comparison.run("missing-compiler", path, 1, 1, 2)
+            and not Comparison.run("missing-compiler", directory, 1, 1, 1);
+    let untouched = not exists(path);
+    let removed = remove_all(directory) == Ok(Unit);
+    rejected and untouched and removed.
 
 @test
 pub one_sample_checks_artifact_parity_and_reconstructs_both_workloads(): Bool ->
@@ -49,4 +49,10 @@ pub one_sample_checks_artifact_parity_and_reconstructs_both_workloads(): Bool ->
     } else {
         _ -> false
     };
-    (let path = String.append(directory, "/samples"); let passed = Suite.run(compiler, path, 1, 1, 1) and Suite.summarize(path, 1) and not Suite.summarize(path, 3); let removed = remove_all(directory) == Ok(Unit); passed and removed).
+    let path = String.append(directory, "/samples");
+    let passed =
+        Suite.run(compiler, path, 1, 1, 1)
+            and Suite.summarize(path, 1)
+            and not Suite.summarize(path, 3);
+    let removed = remove_all(directory) == Ok(Unit);
+    passed and removed.

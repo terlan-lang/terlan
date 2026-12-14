@@ -82,7 +82,8 @@ manifest_rows(staging: String, paths: List[String], output: String): Result[Stri
             } else {
                 _ -> Err("cannot hash sealed publication bundle")
             };
-            (let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()); manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n"))
+            let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
+            manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n")
     }.
 
 candidate_plan_source(root: String, publication_plan: Json): Result[String, String] ->

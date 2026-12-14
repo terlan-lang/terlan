@@ -315,11 +315,11 @@ core_backend_check(repository: String): Bool ->
     } else {
         Err(_reason) -> failure("core.inventory", "backend primitive inventory is missing")
     };
-    (let parsed = parse_rows(manifest_source);
-if {
-    not parsed.valid or List.length(parsed.rows) != 0 -> failure("core.inventory", "backend primitive inventory must remain empty");
-    _ -> core_backend_sources(repository)
-}).
+    let parsed = parse_rows(manifest_source);
+    if {
+        not parsed.valid or List.length(parsed.rows) != 0 -> failure("core.inventory", "backend primitive inventory must remain empty");
+        _ -> core_backend_sources(repository)
+    }.
 
 core_backend_sources(repository: String): Bool ->
     when {

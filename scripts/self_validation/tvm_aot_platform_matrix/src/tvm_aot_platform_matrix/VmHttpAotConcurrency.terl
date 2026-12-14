@@ -414,24 +414,24 @@ report_valid(report: Json, server_digest: String): Bool ->
     } else {
         _ -> false
     };
-    (let count = array_length_field(report, "pairs");
-string_field(report, "schema") == "terlan-http-paired-performance-v1"
-    and string_field(report, "status") == "completed"
-    and pair_count >= 3
-    and accepted_count >= 3
-    and count == pair_count
-    and bool_field(configuration, "rotating_order")
-    and int_field(configuration, "soak_seconds") > 0
-    and pairs_valid_at(pairs, 0, count, server_digest)
-    and lane_has_stable_soak_at(pairs, "aot", true, 0, count)
-    and lane_has_stable_soak_at(pairs, "axum", false, 0, count)
-    and lane_has_stable_soak_at(pairs, "hyper", false, 0, count)
-    and comparisons_valid(report, "comparisons", "axum")
-    and comparisons_valid(report, "hyper_comparisons", "plain-hyper")
-    and realism_valid(report)
-    and isolation_valid(report)
-    and architecture_valid(report)
-    and components_valid(report)).
+    let count = array_length_field(report, "pairs");
+    string_field(report, "schema") == "terlan-http-paired-performance-v1"
+        and string_field(report, "status") == "completed"
+        and pair_count >= 3
+        and accepted_count >= 3
+        and count == pair_count
+        and bool_field(configuration, "rotating_order")
+        and int_field(configuration, "soak_seconds") > 0
+        and pairs_valid_at(pairs, 0, count, server_digest)
+        and lane_has_stable_soak_at(pairs, "aot", true, 0, count)
+        and lane_has_stable_soak_at(pairs, "axum", false, 0, count)
+        and lane_has_stable_soak_at(pairs, "hyper", false, 0, count)
+        and comparisons_valid(report, "comparisons", "axum")
+        and comparisons_valid(report, "hyper_comparisons", "plain-hyper")
+        and realism_valid(report)
+        and isolation_valid(report)
+        and architecture_valid(report)
+        and components_valid(report).
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[vm.http.concurrency]: ", message));

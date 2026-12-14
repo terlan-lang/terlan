@@ -174,7 +174,8 @@ pub selected_file_hash_streams_path_nul_content_newline_frames(): Bool ->
             } else {
                 _ -> false
             };
-            (let _removed = remove_all(root); actual == "71d40351bccb0eba3ca4fdbb0dfdf03b024d221805e140c74c5c7395fdf7c33b");
+            let _removed = remove_all(root);
+            actual == "71d40351bccb0eba3ca4fdbb0dfdf03b024d221805e140c74c5c7395fdf7c33b";
         Err(_reason) -> false
     }.
 

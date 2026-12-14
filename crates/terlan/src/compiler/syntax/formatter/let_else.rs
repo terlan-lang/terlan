@@ -74,7 +74,7 @@ pub(super) fn format_let_expr(
     if let Some(body) = body {
         out.push('\n');
         out.push_str(&spacing);
-        out.push_str(&format_assignment_child(body, indent));
+        out.push_str(&format_continuation(body, indent));
     }
     out
 }
@@ -106,6 +106,16 @@ fn format_refutable_binding(binding: &LetBinding, indent: usize) -> String {
     }
 }
 
+// Bindings carry their own delimiters after both `let` and `when`. Formatting
+// their continuation as an assignment would group it at indentation zero.
+// Plain sequences still need grouping where semicolons delimit case arms.
+fn format_continuation(body: &Expr, indent: usize) -> String {
+    match body {
+        Expr::Let { .. } => super::format_expr(body, indent),
+        _ => format_assignment_child(body, indent),
+    }
+}
+
 fn format_ordinary_let(bindings: &[LetBinding], body: Option<&Expr>, indent: usize) -> String {
     let mut parts = bindings
         .iter()
@@ -114,14 +124,7 @@ fn format_ordinary_let(bindings: &[LetBinding], body: Option<&Expr>, indent: usi
         })
         .collect::<Vec<_>>();
     if let Some(body) = body {
-        parts.push(match body {
-            // `when` owns its fallback and continuation delimiters, so it is
-            // unambiguous after an ordinary binding even inside a case clause.
-            // Parenthesizing it produces a different canonical form from the
-            // previous compiler and makes formatters disagree across releases.
-            Expr::Let { .. } => super::format_expr(body, indent),
-            _ => format_assignment_child(body, indent),
-        });
+        parts.push(format_continuation(body, indent));
     }
     if indent > 0 || parts.iter().any(|part| part.contains('\n')) {
         format_statement_parts(parts, indent)

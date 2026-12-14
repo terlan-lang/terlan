@@ -300,11 +300,11 @@ pub analyze(report: Json): SourceAnalysis ->
     } else {
         _ -> failure("Rust boundary AST report lacks source dependency evidence")
     };
-    (let sources = source_pages(files, 0, empty());
-if {
-    not sources.valid -> sources;
-    _ -> reference_pages(references, 0, sources)
-}).
+    let sources = source_pages(files, 0, empty());
+    if {
+        not sources.valid -> sources;
+        _ -> reference_pages(references, 0, sources)
+    }.
 
 pub self_test(): Bool ->
     source_domain("crates/terlan/src/runtime/vm.rs") == "runtime"

@@ -215,7 +215,8 @@ parse_summary_at(lines: List[String], rows: List[SummaryRow]): Option[List[Summa
                 } else {
                     _ -> None
                 };
-                (let _pushed = rows.push(SummaryRow(kind = kind, name = name, count = count)); parse_summary_at(rest, rows))
+                let _pushed = rows.push(SummaryRow(kind = kind, name = name, count = count));
+                parse_summary_at(rest, rows)
             }
     }.
 
@@ -743,8 +744,8 @@ pub check(root: String): Bool ->
             } else {
                 _ -> failure("one or more BEAM migration ledgers are malformed")
             };
-            (let targets = MakeContract.targets(makefile);
-validate_inputs(
+            let targets = MakeContract.targets(makefile);
+            validate_inputs(
     inventory,
     plan,
     status,
@@ -754,7 +755,7 @@ validate_inputs(
     suite_summary,
     targets,
 )
-    and print_summary(plan, status))
+                and print_summary(plan, status)
     }.
 
 external_test_names(words: List[String], result: List[String]): List[String] ->

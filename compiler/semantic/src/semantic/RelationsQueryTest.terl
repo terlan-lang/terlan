@@ -150,15 +150,15 @@ pub shape_queries_expose_canonical_patterns_guards_and_exact_entities(): Bool ->
     } else {
         _ -> false
     };
-    (let checked =
-    params.length() == Ok(1)
-        and text(pattern, "kind") == "var"
-        and text(guard, "kind") == "binary_op"
-        and text(contract, "name") == "Positive"
-        and text(origin, "path") == "sample.terl"
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-checked and cleaned).
+    let checked =
+        params.length() == Ok(1)
+            and text(pattern, "kind") == "var"
+            and text(guard, "kind") == "binary_op"
+            and text(contract, "name") == "Positive"
+            and text(origin, "path") == "sample.terl"
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub trait_queries_keep_negative_evidence_distinct_from_missing_implementations(): Bool ->
@@ -177,13 +177,13 @@ pub trait_queries_keep_negative_evidence_distinct_from_missing_implementations()
     } else {
         _ -> false
     };
-    (let checked =
-    text(method, "name") == "encode"
-        and denied.as_bool() == Ok(true)
-        and text(negative, "source") == "explicit_impl"
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-checked and cleaned).
+    let checked =
+        text(method, "name") == "encode"
+            and denied.as_bool() == Ok(true)
+            and text(negative, "source") == "explicit_impl"
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub implication_queries_return_checked_nested_field_types_and_variable_scope(): Bool ->
@@ -210,15 +210,15 @@ pub implication_queries_return_checked_nested_field_types_and_variable_scope(): 
     } else {
         _ -> false
     };
-    (let checked =
-    text(variable, "name") == "T"
-        and text(bound, "kind") == "structural_implication"
-        and text(first, "key") == "name"
-        and first_type.as_string() == Ok("Binary")
-        and text(code, "key") == "code"
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-checked and cleaned).
+    let checked =
+        text(variable, "name") == "T"
+            and text(bound, "kind") == "structural_implication"
+            and text(first, "key") == "name"
+            and first_type.as_string() == Ok("Binary")
+            and text(code, "key") == "code"
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub constrained_alias_queries_use_the_compilers_alias_contract(): Bool ->
@@ -232,7 +232,9 @@ pub constrained_alias_queries_use_the_compilers_alias_contract(): Bool ->
     } else {
         _ -> false
     };
-    (let checked = text(contract, "kind") == "type" and text(bound, "kind") == "structural_implication"; let cleaned = clean(context); checked and cleaned).
+    let checked = text(contract, "kind") == "type" and text(bound, "kind") == "structural_implication";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub overloaded_requirement_queries_join_exact_origins_and_charge_scans(): Bool ->
@@ -253,14 +255,14 @@ pub overloaded_requirement_queries_join_exact_origins_and_charge_scans(): Bool -
     } else {
         _ -> false
     };
-    (let exact = first_bounds.length() == Ok(1) and second_bounds.length() == Ok(0);
-let bounded =
-    case Query.run(context.store, request(context, first, used - 1)) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-exact and bounded and cleaned).
+    let exact = first_bounds.length() == Ok(1) and second_bounds.length() == Ok(0);
+    let bounded =
+        case Query.run(context.store, request(context, first, used - 1)) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    exact and bounded and cleaned.
 
 @test
 pub shape_identity_survives_unrelated_insertion_and_invalidates_changed_guards(): Bool ->
@@ -277,13 +279,13 @@ pub shape_identity_survives_unrelated_insertion_and_invalidates_changed_guards()
     } else {
         _ -> false
     };
-    (let identity =
-    text(first, "entity_id") == text(second, "entity_id")
-        and text(first, "entity_id") != text(third, "entity_id");
-let first_cleaned = clean(before);
-let second_cleaned = clean(inserted);
-let third_cleaned = clean(changed);
-identity and first_cleaned and second_cleaned and third_cleaned).
+    let identity =
+        text(first, "entity_id") == text(second, "entity_id")
+            and text(first, "entity_id") != text(third, "entity_id");
+    let first_cleaned = clean(before);
+    let second_cleaned = clean(inserted);
+    let third_cleaned = clean(changed);
+    identity and first_cleaned and second_cleaned and third_cleaned.
 
 source_fixture(inputs: List[Input]): Result[Fixture, Bool] ->
     when {
@@ -341,21 +343,21 @@ pub imported_bound_origins_follow_resolver_aliases_despite_same_named_providers(
     } else {
         _ -> false
     };
-    (let exact =
-    text(binding, "local_name") == "Alias"
-        and text(binding, "source_module") == "provider"
-        and text(binding, "source_name") == "Read"
-        and text(origin, "owner") == "provider"
-        and text(origin, "entity_id") == text(provider, "entity_id")
-        and text(origin, "digest") == text(provider, "digest")
-        and text(link, "status") == "resolved";
-let bounded =
-    case Query.run(context.store, request(context, entity, used - 1)) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-exact and bounded and cleaned).
+    let exact =
+        text(binding, "local_name") == "Alias"
+            and text(binding, "source_module") == "provider"
+            and text(binding, "source_name") == "Read"
+            and text(origin, "owner") == "provider"
+            and text(origin, "entity_id") == text(provider, "entity_id")
+            and text(origin, "digest") == text(provider, "digest")
+            and text(link, "status") == "resolved";
+    let bounded =
+        case Query.run(context.store, request(context, entity, used - 1)) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    exact and bounded and cleaned.
 
 @test
 pub local_bound_origins_link_the_exact_checked_trait_entity(): Bool ->
@@ -373,13 +375,13 @@ pub local_bound_origins_link_the_exact_checked_trait_entity(): Bool ->
     } else {
         _ -> false
     };
-    (let exact =
-    binding.is_null()
-        and text(link, "status") == "resolved"
-        and text(origin, "entity_id") == text(provider, "entity_id")
-        and text(origin, "digest") == text(provider, "digest");
-let cleaned = clean(context);
-exact and cleaned).
+    let exact =
+        binding.is_null()
+            and text(link, "status") == "resolved"
+            and text(origin, "entity_id") == text(provider, "entity_id")
+            and text(origin, "digest") == text(provider, "digest");
+    let cleaned = clean(context);
+    exact and cleaned.
 
 @test
 pub bound_providers_outside_the_snapshot_remain_explicitly_unavailable(): Bool ->
@@ -396,15 +398,15 @@ pub bound_providers_outside_the_snapshot_remain_explicitly_unavailable(): Bool -
     } else {
         _ -> false
     };
-    (let explicit =
-    origin.is_null()
-        and text(link, "status") == "unavailable"
-        and text(binding, "source_module") == "std.core.String"
-        and text(binding, "source_name") == "Show"
-        and text(link, "reason") == "provider_outside_snapshot_or_unavailable"
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-explicit and cleaned).
+    let explicit =
+        origin.is_null()
+            and text(link, "status") == "unavailable"
+            and text(binding, "source_module") == "std.core.String"
+            and text(binding, "source_name") == "Show"
+            and text(link, "reason") == "provider_outside_snapshot_or_unavailable"
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    explicit and cleaned.
 
 has_shape_origin(declaration: Json): Bool ->
     when {
@@ -490,15 +492,15 @@ pub local_nested_shape_expansions_link_both_checked_shape_entities(): Bool ->
     } else {
         _ -> false
     };
-    (let linked =
-    text(first, "status") == "resolved"
-        and text(second, "status") == "resolved"
-        and text(first_entity, "entity_id") == text(nested, "entity_id")
-        and text(second_entity, "entity_id") == text(wrapped, "entity_id")
-        and text(first_entity, "digest") == text(nested, "digest")
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-linked and cleaned).
+    let linked =
+        text(first, "status") == "resolved"
+            and text(second, "status") == "resolved"
+            and text(first_entity, "entity_id") == text(nested, "entity_id")
+            and text(second_entity, "entity_id") == text(wrapped, "entity_id")
+            and text(first_entity, "digest") == text(nested, "digest")
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    linked and cleaned.
 
 @test
 pub imported_shape_alias_origins_follow_provider_identity_among_same_named_shapes(): Bool ->
@@ -534,45 +536,45 @@ pub imported_shape_alias_origins_follow_provider_identity_among_same_named_shape
     } else {
         _ -> false
     };
-    (let exact =
-    text(reference, "source_module") == "provider"
-        and text(reference, "source_name") == "Nested"
-        and text(entity, "entity_id") == text(provider, "entity_id")
-        and text(entity, "digest") == text(provider, "digest")
-        and text(entity, "owner") == "provider";
-let bounded =
-    case Query.run(context.store, request(context, pattern, used - 1)) {
-        Ok(page) ->
-            when {
-                Ok(cursor) <- page.get("next_cursor");
-                true <- not cursor.is_null();
-                Ok(first_facts) <- page.get("facts");
-                true <- first_facts.length() == Ok(1);
-                Ok(rest) <-
-                    Query.run(
-                        context.store,
-                        request(context, pattern, 10_000).put("cursor", cursor),
-                    );
-                Ok(last_cursor) <- rest.get("next_cursor");
-                Ok(rest_facts) <- rest.get("facts");
-                Ok(first_origin) <- shape_origin(page, 0);
-                Ok(first_entity) <- first_origin.get("entity");
-                Ok(second_origin) <- shape_origin(rest, 0);
-                Ok(second_entity) <- second_origin.get("entity");
-                Ok(expected_second_origin) <- shape_origin(result, 1);
-                Ok(expected_second) <- expected_second_origin.get("entity")
-            } else {
-                _ -> false
-            };
-            text(page, "status") == "partial"
-                and last_cursor.is_null()
-                and rest_facts.length() == Ok(1)
-                and text(first_entity, "entity_id") == text(entity, "entity_id")
-                and text(second_entity, "entity_id") == text(expected_second, "entity_id");
-        _ -> false
-    };
-let cleaned = clean(context);
-exact and bounded and cleaned).
+    let exact =
+        text(reference, "source_module") == "provider"
+            and text(reference, "source_name") == "Nested"
+            and text(entity, "entity_id") == text(provider, "entity_id")
+            and text(entity, "digest") == text(provider, "digest")
+            and text(entity, "owner") == "provider";
+    let bounded =
+        case Query.run(context.store, request(context, pattern, used - 1)) {
+            Ok(page) ->
+                when {
+                    Ok(cursor) <- page.get("next_cursor");
+                    true <- not cursor.is_null();
+                    Ok(first_facts) <- page.get("facts");
+                    true <- first_facts.length() == Ok(1);
+                    Ok(rest) <-
+                        Query.run(
+                            context.store,
+                            request(context, pattern, 10_000).put("cursor", cursor),
+                        );
+                    Ok(last_cursor) <- rest.get("next_cursor");
+                    Ok(rest_facts) <- rest.get("facts");
+                    Ok(first_origin) <- shape_origin(page, 0);
+                    Ok(first_entity) <- first_origin.get("entity");
+                    Ok(second_origin) <- shape_origin(rest, 0);
+                    Ok(second_entity) <- second_origin.get("entity");
+                    Ok(expected_second_origin) <- shape_origin(result, 1);
+                    Ok(expected_second) <- expected_second_origin.get("entity")
+                } else {
+                    _ -> false
+                };
+                text(page, "status") == "partial"
+                    and last_cursor.is_null()
+                    and rest_facts.length() == Ok(1)
+                    and text(first_entity, "entity_id") == text(entity, "entity_id")
+                    and text(second_entity, "entity_id") == text(expected_second, "entity_id");
+            _ -> false
+        };
+    let cleaned = clean(context);
+    exact and bounded and cleaned.
 
 @test
 pub unexpanded_patterns_do_not_borrow_equivalent_shape_origins(): Bool ->
@@ -588,4 +590,6 @@ pub unexpanded_patterns_do_not_borrow_equivalent_shape_origins(): Bool ->
     } else {
         _ -> false
     };
-    (let unknown = text(result, "status") == "unavailable" and facts.length() == Ok(0); let cleaned = clean(context); unknown and cleaned).
+    let unknown = text(result, "status") == "unavailable" and facts.length() == Ok(0);
+    let cleaned = clean(context);
+    unknown and cleaned.

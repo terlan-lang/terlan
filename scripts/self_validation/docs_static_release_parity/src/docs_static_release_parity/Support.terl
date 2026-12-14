@@ -588,20 +588,20 @@ pub cli_help(compiler: String, cwd: String, installed: String, version: String):
     } else {
         _ -> None
     };
-    (let command_rows = Json.object();
-if {
-    String.trim(reported) != String.append("terlc ", version) -> None;
-    not String.contains(top_level, "terlc help") -> None;
-    not push_help_rows(command_rows, compiler, commands(), cwd, installed) -> None;
-    _ -> let help = Json.object();
-    let _version = help.put("version", Json.string(reported));
-    let _top = help.put("top_level", Json.string(top_level));
-    let _commands = help.put("commands", command_rows);
+    let command_rows = Json.object();
     if {
-        cli_help_contract_holds(help, version) -> Some(help);
-        _ -> None
-    }
-}).
+        String.trim(reported) != String.append("terlc ", version) -> None;
+        not String.contains(top_level, "terlc help") -> None;
+        not push_help_rows(command_rows, compiler, commands(), cwd, installed) -> None;
+        _ -> let help = Json.object();
+        let _version = help.put("version", Json.string(reported));
+        let _top = help.put("top_level", Json.string(top_level));
+        let _commands = help.put("commands", command_rows);
+        if {
+            cli_help_contract_holds(help, version) -> Some(help);
+            _ -> None
+        }
+    }.
 
 pub validate_readme(path: String, version: String): Bool ->
     case read_text(path) {
@@ -706,14 +706,14 @@ validate_href(page: String, site: String, href: String): Bool ->
         } else {
             _ -> false
         };
-        (let normalized = joined.normalize();
-let normalized_site = site_path.normalize();
-let contained = normalized.starts_with(normalized_site);
-if {
-    not contained -> false;
-    _ -> let normalized_name = normalized.to_string();
-    exists(normalized_name)
-})
+        let normalized = joined.normalize();
+        let normalized_site = site_path.normalize();
+        let contained = normalized.starts_with(normalized_site);
+        if {
+            not contained -> false;
+            _ -> let normalized_name = normalized.to_string();
+            exists(normalized_name)
+        }
     }.
 
 validate_hrefs_count(page: String, site: String, hrefs: List[String], count: Int): Option[Int] ->

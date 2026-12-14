@@ -215,11 +215,11 @@ pub case_seeds(
     } else {
         _ -> []
     };
-    (let key = String.concat(["case:", source_type]);
-case cache.get(node_id) {
-    Some(entry) where entry.key == key -> entry.seeds;
-    _ ->
-        let seeds = clauses_seeds(clauses, node_id + 1 + node_size(subject), source_type, catalog);
-        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
-        seeds
-}).
+    let key = String.concat(["case:", source_type]);
+    case cache.get(node_id) {
+        Some(entry) where entry.key == key -> entry.seeds;
+        _ ->
+            let seeds = clauses_seeds(clauses, node_id + 1 + node_size(subject), source_type, catalog);
+            let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+            seeds
+    }.

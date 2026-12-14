@@ -150,11 +150,11 @@ collect_ids(
         } else {
             _ -> None
         };
-        (let id = text(row, key);
-if {
-    id == "" or contains(seen, id) -> None;
-    _ -> collect_ids(rows, key, index + 1, count, [id | seen])
-})
+        let id = text(row, key);
+        if {
+            id == "" or contains(seen, id) -> None;
+            _ -> collect_ids(rows, key, index + 1, count, [id | seen])
+        }
     }.
 
 all_passed(rows: Json, index: Int, count: Int): Bool ->
@@ -216,14 +216,14 @@ compiled_rows(rows: Json, expected_source: String, index: Int, count: Int, seen:
         } else {
             _ -> false
         };
-        (let source = text(row, "source_file");
-if {
-    source == "" -> compiled_rows(rows, expected_source, index + 1, count, seen);
-    _ -> let digest = text(row, "source_sha256");
-    digest != ""
-        and Hash.sha256_file(source) == Ok(digest)
-        and compiled_rows(rows, expected_source, index + 1, count, seen or source == expected_source)
-})
+        let source = text(row, "source_file");
+        if {
+            source == "" -> compiled_rows(rows, expected_source, index + 1, count, seen);
+            _ -> let digest = text(row, "source_sha256");
+            digest != ""
+                and Hash.sha256_file(source) == Ok(digest)
+                and compiled_rows(rows, expected_source, index + 1, count, seen or source == expected_source)
+        }
     }.
 
 /**

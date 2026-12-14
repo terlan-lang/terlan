@@ -267,16 +267,16 @@ pub contract_files_valid(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let harness_contract = String.append(harness, harness_tests);
-if {
-    not make_contract_valid(makefile) -> false;
-    not manifest_contract_valid(manifest) -> false;
-    not harness_contract_valid(harness_contract) -> false;
-    not runtime_contract_valid(vm_module) -> false;
-    not setup_rust_contract_valid(setup_rust) -> false;
-    not workflow_contract_valid(ci) -> false;
-    _ -> workflow_contract_valid(release)
-}).
+    let harness_contract = String.append(harness, harness_tests);
+    if {
+        not make_contract_valid(makefile) -> false;
+        not manifest_contract_valid(manifest) -> false;
+        not harness_contract_valid(harness_contract) -> false;
+        not runtime_contract_valid(vm_module) -> false;
+        not setup_rust_contract_valid(setup_rust) -> false;
+        not workflow_contract_valid(ci) -> false;
+        _ -> workflow_contract_valid(release)
+    }.
 
 put_optional_provenance(mut report: Json, evidence: Json): Json ->
     case json_string(evidence, "execution_environment") {
@@ -349,39 +349,39 @@ finish_run(root: String, stress_path: String, rustc: String): Bool ->
     } else {
         _ -> false
     };
-    (let report =
-    put_optional_provenance(
-        report_body(rustc, stress_digest, identity.revision, identity.clean, identity.sha256),
-        execution,
-    );
-let require_ci =
-    case Environment.get("GITHUB_ACTIONS") {
-        Some(value) -> String.lowercase(String.trim(value)) == "true";
-        None -> false
-    };
-if {
-    not validate_stress_report(stress) -> failure("stress evidence is invalid");
-    not validate_report(report, require_ci) -> failure("generated sanitizer report is invalid");
-    _ -> case create_all(child(root, "target/quality")) {
-        Err(_reason) -> failure("cannot create quality report directory");
-        Ok(_unit) ->
-            if {
-                not write_json(child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"), report) -> false;
-                _ -> let _printed =
-                    println(
-                        String.concat(
-                            [
-                                "VM multicore ThreadSanitizer passed: Rust ",
-                                toolchain(),
-                                " ",
-                                target(),
-                            ],
-                        ),
-                    );
-                true
-            }
-    }
-}).
+    let report =
+        put_optional_provenance(
+            report_body(rustc, stress_digest, identity.revision, identity.clean, identity.sha256),
+            execution,
+        );
+    let require_ci =
+        case Environment.get("GITHUB_ACTIONS") {
+            Some(value) -> String.lowercase(String.trim(value)) == "true";
+            None -> false
+        };
+    if {
+        not validate_stress_report(stress) -> failure("stress evidence is invalid");
+        not validate_report(report, require_ci) -> failure("generated sanitizer report is invalid");
+        _ -> case create_all(child(root, "target/quality")) {
+            Err(_reason) -> failure("cannot create quality report directory");
+            Ok(_unit) ->
+                if {
+                    not write_json(child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"), report) -> false;
+                    _ -> let _printed =
+                        println(
+                            String.concat(
+                                [
+                                    "VM multicore ThreadSanitizer passed: Rust ",
+                                    toolchain(),
+                                    " ",
+                                    target(),
+                                ],
+                            ),
+                        );
+                    true
+                }
+        }
+    }.
 
 run_supported(root: String): Bool ->
     when {
@@ -400,46 +400,46 @@ run_supported(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let stress_path = child(root, "target/quality/vm-multicore-memory-model-tsan.json");
-let _deleted = delete(stress_path);
-if {
-    not string_member(String.split(installed, "\n"), target()) -> failure("pinned ThreadSanitizer target is not installed");
-    not String.starts_with(rustc, String.concat(["rustc ", toolchain(), " "])) -> failure("pinned Rust compiler is unavailable");
-    _ -> case run_command(
-        root,
-        "cargo",
-        [
-            String.append("+", toolchain()),
-            "test",
-            "--locked",
-            "-p",
-            "terlan",
-            "--no-default-features",
-            "--features",
-            harness_feature(),
-            "--bin",
-            harness_binary(),
-            "--target",
-            build_script_target(),
-            test_name(),
-            "--",
-            "--exact",
-            "--nocapture",
-        ],
-        [
-            Process.environment_entry("CARGO_TARGET_DIR", child(root, "target/gnutsan")),
-            Process.environment_entry(
-                "RUSTC_WRAPPER",
-                child(root, "scripts/rustc_gnutsan_wrapper.sh"),
-            ),
-            Process.environment_entry("TERLAN_VM_MULTICORE_STRESS_OUTPUT", stress_path),
-            Process.environment_entry("TSAN_OPTIONS", "halt_on_error=1 exitcode=66"),
-        ],
-    ) {
-        None -> false;
-        Some(_output) -> finish_run(root, stress_path, rustc)
-    }
-}).
+    let stress_path = child(root, "target/quality/vm-multicore-memory-model-tsan.json");
+    let _deleted = delete(stress_path);
+    if {
+        not string_member(String.split(installed, "\n"), target()) -> failure("pinned ThreadSanitizer target is not installed");
+        not String.starts_with(rustc, String.concat(["rustc ", toolchain(), " "])) -> failure("pinned Rust compiler is unavailable");
+        _ -> case run_command(
+            root,
+            "cargo",
+            [
+                String.append("+", toolchain()),
+                "test",
+                "--locked",
+                "-p",
+                "terlan",
+                "--no-default-features",
+                "--features",
+                harness_feature(),
+                "--bin",
+                harness_binary(),
+                "--target",
+                build_script_target(),
+                test_name(),
+                "--",
+                "--exact",
+                "--nocapture",
+            ],
+            [
+                Process.environment_entry("CARGO_TARGET_DIR", child(root, "target/gnutsan")),
+                Process.environment_entry(
+                    "RUSTC_WRAPPER",
+                    child(root, "scripts/rustc_gnutsan_wrapper.sh"),
+                ),
+                Process.environment_entry("TERLAN_VM_MULTICORE_STRESS_OUTPUT", stress_path),
+                Process.environment_entry("TSAN_OPTIONS", "halt_on_error=1 exitcode=66"),
+            ],
+        ) {
+            None -> false;
+            Some(_output) -> finish_run(root, stress_path, rustc)
+        }
+    }.
 
 pub run(): Bool ->
     let root = Environment.current_directory();

@@ -181,27 +181,30 @@ hover_requests(
             } else {
                 _ -> None
             };
-            (let params =
-    String.append(
-        "{\"textDocument\":{\"uri\":",
-        String.append(
-            uri_json,
-            String.append(
-                "},\"position\":{\"line\":",
+            let params =
                 String.append(
-                    to_string(at.line),
-                    String.append(",\"character\":", String.append(to_string(at.character), "}}")),
-                ),
-            ),
-        ),
-    );
-hover_requests(
-    rest,
-    source,
-    uri,
-    request_id + 1,
-    String.append(session, request(request_id, "textDocument/hover", params)),
-))
+                    "{\"textDocument\":{\"uri\":",
+                    String.append(
+                        uri_json,
+                        String.append(
+                            "},\"position\":{\"line\":",
+                            String.append(
+                                to_string(at.line),
+                                String.append(
+                                    ",\"character\":",
+                                    String.append(to_string(at.character), "}}"),
+                                ),
+                            ),
+                        ),
+                    ),
+                );
+            hover_requests(
+                rest,
+                source,
+                uri,
+                request_id + 1,
+                String.append(session, request(request_id, "textDocument/hover", params)),
+            )
     }.
 
 session(source: String, workspace: String, uri: String): Option[List[FramedExchange]] ->
@@ -212,38 +215,38 @@ session(source: String, workspace: String, uri: String): Option[List[FramedExcha
     } else {
         _ -> None
     };
-    (let initialize =
-    request(
-        1,
-        "initialize",
-        String.append("{\"rootUri\":", String.append(root_uri, ",\"capabilities\":{}}")),
-    );
-let initialized = notification("initialized", "{}");
-let did_open =
-    notification(
-        "textDocument/didOpen",
-        String.append(
-            "{\"textDocument\":{\"uri\":",
+    let initialize =
+        request(
+            1,
+            "initialize",
+            String.append("{\"rootUri\":", String.append(root_uri, ",\"capabilities\":{}}")),
+        );
+    let initialized = notification("initialized", "{}");
+    let did_open =
+        notification(
+            "textDocument/didOpen",
             String.append(
-                source_uri,
+                "{\"textDocument\":{\"uri\":",
                 String.append(
-                    ",\"languageId\":\"terlan\",\"version\":1,\"text\":",
-                    String.append(source_json, "}}"),
+                    source_uri,
+                    String.append(
+                        ",\"languageId\":\"terlan\",\"version\":1,\"text\":",
+                        String.append(source_json, "}}"),
+                    ),
                 ),
             ),
-        ),
-    );
-case hover_requests(hover_cases(), source, uri, 2, String.append(initialized, did_open)) {
-    None -> None;
-    Some(hovers) ->
-        Some(
-            [
-                Process.exchange(initialize, 1),
-                Process.exchange(String.append(hovers, request(9, "shutdown", "null")), 8),
-                Process.exchange(notification("exit", "null"), 0),
-            ],
-        )
-}).
+        );
+    case hover_requests(hover_cases(), source, uri, 2, String.append(initialized, did_open)) {
+        None -> None;
+        Some(hovers) ->
+            Some(
+                [
+                    Process.exchange(initialize, 1),
+                    Process.exchange(String.append(hovers, request(9, "shutdown", "null")), 8),
+                    Process.exchange(notification("exit", "null"), 0),
+                ],
+            )
+    }.
 
 parse_frame_bodies(frames: List[String], messages: List[Json]): Option[List[Json]] ->
     case frames {
@@ -356,27 +359,32 @@ pub run_smoke(
     } else {
         _ -> None
     };
-    (let command = Support.process_command(lsp, ["--stdio"], workspace, environment, 30_000, 8_388_608);
-case Process.run_length_framed(Process.length_framed(command, exchanges, "Content-Length")) {
-    Err(reason) -> lsp_failure(String.append("framed process failed: ", reason.message));
-    Ok(output) ->
-        if {
-            output.status != 0 -> lsp_failure(String.append("nonzero process status: ", output.stderr));
-            _ -> case parse_frame_bodies(output.frames, []) {
-                None -> lsp_failure("invalid JSON response frame body");
-                Some(messages) ->
-                    case hover_responses_hold(messages, hover_cases(), 2, []) {
-                        None -> lsp_failure("hover response contract failed");
-                        Some(categories) ->
-                            if {
-                                not initialize_holds(messages) -> lsp_failure("initialize response contract failed");
-                                not has_response(messages, 9) -> lsp_failure("shutdown response is missing");
-                                _ -> Some(LspSummary(hover_categories = categories, response_count = 9))
-                            }
-                    }
+    let command = Support.process_command(lsp, ["--stdio"], workspace, environment, 30_000, 8_388_608);
+    case Process.run_length_framed(Process.length_framed(command, exchanges, "Content-Length")) {
+        Err(reason) -> lsp_failure(String.append("framed process failed: ", reason.message));
+        Ok(output) ->
+            if {
+                output.status != 0 -> lsp_failure(String.append("nonzero process status: ", output.stderr));
+                _ -> case parse_frame_bodies(output.frames, []) {
+                    None -> lsp_failure("invalid JSON response frame body");
+                    Some(messages) ->
+                        case hover_responses_hold(messages, hover_cases(), 2, []) {
+                            None -> lsp_failure("hover response contract failed");
+                            Some(categories) ->
+                                if {
+                                    not initialize_holds(messages) -> lsp_failure("initialize response contract failed");
+                                    not has_response(messages, 9) -> lsp_failure("shutdown response is missing");
+                                    _ -> Some(
+                                        LspSummary(
+                                            hover_categories = categories,
+                                            response_count = 9,
+                                        ),
+                                    )
+                                }
+                        }
+                }
             }
-        }
-}).
+    }.
 
 pub summary_json(summary: LspSummary): Json ->
     Json.object()

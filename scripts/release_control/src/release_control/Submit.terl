@@ -139,4 +139,5 @@ pub run(revision: String, version: String, seconds: Int): Result[Unit, String] -
     } else {
         Err(reason) -> Err(reason)
     };
-    (let _shown = println(output); wait(revision, version, Clock.monotonic_time_ns() + seconds * 1_000_000_000)).
+    let _shown = println(output);
+    wait(revision, version, Clock.monotonic_time_ns() + seconds * 1_000_000_000).

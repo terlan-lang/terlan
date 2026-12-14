@@ -211,7 +211,8 @@ pub array_extend_appends_source_array_values(): Bool ->
     } else {
         _ -> false
     };
-    (let _extend = target.extend(values); assert_equal("[1,2,3]", Json.stringify(target).with_default(""))).
+    let _extend = target.extend(values);
+    assert_equal("[1,2,3]", Json.stringify(target).with_default("")).
 
 @test
 pub string_object_rows_build_exact_width_objects(): Bool ->

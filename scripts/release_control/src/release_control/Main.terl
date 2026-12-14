@@ -103,21 +103,21 @@ announce(document: Json): Result[Unit, String] ->
     } else {
         Err(reason) -> Err(reason)
     };
-    (let _shown =
-    println(
-        String.concat(
-            [
-                "[release] ",
-                Support.text(document, "state"),
-                " ",
-                Support.text(document, "revision"),
-                ": ",
-                Support.text(document, "next_action"),
-                " (target/quality/release-status.json)",
-            ],
-        ),
-    );
-Ok(Unit)).
+    let _shown =
+        println(
+            String.concat(
+                [
+                    "[release] ",
+                    Support.text(document, "state"),
+                    " ",
+                    Support.text(document, "revision"),
+                    ": ",
+                    Support.text(document, "next_action"),
+                    " (target/quality/release-status.json)",
+                ],
+            ),
+        );
+    Ok(Unit).
 
 dispatch_seen(state: DispatchState, index: Int): Bool ->
     if {
@@ -356,7 +356,8 @@ candidate_plan(revision: String, version: String): Result[Unit, String] ->
     } else {
         Err(reason) -> Err(reason)
     };
-    (let _printed = println(source); Ok(Unit)).
+    let _printed = println(source);
+    Ok(Unit).
 
 verify_candidate_plan(revision: String, version: String, path: String): Result[Unit, String] ->
     when {
@@ -389,7 +390,8 @@ execute_candidate_plan(
     } else {
         Err(reason) -> Err(reason)
     };
-    (let _printed = println(output); Ok(Unit)).
+    let _printed = println(output);
+    Ok(Unit).
 
 guard_candidate(revision: String): Result[Unit, String] ->
     when {
@@ -399,18 +401,18 @@ guard_candidate(revision: String): Result[Unit, String] ->
     } else {
         Err(reason) -> Err(reason)
     };
-    (let ci_revision =
-    case Environment.get("GITHUB_SHA") {
-        Some(value) -> value;
-        None -> ""
-    };
-if {
-    head != revision -> Err("release candidate plan revision changed");
-    changes != "" -> Err("release candidate plan requires clean committed source");
-    branch == "main" -> Ok(Unit);
-    branch == "" and ci_revision == revision -> Ok(Unit);
-    _ -> Err("release candidate plan requires main or its exact CI checkout")
-}).
+    let ci_revision =
+        case Environment.get("GITHUB_SHA") {
+            Some(value) -> value;
+            None -> ""
+        };
+    if {
+        head != revision -> Err("release candidate plan revision changed");
+        changes != "" -> Err("release candidate plan requires clean committed source");
+        branch == "main" -> Ok(Unit);
+        branch == "" and ci_revision == revision -> Ok(Unit);
+        _ -> Err("release candidate plan requires main or its exact CI checkout")
+    }.
 
 run(command: String, version: String): Result[Unit, String] ->
     when {
@@ -418,69 +420,69 @@ run(command: String, version: String): Result[Unit, String] ->
     } else {
         _ -> Err("version must contain three canonical nonnegative numbers, without a leading v")
     };
-    (when {
-    Ok(revision) <- Support.run("git", ["rev-parse", "HEAD"], 30_000)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    command == "plan" -> candidate_plan(revision, version);
-    command == "verify-plan" -> verify_candidate_plan(
-        revision,
-        version,
-        argument(2, "target/quality/release-candidate-plan.json"),
-    );
-    command == "execute-plan" -> execute_candidate_plan(
-        revision,
-        version,
-        argument(2, ""),
-        argument(3, "target/quality/release-candidate-plan.json"),
-    );
-    command == "submit" -> case wait_seconds() {
-        Ok(seconds) -> Submit.run(argument(2, ""), version, seconds);
-        Err(reason) -> Err(reason)
-    };
-    command == "status" or command == "predict" -> when {
-        Ok(_planned) <- candidate_plan(revision, version);
-        Ok(document) <- Status.collect(revision, version)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(_saved) <- save(document);
-    Ok(source) <- Support.render(document)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let _printed = println(source);
-if {
-    command == "status" or Status.publishable(document) -> Ok(Unit);
-    _ -> Err(String.append("publication prediction: ", Support.text(document, "next_action")))
-}));
-    command == "publish" or command == "wait" or command == "publish-tag" -> when {
-        Ok(seconds) <- wait_seconds();
-        Ok(_guarded) <- guard(revision);
-        Ok(_planned) <- candidate_plan(revision, version);
-        Ok(initial) <- observe(revision, version);
-        Ok(_reported) <- announce(initial);
-        Ok(ready) <-
-            wait(
-                revision,
-                version,
-                Clock.monotonic_time_ns() + seconds * 1_000_000_000,
-                DispatchState(compiler = false, release = false),
-            )
+    when {
+        Ok(revision) <- Support.run("git", ["rev-parse", "HEAD"], 30_000)
     } else {
         Err(reason) -> Err(reason)
     };
     if {
-        command == "publish" or command == "publish-tag" -> publish(ready, version);
-        _ -> Ok(Unit)
-    };
-    _ -> Err(
-        "usage: Release.terls plan|verify-plan|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
-    )
-}).
+        command == "plan" -> candidate_plan(revision, version);
+        command == "verify-plan" -> verify_candidate_plan(
+            revision,
+            version,
+            argument(2, "target/quality/release-candidate-plan.json"),
+        );
+        command == "execute-plan" -> execute_candidate_plan(
+            revision,
+            version,
+            argument(2, ""),
+            argument(3, "target/quality/release-candidate-plan.json"),
+        );
+        command == "submit" -> case wait_seconds() {
+            Ok(seconds) -> Submit.run(argument(2, ""), version, seconds);
+            Err(reason) -> Err(reason)
+        };
+        command == "status" or command == "predict" -> when {
+            Ok(_planned) <- candidate_plan(revision, version);
+            Ok(document) <- Status.collect(revision, version)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        when {
+            Ok(_saved) <- save(document);
+            Ok(source) <- Support.render(document)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        let _printed = println(source);
+        if {
+            command == "status" or Status.publishable(document) -> Ok(Unit);
+            _ -> Err(String.append("publication prediction: ", Support.text(document, "next_action")))
+        };
+        command == "publish" or command == "wait" or command == "publish-tag" -> when {
+            Ok(seconds) <- wait_seconds();
+            Ok(_guarded) <- guard(revision);
+            Ok(_planned) <- candidate_plan(revision, version);
+            Ok(initial) <- observe(revision, version);
+            Ok(_reported) <- announce(initial);
+            Ok(ready) <-
+                wait(
+                    revision,
+                    version,
+                    Clock.monotonic_time_ns() + seconds * 1_000_000_000,
+                    DispatchState(compiler = false, release = false),
+                )
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        if {
+            command == "publish" or command == "publish-tag" -> publish(ready, version);
+            _ -> Ok(Unit)
+        };
+        _ -> Err(
+            "usage: Release.terls plan|verify-plan|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
+        )
+    }.
 
 /**
  * Runs release control; failures are explicit and never continue to publication.

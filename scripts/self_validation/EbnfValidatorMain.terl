@@ -226,22 +226,22 @@ render_findings(report: Json, field: String, heading: String, index: Int, count:
         } else {
             _ -> false
         };
-        (let prefix =
-    if {
-        index == 0 -> String.append("\n", String.append(heading, ":\n"));
-        _ -> ""
-    };
-let _printed =
-    println(
-        String.append(
-            prefix,
-            String.append(
-                "  line ",
-                String.append(Int.to_string(line), String.append(": ", message)),
-            ),
-        ),
-    );
-render_findings(report, field, heading, index + 1, count))
+        let prefix =
+            if {
+                index == 0 -> String.append("\n", String.append(heading, ":\n"));
+                _ -> ""
+            };
+        let _printed =
+            println(
+                String.append(
+                    prefix,
+                    String.append(
+                        "  line ",
+                        String.append(Int.to_string(line), String.append(": ", message)),
+                    ),
+                ),
+            );
+        render_findings(report, field, heading, index + 1, count)
     }.
 
 render_report(path: String, strict: Bool, source: String, summary: ReportSummary): Bool ->

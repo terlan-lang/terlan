@@ -40,15 +40,15 @@ main_interface_unit(): Unit ->
     } else {
         None -> interface_usage()
     };
-    (when {
-    Some(output) <- Arguments.get(2)
-} else {
-    None -> interface_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ProjectedInterfaceCatalog.write_interface(source, output);
-Unit)).
+    when {
+        Some(output) <- Arguments.get(2)
+    } else {
+        None -> interface_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ProjectedInterfaceCatalog.write_interface(source, output);
+    Unit.
 
 backend_usage(): Unit ->
     report_unit(
@@ -61,26 +61,26 @@ main_backend_unit(): Unit ->
     } else {
         None -> backend_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> backend_usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> backend_usage()
-};
-(when {
-    Some(diagnostics) <- Arguments.get(4)
-} else {
-    None -> backend_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ensure_directory(SelfHostPath.parent(diagnostics))
-        and ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
-Unit)))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> backend_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> backend_usage()
+    };
+    when {
+        Some(diagnostics) <- Arguments.get(4)
+    } else {
+        None -> backend_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ensure_directory(SelfHostPath.parent(diagnostics))
+            and ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
+    Unit.
 
 pub main(): Unit ->
     case Arguments.get(0) {

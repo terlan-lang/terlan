@@ -37,15 +37,15 @@ main_interface_unit(): Unit ->
     } else {
         None -> interface_usage()
     };
-    (when {
-    Some(output) <- Arguments.get(2)
-} else {
-    None -> interface_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ProjectedInterfaceCatalog.write_interface(source, output);
-Unit)).
+    when {
+        Some(output) <- Arguments.get(2)
+    } else {
+        None -> interface_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ProjectedInterfaceCatalog.write_interface(source, output);
+    Unit.
 
 semantic_usage(): Unit ->
     report_unit(
@@ -58,23 +58,23 @@ main_semantic_unit(profile: Bool): Unit ->
     } else {
         None -> semantic_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> semantic_usage()
-};
-(when {
-    Some(diagnostics) <- Arguments.get(3)
-} else {
-    None -> semantic_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(diagnostics))
-        and if {
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> semantic_usage()
+    };
+    when {
+        Some(diagnostics) <- Arguments.get(3)
+    } else {
+        None -> semantic_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(diagnostics))
+            and if {
     profile -> ProjectedSemanticCatalog.write_profile(source, interfaces, diagnostics);
     _ -> ProjectedSemanticCatalog.write(source, interfaces, diagnostics)
 };
-Unit))).
+    Unit.
 
 main_semantic_facts(): Unit ->
     when {
@@ -82,20 +82,20 @@ main_semantic_facts(): Unit ->
     } else {
         None -> semantic_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> semantic_usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> semantic_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ProjectedSemanticCatalog.write_facts(source, interfaces, output);
-Unit))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> semantic_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> semantic_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ProjectedSemanticCatalog.write_facts(source, interfaces, output);
+    Unit.
 
 main_semantic_bindings(): Unit ->
     when {
@@ -103,20 +103,20 @@ main_semantic_bindings(): Unit ->
     } else {
         None -> semantic_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> semantic_usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> semantic_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ProjectedSemanticCatalog.write_bindings(source, interfaces, output);
-Unit))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> semantic_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> semantic_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ProjectedSemanticCatalog.write_bindings(source, interfaces, output);
+    Unit.
 
 pub main(): Unit ->
     case Arguments.get(0) {

@@ -115,53 +115,53 @@ pub prepare(root: String, label: String): Option[Candidate] ->
             let _failed = fail("candidate", "cannot allocate the installed-candidate workspace");
             None
     };
-    (when {
-    Ok(Unit) <-
-        Archive.extract(
-            child(root, String.append("dist/", artifact_name)),
-            child(temporary, "installed"),
-        );
-    Ok(Unit) <- Directory.create_all(child(temporary, "workspace"));
-    Ok(Unit) <- Directory.create_all(child(temporary, "home"))
-} else {
-    _ ->
-        let _failed = fail("candidate", "cannot extract the current installed release candidate");
-        let _removed = Directory.remove_all(temporary);
-        None
-};
-(let installed = child(temporary, "installed");
-let compiler = child(installed, String.append("terlc", suffix));
-let vm = child(installed, String.append("terlan-vm", suffix));
-let worker = child(installed, String.append("terlan-native-worker", suffix));
-let lsp = child(installed, String.append("terlan-lsp", suffix));
-let version = workspace_version(root);
-let inherited_path =
-    case Environment.get("PATH") {
-        Some(value) -> value;
-        None -> ""
+    when {
+        Ok(Unit) <-
+            Archive.extract(
+                child(root, String.append("dist/", artifact_name)),
+                child(temporary, "installed"),
+            );
+        Ok(Unit) <- Directory.create_all(child(temporary, "workspace"));
+        Ok(Unit) <- Directory.create_all(child(temporary, "home"))
+    } else {
+        _ ->
+            let _failed = fail("candidate", "cannot extract the current installed release candidate");
+            let _removed = Directory.remove_all(temporary);
+            None
     };
-if {
-    version == ""
-        or not File.exists(compiler)
-        or not File.exists(vm)
-        or not File.exists(worker)
-        or not File.exists(lsp) -> let _failed = fail("candidate", "installed candidate identity or executable inventory is incomplete");
-    let _removed = Directory.remove_all(temporary);
-    None;
-    _ -> Some(
-        Candidate(
-            temporary = temporary,
-            installed = installed,
-            workspace = child(temporary, "workspace"),
-            compiler = compiler,
-            vm = vm,
-            worker = worker,
-            lsp = lsp,
-            version = version,
-            process_path = String.append(installed, String.append(path_separator, inherited_path)),
-        ),
-    )
-})).
+    let installed = child(temporary, "installed");
+    let compiler = child(installed, String.append("terlc", suffix));
+    let vm = child(installed, String.append("terlan-vm", suffix));
+    let worker = child(installed, String.append("terlan-native-worker", suffix));
+    let lsp = child(installed, String.append("terlan-lsp", suffix));
+    let version = workspace_version(root);
+    let inherited_path =
+        case Environment.get("PATH") {
+            Some(value) -> value;
+            None -> ""
+        };
+    if {
+        version == ""
+            or not File.exists(compiler)
+            or not File.exists(vm)
+            or not File.exists(worker)
+            or not File.exists(lsp) -> let _failed = fail("candidate", "installed candidate identity or executable inventory is incomplete");
+        let _removed = Directory.remove_all(temporary);
+        None;
+        _ -> Some(
+            Candidate(
+                temporary = temporary,
+                installed = installed,
+                workspace = child(temporary, "workspace"),
+                compiler = compiler,
+                vm = vm,
+                worker = worker,
+                lsp = lsp,
+                version = version,
+                process_path = String.append(installed, String.append(path_separator, inherited_path)),
+            ),
+        )
+    }.
 
 environment(candidate: Candidate): List[EnvironmentEntry] ->
     [

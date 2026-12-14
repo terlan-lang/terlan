@@ -14,18 +14,18 @@ pub current_release_workflow_is_accepted_by_every_validator(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    (let normalized = String.replace(source, "\r\n", "\n");
-release_audit_before_platform_text_valid(normalized)
-    and multicore_release_workflow_valid(normalized)
-    and normalized.contains("timeout-minutes: 15")
-    and not normalized.contains("timeout-minutes: 90")
-    and not normalized.contains("timeout-minutes: 150")
-    and normalized.contains("build release AOT (\${{ matrix.target.id }}, \${{ matrix.component.id }})")
-    and normalized.contains("uses: ./.github/actions/setup-terlan-script-runner")
-    and normalized.contains("needs: script-tools")
-    and normalized.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
-    and normalized.contains("TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc")
-    and normalized.contains("TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm")).
+    let normalized = String.replace(source, "\r\n", "\n");
+    release_audit_before_platform_text_valid(normalized)
+        and multicore_release_workflow_valid(normalized)
+        and normalized.contains("timeout-minutes: 15")
+        and not normalized.contains("timeout-minutes: 90")
+        and not normalized.contains("timeout-minutes: 150")
+        and normalized.contains("build release AOT (\${{ matrix.target.id }}, \${{ matrix.component.id }})")
+        and normalized.contains("uses: ./.github/actions/setup-terlan-script-runner")
+        and normalized.contains("needs: script-tools")
+        and normalized.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
+        and normalized.contains("TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc")
+        and normalized.contains("TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm").
 
 @test
 pub current_multicore_contract_uses_the_composed_make_graph(): Bool ->
@@ -195,11 +195,11 @@ pub release_platforms_cannot_bypass_dependency_auditing(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    (let normalized = String.replace(source, "\r\n", "\n");
-let bypassed = String.replace(normalized, "needs: [revision, dependency-audit]", "needs: revision");
-normalized != bypassed
-    and not release_audit_before_platform_text_valid(bypassed)
-    and not multicore_release_workflow_valid(bypassed)).
+    let normalized = String.replace(source, "\r\n", "\n");
+    let bypassed = String.replace(normalized, "needs: [revision, dependency-audit]", "needs: revision");
+    normalized != bypassed
+        and not release_audit_before_platform_text_valid(bypassed)
+        and not multicore_release_workflow_valid(bypassed).
 
 @test
 pub hosted_release_graph_requires_every_publication_owner(): Bool ->
@@ -493,16 +493,16 @@ pub compiler_order_contract_is_line_ending_independent(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    (let windows = workflow.replace("\n", "\r\n");
-compiler_before_platform_text_valid(workflow)
-    and compiler_before_platform_text_valid(windows)
-    and not compiler_before_platform_text_valid(
+    let windows = workflow.replace("\n", "\r\n");
+    compiler_before_platform_text_valid(workflow)
+        and compiler_before_platform_text_valid(windows)
+        and not compiler_before_platform_text_valid(
     windows
         .replace(
             "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\r\n    if:",
             "needs: [changes, candidate-plan, validation-support, release-component-features, clippy]\r\n    if:",
         ),
-)).
+).
 
 @test
 pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
@@ -603,7 +603,7 @@ pub documentation_builds_include_vm_execution_companions(): Bool ->
     } else {
         _ -> false
     };
-    (let companions = "--bin terlc --bin terlan-vm --bin terlan-native-worker";
-pages.contains(companions)
-    and site.contains(companions)
-    and docs.contains("run: sites/terlan.io/scripts/check.sh")).
+    let companions = "--bin terlc --bin terlan-vm --bin terlan-native-worker";
+    pages.contains(companions)
+        and site.contains(companions)
+        and docs.contains("run: sites/terlan.io/scripts/check.sh").

@@ -46,20 +46,20 @@ pub identity(document: Json, exported: Json): Result[String, Failure] ->
                 ),
             )
     };
-    (let _removed =
-    case copy.get("snapshot_id") {
-        Ok(_) -> copy.remove("snapshot_id");
-        _ -> copy
-    };
-Ok(
-    String.append(
-        "s:",
-        Hash.sha256_domain_framed(
-            "terlan.semantic.snapshot.v1",
-            [Json.to_string(copy), Hash.sha256(Json.to_string(exported))],
+    let _removed =
+        case copy.get("snapshot_id") {
+            Ok(_) -> copy.remove("snapshot_id");
+            _ -> copy
+        };
+    Ok(
+        String.append(
+            "s:",
+            Hash.sha256_domain_framed(
+                "terlan.semantic.snapshot.v1",
+                [Json.to_string(copy), Hash.sha256(Json.to_string(exported))],
+            ),
         ),
-    ),
-)).
+    ).
 
 load_json(path: String): Result[Json, Failure] ->
     when {
@@ -104,14 +104,14 @@ source_set_rows_valid(
         } else {
             _ -> false
         };
-        (let filename = source_filename(index);
-text(source, "path").ends_with(".terl")
-    and text(file, "file_name") == filename
-    and Json.to_string(recorded) == Json.to_string(source)
-    and text(source_row, "path") == text(source, "path")
-    and text(exported, "source_digest") == text(source, "digest")
-    and Hash.sha256_file(folder + "/" + filename) == Ok(text(source, "digest"))
-    and source_set_rows_valid(folder, sources, files, units, index + 1, count))
+        let filename = source_filename(index);
+        text(source, "path").ends_with(".terl")
+            and text(file, "file_name") == filename
+            and Json.to_string(recorded) == Json.to_string(source)
+            and text(source_row, "path") == text(source, "path")
+            and text(exported, "source_digest") == text(source, "digest")
+            and Hash.sha256_file(folder + "/" + filename) == Ok(text(source, "digest"))
+            and source_set_rows_valid(folder, sources, files, units, index + 1, count)
     }.
 
 sources_valid(folder: String, marker: Json, document: Json, exported: Json): Bool ->
@@ -148,37 +148,37 @@ pub load(store: String, id: String): Result[Json, Failure] ->
     } else {
         _ -> Err(Failure(code = "semantic.snapshot.id", message = "Malformed snapshot identity."))
     };
-    (let folder = directory(store, id);
-when {
-    Ok(marker) <- load_json(String.append(folder, "/published.json"));
-    Ok(document) <- load_json(String.append(folder, "/snapshot.json"));
-    Ok(exported) <- load_json(String.append(folder, "/compiler.json"));
-    Ok(computed) <- identity(document, exported)
-} else {
-    _ ->
-        Err(
+    let folder = directory(store, id);
+    when {
+        Ok(marker) <- load_json(String.append(folder, "/published.json"));
+        Ok(document) <- load_json(String.append(folder, "/snapshot.json"));
+        Ok(exported) <- load_json(String.append(folder, "/compiler.json"));
+        Ok(computed) <- identity(document, exported)
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.snapshot.incomplete",
+                    message = "Snapshot has not completed publication.",
+                ),
+            )
+    };
+    let valid =
+        computed == id
+            and text(document, "snapshot_id") == id
+            and text(marker, "snapshot_id") == id
+            and text(marker, "document_digest") == Hash.sha256(Json.to_string(document))
+            and text(marker, "export_digest") == Hash.sha256(Json.to_string(exported))
+            and sources_valid(folder, marker, document, exported);
+    if {
+        valid -> Ok(document);
+        _ -> Err(
             Failure(
-                code = "semantic.snapshot.incomplete",
-                message = "Snapshot has not completed publication.",
+                code = "semantic.snapshot.corrupt",
+                message = "Snapshot files do not match their content identities.",
             ),
         )
-};
-(let valid =
-    computed == id
-        and text(document, "snapshot_id") == id
-        and text(marker, "snapshot_id") == id
-        and text(marker, "document_digest") == Hash.sha256(Json.to_string(document))
-        and text(marker, "export_digest") == Hash.sha256(Json.to_string(exported))
-        and sources_valid(folder, marker, document, exported);
-if {
-    valid -> Ok(document);
-    _ -> Err(
-        Failure(
-            code = "semantic.snapshot.corrupt",
-            message = "Snapshot files do not match their content identities.",
-        ),
-    )
-})).
+    }.
 
 /**
  * Returns the compiler artifact only after the complete snapshot validates.
@@ -195,23 +195,23 @@ pub compiler_artifact(store: String, id: String): Result[Json, Failure] ->
                 ),
             )
     };
-    (when {
-    Ok(exported) <- load_json(String.append(directory(store, id), "/compiler.json"))
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    true <- identity(document, exported) == Ok(id)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.snapshot.corrupt",
-                message = "Compiler artifact changed while reading the snapshot.",
-            ),
-        )
-};
-Ok(exported))).
+    when {
+        Ok(exported) <- load_json(String.append(directory(store, id), "/compiler.json"))
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        true <- identity(document, exported) == Ok(id)
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.snapshot.corrupt",
+                    message = "Compiler artifact changed while reading the snapshot.",
+                ),
+            )
+    };
+    Ok(exported).
 
 /**
  * Publishes caller-owned staged files once; existing snapshots are verified.
@@ -235,34 +235,34 @@ pub publish(
                 ),
             )
     };
-    (let folder = directory(store, id);
-if {
-    File.exists(folder) -> load(store, id);
-    _ -> let marker =
-        Json.object()
-            .put("schema", Json.string("terlan.semantic.snapshot-store.v1"))
-            .put("snapshot_id", Json.string(id))
-            .put("document_digest", Json.string(Hash.sha256(Json.to_string(document))))
-            .put("export_digest", Json.string(Hash.sha256(Json.to_string(exported))))
-            .put("source_filename", Json.string(source_filename))
-            .put("source_digest", Json.string(text(exported, "source_digest")));
-    when {
-        Ok(_) <- File.write_text(String.append(stage, "/snapshot.json"), Json.to_string(document));
-        Ok(_) <- File.write_text(String.append(stage, "/compiler.json"), Json.to_string(exported));
-        Ok(_) <- Directory.create_all(store);
-        Ok(_) <- Directory.copy_tree_excluding(stage, folder, []);
-        Ok(_) <- File.write_text(String.append(folder, "/published.json"), Json.to_string(marker))
-    } else {
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.snapshot.publication",
-                    message = "Snapshot publication failed; partial artifacts are not readable.",
-                ),
-            )
-    };
-    load(store, id)
-}).
+    let folder = directory(store, id);
+    if {
+        File.exists(folder) -> load(store, id);
+        _ -> let marker =
+            Json.object()
+                .put("schema", Json.string("terlan.semantic.snapshot-store.v1"))
+                .put("snapshot_id", Json.string(id))
+                .put("document_digest", Json.string(Hash.sha256(Json.to_string(document))))
+                .put("export_digest", Json.string(Hash.sha256(Json.to_string(exported))))
+                .put("source_filename", Json.string(source_filename))
+                .put("source_digest", Json.string(text(exported, "source_digest")));
+        when {
+            Ok(_) <- File.write_text(String.append(stage, "/snapshot.json"), Json.to_string(document));
+            Ok(_) <- File.write_text(String.append(stage, "/compiler.json"), Json.to_string(exported));
+            Ok(_) <- Directory.create_all(store);
+            Ok(_) <- Directory.copy_tree_excluding(stage, folder, []);
+            Ok(_) <- File.write_text(String.append(folder, "/published.json"), Json.to_string(marker))
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.snapshot.publication",
+                        message = "Snapshot publication failed; partial artifacts are not readable.",
+                    ),
+                )
+        };
+        load(store, id)
+    }.
 
 /**
  * Publishes a frozen source-set inventory with the same checked marker rule.
@@ -286,30 +286,30 @@ pub publish_sources(
                 ),
             )
     };
-    (let folder = directory(store, id);
-if {
-    File.exists(folder) -> load(store, id);
-    _ -> let marker =
-        Json.object()
-            .put("schema", Json.string("terlan.semantic.snapshot-store.v2"))
-            .put("snapshot_id", Json.string(id))
-            .put("document_digest", Json.string(Hash.sha256(Json.to_string(document))))
-            .put("export_digest", Json.string(Hash.sha256(Json.to_string(exported))))
-            .put("files", files);
-    when {
-        Ok(_) <- File.write_text(stage + "/snapshot.json", Json.to_string(document));
-        Ok(_) <- File.write_text(stage + "/compiler.json", Json.to_string(exported));
-        Ok(_) <- Directory.create_all(store);
-        Ok(_) <- Directory.copy_tree_excluding(stage, folder, ["context"]);
-        Ok(_) <- File.write_text(folder + "/published.json", Json.to_string(marker))
-    } else {
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.snapshot.publication",
-                    message = "Source-set publication failed; incomplete artifacts are unreadable.",
-                ),
-            )
-    };
-    load(store, id)
-}).
+    let folder = directory(store, id);
+    if {
+        File.exists(folder) -> load(store, id);
+        _ -> let marker =
+            Json.object()
+                .put("schema", Json.string("terlan.semantic.snapshot-store.v2"))
+                .put("snapshot_id", Json.string(id))
+                .put("document_digest", Json.string(Hash.sha256(Json.to_string(document))))
+                .put("export_digest", Json.string(Hash.sha256(Json.to_string(exported))))
+                .put("files", files);
+        when {
+            Ok(_) <- File.write_text(stage + "/snapshot.json", Json.to_string(document));
+            Ok(_) <- File.write_text(stage + "/compiler.json", Json.to_string(exported));
+            Ok(_) <- Directory.create_all(store);
+            Ok(_) <- Directory.copy_tree_excluding(stage, folder, ["context"]);
+            Ok(_) <- File.write_text(folder + "/published.json", Json.to_string(marker))
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.snapshot.publication",
+                        message = "Source-set publication failed; incomplete artifacts are unreadable.",
+                    ),
+                )
+        };
+        load(store, id)
+    }.

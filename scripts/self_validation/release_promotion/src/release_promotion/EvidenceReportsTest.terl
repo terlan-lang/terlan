@@ -191,60 +191,60 @@ consumers(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let candidate =
-    Json.object()
-        .put("schema", Json.string("terlan.release-candidate.v1"))
-        .put("version", Json.string("0.0.9"))
-        .put(
-            "gate_reports",
-            sealed_reports(root, EvidenceReports.readiness_reports(), Json.array()),
-        )
-        .put("seal", Json.object().put("digest", Json.string(seal)))
-        .put(
-            "artifacts",
-            Json.array()
-                .push(
-                    Json.object()
-                        .put("path", Json.string(archive))
-                        .put("sha256", Json.string(String.append("sha256:", digest))),
+    let candidate =
+        Json.object()
+            .put("schema", Json.string("terlan.release-candidate.v1"))
+            .put("version", Json.string("0.0.9"))
+            .put(
+                "gate_reports",
+                sealed_reports(root, EvidenceReports.readiness_reports(), Json.array()),
+            )
+            .put("seal", Json.object().put("digest", Json.string(seal)))
+            .put(
+                "artifacts",
+                Json.array()
+                    .push(
+                        Json.object()
+                            .put("path", Json.string(archive))
+                            .put("sha256", Json.string(String.append("sha256:", digest))),
+                    ),
+            );
+    when {
+        true <- Readiness.attest(root, candidate);
+        true <- Preflight.run(root, "0.0.9", seal);
+        Ok(previous) <- File.read_text(readiness_path);
+        Ok(_failed) <-
+            File.write_text(
+                supply_path,
+                render(
+                    supply(digest)
+                        .put("decision", Json.string("fail"))
+                        .put("nested", report("terlan.release-supply-chain-provenance-report.v1")),
                 ),
-        );
-when {
-    true <- Readiness.attest(root, candidate);
-    true <- Preflight.run(root, "0.0.9", seal);
-    Ok(previous) <- File.read_text(readiness_path);
-    Ok(_failed) <-
-        File.write_text(
-            supply_path,
-            render(
-                supply(digest)
-                    .put("decision", Json.string("fail"))
-                    .put("nested", report("terlan.release-supply-chain-provenance-report.v1")),
-            ),
-        );
-    false <- Readiness.attest(root, candidate);
-    false <- Preflight.run(root, "0.0.9", seal);
-    Ok(retained) <- File.read_text(readiness_path);
-    true <- previous == retained;
-    Ok(_restore) <- File.write_text(supply_path, render(supply(digest)));
-    Ok(_stale) <-
-        File.write_text(
-            readiness_path,
-            render(
-                report("terlan.release-readiness-attestation.v1")
-                    .put("candidate_seal", Json.string("wrong"))
-                    .put("note", Json.string(seal)),
-            ),
-        );
-    false <- Preflight.run(root, "0.0.9", seal);
-    Ok(_restore_readiness) <- File.write_text(readiness_path, previous);
-    Ok(_wrong_version) <- File.write_text(metadata_path, "{\"version\":\"wrong\",\"note\":\"0.0.9\"}");
-    false <- Readiness.attest(root, candidate);
-    Ok(_restore_metadata) <- File.write_text(metadata_path, metadata)
-} else {
-    _ -> false
-};
-Preflight.run(root, "0.0.9", seal)).
+            );
+        false <- Readiness.attest(root, candidate);
+        false <- Preflight.run(root, "0.0.9", seal);
+        Ok(retained) <- File.read_text(readiness_path);
+        true <- previous == retained;
+        Ok(_restore) <- File.write_text(supply_path, render(supply(digest)));
+        Ok(_stale) <-
+            File.write_text(
+                readiness_path,
+                render(
+                    report("terlan.release-readiness-attestation.v1")
+                        .put("candidate_seal", Json.string("wrong"))
+                        .put("note", Json.string(seal)),
+                ),
+            );
+        false <- Preflight.run(root, "0.0.9", seal);
+        Ok(_restore_readiness) <- File.write_text(readiness_path, previous);
+        Ok(_wrong_version) <- File.write_text(metadata_path, "{\"version\":\"wrong\",\"note\":\"0.0.9\"}");
+        false <- Readiness.attest(root, candidate);
+        Ok(_restore_metadata) <- File.write_text(metadata_path, metadata)
+    } else {
+        _ -> false
+    };
+    Preflight.run(root, "0.0.9", seal).
 
 pub self_test(): Bool ->
     when {
@@ -252,22 +252,22 @@ pub self_test(): Bool ->
     } else {
         _ -> false
     };
-    (when {
-    Ok(root) <- Directory.create_temporary("terlan-evidence-admission-")
-} else {
-    _ -> false
-};
-(let valid = consumers(root);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-evidence-admission-")
+    } else {
         _ -> false
     };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "release report admission passed: structural outcomes, seals and real consumers";
-            _ -> "release report admission failed"
-        },
-    );
-valid and removed)).
+    let valid = consumers(root);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "release report admission passed: structural outcomes, seals and real consumers";
+                _ -> "release report admission failed"
+            },
+        );
+    valid and removed.

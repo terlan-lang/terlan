@@ -22,22 +22,23 @@ main_backend_unit(): Unit ->
     } else {
         None -> usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> usage()
-};
-(when {
-    Some(diagnostics) <- Arguments.get(4)
-} else {
-    None -> usage()
-};
-(let _completed = ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics); Unit)))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(diagnostics) <- Arguments.get(4)
+    } else {
+        None -> usage()
+    };
+    let _completed = ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
+    Unit.
 
 main_optimizer_artifacts(): Unit ->
     when {
@@ -45,17 +46,18 @@ main_optimizer_artifacts(): Unit ->
     } else {
         None -> usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> usage()
-};
-(let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> usage()
+    };
+    let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output);
+    Unit.
 
 main_optimizer_cross_target(): Unit ->
     when {
@@ -63,35 +65,35 @@ main_optimizer_cross_target(): Unit ->
     } else {
         None -> usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> usage()
-};
-(when {
-    Some(target_a) <- Arguments.get(3)
-} else {
-    None -> usage()
-};
-(when {
-    Some(target_b) <- Arguments.get(4)
-} else {
-    None -> usage()
-};
-(when {
-    Some(output) <- Arguments.get(5)
-} else {
-    None -> usage()
-};
-(let _completed =
-    ProjectedBackendCatalog.write_optimizer_cross_target(
-        source,
-        interfaces,
-        target_a,
-        target_b,
-        output,
-    );
-Unit))))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(target_a) <- Arguments.get(3)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(target_b) <- Arguments.get(4)
+    } else {
+        None -> usage()
+    };
+    when {
+        Some(output) <- Arguments.get(5)
+    } else {
+        None -> usage()
+    };
+    let _completed =
+        ProjectedBackendCatalog.write_optimizer_cross_target(
+            source,
+            interfaces,
+            target_a,
+            target_b,
+            output,
+        );
+    Unit.
 
 pub main(): Unit ->
     case Arguments.get(0) {

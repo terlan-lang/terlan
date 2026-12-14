@@ -129,19 +129,21 @@ pub validate(nodes: List[Node]): Result[String, String] ->
     } else {
         _ -> Err("preparation graph cannot be empty")
     };
-    (let candidate = first.producer.candidate;
-when {
-    Ok(_valid) <- validate_at(nodes, candidate, [], [], [], 256)
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    true <- declared_consumers(nodes, nodes)
-} else {
-    _ ->
-        Err("preparation graph consumes another owner's output without an explicit dependency edge")
-};
-Ok(candidate))).
+    let candidate = first.producer.candidate;
+    when {
+        Ok(_valid) <- validate_at(nodes, candidate, [], [], [], 256)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        true <- declared_consumers(nodes, nodes)
+    } else {
+        _ ->
+            Err(
+                "preparation graph consumes another owner's output without an explicit dependency edge",
+            )
+    };
+    Ok(candidate).
 
 producer_for_path(nodes: List[Node], path: String): Option[String] ->
     case nodes {
@@ -288,52 +290,52 @@ advance_owned(
     } else {
         _ -> make_summary(false, completed, reused, "cannot checkpoint active native owner")
     };
-    (let _printed = Console.println(String.append("[preparation owner] ", owner.name));
-let decision =
-    case admission {
-        Some(ready) -> PreparationOwner.run_admitted(ready);
-        None -> PreparationOwner.run_locked(root, owner)
-    };
-let accounted =
-    case decision.native_inventory {
-        Some(report) -> NativeCycle.accept(root, journal, cycle, owner, report);
-        None ->
-            if {
-                decision.valid and not decision.reused -> false;
-                decision.reused -> NativeCycle.clear(root, journal, cycle);
-                _ -> NativeCycle.recover(root, journal, cycle, owner)
-            }
-    };
-let executed_count =
-    if {
-        decision.valid and not decision.reused -> 1;
-        _ -> 0
-    };
-let reused_count =
-    if {
-        decision.reused -> 1;
-        _ -> 0
-    };
-let result =
-    make_summary(
-        decision.valid and accounted,
-        completed + executed_count,
-        reused + reused_count,
+    let _printed = Console.println(String.append("[preparation owner] ", owner.name));
+    let decision =
+        case admission {
+            Some(ready) -> PreparationOwner.run_admitted(ready);
+            None -> PreparationOwner.run_locked(root, owner)
+        };
+    let accounted =
+        case decision.native_inventory {
+            Some(report) -> NativeCycle.accept(root, journal, cycle, owner, report);
+            None ->
+                if {
+                    decision.valid and not decision.reused -> false;
+                    decision.reused -> NativeCycle.clear(root, journal, cycle);
+                    _ -> NativeCycle.recover(root, journal, cycle, owner)
+                }
+        };
+    let executed_count =
         if {
-            accounted -> decision.message;
-            _ -> "native cycle rejected replayed work or could not checkpoint it"
-        },
-    );
-let _updated = rows.push(owner_row(owner, result, decision.reused));
-let outcome =
+            decision.valid and not decision.reused -> 1;
+            _ -> 0
+        };
+    let reused_count =
+        if {
+            decision.reused -> 1;
+            _ -> 0
+        };
+    let result =
+        make_summary(
+            decision.valid and accounted,
+            completed + executed_count,
+            reused + reused_count,
+            if {
+                accounted -> decision.message;
+                _ -> "native cycle rejected replayed work or could not checkpoint it"
+            },
+        );
+    let _updated = rows.push(owner_row(owner, result, decision.reused));
+    let outcome =
+        if {
+            result.valid -> "running";
+            _ -> "failed"
+        };
     if {
-        result.valid -> "running";
-        _ -> "failed"
-    };
-if {
-    record(root, path, candidate, outcome, rows, result) -> result;
-    _ -> make_summary(false, result.completed, result.reused, "cannot checkpoint preparation graph")
-}).
+        record(root, path, candidate, outcome, rows, result) -> result;
+        _ -> make_summary(false, result.completed, result.reused, "cannot checkpoint preparation graph")
+    }.
 
 execute(
     root: String,
@@ -399,43 +401,43 @@ pub run_locked(root: String, graph: String, nodes: List[Node]): Summary ->
     } else {
         _ -> make_summary(false, 0, 0, "invalid preparation graph name")
     };
-    (when {
-    Ok(candidate) <- validate(nodes)
-} else {
-    Err(reason) -> make_summary(false, 0, 0, reason)
-};
-(when {
-    Ok(_directory) <-
-        Directory.create_all(
-            OwnerStorage.child(
+    when {
+        Ok(candidate) <- validate(nodes)
+    } else {
+        Err(reason) -> make_summary(false, 0, 0, reason)
+    };
+    when {
+        Ok(_directory) <-
+            Directory.create_all(
+                OwnerStorage.child(
+                    root,
+                    String.concat(["target/quality/preparation/", candidate, "/graphs"]),
+                ),
+            );
+        true <- OwnerStorage.discard_pending(root, ledger_path(candidate, graph));
+        Ok(cycle) <- NativeCycle.open(root, candidate, graph);
+        true <- recover_cycle(root, NativeCycle.path(candidate, graph), cycle, nodes);
+        true <-
+            record(
                 root,
-                String.concat(["target/quality/preparation/", candidate, "/graphs"]),
-            ),
-        );
-    true <- OwnerStorage.discard_pending(root, ledger_path(candidate, graph));
-    Ok(cycle) <- NativeCycle.open(root, candidate, graph);
-    true <- recover_cycle(root, NativeCycle.path(candidate, graph), cycle, nodes);
-    true <-
-        record(
-            root,
-            ledger_path(candidate, graph),
-            candidate,
-            "running",
-            Json.array(),
-            make_summary(true, 0, 0, ""),
-        )
-} else {
-    _ -> make_summary(false, 0, 0, "cannot initialize preparation graph")
-};
-execute(
-    root,
-    ledger_path(candidate, graph),
-    candidate,
-    nodes,
-    [],
-    Json.array(),
-    0,
-    0,
-    cycle,
-    NativeCycle.path(candidate, graph),
-))).
+                ledger_path(candidate, graph),
+                candidate,
+                "running",
+                Json.array(),
+                make_summary(true, 0, 0, ""),
+            )
+    } else {
+        _ -> make_summary(false, 0, 0, "cannot initialize preparation graph")
+    };
+    execute(
+        root,
+        ledger_path(candidate, graph),
+        candidate,
+        nodes,
+        [],
+        Json.array(),
+        0,
+        0,
+        cycle,
+        NativeCycle.path(candidate, graph),
+    ).

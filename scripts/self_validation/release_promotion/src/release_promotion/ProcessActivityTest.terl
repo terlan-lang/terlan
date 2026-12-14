@@ -105,17 +105,17 @@ outcomes(): Bool ->
     } else {
         _ -> false
     };
-    (when {
-    true <- count(processes, "launches", 2);
-    true <- count(processes, "reaped", 2);
-    true <- count(processes, "nonzero_exits", 1);
-    true <- count(processes, "spawn_failed", 1);
-    true <- count(report, "completed_work", 1);
-    true <- count(report, "native_link_launches", 0)
-} else {
-    _ -> false
-};
-true).
+    when {
+        true <- count(processes, "launches", 2);
+        true <- count(processes, "reaped", 2);
+        true <- count(processes, "nonzero_exits", 1);
+        true <- count(processes, "spawn_failed", 1);
+        true <- count(report, "completed_work", 1);
+        true <- count(report, "native_link_launches", 0)
+    } else {
+        _ -> false
+    };
+    true.
 
 transitions(): Bool ->
     when {

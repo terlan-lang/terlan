@@ -218,26 +218,26 @@ scenario(mode: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid =
-    if {
-        mode == "replacement" -> replacement(root);
-        _ -> recovery(root)
-    };
-let removed = Directory.remove_all(root) == Ok(Unit);
-let _printed =
-    Console.println(
-        String.concat(
-            [
-                "[directory owner] ",
-                mode,
-                if {
-                    valid and removed -> ": passed";
-                    _ -> ": failed"
-                },
-            ],
-        ),
-    );
-valid and removed).
+    let valid =
+        if {
+            mode == "replacement" -> replacement(root);
+            _ -> recovery(root)
+        };
+    let removed = Directory.remove_all(root) == Ok(Unit);
+    let _printed =
+        Console.println(
+            String.concat(
+                [
+                    "[directory owner] ",
+                    mode,
+                    if {
+                        valid and removed -> ": passed";
+                        _ -> ": failed"
+                    },
+                ],
+            ),
+        );
+    valid and removed.
 
 pub self_test(): Bool ->
     contracts() and directory_edges() and scenario("replacement") and scenario("recovery").

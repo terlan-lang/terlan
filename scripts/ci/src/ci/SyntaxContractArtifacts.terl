@@ -103,7 +103,8 @@ append_key_rules(output: Json, rules: Json, names: List[String], count: Int): Op
             } else {
                 _ -> None
             };
-            (let _appended = output.push(summary); append_key_rules(output, rules, rest, count))
+            let _appended = output.push(summary);
+            append_key_rules(output, rules, rest, count)
     }.
 
 render(value: Json): Option[String] ->
@@ -130,33 +131,33 @@ pub generate(source: String): Option[GeneratedArtifacts] ->
     } else {
         _ -> None
     };
-    (let specification =
-    Json.object()
-        .put("format_version", Json.int(format_version))
-        .put("entry_rule", Json.string(entry_rule))
-        .put("rule_count", Json.int(rule_count))
-        .put("key_rules", key_rules);
-let artifact =
-    Json.object()
-        .put("schema", Json.string(schema))
-        .put("fingerprint_algorithm", Json.string(fingerprint_algorithm))
-        .put("fingerprint", Json.string(fingerprint))
-        .put("format_version", Json.int(format_version))
-        .put("entry_rule", Json.string(entry_rule))
-        .put("rule_count", Json.int(rule_count));
-when {
-    Some(specification_source) <- render(specification);
-    Some(artifact_source) <- render(artifact)
-} else {
-    _ -> None
-};
-Some(
-    GeneratedArtifacts(
-        specification_summary = specification_source,
-        artifact_summary = artifact_source,
-        fingerprint = fingerprint,
-    ),
-)).
+    let specification =
+        Json.object()
+            .put("format_version", Json.int(format_version))
+            .put("entry_rule", Json.string(entry_rule))
+            .put("rule_count", Json.int(rule_count))
+            .put("key_rules", key_rules);
+    let artifact =
+        Json.object()
+            .put("schema", Json.string(schema))
+            .put("fingerprint_algorithm", Json.string(fingerprint_algorithm))
+            .put("fingerprint", Json.string(fingerprint))
+            .put("format_version", Json.int(format_version))
+            .put("entry_rule", Json.string(entry_rule))
+            .put("rule_count", Json.int(rule_count));
+    when {
+        Some(specification_source) <- render(specification);
+        Some(artifact_source) <- render(artifact)
+    } else {
+        _ -> None
+    };
+    Some(
+        GeneratedArtifacts(
+            specification_summary = specification_source,
+            artifact_summary = artifact_source,
+            fingerprint = fingerprint,
+        ),
+    ).
 
 normalize_phase_lines(lines: List[String], fingerprint: String): List[String] ->
     case lines {

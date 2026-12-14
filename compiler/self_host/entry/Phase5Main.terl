@@ -40,26 +40,26 @@ main_backend_unit(): Unit ->
     } else {
         None -> backend_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> backend_usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> backend_usage()
-};
-(when {
-    Some(diagnostics) <- Arguments.get(4)
-} else {
-    None -> backend_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ensure_directory(SelfHostPath.parent(diagnostics))
-        and ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
-Unit)))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> backend_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> backend_usage()
+    };
+    when {
+        Some(diagnostics) <- Arguments.get(4)
+    } else {
+        None -> backend_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ensure_directory(SelfHostPath.parent(diagnostics))
+            and ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
+    Unit.
 
 optimizer_usage(): Unit ->
     report_unit(
@@ -72,21 +72,21 @@ main_optimizer_evidence(): Unit ->
     } else {
         None -> optimizer_usage()
     };
-    (when {
-    Some(output) <- Arguments.get(2)
-} else {
-    None -> optimizer_usage()
-};
-(when {
-    Some(marker) <- Arguments.get(3)
-} else {
-    None -> optimizer_usage()
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ensure_directory(SelfHostPath.parent(marker))
-        and SelfHostCoreOptimizeEvidenceTool.write(root, output, marker);
-Unit))).
+    when {
+        Some(output) <- Arguments.get(2)
+    } else {
+        None -> optimizer_usage()
+    };
+    when {
+        Some(marker) <- Arguments.get(3)
+    } else {
+        None -> optimizer_usage()
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ensure_directory(SelfHostPath.parent(marker))
+            and SelfHostCoreOptimizeEvidenceTool.write(root, output, marker);
+    Unit.
 
 optimizer_artifacts_usage(): Unit ->
     report_unit(
@@ -99,17 +99,18 @@ main_optimizer_artifacts(): Unit ->
     } else {
         None -> optimizer_artifacts_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(output) <- Arguments.get(3)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(3)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output);
+    Unit.
 
 main_optimizer_runtime(): Unit ->
     when {
@@ -117,22 +118,23 @@ main_optimizer_runtime(): Unit ->
     } else {
         None -> optimizer_artifacts_usage()
     };
-    (when {
-    Some(publisher) <- Arguments.get(2)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(vm) <- Arguments.get(3)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(entry) <- Arguments.get(4)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(let _completed = SelfHostCoreOptimizeRuntimeTool.write(root, publisher, vm, entry); Unit)))).
+    when {
+        Some(publisher) <- Arguments.get(2)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(vm) <- Arguments.get(3)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(entry) <- Arguments.get(4)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    let _completed = SelfHostCoreOptimizeRuntimeTool.write(root, publisher, vm, entry);
+    Unit.
 
 main_optimizer_cross_target(): Unit ->
     when {
@@ -140,35 +142,35 @@ main_optimizer_cross_target(): Unit ->
     } else {
         None -> optimizer_artifacts_usage()
     };
-    (when {
-    Some(interfaces) <- Arguments.get(2)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(target_a) <- Arguments.get(3)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(target_b) <- Arguments.get(4)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(when {
-    Some(output) <- Arguments.get(5)
-} else {
-    None -> optimizer_artifacts_usage()
-};
-(let _completed =
-    ProjectedBackendCatalog.write_optimizer_cross_target(
-        source,
-        interfaces,
-        target_a,
-        target_b,
-        output,
-    );
-Unit))))).
+    when {
+        Some(interfaces) <- Arguments.get(2)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(target_a) <- Arguments.get(3)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(target_b) <- Arguments.get(4)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    when {
+        Some(output) <- Arguments.get(5)
+    } else {
+        None -> optimizer_artifacts_usage()
+    };
+    let _completed =
+        ProjectedBackendCatalog.write_optimizer_cross_target(
+            source,
+            interfaces,
+            target_a,
+            target_b,
+            output,
+        );
+    Unit.
 
 pub main(): Unit ->
     case Arguments.get(0) {

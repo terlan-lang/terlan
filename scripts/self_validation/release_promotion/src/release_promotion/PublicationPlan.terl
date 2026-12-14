@@ -66,7 +66,8 @@ pub emit(root: String, candidate: Json): Bool ->
             let _printed = Console.eprintln("cannot export verified publication metadata");
             false
     };
-    (let _printed = Console.println(encoded); true).
+    let _printed = Console.println(encoded);
+    true.
 
 /**
  * Checks metadata integrity and that export leaves the verified candidate intact.
@@ -104,14 +105,14 @@ rejects_changed_manifest(root: String, candidate: Json): Bool ->
     } else {
         _ -> false
     };
-    (let rejected =
-    case build(root, candidate) {
-        Err(_reason) -> true;
-        Ok(_plan) -> false
+    let rejected =
+        case build(root, candidate) {
+            Err(_reason) -> true;
+            Ok(_plan) -> false
+        };
+    when {
+        Ok(_restored) <- File.write_text(path, source)
+    } else {
+        _ -> false
     };
-when {
-    Ok(_restored) <- File.write_text(path, source)
-} else {
-    _ -> false
-};
-rejected).
+    rejected.

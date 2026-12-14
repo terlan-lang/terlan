@@ -15,32 +15,32 @@ entry(): Bool ->
     } else {
         _ -> false
     };
-    (let mode =
-    case get(2) {
-        Some(value) -> value;
-        _ -> "bindings"
-    };
-let result =
-    case mode {
-        "bindings" -> Entities.bindings(store, snapshot);
-        "declarations" -> DeclarationEntities.declarations(store, snapshot);
-        "catalog" -> Catalog.index(store, snapshot);
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.entities.mode",
-                    message = "Expected bindings, declarations, or catalog.",
-                ),
-            )
-    };
-case result {
-    Ok(document) ->
-        let _printed = println(Json.to_string(document));
-        true;
-    Err(reason) ->
-        let _printed = eprintln(reason.code + ": " + reason.message);
-        false
-}).
+    let mode =
+        case get(2) {
+            Some(value) -> value;
+            _ -> "bindings"
+        };
+    let result =
+        case mode {
+            "bindings" -> Entities.bindings(store, snapshot);
+            "declarations" -> DeclarationEntities.declarations(store, snapshot);
+            "catalog" -> Catalog.index(store, snapshot);
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.entities.mode",
+                        message = "Expected bindings, declarations, or catalog.",
+                    ),
+                )
+        };
+    case result {
+        Ok(document) ->
+            let _printed = println(Json.to_string(document));
+            true;
+        Err(reason) ->
+            let _printed = eprintln(reason.code + ": " + reason.message);
+            false
+    }.
 
 assert(entry());
 Unit.

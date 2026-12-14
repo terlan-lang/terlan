@@ -324,26 +324,26 @@ pub run(root: String): Bool ->
     } else {
         _ -> failure("inputs", "cannot collect release artifact matrix evidence")
     };
-    (let report = report_value(root, host, values, payloads, hashes, evidence, version);
-when {
-    Ok(rendered) <- Json.stringify_pretty(report);
-    Ok(_created) <- Directory.create_all(ReleasePayload.child(root, "target/quality"));
-    Ok(Unit) <-
-        File.write_text(
-            ReleasePayload.child(root, "target/quality/vm-release-artifact-matrix-report.json"),
-            String.append(rendered, "\n"),
-        )
-} else {
-    _ -> failure("report", "cannot write release artifact matrix report")
-};
-(let _printed =
-    println(
-        String.concat(
-            [
-                "Release artifact matrix checks passed: 6 targets, ",
-                Int.to_string(length(payloads)),
-                " payload files.",
-            ],
-        ),
-    );
-true)).
+    let report = report_value(root, host, values, payloads, hashes, evidence, version);
+    when {
+        Ok(rendered) <- Json.stringify_pretty(report);
+        Ok(_created) <- Directory.create_all(ReleasePayload.child(root, "target/quality"));
+        Ok(Unit) <-
+            File.write_text(
+                ReleasePayload.child(root, "target/quality/vm-release-artifact-matrix-report.json"),
+                String.append(rendered, "\n"),
+            )
+    } else {
+        _ -> failure("report", "cannot write release artifact matrix report")
+    };
+    let _printed =
+        println(
+            String.concat(
+                [
+                    "Release artifact matrix checks passed: 6 targets, ",
+                    Int.to_string(length(payloads)),
+                    " payload files.",
+                ],
+            ),
+        );
+    true.

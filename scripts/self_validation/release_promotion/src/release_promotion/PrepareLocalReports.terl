@@ -27,14 +27,17 @@ pub run_locked(root: String, vm: String, image: String): Bool ->
             let _printed = Console.eprintln(reason);
             false
     };
-    (let result =
-    PreparationGraph.run_locked(
-        root,
-        "local-reports",
-        [PreparationGraph.declare_node(managed, []), PreparationGraph.declare_node(multicore, [])],
-    );
-let _printed = Console.println(message(result));
-result.valid).
+    let result =
+        PreparationGraph.run_locked(
+            root,
+            "local-reports",
+            [
+                PreparationGraph.declare_node(managed, []),
+                PreparationGraph.declare_node(multicore, []),
+            ],
+        );
+    let _printed = Console.println(message(result));
+    result.valid.
 
 message(result: Summary): String ->
     if {

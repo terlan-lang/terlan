@@ -77,60 +77,60 @@ pub run(binary: String, directory: String): Json ->
                 .put("status", Json.string("unavailable"))
                 .put("reason", Json.string("LSP binary or baseline source unavailable."))
     };
-    (let uri = String.append("file://", path.replace("%", "%25").replace(" ", "%20"));
-let initialized =
-    Json.object()
-        .put("capabilities", Json.object())
-        .put("rootUri", Json.string(String.append("file://", directory)));
-let document =
-    Json.object()
-        .put("uri", Json.string(uri))
-        .put("languageId", Json.string("terlan"))
-        .put("version", Json.int(1))
-        .put("text", Json.string(source));
-let rename =
-    Json.object()
-        .put("textDocument", Json.object().put("uri", Json.string(uri)))
-        .put("position", Json.object().put("line", Json.int(2)).put("character", Json.int(9)))
-        .put("newName", Json.string("answer"));
-let operations =
-    String.concat(
+    let uri = String.append("file://", path.replace("%", "%25").replace(" ", "%20"));
+    let initialized =
+        Json.object()
+            .put("capabilities", Json.object())
+            .put("rootUri", Json.string(String.append("file://", directory)));
+    let document =
+        Json.object()
+            .put("uri", Json.string(uri))
+            .put("languageId", Json.string("terlan"))
+            .put("version", Json.int(1))
+            .put("text", Json.string(source));
+    let rename =
+        Json.object()
+            .put("textDocument", Json.object().put("uri", Json.string(uri)))
+            .put("position", Json.object().put("line", Json.int(2)).put("character", Json.int(9)))
+            .put("newName", Json.string("answer"));
+    let operations =
+        String.concat(
+            [
+                notification("initialized", Json.object()),
+                notification("textDocument/didOpen", Json.object().put("textDocument", document)),
+                request(2, "textDocument/rename", rename),
+                request(3, "shutdown", Json.null()),
+            ],
+        );
+    let exchanges =
         [
-            notification("initialized", Json.object()),
-            notification("textDocument/didOpen", Json.object().put("textDocument", document)),
-            request(2, "textDocument/rename", rename),
-            request(3, "shutdown", Json.null()),
-        ],
-    );
-let exchanges =
-    [
-        Process.exchange(request(1, "initialize", initialized), 1),
-        Process.exchange(operations, 3),
-        Process.exchange(notification("exit", Json.null()), 0),
-    ];
-let command =
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(Process.command(binary), 30_000),
-        2_097_152,
-    );
-let started = Clock.monotonic_time_ns();
-let execution = Process.run_length_framed(Process.length_framed(command, exchanges, "Content-Length"));
-let _elapsed = result.put("wall_time_ns", Json.int(Clock.monotonic_time_ns() - started));
-let _binary = result.put("binary_digest", Json.string(binary_digest));
-let _source = result.put("source_digest", Json.string(Hash.sha256(source)));
-let _context = result.put("context_bytes", Json.int(source.byte_size()));
-case execution {
-    Ok(output) ->
-        let _stderr = File.write_text(String.append(directory, "/lsp.stderr"), output.stderr);
-        let frames = Json.array();
-        let _frames = record_frames(frames, output.frames);
-        let _saved = File.write_text(String.append(directory, "/frames.json"), Json.to_string(frames));
-        let valid =
-            output.status == 0
-                and _stderr == Ok(Unit)
-                and _saved == Ok(Unit)
-                and Hash.sha256_file(binary) == Ok(binary_digest)
-                and (case response(output.frames, 2) {
+            Process.exchange(request(1, "initialize", initialized), 1),
+            Process.exchange(operations, 3),
+            Process.exchange(notification("exit", Json.null()), 0),
+        ];
+    let command =
+        Process.with_output_limit_bytes(
+            Process.with_timeout_ms(Process.command(binary), 30_000),
+            2_097_152,
+        );
+    let started = Clock.monotonic_time_ns();
+    let execution = Process.run_length_framed(Process.length_framed(command, exchanges, "Content-Length"));
+    let _elapsed = result.put("wall_time_ns", Json.int(Clock.monotonic_time_ns() - started));
+    let _binary = result.put("binary_digest", Json.string(binary_digest));
+    let _source = result.put("source_digest", Json.string(Hash.sha256(source)));
+    let _context = result.put("context_bytes", Json.int(source.byte_size()));
+    case execution {
+        Ok(output) ->
+            let _stderr = File.write_text(String.append(directory, "/lsp.stderr"), output.stderr);
+            let frames = Json.array();
+            let _frames = record_frames(frames, output.frames);
+            let _saved = File.write_text(String.append(directory, "/frames.json"), Json.to_string(frames));
+            let valid =
+                output.status == 0
+                    and _stderr == Ok(Unit)
+                    and _saved == Ok(Unit)
+                    and Hash.sha256_file(binary) == Ok(binary_digest)
+                    and (case response(output.frames, 2) {
     Some(message) ->
         when {
             Ok(edit) <- message.get("result");
@@ -142,21 +142,21 @@ case execution {
         edits_hold(edits);
     None -> false
 });
-        result
-            .put(
-                "status",
-                Json.string(
-                    if {
-                        valid -> "passed";
-                        _ -> "failed"
-                    },
-                ),
-            );
-    _ ->
-        result
-            .put("status", Json.string("failed"))
-            .put("reason", Json.string("Bounded LSP session failed."))
-}).
+            result
+                .put(
+                    "status",
+                    Json.string(
+                        if {
+                            valid -> "passed";
+                            _ -> "failed"
+                        },
+                    ),
+                );
+        _ ->
+            result
+                .put("status", Json.string("failed"))
+                .put("reason", Json.string("Bounded LSP session failed."))
+    }.
 
 record_frames(mut rows: Json, frames: List[String]): Bool ->
     case frames {

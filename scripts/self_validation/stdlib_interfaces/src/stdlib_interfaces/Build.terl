@@ -376,16 +376,16 @@ pub check_interfaces(root: String, output: String, compiler: String, jobs: Int):
     } else {
         _ -> false
     };
-    (let inventory = source_inventory(files);
-let commands = interface_commands(compiler, root, output, inventory.sources, [], 0);
-case commands {
-    [] -> false;
-    _ ->
-        case Process.batch(verification_commands(commands), jobs).run_many() {
-            Ok(batch) -> completions_hold(batch.completions);
-            Err(reason) -> print_process_error("interface verification failed", reason)
-        }
-}).
+    let inventory = source_inventory(files);
+    let commands = interface_commands(compiler, root, output, inventory.sources, [], 0);
+    case commands {
+        [] -> false;
+        _ ->
+            case Process.batch(verification_commands(commands), jobs).run_many() {
+                Ok(batch) -> completions_hold(batch.completions);
+                Err(reason) -> print_process_error("interface verification failed", reason)
+            }
+    }.
 
 verification_commands(commands: List[Command]): List[Command] ->
     case commands {

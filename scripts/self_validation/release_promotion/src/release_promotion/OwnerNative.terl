@@ -99,22 +99,24 @@ pub retain(
     } else {
         Err(reason) -> Err(reason)
     };
-    (let report =
-    case snapshot.inventory {
-        Ok(summary) -> summary;
-        Err(reason) ->
-            Json.object().put("decision", Json.string("invalid")).put("error", Json.string(reason))
+    let report =
+        case snapshot.inventory {
+            Ok(summary) -> summary;
+            Err(reason) ->
+                Json.object()
+                    .put("decision", Json.string("invalid"))
+                    .put("error", Json.string(reason))
+        };
+    when {
+        true <- publish(root, retained, snapshot);
+        Ok(outputs) <- OwnerStorage.files(root, [retained]);
+        true <-
+            OwnerStorage.atomic_json(
+                root,
+                ledger,
+                state.put("native_outputs", outputs).put("native_inventory", report),
+            )
+    } else {
+        _ -> Err("cannot seal retained native attempt evidence; scratch preserved")
     };
-when {
-    true <- publish(root, retained, snapshot);
-    Ok(outputs) <- OwnerStorage.files(root, [retained]);
-    true <-
-        OwnerStorage.atomic_json(
-            root,
-            ledger,
-            state.put("native_outputs", outputs).put("native_inventory", report),
-        )
-} else {
-    _ -> Err("cannot seal retained native attempt evidence; scratch preserved")
-};
-Ok(report)).
+    Ok(report).

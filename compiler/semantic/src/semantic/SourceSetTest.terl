@@ -61,15 +61,15 @@ find(rows: Json, kind: String, name: String, index: Int, count: Int): Result[Jso
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(row) <- rows.at(index)
-} else {
-    _ -> Err(false)
-};
-if {
-    text(row, "kind") == kind and text(row, "name") == name -> Ok(row);
-    _ -> find(rows, kind, name, index + 1, count)
-}).
+    when {
+        Ok(row) <- rows.at(index)
+    } else {
+        _ -> Err(false)
+    };
+    if {
+        text(row, "kind") == kind and text(row, "name") == name -> Ok(row);
+        _ -> find(rows, kind, name, index + 1, count)
+    }.
 
 selected(store: String, snapshot: Json, kind: String, name: String): Result[Json, Bool] ->
     when {
@@ -93,7 +93,10 @@ pub source_order_is_canonical_and_imported_declarations_remain_available(): Bool
     } else {
         _ -> false
     };
-    (let stable = text(first, "snapshot_id") == text(second, "snapshot_id"); let origins = text(origin, "path") == "library.terl" and text(binding, "owner") == "main"; let cleaned = Directory.remove_all(root) == Ok(Unit); stable and origins and cleaned).
+    let stable = text(first, "snapshot_id") == text(second, "snapshot_id");
+    let origins = text(origin, "path") == "library.terl" and text(binding, "owner") == "main";
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    stable and origins and cleaned.
 
 @test
 pub changed_dependency_interface_rejects_stale_entity_content(): Bool ->
@@ -106,23 +109,23 @@ pub changed_dependency_interface_rejects_stale_entity_content(): Bool ->
     } else {
         _ -> false
     };
-    (let same_id = text(before_binding, "entity_id") == text(later_binding, "entity_id");
-let changed =
-    text(first, "snapshot_id") != text(second, "snapshot_id")
-        and text(first, "source_closure_digest") != text(second, "source_closure_digest");
-let rejected =
-    case Catalog.resolve(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(before_binding, "entity_id"),
-        "binding",
-        text(before_binding, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-same_id and changed and rejected and cleaned).
+    let same_id = text(before_binding, "entity_id") == text(later_binding, "entity_id");
+    let changed =
+        text(first, "snapshot_id") != text(second, "snapshot_id")
+            and text(first, "source_closure_digest") != text(second, "source_closure_digest");
+    let rejected =
+        case Catalog.resolve(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(before_binding, "entity_id"),
+            "binding",
+            text(before_binding, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    same_id and changed and rejected and cleaned.
 
 @test
 pub overlay_versions_change_snapshot_identity_without_mutating_prior_capture(): Bool ->
@@ -137,7 +140,10 @@ pub overlay_versions_change_snapshot_identity_without_mutating_prior_capture(): 
     } else {
         _ -> false
     };
-    (let versioned = text(first, "snapshot_id") != text(second, "snapshot_id") and version.as_int() == Ok(9); let immutable = Json.to_string(previous) == Json.to_string(first); let cleaned = Directory.remove_all(root) == Ok(Unit); versioned and immutable and cleaned).
+    let versioned = text(first, "snapshot_id") != text(second, "snapshot_id") and version.as_int() == Ok(9);
+    let immutable = Json.to_string(previous) == Json.to_string(first);
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    versioned and immutable and cleaned.
 
 @test
 pub rejected_source_marks_the_set_invalid_and_keeps_other_facts_partial(): Bool ->
@@ -160,13 +166,13 @@ pub rejected_source_marks_the_set_invalid_and_keeps_other_facts_partial(): Bool 
     } else {
         _ -> false
     };
-    (let invalid =
-    text(analysis, "status") == "invalid"
-        and text(catalog, "status") == "partial"
-        and text(exported, "status") == "invalid"
-        and core.is_null();
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-invalid and cleaned).
+    let invalid =
+        text(analysis, "status") == "invalid"
+            and text(catalog, "status") == "partial"
+            and text(exported, "status") == "invalid"
+            and core.is_null();
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    invalid and cleaned.
 
 @test
 pub changing_any_frozen_source_makes_the_set_unreadable(): Bool ->
@@ -176,15 +182,15 @@ pub changing_any_frozen_source_makes_the_set_unreadable(): Bool ->
     } else {
         _ -> false
     };
-    (let id = text(snapshot, "snapshot_id");
-let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/input_0.terl", "changed") == Ok(Unit);
-let rejected =
-    case Catalog.index(root + "/store", id) {
-        Err(_) -> true;
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-corrupted and rejected and cleaned).
+    let id = text(snapshot, "snapshot_id");
+    let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/input_0.terl", "changed") == Ok(Unit);
+    let rejected =
+        case Catalog.index(root + "/store", id) {
+            Err(_) -> true;
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    corrupted and rejected and cleaned.
 
 @test
 pub duplicate_escaping_and_negative_version_inputs_fail_before_compilation(): Bool ->
@@ -193,34 +199,34 @@ pub duplicate_escaping_and_negative_version_inputs_fail_before_compilation(): Bo
     } else {
         _ -> false
     };
-    (let duplicate =
-    case capture("/missing/compiler", [client(0), client(0)], root + "/store") {
-        Err(reason) -> reason.code == "semantic.snapshot.source_set";
-        _ -> false
-    };
-let escaping =
-    case capture(
-        "/missing/compiler",
-        [Input(path = "../main.terl", contents = "", document_version = 0)],
-        root + "/store",
-    ) {
-        Err(reason) -> reason.code == "semantic.snapshot.source_set";
-        _ -> false
-    };
-let retired_interface =
-    case capture(
-        "/missing/compiler",
-        [Input(path = "library.terli", contents = "", document_version = 0)],
-        root + "/store",
-    ) {
-        Err(reason) -> reason.code == "semantic.snapshot.source_set";
-        _ -> false
-    };
-let negative =
-    case capture("/missing/compiler", [client(-1)], root + "/store") {
-        Err(reason) -> reason.code == "semantic.snapshot.source_set";
-        _ -> false
-    };
-let unpublished = not File.exists(root + "/store");
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-duplicate and escaping and retired_interface and negative and unpublished and cleaned).
+    let duplicate =
+        case capture("/missing/compiler", [client(0), client(0)], root + "/store") {
+            Err(reason) -> reason.code == "semantic.snapshot.source_set";
+            _ -> false
+        };
+    let escaping =
+        case capture(
+            "/missing/compiler",
+            [Input(path = "../main.terl", contents = "", document_version = 0)],
+            root + "/store",
+        ) {
+            Err(reason) -> reason.code == "semantic.snapshot.source_set";
+            _ -> false
+        };
+    let retired_interface =
+        case capture(
+            "/missing/compiler",
+            [Input(path = "library.terli", contents = "", document_version = 0)],
+            root + "/store",
+        ) {
+            Err(reason) -> reason.code == "semantic.snapshot.source_set";
+            _ -> false
+        };
+    let negative =
+        case capture("/missing/compiler", [client(-1)], root + "/store") {
+            Err(reason) -> reason.code == "semantic.snapshot.source_set";
+            _ -> false
+        };
+    let unpublished = not File.exists(root + "/store");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    duplicate and escaping and retired_interface and negative and unpublished and cleaned.

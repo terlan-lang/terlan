@@ -55,15 +55,15 @@ find(rows: Json, kind: String, fragment: String, index: Int, count: Int): Result
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(row) <- rows.at(index)
-} else {
-    _ -> Err(false)
-};
-if {
-    text(row, "kind") == kind and text(row, "name").contains(fragment) -> Ok(row);
-    _ -> find(rows, kind, fragment, index + 1, count)
-}).
+    when {
+        Ok(row) <- rows.at(index)
+    } else {
+        _ -> Err(false)
+    };
+    if {
+        text(row, "kind") == kind and text(row, "name").contains(fragment) -> Ok(row);
+        _ -> find(rows, kind, fragment, index + 1, count)
+    }.
 
 selected(catalog: Json, kind: String, fragment: String): Result[Json, Bool] ->
     when {
@@ -99,21 +99,21 @@ pub nested_patterns_and_unbound_wildcards_have_owned_identities(): Bool ->
     } else {
         _ -> false
     };
-    (let covered = count_kind(rows, "pattern", 0, count) == 5 and count_kind(rows, "binding", 0, count) == 3;
-let owned = text(wildcard, "owner") == text(function_entity, "entity_id");
-let resolved =
-    case Catalog.resolve(
-        root + "/store",
-        text(catalog, "snapshot_id"),
-        text(wildcard, "entity_id"),
-        "pattern",
-        text(wildcard, "digest"),
-    ) {
-        Ok(_) -> true;
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-covered and owned and resolved and cleaned).
+    let covered = count_kind(rows, "pattern", 0, count) == 5 and count_kind(rows, "binding", 0, count) == 3;
+    let owned = text(wildcard, "owner") == text(function_entity, "entity_id");
+    let resolved =
+        case Catalog.resolve(
+            root + "/store",
+            text(catalog, "snapshot_id"),
+            text(wildcard, "entity_id"),
+            "pattern",
+            text(wildcard, "digest"),
+        ) {
+            Ok(_) -> true;
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    covered and owned and resolved and cleaned.
 
 @test
 pub unrelated_insertion_preserves_pattern_ids_but_rejects_stale_selection(): Bool ->
@@ -126,20 +126,20 @@ pub unrelated_insertion_preserves_pattern_ids_but_rejects_stale_selection(): Boo
     } else {
         _ -> false
     };
-    (let stable = text(before_pattern, "entity_id") == text(later_pattern, "entity_id");
-let stale =
-    case Catalog.resolve(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(before_pattern, "entity_id"),
-        "pattern",
-        text(before_pattern, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-stable and stale and cleaned).
+    let stable = text(before_pattern, "entity_id") == text(later_pattern, "entity_id");
+    let stale =
+        case Catalog.resolve(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(before_pattern, "entity_id"),
+            "pattern",
+            text(before_pattern, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    stable and stale and cleaned.
 
 @test
 pub edited_patterns_invalidate_old_ids_instead_of_selecting_new_nodes(): Bool ->
@@ -151,19 +151,19 @@ pub edited_patterns_invalidate_old_ids_instead_of_selecting_new_nodes(): Bool ->
     } else {
         _ -> false
     };
-    (let absent =
-    case Catalog.resolve(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(before_pattern, "entity_id"),
-        "pattern",
-        text(before_pattern, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.absent";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-absent and cleaned).
+    let absent =
+        case Catalog.resolve(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(before_pattern, "entity_id"),
+            "pattern",
+            text(before_pattern, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.absent";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    absent and cleaned.
 
 @test
 pub moving_a_binding_into_a_branch_invalidates_its_old_handle(): Bool ->
@@ -178,20 +178,20 @@ pub moving_a_binding_into_a_branch_invalidates_its_old_handle(): Bool ->
     } else {
         _ -> false
     };
-    (let different = text(before_binding, "entity_id") != text(later_binding, "entity_id");
-let absent =
-    case Catalog.resolve(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(before_binding, "entity_id"),
-        "binding",
-        text(before_binding, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.absent";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-different and absent and cleaned).
+    let different = text(before_binding, "entity_id") != text(later_binding, "entity_id");
+    let absent =
+        case Catalog.resolve(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(before_binding, "entity_id"),
+            "binding",
+            text(before_binding, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.absent";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    different and absent and cleaned.
 
 @test
 pub entity_selection_rejects_wrong_kind_and_content(): Bool ->
@@ -202,30 +202,30 @@ pub entity_selection_rejects_wrong_kind_and_content(): Bool ->
     } else {
         _ -> false
     };
-    (let wrong_kind =
-    case Catalog.resolve(
-        root + "/store",
-        text(catalog, "snapshot_id"),
-        text(entity, "entity_id"),
-        "type",
-        text(entity, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.kind";
-        _ -> false
-    };
-let wrong_content =
-    case Catalog.resolve(
-        root + "/store",
-        text(catalog, "snapshot_id"),
-        text(entity, "entity_id"),
-        "module",
-        "stale",
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-wrong_kind and wrong_content and cleaned).
+    let wrong_kind =
+        case Catalog.resolve(
+            root + "/store",
+            text(catalog, "snapshot_id"),
+            text(entity, "entity_id"),
+            "type",
+            text(entity, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.kind";
+            _ -> false
+        };
+    let wrong_content =
+        case Catalog.resolve(
+            root + "/store",
+            text(catalog, "snapshot_id"),
+            text(entity, "entity_id"),
+            "module",
+            "stale",
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    wrong_kind and wrong_content and cleaned.
 
 @test
 pub rejected_source_returns_unavailable_catalog_without_typed_entities(): Bool ->
@@ -237,4 +237,6 @@ pub rejected_source_returns_unavailable_catalog_without_typed_entities(): Bool -
     } else {
         _ -> false
     };
-    (let unavailable = text(catalog, "status") == "unavailable" and count == 0; let cleaned = Directory.remove_all(root) == Ok(Unit); unavailable and cleaned).
+    let unavailable = text(catalog, "status") == "unavailable" and count == 0;
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    unavailable and cleaned.

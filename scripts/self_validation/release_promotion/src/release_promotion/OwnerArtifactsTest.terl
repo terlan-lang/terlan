@@ -149,21 +149,21 @@ exercise(root: String, mode: String): Bool ->
     } else {
         _ -> false
     };
-    (let failed = PreparationOwner.run_locked(root, selected(mode));
-when {
-    false <- failed.valid;
-    Ok(retained) <- OwnerStorage.files(root, PreparationOwner.output_paths(selected("pass")));
-    true <- OwnerStorage.digest(prior) == OwnerStorage.digest(retained)
-} else {
-    _ -> false
-};
-(let resumed = PreparationOwner.run_locked(root, selected("pass"));
-when {
-    Ok(final_calls) <- File.read_text(OwnerStorage.child(root, "calls"))
-} else {
-    _ -> false
-};
-resumed.valid and not resumed.reused and final_calls == "run\nrun\nrun\n")).
+    let failed = PreparationOwner.run_locked(root, selected(mode));
+    when {
+        false <- failed.valid;
+        Ok(retained) <- OwnerStorage.files(root, PreparationOwner.output_paths(selected("pass")));
+        true <- OwnerStorage.digest(prior) == OwnerStorage.digest(retained)
+    } else {
+        _ -> false
+    };
+    let resumed = PreparationOwner.run_locked(root, selected("pass"));
+    when {
+        Ok(final_calls) <- File.read_text(OwnerStorage.child(root, "calls"))
+    } else {
+        _ -> false
+    };
+    resumed.valid and not resumed.reused and final_calls == "run\nrun\nrun\n".
 
 scenario(mode: String): Bool ->
     when {
@@ -171,13 +171,13 @@ scenario(mode: String): Bool ->
     } else {
         _ -> false
     };
-    (let passed = prepare(root) and exercise(root, mode);
-let cleaned =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-passed and cleaned).
+    let passed = prepare(root) and exercise(root, mode);
+    let cleaned =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    passed and cleaned.
 
 /**
  * Multi-output failures preserve every previously published report.
@@ -196,13 +196,13 @@ graph_commit_gap(): Bool ->
     } else {
         _ -> false
     };
-    (let passed = prepare(root) and recover_graph(root);
-let cleaned =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        Err(_reason) -> false
-    };
-passed and cleaned).
+    let passed = prepare(root) and recover_graph(root);
+    let cleaned =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            Err(_reason) -> false
+        };
+    passed and cleaned.
 
 recover_graph(root: String): Bool ->
     let value = selected("pass");
@@ -216,15 +216,15 @@ recover_graph(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let first = PreparationOwner.run_locked(root, value);
-let resumed = PreparationGraph.run_locked(root, "outputs", [PreparationGraph.declare_node(value, [])]);
-when {
-    Ok(calls) <- File.read_text(OwnerStorage.child(root, "calls"))
-} else {
-    _ -> false
-};
-first.valid
-    and resumed.valid
-    and resumed.reused == 1
-    and resumed.completed == 0
-    and calls == "run\n").
+    let first = PreparationOwner.run_locked(root, value);
+    let resumed = PreparationGraph.run_locked(root, "outputs", [PreparationGraph.declare_node(value, [])]);
+    when {
+        Ok(calls) <- File.read_text(OwnerStorage.child(root, "calls"))
+    } else {
+        _ -> false
+    };
+    first.valid
+        and resumed.valid
+        and resumed.reused == 1
+        and resumed.completed == 0
+        and calls == "run\n".

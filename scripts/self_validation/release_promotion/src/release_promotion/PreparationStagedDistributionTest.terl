@@ -177,17 +177,17 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = exercise(root, origin, vm, image);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "staged distribution owner passed: real installer, warm reuse, failure preservation, recovery and owned scratch";
-            _ -> "staged distribution owner rehearsal failed"
-        },
-    );
-valid and removed).
+    let valid = exercise(root, origin, vm, image);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "staged distribution owner passed: real installer, warm reuse, failure preservation, recovery and owned scratch";
+                _ -> "staged distribution owner rehearsal failed"
+            },
+        );
+    valid and removed.

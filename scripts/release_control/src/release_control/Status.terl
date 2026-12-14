@@ -131,20 +131,20 @@ pub require_job(row: Json, name: String): Json ->
         } else {
             _ -> row.put("state", Json.string("failed"))
         };
-        (let evidence = job_state(jobs, name, 0, count);
-let current = Support.text(row, "state");
-row
-    .put(
-        "state",
-        Json.string(
-            if {
-                current == "failed" or evidence == "failed" -> "failed";
-                current != "success" or evidence == "waiting" -> "waiting";
-                evidence == "success" -> "success";
-                _ -> "missing"
-            },
-        ),
-    ))
+        let evidence = job_state(jobs, name, 0, count);
+        let current = Support.text(row, "state");
+        row
+            .put(
+                "state",
+                Json.string(
+                    if {
+                        current == "failed" or evidence == "failed" -> "failed";
+                        current != "success" or evidence == "waiting" -> "waiting";
+                        evidence == "success" -> "success";
+                        _ -> "missing"
+                    },
+                ),
+            )
     }.
 
 details(row: Json, revision: String, required_job: String): Result[Json, String] ->
@@ -255,37 +255,37 @@ collect_source(revision: String, version: String, tagged: Bool): Result[Json, St
     } else {
         Err(reason) -> Err(reason)
     };
-    (let published = Support.text(publication, "html_url") != "";
-let missing_assets = Support.text(release, "state") == "success" and not assets_available(assets);
-let source_changed = changes != "" or not tagged and branch != "main";
-let state =
-    if {
-        published -> "published";
-        source_changed or missing_assets -> "failed";
-        _ -> decision(compiler, release)
-    };
-Ok(
-    Json.object()
-        .put("schema", Json.string("terlan.release-status.v1"))
-        .put("revision", Json.string(revision))
-        .put("version", Json.string(version))
-        .put("branch", Json.string(branch))
-        .put("working_tree_clean", Json.bool(changes == ""))
-        .put("state", Json.string(state))
-        .put("checks", Json.array().push(compiler).push(release))
-        .put("artifacts", assets)
-        .put("publication", publication)
-        .put(
-            "next_action",
-            Json.string(
-                if {
-                    published -> Support.text(publication, "html_url");
-                    source_changed -> "commit the intended source on main, push it, and restart release control";
-                    missing_assets -> "rerun release validation to regenerate missing or expired artifacts";
-                    state == "ready" -> "prepare and verify this candidate, then publish";
-                    state == "failed" -> "inspect the failed workflow; fix or rerun it before publication";
-                    _ -> "wait for both canonical workflows on this revision"
-                },
+    let published = Support.text(publication, "html_url") != "";
+    let missing_assets = Support.text(release, "state") == "success" and not assets_available(assets);
+    let source_changed = changes != "" or not tagged and branch != "main";
+    let state =
+        if {
+            published -> "published";
+            source_changed or missing_assets -> "failed";
+            _ -> decision(compiler, release)
+        };
+    Ok(
+        Json.object()
+            .put("schema", Json.string("terlan.release-status.v1"))
+            .put("revision", Json.string(revision))
+            .put("version", Json.string(version))
+            .put("branch", Json.string(branch))
+            .put("working_tree_clean", Json.bool(changes == ""))
+            .put("state", Json.string(state))
+            .put("checks", Json.array().push(compiler).push(release))
+            .put("artifacts", assets)
+            .put("publication", publication)
+            .put(
+                "next_action",
+                Json.string(
+                    if {
+                        published -> Support.text(publication, "html_url");
+                        source_changed -> "commit the intended source on main, push it, and restart release control";
+                        missing_assets -> "rerun release validation to regenerate missing or expired artifacts";
+                        state == "ready" -> "prepare and verify this candidate, then publish";
+                        state == "failed" -> "inspect the failed workflow; fix or rerun it before publication";
+                        _ -> "wait for both canonical workflows on this revision"
+                    },
+                ),
             ),
-        ),
-)).
+    ).

@@ -76,41 +76,44 @@ prepare(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let owner = selected();
-let first = PreparationOwner.run_locked(root, owner);
-when {
-    true <- first.valid;
-    Ok(state) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
-    Ok(snapshot) <- OwnerNative.read_snapshot(OwnerStorage.child(root, PreparationOwner.activity_path(owner)));
-    Ok(_work) <- Directory.create_all(OwnerStorage.child(root, work()));
-    Ok(_output) <-
-        File.write_text(
-            OwnerStorage.child(root, staged()),
-            "{\"schema\":\"commit.v1\",\"generation\":2}\n",
-        );
-    Ok(_second) <-
-        File.write_text(
-            OwnerStorage.child(root, second()),
-            "{\"schema\":\"commit.v1\",\"generation\":2}\n",
-        );
-    Ok(_third) <-
-        File.write_text(
-            OwnerStorage.child(root, third()),
-            "{\"schema\":\"commit.v1\",\"generation\":2}\n",
-        );
-    Ok(_raw) <- File.write_text(OwnerStorage.child(root, String.append(work(), "/native.jsonl")), "")
-} else {
-    _ -> false
-};
-OwnerCommit.prepare_many(
-    root,
-    PreparationOwner.ledger_path(owner),
-    publications(),
-    native(),
-    PreparationOwner.activity_path(owner),
-    state,
-    snapshot,
-)).
+    let owner = selected();
+    let first = PreparationOwner.run_locked(root, owner);
+    when {
+        true <- first.valid;
+        Ok(state) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
+        Ok(snapshot) <-
+            OwnerNative.read_snapshot(
+                OwnerStorage.child(root, PreparationOwner.activity_path(owner)),
+            );
+        Ok(_work) <- Directory.create_all(OwnerStorage.child(root, work()));
+        Ok(_output) <-
+            File.write_text(
+                OwnerStorage.child(root, staged()),
+                "{\"schema\":\"commit.v1\",\"generation\":2}\n",
+            );
+        Ok(_second) <-
+            File.write_text(
+                OwnerStorage.child(root, second()),
+                "{\"schema\":\"commit.v1\",\"generation\":2}\n",
+            );
+        Ok(_third) <-
+            File.write_text(
+                OwnerStorage.child(root, third()),
+                "{\"schema\":\"commit.v1\",\"generation\":2}\n",
+            );
+        Ok(_raw) <- File.write_text(OwnerStorage.child(root, String.append(work(), "/native.jsonl")), "")
+    } else {
+        _ -> false
+    };
+    OwnerCommit.prepare_many(
+        root,
+        PreparationOwner.ledger_path(owner),
+        publications(),
+        native(),
+        PreparationOwner.activity_path(owner),
+        state,
+        snapshot,
+    ).
 
 advance(root: String, phase: String): Bool ->
     let owner = selected();
@@ -268,27 +271,27 @@ scenario(phase: String): Bool ->
     } else {
         _ -> false
     };
-    (let passed = prepare(root) and advance(root, phase) and verify(root, phase);
-let _printed =
-    Console.println(
-        String.concat(
-            [
-                "[owner commit test] ",
-                phase,
-                ": ",
-                if {
-                    passed -> "passed";
-                    _ -> "failed"
-                },
-            ],
-        ),
-    );
-let cleaned =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-passed and cleaned).
+    let passed = prepare(root) and advance(root, phase) and verify(root, phase);
+    let _printed =
+        Console.println(
+            String.concat(
+                [
+                    "[owner commit test] ",
+                    phase,
+                    ": ",
+                    if {
+                        passed -> "passed";
+                        _ -> "failed"
+                    },
+                ],
+            ),
+        );
+    let cleaned =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    passed and cleaned.
 
 pub self_test(): Bool ->
     scenario("prepared")

@@ -59,98 +59,98 @@ calls(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(row) <- rows.at(index);
-    Ok(site) <- row.get("site");
-    Ok(target) <- row.get("target")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked call observation is incomplete.",
-            ),
-        )
-};
-(when {
-    true <-
-        EntityLookup.text(row, "model") == "checked-call-resolution.v1"
-            and EntityLookup.text(site, "module") == EntityLookup.module_name(artifact)
-            and EntityLookup.text(site, "path") != ""
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked call site has no exact containing-module origin.",
-            ),
-        )
-};
-(let module_view = EntityLookup.text(selection.entity, "kind") == "module";
-if {
-    EntityLookup.text(row, "status") != "resolved" -> calls(
-        selection,
-        artifact,
-        rows,
-        index + 1,
-        count,
-        Selected(
-            rows = if {
-                module_view -> output.rows
-                    .push(
-                        row_value(
-                            artifact,
-                            row,
-                            Json.null(),
-                            "no_unique_exported_static_target",
-                            "selected_module_calls",
-                        ),
-                    );
-                _ -> output.rows
-            },
-            used = next,
-            incomplete = true,
-        ),
-        maximum,
-    );
-    _ -> when {
-        Ok(origin) <- CallOrigins.resolve(selection, target, next, maximum)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (let is_reference = EntityLookup.text(origin.entity, "entity_id") == EntityLookup.text(selection.entity, "entity_id");
-let included = module_view or not origin.entity.is_null() and is_reference;
-let projected =
-    if {
-        included -> output.rows
-            .push(
-                row_value(
-                    artifact,
-                    row,
-                    origin.entity,
-                    origin.reason,
-                    if {
-                        module_view -> "selected_module_calls";
-                        _ -> "checked_calls_in_snapshot"
+        when {
+            Ok(row) <- rows.at(index);
+            Ok(site) <- row.get("site");
+            Ok(target) <- row.get("target")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Checked call observation is incomplete.",
+                    ),
+                )
+        };
+        when {
+            true <-
+                EntityLookup.text(row, "model") == "checked-call-resolution.v1"
+                    and EntityLookup.text(site, "module") == EntityLookup.module_name(artifact)
+                    and EntityLookup.text(site, "path") != ""
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Checked call site has no exact containing-module origin.",
+                    ),
+                )
+        };
+        let module_view = EntityLookup.text(selection.entity, "kind") == "module";
+        if {
+            EntityLookup.text(row, "status") != "resolved" -> calls(
+                selection,
+                artifact,
+                rows,
+                index + 1,
+                count,
+                Selected(
+                    rows = if {
+                        module_view -> output.rows
+                            .push(
+                                row_value(
+                                    artifact,
+                                    row,
+                                    Json.null(),
+                                    "no_unique_exported_static_target",
+                                    "selected_module_calls",
+                                ),
+                            );
+                        _ -> output.rows
                     },
+                    used = next,
+                    incomplete = true,
                 ),
+                maximum,
             );
-        _ -> output.rows
-    };
-calls(
-    selection,
-    artifact,
-    rows,
-    index + 1,
-    count,
-    Selected(
-        rows = projected,
-        used = origin.used,
-        incomplete = output.incomplete or origin.entity.is_null(),
-    ),
-    maximum,
-))
-})))
+            _ -> when {
+                Ok(origin) <- CallOrigins.resolve(selection, target, next, maximum)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            let is_reference = EntityLookup.text(origin.entity, "entity_id") == EntityLookup.text(selection.entity, "entity_id");
+            let included = module_view or not origin.entity.is_null() and is_reference;
+            let projected =
+                if {
+                    included -> output.rows
+                        .push(
+                            row_value(
+                                artifact,
+                                row,
+                                origin.entity,
+                                origin.reason,
+                                if {
+                                    module_view -> "selected_module_calls";
+                                    _ -> "checked_calls_in_snapshot"
+                                },
+                            ),
+                        );
+                    _ -> output.rows
+                };
+            calls(
+                selection,
+                artifact,
+                rows,
+                index + 1,
+                count,
+                Selected(
+                    rows = projected,
+                    used = origin.used,
+                    incomplete = output.incomplete or origin.entity.is_null(),
+                ),
+                maximum,
+            )
+        }
     }.
 
 scan_units(
@@ -168,96 +168,96 @@ scan_units(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(source_row) <- units.at(index);
-    Ok(artifact) <- source_row.get("export")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked call source-set unit is missing.",
-            ),
-        )
-};
-if {
-    EntityLookup.text(artifact, "status") != "checked" -> scan_units(
-        selection,
-        units,
-        index + 1,
-        count,
-        Selected(
-            rows = output.rows,
-            used = next,
-            incomplete = output.incomplete or EntityLookup.text(artifact, "status") != "interface_only",
-        ),
-        maximum,
-    );
-    EntityLookup.text(selection.entity, "kind") == "module"
-        and EntityLookup.module_name(artifact) != EntityLookup.module_name(selection.artifact) -> scan_units(
-        selection,
-        units,
-        index + 1,
-        count,
-        Selected(rows = output.rows, used = next, incomplete = output.incomplete),
-        maximum,
-    );
-    _ -> case artifact.get("call_resolution_observations") {
-        Ok(capture) ->
-            when {
-                Ok(flag) <- capture.get("truncated");
-                Ok(incomplete) <- flag.as_bool();
-                Ok(rows) <- capture.get("calls");
-                Ok(length) <- rows.length()
-            } else {
-                _ ->
-                    Err(
-                        Failure(
-                            code = "semantic.query.artifact",
-                            message = "Checked call capture is malformed.",
-                        ),
-                    )
-            };
-            if {
-                incomplete -> scan_units(
-                    selection,
-                    units,
-                    index + 1,
-                    count,
-                    Selected(rows = output.rows, used = next, incomplete = true),
-                    maximum,
-                );
-                _ -> when {
-                    Ok(found) <-
-                        calls(
-                            selection,
-                            artifact,
-                            rows,
-                            0,
-                            length,
-                            Selected(
-                                rows = output.rows,
-                                used = next,
-                                incomplete = output.incomplete,
-                            ),
-                            maximum,
-                        )
-                } else {
-                    Err(reason) -> Err(reason)
-                };
-                scan_units(selection, units, index + 1, count, found, maximum)
-            };
-        _ ->
-            scan_units(
+        when {
+            Ok(source_row) <- units.at(index);
+            Ok(artifact) <- source_row.get("export")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Checked call source-set unit is missing.",
+                    ),
+                )
+        };
+        if {
+            EntityLookup.text(artifact, "status") != "checked" -> scan_units(
                 selection,
                 units,
                 index + 1,
                 count,
-                Selected(rows = output.rows, used = next, incomplete = true),
+                Selected(
+                    rows = output.rows,
+                    used = next,
+                    incomplete = output.incomplete or EntityLookup.text(artifact, "status") != "interface_only",
+                ),
                 maximum,
-            )
-    }
-})
+            );
+            EntityLookup.text(selection.entity, "kind") == "module"
+                and EntityLookup.module_name(artifact) != EntityLookup.module_name(selection.artifact) -> scan_units(
+                selection,
+                units,
+                index + 1,
+                count,
+                Selected(rows = output.rows, used = next, incomplete = output.incomplete),
+                maximum,
+            );
+            _ -> case artifact.get("call_resolution_observations") {
+                Ok(capture) ->
+                    when {
+                        Ok(flag) <- capture.get("truncated");
+                        Ok(incomplete) <- flag.as_bool();
+                        Ok(rows) <- capture.get("calls");
+                        Ok(length) <- rows.length()
+                    } else {
+                        _ ->
+                            Err(
+                                Failure(
+                                    code = "semantic.query.artifact",
+                                    message = "Checked call capture is malformed.",
+                                ),
+                            )
+                    };
+                    if {
+                        incomplete -> scan_units(
+                            selection,
+                            units,
+                            index + 1,
+                            count,
+                            Selected(rows = output.rows, used = next, incomplete = true),
+                            maximum,
+                        );
+                        _ -> when {
+                            Ok(found) <-
+                                calls(
+                                    selection,
+                                    artifact,
+                                    rows,
+                                    0,
+                                    length,
+                                    Selected(
+                                        rows = output.rows,
+                                        used = next,
+                                        incomplete = output.incomplete,
+                                    ),
+                                    maximum,
+                                )
+                        } else {
+                            Err(reason) -> Err(reason)
+                        };
+                        scan_units(selection, units, index + 1, count, found, maximum)
+                    };
+                _ ->
+                    scan_units(
+                        selection,
+                        units,
+                        index + 1,
+                        count,
+                        Selected(rows = output.rows, used = next, incomplete = true),
+                        maximum,
+                    )
+            }
+        }
     }.
 
 pub select(selection: Selection, maximum: Int): Result[Selected, Failure] ->

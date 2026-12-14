@@ -42,27 +42,27 @@ function_stream(selection: Selection, maximum: Int, kind: String): Result[Stream
     } else {
         Err(reason) -> Err(reason)
     };
-    (when {
-    Ok(count) <- matches.rows.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Compiler function origins are malformed.",
+    when {
+        Ok(count) <- matches.rows.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.artifact",
+                    message = "Compiler function origins are malformed.",
+                ),
+            )
+    };
+    if {
+        count == 1 -> Ok(stream(matches.rows, kind, "complete", Json.array(), matches.work_used));
+        _ -> Ok(
+            unavailable(
+                matches.work_used,
+                "semantic.query.source_link_unavailable",
+                "No unique compiler-owned source-to-Core function link is available. Names and argument counts are not used as a fallback.",
             ),
         )
-};
-if {
-    count == 1 -> Ok(stream(matches.rows, kind, "complete", Json.array(), matches.work_used));
-    _ -> Ok(
-        unavailable(
-            matches.work_used,
-            "semantic.query.source_link_unavailable",
-            "No unique compiler-owned source-to-Core function link is available. Names and argument counts are not used as a fallback.",
-        ),
-    )
-}).
+    }.
 
 /**
  * Only direct parameter heads have an exported typed correspondence so far.
@@ -123,44 +123,44 @@ type_stream(selection: Selection, maximum: Int): Result[Stream, Failure] ->
                         ),
                     )
             };
-            (when {
-    Ok(origins) <- TypeQuery.included_origins(selection, found.used, maximum)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let value =
-    Json.object()
-        .put("scope", Json.string("checked_type_declaration"))
-        .put("core_type", found.row)
-        .put("source_declaration", payload)
-        .put("join", Json.string("containing_module_and_unique_declaration_name"))
-        .put("included_origins", origins.links)
-        .put("resolved_include_imports", origins.bindings)
-        .put("unavailable_include_origins", origins.unavailable);
-let complete = origins.unavailable.length() == Ok(0);
-let limitations =
-    if {
-        complete -> Json.array();
-        _ -> Json.array()
-            .push(
-                limitation(
-                    "semantic.query.include_origin_unavailable",
-                    "An included struct has no unique checked provider declaration in this snapshot; missing provider sources and alias maps are not guessed.",
+            when {
+                Ok(origins) <- TypeQuery.included_origins(selection, found.used, maximum)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            let value =
+                Json.object()
+                    .put("scope", Json.string("checked_type_declaration"))
+                    .put("core_type", found.row)
+                    .put("source_declaration", payload)
+                    .put("join", Json.string("containing_module_and_unique_declaration_name"))
+                    .put("included_origins", origins.links)
+                    .put("resolved_include_imports", origins.bindings)
+                    .put("unavailable_include_origins", origins.unavailable);
+            let complete = origins.unavailable.length() == Ok(0);
+            let limitations =
+                if {
+                    complete -> Json.array();
+                    _ -> Json.array()
+                        .push(
+                            limitation(
+                                "semantic.query.include_origin_unavailable",
+                                "An included struct has no unique checked provider declaration in this snapshot; missing provider sources and alias maps are not guessed.",
+                            ),
+                        )
+                };
+            Ok(
+                stream(
+                    Json.array().push(value),
+                    "type_declaration",
+                    if {
+                        complete -> "complete";
+                        _ -> "partial"
+                    },
+                    limitations,
+                    origins.used,
                 ),
             )
-    };
-Ok(
-    stream(
-        Json.array().push(value),
-        "type_declaration",
-        if {
-            complete -> "complete";
-            _ -> "partial"
-        },
-        limitations,
-        origins.used,
-    ),
-)))
         };
         kind == "function" -> function_stream(selection, maximum, "function_type");
         kind == "binding" -> when {
@@ -168,32 +168,32 @@ Ok(
         } else {
             Err(reason) -> Err(reason)
         };
-        (let parameter_type =
-    case prepared.rows.at(0) {
-        Ok(function) -> parameter(function, selection.record);
-        _ -> Err(false)
-    };
-case parameter_type {
-    Ok(value) -> Ok(single(value, "binding_type", prepared.work_used));
-    _ ->
-        when {
-            Ok(observed) <- BindingTypes.select(selection, prepared.work_used, maximum)
-        } else {
-            Err(reason) -> Err(reason)
+        let parameter_type =
+            case prepared.rows.at(0) {
+                Ok(function) -> parameter(function, selection.record);
+                _ -> Err(false)
+            };
+        case parameter_type {
+            Ok(value) -> Ok(single(value, "binding_type", prepared.work_used));
+            _ ->
+                when {
+                    Ok(observed) <- BindingTypes.select(selection, prepared.work_used, maximum)
+                } else {
+                    Err(reason) -> Err(reason)
+                };
+                if {
+                    observed.code != "" -> Ok(unavailable(observed.work_used, observed.code, observed.message));
+                    _ -> Ok(
+                        stream(
+                            observed.rows,
+                            "inferred_binding_type",
+                            "complete",
+                            Json.array(),
+                            observed.work_used,
+                        ),
+                    )
+                }
         };
-        if {
-            observed.code != "" -> Ok(unavailable(observed.work_used, observed.code, observed.message));
-            _ -> Ok(
-                stream(
-                    observed.rows,
-                    "inferred_binding_type",
-                    "complete",
-                    Json.array(),
-                    observed.work_used,
-                ),
-            )
-        }
-});
         _ -> Ok(
             unavailable(
                 selection.work_used,
@@ -222,52 +222,55 @@ expected_values(selection: Selection, maximum: Int): Result[Stream, Failure] ->
                     ),
                 )
         };
-        (let core_type =
-    if {
-        types.format == "function_type" -> case row.get("core_return_type") {
-            Ok(value) -> value;
-            _ -> Json.null()
-        };
-        _ -> case row.get("compiler_type") {
-            Ok(value) -> value;
-            _ -> Json.null()
-        }
-    };
-if {
-    core_type.as_string() == Ok("Bool") -> let value =
-        Json.object()
-            .put("scope", Json.string("type_inhabitants"))
-            .put("compiler_type", core_type)
-            .put("literal_candidates", Json.array().push(Json.bool(false)).push(Json.bool(true)))
-            .put("exhaustive_for_type", Json.bool(true))
-            .put("exhaustive_for_program_location", Json.bool(false))
-            .put(
-                "verification_required",
-                Json.array().push(Json.string("ownership_effect_and_actor_context")),
-            );
-    Ok(
-        stream(
-            Json.array().push(value),
-            "expected_values",
-            "partial",
-            Json.array()
-                .push(
-                    limitation(
-                        "semantic.query.expected_context_incomplete",
-                        "Boolean literals exhaust this compiler type; ownership, effects, guards and actor-state constraints at a specific program location are not exported here.",
-                    ),
+        let core_type =
+            if {
+                types.format == "function_type" -> case row.get("core_return_type") {
+                    Ok(value) -> value;
+                    _ -> Json.null()
+                };
+                _ -> case row.get("compiler_type") {
+                    Ok(value) -> value;
+                    _ -> Json.null()
+                }
+            };
+        if {
+            core_type.as_string() == Ok("Bool") -> let value =
+                Json.object()
+                    .put("scope", Json.string("type_inhabitants"))
+                    .put("compiler_type", core_type)
+                    .put(
+                        "literal_candidates",
+                        Json.array().push(Json.bool(false)).push(Json.bool(true)),
+                    )
+                    .put("exhaustive_for_type", Json.bool(true))
+                    .put("exhaustive_for_program_location", Json.bool(false))
+                    .put(
+                        "verification_required",
+                        Json.array().push(Json.string("ownership_effect_and_actor_context")),
+                    );
+            Ok(
+                stream(
+                    Json.array().push(value),
+                    "expected_values",
+                    "partial",
+                    Json.array()
+                        .push(
+                            limitation(
+                                "semantic.query.expected_context_incomplete",
+                                "Boolean literals exhaust this compiler type; ownership, effects, guards and actor-state constraints at a specific program location are not exported here.",
+                            ),
+                        ),
+                    types.work_used,
                 ),
-            types.work_used,
-        ),
-    );
-    _ -> Ok(
-        unavailable(
-            types.work_used,
-            "semantic.query.inhabitants_not_exported",
-            "No authoritative inhabitant enumeration is exported for this compiler type.",
-        ),
-    )
-})
+            );
+            _ -> Ok(
+                unavailable(
+                    types.work_used,
+                    "semantic.query.inhabitants_not_exported",
+                    "No authoritative inhabitant enumeration is exported for this compiler type.",
+                ),
+            )
+        }
     }.
 
 /**
@@ -292,52 +295,52 @@ effects(selection: Selection, maximum: Int): Result[Stream, Failure] ->
                     ),
                 )
         };
-        (when {
-    Ok(contracts) <- EffectsQuery.select(selection.artifact, function, functions.work_used, maximum)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    contracts.rows.length() != Ok(1) -> Ok(
-        unavailable(
-            contracts.work_used,
-            "semantic.query.purity_contract_unavailable",
-            "No unique checked interface purity contract matches this exact function signature; absent metadata is not proof of purity.",
-        ),
-    );
-    _ -> when {
-        Ok(contract) <- contracts.rows.at(0)
-    } else {
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.query.artifact",
-                    message = "Checked purity contract is missing.",
+        when {
+            Ok(contracts) <- EffectsQuery.select(selection.artifact, function, functions.work_used, maximum)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        if {
+            contracts.rows.length() != Ok(1) -> Ok(
+                unavailable(
+                    contracts.work_used,
+                    "semantic.query.purity_contract_unavailable",
+                    "No unique checked interface purity contract matches this exact function signature; absent metadata is not proof of purity.",
+                ),
+            );
+            _ -> when {
+                Ok(contract) <- contracts.rows.at(0)
+            } else {
+                _ ->
+                    Err(
+                        Failure(
+                            code = "semantic.query.artifact",
+                            message = "Checked purity contract is missing.",
+                        ),
+                    )
+            };
+            let value =
+                Json.object()
+                    .put("scope", Json.string("checked_interface_purity"))
+                    .put("contract", contract)
+                    .put("effect_set_exhaustive", Json.bool(false))
+                    .put("evidence", Json.string("authoritative_compiler_interface"));
+            Ok(
+                stream(
+                    Json.array().push(value),
+                    "checked_purity_contract",
+                    "partial",
+                    Json.array()
+                        .push(
+                            limitation(
+                                "semantic.query.effect_set_not_exported",
+                                "This is the compiler's checked purity classification. A false value means not proven pure; individual effects, transitive effects and dynamic targets are not enumerated.",
+                            ),
+                        ),
+                    contracts.work_used,
                 ),
             )
-    };
-    (let value =
-    Json.object()
-        .put("scope", Json.string("checked_interface_purity"))
-        .put("contract", contract)
-        .put("effect_set_exhaustive", Json.bool(false))
-        .put("evidence", Json.string("authoritative_compiler_interface"));
-Ok(
-    stream(
-        Json.array().push(value),
-        "checked_purity_contract",
-        "partial",
-        Json.array()
-            .push(
-                limitation(
-                    "semantic.query.effect_set_not_exported",
-                    "This is the compiler's checked purity classification. A false value means not proven pure; individual effects, transitive effects and dynamic targets are not enumerated.",
-                ),
-            ),
-        contracts.work_used,
-    ),
-))
-})
+        }
     }.
 
 coverage(selection: Selection, maximum: Int): Result[Stream, Failure] ->
@@ -359,40 +362,40 @@ coverage(selection: Selection, maximum: Int): Result[Stream, Failure] ->
                     ),
                 )
         };
-        (when {
-    Ok(found) <- CoverageQuery.select(selection.artifact, function, functions.work_used, maximum)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    found.rows.length() == Ok(0) -> Ok(
-        unavailable(
-            found.work_used,
-            "semantic.query.coverage_unavailable",
-            "No finite-pattern checker observations are available for this exact checked function; absence does not establish exhaustiveness.",
-        ),
-    );
-    _ -> let limits =
-        Json.array()
-            .push(
-                limitation(
-                    "semantic.query.coverage_scope",
-                    "Observations describe the enclosing checked function's prepared syntax. Guards contribute no coverage; null verdicts and conflicting inference contexts remain unknown. This is not a proof of all control-flow paths or a source edit.",
+        when {
+            Ok(found) <- CoverageQuery.select(selection.artifact, function, functions.work_used, maximum)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        if {
+            found.rows.length() == Ok(0) -> Ok(
+                unavailable(
+                    found.work_used,
+                    "semantic.query.coverage_unavailable",
+                    "No finite-pattern checker observations are available for this exact checked function; absence does not establish exhaustiveness.",
                 ),
             );
-    let bounded =
-        if {
-            found.truncated -> limits
-                .push(
-                    limitation(
-                        "semantic.query.coverage_capture_limit",
-                        "Compiler observation capture reached its 4096-record limit; the exported set is incomplete.",
-                    ),
-                );
-            _ -> limits
-        };
-    Ok(stream(found.rows, "finite_pattern_coverage", "partial", bounded, found.work_used))
-})
+            _ -> let limits =
+                Json.array()
+                    .push(
+                        limitation(
+                            "semantic.query.coverage_scope",
+                            "Observations describe the enclosing checked function's prepared syntax. Guards contribute no coverage; null verdicts and conflicting inference contexts remain unknown. This is not a proof of all control-flow paths or a source edit.",
+                        ),
+                    );
+            let bounded =
+                if {
+                    found.truncated -> limits
+                        .push(
+                            limitation(
+                                "semantic.query.coverage_capture_limit",
+                                "Compiler observation capture reached its 4096-record limit; the exported set is incomplete.",
+                            ),
+                        );
+                    _ -> limits
+                };
+            Ok(stream(found.rows, "finite_pattern_coverage", "partial", bounded, found.work_used))
+        }
     }.
 
 call_reference_limits(incomplete: Bool): Json ->

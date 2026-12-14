@@ -97,14 +97,14 @@ candidate_archive(root: String, candidate: Json): {String, String} ->
     } else {
         _ -> {"", ""}
     };
-    (let os = string_field(metadata, "os");
-let suffix =
-    if {
-        os == "windows" -> ".zip";
-        _ -> ".tar.gz"
-    };
-let expected = String.concat(["dist/terlc-", os, "-", string_field(metadata, "arch"), suffix]);
-archive_row(rows, expected)).
+    let os = string_field(metadata, "os");
+    let suffix =
+        if {
+            os == "windows" -> ".zip";
+            _ -> ".tar.gz"
+        };
+    let expected = String.concat(["dist/terlc-", os, "-", string_field(metadata, "arch"), suffix]);
+    archive_row(rows, expected).
 
 /**
  * Local evidence must bind the installed platform, not the first sorted archive.
@@ -183,23 +183,23 @@ pub attest(root: String, candidate: Json): Bool ->
     } else {
         _ -> failure("inventory", "candidate gate report inventory is missing or malformed")
     };
-    (let rows = required_reports();
-case candidate_archive(root, candidate) {
-    {archive, digest} ->
-        if {
-            string_field(candidate, "schema") != "terlan.release-candidate.v1" -> failure("schema", "candidate schema is not terlan.release-candidate.v1");
-            not metadata_version_matches(root, string_field(candidate, "version")) -> failure("version", "candidate version does not match release metadata");
-            seal_digest(candidate) == "" -> failure("seal", "candidate seal is missing");
-            metadata_identity(root) == "" -> failure("identity", "release candidate identity is missing");
-            archive == "" or digest == "" -> failure("artifact", "sealed archive row is missing");
-            not reports_valid(root, rows, sealed) -> failure(
-                "reports",
-                "a required release report is missing, stale, failing, or not uniquely sealed",
-            );
-            not archive_hash_holds(root, archive, digest) -> failure("hash", "archive hash does not match the sealed candidate");
-            _ -> write_report(root, candidate, archive, digest)
-        }
-}).
+    let rows = required_reports();
+    case candidate_archive(root, candidate) {
+        {archive, digest} ->
+            if {
+                string_field(candidate, "schema") != "terlan.release-candidate.v1" -> failure("schema", "candidate schema is not terlan.release-candidate.v1");
+                not metadata_version_matches(root, string_field(candidate, "version")) -> failure("version", "candidate version does not match release metadata");
+                seal_digest(candidate) == "" -> failure("seal", "candidate seal is missing");
+                metadata_identity(root) == "" -> failure("identity", "release candidate identity is missing");
+                archive == "" or digest == "" -> failure("artifact", "sealed archive row is missing");
+                not reports_valid(root, rows, sealed) -> failure(
+                    "reports",
+                    "a required release report is missing, stale, failing, or not uniquely sealed",
+                );
+                not archive_hash_holds(root, archive, digest) -> failure("hash", "archive hash does not match the sealed candidate");
+                _ -> write_report(root, candidate, archive, digest)
+            }
+    }.
 
 metadata_version_matches(root: String, version: String): Bool ->
     when {

@@ -261,10 +261,10 @@ pub self_test(): Bool ->
     } else {
         _ -> false
     };
-    (let passed = exercise(root);
-when {
-    Ok(_removed) <- Directory.remove_all(root)
-} else {
-    _ -> false
-};
-passed).
+    let passed = exercise(root);
+    when {
+        Ok(_removed) <- Directory.remove_all(root)
+    } else {
+        _ -> false
+    };
+    passed.

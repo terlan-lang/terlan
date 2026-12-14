@@ -82,20 +82,20 @@ collect_components(root: String): Result[Components, String] ->
     } else {
         _ -> Err(manifest.failure)
     };
-    (when {
-    Ok(stdlib) <- CandidateFiles.directory_files(root, "std");
-    Ok(editors) <- CandidateFiles.directory_files(root, "editors");
-    Ok(tree_sitter) <- CandidateFiles.directory_files(root, "tree-sitter-terlan")
-} else {
-    Err(reason) -> Err(reason)
-};
-Ok(
-    Components(
-        stdlib = stdlib,
-        docs = manifest.files,
-        editor = CandidateFiles.merge_unique(editors, tree_sitter),
-    ),
-)).
+    when {
+        Ok(stdlib) <- CandidateFiles.directory_files(root, "std");
+        Ok(editors) <- CandidateFiles.directory_files(root, "editors");
+        Ok(tree_sitter) <- CandidateFiles.directory_files(root, "tree-sitter-terlan")
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    Ok(
+        Components(
+            stdlib = stdlib,
+            docs = manifest.files,
+            editor = CandidateFiles.merge_unique(editors, tree_sitter),
+        ),
+    ).
 
 /**
  * Discovers paths on every invocation, so added and removed files invalidate reuse.

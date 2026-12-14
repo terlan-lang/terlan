@@ -63,26 +63,26 @@ scenario(mode: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = check(root, mode);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        Err(_reason) -> false
-    };
-let _printed =
-    Console.println(
-        String.concat(
-            [
-                "[native snapshot test] ",
-                mode,
-                if {
-                    valid and removed -> ": passed";
-                    _ -> ": failed"
-                },
-            ],
-        ),
-    );
-valid and removed).
+    let valid = check(root, mode);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            Err(_reason) -> false
+        };
+    let _printed =
+        Console.println(
+            String.concat(
+                [
+                    "[native snapshot test] ",
+                    mode,
+                    if {
+                        valid and removed -> ": passed";
+                        _ -> ": failed"
+                    },
+                ],
+            ),
+        );
+    valid and removed.
 
 pub self_test(): Bool ->
     scenario("replaced") and scenario("deleted") and scenario("invalid").

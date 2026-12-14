@@ -75,14 +75,14 @@ ecosystem_roots(package: String): Option[EcosystemRoots] ->
     } else {
         _ -> None
     };
-    (let root = Path.to_string(parent);
-Some(
-    EcosystemRoots(
-        ndarray = child(root, "terlan-ndarray"),
-        opencv = child(root, "terlan-opencv/generated"),
-        pytorch = child(root, "terlan-pytorch"),
-    ),
-)).
+    let root = Path.to_string(parent);
+    Some(
+        EcosystemRoots(
+            ndarray = child(root, "terlan-ndarray"),
+            opencv = child(root, "terlan-opencv/generated"),
+            pytorch = child(root, "terlan-pytorch"),
+        ),
+    ).
 
 environment_or(name: String, fallback: String): String ->
     case Environment.get(name) {

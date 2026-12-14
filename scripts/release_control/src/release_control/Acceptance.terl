@@ -102,78 +102,78 @@ scenario(
     } else {
         _ -> false
     };
-    (let command =
-    Process.with_environment(
-        Process.with_working_directory(
-            Process.with_timeout_ms(
-                Process.with_arguments(
-                    Process.command(vm),
-                    [
-                        "run",
-                        image,
-                        "--script-eval",
-                        "--",
-                        if {
-                            String.starts_with(mode, "submit-") -> "submit";
-                            String.starts_with(mode, "tag-") -> "publish-tag";
-                            _ -> "publish"
-                        },
-                        "0.0.9",
-                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    ],
+    let command =
+        Process.with_environment(
+            Process.with_working_directory(
+                Process.with_timeout_ms(
+                    Process.with_arguments(
+                        Process.command(vm),
+                        [
+                            "run",
+                            image,
+                            "--script-eval",
+                            "--",
+                            if {
+                                String.starts_with(mode, "submit-") -> "submit";
+                                String.starts_with(mode, "tag-") -> "publish-tag";
+                                _ -> "publish"
+                            },
+                            "0.0.9",
+                            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        ],
+                    ),
+                    60_000,
                 ),
-                60_000,
+                root,
             ),
-            root,
-        ),
-        [
-            Process.environment_entry(
-                "PATH",
-                String.concat([path(root, "bin"), ":", previous_path]),
-            ),
-            Process.environment_entry("TERLAN_RELEASE_FIXTURE_MODE", mode),
-            Process.environment_entry("GITHUB_SHA", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-            Process.environment_entry(
-                "TERLAN_RELEASE_WAIT_SECONDS",
-                if {
-                    mode == "timeout" -> "1";
-                    _ -> "60"
-                },
-            ),
-        ],
-    );
-case Process.run(command) {
-    Err(reason) ->
-        let _shown = eprintln(reason.message);
-        false;
-    Ok(output) ->
-        let actual = read(path(root, "operations"));
-        let passed =
-            output.status == 0 == success
-                and if {
+            [
+                Process.environment_entry(
+                    "PATH",
+                    String.concat([path(root, "bin"), ":", previous_path]),
+                ),
+                Process.environment_entry("TERLAN_RELEASE_FIXTURE_MODE", mode),
+                Process.environment_entry("GITHUB_SHA", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                Process.environment_entry(
+                    "TERLAN_RELEASE_WAIT_SECONDS",
+                    if {
+                        mode == "timeout" -> "1";
+                        _ -> "60"
+                    },
+                ),
+            ],
+        );
+    case Process.run(command) {
+        Err(reason) ->
+            let _shown = eprintln(reason.message);
+            false;
+        Ok(output) ->
+            let actual = read(path(root, "operations"));
+            let passed =
+                output.status == 0 == success
+                    and if {
     mode == "timeout" -> not String.contains(actual, "publish");
     _ -> actual == operations
 };
-        let _shown =
-            if {
-                passed -> println(String.append("[release-control-test] passed ", mode));
-                _ -> eprintln(
-                    String.concat(
-                        [
-                            "[release-control-test] failed ",
-                            mode,
-                            "\n",
-                            actual,
-                            "\n",
-                            output.stderr,
-                            "\n",
-                            output.stdout,
-                        ],
-                    ),
-                )
-            };
-        passed
-}).
+            let _shown =
+                if {
+                    passed -> println(String.append("[release-control-test] passed ", mode));
+                    _ -> eprintln(
+                        String.concat(
+                            [
+                                "[release-control-test] failed ",
+                                mode,
+                                "\n",
+                                actual,
+                                "\n",
+                                output.stderr,
+                                "\n",
+                                output.stdout,
+                            ],
+                        ),
+                    )
+                };
+            passed
+    }.
 
 /**
  * Proves waiting, exact-revision failure, failed preparation, and idempotent publication.

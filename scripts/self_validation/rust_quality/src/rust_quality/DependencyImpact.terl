@@ -379,13 +379,13 @@ timing_rows(values: Json, index: Int, count: Int, output: List[TimingRow]): Timi
                     message = "Rust structure timing scenarios have an unsupported shape",
                 )
         };
-        (let domain = edited_domain(row);
-timing_rows(
-    values,
-    index + 1,
-    count,
-    [TimingRow(scenario = name, domain = domain, milliseconds = wall_time_ms) | output],
-))
+        let domain = edited_domain(row);
+        timing_rows(
+            values,
+            index + 1,
+            count,
+            [TimingRow(scenario = name, domain = domain, milliseconds = wall_time_ms) | output],
+        )
     }.
 
 load_timings(root: String): TimingResult ->

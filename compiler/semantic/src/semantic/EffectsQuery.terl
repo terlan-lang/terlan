@@ -96,12 +96,12 @@ scan(
                     ),
                 )
         };
-        (let next =
-    if {
-        matches(row, function, module_name, types) -> selected.push(row);
-        _ -> selected
-    };
-scan(rows, function, module_name, types, index + 1, count, next, used + 1, maximum))
+        let next =
+            if {
+                matches(row, function, module_name, types) -> selected.push(row);
+                _ -> selected
+            };
+        scan(rows, function, module_name, types, index + 1, count, next, used + 1, maximum)
     }.
 
 pub select(artifact: Json, function: Json, used: Int, maximum: Int): Result[Selected, Failure] ->
@@ -113,19 +113,19 @@ pub select(artifact: Json, function: Json, used: Int, maximum: Int): Result[Sele
     } else {
         _ -> Ok(Selected(rows = Json.array(), work_used = used))
     };
-    (when {
-    Ok(types) <- signature(params, 0, arity, Json.array(), used, maximum)
-} else {
-    Err(reason) -> Err(reason)
-};
-scan(
-    rows,
-    function,
-    EntityLookup.module_name(artifact),
-    types.rows,
-    0,
-    count,
-    Json.array(),
-    types.work_used,
-    maximum,
-)).
+    when {
+        Ok(types) <- signature(params, 0, arity, Json.array(), used, maximum)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    scan(
+        rows,
+        function,
+        EntityLookup.module_name(artifact),
+        types.rows,
+        0,
+        count,
+        Json.array(),
+        types.work_used,
+        maximum,
+    ).

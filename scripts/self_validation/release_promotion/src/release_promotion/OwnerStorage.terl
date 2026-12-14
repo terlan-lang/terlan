@@ -139,12 +139,12 @@ pub atomic_json(root: String, path: String, value: Json): Bool ->
             let _removed = File.delete(child(root, pending));
             false
     };
-    (let moved = command(root, "/usr/bin/mv", ["-f", "-T", "--", child(root, pending), child(root, path)]);
-if {
-    moved -> true;
-    _ -> let _removed = File.delete(child(root, pending));
-    false
-}).
+    let moved = command(root, "/usr/bin/mv", ["-f", "-T", "--", child(root, pending), child(root, path)]);
+    if {
+        moved -> true;
+        _ -> let _removed = File.delete(child(root, pending));
+        false
+    }.
 
 /**
  * Discards interrupted writes only while holding this owner's exclusive lock.

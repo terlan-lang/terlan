@@ -281,5 +281,6 @@ pub run(path: String): Bool ->
             } else {
                 _ -> false
             };
-            (let _printed = Console.println(output); true)
+            let _printed = Console.println(output);
+            true
     }.

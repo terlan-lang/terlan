@@ -14,21 +14,21 @@ manifest_fixture(source: String, include_second: Bool, expected: Bool): Bool ->
     } else {
         _ -> false
     };
-    (when {
-    Ok(Unit) <- Directory.create_all(root + "/docs/release");
-    Ok(Unit) <- File.write_text(root + "/docs/release/PUBLISHABLE_DOCUMENTATION.tsv", source);
-    Ok(Unit) <- File.write_text(root + "/docs/a.md", "a")
-} else {
-    _ -> false
-};
-(let second =
-    if {
-        include_second -> File.write_text(root + "/docs/b.md", "b") == Ok(Unit);
-        _ -> true
+    when {
+        Ok(Unit) <- Directory.create_all(root + "/docs/release");
+        Ok(Unit) <- File.write_text(root + "/docs/release/PUBLISHABLE_DOCUMENTATION.tsv", source);
+        Ok(Unit) <- File.write_text(root + "/docs/a.md", "a")
+    } else {
+        _ -> false
     };
-let accepted = ReleasePayload.publishable_docs_valid(root);
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-second and accepted == expected and cleaned)).
+    let second =
+        if {
+            include_second -> File.write_text(root + "/docs/b.md", "b") == Ok(Unit);
+            _ -> true
+        };
+    let accepted = ReleasePayload.publishable_docs_valid(root);
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    second and accepted == expected and cleaned.
 
 @test
 pub current_release_payload_inputs_exist(): Bool ->

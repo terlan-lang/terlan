@@ -132,31 +132,31 @@ scan_package(
     } else {
         _ -> invalid_package_scan(owners, root_matches)
     };
-    (let capability_values = json_string_list(capabilities);
-let requirement_values = json_string_list(requirements);
-let next_owners = append_capability_owners(capability_values.values, name, owners);
-if {
-    name == ""
-        or not relative_path(source)
-        or array_length(targets) == 0
-        or not targets_are_valid(targets, 0, array_length(targets))
-        or not capability_values.valid
-        or not requirement_values.valid
-        or not next_owners.valid -> invalid_package_scan(owners, root_matches);
-    _ -> let row = normalized_package(entry, descriptor, name, source, targets, capabilities, requirements);
-    let _push = normalized.push(row);
-    let next_root_matches = root_matches + root_match(name, root_name, descriptor, root_text);
-    scan_packages(
-        packages,
-        index + 1,
-        count,
-        root_name,
-        root_text,
-        next_owners.owners,
-        next_root_matches,
-        normalized,
-    )
-}).
+    let capability_values = json_string_list(capabilities);
+    let requirement_values = json_string_list(requirements);
+    let next_owners = append_capability_owners(capability_values.values, name, owners);
+    if {
+        name == ""
+            or not relative_path(source)
+            or array_length(targets) == 0
+            or not targets_are_valid(targets, 0, array_length(targets))
+            or not capability_values.valid
+            or not requirement_values.valid
+            or not next_owners.valid -> invalid_package_scan(owners, root_matches);
+        _ -> let row = normalized_package(entry, descriptor, name, source, targets, capabilities, requirements);
+        let _push = normalized.push(row);
+        let next_root_matches = root_matches + root_match(name, root_name, descriptor, root_text);
+        scan_packages(
+            packages,
+            index + 1,
+            count,
+            root_name,
+            root_text,
+            next_owners.owners,
+            next_root_matches,
+            normalized,
+        )
+    }.
 
 struct OwnerAppendResult {
     valid: Bool,

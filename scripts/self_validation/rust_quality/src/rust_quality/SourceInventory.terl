@@ -185,7 +185,8 @@ package_roots_at(
         } else {
             _ -> None
         };
-        (let package_root = parent(relative_manifest); package_roots_at(packages, index + 1, count, root, [package_root | output]))
+        let package_root = parent(relative_manifest);
+        package_roots_at(packages, index + 1, count, root, [package_root | output])
     }.
 
 workspace_roots(root: String): Option[List[String]] ->

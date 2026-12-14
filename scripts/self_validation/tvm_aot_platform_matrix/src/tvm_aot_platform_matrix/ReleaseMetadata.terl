@@ -127,7 +127,10 @@ base_value(
     } else {
         _ -> None
     };
-    (let revision = ReleasePlatform.source_revision(root); let identity = put_identity(Json.object(), platform, version, revision); let build = put_build_contract(identity, platform, version, features); Some(put_payload_contract(build, payloads, hashes, binary_hash_values))).
+    let revision = ReleasePlatform.source_revision(root);
+    let identity = put_identity(Json.object(), platform, version, revision);
+    let build = put_build_contract(identity, platform, version, features);
+    Some(put_payload_contract(build, payloads, hashes, binary_hash_values)).
 
 /**
  * Constructs exact release metadata without a compiled native self-test.
@@ -185,4 +188,5 @@ pub print(root: String): Bool ->
     } else {
         _ -> failure("cannot describe release metadata")
     };
-    (let _printed = println(rendered); true).
+    let _printed = println(rendered);
+    true.

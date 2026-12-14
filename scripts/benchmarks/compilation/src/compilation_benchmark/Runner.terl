@@ -165,13 +165,13 @@ build(session: Session, name: String, reference: Bool, expected: Int): Bool ->
     } else {
         _ -> false
     };
-    (let _removed = session.report.put(String.append(name, "_removed_reuse_indices"), Json.int(removed));
-(session.retain_checked_reuse or name != "build-warm" or removed > 0)
-    and successful(capture(session, name, session.compiler, build_arguments(session, reference)))
-    and (case capture(session, String.append(name, "-runtime"), binary(session, reference), []) {
+    let _removed = session.report.put(String.append(name, "_removed_reuse_indices"), Json.int(removed));
+    (session.retain_checked_reuse or name != "build-warm" or removed > 0)
+        and successful(capture(session, name, session.compiler, build_arguments(session, reference)))
+        and (case capture(session, String.append(name, "-runtime"), binary(session, reference), []) {
     Some(output) -> output.status == 0 and output.stdout.trim() == Int.to_string(expected);
     None -> false
-})).
+}).
 
 same_artifact(session: Session, phase: String): Bool ->
     when {
@@ -180,7 +180,13 @@ same_artifact(session: Session, phase: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = incremental == reference; let evidence = Json.object(); let _a = evidence.put("incremental_sha256", Json.string(incremental)); let _b = evidence.put("clean_sha256", Json.string(reference)); let _c = evidence.put("identical", Json.bool(valid)); let _d = session.report.put(String.append(phase, "_artifact_parity"), evidence); valid and write_report(session)).
+    let valid = incremental == reference;
+    let evidence = Json.object();
+    let _a = evidence.put("incremental_sha256", Json.string(incremental));
+    let _b = evidence.put("clean_sha256", Json.string(reference));
+    let _c = evidence.put("identical", Json.bool(valid));
+    let _d = session.report.put(String.append(phase, "_artifact_parity"), evidence);
+    valid and write_report(session).
 
 remove_reference(session: Session): Bool ->
     case {
@@ -240,34 +246,34 @@ run_sample(session: Session, count: Int, width: Int, records: Bool): Bool ->
     } else {
         _ -> false
     };
-    (let _source = session.report.put("initial_project_sha256", Json.string(source_hash));
-let _compiler = session.report.put("compiler_sha256", Json.string(compiler_hash));
-let _stdlib = session.report.put("stdlib_source_and_summary_sha256", Json.string(stdlib_hash));
-let _host = session.report.put("host_before", Evidence.host_snapshot());
-let _cwd = session.report.put("working_directory", Json.string(Environment.current_directory()));
-when {
-    true <- successful(capture(session, "compiler-version", session.compiler, ["--version"]));
-    true <- toolchain(session);
-    true <- build(session, "build-cold", false, expected);
-    true <- Evidence.native_work(String.append(session.directory, "/build-cold.activity.jsonl")) > 0;
-    Ok(initial) <- sha256_file(binary(session, false));
-    true <- build(session, "build-warm", false, expected);
-    Ok(warm) <- sha256_file(binary(session, false))
-} else {
-    _ -> false
-};
-(let _same = session.report.put("warm_artifact_unchanged", Json.bool(initial == warm));
-initial == warm
-    and Evidence.native_work(String.append(session.directory, "/build-warm.activity.jsonl")) == 0
-    and Corpus.edit(session.project, true, false)
-    and build(session, "implementation-edit", false, expected + count)
-    and verify_reference(session, "implementation", expected + count)
-    and Corpus.edit(session.project, true, true)
-    and build(session, "public-interface-edit", false, expected + count)
-    and verify_reference(session, "interface", expected + count)
-    and diagnostic_cycle(session)
-    and Evidence.stdlib_digest(Environment.current_directory()) == Some(stdlib_hash)
-    and sha256_file(session.compiler) == Ok(compiler_hash))).
+    let _source = session.report.put("initial_project_sha256", Json.string(source_hash));
+    let _compiler = session.report.put("compiler_sha256", Json.string(compiler_hash));
+    let _stdlib = session.report.put("stdlib_source_and_summary_sha256", Json.string(stdlib_hash));
+    let _host = session.report.put("host_before", Evidence.host_snapshot());
+    let _cwd = session.report.put("working_directory", Json.string(Environment.current_directory()));
+    when {
+        true <- successful(capture(session, "compiler-version", session.compiler, ["--version"]));
+        true <- toolchain(session);
+        true <- build(session, "build-cold", false, expected);
+        true <- Evidence.native_work(String.append(session.directory, "/build-cold.activity.jsonl")) > 0;
+        Ok(initial) <- sha256_file(binary(session, false));
+        true <- build(session, "build-warm", false, expected);
+        Ok(warm) <- sha256_file(binary(session, false))
+    } else {
+        _ -> false
+    };
+    let _same = session.report.put("warm_artifact_unchanged", Json.bool(initial == warm));
+    initial == warm
+        and Evidence.native_work(String.append(session.directory, "/build-warm.activity.jsonl")) == 0
+        and Corpus.edit(session.project, true, false)
+        and build(session, "implementation-edit", false, expected + count)
+        and verify_reference(session, "implementation", expected + count)
+        and Corpus.edit(session.project, true, true)
+        and build(session, "public-interface-edit", false, expected + count)
+        and verify_reference(session, "interface", expected + count)
+        and diagnostic_cycle(session)
+        and Evidence.stdlib_digest(Environment.current_directory()) == Some(stdlib_hash)
+        and sha256_file(session.compiler) == Ok(compiler_hash).
 
 clean_artifacts(session: Session): Bool ->
     remove_paths(
@@ -309,67 +315,70 @@ pub run_with_reuse(
         } else {
             _ -> false
         };
-        (let report = Json.object();
-let rows = Json.array();
-let _schema = report.put("schema", Json.string("terlan.compilation-benchmark.v1"));
-let _jobs = report.put("build_jobs", Json.int(8));
-let _reuse = report.put("checked_reuse_indices_retained", Json.bool(retain_checked_reuse));
-let _count = report.put("leaf_modules", Json.int(count));
-let _width = report.put("functions_per_leaf", Json.int(width));
-let _shape =
-    report
-        .put(
-            "workload",
-            Json.string(
-                if {
-                    records -> "records-generics";
-                    _ -> "scalar-calls"
-                },
-            ),
-        );
-let _rows = report.put("commands", rows);
-let _limits =
-    report
-        .put(
-            "limitations",
-            Json.string(
-                "Synthetic scalar or record/generic call graphs. Results do not predict arbitrary generated applications; measure repeated samples on a controlled host.",
-            ),
-        );
-let _note =
-    report
-        .put(
-            "cache_definition",
-            Json.string(
-                "Cold uses a fresh compiler cache and output; OS filesystem caches are not flushed.",
-            ),
-        );
-let session =
-    Session(
-        compiler = compiler,
-        project = String.append(directory, "/project"),
-        build = String.append(directory, "/build"),
-        cache = String.append(directory, "/cache"),
-        directory = directory,
-        report = report,
-        rows = rows,
-        retain_checked_reuse = retain_checked_reuse,
-    );
-let passed = run_sample(session, count, width, records);
-let _host_after = report.put("host_after", Evidence.host_snapshot());
-let cleaned =
-    if {
-        passed -> clean_artifacts(session);
-        _ -> false
-    };
-let _passed = report.put("passed", Json.bool(passed));
-let _cleaned = report.put("build_artifacts_removed", Json.bool(cleaned));
-let _written = write_report(session);
-let _message =
-    println(
-        String.append("Compilation benchmark report: ", String.append(directory, "/report.json")),
-    );
-passed and cleaned and _written)
+        let report = Json.object();
+        let rows = Json.array();
+        let _schema = report.put("schema", Json.string("terlan.compilation-benchmark.v1"));
+        let _jobs = report.put("build_jobs", Json.int(8));
+        let _reuse = report.put("checked_reuse_indices_retained", Json.bool(retain_checked_reuse));
+        let _count = report.put("leaf_modules", Json.int(count));
+        let _width = report.put("functions_per_leaf", Json.int(width));
+        let _shape =
+            report
+                .put(
+                    "workload",
+                    Json.string(
+                        if {
+                            records -> "records-generics";
+                            _ -> "scalar-calls"
+                        },
+                    ),
+                );
+        let _rows = report.put("commands", rows);
+        let _limits =
+            report
+                .put(
+                    "limitations",
+                    Json.string(
+                        "Synthetic scalar or record/generic call graphs. Results do not predict arbitrary generated applications; measure repeated samples on a controlled host.",
+                    ),
+                );
+        let _note =
+            report
+                .put(
+                    "cache_definition",
+                    Json.string(
+                        "Cold uses a fresh compiler cache and output; OS filesystem caches are not flushed.",
+                    ),
+                );
+        let session =
+            Session(
+                compiler = compiler,
+                project = String.append(directory, "/project"),
+                build = String.append(directory, "/build"),
+                cache = String.append(directory, "/cache"),
+                directory = directory,
+                report = report,
+                rows = rows,
+                retain_checked_reuse = retain_checked_reuse,
+            );
+        let passed = run_sample(session, count, width, records);
+        let _host_after = report.put("host_after", Evidence.host_snapshot());
+        let cleaned =
+            if {
+                passed -> clean_artifacts(session);
+                _ -> false
+            };
+        let _passed = report.put("passed", Json.bool(passed));
+        let _cleaned = report.put("build_artifacts_removed", Json.bool(cleaned));
+        let _written = write_report(session);
+        let _message =
+            println(
+                String.append(
+                    "Compilation benchmark report: ",
+                    String.append(directory, "/report.json"),
+                ),
+            );
+        passed and cleaned and _written
     }.
 
 /**
@@ -389,4 +398,5 @@ toolchain(session: Session): Bool ->
     } else {
         _ -> false
     };
-    (let _identity = session.report.put("native_toolchain", identity); write_report(session)).
+    let _identity = session.report.put("native_toolchain", identity);
+    write_report(session).

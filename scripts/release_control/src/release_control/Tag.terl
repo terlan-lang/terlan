@@ -38,27 +38,27 @@ pub guard(revision: String, version: String): Result[Unit, String] ->
     } else {
         _ -> Err("tag version must equal workspace.package.version")
     };
-    (when {
-    Ok(head) <- Support.run("git", ["rev-parse", "HEAD"], 30_000);
-    Ok(changes) <- Support.run("git", ["status", "--porcelain", "--untracked-files=normal"], 30_000);
-    Ok(kind) <- Support.run("git", ["cat-file", "-t", reference], 30_000);
-    Ok(object) <- Support.run("git", ["rev-parse", reference], 30_000);
-    Ok(commit) <- Support.run("git", ["rev-parse", String.append(reference, "^{commit}")], 30_000);
-    Ok(remote) <-
-        Support.run_retryable(
-            "git",
-            ["ls-remote", "origin", reference, String.append(reference, "^{}")],
-            60_000,
-        );
-    Ok(_fetched) <- Support.run_retryable("git", ["fetch", "--quiet", "origin", "main"], 60_000);
-    Ok(_ancestor) <- Support.run("git", ["merge-base", "--is-ancestor", revision, "origin/main"], 30_000)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    head != revision or commit != revision -> Err("release tag or candidate revision changed");
-    changes != "" -> Err("tagged release source must be clean");
-    kind != "tag" -> Err("release tag must be annotated");
-    remote != String.concat([object, "\t", reference, "\n", revision, "\t", reference, "^{}"]) -> Err("remote annotated tag differs from the release candidate");
-    _ -> Ok(Unit)
-}).
+    when {
+        Ok(head) <- Support.run("git", ["rev-parse", "HEAD"], 30_000);
+        Ok(changes) <- Support.run("git", ["status", "--porcelain", "--untracked-files=normal"], 30_000);
+        Ok(kind) <- Support.run("git", ["cat-file", "-t", reference], 30_000);
+        Ok(object) <- Support.run("git", ["rev-parse", reference], 30_000);
+        Ok(commit) <- Support.run("git", ["rev-parse", String.append(reference, "^{commit}")], 30_000);
+        Ok(remote) <-
+            Support.run_retryable(
+                "git",
+                ["ls-remote", "origin", reference, String.append(reference, "^{}")],
+                60_000,
+            );
+        Ok(_fetched) <- Support.run_retryable("git", ["fetch", "--quiet", "origin", "main"], 60_000);
+        Ok(_ancestor) <- Support.run("git", ["merge-base", "--is-ancestor", revision, "origin/main"], 30_000)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    if {
+        head != revision or commit != revision -> Err("release tag or candidate revision changed");
+        changes != "" -> Err("tagged release source must be clean");
+        kind != "tag" -> Err("release tag must be annotated");
+        remote != String.concat([object, "\t", reference, "\n", revision, "\t", reference, "^{}"]) -> Err("remote annotated tag differs from the release candidate");
+        _ -> Ok(Unit)
+    }.

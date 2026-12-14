@@ -61,28 +61,28 @@ pub entity(
                 ),
             )
     };
-    (let origin =
-    Json.object()
-        .put("path", Json.string(text(artifact, "source_name")))
-        .put("start_byte", start)
-        .put("end_byte", end);
-let digest =
-    Hash.sha256_domain_framed(
-        "terlan.semantic.lexical-entity-content.v1",
-        [artifact_digest, Json.to_string(binding)],
-    );
-Ok(
-    Json.object()
-        .put("schema", Json.string("terlan.semantic.entity.v1"))
-        .put("snapshot_id", Json.string(snapshot))
-        .put("entity_id", Json.string(identity(artifact, core, binding)))
-        .put("kind", Json.string("binding"))
-        .put("name", Json.string(text(binding, "name")))
-        .put("owner", Json.string(text(core, "module")))
-        .put("digest", Json.string(digest))
-        .put("origin", origin)
-        .put("expanded_from", Json.array()),
-)).
+    let origin =
+        Json.object()
+            .put("path", Json.string(text(artifact, "source_name")))
+            .put("start_byte", start)
+            .put("end_byte", end);
+    let digest =
+        Hash.sha256_domain_framed(
+            "terlan.semantic.lexical-entity-content.v1",
+            [artifact_digest, Json.to_string(binding)],
+        );
+    Ok(
+        Json.object()
+            .put("schema", Json.string("terlan.semantic.entity.v1"))
+            .put("snapshot_id", Json.string(snapshot))
+            .put("entity_id", Json.string(identity(artifact, core, binding)))
+            .put("kind", Json.string("binding"))
+            .put("name", Json.string(text(binding, "name")))
+            .put("owner", Json.string(text(core, "module")))
+            .put("digest", Json.string(digest))
+            .put("origin", origin)
+            .put("expanded_from", Json.array()),
+    ).
 
 project(
     mut output: Json,
@@ -102,7 +102,8 @@ project(
         } else {
             _ -> false
         };
-        (let _entity = output.push(projected); project(output, artifact, core, rows, snapshot, artifact_digest, index + 1, count))
+        let _entity = output.push(projected);
+        project(output, artifact, core, rows, snapshot, artifact_digest, index + 1, count)
     }.
 
 /**
@@ -207,21 +208,21 @@ find(rows: Json, id: String, index: Int, count: Int): Result[Json, Failure] ->
                 ),
             )
     };
-    (when {
-    Ok(row) <- rows.at(index)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.entities.artifact",
-                message = "Entity inventory is incomplete.",
-            ),
-        )
-};
-if {
-    text(row, "entity_id") == id -> Ok(row);
-    _ -> find(rows, id, index + 1, count)
-}).
+    when {
+        Ok(row) <- rows.at(index)
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.entities.artifact",
+                    message = "Entity inventory is incomplete.",
+                ),
+            )
+    };
+    if {
+        text(row, "entity_id") == id -> Ok(row);
+        _ -> find(rows, id, index + 1, count)
+    }.
 
 /**
  * A cross-snapshot handle needs the exact entity digest from that snapshot.
@@ -245,17 +246,17 @@ pub resolve_binding(
                 ),
             )
     };
-    (when {
-    Ok(entity) <- find(rows, id, 0, count)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    text(entity, "digest") == expected_digest -> Ok(entity);
-    _ -> Err(
-        Failure(
-            code = "semantic.entity.stale",
-            message = "Entity content changed; refresh the selection from the requested snapshot.",
-        ),
-    )
-}).
+    when {
+        Ok(entity) <- find(rows, id, 0, count)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    if {
+        text(entity, "digest") == expected_digest -> Ok(entity);
+        _ -> Err(
+            Failure(
+                code = "semantic.entity.stale",
+                message = "Entity content changed; refresh the selection from the requested snapshot.",
+            ),
+        )
+    }.

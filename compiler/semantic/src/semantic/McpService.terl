@@ -134,47 +134,47 @@ catalog_resources(
             _ ->
                 Err(Failure(code = "semantic.mcp.catalog", message = "Catalog entity is missing."))
         };
-        (let size = Json.to_string(row).byte_size();
-if {
-    size > 32_768 -> Err(
-        Failure(
-            code = "semantic.mcp.resource_limit",
-            message = "A catalog entity exceeds the page admission limit.",
-        ),
-    );
-    bytes + size > 32_768 -> when {
-        Ok(current) <-
-            resource(
-                catalog_uri(snapshot, page),
-                "entities-" + Json.to_string(Json.int(page)),
-                catalog_page(snapshot, catalog, rows, page, true),
+        let size = Json.to_string(row).byte_size();
+        if {
+            size > 32_768 -> Err(
+                Failure(
+                    code = "semantic.mcp.resource_limit",
+                    message = "A catalog entity exceeds the page admission limit.",
+                ),
+            );
+            bytes + size > 32_768 -> when {
+                Ok(current) <-
+                    resource(
+                        catalog_uri(snapshot, page),
+                        "entities-" + Json.to_string(Json.int(page)),
+                        catalog_page(snapshot, catalog, rows, page, true),
+                    )
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            catalog_resources(
+                snapshot,
+                catalog,
+                entities,
+                index,
+                count,
+                Json.array(),
+                0,
+                page + 1,
+                resources.push(current),
+            );
+            _ -> catalog_resources(
+                snapshot,
+                catalog,
+                entities,
+                index + 1,
+                count,
+                rows.push(row),
+                bytes + size,
+                page,
+                resources,
             )
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    catalog_resources(
-        snapshot,
-        catalog,
-        entities,
-        index,
-        count,
-        Json.array(),
-        0,
-        page + 1,
-        resources.push(current),
-    );
-    _ -> catalog_resources(
-        snapshot,
-        catalog,
-        entities,
-        index + 1,
-        count,
-        rows.push(row),
-        bytes + size,
-        page,
-        resources,
-    )
-})
+        }
     }.
 
 /**
@@ -201,37 +201,37 @@ pub open(store: String, snapshot: String, schema_root: String): Result[Context, 
                 ),
             )
     };
-    (when {
-    Ok(resources) <-
-        catalog_resources(
-            snapshot,
-            catalog,
-            entities,
-            0,
-            count,
-            Json.array(),
-            0,
-            0,
-            Json.array().push(manifest_resource),
-        )
-} else {
-    Err(reason) -> Err(reason)
-};
-(let union =
-    Json.object()
-        .put("$schema", Json.string("https://json-schema.org/draft/2020-12/schema"))
-        .put("type", Json.string("object"))
-        .put("oneOf", Json.array().push(output).push(failure));
-Ok(
-    Context(
-        store = store,
-        snapshot_id = snapshot,
-        input_schema = input,
-        output_schema = union,
-        resources = resources,
-        projection = Hash.sha256(Json.to_string(resources)),
-    ),
-))).
+    when {
+        Ok(resources) <-
+            catalog_resources(
+                snapshot,
+                catalog,
+                entities,
+                0,
+                count,
+                Json.array(),
+                0,
+                0,
+                Json.array().push(manifest_resource),
+            )
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    let union =
+        Json.object()
+            .put("$schema", Json.string("https://json-schema.org/draft/2020-12/schema"))
+            .put("type", Json.string("object"))
+            .put("oneOf", Json.array().push(output).push(failure));
+    Ok(
+        Context(
+            store = store,
+            snapshot_id = snapshot,
+            input_schema = input,
+            output_schema = union,
+            resources = resources,
+            projection = Hash.sha256(Json.to_string(resources)),
+        ),
+    ).
 
 tool(context: Context): Json ->
     Json.object()
@@ -282,37 +282,37 @@ call(context: Context, id: Json, params: Json): Json ->
     } else {
         _ -> Protocol.error(id, -32_602, "Tool call requires a name and arguments object.")
     };
-    (let arguments =
-    case params.get("arguments") {
-        Ok(value) -> value;
-        _ -> Json.object()
-    };
-when {
-    Ok(_) <- arguments.keys()
-} else {
-    _ -> Protocol.error(id, -32_602, "Tool arguments must be an object.")
-};
-if {
-    name != "terlan_query" -> Protocol.error(id, -32_602, "Unknown tool.");
-    _ -> let result =
-        case QueryRequest.parse(arguments) {
-            Err(reason) -> failure_result(reason);
-            Ok(request) ->
-                if {
-                    request.snapshot_id != context.snapshot_id -> failure_result(
-                        Failure(
-                            code = "semantic.mcp.snapshot_scope",
-                            message = "Query selects a snapshot outside this connection's admitted scope.",
-                        ),
-                    );
-                    _ -> case Query.execute(context.store, request) {
-                        Ok(value) -> tool_result(value, false);
-                        Err(reason) -> failure_result(reason)
-                    }
-                }
+    let arguments =
+        case params.get("arguments") {
+            Ok(value) -> value;
+            _ -> Json.object()
         };
-    Protocol.reply(id, result)
-}).
+    when {
+        Ok(_) <- arguments.keys()
+    } else {
+        _ -> Protocol.error(id, -32_602, "Tool arguments must be an object.")
+    };
+    if {
+        name != "terlan_query" -> Protocol.error(id, -32_602, "Unknown tool.");
+        _ -> let result =
+            case QueryRequest.parse(arguments) {
+                Err(reason) -> failure_result(reason);
+                Ok(request) ->
+                    if {
+                        request.snapshot_id != context.snapshot_id -> failure_result(
+                            Failure(
+                                code = "semantic.mcp.snapshot_scope",
+                                message = "Query selects a snapshot outside this connection's admitted scope.",
+                            ),
+                        );
+                        _ -> case Query.execute(context.store, request) {
+                            Ok(value) -> tool_result(value, false);
+                            Err(reason) -> failure_result(reason)
+                        }
+                    }
+            };
+        Protocol.reply(id, result)
+    }.
 
 cursor(params: Json): Result[String, Failure] ->
     case params.get("cursor") {
@@ -358,24 +358,24 @@ list_resources(context: Context, id: Json, params: Json): Json ->
                 "Resource continuation is malformed, stale, or belongs to another scope.",
             )
     };
-    (let end =
+    let end =
+        if {
+            offset + 16 < count -> offset + 16;
+            _ -> count
+        };
+    when {
+        Ok(rows) <- descriptors(context.resources, offset, end, Json.array())
+    } else {
+        _ -> Protocol.error(id, -32_603, "Cannot read admitted resources.")
+    };
+    let result = Json.object().put("resources", rows);
     if {
-        offset + 16 < count -> offset + 16;
-        _ -> count
-    };
-when {
-    Ok(rows) <- descriptors(context.resources, offset, end, Json.array())
-} else {
-    _ -> Protocol.error(id, -32_603, "Cannot read admitted resources.")
-};
-(let result = Json.object().put("resources", rows);
-if {
-    end < count -> case CursorStore.save(context.store, scope, context.projection, end) {
-        Ok(next) -> Protocol.reply(id, result.put("nextCursor", Json.string(next)));
-        _ -> Protocol.error(id, -32_603, "Cannot retain resource continuation.")
-    };
-    _ -> Protocol.reply(id, result)
-})).
+        end < count -> case CursorStore.save(context.store, scope, context.projection, end) {
+            Ok(next) -> Protocol.reply(id, result.put("nextCursor", Json.string(next)));
+            _ -> Protocol.error(id, -32_603, "Cannot retain resource continuation.")
+        };
+        _ -> Protocol.reply(id, result)
+    }.
 
 find_resource(resources: Json, uri: String, index: Int, count: Int): Result[Json, Failure] ->
     when {
@@ -389,16 +389,17 @@ find_resource(resources: Json, uri: String, index: Int, count: Int): Result[Json
                 ),
             )
     };
-    (when {
-    Ok(record) <- resources.at(index);
-    Ok(descriptor) <- record.get("descriptor")
-} else {
-    _ -> Err(Failure(code = "semantic.mcp.resource", message = "Admitted resource is missing."))
-};
-if {
-    text(descriptor, "uri") == uri -> Ok(record);
-    _ -> find_resource(resources, uri, index + 1, count)
-}).
+    when {
+        Ok(record) <- resources.at(index);
+        Ok(descriptor) <- record.get("descriptor")
+    } else {
+        _ ->
+            Err(Failure(code = "semantic.mcp.resource", message = "Admitted resource is missing."))
+    };
+    if {
+        text(descriptor, "uri") == uri -> Ok(record);
+        _ -> find_resource(resources, uri, index + 1, count)
+    }.
 
 read_resource(context: Context, id: Json, params: Json): Json ->
     when {
@@ -406,18 +407,18 @@ read_resource(context: Context, id: Json, params: Json): Json ->
     } else {
         _ -> Protocol.error(id, -32_602, "Resource read requires a URI string.")
     };
-    (when {
-    Ok(count) <- context.resources.length();
-    Ok(record) <- find_resource(context.resources, uri, 0, count)
-} else {
-    _ -> Protocol.error(id, -32_002, "Resource not found in the admitted snapshot.")
-};
-(let contents =
-    Json.object()
-        .put("uri", Json.string(uri))
-        .put("mimeType", Json.string("application/json"))
-        .put("text", Json.string(text(record, "text")));
-Protocol.reply(id, Json.object().put("contents", Json.array().push(contents))))).
+    when {
+        Ok(count) <- context.resources.length();
+        Ok(record) <- find_resource(context.resources, uri, 0, count)
+    } else {
+        _ -> Protocol.error(id, -32_002, "Resource not found in the admitted snapshot.")
+    };
+    let contents =
+        Json.object()
+            .put("uri", Json.string(uri))
+            .put("mimeType", Json.string("application/json"))
+            .put("text", Json.string(text(record, "text")));
+    Protocol.reply(id, Json.object().put("contents", Json.array().push(contents))).
 
 /**
  * Called only for requests admitted by the shared MCP lifecycle.

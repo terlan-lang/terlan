@@ -14,27 +14,27 @@ entry(): Bool ->
     } else {
         _ -> false
     };
-    (let paths = String.split(source, "\n");
-let hosted =
-    case Arguments.get(1) {
-        Some("--hosted-source-preflight") -> true;
-        _ -> false
-    };
-let preflight =
-    if {
-        hosted -> Plan.prefixed_hosted_preflight_lanes(paths);
-        _ -> Plan.prefixed_preflight_lanes(paths)
-    };
-let lanes =
-    if {
-        hosted -> Plan.hosted_execution_lanes(paths);
-        _ -> Plan.execution_lanes(paths)
-    };
-let _preflight = println(String.join(preflight, "\n"));
-let _specialized = println(String.join(Plan.prefixed_specialized_terlan_tests(paths), "\n"));
-let _specialized_rust = println(String.join(Plan.prefixed_specialized_rust_tests(paths), "\n"));
-let _lanes = println(String.join(lanes, "\n"));
-true).
+    let paths = String.split(source, "\n");
+    let hosted =
+        case Arguments.get(1) {
+            Some("--hosted-source-preflight") -> true;
+            _ -> false
+        };
+    let preflight =
+        if {
+            hosted -> Plan.prefixed_hosted_preflight_lanes(paths);
+            _ -> Plan.prefixed_preflight_lanes(paths)
+        };
+    let lanes =
+        if {
+            hosted -> Plan.hosted_execution_lanes(paths);
+            _ -> Plan.execution_lanes(paths)
+        };
+    let _preflight = println(String.join(preflight, "\n"));
+    let _specialized = println(String.join(Plan.prefixed_specialized_terlan_tests(paths), "\n"));
+    let _specialized_rust = println(String.join(Plan.prefixed_specialized_rust_tests(paths), "\n"));
+    let _lanes = println(String.join(lanes, "\n"));
+    true.
 
 assert(entry());
 Unit.

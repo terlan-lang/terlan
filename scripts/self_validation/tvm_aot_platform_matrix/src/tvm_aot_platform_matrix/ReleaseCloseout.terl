@@ -498,18 +498,18 @@ pub record_local(): Bool ->
     } else {
         _ -> false
     };
-    (let report =
-    closeout_report(
-        identity.revision,
-        identity.sha256,
-        identity.clean,
-        rustc,
-        cargo,
-        platform_contract,
-        sanitizer,
-        evidence,
-    );
-write_closeout(root, report, identity.revision)).
+    let report =
+        closeout_report(
+            identity.revision,
+            identity.sha256,
+            identity.clean,
+            rustc,
+            cargo,
+            platform_contract,
+            sanitizer,
+            evidence,
+        );
+    write_closeout(root, report, identity.revision).
 
 local_report(root: String): Option[Json] ->
     when {

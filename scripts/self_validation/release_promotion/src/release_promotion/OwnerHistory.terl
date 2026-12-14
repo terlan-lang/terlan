@@ -56,25 +56,25 @@ create(root: String, path: String, candidate: String, owner: String, source_path
     } else {
         _ -> false
     };
-    (let body =
-    Json.object()
-        .put("candidate", Json.string(candidate))
-        .put("owner", Json.string(owner))
-        .put("source_path", Json.string(source_path))
-        .put("prior", Json.string(source));
-when {
-    Ok(digest) <- OwnerStorage.digest(body)
-} else {
-    _ -> false
-};
-OwnerStorage.atomic_json(
-    root,
-    path,
-    Json.object()
-        .put("schema", Json.string("terlan.preparation-output-history.v1"))
-        .put("body", body)
-        .put("body_sha256", Json.string(digest)),
-)).
+    let body =
+        Json.object()
+            .put("candidate", Json.string(candidate))
+            .put("owner", Json.string(owner))
+            .put("source_path", Json.string(source_path))
+            .put("prior", Json.string(source));
+    when {
+        Ok(digest) <- OwnerStorage.digest(body)
+    } else {
+        _ -> false
+    };
+    OwnerStorage.atomic_json(
+        root,
+        path,
+        Json.object()
+            .put("schema", Json.string("terlan.preparation-output-history.v1"))
+            .put("body", body)
+            .put("body_sha256", Json.string(digest)),
+    ).
 
 /**
  * Existing corrupt history is an error, never authorization to select a new
@@ -96,20 +96,20 @@ pub capture(
     } else {
         _ -> Err("invalid history owner identity")
     };
-    (let directory = String.concat(["target/quality/preparation/", candidate, "/history"]);
-let path = String.concat([directory, "/", owner, ".json"]);
-when {
-    Ok(_created) <- Directory.create_all(OwnerStorage.child(root, directory))
-} else {
-    _ -> Err("cannot reserve prior-output history")
-};
-(let ready =
-    case File.size(OwnerStorage.child(root, path)) {
-        Ok(_size) -> valid(root, path, candidate, owner, source_path);
-        Err(reason) ->
-            reason.code == NotFound and create(root, path, candidate, owner, source_path)
+    let directory = String.concat(["target/quality/preparation/", candidate, "/history"]);
+    let path = String.concat([directory, "/", owner, ".json"]);
+    when {
+        Ok(_created) <- Directory.create_all(OwnerStorage.child(root, directory))
+    } else {
+        _ -> Err("cannot reserve prior-output history")
     };
-if {
-    ready and OwnerStorage.discard_pending(root, path) -> Ok(path);
-    _ -> Err("prior-output history is invalid or unavailable; evidence preserved")
-})).
+    let ready =
+        case File.size(OwnerStorage.child(root, path)) {
+            Ok(_size) -> valid(root, path, candidate, owner, source_path);
+            Err(reason) ->
+                reason.code == NotFound and create(root, path, candidate, owner, source_path)
+        };
+    if {
+        ready and OwnerStorage.discard_pending(root, path) -> Ok(path);
+        _ -> Err("prior-output history is invalid or unavailable; evidence preserved")
+    }.

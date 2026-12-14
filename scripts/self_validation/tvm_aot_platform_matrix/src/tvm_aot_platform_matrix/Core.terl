@@ -1315,26 +1315,26 @@ pub build_matrix(reports: List[Report]): Option[Json] ->
                 } else {
                     _ -> None
                 };
-                (let identity =
-    Json.object()
-        .put("schema", Json.string(matrix_schema()))
-        .put("decision", Json.string("pass"))
-        .put("version", Json.string(version))
-        .put("source_revision", Json.string(revision));
-let execution =
-    identity
-        .put("execution_environment", Json.string("github-actions"))
-        .put("repository", Json.string(official_repository()))
-        .put("workflow_ref", Json.string(workflow_ref))
-        .put("run_id", Json.int(run_id))
-        .put("run_attempt_policy", Json.string("independent-target-producers"))
-        .put("commit_sha", Json.string(commit));
-Some(
-    execution
-        .put("target_count", Json.int(6))
-        .put("targets", target_rows)
-        .put("static_or_skipped_rows", Json.int(0)),
-))
+                let identity =
+                    Json.object()
+                        .put("schema", Json.string(matrix_schema()))
+                        .put("decision", Json.string("pass"))
+                        .put("version", Json.string(version))
+                        .put("source_revision", Json.string(revision));
+                let execution =
+                    identity
+                        .put("execution_environment", Json.string("github-actions"))
+                        .put("repository", Json.string(official_repository()))
+                        .put("workflow_ref", Json.string(workflow_ref))
+                        .put("run_id", Json.int(run_id))
+                        .put("run_attempt_policy", Json.string("independent-target-producers"))
+                        .put("commit_sha", Json.string(commit));
+                Some(
+                    execution
+                        .put("target_count", Json.int(6))
+                        .put("targets", target_rows)
+                        .put("static_or_skipped_rows", Json.int(0)),
+                )
         }
     }.
 

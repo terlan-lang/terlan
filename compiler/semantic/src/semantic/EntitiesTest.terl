@@ -59,29 +59,29 @@ pub unrelated_insertion_preserves_identity_but_requires_fresh_content(): Bool ->
     } else {
         _ -> false
     };
-    (let same = text(first, "entity_id") == text(second, "entity_id") and text(first, "name") == "local";
-let stale =
-    case Entities.resolve_binding(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(first, "entity_id"),
-        text(first, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
-        _ -> false
-    };
-let fresh =
-    case Entities.resolve_binding(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(second, "entity_id"),
-        text(second, "digest"),
-    ) {
-        Ok(_) -> true;
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-same and stale and fresh and cleaned).
+    let same = text(first, "entity_id") == text(second, "entity_id") and text(first, "name") == "local";
+    let stale =
+        case Entities.resolve_binding(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(first, "entity_id"),
+            text(first, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let fresh =
+        case Entities.resolve_binding(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(second, "entity_id"),
+            text(second, "digest"),
+        ) {
+            Ok(_) -> true;
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    same and stale and fresh and cleaned.
 
 @test
 pub renamed_binding_invalidates_old_handle_without_name_fallback(): Bool ->
@@ -95,19 +95,19 @@ pub renamed_binding_invalidates_old_handle_without_name_fallback(): Bool ->
     } else {
         _ -> false
     };
-    (let changed = text(first, "entity_id") != text(second, "entity_id");
-let absent =
-    case Entities.resolve_binding(
-        root + "/store",
-        text(second, "snapshot_id"),
-        text(first, "entity_id"),
-        text(first, "digest"),
-    ) {
-        Err(reason) -> reason.code == "semantic.entity.absent";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-changed and absent and cleaned).
+    let changed = text(first, "entity_id") != text(second, "entity_id");
+    let absent =
+        case Entities.resolve_binding(
+            root + "/store",
+            text(second, "snapshot_id"),
+            text(first, "entity_id"),
+            text(first, "digest"),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.absent";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    changed and absent and cleaned.
 
 @test
 pub invalid_source_cannot_produce_binding_facts(): Bool ->
@@ -118,4 +118,5 @@ pub invalid_source_cannot_produce_binding_facts(): Bool ->
     } else {
         _ -> false
     };
-    (let cleaned = Directory.remove_all(root) == Ok(Unit); count == 0 and cleaned).
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    count == 0 and cleaned.

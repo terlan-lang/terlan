@@ -78,7 +78,9 @@ own_output(path: String): Bool ->
     } else {
         _ -> false
     };
-    (let copied = Directory.copy_tree_excluding(empty, path, []); let removed = Directory.remove_all(empty); copied == Ok(Unit) and removed == Ok(Unit)).
+    let copied = Directory.copy_tree_excluding(empty, path, []);
+    let removed = Directory.remove_all(empty);
+    copied == Ok(Unit) and removed == Ok(Unit).
 
 /**
  * Runs a bounded test peer; timeout, spawn failure, and output overflow fail.
@@ -119,31 +121,31 @@ schema_case(root: String, output: String): Bool ->
     } else {
         _ -> false
     };
-    (let report_path = String.append(output, "/contract-evidence.json");
-let result =
-    capture(
-        python,
-        [
-            "-I",
-            String.append(root, "/scripts/llm_native/peers/schema_peer.py"),
-            "--root",
-            root,
-            "--output",
-            report_path,
-        ],
-        60_000,
-    );
-case result {
-    Some(completion) ->
-        let logs =
-            File.write_text(String.append(output, "/peer.stdout"), completion.stdout) == Ok(Unit)
-                and File.write_text(String.append(output, "/peer.stderr"), completion.stderr) == Ok(Unit);
-        completion.status == 0
-            and logs
-            and schema_completion(output, digest, expected_ids)
-            and wire_completion(output, wire_ids);
-    None -> false
-}).
+    let report_path = String.append(output, "/contract-evidence.json");
+    let result =
+        capture(
+            python,
+            [
+                "-I",
+                String.append(root, "/scripts/llm_native/peers/schema_peer.py"),
+                "--root",
+                root,
+                "--output",
+                report_path,
+            ],
+            60_000,
+        );
+    case result {
+        Some(completion) ->
+            let logs =
+                File.write_text(String.append(output, "/peer.stdout"), completion.stdout) == Ok(Unit)
+                    and File.write_text(String.append(output, "/peer.stderr"), completion.stderr) == Ok(Unit);
+            completion.status == 0
+                and logs
+                and schema_completion(output, digest, expected_ids)
+                and wire_completion(output, wire_ids);
+        None -> false
+    }.
 
 harness_case(compiler: String, root: String, output: String): Bool ->
     let path = output + "/harness-test-results.json";
@@ -227,7 +229,14 @@ artifact_rows(output: String, paths: List[String], mut rows: Json): Bool ->
                 } else {
                     _ -> false
                 };
-                (let _row = rows.push(Json.object().put("path", Json.string(name)).put("digest", Json.string(digest))); artifact_rows(output, rest, rows))
+                let _row =
+                    rows
+                        .push(
+                            Json.object()
+                                .put("path", Json.string(name))
+                                .put("digest", Json.string(digest)),
+                        );
+                artifact_rows(output, rest, rows)
             }
     }.
 
@@ -252,205 +261,209 @@ pub run(compiler: String, selector: String, output: String): Bool ->
     } else {
         _ -> false
     };
-    (let started = Clock.monotonic_time_ns();
-let cases = Json.array();
-let contracts_required = selector == "LNC-001" or selector == "LNC-005" or selector == "M0" or selector == "all";
-let harness_required = selector == "LNC-002" or selector == "LNC-005" or selector == "M0" or selector == "all";
-let baseline_required = selector == "LNC-003" or selector == "M0" or selector == "all";
-let snapshots_required = selector == "LNC-004" or selector == "all";
-let queries_required = selector == "LNC-005" or selector == "all";
-let contracts_passed = not contracts_required or schema_case(root, output);
-let harness_passed = not harness_required or harness_case(compiler, root, output);
-let baseline_passed = not baseline_required or contracts_passed and harness_passed and Baseline.run(compiler, output);
-let snapshots_passed = not snapshots_required or SnapshotGate.run(compiler, root, output);
-let queries_passed =
-    not queries_required
-        or contracts_passed and harness_passed and QueryGate.run(compiler, root, output);
-let _queries =
-    if {
-        queries_required -> cases
-            .push(
-                row(
-                    "queries.semantic-and-mcp",
-                    if {
-                        queries_passed -> "passed";
-                        _ -> "failed"
-                    },
-                    "Exact semantic suites, current compiled sources, snapshot regression and independent standard MCP checks with live resource continuation after reconnect.",
-                ),
-            );
-        _ -> cases
-    };
-let _snapshots =
-    if {
-        snapshots_required -> cases
-            .push(
-                row(
-                    "snapshots.identity",
-                    if {
-                        snapshots_passed -> "passed";
-                        _ -> "failed"
-                    },
-                    "Immutable scoped snapshots, entity identities, overlays, source-bound authored tests and independent live schema/source evidence.",
-                ),
-            );
-        _ -> cases
-    };
-let _contracts =
-    if {
-        contracts_required -> cases
-            .push(
-                row(
-                    "contracts.schema",
-                    if {
-                        contracts_passed -> "passed";
-                        _ -> "failed"
-                    },
-                    "Independent schema peer; not runtime verification.",
-                ),
-            );
-        _ -> cases
-    };
-let _harness =
-    if {
-        harness_required -> cases
-            .push(
-                row(
-                    "harness.failure-injection",
-                    if {
-                        harness_passed -> "passed";
-                        _ -> "failed"
-                    },
-                    "Exact test inventory and compiler result manifest.",
-                ),
-            );
-        _ -> cases
-    };
-let _baseline =
-    if {
-        baseline_required -> cases
-            .push(
-                row(
-                    "baseline.compiler",
-                    if {
-                        baseline_passed -> "passed";
-                        _ -> "failed"
-                    },
-                    "Cold/warm/reference compiler checks and existing LSP navigation; future properties registered only.",
-                ),
-            );
-        _ -> cases
-    };
-let implemented =
-    selector == "LNC-001"
-        or selector == "LNC-002"
-        or selector == "LNC-003"
-        or selector == "LNC-004"
-        or selector == "LNC-005"
-        or selector == "M0";
-let _planned =
-    if {
-        implemented -> cases;
-        _ -> cases.extend(planned_cases(selector))
-    };
-let fresh =
-    Evidence.source_digest(root, Evidence.peer_paths()) == Some(peer_digest)
-        and Evidence.source_digest(root, Evidence.gate_paths()) == Some(gate_digest)
-        and Hash.sha256_tree(String.append(root, "/std")) == Ok(stdlib_digest)
-        and Hash.sha256_file(compiler) == Ok(compiler_digest);
-let artifacts = Json.array();
-let hashed =
-    artifact_rows(
-        output,
-        [
-            "contract-evidence.json",
-            "peer.stdout",
-            "peer.stderr",
-            "harness-test-results.json",
-            "harness.stdout",
-            "harness.stderr",
-            "baseline.json",
-            "semantic-snapshots.json",
-            "semantic-queries.json",
-            "query-progress.json",
-        ],
-        artifacts,
-    );
-let passed =
-    implemented
-        and contracts_passed
-        and harness_passed
-        and baseline_passed
-        and snapshots_passed
-        and queries_passed
-        and fresh
-        and hashed;
-let status =
-    if {
-        passed -> "passed";
-        contracts_passed
+    let started = Clock.monotonic_time_ns();
+    let cases = Json.array();
+    let contracts_required = selector == "LNC-001" or selector == "LNC-005" or selector == "M0" or selector == "all";
+    let harness_required = selector == "LNC-002" or selector == "LNC-005" or selector == "M0" or selector == "all";
+    let baseline_required = selector == "LNC-003" or selector == "M0" or selector == "all";
+    let snapshots_required = selector == "LNC-004" or selector == "all";
+    let queries_required = selector == "LNC-005" or selector == "all";
+    let contracts_passed = not contracts_required or schema_case(root, output);
+    let harness_passed = not harness_required or harness_case(compiler, root, output);
+    let baseline_passed =
+        not baseline_required
+            or contracts_passed and harness_passed and Baseline.run(compiler, output);
+    let snapshots_passed = not snapshots_required or SnapshotGate.run(compiler, root, output);
+    let queries_passed =
+        not queries_required
+            or contracts_passed and harness_passed and QueryGate.run(compiler, root, output);
+    let _queries =
+        if {
+            queries_required -> cases
+                .push(
+                    row(
+                        "queries.semantic-and-mcp",
+                        if {
+                            queries_passed -> "passed";
+                            _ -> "failed"
+                        },
+                        "Exact semantic suites, current compiled sources, snapshot regression and independent standard MCP checks with live resource continuation after reconnect.",
+                    ),
+                );
+            _ -> cases
+        };
+    let _snapshots =
+        if {
+            snapshots_required -> cases
+                .push(
+                    row(
+                        "snapshots.identity",
+                        if {
+                            snapshots_passed -> "passed";
+                            _ -> "failed"
+                        },
+                        "Immutable scoped snapshots, entity identities, overlays, source-bound authored tests and independent live schema/source evidence.",
+                    ),
+                );
+            _ -> cases
+        };
+    let _contracts =
+        if {
+            contracts_required -> cases
+                .push(
+                    row(
+                        "contracts.schema",
+                        if {
+                            contracts_passed -> "passed";
+                            _ -> "failed"
+                        },
+                        "Independent schema peer; not runtime verification.",
+                    ),
+                );
+            _ -> cases
+        };
+    let _harness =
+        if {
+            harness_required -> cases
+                .push(
+                    row(
+                        "harness.failure-injection",
+                        if {
+                            harness_passed -> "passed";
+                            _ -> "failed"
+                        },
+                        "Exact test inventory and compiler result manifest.",
+                    ),
+                );
+            _ -> cases
+        };
+    let _baseline =
+        if {
+            baseline_required -> cases
+                .push(
+                    row(
+                        "baseline.compiler",
+                        if {
+                            baseline_passed -> "passed";
+                            _ -> "failed"
+                        },
+                        "Cold/warm/reference compiler checks and existing LSP navigation; future properties registered only.",
+                    ),
+                );
+            _ -> cases
+        };
+    let implemented =
+        selector == "LNC-001"
+            or selector == "LNC-002"
+            or selector == "LNC-003"
+            or selector == "LNC-004"
+            or selector == "LNC-005"
+            or selector == "M0";
+    let _planned =
+        if {
+            implemented -> cases;
+            _ -> cases.extend(planned_cases(selector))
+        };
+    let fresh =
+        Evidence.source_digest(root, Evidence.peer_paths()) == Some(peer_digest)
+            and Evidence.source_digest(root, Evidence.gate_paths()) == Some(gate_digest)
+            and Hash.sha256_tree(String.append(root, "/std")) == Ok(stdlib_digest)
+            and Hash.sha256_file(compiler) == Ok(compiler_digest);
+    let artifacts = Json.array();
+    let hashed =
+        artifact_rows(
+            output,
+            [
+                "contract-evidence.json",
+                "peer.stdout",
+                "peer.stderr",
+                "harness-test-results.json",
+                "harness.stdout",
+                "harness.stderr",
+                "baseline.json",
+                "semantic-snapshots.json",
+                "semantic-queries.json",
+                "query-progress.json",
+            ],
+            artifacts,
+        );
+    let passed =
+        implemented
+            and contracts_passed
             and harness_passed
             and baseline_passed
             and snapshots_passed
             and queries_passed
             and fresh
-            and hashed
-            and not implemented -> "not_implemented";
-        _ -> "failed"
-    };
-let _freshness =
-    if {
-        fresh -> cases;
-        _ -> cases
-            .push(
-                row(
-                    "gate.inputs_changed",
-                    "failed",
-                    "Compiler or gate inputs changed during verification; rerun on a stable candidate.",
+            and hashed;
+    let status =
+        if {
+            passed -> "passed";
+            contracts_passed
+                and harness_passed
+                and baseline_passed
+                and snapshots_passed
+                and queries_passed
+                and fresh
+                and hashed
+                and not implemented -> "not_implemented";
+            _ -> "failed"
+        };
+    let _freshness =
+        if {
+            fresh -> cases;
+            _ -> cases
+                .push(
+                    row(
+                        "gate.inputs_changed",
+                        "failed",
+                        "Compiler or gate inputs changed during verification; rerun on a stable candidate.",
+                    ),
+                )
+        };
+    let inputs =
+        Json.object()
+            .put("compiler_digest", Json.string(compiler_digest))
+            .put("contract_source_digest", Json.string(peer_digest))
+            .put("gate_source_digest", Json.string(gate_digest));
+    let _stdlib = inputs.put("stdlib_tree_digest", Json.string(stdlib_digest));
+    let _toolchain = inputs.put("toolchain", toolchain);
+    let _policy =
+        inputs
+            .put(
+                "execution_policy",
+                Json.string(
+                    "authored-gate-tests-and-independent-peers; candidate execution disabled",
                 ),
-            )
-    };
-let inputs =
-    Json.object()
-        .put("compiler_digest", Json.string(compiler_digest))
-        .put("contract_source_digest", Json.string(peer_digest))
-        .put("gate_source_digest", Json.string(gate_digest));
-let _stdlib = inputs.put("stdlib_tree_digest", Json.string(stdlib_digest));
-let _toolchain = inputs.put("toolchain", toolchain);
-let _policy =
-    inputs
-        .put(
-            "execution_policy",
-            Json.string("authored-gate-tests-and-independent-peers; candidate execution disabled"),
-        );
-let _flags = inputs.put("compiler_arguments", Json.array());
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.llm-native.gate.v1"))
-        .put("selector", Json.string(selector))
-        .put("status", Json.string(status))
-        .put("inputs", inputs)
-        .put("cases", cases);
-let timings =
-    Json.object()
-        .put("wall_time_ns", Json.int(Clock.monotonic_time_ns() - started))
-        .put(
-            "scope",
-            Json.string(
-                "Gate checks after initial input hashing; excludes compiler process startup.",
-            ),
-        );
-let saved =
-    save(String.append(output, "/inputs.json"), inputs)
-        and save(String.append(output, "/cases.json"), cases)
-        and save(
+            );
+    let _flags = inputs.put("compiler_arguments", Json.array());
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.llm-native.gate.v1"))
+            .put("selector", Json.string(selector))
+            .put("status", Json.string(status))
+            .put("inputs", inputs)
+            .put("cases", cases);
+    let timings =
+        Json.object()
+            .put("wall_time_ns", Json.int(Clock.monotonic_time_ns() - started))
+            .put(
+                "scope",
+                Json.string(
+                    "Gate checks after initial input hashing; excludes compiler process startup.",
+                ),
+            );
+    let saved =
+        save(String.append(output, "/inputs.json"), inputs)
+            and save(String.append(output, "/cases.json"), cases)
+            and save(
     String.append(output, "/diagnostics.json"),
     if {
         passed -> Json.array();
         _ -> cases
     },
 )
-        and save(String.append(output, "/artifacts.json"), artifacts)
-        and save(String.append(output, "/timings.json"), timings)
-        and save(String.append(output, "/report.json"), report);
-passed and saved and hashed).
+            and save(String.append(output, "/artifacts.json"), artifacts)
+            and save(String.append(output, "/timings.json"), timings)
+            and save(String.append(output, "/report.json"), report);
+    passed and saved and hashed.

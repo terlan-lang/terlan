@@ -175,22 +175,22 @@ pub group_restarts(strategy: RestartStrategy, expected: Int): Bool ->
     } else {
         _ -> false
     };
-    (_ <- Process.send[Int](old_middle, Message.wrap[Int](1));
-when {
-    Ok(new_last) <- Supervisor.current_child[Int](root, last);
-    Ok(new_first) <- Supervisor.current_child[Int](root, first);
-    Ok(new_middle) <- Supervisor.current_child[Int](root, middle);
-    Ok(snapshot) <- Supervisor.snapshot(root)
-} else {
-    _ -> false
-};
-(_ <- Supervisor.stop_child[Int](root, first);
-_ <- Supervisor.stop_child[Int](root, middle);
-_ <- Supervisor.stop_child[Int](root, last);
-old_last != new_last
-    and old_middle != new_middle
-    and old_first != new_first == (strategy == OneForAll)
-    and snapshot.restart_history.length() == expected)).
+    _ <- Process.send[Int](old_middle, Message.wrap[Int](1));
+    when {
+        Ok(new_last) <- Supervisor.current_child[Int](root, last);
+        Ok(new_first) <- Supervisor.current_child[Int](root, first);
+        Ok(new_middle) <- Supervisor.current_child[Int](root, middle);
+        Ok(snapshot) <- Supervisor.snapshot(root)
+    } else {
+        _ -> false
+    };
+    _ <- Supervisor.stop_child[Int](root, first);
+    _ <- Supervisor.stop_child[Int](root, middle);
+    _ <- Supervisor.stop_child[Int](root, last);
+    old_last != new_last
+        and old_middle != new_middle
+        and old_first != new_first == (strategy == OneForAll)
+        and snapshot.restart_history.length() == expected.
 
 @test
 pub one_for_all_restarts_running_siblings(): Bool ->
@@ -211,19 +211,19 @@ pub backoff_defers_replacement_until_the_vm_deadline(): Bool ->
     } else {
         _ -> false
     };
-    (let deferred = child.pending_restart and child.restart_count == 0 and before.restart_history.is_empty();
-_ <- Process.sleep(Process.timer(2));
-when {
-    Ok(observed) <- Supervisor.snapshot(root);
-    [restarted, exhausted] <- observed.restart_history
-} else {
-    _ -> false
-};
-deferred
-    and observed.running == false
-    and restarted.backoff == 2
-    and restarted.outcome == "Restarted"
-    and exhausted.outcome == "LimitReached").
+    let deferred = child.pending_restart and child.restart_count == 0 and before.restart_history.is_empty();
+    _ <- Process.sleep(Process.timer(2));
+    when {
+        Ok(observed) <- Supervisor.snapshot(root);
+        [restarted, exhausted] <- observed.restart_history
+    } else {
+        _ -> false
+    };
+    deferred
+        and observed.running == false
+        and restarted.backoff == 2
+        and restarted.outcome == "Restarted"
+        and exhausted.outcome == "LimitReached".
 
 @test
 pub stopping_during_backoff_prevents_a_replacement(): Bool ->
@@ -235,14 +235,16 @@ pub stopping_during_backoff_prevents_a_replacement(): Bool ->
     } else {
         _ -> false
     };
-    (_ <- Process.sleep(Process.timer(3));
-when {
-    Ok(snapshot) <- Supervisor.snapshot(root);
-    [child] <- snapshot.children
-} else {
-    _ -> false
-};
-child.running == false and child.pending_restart == false and snapshot.restart_history.is_empty()).
+    _ <- Process.sleep(Process.timer(3));
+    when {
+        Ok(snapshot) <- Supervisor.snapshot(root);
+        [child] <- snapshot.children
+    } else {
+        _ -> false
+    };
+    child.running == false
+        and child.pending_restart == false
+        and snapshot.restart_history.is_empty().
 
 @test
 pub shutdown_deadline_terminates_a_blocked_child(): Bool ->
@@ -256,14 +258,14 @@ pub shutdown_deadline_terminates_a_blocked_child(): Bool ->
     } else {
         _ -> false
     };
-    (_ <- Process.sleep(Process.timer(2));
-when {
-    Ok(observed) <- Supervisor.snapshot(root);
-    [stopped] <- observed.children
-} else {
-    _ -> false
-};
-pending.running and stopped.running == false and stopped.shutdown_timeout == 2).
+    _ <- Process.sleep(Process.timer(2));
+    when {
+        Ok(observed) <- Supervisor.snapshot(root);
+        [stopped] <- observed.children
+    } else {
+        _ -> false
+    };
+    pending.running and stopped.running == false and stopped.shutdown_timeout == 2.
 
 @test
 pub intensity_exhaustion_cancels_other_pending_restarts(): Bool ->
@@ -276,15 +278,15 @@ pub intensity_exhaustion_cancels_other_pending_restarts(): Bool ->
     } else {
         _ -> false
     };
-    (_ <- Process.sleep(Process.timer(3));
-when {
-    Ok(snapshot) <- Supervisor.snapshot(root);
-    [left, right] <- snapshot.children
-} else {
-    _ -> false
-};
-snapshot.running == false
-    and left.running == false
-    and right.running == false
-    and left.pending_restart == false
-    and right.pending_restart == false).
+    _ <- Process.sleep(Process.timer(3));
+    when {
+        Ok(snapshot) <- Supervisor.snapshot(root);
+        [left, right] <- snapshot.children
+    } else {
+        _ -> false
+    };
+    snapshot.running == false
+        and left.running == false
+        and right.running == false
+        and left.pending_restart == false
+        and right.pending_restart == false.

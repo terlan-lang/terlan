@@ -51,22 +51,22 @@ pub capture(root: String, keys: List[String]): Result[Context, String] ->
     } else {
         _ -> Err("publication preparation requires Linux x86_64")
     };
-    (let env = PreparationEnvironment.selected(keys);
-when {
-    Ok(revision) <- OwnerTools.run(root, "git", ["rev-parse", "HEAD"], env);
-    Ok(changes) <- OwnerTools.run(root, "git", ["status", "--porcelain", "--untracked-files=normal"], env);
-    true <- changes == "";
-    Ok(source_list) <- OwnerTools.run(root, "git", ["ls-files"], env);
-    Ok(tools) <- OwnerTools.report_identity(root, env)
-} else {
-    Err(reason) -> Err(reason);
-    _ -> Err("publication preparation requires clean committed source")
-};
-Ok(
-    Context(
-        revision = revision,
-        sources = split(source_list, "\n"),
-        environment = env,
-        runtime_tools = tools,
-    ),
-)).
+    let env = PreparationEnvironment.selected(keys);
+    when {
+        Ok(revision) <- OwnerTools.run(root, "git", ["rev-parse", "HEAD"], env);
+        Ok(changes) <- OwnerTools.run(root, "git", ["status", "--porcelain", "--untracked-files=normal"], env);
+        true <- changes == "";
+        Ok(source_list) <- OwnerTools.run(root, "git", ["ls-files"], env);
+        Ok(tools) <- OwnerTools.report_identity(root, env)
+    } else {
+        Err(reason) -> Err(reason);
+        _ -> Err("publication preparation requires clean committed source")
+    };
+    Ok(
+        Context(
+            revision = revision,
+            sources = split(source_list, "\n"),
+            environment = env,
+            runtime_tools = tools,
+        ),
+    ).

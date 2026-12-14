@@ -599,28 +599,31 @@ write_json_version(path: String, lockfile: Bool, version: String): Bool ->
     } else {
         _ -> false
     };
-    (let _version = value.put("version", Json.string(version));
-let nested_ok =
+    let _version = value.put("version", Json.string(version));
+    let nested_ok =
+        if {
+            not lockfile -> true;
+            _ -> when {
+                Ok(packages) <- value.get("packages");
+                Ok(package) <- packages.get("")
+            } else {
+                _ -> false
+            };
+            let _nested = package.put("version", Json.string(version));
+            let _package = packages.put("", package);
+            let _packages = value.put("packages", packages);
+            true
+        };
     if {
-        not lockfile -> true;
+        not nested_ok -> false;
         _ -> when {
-            Ok(packages) <- value.get("packages");
-            Ok(package) <- packages.get("")
+            Ok(encoded) <- Json.stringify_pretty(value);
+            Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
         } else {
             _ -> false
         };
-        (let _nested = package.put("version", Json.string(version)); let _package = packages.put("", package); let _packages = value.put("packages", packages); true)
-    };
-if {
-    not nested_ok -> false;
-    _ -> when {
-        Ok(encoded) <- Json.stringify_pretty(value);
-        Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
-    } else {
-        _ -> false
-    };
-    true
-}).
+        true
+    }.
 
 write_json_generator_version(path: String, version: String): Bool ->
     when {
@@ -630,15 +633,15 @@ write_json_generator_version(path: String, version: String): Bool ->
     } else {
         _ -> false
     };
-    (let _version = generator.put("version", Json.string(version));
-let _generator = value.put("generator", generator);
-when {
-    Ok(encoded) <- Json.stringify_pretty(value);
-    Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
-} else {
-    _ -> false
-};
-true).
+    let _version = generator.put("version", Json.string(version));
+    let _generator = value.put("generator", generator);
+    when {
+        Ok(encoded) <- Json.stringify_pretty(value);
+        Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
+    } else {
+        _ -> false
+    };
+    true.
 
 write_text_fields(root: String, specs: List[TextField]): Bool ->
     case specs {

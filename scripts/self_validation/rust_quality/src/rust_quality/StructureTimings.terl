@@ -328,22 +328,22 @@ parse(source: String): Report ->
     } else {
         _ -> failure("timing evidence has an unsupported JSON shape")
     };
-    (let diagnostics = schema_diagnostics(schema, []);
-let policy_checked = policy_diagnostics(policy, diagnostics);
-let names_checked =
-    if {
-        row_names(rows, []) == scenario_names() -> policy_checked;
-        _ -> ["timing scenarios must be ordered as clean, parser-edit, type-model-edit, runtime-leaf-edit, lsp-edit, focused-test, full-test" | policy_checked]
-    };
-Report(
-    valid = true,
-    schema = schema,
-    policy = policy,
-    rows = rows,
-    diagnostics = provenance_diagnostics(document, schema, structural_row_diagnostics(rows, names_checked)),
-    message = "",
-    document = document,
-)).
+    let diagnostics = schema_diagnostics(schema, []);
+    let policy_checked = policy_diagnostics(policy, diagnostics);
+    let names_checked =
+        if {
+            row_names(rows, []) == scenario_names() -> policy_checked;
+            _ -> ["timing scenarios must be ordered as clean, parser-edit, type-model-edit, runtime-leaf-edit, lsp-edit, focused-test, full-test" | policy_checked]
+        };
+    Report(
+        valid = true,
+        schema = schema,
+        policy = policy,
+        rows = rows,
+        diagnostics = provenance_diagnostics(document, schema, structural_row_diagnostics(rows, names_checked)),
+        message = "",
+        document = document,
+    ).
 
 read_report(root: String, relative: String): Report ->
     case File.read_text(SourceInventory.child(root, relative)) {
@@ -432,22 +432,22 @@ comparison_rows(
                             [String.concat([name, ": closeout timing comparison refers to an unknown scenario"]) | diagnostics],
                         )
                 };
-                (let exact =
-    baseline_ms == baseline_row.wall_time_ms
-        and closeout_ms == closeout_row.wall_time_ms
-        and delta_ms == closeout_ms - baseline_ms
-        and ratio == ratio_text(closeout_ms, baseline_ms);
-comparison_rows(
-    values,
-    index + 1,
-    count,
-    baseline,
-    closeout,
-    if {
-        exact -> diagnostics;
-        _ -> [String.concat([name, ": closeout timing comparison is stale"]) | diagnostics]
-    },
-));
+                let exact =
+                    baseline_ms == baseline_row.wall_time_ms
+                        and closeout_ms == closeout_row.wall_time_ms
+                        and delta_ms == closeout_ms - baseline_ms
+                        and ratio == ratio_text(closeout_ms, baseline_ms);
+                comparison_rows(
+                    values,
+                    index + 1,
+                    count,
+                    baseline,
+                    closeout,
+                    if {
+                        exact -> diagnostics;
+                        _ -> [String.concat([name, ": closeout timing comparison is stale"]) | diagnostics]
+                    },
+                );
             _ -> ["closeout timing comparison has an unsupported scalar shape" | diagnostics]
         }
     }.
@@ -468,17 +468,17 @@ closeout_diagnostics(baseline: Report, closeout: Report): List[String] ->
     } else {
         _ -> ["closeout timing comparison is missing" | policy]
     };
-    (let report_checked =
-    if {
-        report == "docs/quality/RUST_STRUCTURE_TIMINGS.json" -> policy;
-        _ -> ["closeout timing baseline report changed" | policy]
-    };
-let count_checked =
-    if {
-        count == List.length(scenario_names()) -> report_checked;
-        _ -> ["closeout timing comparison scenario count changed" | report_checked]
-    };
-comparison_rows(values, 0, count, baseline.rows, closeout.rows, count_checked)).
+    let report_checked =
+        if {
+            report == "docs/quality/RUST_STRUCTURE_TIMINGS.json" -> policy;
+            _ -> ["closeout timing baseline report changed" | policy]
+        };
+    let count_checked =
+        if {
+            count == List.length(scenario_names()) -> report_checked;
+            _ -> ["closeout timing comparison scenario count changed" | report_checked]
+        };
+    comparison_rows(values, 0, count, baseline.rows, closeout.rows, count_checked).
 
 print_diagnostics(values: List[String]): Bool ->
     case values {

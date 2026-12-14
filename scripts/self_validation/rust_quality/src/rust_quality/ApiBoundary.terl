@@ -386,26 +386,26 @@ load_compact_report(schema: String, lines: List[String]): ReportLoad ->
     } else {
         _ -> report_failure("malformed compact Rust boundary audit report")
     };
-    (when {
-    Some(parse_failures) <- count_row(parse_line, "parse_failures");
-    Some(lint_attributes) <- count_row(lint_line, "lint_attributes")
-} else {
-    _ -> report_failure("malformed compact Rust boundary audit metadata")
-};
-if {
-    schema != "schema\tterlan.rust-api-boundary-input.v1" -> report_failure("unsupported compact Rust boundary audit schema");
-    header != "name\tpath\tvisibility\targument_count\treturns_string_error\texplicit_ffi_parameters\timplementation" -> report_failure("malformed compact Rust boundary audit header");
-    _ -> let loaded = load_compact_functions(functions, 0, empty_analysis());
-    ReportLoad(
-        valid = loaded.valid,
-        message = loaded.message,
-        parse_failures = parse_failures,
-        lint_attributes = lint_attributes,
-        errors = loaded.errors,
-        public_strings = loaded.public_strings,
-        oversized_signatures = loaded.oversized_signatures,
-    )
-}).
+    when {
+        Some(parse_failures) <- count_row(parse_line, "parse_failures");
+        Some(lint_attributes) <- count_row(lint_line, "lint_attributes")
+    } else {
+        _ -> report_failure("malformed compact Rust boundary audit metadata")
+    };
+    if {
+        schema != "schema\tterlan.rust-api-boundary-input.v1" -> report_failure("unsupported compact Rust boundary audit schema");
+        header != "name\tpath\tvisibility\targument_count\treturns_string_error\texplicit_ffi_parameters\timplementation" -> report_failure("malformed compact Rust boundary audit header");
+        _ -> let loaded = load_compact_functions(functions, 0, empty_analysis());
+        ReportLoad(
+            valid = loaded.valid,
+            message = loaded.message,
+            parse_failures = parse_failures,
+            lint_attributes = lint_attributes,
+            errors = loaded.errors,
+            public_strings = loaded.public_strings,
+            oversized_signatures = loaded.oversized_signatures,
+        )
+    }.
 
 @pure
 owner(path: String): String ->

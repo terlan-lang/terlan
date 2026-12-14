@@ -176,18 +176,18 @@ initialization_valid(params: Json): Bool ->
     } else {
         _ -> false
     };
-    (let version_valid = supported_version(version);
-let name_valid =
-    case name.as_string() {
-        Ok(_) -> true;
-        _ -> false
-    };
-let client_version_valid =
-    case client_version.as_string() {
-        Ok(_) -> true;
-        _ -> false
-    };
-version_valid and params_object(capabilities) and name_valid and client_version_valid).
+    let version_valid = supported_version(version);
+    let name_valid =
+        case name.as_string() {
+            Ok(_) -> true;
+            _ -> false
+        };
+    let client_version_valid =
+        case client_version.as_string() {
+            Ok(_) -> true;
+            _ -> false
+        };
+    version_valid and params_object(capabilities) and name_valid and client_version_valid.
 
 initialize_result(session: Session): Json ->
     let capabilities = Json.object();

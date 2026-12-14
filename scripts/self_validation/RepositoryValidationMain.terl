@@ -202,19 +202,19 @@ workspace_version(repository: String): Bool ->
     } else {
         None -> false
     };
-    (when {
-    Ok(version_pattern) <- Regex.compile("(?m)^version = \"[0-9]+\\.[0-9]+\\.[0-9]+\"$");
-    Ok(edition_pattern) <- Regex.compile("(?m)^edition = \"[0-9]{4}\"$");
-    Ok(entries) <- Directory.entries(child(repository, "crates"))
-} else {
-    _ -> failure("workspace.regex", "cannot compile workspace metadata patterns")
-};
-if {
-    not String.contains(manifest, "[workspace.package]") -> failure("workspace.root", "Cargo.toml is missing [workspace.package]");
-    not Regex.is_match(version_pattern, manifest) -> failure("workspace.version", "root semantic version is missing");
-    not Regex.is_match(edition_pattern, manifest) -> failure("workspace.edition", "root workspace edition is missing");
-    _ -> workspace_members(repository, entries)
-}).
+    when {
+        Ok(version_pattern) <- Regex.compile("(?m)^version = \"[0-9]+\\.[0-9]+\\.[0-9]+\"$");
+        Ok(edition_pattern) <- Regex.compile("(?m)^edition = \"[0-9]{4}\"$");
+        Ok(entries) <- Directory.entries(child(repository, "crates"))
+    } else {
+        _ -> failure("workspace.regex", "cannot compile workspace metadata patterns")
+    };
+    if {
+        not String.contains(manifest, "[workspace.package]") -> failure("workspace.root", "Cargo.toml is missing [workspace.package]");
+        not Regex.is_match(version_pattern, manifest) -> failure("workspace.version", "root semantic version is missing");
+        not Regex.is_match(edition_pattern, manifest) -> failure("workspace.edition", "root workspace edition is missing");
+        _ -> workspace_members(repository, entries)
+    }.
 
 workspace_members(repository: String, entries: List[String]): Bool ->
     case entries {
@@ -284,19 +284,19 @@ release_boundary(repository: String): Bool ->
     } else {
         _ -> false
     };
-    (let tracked = first_existing_scratch(repository, String.split(tracked_output.stdout, "\n"));
-let untracked = first_existing_scratch(repository, String.split(untracked_output.stdout, "\n"));
-let surface = String.append(makefile, cli);
-if {
-    tracked_output.status != 0 or untracked_output.status != 0 -> failure("boundary.git", "cannot inventory repository paths");
-    tracked != "" -> failure("boundary.tracked", String.append("tracked scratch output: ", tracked));
-    untracked != "" -> failure("boundary.untracked", String.append("local scratch output: ", untracked));
-    String.contains(surface, "release-0-0-0")
-        or String.contains(surface, "release-0-0-1")
-        or String.contains(surface, "release-0-0-2")
-        or String.contains(surface, "release-0-0-3") -> failure("boundary.stale", "stale pre-0.0.4 release surface remains");
-    _ -> true
-}).
+    let tracked = first_existing_scratch(repository, String.split(tracked_output.stdout, "\n"));
+    let untracked = first_existing_scratch(repository, String.split(untracked_output.stdout, "\n"));
+    let surface = String.append(makefile, cli);
+    if {
+        tracked_output.status != 0 or untracked_output.status != 0 -> failure("boundary.git", "cannot inventory repository paths");
+        tracked != "" -> failure("boundary.tracked", String.append("tracked scratch output: ", tracked));
+        untracked != "" -> failure("boundary.untracked", String.append("local scratch output: ", untracked));
+        String.contains(surface, "release-0-0-0")
+            or String.contains(surface, "release-0-0-1")
+            or String.contains(surface, "release-0-0-2")
+            or String.contains(surface, "release-0-0-3") -> failure("boundary.stale", "stale pre-0.0.4 release surface remains");
+        _ -> true
+    }.
 
 accelerator_files_hold(files: List[TextFile], pattern: Regex): Bool ->
     case files {
@@ -420,39 +420,39 @@ readme_hello_world(repository: String): Bool ->
     } else {
         _ -> false
     };
-    (let source = fenced_block(readme, "terlan");
-let expected = fenced_block(readme, "text");
-let source_dir = child(temporary, "src/hello");
-let home = child(temporary, "home");
-let prepared = prepare_readme_fixture(temporary, source_dir, home, source);
-let command =
-    Process.with_environment(
-        Process.with_working_directory(
-            Process.with_arguments(Process.command(compiler(repository)), ["run"]),
-            temporary,
-        ),
-        [
-            Process.environment_entry("HOME", home),
-            Process.environment_entry("XDG_CACHE_HOME", child(temporary, "xdg-cache")),
-            Process.environment_entry("XDG_CONFIG_HOME", child(temporary, "xdg-config")),
-            Process.environment_entry("XDG_DATA_HOME", child(temporary, "xdg-data")),
-        ],
-    );
-let result =
-    if {
-        source == "" or expected == "" -> failure("readme.block", "README example or output block is missing");
-        not prepared -> failure("readme.fixture", "cannot construct README example fixture");
-        _ -> case Process.run(Process.with_timeout_ms(command, 120_000)) {
-            Err(reason) -> failure("readme.process", reason.message);
-            Ok(output) ->
-                if {
-                    output.status != 0 -> failure("readme.run", output.stderr);
-                    String.trim(output.stdout) != String.trim(expected) -> failure("readme.output", "README hello-world output mismatch");
-                    _ -> true
-                }
-        }
-    };
-cleanup_temporary(temporary, result)).
+    let source = fenced_block(readme, "terlan");
+    let expected = fenced_block(readme, "text");
+    let source_dir = child(temporary, "src/hello");
+    let home = child(temporary, "home");
+    let prepared = prepare_readme_fixture(temporary, source_dir, home, source);
+    let command =
+        Process.with_environment(
+            Process.with_working_directory(
+                Process.with_arguments(Process.command(compiler(repository)), ["run"]),
+                temporary,
+            ),
+            [
+                Process.environment_entry("HOME", home),
+                Process.environment_entry("XDG_CACHE_HOME", child(temporary, "xdg-cache")),
+                Process.environment_entry("XDG_CONFIG_HOME", child(temporary, "xdg-config")),
+                Process.environment_entry("XDG_DATA_HOME", child(temporary, "xdg-data")),
+            ],
+        );
+    let result =
+        if {
+            source == "" or expected == "" -> failure("readme.block", "README example or output block is missing");
+            not prepared -> failure("readme.fixture", "cannot construct README example fixture");
+            _ -> case Process.run(Process.with_timeout_ms(command, 120_000)) {
+                Err(reason) -> failure("readme.process", reason.message);
+                Ok(output) ->
+                    if {
+                        output.status != 0 -> failure("readme.run", output.stderr);
+                        String.trim(output.stdout) != String.trim(expected) -> failure("readme.output", "README hello-world output mismatch");
+                        _ -> true
+                    }
+            }
+        };
+    cleanup_temporary(temporary, result).
 
 prepare_readme_fixture(
     temporary: String,
@@ -608,11 +608,11 @@ release_artifact_self_test(): Bool ->
                 } else {
                     _ -> cleanup_temporary(temporary, false)
                 };
-                (let rejected = not same_set(entry_names(paths, List[String]()), release_expected(false));
-case File.delete(child(temporary, "unexpected.txt")) {
-    Err(_reason) -> cleanup_temporary(temporary, false);
-    Ok(Unit) -> cleanup_temporary(temporary, accepted and rejected)
-})
+                let rejected = not same_set(entry_names(paths, List[String]()), release_expected(false));
+                case File.delete(child(temporary, "unexpected.txt")) {
+                    Err(_reason) -> cleanup_temporary(temporary, false);
+                    Ok(Unit) -> cleanup_temporary(temporary, accepted and rejected)
+                }
             }
     }.
 
@@ -865,135 +865,135 @@ build_release_contract(repository: String): Bool ->
     } else {
         _ -> failure("build_release.inputs", "cannot load build/release contract inputs")
     };
-    (let make_fragments =
-    [
-        "CARGO := cargo --locked",
-        "rust-clippy-precommit-check:",
-        "$(MAKE) --no-print-directory rust-clippy-precommit-check",
-        "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
-        "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
-        "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
-        "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap",
-        "TERLAN_BUILD_ARTIFACTS_PREBUILT=1",
-        "TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\"",
-        "TERLAN_RELEASE_CONTROL_PRECHECKED=1",
-        "TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1",
-        "CHECK_GATES := $(filter-out release-control-check,$(CHECK_GATES))",
-        "TERLAN_SELF_VALIDATION_BOOTSTRAPS := $(filter-out terlan-release-control-bootstrap,$(TERLAN_SELF_VALIDATION_BOOTSTRAPS))",
-        "error: missing prebuilt release Rust tool:",
-        "include mk/rust-coverage.mk",
-        "--with-cargo-coverage",
-        "--coverage-request --metadata",
-        "TERLAN_VALIDATION_BOOTSTRAPPED=1",
-        "VERSION ?= $(RELEASE_VERSION)",
-        "vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check",
-        "publish-evidence-plan-check:",
-        "$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify",
-        "refusing to regenerate immutable publication inputs",
-        "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
-        "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check",
-        "rust-security-audit-check:",
-        "cargo tree --locked --workspace --all-features --target all --invert chrono",
-        "cargo-audit audit --deny warnings",
-        "node-security-audit-check:",
-        "npm audit --prefix \"$$package_dir\" --package-lock-only --audit-level=moderate",
-        "publish-local-check: publish-release-input-check publish-workflow-input-check rust-security-audit-check node-security-audit-check",
-        "ReleasePayloadInputTest.terl \\",
-        "ReleaseBuildGraphTest.terl \\",
-        "WorkflowContractTest.terl \\",
-        "--coverage --coverage-threshold 100",
-        "lean-proof-track-check:",
-        "vm-runtime-semantics-check:",
-        "core-typing-spec-check:",
-        "generated-parser-contract-check:",
-        "lean-proof-native-boundary-check:",
-        "std-package-coverage-100-check:",
-        "wasm-coreir-lowering-check:",
-    ];
-let cli_makefile_fragments =
-    [
-        "TERLC := $(TERLAN_PREBUILT_BINARY) terlc validation-union --",
-        "TERLAN_QUALITY := $(TERLAN_PREBUILT_BINARY) terlan-quality validation-union --",
-        "TERLAN_BENCHMARK := $(TERLAN_PREBUILT_BINARY) terlan-benchmark validation-union --",
-    ];
-let release_fragments =
-    [
-        "name: release VM multicore ThreadSanitizer",
-        "name: release-hosted-validation-evidence",
-        "run: make release-hosted-validation-check RELEASE_ARTIFACT_SET_ROOT=target/release-distribution",
-        "target/quality/vm-multicore-memory-model.json",
-        "target/quality/vm-multicore-release-closeout.json",
-        "name: release-distribution-\${{ matrix.target.id }}",
-        "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
-        "artifact-metadata: write",
-        "attestations: write",
-        "id-token: write",
-        "name: release locked dependency security audit",
-        "compiler_run_id:",
-        "name: Reuse exact Compiler CI evidence",
-        "name: Publish workflow run identity",
-        "github.rest.actions.getWorkflowRun",
-        "run.path !== \".github/workflows/ci.yml\"",
-        "name: prepare sealed publication bundle",
-        "--script-eval -- publication-bundle --version \"$VERSION\"",
-        "name: release-publication-bundle",
-    ];
-let cleanup_fragments = ["-name 'terlan-file-*'", "-name 'terlan-directory-*'", "-name 'terlan-doc-format-*'"];
-let make_source = String.concat([makefile | text_file_contents(make_sources)]);
-let missing_make = first_missing(make_source, make_fragments);
-let missing_cli_makefile = first_missing(cli_makefile, cli_makefile_fragments);
-let missing_release = first_missing(release, release_fragments);
-let missing_cleanup = first_missing(cleanup, cleanup_fragments);
-let unowned_script_cargo = first_unowned_script_cargo(shell_scripts);
-if {
-    not String.contains(toolchain, "channel = \"1.96.0\"") -> failure("build_release.toolchain", "Rust toolchain must remain pinned");
-    missing_make != "" -> failure("build_release.make", String.append("missing invariant: ", missing_make));
-    String.contains(make_source, "$(MAKE) --no-print-directory build-artifact-budget-record") -> failure(
-        "build_release.benchmark",
-        "release validation must not run the destructive artifact benchmark",
-    );
-    missing_cli_makefile != "" -> failure(
-        "build_release.cli_makefile",
-        String.append("missing invariant: ", missing_cli_makefile),
-    );
-    not contains_all(audit_policy, ["RUSTSEC-2026-0543"]) -> failure("build_release.audit_policy", "inactive advisory policy drifted");
-    missing_cleanup != "" -> failure("build_release.cleanup", String.append("missing invariant: ", missing_cleanup));
-    String.contains(makefile, "\n.NOTPARALLEL:") -> failure(
-        "build_release.global_serialization",
-        "Make must express serial ordering locally; GNU Make 4.3 treats .NOTPARALLEL as process-global",
-    );
-    String.contains(makefile, "publish-local: publish-source-preflight")
-        or String.contains(makefile, "$(MAKE) --no-print-directory publish-source-preflight") -> failure(
-        "build_release.duplicate_publish_preflight",
-        "the public publish entry point must own the Make clean-tree preflight once",
-    );
-    not String.contains(makefile, "publication_lock=\"$$git_common/terlan-publication.lock\"")
-        or not String.contains(git_hook, "publication_lock=\"$git_common/terlan-publication.lock\"") -> failure(
-        "build_release.publication_commit_lease",
-        "publication and commit validation must share the Git common-directory lease",
-    );
-    String.contains(make_source, "\n\tcargo ") or String.contains(make_source, "\n\t@cargo ") -> failure(
-        "build_release.direct_cargo",
-        "Make recipes must use the locked Cargo wrapper or a shared artifact prerequisite",
-    );
-    unowned_script_cargo != "" -> failure(
-        "build_release.script_cargo",
-        String.append("shell check bypasses shared Cargo ownership: ", unowned_script_cargo),
-    );
-    missing_release != "" -> failure("build_release.workflow", String.append("missing invariant: ", missing_release));
-    String.contains(release, "uses: ./.github/workflows/source-preflight.yml") -> failure(
-        "build_release.duplicate_preflight",
-        "release validation must reuse exact successful Compiler CI evidence",
-    );
-    String.contains(release, "release-validation-identity:") -> failure(
-        "build_release.duplicate_identity_job",
-        "release revision evidence and pending identity must share one guarded job",
-    );
-    String.contains(release, "self-hosted") -> failure(
-        "build_release.self_hosted",
-        "release validation must not depend on a self-hosted runner",
-    );
-    not contains_all(
+    let make_fragments =
+        [
+            "CARGO := cargo --locked",
+            "rust-clippy-precommit-check:",
+            "$(MAKE) --no-print-directory rust-clippy-precommit-check",
+            "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
+            "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
+            "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
+            "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap",
+            "TERLAN_BUILD_ARTIFACTS_PREBUILT=1",
+            "TERLAN_VALIDATION_VM=\"$(TERLAN_BOOTSTRAP_VM)\"",
+            "TERLAN_RELEASE_CONTROL_PRECHECKED=1",
+            "TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1",
+            "CHECK_GATES := $(filter-out release-control-check,$(CHECK_GATES))",
+            "TERLAN_SELF_VALIDATION_BOOTSTRAPS := $(filter-out terlan-release-control-bootstrap,$(TERLAN_SELF_VALIDATION_BOOTSTRAPS))",
+            "error: missing prebuilt release Rust tool:",
+            "include mk/rust-coverage.mk",
+            "--with-cargo-coverage",
+            "--coverage-request --metadata",
+            "TERLAN_VALIDATION_BOOTSTRAPPED=1",
+            "VERSION ?= $(RELEASE_VERSION)",
+            "vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check",
+            "publish-evidence-plan-check:",
+            "$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify",
+            "refusing to regenerate immutable publication inputs",
+            "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
+            "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check",
+            "rust-security-audit-check:",
+            "cargo tree --locked --workspace --all-features --target all --invert chrono",
+            "cargo-audit audit --deny warnings",
+            "node-security-audit-check:",
+            "npm audit --prefix \"$$package_dir\" --package-lock-only --audit-level=moderate",
+            "publish-local-check: publish-release-input-check publish-workflow-input-check rust-security-audit-check node-security-audit-check",
+            "ReleasePayloadInputTest.terl \\",
+            "ReleaseBuildGraphTest.terl \\",
+            "WorkflowContractTest.terl \\",
+            "--coverage --coverage-threshold 100",
+            "lean-proof-track-check:",
+            "vm-runtime-semantics-check:",
+            "core-typing-spec-check:",
+            "generated-parser-contract-check:",
+            "lean-proof-native-boundary-check:",
+            "std-package-coverage-100-check:",
+            "wasm-coreir-lowering-check:",
+        ];
+    let cli_makefile_fragments =
+        [
+            "TERLC := $(TERLAN_PREBUILT_BINARY) terlc validation-union --",
+            "TERLAN_QUALITY := $(TERLAN_PREBUILT_BINARY) terlan-quality validation-union --",
+            "TERLAN_BENCHMARK := $(TERLAN_PREBUILT_BINARY) terlan-benchmark validation-union --",
+        ];
+    let release_fragments =
+        [
+            "name: release VM multicore ThreadSanitizer",
+            "name: release-hosted-validation-evidence",
+            "run: make release-hosted-validation-check RELEASE_ARTIFACT_SET_ROOT=target/release-distribution",
+            "target/quality/vm-multicore-memory-model.json",
+            "target/quality/vm-multicore-release-closeout.json",
+            "name: release-distribution-\${{ matrix.target.id }}",
+            "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
+            "artifact-metadata: write",
+            "attestations: write",
+            "id-token: write",
+            "name: release locked dependency security audit",
+            "compiler_run_id:",
+            "name: Reuse exact Compiler CI evidence",
+            "name: Publish workflow run identity",
+            "github.rest.actions.getWorkflowRun",
+            "run.path !== \".github/workflows/ci.yml\"",
+            "name: prepare sealed publication bundle",
+            "--script-eval -- publication-bundle --version \"$VERSION\"",
+            "name: release-publication-bundle",
+        ];
+    let cleanup_fragments = ["-name 'terlan-file-*'", "-name 'terlan-directory-*'", "-name 'terlan-doc-format-*'"];
+    let make_source = String.concat([makefile | text_file_contents(make_sources)]);
+    let missing_make = first_missing(make_source, make_fragments);
+    let missing_cli_makefile = first_missing(cli_makefile, cli_makefile_fragments);
+    let missing_release = first_missing(release, release_fragments);
+    let missing_cleanup = first_missing(cleanup, cleanup_fragments);
+    let unowned_script_cargo = first_unowned_script_cargo(shell_scripts);
+    if {
+        not String.contains(toolchain, "channel = \"1.96.0\"") -> failure("build_release.toolchain", "Rust toolchain must remain pinned");
+        missing_make != "" -> failure("build_release.make", String.append("missing invariant: ", missing_make));
+        String.contains(make_source, "$(MAKE) --no-print-directory build-artifact-budget-record") -> failure(
+            "build_release.benchmark",
+            "release validation must not run the destructive artifact benchmark",
+        );
+        missing_cli_makefile != "" -> failure(
+            "build_release.cli_makefile",
+            String.append("missing invariant: ", missing_cli_makefile),
+        );
+        not contains_all(audit_policy, ["RUSTSEC-2026-0543"]) -> failure("build_release.audit_policy", "inactive advisory policy drifted");
+        missing_cleanup != "" -> failure("build_release.cleanup", String.append("missing invariant: ", missing_cleanup));
+        String.contains(makefile, "\n.NOTPARALLEL:") -> failure(
+            "build_release.global_serialization",
+            "Make must express serial ordering locally; GNU Make 4.3 treats .NOTPARALLEL as process-global",
+        );
+        String.contains(makefile, "publish-local: publish-source-preflight")
+            or String.contains(makefile, "$(MAKE) --no-print-directory publish-source-preflight") -> failure(
+            "build_release.duplicate_publish_preflight",
+            "the public publish entry point must own the Make clean-tree preflight once",
+        );
+        not String.contains(makefile, "publication_lock=\"$$git_common/terlan-publication.lock\"")
+            or not String.contains(git_hook, "publication_lock=\"$git_common/terlan-publication.lock\"") -> failure(
+            "build_release.publication_commit_lease",
+            "publication and commit validation must share the Git common-directory lease",
+        );
+        String.contains(make_source, "\n\tcargo ") or String.contains(make_source, "\n\t@cargo ") -> failure(
+            "build_release.direct_cargo",
+            "Make recipes must use the locked Cargo wrapper or a shared artifact prerequisite",
+        );
+        unowned_script_cargo != "" -> failure(
+            "build_release.script_cargo",
+            String.append("shell check bypasses shared Cargo ownership: ", unowned_script_cargo),
+        );
+        missing_release != "" -> failure("build_release.workflow", String.append("missing invariant: ", missing_release));
+        String.contains(release, "uses: ./.github/workflows/source-preflight.yml") -> failure(
+            "build_release.duplicate_preflight",
+            "release validation must reuse exact successful Compiler CI evidence",
+        );
+        String.contains(release, "release-validation-identity:") -> failure(
+            "build_release.duplicate_identity_job",
+            "release revision evidence and pending identity must share one guarded job",
+        );
+        String.contains(release, "self-hosted") -> failure(
+            "build_release.self_hosted",
+            "release validation must not depend on a self-hosted runner",
+        );
+        not contains_all(
     makefile,
     [
         "terlan-release-control-fingerprint: terlan-typed-validator-fingerprint",
@@ -1002,27 +1002,27 @@ if {
         "terlan-release-control-bootstrap: terlan-release-control-fingerprint",
     ],
 )
-        or String.contains(makefile, "terlan-release-control-bootstrap: terlan-typed-validator-fingerprint") -> failure(
-        "build_release.release_control_bootstrap",
-        "release control must wait for the canonical typed-validator fingerprint producer",
-    );
-    String.contains(release, "run: make vm-multicore-performance-check") -> failure(
-        "build_release.performance_owner",
-        "host-sensitive multicore performance must remain diagnostic-only",
-    );
-    String.contains(release, "sha256sum")
-        or String.contains(release, "find . -type f")
-        or String.contains(release, "cp -p \"$artifact\"") -> failure(
-        "build_release.publication_bundle_owner",
-        "the Terlan release-promotion owner must construct publication bundles",
-    );
-    not String.contains(editor, "npm ci --prefix tree-sitter-terlan --no-audit --no-fund")
-        or not String.contains(editor, "NPM_PACK_CACHE ?= $(CURDIR)/target/tmp/npm-cache") -> failure("build_release.editor", "editor dependency/cache ownership drifted");
-    String.contains(release, "tags:") -> failure("build_release.tag", "tag pushes must not replay validation");
-    String.contains(release, "permissions:\n  actions: write") -> failure("build_release.permissions", "workflow-level actions write is forbidden");
-    not String.contains(ci, "name: Locked dependency security audit")
-        or not String.contains(security, "schedule:") -> failure("build_release.security", "locked dependency audits are incomplete");
-    not contains_all(
+            or String.contains(makefile, "terlan-release-control-bootstrap: terlan-typed-validator-fingerprint") -> failure(
+            "build_release.release_control_bootstrap",
+            "release control must wait for the canonical typed-validator fingerprint producer",
+        );
+        String.contains(release, "run: make vm-multicore-performance-check") -> failure(
+            "build_release.performance_owner",
+            "host-sensitive multicore performance must remain diagnostic-only",
+        );
+        String.contains(release, "sha256sum")
+            or String.contains(release, "find . -type f")
+            or String.contains(release, "cp -p \"$artifact\"") -> failure(
+            "build_release.publication_bundle_owner",
+            "the Terlan release-promotion owner must construct publication bundles",
+        );
+        not String.contains(editor, "npm ci --prefix tree-sitter-terlan --no-audit --no-fund")
+            or not String.contains(editor, "NPM_PACK_CACHE ?= $(CURDIR)/target/tmp/npm-cache") -> failure("build_release.editor", "editor dependency/cache ownership drifted");
+        String.contains(release, "tags:") -> failure("build_release.tag", "tag pushes must not replay validation");
+        String.contains(release, "permissions:\n  actions: write") -> failure("build_release.permissions", "workflow-level actions write is forbidden");
+        not String.contains(ci, "name: Locked dependency security audit")
+            or not String.contains(security, "schedule:") -> failure("build_release.security", "locked dependency audits are incomplete");
+        not contains_all(
     dependency_audit,
     [
         "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
@@ -1037,11 +1037,14 @@ if {
         "make --no-print-directory node-security-audit-check",
     ],
 ) -> failure(
-        "build_release.dependency_audit",
-        "locked Rust and Node dependency audit ownership drifted",
-    );
-    not source_preflight_release_contract(source_preflight) -> failure("build_release.source_preflight", "source preflight release-contract ownership drifted");
-    not contains_all(
+            "build_release.dependency_audit",
+            "locked Rust and Node dependency audit ownership drifted",
+        );
+        not source_preflight_release_contract(source_preflight) -> failure(
+            "build_release.source_preflight",
+            "source preflight release-contract ownership drifted",
+        );
+        not contains_all(
     String.concat([codeql_actions, codeql_language, codeql_rust]),
     [
         "name: CodeQL Actions",
@@ -1055,10 +1058,10 @@ if {
         "languages: \${{ inputs.language }}",
     ],
 ) -> failure(
-        "build_release.codeql_scope",
-        "CodeQL languages must use path-scoped entry workflows and one shared analysis implementation",
-    );
-    not contains_all(
+            "build_release.codeql_scope",
+            "CodeQL languages must use path-scoped entry workflows and one shared analysis implementation",
+        );
+        not contains_all(
     String.concat([ci, source_preflight, script_runner]),
     [
         "uses: ./.github/actions/setup-terlan-script-runner",
@@ -1068,14 +1071,14 @@ if {
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
     ],
 ) -> failure(
-        "build_release.terlan_script_runner",
-        "hosted control scripts must use the cached self-bootstrapped Terlan runner",
-    );
-    not String.contains(ci, "uses: ./.github/actions/setup-native-dependencies")
-        or not String.contains(release, "uses: ./.github/actions/setup-native-dependencies")
-        or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
-        or not String.contains(pages, "uses: ./.github/actions/setup-native-dependencies")
-        or not contains_all(
+            "build_release.terlan_script_runner",
+            "hosted control scripts must use the cached self-bootstrapped Terlan runner",
+        );
+        not String.contains(ci, "uses: ./.github/actions/setup-native-dependencies")
+            or not String.contains(release, "uses: ./.github/actions/setup-native-dependencies")
+            or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
+            or not String.contains(pages, "uses: ./.github/actions/setup-native-dependencies")
+            or not contains_all(
     native_setup,
     [
         "libpq:$triplet",
@@ -1104,24 +1107,24 @@ if {
         "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
     ],
 )
-        or String.contains(ci, "run: elan toolchain install")
-        or String.contains(publish_workflow, "run: elan toolchain install")
-        or String.contains(native_setup, "pkgconfiglite") -> failure(
-        "build_release.native_setup",
-        "platform workflows must share fail-closed target-native dependency setup",
-    );
-    count_occurrences(ci, "uses: ./.github/actions/setup-rust") != count_occurrences(ci, "components: \"\"") + 1
-        or count_occurrences(release, "uses: ./.github/actions/setup-rust") != count_occurrences(release, "components: \"\"") + 1
-        or count_occurrences(docs, "uses: ./.github/actions/setup-rust") != count_occurrences(docs, "components: \"\"")
-        or count_occurrences(pages, "uses: ./.github/actions/setup-rust") != count_occurrences(pages, "components: \"\"")
-        or count_occurrences(security, "uses: ./.github/actions/setup-rust") != count_occurrences(security, "components: \"\"") -> failure(
-        "build_release.rust_components",
-        "only canonical exhaustive jobs may install Rustfmt and Clippy",
-    );
-    not String.contains(downloader, "release-validation/run")
-        or not String.contains(downloader, "gh attestation verify")
-        or not String.contains(downloader, "release-hosted-validation-evidence")
-        or not contains_all(
+            or String.contains(ci, "run: elan toolchain install")
+            or String.contains(publish_workflow, "run: elan toolchain install")
+            or String.contains(native_setup, "pkgconfiglite") -> failure(
+            "build_release.native_setup",
+            "platform workflows must share fail-closed target-native dependency setup",
+        );
+        count_occurrences(ci, "uses: ./.github/actions/setup-rust") != count_occurrences(ci, "components: \"\"") + 1
+            or count_occurrences(release, "uses: ./.github/actions/setup-rust") != count_occurrences(release, "components: \"\"") + 1
+            or count_occurrences(docs, "uses: ./.github/actions/setup-rust") != count_occurrences(docs, "components: \"\"")
+            or count_occurrences(pages, "uses: ./.github/actions/setup-rust") != count_occurrences(pages, "components: \"\"")
+            or count_occurrences(security, "uses: ./.github/actions/setup-rust") != count_occurrences(security, "components: \"\"") -> failure(
+            "build_release.rust_components",
+            "only canonical exhaustive jobs may install Rustfmt and Clippy",
+        );
+        not String.contains(downloader, "release-validation/run")
+            or not String.contains(downloader, "gh attestation verify")
+            or not String.contains(downloader, "release-hosted-validation-evidence")
+            or not contains_all(
     downloader,
     [
         "tvm-aot-platform-matrix-report.json",
@@ -1135,13 +1138,13 @@ if {
         ".github/workflows/ci.yml",
     ],
 ) -> failure("build_release.download", "validated artifact download contract drifted");
-    not contains_all(
+        not contains_all(
     publisher,
     ["--draft --verify-tag", "uploaded asset set does not exactly match", "--draft=false"],
 ) -> failure("build_release.publish", "draft publication verification drifted");
-    not workflow_contract(workflows) -> false;
-    _ -> build_release_process_contract(repository)
-}).
+        not workflow_contract(workflows) -> false;
+        _ -> build_release_process_contract(repository)
+    }.
 
 build_release_process_contract(repository: String): Bool ->
     when {
@@ -1200,86 +1203,86 @@ build_release_process_contract(repository: String): Bool ->
     } else {
         _ -> false
     };
-    (let plan_text = plan.stdout;
-let tracked_paths = String.split(tracked.stdout, "\n");
-let oversized = first_oversized(repository, tracked_paths);
-let duplicate_validator = duplicate_validator_output(plan_text);
-let rust_orchestrators = rust_orchestrator_count(plan_text);
-let toolchain_probes = count_occurrences(plan_text, "target/debug/terlc build --print-toolchain-identity");
-let terlc_build_invocations = count_occurrences(plan_text, "target/debug/terlc build ") - toolchain_probes;
-let incremental_terlc_build_invocations = count_occurrences(plan_text, "target/debug/terlc build --incremental ");
-let lifecycle_partial_checks = count_occurrences(plan_text, "bash scripts/clean_build_outputs.sh --check-partials");
-let validator_build_parallelism = validator_parallelism(plan_text);
-if {
-    plan.status != 0 or publication.status != 0 or tracked.status != 0 -> failure("build_release.plan", "cannot inspect release plan or tracked files");
-    contains_any(
-        publication.stdout,
-        [
-            "cargo ",
-            "terlc test ",
-            "terlc build ",
-            "npm ",
-            "download_validated_release_artifacts.sh",
-            "make --no-print-directory publish-evidence-refresh",
-        ],
-    ) -> failure(
-        "build_release.publication",
-        "tag upload must consume prepared evidence without builds, tests, downloads, or refreshes",
-    );
-    rust_orchestrators != 1 -> failure("build_release.suite", "release plan must own one Rust orchestrator");
-    not bootstrap_declarations_hold(plan_text) -> failure(
-        "build_release.bootstrap",
-        "release plan must not build the compiler or quality tools more than once",
-    );
-    not bootstrap_order_holds(plan_text) -> failure(
-        "build_release.bootstrap_order",
-        "release plan must build quality tools before validation",
-    );
-    String.contains(plan_text, "cargo --locked cargo")
-        or String.contains(plan_text, "--locked --locked") -> failure("build_release.cargo", "release plan contains redundant Cargo policy flags");
-    String.contains(plan_text, "run_exact_cargo_test.sh") -> failure("build_release.replay", "release plan replays exact Cargo tests");
-    count_occurrences(plan_text, "cargo --locked run") != 0 -> failure("build_release.cargo_run", "release plan must execute sealed binaries directly");
-    lifecycle_partial_checks != 2 -> failure(
-        "build_release.lifecycle",
-        "release plan must reject partial builds before and after the exhaustive gate graph",
-    );
-    count_occurrences(
+    let plan_text = plan.stdout;
+    let tracked_paths = String.split(tracked.stdout, "\n");
+    let oversized = first_oversized(repository, tracked_paths);
+    let duplicate_validator = duplicate_validator_output(plan_text);
+    let rust_orchestrators = rust_orchestrator_count(plan_text);
+    let toolchain_probes = count_occurrences(plan_text, "target/debug/terlc build --print-toolchain-identity");
+    let terlc_build_invocations = count_occurrences(plan_text, "target/debug/terlc build ") - toolchain_probes;
+    let incremental_terlc_build_invocations = count_occurrences(plan_text, "target/debug/terlc build --incremental ");
+    let lifecycle_partial_checks = count_occurrences(plan_text, "bash scripts/clean_build_outputs.sh --check-partials");
+    let validator_build_parallelism = validator_parallelism(plan_text);
+    if {
+        plan.status != 0 or publication.status != 0 or tracked.status != 0 -> failure("build_release.plan", "cannot inspect release plan or tracked files");
+        contains_any(
+            publication.stdout,
+            [
+                "cargo ",
+                "terlc test ",
+                "terlc build ",
+                "npm ",
+                "download_validated_release_artifacts.sh",
+                "make --no-print-directory publish-evidence-refresh",
+            ],
+        ) -> failure(
+            "build_release.publication",
+            "tag upload must consume prepared evidence without builds, tests, downloads, or refreshes",
+        );
+        rust_orchestrators != 1 -> failure("build_release.suite", "release plan must own one Rust orchestrator");
+        not bootstrap_declarations_hold(plan_text) -> failure(
+            "build_release.bootstrap",
+            "release plan must not build the compiler or quality tools more than once",
+        );
+        not bootstrap_order_holds(plan_text) -> failure(
+            "build_release.bootstrap_order",
+            "release plan must build quality tools before validation",
+        );
+        String.contains(plan_text, "cargo --locked cargo")
+            or String.contains(plan_text, "--locked --locked") -> failure("build_release.cargo", "release plan contains redundant Cargo policy flags");
+        String.contains(plan_text, "run_exact_cargo_test.sh") -> failure("build_release.replay", "release plan replays exact Cargo tests");
+        count_occurrences(plan_text, "cargo --locked run") != 0 -> failure("build_release.cargo_run", "release plan must execute sealed binaries directly");
+        lifecycle_partial_checks != 2 -> failure(
+            "build_release.lifecycle",
+            "release plan must reject partial builds before and after the exhaustive gate graph",
+        );
+        count_occurrences(
     plan_text,
     "bash scripts/build_typed_validator.sh target/release-control/vm/scripts_Release.tvm ",
 ) != 1 -> failure(
-        "build_release.release_control",
-        "release plan must build the tag-publication controller exactly once",
-    );
-    validator_build_parallelism < 1 -> failure(
-        "build_release.validator_parallelism",
-        "release plan must declare typed-validator parallelism",
-    );
-    not toolchain_probe_budget_holds(plan_text) -> failure(
-        "build_release.toolchain_probe_budget",
-        "release plan must resolve the compiler-owned toolchain identity at most once",
-    );
-    incremental_terlc_build_invocations != terlc_build_invocations -> failure(
-        "build_release.incremental_aot",
-        "every typed-validator AOT build must use verified incremental reuse",
-    );
-    duplicate_validator != "" -> failure(
-        "build_release.validator",
-        String.append("release plan requests a typed validator twice: ", duplicate_validator),
-    );
-    oversized != "" -> failure("build_release.size", String.append("oversized tracked file: ", oversized));
-    _ -> case run_output(
-        repository,
-        "git",
-        ["check-ignore", "tests/example/.terlan/native-aot/module.o"],
-        30_000,
-    ) {
-        Some(output) ->
-            output.status == 0
-                and write_build_plan_report(repository, plan_text, duplicate_validator, rust_orchestrators)
-                and release_artifact_self_test();
-        None -> false
-    }
-}).
+            "build_release.release_control",
+            "release plan must build the tag-publication controller exactly once",
+        );
+        validator_build_parallelism < 1 -> failure(
+            "build_release.validator_parallelism",
+            "release plan must declare typed-validator parallelism",
+        );
+        not toolchain_probe_budget_holds(plan_text) -> failure(
+            "build_release.toolchain_probe_budget",
+            "release plan must resolve the compiler-owned toolchain identity at most once",
+        );
+        incremental_terlc_build_invocations != terlc_build_invocations -> failure(
+            "build_release.incremental_aot",
+            "every typed-validator AOT build must use verified incremental reuse",
+        );
+        duplicate_validator != "" -> failure(
+            "build_release.validator",
+            String.append("release plan requests a typed validator twice: ", duplicate_validator),
+        );
+        oversized != "" -> failure("build_release.size", String.append("oversized tracked file: ", oversized));
+        _ -> case run_output(
+            repository,
+            "git",
+            ["check-ignore", "tests/example/.terlan/native-aot/module.o"],
+            30_000,
+        ) {
+            Some(output) ->
+                output.status == 0
+                    and write_build_plan_report(repository, plan_text, duplicate_validator, rust_orchestrators)
+                    and release_artifact_self_test();
+            None -> false
+        }
+    }.
 
 write_build_plan_report(
     repository: String,
@@ -1337,19 +1340,23 @@ write_build_plan_report(
     } else {
         _ -> failure("build_release.report", "cannot encode validation build-plan report")
     };
-    (let path = child(repository, "target/quality/validation-build-plan-report.json");
-let expected = String.append(rendered, "\n");
-when {
-    Ok(Unit) <- Directory.create_all(child(repository, "target/quality"));
-    Ok(Unit) <- File.write_text(path, expected);
-    Ok(sealed) <- File.read_text(path)
-} else {
-    _ -> failure("build_release.report", "cannot write and read back validation build-plan report")
-};
-if {
-    sealed == expected -> build_plan_report_text_valid(sealed);
-    _ -> failure("build_release.report", "validation build-plan report changed before seal")
-}).
+    let path = child(repository, "target/quality/validation-build-plan-report.json");
+    let expected = String.append(rendered, "\n");
+    when {
+        Ok(Unit) <- Directory.create_all(child(repository, "target/quality"));
+        Ok(Unit) <- File.write_text(path, expected);
+        Ok(sealed) <- File.read_text(path)
+    } else {
+        _ ->
+            failure(
+                "build_release.report",
+                "cannot write and read back validation build-plan report",
+            )
+    };
+    if {
+        sealed == expected -> build_plan_report_text_valid(sealed);
+        _ -> failure("build_release.report", "validation build-plan report changed before seal")
+    }.
 
 @pure
 report_integer(report: Json, name: String): Int ->

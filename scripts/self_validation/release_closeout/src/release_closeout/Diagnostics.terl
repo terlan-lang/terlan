@@ -298,26 +298,26 @@ compatibility_document(root: String): {Bool, Int, String, String} ->
     } else {
         _ -> {false, 0, "", ""}
     };
-    (when {
-    Ok(header) <- document.required_fields(["schema", "baseline", "candidate"], [], ["changes"]);
-    [schema, baseline, candidate] <- header.strings;
-    [count] <- header.array_lengths;
-    Ok(changes) <- document.get("changes")
-} else {
-    _ -> {false, 0, "", source}
-};
-{
-    schema == "terlan.release-compatibility-baseline.v1"
-        and baseline != ""
-        and baseline != candidate
-        and baseline == baseline_version(root)
-        and candidate == Support.workspace_version(root)
-        and count > 0
-        and rows_valid(root, changes, 0, count, []),
-    count,
-    baseline,
-    source,
-}).
+    when {
+        Ok(header) <- document.required_fields(["schema", "baseline", "candidate"], [], ["changes"]);
+        [schema, baseline, candidate] <- header.strings;
+        [count] <- header.array_lengths;
+        Ok(changes) <- document.get("changes")
+    } else {
+        _ -> {false, 0, "", source}
+    };
+    {
+        schema == "terlan.release-compatibility-baseline.v1"
+            and baseline != ""
+            and baseline != candidate
+            and baseline == baseline_version(root)
+            and candidate == Support.workspace_version(root)
+            and count > 0
+            and rows_valid(root, changes, 0, count, []),
+        count,
+        baseline,
+        source,
+    }.
 
 /**
  * Validates the classified public-surface baseline for the current candidate.

@@ -23,48 +23,51 @@ pub save(store: String, context: String, projection: String, offset: Int): Resul
                 ),
             )
     };
-    (let document =
-    Json.object()
-        .put("schema", Json.string("terlan.semantic.query-cursor.v1"))
-        .put("scope", Json.string(context))
-        .put("offset", Json.int(offset))
-        .put("projection", Json.string(projection));
-let contents = Json.to_string(document);
-let digest = Hash.sha256(contents);
-let folder = store + "/query-cursors/" + digest;
-if {
-    File.exists(folder) -> if {
-        File.read_text(folder + "/cursor.json") == Ok(contents) -> Ok("c:" + digest);
-        _ -> Err(
-            Failure(
-                code = "semantic.cursor.corrupt",
-                message = "Existing cursor contents do not match their identity.",
-            ),
-        )
-    };
-    _ -> when {
-        Ok(stage) <- Directory.create_temporary("terlan-semantic-cursor-")
-    } else {
-        _ ->
-            Err(
-                Failure(code = "semantic.cursor.storage", message = "Cannot create a cursor stage."),
+    let document =
+        Json.object()
+            .put("schema", Json.string("terlan.semantic.query-cursor.v1"))
+            .put("scope", Json.string(context))
+            .put("offset", Json.int(offset))
+            .put("projection", Json.string(projection));
+    let contents = Json.to_string(document);
+    let digest = Hash.sha256(contents);
+    let folder = store + "/query-cursors/" + digest;
+    if {
+        File.exists(folder) -> if {
+            File.read_text(folder + "/cursor.json") == Ok(contents) -> Ok("c:" + digest);
+            _ -> Err(
+                Failure(
+                    code = "semantic.cursor.corrupt",
+                    message = "Existing cursor contents do not match their identity.",
+                ),
             )
-    };
-    (let written =
-    File.write_text(stage + "/cursor.json", contents) == Ok(Unit)
-        and Directory.create_all(store + "/query-cursors") == Ok(Unit)
-        and Directory.copy_tree_excluding(stage, folder, []) == Ok(Unit);
-let cleaned = Directory.remove_all(stage) == Ok(Unit);
-if {
-    written and cleaned -> Ok("c:" + digest);
-    _ -> Err(
-        Failure(
-            code = "semantic.cursor.storage",
-            message = "Cannot publish the semantic continuation.",
-        ),
-    )
-})
-}).
+        };
+        _ -> when {
+            Ok(stage) <- Directory.create_temporary("terlan-semantic-cursor-")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.cursor.storage",
+                        message = "Cannot create a cursor stage.",
+                    ),
+                )
+        };
+        let written =
+            File.write_text(stage + "/cursor.json", contents) == Ok(Unit)
+                and Directory.create_all(store + "/query-cursors") == Ok(Unit)
+                and Directory.copy_tree_excluding(stage, folder, []) == Ok(Unit);
+        let cleaned = Directory.remove_all(stage) == Ok(Unit);
+        if {
+            written and cleaned -> Ok("c:" + digest);
+            _ -> Err(
+                Failure(
+                    code = "semantic.cursor.storage",
+                    message = "Cannot publish the semantic continuation.",
+                ),
+            )
+        }
+    }.
 
 pub load(store: String, context: String, projection: String, cursor: String): Result[Int, Failure] ->
     if {
@@ -74,41 +77,41 @@ pub load(store: String, context: String, projection: String, cursor: String): Re
         } else {
             _ -> Err(Failure(code = "semantic.cursor.id", message = "Malformed cursor identity."))
         };
-        (let digest = cursor.utf8_slice(2, 64);
-let path = store + "/query-cursors/" + digest + "/cursor.json";
-when {
-    Ok(size) <- File.size(path);
-    true <- size <= 1_024;
-    Ok(contents) <- File.read_text(path);
-    true <- Hash.sha256(contents) == digest;
-    Ok(document) <- Json.parse(contents);
-    Ok(schema) <- JsonRules.text(document, "schema");
-    Ok(recorded_context) <- JsonRules.text(document, "scope");
-    Ok(offset) <- JsonRules.number(document, "offset");
-    Ok(recorded_projection) <- JsonRules.text(document, "projection")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.cursor.corrupt",
-                message = "Cursor is missing, incomplete, or no longer matches its identity.",
-            ),
-        )
-};
-(when {
-    true <-
-        schema == "terlan.semantic.query-cursor.v1"
-            and recorded_context == context
-            and recorded_projection == projection
-            and offset >= 0
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.cursor.context",
-                message = "Cursor belongs to another snapshot, target, or semantic question.",
-            ),
-        )
-};
-Ok(offset)))
+        let digest = cursor.utf8_slice(2, 64);
+        let path = store + "/query-cursors/" + digest + "/cursor.json";
+        when {
+            Ok(size) <- File.size(path);
+            true <- size <= 1_024;
+            Ok(contents) <- File.read_text(path);
+            true <- Hash.sha256(contents) == digest;
+            Ok(document) <- Json.parse(contents);
+            Ok(schema) <- JsonRules.text(document, "schema");
+            Ok(recorded_context) <- JsonRules.text(document, "scope");
+            Ok(offset) <- JsonRules.number(document, "offset");
+            Ok(recorded_projection) <- JsonRules.text(document, "projection")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.cursor.corrupt",
+                        message = "Cursor is missing, incomplete, or no longer matches its identity.",
+                    ),
+                )
+        };
+        when {
+            true <-
+                schema == "terlan.semantic.query-cursor.v1"
+                    and recorded_context == context
+                    and recorded_projection == projection
+                    and offset >= 0
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.cursor.context",
+                        message = "Cursor belongs to another snapshot, target, or semantic question.",
+                    ),
+                )
+        };
+        Ok(offset)
     }.

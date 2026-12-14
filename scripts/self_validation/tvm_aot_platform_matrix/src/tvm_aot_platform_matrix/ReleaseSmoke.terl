@@ -350,23 +350,23 @@ pub smoke(repository: String): Bool ->
     } else {
         _ -> failure("platform", "unsupported release platform")
     };
-    (let artifact = child(child(repository, "dist"), platform.artifact);
-if {
-    not File.exists(artifact) -> failure("artifact", "release archive is missing");
-    _ -> case Directory.create_temporary("terlan-release-artifact-smoke.") {
-        Err(_reason) -> failure("temporary", "cannot create temporary directory");
-        Ok(temporary) ->
-            let extracted = child(temporary, "extracted");
-            let valid =
-                case Archive.extract(artifact, extracted) {
-                    Ok(Unit) -> smoke_extracted(repository, extracted, platform);
-                    Err(_reason) -> failure("archive", "cannot extract release artifact")
-                };
-            let cleaned =
-                case Directory.remove_all(temporary) {
-                    Ok(Unit) -> true;
-                    Err(_reason) -> failure("cleanup", "cannot remove smoke directory")
-                };
-            valid and cleaned
-    }
-}).
+    let artifact = child(child(repository, "dist"), platform.artifact);
+    if {
+        not File.exists(artifact) -> failure("artifact", "release archive is missing");
+        _ -> case Directory.create_temporary("terlan-release-artifact-smoke.") {
+            Err(_reason) -> failure("temporary", "cannot create temporary directory");
+            Ok(temporary) ->
+                let extracted = child(temporary, "extracted");
+                let valid =
+                    case Archive.extract(artifact, extracted) {
+                        Ok(Unit) -> smoke_extracted(repository, extracted, platform);
+                        Err(_reason) -> failure("archive", "cannot extract release artifact")
+                    };
+                let cleaned =
+                    case Directory.remove_all(temporary) {
+                        Ok(Unit) -> true;
+                        Err(_reason) -> failure("cleanup", "cannot remove smoke directory")
+                    };
+                valid and cleaned
+        }
+    }.

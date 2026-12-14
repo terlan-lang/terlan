@@ -130,14 +130,14 @@ manifest_fields(files: List[File.TextFile], fields: List[String]): Option[List[S
             } else {
                 _ -> None
             };
-            (let name = Evidence.text(value, "module");
-if {
-    name == "" or Evidence.contains(fields, name) -> None;
-    _ -> manifest_fields(
-        rest,
-        [name | [Json.to_string(source) | [Json.to_string(interface_hash) | fields]]],
-    )
-})
+            let name = Evidence.text(value, "module");
+            if {
+                name == "" or Evidence.contains(fields, name) -> None;
+                _ -> manifest_fields(
+                    rest,
+                    [name | [Json.to_string(source) | [Json.to_string(interface_hash) | fields]]],
+                )
+            }
     }.
 
 source_bytes(files: List[File.TextFile]): Int ->
@@ -160,22 +160,22 @@ pub property_inventory(root: String): Bool ->
     } else {
         _ -> false
     };
-    (let expected =
-    [
-        "semantic_observability",
-        "structured_actions",
-        "deterministic_verification",
-        "repair_oriented_diagnostics",
-        "bounded_context",
-        "transactional_changes",
-        "incremental_feedback",
-        "canonical_output",
-        "safe_execution",
-        "provenance",
-    ];
-List.length(ids) == 10
-    and List.length(case_ids) == 10
-    and List.is_empty(List.subtract(ids, expected))).
+    let expected =
+        [
+            "semantic_observability",
+            "structured_actions",
+            "deterministic_verification",
+            "repair_oriented_diagnostics",
+            "bounded_context",
+            "transactional_changes",
+            "incremental_feedback",
+            "canonical_output",
+            "safe_execution",
+            "provenance",
+        ];
+    List.length(ids) == 10
+        and List.length(case_ids) == 10
+        and List.is_empty(List.subtract(ids, expected)).
 
 /**
  * Requires a complete fresh manifest set before comparing public contracts.
@@ -292,28 +292,28 @@ workload(
     } else {
         _ -> report.put("status", Json.string("failed"))
     };
-    (let generated =
-    capture(
-        compiler,
-        [
-            "run",
-            String.append(root, "/scripts/benchmarks/compilation/scripts/Generate.terls"),
-            "--",
-            String.append(directory, "/project"),
-            Int.to_string(leaves),
-            Int.to_string(width),
-            "records",
-        ],
-        directory,
-        "generate",
-    );
-let rows = Json.array().push(generated);
-let cold = sample(compiler, directory, "cold", false, leaves + 2);
-let _cold = rows.push(cold);
-let expected = Evidence.text(cold, "public_contract_digest");
-let warm =
-    expected != ""
-        and warm_samples(
+    let generated =
+        capture(
+            compiler,
+            [
+                "run",
+                String.append(root, "/scripts/benchmarks/compilation/scripts/Generate.terls"),
+                "--",
+                String.append(directory, "/project"),
+                Int.to_string(leaves),
+                Int.to_string(width),
+                "records",
+            ],
+            directory,
+            "generate",
+        );
+    let rows = Json.array().push(generated);
+    let cold = sample(compiler, directory, "cold", false, leaves + 2);
+    let _cold = rows.push(cold);
+    let expected = Evidence.text(cold, "public_contract_digest");
+    let warm =
+        expected != ""
+            and warm_samples(
     compiler,
     directory,
     0,
@@ -322,54 +322,54 @@ let warm =
     expected,
     leaves + 2,
 );
-let reference =
-    if {
-        Evidence.text(cold, "status") == "passed" -> sample(compiler, directory, "reference", true, leaves + 2);
-        _ -> Json.object()
-            .put("case_id", Json.string("reference"))
-            .put("status", Json.string("skipped"))
-            .put("reason", Json.string("Cold check failed; independent reference was not run."))
+    let reference =
+        if {
+            Evidence.text(cold, "status") == "passed" -> sample(compiler, directory, "reference", true, leaves + 2);
+            _ -> Json.object()
+                .put("case_id", Json.string("reference"))
+                .put("status", Json.string("skipped"))
+                .put("reason", Json.string("Cold check failed; independent reference was not run."))
+        };
+    let _reference = rows.push(reference);
+    let source_digest =
+        case Hash.sha256_tree(String.append(directory, "/project/src")) {
+            Ok(digest) -> digest;
+            _ -> ""
+        };
+    let diagnostics =
+        if {
+            name == "small" -> diagnostic_cycle(compiler, root, directory, Evidence.text(cold, "diagnostic_digest"));
+            _ -> Json.object().put("status", Json.string("not_selected"))
+        };
+    let passed =
+        Evidence.text(generated, "status") == "passed"
+            and Evidence.text(cold, "status") == "passed"
+            and warm
+            and Evidence.text(reference, "status") == "passed"
+            and Evidence.text(reference, "public_contract_digest") == expected
+            and source_digest != "";
+    when {
+        Ok(source_files) <- File.read_text_tree_excluding(String.append(directory, "/project/src"), [])
+    } else {
+        _ -> report.put("status", Json.string("failed"))
     };
-let _reference = rows.push(reference);
-let source_digest =
-    case Hash.sha256_tree(String.append(directory, "/project/src")) {
-        Ok(digest) -> digest;
-        _ -> ""
-    };
-let diagnostics =
-    if {
-        name == "small" -> diagnostic_cycle(compiler, root, directory, Evidence.text(cold, "diagnostic_digest"));
-        _ -> Json.object().put("status", Json.string("not_selected"))
-    };
-let passed =
-    Evidence.text(generated, "status") == "passed"
-        and Evidence.text(cold, "status") == "passed"
-        and warm
-        and Evidence.text(reference, "status") == "passed"
-        and Evidence.text(reference, "public_contract_digest") == expected
-        and source_digest != "";
-when {
-    Ok(source_files) <- File.read_text_tree_excluding(String.append(directory, "/project/src"), [])
-} else {
-    _ -> report.put("status", Json.string("failed"))
-};
-(let unchanged = Hash.sha256_tree(String.append(directory, "/project/src")) == Ok(source_digest);
-report
-    .put(
-        "status",
-        Json.string(
-            if {
-                passed
-                    and unchanged
-                    and (name != "small" or Evidence.text(diagnostics, "status") == "passed") -> "passed";
-                _ -> "failed"
-            },
-        ),
-    )
-    .put("source_digest", Json.string(source_digest))
-    .put("source_bytes", Json.int(source_bytes(source_files)))
-    .put("samples", rows)
-    .put("diagnostics", diagnostics))).
+    let unchanged = Hash.sha256_tree(String.append(directory, "/project/src")) == Ok(source_digest);
+    report
+        .put(
+            "status",
+            Json.string(
+                if {
+                    passed
+                        and unchanged
+                        and (name != "small" or Evidence.text(diagnostics, "status") == "passed") -> "passed";
+                    _ -> "failed"
+                },
+            ),
+        )
+        .put("source_digest", Json.string(source_digest))
+        .put("source_bytes", Json.int(source_bytes(source_files)))
+        .put("samples", rows)
+        .put("diagnostics", diagnostics).
 
 diagnostic_cycle(compiler: String, root: String, directory: String, expected: String): Json ->
     let project = String.append(directory, "/project");

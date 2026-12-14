@@ -360,55 +360,55 @@ validate(document: Json, nodes: List[GraphNode]): PolicyResult ->
     } else {
         _ -> policy_failure("policy schema version is missing")
     };
-    (let package_rows = packages(document);
-if {
-    not package_rows.valid -> policy_failure(package_rows.message);
-    _ -> let owner_values = string_inventory(document, "ownership", "responsibility");
-    case owner_values {
-        None -> policy_failure("responsibility ownership inventory has an unsupported shape");
-        Some(owners) ->
-            let decision_values = string_inventory(document, "design_candidates", "decision");
-            case decision_values {
-                None -> policy_failure("design candidate inventory has an unsupported shape");
-                Some(decisions) ->
-                    let measurement_rows = measurements(document);
-                    if {
-                        not measurement_rows.valid -> policy_failure(measurement_rows.message);
-                        _ -> let schema_diagnostics =
-                            if {
-                                schema == 1 -> package_rows.diagnostics;
-                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: unsupported schema" | package_rows.diagnostics]
-                            };
-                        let workspace_names = CargoMetadata.node_names(nodes);
-                        let package_diagnostics =
-                            if {
-                                package_rows.names == workspace_names -> schema_diagnostics;
-                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: package responsibilities do not match workspace members" | schema_diagnostics]
-                            };
-                        let owner_diagnostics =
-                            if {
-                                CargoMetadata.sort_unique(owners) == required_owners() -> package_diagnostics;
-                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: responsibility ownership inventory is incomplete" | package_diagnostics]
-                            };
-                        let decision_diagnostics =
-                            if {
-                                decision_inventory_valid(decisions) -> owner_diagnostics;
-                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: facade and internal-crate decisions are incomplete" | owner_diagnostics]
-                            };
-                        let scenario_diagnostics =
-                            if {
-                                measurement_rows.scenarios == required_scenarios() -> decision_diagnostics;
-                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: checked timing scenarios are incomplete" | decision_diagnostics]
-                            };
-                        PolicyResult(
-                            valid = true,
-                            diagnostics = List.concat(measurement_rows.diagnostics, scenario_diagnostics),
-                            message = "",
-                        )
-                    }
-            }
-    }
-}).
+    let package_rows = packages(document);
+    if {
+        not package_rows.valid -> policy_failure(package_rows.message);
+        _ -> let owner_values = string_inventory(document, "ownership", "responsibility");
+        case owner_values {
+            None -> policy_failure("responsibility ownership inventory has an unsupported shape");
+            Some(owners) ->
+                let decision_values = string_inventory(document, "design_candidates", "decision");
+                case decision_values {
+                    None -> policy_failure("design candidate inventory has an unsupported shape");
+                    Some(decisions) ->
+                        let measurement_rows = measurements(document);
+                        if {
+                            not measurement_rows.valid -> policy_failure(measurement_rows.message);
+                            _ -> let schema_diagnostics =
+                                if {
+                                    schema == 1 -> package_rows.diagnostics;
+                                    _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: unsupported schema" | package_rows.diagnostics]
+                                };
+                            let workspace_names = CargoMetadata.node_names(nodes);
+                            let package_diagnostics =
+                                if {
+                                    package_rows.names == workspace_names -> schema_diagnostics;
+                                    _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: package responsibilities do not match workspace members" | schema_diagnostics]
+                                };
+                            let owner_diagnostics =
+                                if {
+                                    CargoMetadata.sort_unique(owners) == required_owners() -> package_diagnostics;
+                                    _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: responsibility ownership inventory is incomplete" | package_diagnostics]
+                                };
+                            let decision_diagnostics =
+                                if {
+                                    decision_inventory_valid(decisions) -> owner_diagnostics;
+                                    _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: facade and internal-crate decisions are incomplete" | owner_diagnostics]
+                                };
+                            let scenario_diagnostics =
+                                if {
+                                    measurement_rows.scenarios == required_scenarios() -> decision_diagnostics;
+                                    _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: checked timing scenarios are incomplete" | decision_diagnostics]
+                                };
+                            PolicyResult(
+                                valid = true,
+                                diagnostics = List.concat(measurement_rows.diagnostics, scenario_diagnostics),
+                                message = "",
+                            )
+                        }
+                }
+        }
+    }.
 
 pub check(root: String, nodes: List[GraphNode]): PolicyResult ->
     case File.read_text(SourceInventory.child(root, "docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json")) {

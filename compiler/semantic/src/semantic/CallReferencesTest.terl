@@ -55,24 +55,24 @@ find(
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(row) <- rows.at(index);
-    Ok(origin) <- row.get("origin")
-} else {
-    _ -> Err(false)
-};
-(let actual_kind = text(row, "kind");
-let actual_name = text(row, "name");
-let actual_path = text(origin, "path");
-let name_matches = name == "" or actual_name == name;
-let path_matches = path == "" or actual_path == path;
-if {
-    actual_kind == kind and name_matches and path_matches -> if {
-        occurrence == 0 -> Ok(row);
-        _ -> find(rows, kind, name, path, occurrence - 1, index + 1, count)
+    when {
+        Ok(row) <- rows.at(index);
+        Ok(origin) <- row.get("origin")
+    } else {
+        _ -> Err(false)
     };
-    _ -> find(rows, kind, name, path, occurrence, index + 1, count)
-})).
+    let actual_kind = text(row, "kind");
+    let actual_name = text(row, "name");
+    let actual_path = text(origin, "path");
+    let name_matches = name == "" or actual_name == name;
+    let path_matches = path == "" or actual_path == path;
+    if {
+        actual_kind == kind and name_matches and path_matches -> if {
+            occurrence == 0 -> Ok(row);
+            _ -> find(rows, kind, name, path, occurrence - 1, index + 1, count)
+        };
+        _ -> find(rows, kind, name, path, occurrence, index + 1, count)
+    }.
 
 selected(
     context: Fixture,
@@ -159,16 +159,16 @@ pub local_overload_references_link_only_the_exact_selected_declaration(): Bool -
     } else {
         _ -> false
     };
-    (let valid =
-    count(left) == 1
-        and count(right) == 1
-        and text(left_target, "entity_id") == text(first, "entity_id")
-        and text(right_target, "entity_id") == text(second, "entity_id")
-        and text(left_target, "entity_id") != text(right_target, "entity_id")
-        and text(left, "status") == "partial"
-        and text(right, "status") == "partial";
-let cleaned = clean(context);
-valid and cleaned).
+    let valid =
+        count(left) == 1
+            and count(right) == 1
+            and text(left_target, "entity_id") == text(first, "entity_id")
+            and text(right_target, "entity_id") == text(second, "entity_id")
+            and text(left_target, "entity_id") != text(right_target, "entity_id")
+            and text(left, "status") == "partial"
+            and text(right, "status") == "partial";
+    let cleaned = clean(context);
+    valid and cleaned.
 
 @test
 pub imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys(): Bool ->
@@ -208,16 +208,16 @@ pub imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys(
     } else {
         _ -> false
     };
-    (let valid =
-    count(left) == 1
-        and count(right) == 1
-        and count(unused) == 0
-        and text(left_value, "source_path") == "sample.terl"
-        and text(right_value, "source_path") == "sample.terl"
-        and text(left_target, "entity_id") == text(first, "entity_id")
-        and text(right_target, "entity_id") == text(second, "entity_id");
-let cleaned = clean(context);
-valid and cleaned).
+    let valid =
+        count(left) == 1
+            and count(right) == 1
+            and count(unused) == 0
+            and text(left_value, "source_path") == "sample.terl"
+            and text(right_value, "source_path") == "sample.terl"
+            and text(left_target, "entity_id") == text(first, "entity_id")
+            and text(right_target, "entity_id") == text(second, "entity_id");
+    let cleaned = clean(context);
+    valid and cleaned.
 
 @test
 pub rejected_import_provider_trials_never_publish_references(): Bool ->
@@ -257,13 +257,13 @@ pub rejected_import_provider_trials_never_publish_references(): Bool ->
     } else {
         _ -> false
     };
-    (let valid =
-    count(left) == 1
-        and count(right) == 1
-        and text(left_signature, "module") == "one"
-        and text(right_signature, "module") == "two";
-let cleaned = clean(context);
-valid and cleaned).
+    let valid =
+        count(left) == 1
+            and count(right) == 1
+            and text(left_signature, "module") == "one"
+            and text(right_signature, "module") == "two";
+    let cleaned = clean(context);
+    valid and cleaned.
 
 @test
 pub indirect_shadowed_calls_are_unknown_without_inventing_a_same_named_target(): Bool ->
@@ -289,15 +289,15 @@ pub indirect_shadowed_calls_are_unknown_without_inventing_a_same_named_target():
     } else {
         _ -> false
     };
-    (let valid =
-    count(inventory) == 1
-        and count(references) == 0
-        and text(observation, "status") == "unavailable"
-        and text(origin, "status") == "unavailable"
-        and entity.is_null()
-        and text(references, "status") == "partial";
-let cleaned = clean(context);
-valid and cleaned).
+    let valid =
+        count(inventory) == 1
+            and count(references) == 0
+            and text(observation, "status") == "unavailable"
+            and text(origin, "status") == "unavailable"
+            and entity.is_null()
+            and text(references, "status") == "partial";
+    let cleaned = clean(context);
+    valid and cleaned.
 
 @test
 pub providers_outside_the_snapshot_keep_canonical_signature_without_a_fabricated_link(): Bool ->
@@ -323,15 +323,15 @@ pub providers_outside_the_snapshot_keep_canonical_signature_without_a_fabricated
     } else {
         _ -> false
     };
-    (let valid =
-    count(inventory) == 1
-        and text(observation, "status") == "resolved"
-        and text(signature, "module") == "std.collections.List"
-        and text(signature, "name") == "length"
-        and text(origin, "status") == "unavailable"
-        and entity.is_null();
-let cleaned = clean(context);
-valid and cleaned).
+    let valid =
+        count(inventory) == 1
+            and text(observation, "status") == "resolved"
+            and text(signature, "module") == "std.collections.List"
+            and text(signature, "name") == "length"
+            and text(origin, "status") == "unavailable"
+            and entity.is_null();
+    let cleaned = clean(context);
+    valid and cleaned.
 
 collect(rows: Json, index: Int, count: Int, mut paths: Set[String]): Result[Set[String], Bool] ->
     if {
@@ -344,13 +344,14 @@ collect(rows: Json, index: Int, count: Int, mut paths: Set[String]): Result[Set[
         } else {
             _ -> Err(false)
         };
-        (let path = text(site, "path");
-when {
-    false <- Set.contains(paths, path)
-} else {
-    _ -> Err(false)
-};
-(let _added = paths.add(path); collect(rows, index + 1, count, paths)))
+        let path = text(site, "path");
+        when {
+            false <- Set.contains(paths, path)
+        } else {
+            _ -> Err(false)
+        };
+        let _added = paths.add(path);
+        collect(rows, index + 1, count, paths)
     }.
 
 pages(
@@ -365,19 +366,19 @@ pages(
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(result) <- query(context, entity, 4_096, 10_000, cursor);
-    Ok(rows) <- result.get("facts");
-    Ok(length) <- rows.length();
-    Ok(next) <- result.get("next_cursor");
-    Ok(found) <- collect(rows, 0, length, paths)
-} else {
-    _ -> Err(false)
-};
-if {
-    next.is_null() -> Ok(Set.size(found));
-    _ -> pages(context, entity, next, found, remaining - 1)
-}).
+    when {
+        Ok(result) <- query(context, entity, 4_096, 10_000, cursor);
+        Ok(rows) <- result.get("facts");
+        Ok(length) <- rows.length();
+        Ok(next) <- result.get("next_cursor");
+        Ok(found) <- collect(rows, 0, length, paths)
+    } else {
+        _ -> Err(false)
+    };
+    if {
+        next.is_null() -> Ok(Set.size(found));
+        _ -> pages(context, entity, next, found, remaining - 1)
+    }.
 
 @test
 pub call_reference_pages_preserve_every_unique_site(): Bool ->
@@ -400,7 +401,9 @@ pub call_reference_pages_preserve_every_unique_site(): Bool ->
     } else {
         _ -> false
     };
-    (let valid = total == 6 and text(first, "status") == "partial"; let cleaned = clean(context); valid and cleaned).
+    let valid = total == 6 and text(first, "status") == "partial";
+    let cleaned = clean(context);
+    valid and cleaned.
 
 @test
 pub truncated_capture_cannot_publish_a_previously_selected_target(): Bool ->

@@ -134,12 +134,12 @@ native_sources(rows: Json, prefix: String, index: Int, count: Int, seen: Int): B
         } else {
             _ -> false
         };
-        (let path = Evidence.text(row, "source_file");
-if {
-    path.starts_with(prefix) -> Hash.sha256_file(path) == Ok(Evidence.text(row, "source_sha256"))
-        and native_sources(rows, prefix, index + 1, count, seen + 1);
-    _ -> native_sources(rows, prefix, index + 1, count, seen)
-})
+        let path = Evidence.text(row, "source_file");
+        if {
+            path.starts_with(prefix) -> Hash.sha256_file(path) == Ok(Evidence.text(row, "source_sha256"))
+                and native_sources(rows, prefix, index + 1, count, seen + 1);
+            _ -> native_sources(rows, prefix, index + 1, count, seen)
+        }
     }.
 
 /**
@@ -271,61 +271,61 @@ live_case(host: String, bootstrap: String, root: String, output: String): Bool -
     } else {
         _ -> false
     };
-    (when {
-    Ok(catalog_result) <-
-        capture(
-            host,
-            [
-                "run",
-                root + "/compiler/semantic/scripts/Entities.terls",
-                "--cache-dir",
-                output + "/live-cache",
-                "--",
-                output + "/live-store",
-                Evidence.text(snapshot, "snapshot_id"),
-                "catalog",
-            ],
-            bootstrap,
-        );
-    true <-
-        File.write_text(catalog_path, catalog_result.stdout) == Ok(Unit)
-            and File.write_text(output + "/live-catalog.stderr", catalog_result.stderr) == Ok(Unit);
-    true <- catalog_result.status == 0;
-    Some(python) <- Environment.get("TERLAN_LLM_NATIVE_PEER_PYTHON");
-    Ok(completion) <-
-        capture(
-            python,
-            [
-                "-I",
-                root + "/scripts/llm_native/peers/semantic_peer.py",
-                "--root",
-                root,
-                "--snapshot",
-                snapshot_path,
-                "--catalog",
-                catalog_path,
-                "--output",
-                output + "/live-schema-evidence.json",
-            ],
-            bootstrap,
-        )
-} else {
-    _ -> false
-};
-(let logs =
-    File.write_text(output + "/live-peer.stdout", completion.stdout) == Ok(Unit)
-        and File.write_text(output + "/live-peer.stderr", completion.stderr) == Ok(Unit);
-when {
-    Ok(peer) <- load(output + "/live-schema-evidence.json");
-    Ok(snapshot_digest) <- Hash.sha256_file(snapshot_path);
-    Ok(catalog_digest) <- Hash.sha256_file(catalog_path);
-    Ok(fixture_digest) <- Hash.sha256_file(fixture)
-} else {
-    _ -> false
-};
-completion.status == 0
-    and logs
-    and admit_peer(peer, snapshot_digest, catalog_digest, fixture_digest))).
+    when {
+        Ok(catalog_result) <-
+            capture(
+                host,
+                [
+                    "run",
+                    root + "/compiler/semantic/scripts/Entities.terls",
+                    "--cache-dir",
+                    output + "/live-cache",
+                    "--",
+                    output + "/live-store",
+                    Evidence.text(snapshot, "snapshot_id"),
+                    "catalog",
+                ],
+                bootstrap,
+            );
+        true <-
+            File.write_text(catalog_path, catalog_result.stdout) == Ok(Unit)
+                and File.write_text(output + "/live-catalog.stderr", catalog_result.stderr) == Ok(Unit);
+        true <- catalog_result.status == 0;
+        Some(python) <- Environment.get("TERLAN_LLM_NATIVE_PEER_PYTHON");
+        Ok(completion) <-
+            capture(
+                python,
+                [
+                    "-I",
+                    root + "/scripts/llm_native/peers/semantic_peer.py",
+                    "--root",
+                    root,
+                    "--snapshot",
+                    snapshot_path,
+                    "--catalog",
+                    catalog_path,
+                    "--output",
+                    output + "/live-schema-evidence.json",
+                ],
+                bootstrap,
+            )
+    } else {
+        _ -> false
+    };
+    let logs =
+        File.write_text(output + "/live-peer.stdout", completion.stdout) == Ok(Unit)
+            and File.write_text(output + "/live-peer.stderr", completion.stderr) == Ok(Unit);
+    when {
+        Ok(peer) <- load(output + "/live-schema-evidence.json");
+        Ok(snapshot_digest) <- Hash.sha256_file(snapshot_path);
+        Ok(catalog_digest) <- Hash.sha256_file(catalog_path);
+        Ok(fixture_digest) <- Hash.sha256_file(fixture)
+    } else {
+        _ -> false
+    };
+    completion.status == 0
+        and logs
+        and admit_peer(peer, snapshot_digest, catalog_digest, fixture_digest).
 
 artifact_rows(paths: List[String], prefix: String, mut output: Json): Bool ->
     case paths {
@@ -336,19 +336,23 @@ artifact_rows(paths: List[String], prefix: String, mut output: Json): Bool ->
             } else {
                 _ -> false
             };
-            (let _row =
-    output
-        .push(
-            Json.object()
-                .put(
-                    "path",
-                    Json.string(
-                        path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()),
-                    ),
-                )
-                .put("digest", Json.string(digest)),
-        );
-artifact_rows(rest, prefix, output))
+            let _row =
+                output
+                    .push(
+                        Json.object()
+                            .put(
+                                "path",
+                                Json.string(
+                                    path
+                                        .utf8_slice(
+                                            prefix.byte_size(),
+                                            path.byte_size() - prefix.byte_size(),
+                                        ),
+                                ),
+                            )
+                            .put("digest", Json.string(digest)),
+                    );
+            artifact_rows(rest, prefix, output)
     }.
 
 /**
@@ -376,54 +380,54 @@ pub run(host: String, root: String, output: String): Bool ->
                 );
             false
     };
-    (let cases = Json.array();
-let suites_passed = run_suites(host, bootstrap, root, output, suites(), cases);
-let live_passed = suites_passed and live_case(host, bootstrap, root, output);
-let fresh = Hash.sha256_file(bootstrap) == Ok(bootstrap_digest);
-let artifacts = Json.array();
-let hashed =
-    case Directory.files_recursive_excluding(output, ["snapshot-cache", "live-cache"]) {
-        Ok(paths) -> artifact_rows(paths, output + "/", artifacts);
-        _ -> false
-    };
-let passed = suites_passed and live_passed and fresh and hashed;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.semantic.snapshot-gate.v1"))
-        .put(
-            "status",
-            Json.string(
-                if {
-                    passed -> "passed";
-                    _ -> "failed"
-                },
-            ),
-        )
-        .put(
-            "bootstrap",
-            Json.object()
-                .put("path", Json.string(bootstrap))
-                .put("binary_digest", Json.string(bootstrap_digest))
-                .put("fresh", Json.bool(fresh)),
-        )
-        .put("cases", cases)
-        .put("expected_suite_count", Json.int(List.length(suites())))
-        .put("expected_test_count", Json.int(expected_test_count(suites())))
-        .put(
-            "live_schema_status",
-            Json.string(
-                if {
-                    live_passed -> "passed";
-                    _ -> "failed_or_not_run"
-                },
-            ),
-        )
-        .put("artifacts", artifacts)
-        .put(
-            "scope",
-            Json.string(
-                "LNC-004 immutable scoped snapshots and entity identities; no M1, MCP, or transaction completion claim.",
-            ),
-        );
-let saved = save(output + "/semantic-snapshots.json", report);
-passed and saved).
+    let cases = Json.array();
+    let suites_passed = run_suites(host, bootstrap, root, output, suites(), cases);
+    let live_passed = suites_passed and live_case(host, bootstrap, root, output);
+    let fresh = Hash.sha256_file(bootstrap) == Ok(bootstrap_digest);
+    let artifacts = Json.array();
+    let hashed =
+        case Directory.files_recursive_excluding(output, ["snapshot-cache", "live-cache"]) {
+            Ok(paths) -> artifact_rows(paths, output + "/", artifacts);
+            _ -> false
+        };
+    let passed = suites_passed and live_passed and fresh and hashed;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.semantic.snapshot-gate.v1"))
+            .put(
+                "status",
+                Json.string(
+                    if {
+                        passed -> "passed";
+                        _ -> "failed"
+                    },
+                ),
+            )
+            .put(
+                "bootstrap",
+                Json.object()
+                    .put("path", Json.string(bootstrap))
+                    .put("binary_digest", Json.string(bootstrap_digest))
+                    .put("fresh", Json.bool(fresh)),
+            )
+            .put("cases", cases)
+            .put("expected_suite_count", Json.int(List.length(suites())))
+            .put("expected_test_count", Json.int(expected_test_count(suites())))
+            .put(
+                "live_schema_status",
+                Json.string(
+                    if {
+                        live_passed -> "passed";
+                        _ -> "failed_or_not_run"
+                    },
+                ),
+            )
+            .put("artifacts", artifacts)
+            .put(
+                "scope",
+                Json.string(
+                    "LNC-004 immutable scoped snapshots and entity identities; no M1, MCP, or transaction completion claim.",
+                ),
+            );
+    let saved = save(output + "/semantic-snapshots.json", report);
+    passed and saved.

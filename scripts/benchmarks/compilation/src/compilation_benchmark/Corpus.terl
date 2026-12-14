@@ -86,21 +86,21 @@ pub generate(root: String, count: Int, width: Int, records: Bool): Bool ->
     } else {
         _ -> false
     };
-    (let manifest = "[package]\nname = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"terlan-vm\"\n";
-let main =
-    String.concat(
-        [
-            "module app.Main.\nimport std.core.Int.\nimport std.io.Console.{println}.\n",
-            imports(0, count, width, ""),
-            "pub main(): Unit -> println(Int.to_string(",
-            calls(0, count, "0"),
-            ")).\n",
-        ],
-    );
-save(String.append(root, "/terlan.toml"), manifest)
-    and save(String.append(root, "/src/app/Shared.terl"), shared(false, false))
-    and save(String.append(root, "/src/app/Main.terl"), main)
-    and modules(root, 0, count, width, records)).
+    let manifest = "[package]\nname = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"terlan-vm\"\n";
+    let main =
+        String.concat(
+            [
+                "module app.Main.\nimport std.core.Int.\nimport std.io.Console.{println}.\n",
+                imports(0, count, width, ""),
+                "pub main(): Unit -> println(Int.to_string(",
+                calls(0, count, "0"),
+                ")).\n",
+            ],
+        );
+    save(String.append(root, "/terlan.toml"), manifest)
+        and save(String.append(root, "/src/app/Shared.terl"), shared(false, false))
+        and save(String.append(root, "/src/app/Main.terl"), main)
+        and modules(root, 0, count, width, records).
 
 pub shared(changed: Bool, expanded: Bool): String ->
     String.concat(

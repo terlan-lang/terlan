@@ -495,17 +495,17 @@ member_dependencies(
             } else {
                 _ -> member_dependencies(manifest, rest, roots, owners, diagnostics)
             };
-            (let checked =
-    dependency_rows(
-        table,
-        sort_strings(names, List[String]()),
-        manifest.relative,
-        table_name,
-        roots,
-        owners,
-        diagnostics,
-    );
-member_dependencies(manifest, rest, roots, checked.owners, checked.diagnostics))
+            let checked =
+                dependency_rows(
+                    table,
+                    sort_strings(names, List[String]()),
+                    manifest.relative,
+                    table_name,
+                    roots,
+                    owners,
+                    diagnostics,
+                );
+            member_dependencies(manifest, rest, roots, checked.owners, checked.diagnostics)
     }.
 
 @pure
@@ -793,30 +793,30 @@ pub manifest_self_test(): Bool ->
                 );
             false
     };
-    (let root_diagnostics = workspace_package_diagnostics(root, List[String]());
-let member_diagnostics =
-    validate_members(
-        List[Manifest](fixture_manifest(member)),
-        ["crates/example/src/lib.rs"],
-        workspace_dependency_names(root),
-        List[String](),
-        List[Owner](),
-        List[String](),
-    );
-if {
-    List.length(root_diagnostics) != 0 -> let _printed =
-        eprintln(
-            "error[rust_quality.workspace_policy.manifest_self_test.root]: central workspace policy rejected",
+    let root_diagnostics = workspace_package_diagnostics(root, List[String]());
+    let member_diagnostics =
+        validate_members(
+            List[Manifest](fixture_manifest(member)),
+            ["crates/example/src/lib.rs"],
+            workspace_dependency_names(root),
+            List[String](),
+            List[Owner](),
+            List[String](),
         );
-    false;
-    List.length(member_diagnostics.diagnostics) != 0 -> let _printed =
-        eprintln(
-            "error[rust_quality.workspace_policy.manifest_self_test.member]: inherited member policy rejected",
-        );
-    false;
-    _ -> let _printed = println("Rust workspace manifest self-test passed");
-    true
-}).
+    if {
+        List.length(root_diagnostics) != 0 -> let _printed =
+            eprintln(
+                "error[rust_quality.workspace_policy.manifest_self_test.root]: central workspace policy rejected",
+            );
+        false;
+        List.length(member_diagnostics.diagnostics) != 0 -> let _printed =
+            eprintln(
+                "error[rust_quality.workspace_policy.manifest_self_test.member]: inherited member policy rejected",
+            );
+        false;
+        _ -> let _printed = println("Rust workspace manifest self-test passed");
+        true
+    }.
 
 pub member_adversarial_self_test(): Bool ->
     let invalid_lints =
@@ -838,28 +838,28 @@ pub member_adversarial_self_test(): Bool ->
                 );
             false
     };
-    (let invalid_manifest = fixture_manifest(invalid);
-let duplicate_manifest = fixture_manifest(duplicate);
-let lint_diagnostics = member_lint_diagnostics(invalid_manifest, List[String]());
-let dependency_diagnostics =
-    member_dependencies(
-        duplicate_manifest,
-        dependency_tables(),
-        workspace_dependency_names(root),
-        List[Owner](),
-        List[String](),
-    );
-if {
-    List.length(lint_diagnostics) != 1 -> let _printed =
-        eprintln(
-            "error[rust_quality.workspace_policy.member_self_test.lints]: member-owned lints accepted",
+    let invalid_manifest = fixture_manifest(invalid);
+    let duplicate_manifest = fixture_manifest(duplicate);
+    let lint_diagnostics = member_lint_diagnostics(invalid_manifest, List[String]());
+    let dependency_diagnostics =
+        member_dependencies(
+            duplicate_manifest,
+            dependency_tables(),
+            workspace_dependency_names(root),
+            List[Owner](),
+            List[String](),
         );
-    false;
-    List.length(dependency_diagnostics.diagnostics) != 1 -> let _printed =
-        eprintln(
-            "error[rust_quality.workspace_policy.member_self_test.dependency]: duplicate dependency accepted",
-        );
-    false;
-    _ -> let _printed = println("Rust workspace member adversarial self-test passed");
-    true
-}).
+    if {
+        List.length(lint_diagnostics) != 1 -> let _printed =
+            eprintln(
+                "error[rust_quality.workspace_policy.member_self_test.lints]: member-owned lints accepted",
+            );
+        false;
+        List.length(dependency_diagnostics.diagnostics) != 1 -> let _printed =
+            eprintln(
+                "error[rust_quality.workspace_policy.member_self_test.dependency]: duplicate dependency accepted",
+            );
+        false;
+        _ -> let _printed = println("Rust workspace member adversarial self-test passed");
+        true
+    }.

@@ -493,19 +493,19 @@ run_ready(root: String, owner: Owner): Decision ->
             } else {
                 _ -> reject("owner ledger exceeds the 16 MiB budget")
             };
-            (when {
-    Ok(ledger) <- Json.parse(source)
-} else {
-    _ -> reject("owner ledger is corrupt")
-};
-if {
-    not failure_evidence_valid(root, owner, ledger) -> reject("retained failed native evidence is corrupt or missing");
-    reusable(root, owner, ledger, fingerprint) -> if {
-        OwnerStorage.clean_workspace(root, workspace(owner)) -> passed(true);
-        _ -> reject("completed owner scratch cleanup failed")
-    };
-    _ -> execute(root, owner, inputs, fingerprint)
-});
+            when {
+                Ok(ledger) <- Json.parse(source)
+            } else {
+                _ -> reject("owner ledger is corrupt")
+            };
+            if {
+                not failure_evidence_valid(root, owner, ledger) -> reject("retained failed native evidence is corrupt or missing");
+                reusable(root, owner, ledger, fingerprint) -> if {
+                    OwnerStorage.clean_workspace(root, workspace(owner)) -> passed(true);
+                    _ -> reject("completed owner scratch cleanup failed")
+                };
+                _ -> execute(root, owner, inputs, fingerprint)
+            };
         Err(reason) ->
             if {
                 reason.code == NotFound -> execute(root, owner, inputs, fingerprint);
@@ -596,24 +596,24 @@ recover_unsealed(root: String, owner: Owner): Option[Decision] ->
             } else {
                 _ -> Some(reject("interrupted native log has no matching owner ledger"))
             };
-            (let inspection = OwnerNative.read_snapshot(staged_activity(root, owner));
-let decision =
-    retain_failure(
-        root,
-        owner,
-        inputs,
-        fingerprint,
-        "interrupted owner native evidence recovered",
-        inspection,
-    );
-case decision.native_inventory {
-    None -> Some(decision);
-    Some(_report) ->
-        if {
-            OwnerStorage.clean_workspace(root, workspace(owner)) -> Some(decision);
-            _ -> Some(reject("interrupted owner scratch cleanup failed"))
-        }
-})
+            let inspection = OwnerNative.read_snapshot(staged_activity(root, owner));
+            let decision =
+                retain_failure(
+                    root,
+                    owner,
+                    inputs,
+                    fingerprint,
+                    "interrupted owner native evidence recovered",
+                    inspection,
+                );
+            case decision.native_inventory {
+                None -> Some(decision);
+                Some(_report) ->
+                    if {
+                        OwnerStorage.clean_workspace(root, workspace(owner)) -> Some(decision);
+                        _ -> Some(reject("interrupted owner scratch cleanup failed"))
+                    }
+            }
     }.
 
 retain_failure(
@@ -674,48 +674,48 @@ execute(root: String, owner: Owner, inputs: Json, fingerprint: String): Decision
     } else {
         _ -> reject("cannot prepare owner scratch and running checkpoint")
     };
-    (let command =
-    Process.command("/usr/bin/env")
-        .with_arguments(
-            ["-i" | environment_arguments(
+    let command =
+        Process.command("/usr/bin/env")
+            .with_arguments(
+                ["-i" | environment_arguments(
     List.concat(
         environment,
         List.concat(OwnerArtifacts.environment(root, work, artifacts(owner)), owner.environment),
     ),
     [owner.program | owner.arguments],
 )],
-        )
-        .with_environment(environment)
-        .with_working_directory(root)
-        .with_stdin("")
-        .with_timeout_ms(owner.timeout_ms)
-        .with_output_limit_bytes(8_388_608);
-let result = Process.run(command);
-let activity = OwnerNative.read_snapshot(staged_activity(root, owner));
-let finished = finish(root, owner, inputs, fingerprint, result, activity);
-if {
-    finished.valid -> when {
-        Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, ledger_path(owner)))
-    } else {
-        _ -> reject("prepared owner ledger cannot be read; scratch preserved")
-    };
-    (let completed = recover_prepared(root, owner, ledger);
-Decision(
-    valid = completed.valid,
-    reused = false,
-    message = completed.message,
-    native_inventory = completed.native_inventory,
-));
-    _ -> let decision = retain_failure(root, owner, inputs, fingerprint, finished.message, activity);
-    case decision.native_inventory {
-        None -> decision;
-        Some(_report) ->
-            if {
-                OwnerStorage.clean_workspace(root, work) -> decision;
-                _ -> reject("owner scratch cleanup failed")
-            }
-    }
-}).
+            )
+            .with_environment(environment)
+            .with_working_directory(root)
+            .with_stdin("")
+            .with_timeout_ms(owner.timeout_ms)
+            .with_output_limit_bytes(8_388_608);
+    let result = Process.run(command);
+    let activity = OwnerNative.read_snapshot(staged_activity(root, owner));
+    let finished = finish(root, owner, inputs, fingerprint, result, activity);
+    if {
+        finished.valid -> when {
+            Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, ledger_path(owner)))
+        } else {
+            _ -> reject("prepared owner ledger cannot be read; scratch preserved")
+        };
+        let completed = recover_prepared(root, owner, ledger);
+        Decision(
+            valid = completed.valid,
+            reused = false,
+            message = completed.message,
+            native_inventory = completed.native_inventory,
+        );
+        _ -> let decision = retain_failure(root, owner, inputs, fingerprint, finished.message, activity);
+        case decision.native_inventory {
+            None -> decision;
+            Some(_report) ->
+                if {
+                    OwnerStorage.clean_workspace(root, work) -> decision;
+                    _ -> reject("owner scratch cleanup failed")
+                }
+        }
+    }.
 
 /**
  * Builds argv for env without shell evaluation or inherited build overrides.

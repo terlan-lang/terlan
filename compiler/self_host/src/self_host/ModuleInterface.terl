@@ -883,19 +883,19 @@ sum_member_symbol(
     } else {
         _ -> sum_member_fallback(owner, name, fallback_span)
     };
-    (let parameters = payload_types(payload_parts(member));
-ExportedSymbol(
-    name,
-    parameters.length(),
-    TypeDeclaration,
-    Some(owner),
-    false,
-    false,
-    member.type_parameters,
-    parameters,
-    Some(owner),
-    declaration.span,
-)).
+    let parameters = payload_types(payload_parts(member));
+    ExportedSymbol(
+        name,
+        parameters.length(),
+        TypeDeclaration,
+        Some(owner),
+        false,
+        false,
+        member.type_parameters,
+        parameters,
+        Some(owner),
+        declaration.span,
+    ).
 
 @pure
 sum_member_fallback(owner: String, name: String, span: SyntaxSpan): ExportedSymbol ->

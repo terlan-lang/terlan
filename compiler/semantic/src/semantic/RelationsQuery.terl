@@ -82,21 +82,21 @@ requirements(
             } else {
                 Err(reason) -> Err(reason)
             };
-            (let projected =
-    definition_value(selection, "declaration_requirements", row)
-        .put("bound_origins", origins.origins);
-requirements(
-    selection,
-    rows,
-    index + 1,
-    count,
-    Selected(
-        rows = found.rows.push(projected),
-        work_used = origins.work_used,
-        truncated = found.truncated,
-    ),
-    maximum,
-));
+            let projected =
+                definition_value(selection, "declaration_requirements", row)
+                    .put("bound_origins", origins.origins);
+            requirements(
+                selection,
+                rows,
+                index + 1,
+                count,
+                Selected(
+                    rows = found.rows.push(projected),
+                    work_used = origins.work_used,
+                    truncated = found.truncated,
+                ),
+                maximum,
+            );
             _ -> requirements(
                 selection,
                 rows,
@@ -127,24 +127,24 @@ contracts(selection: Selection, maximum: Int): Result[Selected, Failure] ->
                     ),
                 )
         };
-        (let evidence =
-    if {
-        kind == "shape" -> case payload.get("shape_contract") {
-            Ok(contract) -> contract;
-            _ -> Json.null()
+        let evidence =
+            if {
+                kind == "shape" -> case payload.get("shape_contract") {
+                    Ok(contract) -> contract;
+                    _ -> Json.null()
+                };
+                _ -> payload
+            };
+        if {
+            evidence.is_null() -> Ok(empty);
+            _ -> Ok(
+                Selected(
+                    rows = Json.array().push(definition_value(selection, kind + "_definition", evidence)),
+                    work_used = selection.work_used,
+                    truncated = false,
+                ),
+            )
         };
-        _ -> payload
-    };
-if {
-    evidence.is_null() -> Ok(empty);
-    _ -> Ok(
-        Selected(
-            rows = Json.array().push(definition_value(selection, kind + "_definition", evidence)),
-            work_used = selection.work_used,
-            truncated = false,
-        ),
-    )
-});
         kind == "function" or kind == "type" -> when {
             Ok(metadata) <- selection.artifact.get("requirement_observations");
             Ok(rows) <- metadata.get("requirements");
@@ -221,10 +221,10 @@ select_declaration(selection: Selection, maximum: Int): Result[Selected, Failure
     } else {
         Err(reason) -> Err(reason)
     };
-    (when {
-    Ok(rows) <- selection.artifact.get("conformance_contracts");
-    Ok(count) <- rows.length()
-} else {
-    _ -> Ok(found)
-};
-relations(rows, 0, count, found, maximum)).
+    when {
+        Ok(rows) <- selection.artifact.get("conformance_contracts");
+        Ok(count) <- rows.length()
+    } else {
+        _ -> Ok(found)
+    };
+    relations(rows, 0, count, found, maximum).

@@ -51,7 +51,10 @@ pub existing_output_is_preserved(): Bool ->
     } else {
         _ -> false
     };
-    (let refused = not Gate.run(compiler(), "LNC-001", directory); let preserved = File.read_text(String.append(directory, "/sentinel")) == Ok("preserve"); let cleaned = Directory.remove_all(directory) == Ok(Unit); refused and preserved and cleaned).
+    let refused = not Gate.run(compiler(), "LNC-001", directory);
+    let preserved = File.read_text(String.append(directory, "/sentinel")) == Ok("preserve");
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    refused and preserved and cleaned.
 
 @test
 pub unknown_selector_creates_no_output(): Bool ->
@@ -60,7 +63,11 @@ pub unknown_selector_creates_no_output(): Bool ->
     } else {
         _ -> false
     };
-    (let path = String.append(directory, "/output"); let refused = not Gate.run("missing-compiler", "M999", path); let absent = not File.exists(path); let cleaned = Directory.remove_all(directory) == Ok(Unit); refused and absent and cleaned).
+    let path = String.append(directory, "/output");
+    let refused = not Gate.run("missing-compiler", "M999", path);
+    let absent = not File.exists(path);
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    refused and absent and cleaned.
 
 @test
 pub missing_compiler_creates_no_output(): Bool ->
@@ -69,7 +76,11 @@ pub missing_compiler_creates_no_output(): Bool ->
     } else {
         _ -> false
     };
-    (let path = String.append(directory, "/output"); let refused = not Gate.run("missing-compiler", "LNC-001", path); let absent = not File.exists(path); let cleaned = Directory.remove_all(directory) == Ok(Unit); refused and absent and cleaned).
+    let path = String.append(directory, "/output");
+    let refused = not Gate.run("missing-compiler", "LNC-001", path);
+    let absent = not File.exists(path);
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    refused and absent and cleaned.
 
 @test
 pub schema_evidence_rejects_stale_missing_duplicate_and_failed_cases(): Bool ->
@@ -128,16 +139,16 @@ pub unimplemented_milestone_cannot_pass(): Bool ->
     } else {
         _ -> false
     };
-    (let output = String.append(directory, "/output");
-let refused = not Gate.run(compiler(), "M1", output);
-let recorded =
-    case File.read_text(String.append(output, "/report.json")) {
-        Ok(text) -> Evidence.text(json(text), "status") == "not_implemented";
-        _ -> false
-    };
-let expanded = Gate.planned_cases("all").length() == Ok(8);
-let cleaned = Directory.remove_all(directory) == Ok(Unit);
-refused and recorded and expanded and cleaned).
+    let output = String.append(directory, "/output");
+    let refused = not Gate.run(compiler(), "M1", output);
+    let recorded =
+        case File.read_text(String.append(output, "/report.json")) {
+            Ok(text) -> Evidence.text(json(text), "status") == "not_implemented";
+            _ -> false
+        };
+    let expanded = Gate.planned_cases("all").length() == Ok(8);
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    refused and recorded and expanded and cleaned.
 
 @test
 pub missing_or_malformed_peer_report_cannot_pass(): Bool ->
@@ -146,7 +157,11 @@ pub missing_or_malformed_peer_report_cannot_pass(): Bool ->
     } else {
         _ -> false
     };
-    (let missing = not Gate.schema_completion(directory, "expected", ["one"]); let written = File.write_text(String.append(directory, "/contract-evidence.json"), "truncated{") == Ok(Unit); let malformed = not Gate.schema_completion(directory, "expected", ["one"]); let cleaned = Directory.remove_all(directory) == Ok(Unit); missing and written and malformed and cleaned).
+    let missing = not Gate.schema_completion(directory, "expected", ["one"]);
+    let written = File.write_text(String.append(directory, "/contract-evidence.json"), "truncated{") == Ok(Unit);
+    let malformed = not Gate.schema_completion(directory, "expected", ["one"]);
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    missing and written and malformed and cleaned.
 
 @test
 pub subprocess_timeout_and_output_limit_fail(): Bool ->
@@ -181,18 +196,18 @@ pub baseline_manifest_evidence_rejects_partial_and_malformed_sets(): Bool ->
     } else {
         _ -> false
     };
-    (let empty = Baseline.phase_digest(directory, 1) == None;
-let written =
-    File.write_text(
+    let empty = Baseline.phase_digest(directory, 1) == None;
+    let written =
+        File.write_text(
     String.append(directory, "/one.json"),
     "{\"schema\":\"terlan-phase-manifest-v1\",\"module\":\"one\",\"source_hash\":1,\"interface_hash\":2}",
 ) == Ok(Unit);
-let accepted = Baseline.phase_digest(directory, 1) != None;
-let partial = Baseline.phase_digest(directory, 2) == None;
-let poisoned = File.write_text(String.append(directory, "/one.json"), "truncated{") == Ok(Unit);
-let malformed = Baseline.phase_digest(directory, 1) == None;
-let cleaned = Directory.remove_all(directory) == Ok(Unit);
-empty and written and accepted and partial and poisoned and malformed and cleaned).
+    let accepted = Baseline.phase_digest(directory, 1) != None;
+    let partial = Baseline.phase_digest(directory, 2) == None;
+    let poisoned = File.write_text(String.append(directory, "/one.json"), "truncated{") == Ok(Unit);
+    let malformed = Baseline.phase_digest(directory, 1) == None;
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    empty and written and accepted and partial and poisoned and malformed and cleaned.
 
 @test
 pub property_inventory_rejects_empty_and_duplicate_registration(): Bool ->
@@ -201,20 +216,20 @@ pub property_inventory_rejects_empty_and_duplicate_registration(): Bool ->
     } else {
         _ -> false
     };
-    (let folder = String.append(directory, "/tests/fixtures/llm_native");
-let created = Directory.create_all(folder) == Ok(Unit);
-let path = String.append(folder, "/property-cases.json");
-let empty_written = File.write_text(path, "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[]}") == Ok(Unit);
-let empty = not Baseline.property_inventory(directory);
-let duplicate_written =
-    File.write_text(
+    let folder = String.append(directory, "/tests/fixtures/llm_native");
+    let created = Directory.create_all(folder) == Ok(Unit);
+    let path = String.append(folder, "/property-cases.json");
+    let empty_written = File.write_text(path, "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[]}") == Ok(Unit);
+    let empty = not Baseline.property_inventory(directory);
+    let duplicate_written =
+        File.write_text(
     path,
     "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[{\"property\":\"provenance\",\"case_id\":\"one\"},{\"property\":\"provenance\",\"case_id\":\"two\"}]}",
 ) == Ok(Unit);
-let duplicate = not Baseline.property_inventory(directory);
-let actual = Baseline.property_inventory(Environment.current_directory());
-let cleaned = Directory.remove_all(directory) == Ok(Unit);
-created and empty_written and empty and duplicate_written and duplicate and actual and cleaned).
+    let duplicate = not Baseline.property_inventory(directory);
+    let actual = Baseline.property_inventory(Environment.current_directory());
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    created and empty_written and empty and duplicate_written and duplicate and actual and cleaned.
 
 @test
 pub baseline_preserves_timeout_diagnostic(): Bool ->
@@ -223,14 +238,14 @@ pub baseline_preserves_timeout_diagnostic(): Bool ->
     } else {
         _ -> false
     };
-    (let row = Baseline.capture_bounded("/bin/sh", ["-c", "sleep 5"], directory, "timeout", 20);
-let correct =
-    Evidence.text(row, "status") == "failed"
-        and Evidence.text(row, "failure_kind") == "timed_out"
-        and Evidence.number(row, "timeout_ms") == 20
-        and Evidence.text(row, "reason") != "";
-let cleaned = Directory.remove_all(directory) == Ok(Unit);
-correct and cleaned).
+    let row = Baseline.capture_bounded("/bin/sh", ["-c", "sleep 5"], directory, "timeout", 20);
+    let correct =
+        Evidence.text(row, "status") == "failed"
+            and Evidence.text(row, "failure_kind") == "timed_out"
+            and Evidence.number(row, "timeout_ms") == 20
+            and Evidence.text(row, "reason") != "";
+    let cleaned = Directory.remove_all(directory) == Ok(Unit);
+    correct and cleaned.
 
 @test
 pub snapshot_gate_rejects_empty_peer_and_stale_compiled_sources(): Bool ->
@@ -257,23 +272,23 @@ pub snapshot_gate_rejects_empty_peer_and_stale_compiled_sources(): Bool ->
     } else {
         _ -> false
     };
-    (let rows =
-    Json.array()
-        .push(
-            Json.object()
-                .put("source_file", Json.string(root + "/compiler/semantic/source.terl"))
-                .put("source_sha256", Json.string(Hash.sha256("initial"))),
-        );
-let report =
-    Json.object()
-        .put(
-            "native_callable_evidence",
-            Json.object()
-                .put("schema", Json.string("terlan.native-callable-evidence/v1"))
-                .put("declarations", rows),
-        );
-let fresh = SnapshotGate.current_sources(report, root);
-let changed = File.write_text(root + "/compiler/semantic/source.terl", "edited") == Ok(Unit);
-let stale_sources = not SnapshotGate.current_sources(report, root);
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-valid_peer and stale_peer and empty_peer and fresh and changed and stale_sources and cleaned).
+    let rows =
+        Json.array()
+            .push(
+                Json.object()
+                    .put("source_file", Json.string(root + "/compiler/semantic/source.terl"))
+                    .put("source_sha256", Json.string(Hash.sha256("initial"))),
+            );
+    let report =
+        Json.object()
+            .put(
+                "native_callable_evidence",
+                Json.object()
+                    .put("schema", Json.string("terlan.native-callable-evidence/v1"))
+                    .put("declarations", rows),
+            );
+    let fresh = SnapshotGate.current_sources(report, root);
+    let changed = File.write_text(root + "/compiler/semantic/source.terl", "edited") == Ok(Unit);
+    let stale_sources = not SnapshotGate.current_sources(report, root);
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    valid_peer and stale_peer and empty_peer and fresh and changed and stale_sources and cleaned.

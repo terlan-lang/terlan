@@ -35,18 +35,18 @@ size(mut document: Json, remaining: Int): Result[Json, Failure] ->
                 ),
             )
     };
-    (let actual = Json.to_string(document).byte_size();
-if {
-    actual == recorded -> Ok(document);
-    remaining > 0 -> let _size = document.put("result_bytes", Json.int(actual));
-    size(document, remaining - 1);
-    _ -> Err(
-        Failure(
-            code = "semantic.query.result",
-            message = "Canonical byte accounting did not converge.",
-        ),
-    )
-}).
+    let actual = Json.to_string(document).byte_size();
+    if {
+        actual == recorded -> Ok(document);
+        remaining > 0 -> let _size = document.put("result_bytes", Json.int(actual));
+        size(document, remaining - 1);
+        _ -> Err(
+            Failure(
+                code = "semantic.query.result",
+                message = "Canonical byte accounting did not converge.",
+            ),
+        )
+    }.
 
 result(
     request: Request,
@@ -88,30 +88,30 @@ payload_budget(request: Request, limits: Json): Result[Int, Failure] ->
                 Failure(code = "semantic.query.result", message = "Cannot copy result limitations."),
             )
     };
-    (let _limit = copy.push(page_limit());
-when {
-    Ok(envelope) <-
-        result(
-            request,
-            Json.array(),
-            "partial",
-            copy,
-            Json.string("c:0000000000000000000000000000000000000000000000000000000000000000"),
-            request.limits.max_work,
+    let _limit = copy.push(page_limit());
+    when {
+        Ok(envelope) <-
+            result(
+                request,
+                Json.array(),
+                "partial",
+                copy,
+                Json.string("c:0000000000000000000000000000000000000000000000000000000000000000"),
+                request.limits.max_work,
+            )
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    let bytes = Json.to_string(envelope).byte_size();
+    if {
+        bytes < request.limits.max_bytes -> Ok(request.limits.max_bytes - bytes);
+        _ -> Err(
+            Failure(
+                code = "semantic.query.byte_limit",
+                message = "Byte budget is smaller than the required result metadata and continuation envelope.",
+            ),
         )
-} else {
-    Err(reason) -> Err(reason)
-};
-(let bytes = Json.to_string(envelope).byte_size();
-if {
-    bytes < request.limits.max_bytes -> Ok(request.limits.max_bytes - bytes);
-    _ -> Err(
-        Failure(
-            code = "semantic.query.byte_limit",
-            message = "Byte budget is smaller than the required result metadata and continuation envelope.",
-        ),
-    )
-})).
+    }.
 
 scan(
     selection: Selection,
@@ -162,32 +162,32 @@ scan(
                         ),
                     )
             };
-            (let next_bytes =
-    payload_bytes + Json.to_string(projected).byte_size() + if {
+            let next_bytes =
+                payload_bytes + Json.to_string(projected).byte_size() + if {
     length > 0 -> 1;
     _ -> 0
 };
-if {
-    next_bytes > maximum_payload and length == 0 -> Err(
-        Failure(
-            code = "semantic.query.byte_limit",
-            message = "A selected fact exceeds this page's byte budget. Increase the budget or select a narrower semantic entity.",
-        ),
-    );
-    next_bytes > maximum_payload -> Ok(Page(facts = facts, offset = index, work_used = used + 1, truncated = true));
-    _ -> let _fact = facts.push(projected);
-    scan(
-        selection,
-        prepared,
-        request,
-        facts,
-        index + 1,
-        count,
-        used + 1,
-        next_bytes,
-        maximum_payload,
-    )
-})
+            if {
+                next_bytes > maximum_payload and length == 0 -> Err(
+                    Failure(
+                        code = "semantic.query.byte_limit",
+                        message = "A selected fact exceeds this page's byte budget. Increase the budget or select a narrower semantic entity.",
+                    ),
+                );
+                next_bytes > maximum_payload -> Ok(Page(facts = facts, offset = index, work_used = used + 1, truncated = true));
+                _ -> let _fact = facts.push(projected);
+                scan(
+                    selection,
+                    prepared,
+                    request,
+                    facts,
+                    index + 1,
+                    count,
+                    used + 1,
+                    next_bytes,
+                    maximum_payload,
+                )
+            }
         }
     }.
 
@@ -204,7 +204,8 @@ continuation(
         } else {
             Err(reason) -> Err(reason)
         };
-        (let _limit = limits.push(page_limit()); Ok(Json.string(id)));
+        let _limit = limits.push(page_limit());
+        Ok(Json.string(id));
         _ -> Ok(Json.null())
     }.
 
@@ -223,152 +224,152 @@ pub execute(store: String, request: Request): Result[Json, Failure] ->
                 ),
             )
     };
-    (when {
-    Ok(snapshot) <- SnapshotStore.load(store, request.snapshot_id);
-    Ok(artifact) <- SnapshotStore.compiler_artifact(store, request.snapshot_id)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.snapshot",
-                message = "Snapshot is missing, corrupt, or incomplete.",
-            ),
-        )
-};
-(when {
-    Ok(selection) <- EntityLookup.resolve(artifact, request)
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(prepared) <- QueryProjection.prepare(selection, request.fact, request.limits.max_work)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let projection =
-    Hash.sha256_domain_framed(
-        "terlan.semantic.query-projection.v1",
-        [
-            prepared.format,
-            prepared.status,
-            Json.to_string(prepared.rows),
-            Json.to_string(prepared.limitations),
-        ],
-    );
-when {
-    Ok(offset) <- QueryCursor.load(store, request, projection)
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(count) <- prepared.rows.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Compiler record stream is malformed.",
-            ),
-        )
-};
-(when {
-    true <- offset <= count
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.cursor.offset",
-                message = "Continuation is outside the selected compiler record stream.",
-            ),
-        )
-};
-(when {
-    Ok(limits) <- Json.parse(Json.to_string(prepared.limitations))
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.result",
-                message = "Cannot preserve query analysis limits.",
-            ),
-        )
-};
-(let invalid_context =
-    case snapshot.get("analysis") {
-        Ok(analysis) -> EntityLookup.text(analysis, "status") == "invalid";
-        _ -> true
-    };
-let _invalid =
-    if {
-        invalid_context -> limits
-            .push(
-                QueryProjection.limitation(
-                    "semantic.query.invalid_context",
-                    "Some snapshot sources were rejected; available facts are conditional on the declared interface context.",
+    when {
+        Ok(snapshot) <- SnapshotStore.load(store, request.snapshot_id);
+        Ok(artifact) <- SnapshotStore.compiler_artifact(store, request.snapshot_id)
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.snapshot",
+                    message = "Snapshot is missing, corrupt, or incomplete.",
                 ),
-            );
-        _ -> limits
+            )
     };
-when {
-    Ok(maximum_payload) <- payload_budget(request, limits)
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(page) <-
-        scan(
-            selection,
-            prepared,
-            request,
-            Json.array(),
-            offset,
-            count,
-            prepared.work_used,
-            0,
-            maximum_payload,
-        )
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    true <- not page.truncated or page.offset > offset
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.work_limit",
-                message = "Work budget was exhausted by selection and preparation. Increase it to make page progress.",
-            ),
-        )
-};
-(when {
-    Ok(cursor) <- continuation(store, request, projection, page, limits)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let status =
-    if {
-        prepared.status == "unavailable" -> "unavailable";
-        page.truncated or invalid_context -> "partial";
-        _ -> prepared.status
+    when {
+        Ok(selection) <- EntityLookup.resolve(artifact, request)
+    } else {
+        Err(reason) -> Err(reason)
     };
-when {
-    Ok(document) <- result(request, page.facts, status, limits, cursor, page.work_used)
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    true <- Json.to_string(document).byte_size() <= request.limits.max_bytes
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.byte_limit",
-                message = "Canonical result exceeds the requested byte budget.",
-            ),
-        )
-};
-Ok(document)))))))))))))).
+    when {
+        Ok(prepared) <- QueryProjection.prepare(selection, request.fact, request.limits.max_work)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    let projection =
+        Hash.sha256_domain_framed(
+            "terlan.semantic.query-projection.v1",
+            [
+                prepared.format,
+                prepared.status,
+                Json.to_string(prepared.rows),
+                Json.to_string(prepared.limitations),
+            ],
+        );
+    when {
+        Ok(offset) <- QueryCursor.load(store, request, projection)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        Ok(count) <- prepared.rows.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.artifact",
+                    message = "Compiler record stream is malformed.",
+                ),
+            )
+    };
+    when {
+        true <- offset <= count
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.cursor.offset",
+                    message = "Continuation is outside the selected compiler record stream.",
+                ),
+            )
+    };
+    when {
+        Ok(limits) <- Json.parse(Json.to_string(prepared.limitations))
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.result",
+                    message = "Cannot preserve query analysis limits.",
+                ),
+            )
+    };
+    let invalid_context =
+        case snapshot.get("analysis") {
+            Ok(analysis) -> EntityLookup.text(analysis, "status") == "invalid";
+            _ -> true
+        };
+    let _invalid =
+        if {
+            invalid_context -> limits
+                .push(
+                    QueryProjection.limitation(
+                        "semantic.query.invalid_context",
+                        "Some snapshot sources were rejected; available facts are conditional on the declared interface context.",
+                    ),
+                );
+            _ -> limits
+        };
+    when {
+        Ok(maximum_payload) <- payload_budget(request, limits)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        Ok(page) <-
+            scan(
+                selection,
+                prepared,
+                request,
+                Json.array(),
+                offset,
+                count,
+                prepared.work_used,
+                0,
+                maximum_payload,
+            )
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        true <- not page.truncated or page.offset > offset
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.work_limit",
+                    message = "Work budget was exhausted by selection and preparation. Increase it to make page progress.",
+                ),
+            )
+    };
+    when {
+        Ok(cursor) <- continuation(store, request, projection, page, limits)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    let status =
+        if {
+            prepared.status == "unavailable" -> "unavailable";
+            page.truncated or invalid_context -> "partial";
+            _ -> prepared.status
+        };
+    when {
+        Ok(document) <- result(request, page.facts, status, limits, cursor, page.work_used)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    when {
+        true <- Json.to_string(document).byte_size() <= request.limits.max_bytes
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.byte_limit",
+                    message = "Canonical result exceeds the requested byte budget.",
+                ),
+            )
+    };
+    Ok(document).
 
 pub run(store: String, value: Json): Result[Json, Failure] ->
     when {

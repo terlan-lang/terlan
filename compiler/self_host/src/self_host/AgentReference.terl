@@ -104,19 +104,19 @@ dispatch(position: String, expected_snapshot: Option[String], new_name: Option[S
                     .to_string(),
             )
     };
-    (let response =
-    case File.read_text(path) {
-        Ok(source) ->
-            analyze(
-                source,
-                ProjectedInterfaceCatalog.load(manifest),
-                offset,
-                expected_snapshot,
-                new_name,
-            );
-        Err(reason) -> failure("agent.reference.source", reason.message)
-    };
-println(response.to_string())).
+    let response =
+        case File.read_text(path) {
+            Ok(source) ->
+                analyze(
+                    source,
+                    ProjectedInterfaceCatalog.load(manifest),
+                    offset,
+                    expected_snapshot,
+                    new_name,
+                );
+            Err(reason) -> failure("agent.reference.source", reason.message)
+        };
+    println(response.to_string()).
 
 analyze(
     source: String,

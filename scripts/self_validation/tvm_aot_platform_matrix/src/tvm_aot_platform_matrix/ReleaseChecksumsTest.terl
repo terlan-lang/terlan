@@ -25,28 +25,28 @@ pub checksum_rows_preserve_order_and_reject_missing_inputs(): Bool ->
     } else {
         _ -> false
     };
-    (let path = root + "/payload";
-let written = File.write_text(path, "abc");
-let result =
-    case written {
-        Err(_) -> false;
-        Ok(_) ->
-            let expected = digest() + "  first.txt\n" + digest() + "  λ/second.txt\n";
-            assert_equal(
+    let path = root + "/payload";
+    let written = File.write_text(path, "abc");
+    let result =
+        case written {
+            Err(_) -> false;
+            Ok(_) ->
+                let expected = digest() + "  first.txt\n" + digest() + "  λ/second.txt\n";
+                assert_equal(
     Some(expected),
     ReleaseChecksums.render(
         [Hash.labeled_file(path, "first.txt"), Hash.labeled_file(path, "λ/second.txt")],
     ),
 )
-                and assert_equal(Some(""), ReleaseChecksums.render([]))
-                and assert_equal(None, ReleaseChecksums.render([Hash.labeled_file(root + "/missing", "missing")]))
-    };
-let cleaned = Directory.remove_all(root);
-result
-    and (case cleaned {
+                    and assert_equal(Some(""), ReleaseChecksums.render([]))
+                    and assert_equal(None, ReleaseChecksums.render([Hash.labeled_file(root + "/missing", "missing")]))
+        };
+    let cleaned = Directory.remove_all(root);
+    result
+        and (case cleaned {
     Ok(_) -> true;
     Err(_) -> false
-})).
+}).
 
 @test
 pub release_sized_checksum_inventory_fits_the_normal_heap(): Bool ->
@@ -55,10 +55,10 @@ pub release_sized_checksum_inventory_fits_the_normal_heap(): Bool ->
     } else {
         _ -> false
     };
-    (let path = root + "/payload";
-let written = File.write_text(path, "abc");
-let result =
-    (when {
+    let path = root + "/payload";
+    let written = File.write_text(path, "abc");
+    let result =
+        (when {
     Ok(_) <- written;
     Some(output) <- ReleaseChecksums.render(files(8_000, path, []))
 } else {
@@ -67,9 +67,9 @@ let result =
 output.starts_with(digest() + "  share/terlan/std/generated/Item1.terl\n")
     and output.ends_with(digest() + "  share/terlan/std/generated/Item8000.terl\n")
     and assert_equal(8_001, std.collections.List.length(output.split("\n"))));
-let cleaned = Directory.remove_all(root);
-result
-    and (case cleaned {
+    let cleaned = Directory.remove_all(root);
+    result
+        and (case cleaned {
     Ok(_) -> true;
     Err(_) -> false
-})).
+}).

@@ -137,18 +137,18 @@ pub smoke(root: String): Bool ->
     } else {
         _ -> failure("inputs", "release platform or version is unavailable")
     };
-    (let artifact = ReleasePayload.child(ReleasePayload.child(root, "dist"), platform.artifact);
-let checksum = String.append(artifact, ".sha256");
-if {
-    not File.exists(artifact) -> failure("artifact", "release archive is missing");
-    not File.exists(checksum) -> failure("artifact", "release checksum is missing");
-    _ -> case Directory.create_temporary("terlan-installer-artifact-smoke.") {
-        Err(_reason) -> failure("temporary", "cannot create temporary directory");
-        Ok(temporary) ->
-            let valid = smoke_in(root, temporary, artifact, checksum, platform, version);
-            cleanup(temporary, valid)
-    }
-}).
+    let artifact = ReleasePayload.child(ReleasePayload.child(root, "dist"), platform.artifact);
+    let checksum = String.append(artifact, ".sha256");
+    if {
+        not File.exists(artifact) -> failure("artifact", "release archive is missing");
+        not File.exists(checksum) -> failure("artifact", "release checksum is missing");
+        _ -> case Directory.create_temporary("terlan-installer-artifact-smoke.") {
+            Err(_reason) -> failure("temporary", "cannot create temporary directory");
+            Ok(temporary) ->
+                let valid = smoke_in(root, temporary, artifact, checksum, platform, version);
+                cleanup(temporary, valid)
+        }
+    }.
 
 cleanup(temporary: String, valid: Bool): Bool ->
     ReleaseCleanup.cleanup(temporary, valid).
@@ -351,7 +351,8 @@ write_staged_report(root: String, seal: String, artifact_hash: String): Bool ->
     } else {
         _ -> false
     };
-    (let _printed = println("Staged distribution verification passed"); true).
+    let _printed = println("Staged distribution verification passed");
+    true.
 
 /**
  * Installs the sealed host artifact from a local mirror and proves rollback.

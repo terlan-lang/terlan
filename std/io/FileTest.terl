@@ -185,10 +185,10 @@ pub timestamps_restore_metadata_after_a_temporary_rewrite(): Bool ->
     } else {
         _ -> false
     };
-    (let removed = delete(file);
-before.accessed_unix_ns == restored.accessed_unix_ns
-    and before.modified_unix_ns == restored.modified_unix_ns
-    and removed == Ok(Unit)).
+    let removed = delete(file);
+    before.accessed_unix_ns == restored.accessed_unix_ns
+        and before.modified_unix_ns == restored.modified_unix_ns
+        and removed == Ok(Unit).
 
 @test
 pub executable_marker_roundtrips_through_the_typed_file_api(): Bool ->

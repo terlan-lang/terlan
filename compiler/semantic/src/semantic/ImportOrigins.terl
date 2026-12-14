@@ -49,46 +49,46 @@ declarations(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(row) <- rows.at(index);
-    Ok(payload) <- row.get("payload")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Provider declaration inventory is incomplete.",
-            ),
-        )
-};
-if {
-    (EntityLookup.text(payload, "kind") == "struct" and declaration_kind == "struct"
+        when {
+            Ok(row) <- rows.at(index);
+            Ok(payload) <- row.get("payload")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Provider declaration inventory is incomplete.",
+                    ),
+                )
+        };
+        if {
+            (EntityLookup.text(payload, "kind") == "struct" and declaration_kind == "struct"
     or DeclarationEntities.kind(payload) == declaration_kind)
-        and EntityLookup.text(payload, "name") == EntityLookup.text(binding, "source_name") -> when {
-        Ok(entity) <-
-            DeclarationEntities.entity(
+                and EntityLookup.text(payload, "name") == EntityLookup.text(binding, "source_name") -> when {
+                Ok(entity) <-
+                    DeclarationEntities.entity(
+                        artifact,
+                        EntityLookup.module_name(artifact),
+                        snapshot,
+                        Hash.sha256(Json.to_string(artifact)),
+                        row,
+                    )
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            Ok(Found(found = true, entity = entity, binding = binding, used = work));
+            _ -> declarations(
                 artifact,
-                EntityLookup.module_name(artifact),
                 snapshot,
-                Hash.sha256(Json.to_string(artifact)),
-                row,
+                binding,
+                declaration_kind,
+                rows,
+                index + 1,
+                count,
+                work,
+                maximum,
             )
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    Ok(Found(found = true, entity = entity, binding = binding, used = work));
-    _ -> declarations(
-        artifact,
-        snapshot,
-        binding,
-        declaration_kind,
-        rows,
-        index + 1,
-        count,
-        work,
-        maximum,
-    )
-})
+        }
     }.
 
 provider(
@@ -108,36 +108,46 @@ provider(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(source_row) <- units.at(index);
-    Ok(artifact) <- source_row.get("export")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Provider source-set inventory is incomplete.",
-            ),
-        )
-};
-if {
-    EntityLookup.module_name(artifact) == EntityLookup.text(binding, "source_module")
-        and (EntityLookup.text(artifact, "status") == "checked"
+        when {
+            Ok(source_row) <- units.at(index);
+            Ok(artifact) <- source_row.get("export")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Provider source-set inventory is incomplete.",
+                    ),
+                )
+        };
+        if {
+            EntityLookup.module_name(artifact) == EntityLookup.text(binding, "source_module")
+                and (EntityLookup.text(artifact, "status") == "checked"
     or EntityLookup.text(artifact, "status") == "interface_only") -> when {
-        Ok(rows) <- artifact.get("source_declarations");
-        Ok(row_count) <- rows.length()
-    } else {
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.query.artifact",
-                    message = "Provider declarations are missing.",
-                ),
-            )
-    };
-    declarations(artifact, snapshot, binding, declaration_kind, rows, 0, row_count, work, maximum);
-    _ -> provider(units, snapshot, binding, declaration_kind, index + 1, count, work, maximum)
-})
+                Ok(rows) <- artifact.get("source_declarations");
+                Ok(row_count) <- rows.length()
+            } else {
+                _ ->
+                    Err(
+                        Failure(
+                            code = "semantic.query.artifact",
+                            message = "Provider declarations are missing.",
+                        ),
+                    )
+            };
+            declarations(
+                artifact,
+                snapshot,
+                binding,
+                declaration_kind,
+                rows,
+                0,
+                row_count,
+                work,
+                maximum,
+            );
+            _ -> provider(units, snapshot, binding, declaration_kind, index + 1, count, work, maximum)
+        }
     }.
 
 imports(
@@ -158,37 +168,47 @@ imports(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(binding) <- rows.at(index)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Resolved import inventory is incomplete.",
-            ),
-        )
-};
-if {
-    EntityLookup.text(binding, "kind") == import_kind
-        and EntityLookup.text(binding, "local_name") == name -> when {
-        Ok(units) <- selection.context.get("units");
-        Ok(unit_count) <- units.length()
-    } else {
-        _ -> Ok(missing(binding, work))
-    };
-    provider(
-        units,
-        EntityLookup.text(selection.entity, "snapshot_id"),
-        binding,
-        declaration_kind,
-        0,
-        unit_count,
-        work,
-        maximum,
-    );
-    _ -> imports(selection, name, import_kind, declaration_kind, rows, index + 1, count, work, maximum)
-})
+        when {
+            Ok(binding) <- rows.at(index)
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Resolved import inventory is incomplete.",
+                    ),
+                )
+        };
+        if {
+            EntityLookup.text(binding, "kind") == import_kind
+                and EntityLookup.text(binding, "local_name") == name -> when {
+                Ok(units) <- selection.context.get("units");
+                Ok(unit_count) <- units.length()
+            } else {
+                _ -> Ok(missing(binding, work))
+            };
+            provider(
+                units,
+                EntityLookup.text(selection.entity, "snapshot_id"),
+                binding,
+                declaration_kind,
+                0,
+                unit_count,
+                work,
+                maximum,
+            );
+            _ -> imports(
+                selection,
+                name,
+                import_kind,
+                declaration_kind,
+                rows,
+                index + 1,
+                count,
+                work,
+                maximum,
+            )
+        }
     }.
 
 pub resolve_kind(

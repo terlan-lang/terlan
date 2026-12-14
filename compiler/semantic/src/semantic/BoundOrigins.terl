@@ -120,26 +120,26 @@ scan(
             } else {
                 Err(reason) -> Err(reason)
             };
-            (let status =
-    if {
-        found.found -> "resolved";
-        _ -> "unavailable"
-    };
-let reason =
-    if {
-        found.found -> Json.null();
-        not found.binding.is_null() -> Json.string("provider_outside_snapshot_or_unavailable");
-        _ -> Json.string("no_exact_checked_trait_origin")
-    };
-let link =
-    Json.object()
-        .put("bound_index", Json.int(index))
-        .put("trait_name", Json.string(name))
-        .put("binding", found.binding)
-        .put("entity", found.entity)
-        .put("status", Json.string(status))
-        .put("reason", reason);
-scan(selection, bounds, index + 1, count, output.push(link), found.used, maximum))
+            let status =
+                if {
+                    found.found -> "resolved";
+                    _ -> "unavailable"
+                };
+            let reason =
+                if {
+                    found.found -> Json.null();
+                    not found.binding.is_null() -> Json.string("provider_outside_snapshot_or_unavailable");
+                    _ -> Json.string("no_exact_checked_trait_origin")
+                };
+            let link =
+                Json.object()
+                    .put("bound_index", Json.int(index))
+                    .put("trait_name", Json.string(name))
+                    .put("binding", found.binding)
+                    .put("entity", found.entity)
+                    .put("status", Json.string(status))
+                    .put("reason", reason);
+            scan(selection, bounds, index + 1, count, output.push(link), found.used, maximum)
         }
     }.
 

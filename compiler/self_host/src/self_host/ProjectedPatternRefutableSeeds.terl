@@ -25,14 +25,14 @@ pub binding_seeds(
     } else {
         _ -> List[PatternTypeSeed]()
     };
-    (let key = String.concat(["binding:", source_type]);
-case cache.get(node_id) {
-    Some(entry) where entry.key == key -> entry.seeds;
-    _ ->
-        let seeds = pattern_seeds(PatternSeedInput(pattern_node, node_id + 1, source_type, catalog));
-        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
-        seeds
-}).
+    let key = String.concat(["binding:", source_type]);
+    case cache.get(node_id) {
+        Some(entry) where entry.key == key -> entry.seeds;
+        _ ->
+            let seeds = pattern_seeds(PatternSeedInput(pattern_node, node_id + 1, source_type, catalog));
+            let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+            seeds
+    }.
 
 refutable_source_types(
     values: List[ProjectedExpressionNode],
@@ -101,11 +101,11 @@ pub let_refutable_seeds(
     } else {
         _ -> List[PatternTypeSeed]()
     };
-    (let key = String.concat(["let-refutable:", source_type]);
-case cache.get(node_id) {
-    Some(entry) where entry.key == key -> entry.seeds;
-    _ ->
-        let seeds = refutable_fallback_seeds(value.children, node_id + 1, source_type, catalog);
-        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
-        seeds
-}).
+    let key = String.concat(["let-refutable:", source_type]);
+    case cache.get(node_id) {
+        Some(entry) where entry.key == key -> entry.seeds;
+        _ ->
+            let seeds = refutable_fallback_seeds(value.children, node_id + 1, source_type, catalog);
+            let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+            seeds
+    }.

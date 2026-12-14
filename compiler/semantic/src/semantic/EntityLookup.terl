@@ -78,37 +78,37 @@ declarations(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(row) <- rows.at(index);
-    Ok(payload) <- row.get("payload")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked declaration inventory is incomplete.",
-            ),
-        )
-};
-if {
-    DeclarationEntities.kind(payload) == "" -> declarations(artifact, rows, digest, request, index + 1, count, next_work);
-    _ -> when {
-        Ok(entity) <-
-            DeclarationEntities.entity(
-                artifact,
-                module_name(artifact),
-                request.snapshot_id,
-                digest,
-                row,
-            )
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    if {
-        text(entity, "entity_id") == request.target.entity_id -> Ok(matched(entity, row, next_work));
-        _ -> declarations(artifact, rows, digest, request, index + 1, count, next_work)
-    }
-})
+        when {
+            Ok(row) <- rows.at(index);
+            Ok(payload) <- row.get("payload")
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Checked declaration inventory is incomplete.",
+                    ),
+                )
+        };
+        if {
+            DeclarationEntities.kind(payload) == "" -> declarations(artifact, rows, digest, request, index + 1, count, next_work);
+            _ -> when {
+                Ok(entity) <-
+                    DeclarationEntities.entity(
+                        artifact,
+                        module_name(artifact),
+                        request.snapshot_id,
+                        digest,
+                        row,
+                    )
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            if {
+                text(entity, "entity_id") == request.target.entity_id -> Ok(matched(entity, row, next_work));
+                _ -> declarations(artifact, rows, digest, request, index + 1, count, next_work)
+            }
+        }
     }.
 
 bindings(
@@ -128,22 +128,22 @@ bindings(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(row) <- rows.at(index);
-    Ok(entity) <- Entities.entity(artifact, core, row, request.snapshot_id, digest)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked lexical identity inventory is incomplete.",
-            ),
-        )
-};
-if {
-    text(entity, "entity_id") == request.target.entity_id -> Ok(matched(entity, row, next_work));
-    _ -> bindings(artifact, core, rows, digest, request, index + 1, count, next_work)
-})
+        when {
+            Ok(row) <- rows.at(index);
+            Ok(entity) <- Entities.entity(artifact, core, row, request.snapshot_id, digest)
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Checked lexical identity inventory is incomplete.",
+                    ),
+                )
+        };
+        if {
+            text(entity, "entity_id") == request.target.entity_id -> Ok(matched(entity, row, next_work));
+            _ -> bindings(artifact, core, rows, digest, request, index + 1, count, next_work)
+        }
     }.
 
 in_unit(artifact: Json, request: Request, used: Int): Result[Search, Failure] ->
@@ -190,31 +190,40 @@ in_unit(artifact: Json, request: Request, used: Int): Result[Search, Failure] ->
                         ),
                     )
             };
-            (let digest = Hash.sha256(Json.to_string(artifact));
-when {
-    Ok(found) <- declarations(artifact, rows, digest, request, 0, count, next_work)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    found.found -> Ok(found);
-    text(artifact, "status") == "interface_only" -> Ok(found);
-    _ -> when {
-        Ok(core) <- artifact.get("core");
-        Ok(evidence) <- core.get("binding_identities");
-        Ok(binding_rows) <- evidence.get("bindings");
-        Ok(binding_count) <- binding_rows.length()
-    } else {
-        _ ->
-            Err(
-                Failure(
-                    code = "semantic.query.artifact",
-                    message = "Compiler lexical evidence is missing.",
-                ),
-            )
-    };
-    bindings(artifact, core, binding_rows, digest, request, 0, binding_count, found.work_used)
-})
+            let digest = Hash.sha256(Json.to_string(artifact));
+            when {
+                Ok(found) <- declarations(artifact, rows, digest, request, 0, count, next_work)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            if {
+                found.found -> Ok(found);
+                text(artifact, "status") == "interface_only" -> Ok(found);
+                _ -> when {
+                    Ok(core) <- artifact.get("core");
+                    Ok(evidence) <- core.get("binding_identities");
+                    Ok(binding_rows) <- evidence.get("bindings");
+                    Ok(binding_count) <- binding_rows.length()
+                } else {
+                    _ ->
+                        Err(
+                            Failure(
+                                code = "semantic.query.artifact",
+                                message = "Compiler lexical evidence is missing.",
+                            ),
+                        )
+                };
+                bindings(
+                    artifact,
+                    core,
+                    binding_rows,
+                    digest,
+                    request,
+                    0,
+                    binding_count,
+                    found.work_used,
+                )
+            }
         }
     }.
 
@@ -237,57 +246,57 @@ in_units(
                 ),
             )
     };
-    (when {
-    Ok(row) <- units.at(index);
-    Ok(artifact) <- row.get("export")
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Compiler source-set unit is incomplete.",
-            ),
-        )
-};
-(when {
-    Ok(found) <- in_unit(artifact, request, used)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    found.found -> when {
-        true <- text(found.entity, "kind") == request.target.kind
+    when {
+        Ok(row) <- units.at(index);
+        Ok(artifact) <- row.get("export")
     } else {
         _ ->
             Err(
                 Failure(
-                    code = "semantic.entity.kind",
-                    message = "Selected entity has a different semantic kind.",
+                    code = "semantic.query.artifact",
+                    message = "Compiler source-set unit is incomplete.",
                 ),
             )
     };
-    (when {
-    true <- text(found.entity, "digest") == request.target.expected_digest
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.entity.stale",
-                message = "Entity content changed; refresh selection from the requested snapshot.",
+    when {
+        Ok(found) <- in_unit(artifact, request, used)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    if {
+        found.found -> when {
+            true <- text(found.entity, "kind") == request.target.kind
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.entity.kind",
+                        message = "Selected entity has a different semantic kind.",
+                    ),
+                )
+        };
+        when {
+            true <- text(found.entity, "digest") == request.target.expected_digest
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.entity.stale",
+                        message = "Entity content changed; refresh selection from the requested snapshot.",
+                    ),
+                )
+        };
+        Ok(
+            Selection(
+                entity = found.entity,
+                artifact = artifact,
+                context = context,
+                record = found.record,
+                work_used = found.work_used,
             ),
-        )
-};
-Ok(
-    Selection(
-        entity = found.entity,
-        artifact = artifact,
-        context = context,
-        record = found.record,
-        work_used = found.work_used,
-    ),
-));
-    _ -> in_units(units, context, request, index + 1, count, found.work_used)
-})).
+        );
+        _ -> in_units(units, context, request, index + 1, count, found.work_used)
+    }.
 
 /**
  * Work counts logical compiler records; snapshot authentication is separate.
@@ -304,41 +313,41 @@ pub resolve(artifact: Json, request: Request): Result[Selection, Failure] ->
                 ),
             )
     };
-    (when {
-    true <-
-        JsonRules.contains(
-            ["module", "binding", "function", "type", "trait", "shape", "pattern"],
-            request.target.kind,
-        )
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.lookup_unavailable",
-                message = "Bounded lookup for this entity category is not exported by the query service yet.",
-            ),
-        )
-};
-(let units =
-    if {
-        text(artifact, "schema") == "terlan.semantic.core-bundle.v1" -> case artifact.get("units") {
-            Ok(rows) -> rows;
-            _ -> Json.array()
-        };
-        _ -> Json.array().push(Json.object().put("export", artifact))
+    when {
+        true <-
+            JsonRules.contains(
+                ["module", "binding", "function", "type", "trait", "shape", "pattern"],
+                request.target.kind,
+            )
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.lookup_unavailable",
+                    message = "Bounded lookup for this entity category is not exported by the query service yet.",
+                ),
+            )
     };
-when {
-    Ok(count) <- units.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Compiler source-set inventory is malformed.",
-            ),
-        )
-};
-in_units(units, artifact, request, 0, count, 0))).
+    let units =
+        if {
+            text(artifact, "schema") == "terlan.semantic.core-bundle.v1" -> case artifact.get("units") {
+                Ok(rows) -> rows;
+                _ -> Json.array()
+            };
+            _ -> Json.array().push(Json.object().put("export", artifact))
+        };
+    when {
+        Ok(count) <- units.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.artifact",
+                    message = "Compiler source-set inventory is malformed.",
+                ),
+            )
+    };
+    in_units(units, artifact, request, 0, count, 0).
 
 source_function_matches(selection: Selection, row: Json): Bool ->
     when {
@@ -352,43 +361,43 @@ source_function_matches(selection: Selection, row: Json): Bool ->
     } else {
         _ -> false
     };
-    (let binding = text(selection.entity, "kind") == "binding";
-let same_span =
+    let binding = text(selection.entity, "kind") == "binding";
+    let same_span =
+        if {
+            binding -> case {start.as_int(), end.as_int(), source_start.as_int(), source_end.as_int()} {
+                {Ok(first), Ok(last), Ok(source_first), Ok(source_last)} ->
+                    first >= source_first and last <= source_last;
+                _ -> false
+            };
+            _ -> Json.to_string(start) == Json.to_string(source_start)
+                and Json.to_string(end) == Json.to_string(source_end)
+        };
     if {
-        binding -> case {start.as_int(), end.as_int(), source_start.as_int(), source_end.as_int()} {
-            {Ok(first), Ok(last), Ok(source_first), Ok(source_last)} ->
-                first >= source_first and last <= source_last;
+        not same_span or text(source, "module") != module_name(selection.artifact) -> false;
+        text(selection.entity, "kind") == "binding" -> when {
+            Ok(arity) <- row.get("arity")
+        } else {
             _ -> false
         };
-        _ -> Json.to_string(start) == Json.to_string(source_start)
-            and Json.to_string(end) == Json.to_string(source_end)
-    };
-if {
-    not same_span or text(source, "module") != module_name(selection.artifact) -> false;
-    text(selection.entity, "kind") == "binding" -> when {
-        Ok(arity) <- row.get("arity")
-    } else {
-        _ -> false
-    };
-    (let path = text(selection.record, "path");
-let name = text(source, "function");
-path.starts_with("function:" + name + "/" + Json.to_string(arity) + ":")
-    or path.starts_with("method:" + name + "/" + Json.to_string(arity) + ":"));
-    _ -> when {
-        Ok(payload) <- selection.record.get("payload");
-        Ok(params) <- payload.get("params");
-        Ok(count) <- params.length();
-        Ok(arity) <- row.get("arity")
-    } else {
-        _ -> false
-    };
-    (let expected =
-    count + if {
+        let path = text(selection.record, "path");
+        let name = text(source, "function");
+        path.starts_with("function:" + name + "/" + Json.to_string(arity) + ":")
+            or path.starts_with("method:" + name + "/" + Json.to_string(arity) + ":");
+        _ -> when {
+            Ok(payload) <- selection.record.get("payload");
+            Ok(params) <- payload.get("params");
+            Ok(count) <- params.length();
+            Ok(arity) <- row.get("arity")
+        } else {
+            _ -> false
+        };
+        let expected =
+            count + if {
     text(payload, "kind") == "method" -> 1;
     _ -> 0
 };
-text(source, "function") == text(payload, "name") and arity.as_int() == Ok(expected))
-}).
+        text(source, "function") == text(payload, "name") and arity.as_int() == Ok(expected)
+    }.
 
 functions(
     selection: Selection,
@@ -406,23 +415,23 @@ functions(
         } else {
             Err(reason) -> Err(reason)
         };
-        (when {
-    Ok(row) <- rows.at(index)
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Typed Core function inventory is incomplete.",
-            ),
-        )
-};
-(let _matched =
-    if {
-        function_matches(selection, row) -> output.push(row);
-        _ -> output
-    };
-functions(selection, rows, output, index + 1, count, next_work, maximum)))
+        when {
+            Ok(row) <- rows.at(index)
+        } else {
+            _ ->
+                Err(
+                    Failure(
+                        code = "semantic.query.artifact",
+                        message = "Typed Core function inventory is incomplete.",
+                    ),
+                )
+        };
+        let _matched =
+            if {
+                function_matches(selection, row) -> output.push(row);
+                _ -> output
+            };
+        functions(selection, rows, output, index + 1, count, next_work, maximum)
     }.
 
 /**

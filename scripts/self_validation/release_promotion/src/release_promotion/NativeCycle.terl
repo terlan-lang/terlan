@@ -189,23 +189,23 @@ merge(state: Json, owner: String, digest: String, report: Json): Result[Bool, St
     } else {
         _ -> Err("native cycle inventory is invalid or exceeds its budget")
     };
-    (let identity = String.concat([owner, ":", digest]);
-case consumed.get(identity) {
-    Ok(_already_accounted) -> Ok(true);
-    Err(_new) ->
-        when {
-            Ok(_claimed) <- claim(inputs, 0, count, claims, owner)
-        } else {
-            Err(reason) -> Err(reason)
-        };
-        (let _seen = consumed.put(identity, report);
-let _updated =
-    state
-        .put("claims", claims)
-        .put("consumed", consumed)
-        .put("native_link_launches", Json.int(prior_launches + launches));
-Ok(true))
-}).
+    let identity = String.concat([owner, ":", digest]);
+    case consumed.get(identity) {
+        Ok(_already_accounted) -> Ok(true);
+        Err(_new) ->
+            when {
+                Ok(_claimed) <- claim(inputs, 0, count, claims, owner)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            let _seen = consumed.put(identity, report);
+            let _updated =
+                state
+                    .put("claims", claims)
+                    .put("consumed", consumed)
+                    .put("native_link_launches", Json.int(prior_launches + launches));
+            Ok(true)
+    }.
 
 pub accept(root: String, journal: String, state: Json, owner: Owner, report: Json): Bool ->
     let result =
@@ -268,40 +268,42 @@ recover_retained(root: String, journal: String, state: Json, owner: Owner): Bool
         } else {
             _ -> clear(root, journal, state)
         };
-        (when {
-    Ok(expected) <-
-        ledger
-            .get(
-                if {
-                    outcome == "pass" -> "outputs";
-                    _ -> "native_outputs"
-                },
-            );
-    Ok(actual) <-
-        OwnerStorage.files(
-            root,
-            if {
-                outcome == "pass" -> concat(
-                    PreparationOwner.output_paths(owner),
-                    [PreparationOwner.activity_path(owner)],
+        when {
+            Ok(expected) <-
+                ledger
+                    .get(
+                        if {
+                            outcome == "pass" -> "outputs";
+                            _ -> "native_outputs"
+                        },
+                    );
+            Ok(actual) <-
+                OwnerStorage.files(
+                    root,
+                    if {
+                        outcome == "pass" -> concat(
+                            PreparationOwner.output_paths(owner),
+                            [PreparationOwner.activity_path(owner)],
+                        );
+                        _ -> [PreparationOwner.failed_activity_path(owner)]
+                    },
                 );
-                _ -> [PreparationOwner.failed_activity_path(owner)]
-            },
-        );
-    Ok(expected_hash) <- OwnerStorage.digest(expected);
-    Ok(actual_hash) <- OwnerStorage.digest(actual);
-    true <- expected_hash == actual_hash;
-    Ok(report) <-
-        if {
-            outcome == "pass" -> NativeActivity.read(OwnerStorage.child(root, PreparationOwner.activity_path(owner)));
-            _ -> OwnerNative.inspect_file(
-                OwnerStorage.child(root, PreparationOwner.failed_activity_path(owner)),
-            )
-        }
-} else {
-    _ -> false
-};
-accept(root, journal, state, owner, report))
+            Ok(expected_hash) <- OwnerStorage.digest(expected);
+            Ok(actual_hash) <- OwnerStorage.digest(actual);
+            true <- expected_hash == actual_hash;
+            Ok(report) <-
+                if {
+                    outcome == "pass" -> NativeActivity.read(
+                        OwnerStorage.child(root, PreparationOwner.activity_path(owner)),
+                    );
+                    _ -> OwnerNative.inspect_file(
+                        OwnerStorage.child(root, PreparationOwner.failed_activity_path(owner)),
+                    )
+                }
+        } else {
+            _ -> false
+        };
+        accept(root, journal, state, owner, report)
     }.
 
 pub complete(root: String, journal: String, state: Json): Bool ->

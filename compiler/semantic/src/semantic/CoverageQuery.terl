@@ -63,12 +63,12 @@ scan(
                     ),
                 )
         };
-        (let next =
-    if {
-        matches(row, function) -> output.push(row);
-        _ -> output
-    };
-scan(rows, function, index + 1, count, next, used + 1, maximum, truncated))
+        let next =
+            if {
+                matches(row, function) -> output.push(row);
+                _ -> output
+            };
+        scan(rows, function, index + 1, count, next, used + 1, maximum, truncated)
     }.
 
 pub select(artifact: Json, function: Json, used: Int, maximum: Int): Result[Selected, Failure] ->

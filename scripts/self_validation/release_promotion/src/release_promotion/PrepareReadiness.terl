@@ -166,17 +166,17 @@ pub run_locked(root: String, vm: String, image: String, version: String): Bool -
             let _printed = Console.eprintln(reason);
             false
     };
-    (let message =
-    if {
-        result.valid -> String.concat(
-            [
-                "[preparation] readiness: completed=",
-                Int.to_string(result.completed),
-                " reused=",
-                Int.to_string(result.reused),
-            ],
-        );
-        _ -> result.message
-    };
-let _printed = Console.println(message);
-result.valid).
+    let message =
+        if {
+            result.valid -> String.concat(
+                [
+                    "[preparation] readiness: completed=",
+                    Int.to_string(result.completed),
+                    " reused=",
+                    Int.to_string(result.reused),
+                ],
+            );
+            _ -> result.message
+        };
+    let _printed = Console.println(message);
+    result.valid.

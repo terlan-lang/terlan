@@ -90,17 +90,17 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = exercise(root, origin, vm, image);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "local reports graph rehearsal passed: cold, warm, selective recovery, killed producer, changed attempt, equivalent resumed reports";
-            _ -> "local reports graph rehearsal failed"
-        },
-    );
-valid and removed).
+    let valid = exercise(root, origin, vm, image);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "local reports graph rehearsal passed: cold, warm, selective recovery, killed producer, changed attempt, equivalent resumed reports";
+                _ -> "local reports graph rehearsal failed"
+            },
+        );
+    valid and removed.

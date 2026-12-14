@@ -62,18 +62,18 @@ find(
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(row) <- rows.at(index)
-} else {
-    _ -> Err(false)
-};
-if {
-    text(row, "kind") == kind and text(row, "name") == name -> if {
-        occurrence == 0 -> Ok(row);
-        _ -> find(rows, kind, name, occurrence - 1, index + 1, count)
+    when {
+        Ok(row) <- rows.at(index)
+    } else {
+        _ -> Err(false)
     };
-    _ -> find(rows, kind, name, occurrence, index + 1, count)
-}).
+    if {
+        text(row, "kind") == kind and text(row, "name") == name -> if {
+            occurrence == 0 -> Ok(row);
+            _ -> find(rows, kind, name, occurrence - 1, index + 1, count)
+        };
+        _ -> find(rows, kind, name, occurrence, index + 1, count)
+    }.
 
 selected(context: Fixture, kind: String, name: String, occurrence: Int): Result[Json, Bool] ->
     when {
@@ -147,13 +147,13 @@ pub typed_queries_distinguish_same_name_and_arity_overloads(): Bool ->
     } else {
         _ -> false
     };
-    (let exact =
-    left_return.as_string() == Ok("Int")
-        and right_return.as_string() == Ok("Float")
-        and text(left, "status") == "complete"
-        and text(right, "status") == "complete";
-let cleaned = clean(context);
-exact and cleaned).
+    let exact =
+        left_return.as_string() == Ok("Int")
+            and right_return.as_string() == Ok("Float")
+            and text(left, "status") == "complete"
+            and text(right, "status") == "complete";
+    let cleaned = clean(context);
+    exact and cleaned.
 
 @test
 pub reference_queries_keep_shadowed_bindings_distinct(): Bool ->
@@ -173,13 +173,13 @@ pub reference_queries_keep_shadowed_bindings_distinct(): Bool ->
     } else {
         _ -> false
     };
-    (let separate =
-    outer_count == 1
-        and inner_count == 1
-        and text(outer_value, "binding_id") != text(inner_value, "binding_id")
-        and text(outer_value, "semantic_path") != text(inner_value, "semantic_path");
-let cleaned = clean(context);
-separate and cleaned).
+    let separate =
+        outer_count == 1
+            and inner_count == 1
+            and text(outer_value, "binding_id") != text(inner_value, "binding_id")
+            and text(outer_value, "semantic_path") != text(inner_value, "semantic_path");
+    let cleaned = clean(context);
+    separate and cleaned.
 
 pages(
     context: Fixture,
@@ -216,7 +216,8 @@ pub work_limited_pages_continue_without_omitting_references(): Bool ->
     } else {
         _ -> false
     };
-    (let cleaned = clean(context); total == 8 and cleaned).
+    let cleaned = clean(context);
+    total == 8 and cleaned.
 
 @test
 pub cursor_is_bound_to_question_and_detects_storage_tampering(): Bool ->
@@ -229,19 +230,19 @@ pub cursor_is_bound_to_question_and_detects_storage_tampering(): Bool ->
     } else {
         _ -> false
     };
-    (let wrong_question =
-    case run(context, entity, "declaration", 16_384, 1_000, cursor) {
-        Err(reason) -> reason.code == "semantic.cursor.context";
-        _ -> false
-    };
-let changed = File.write_text(context.store + "/query-cursors/" + id.utf8_slice(2, 64) + "/cursor.json", "{}") == Ok(Unit);
-let corrupt =
-    case run(context, entity, "references", 16_384, 5, cursor) {
-        Err(reason) -> reason.code == "semantic.cursor.corrupt";
-        _ -> false
-    };
-let cleaned = clean(context);
-wrong_question and changed and corrupt and cleaned).
+    let wrong_question =
+        case run(context, entity, "declaration", 16_384, 1_000, cursor) {
+            Err(reason) -> reason.code == "semantic.cursor.context";
+            _ -> false
+        };
+    let changed = File.write_text(context.store + "/query-cursors/" + id.utf8_slice(2, 64) + "/cursor.json", "{}") == Ok(Unit);
+    let corrupt =
+        case run(context, entity, "references", 16_384, 5, cursor) {
+            Err(reason) -> reason.code == "semantic.cursor.corrupt";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    wrong_question and changed and corrupt and cleaned.
 
 @test
 pub byte_accounting_is_exact_and_tiny_budgets_fail_explicitly(): Bool ->
@@ -253,14 +254,14 @@ pub byte_accounting_is_exact_and_tiny_budgets_fail_explicitly(): Bool ->
     } else {
         _ -> false
     };
-    (let exact = bytes == Json.to_string(result).byte_size() and bytes <= 2_000;
-let tiny =
-    case run(context, entity, "references", 1, 1_000, Json.null()) {
-        Err(reason) -> reason.code == "semantic.query.byte_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-exact and tiny and cleaned).
+    let exact = bytes == Json.to_string(result).byte_size() and bytes <= 2_000;
+    let tiny =
+        case run(context, entity, "references", 1, 1_000, Json.null()) {
+            Err(reason) -> reason.code == "semantic.query.byte_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    exact and tiny and cleaned.
 
 @test
 pub stale_selection_and_insufficient_work_never_return_successful_facts(): Bool ->
@@ -270,31 +271,31 @@ pub stale_selection_and_insufficient_work_never_return_successful_facts(): Bool 
     } else {
         _ -> false
     };
-    (let document = request(context, entity, "references", 16_384, 1_000, Json.null());
-when {
-    Ok(target) <- document.get("target")
-} else {
-    _ -> false
-};
-(let _digest =
-    target
-        .put(
-            "expected_digest",
-            Json.string("0000000000000000000000000000000000000000000000000000000000000000"),
-        );
-let _target = document.put("target", target);
-let stale =
-    case Query.run(context.store, document) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
+    let document = request(context, entity, "references", 16_384, 1_000, Json.null());
+    when {
+        Ok(target) <- document.get("target")
+    } else {
         _ -> false
     };
-let work =
-    case run(context, entity, "references", 16_384, 1, Json.null()) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-stale and work and cleaned)).
+    let _digest =
+        target
+            .put(
+                "expected_digest",
+                Json.string("0000000000000000000000000000000000000000000000000000000000000000"),
+            );
+    let _target = document.put("target", target);
+    let stale =
+        case Query.run(context.store, document) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let work =
+        case run(context, entity, "references", 16_384, 1, Json.null()) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    stale and work and cleaned.
 
 @test
 pub inferred_local_types_are_checked_and_ownership_remains_unavailable(): Bool ->
@@ -311,16 +312,16 @@ pub inferred_local_types_are_checked_and_ownership_remains_unavailable(): Bool -
     } else {
         _ -> false
     };
-    (let unknown =
-    text(types, "status") == "complete"
-        and text(inferred, "display_type") == "Int"
-        and text(inferred, "model") == "checked-binding-type.v1"
-        and text(inferred, "type_encoding") == "terlan.typecheck.type.v1"
-        and text(ownership, "status") == "unavailable"
-        and type_count == 1
-        and owner_count == 0;
-let cleaned = clean(context);
-unknown and cleaned).
+    let unknown =
+        text(types, "status") == "complete"
+            and text(inferred, "display_type") == "Int"
+            and text(inferred, "model") == "checked-binding-type.v1"
+            and text(inferred, "type_encoding") == "terlan.typecheck.type.v1"
+            and text(ownership, "status") == "unavailable"
+            and type_count == 1
+            and owner_count == 0;
+    let cleaned = clean(context);
+    unknown and cleaned.
 
 @test
 pub inferred_types_keep_nested_shadowed_bindings_distinct(): Bool ->
@@ -340,15 +341,15 @@ pub inferred_types_keep_nested_shadowed_bindings_distinct(): Bool ->
     } else {
         _ -> false
     };
-    (let distinct =
-    text(first_result, "status") == "complete"
-        and text(second_result, "status") == "complete"
-        and text(first, "entity_id") != text(second, "entity_id")
-        and Json.to_string(first_binding) != Json.to_string(second_binding)
-        and (text(first_type, "display_type") == "Int" and text(second_type, "display_type") == "Bool"
+    let distinct =
+        text(first_result, "status") == "complete"
+            and text(second_result, "status") == "complete"
+            and text(first, "entity_id") != text(second, "entity_id")
+            and Json.to_string(first_binding) != Json.to_string(second_binding)
+            and (text(first_type, "display_type") == "Int" and text(second_type, "display_type") == "Bool"
     or text(first_type, "display_type") == "Bool" and text(second_type, "display_type") == "Int");
-let cleaned = clean(context);
-distinct and cleaned).
+    let cleaned = clean(context);
+    distinct and cleaned.
 
 @test
 pub expected_values_separate_type_inhabitants_from_program_legality(): Bool ->
@@ -362,12 +363,12 @@ pub expected_values_separate_type_inhabitants_from_program_legality(): Bool ->
     } else {
         _ -> false
     };
-    (let scoped =
-    text(result, "status") == "partial"
-        and type_exhaustive.as_bool() == Ok(true)
-        and location_exhaustive.as_bool() == Ok(false);
-let cleaned = clean(context);
-scoped and cleaned).
+    let scoped =
+        text(result, "status") == "partial"
+            and type_exhaustive.as_bool() == Ok(true)
+            and location_exhaustive.as_bool() == Ok(false);
+    let cleaned = clean(context);
+    scoped and cleaned.
 
 @test
 pub schema_integer_limits_accept_whole_numbers_and_reject_extra_fields(): Bool ->
@@ -377,26 +378,26 @@ pub schema_integer_limits_accept_whole_numbers_and_reject_extra_fields(): Bool -
     } else {
         _ -> false
     };
-    (let document = request(context, entity, "references", 16_384, 1_000, Json.null());
-when {
-    Ok(limits) <- Json.parse("{\"max_bytes\":16384.0,\"max_work\":1000.0}")
-} else {
-    _ -> false
-};
-(let _limits = document.put("limits", limits);
-let whole =
-    case QueryRequest.parse(document) {
-        Ok(_) -> true;
+    let document = request(context, entity, "references", 16_384, 1_000, Json.null());
+    when {
+        Ok(limits) <- Json.parse("{\"max_bytes\":16384.0,\"max_work\":1000.0}")
+    } else {
         _ -> false
     };
-let _extra = document.put("unrecognized", Json.bool(true));
-let extra =
-    case QueryRequest.parse(document) {
-        Err(reason) -> reason.code == "semantic.query.fields";
-        _ -> false
-    };
-let cleaned = clean(context);
-whole and extra and cleaned)).
+    let _limits = document.put("limits", limits);
+    let whole =
+        case QueryRequest.parse(document) {
+            Ok(_) -> true;
+            _ -> false
+        };
+    let _extra = document.put("unrecognized", Json.bool(true));
+    let extra =
+        case QueryRequest.parse(document) {
+            Err(reason) -> reason.code == "semantic.query.fields";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    whole and extra and cleaned.
 
 pattern_source(): String ->
     "module sample.\npub head(input: List[Int]): Int -> case input { [value | rest] -> value; _ -> 0 }.\n".
@@ -407,15 +408,15 @@ pattern_selected(context: Fixture, fragment: String, index: Int, count: Int): Re
     } else {
         _ -> Err(false)
     };
-    (when {
-    Ok(row) <- context.entities.at(index)
-} else {
-    _ -> Err(false)
-};
-if {
-    text(row, "kind") == "pattern" and text(row, "name").contains(fragment) -> Ok(row);
-    _ -> pattern_selected(context, fragment, index + 1, count)
-}).
+    when {
+        Ok(row) <- context.entities.at(index)
+    } else {
+        _ -> Err(false)
+    };
+    if {
+        text(row, "kind") == "pattern" and text(row, "name").contains(fragment) -> Ok(row);
+        _ -> pattern_selected(context, fragment, index + 1, count)
+    }.
 
 check_pattern_rows(context: Fixture, index: Int, count: Int, observed: Int): Bool ->
     if {
@@ -453,7 +454,9 @@ pub nested_pattern_queries_select_the_same_records_and_origins_as_the_catalog():
     } else {
         _ -> false
     };
-    (let consistent = check_pattern_rows(context, 0, count, 0); let cleaned = clean(context); consistent and cleaned).
+    let consistent = check_pattern_rows(context, 0, count, 0);
+    let cleaned = clean(context);
+    consistent and cleaned.
 
 @test
 pub pattern_selection_enforces_work_budget_and_rejects_stale_handles(): Bool ->
@@ -464,24 +467,27 @@ pub pattern_selection_enforces_work_budget_and_rejects_stale_handles(): Bool ->
     } else {
         _ -> false
     };
-    (let limited =
-    case Query.run(context.store, request(context, wildcard, "declaration", 16_384, 2, Json.null())) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let stale =
-    wildcard
-        .put(
-            "digest",
-            Json.string("0000000000000000000000000000000000000000000000000000000000000000"),
-        );
-let rejected =
-    case Query.run(context.store, request(context, stale, "declaration", 16_384, 100_000, Json.null())) {
-        Err(reason) -> reason.code == "semantic.entity.stale";
-        _ -> false
-    };
-let cleaned = clean(context);
-limited and rejected and cleaned).
+    let limited =
+        case Query.run(context.store, request(context, wildcard, "declaration", 16_384, 2, Json.null())) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let stale =
+        wildcard
+            .put(
+                "digest",
+                Json.string("0000000000000000000000000000000000000000000000000000000000000000"),
+            );
+    let rejected =
+        case Query.run(
+            context.store,
+            request(context, stale, "declaration", 16_384, 100_000, Json.null()),
+        ) {
+            Err(reason) -> reason.code == "semantic.entity.stale";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    limited and rejected and cleaned.
 
 @test
 pub pattern_core_queries_link_the_owner_by_compiler_declaration_origin(): Bool ->
@@ -499,12 +505,12 @@ pub pattern_core_queries_link_the_owner_by_compiler_declaration_origin(): Bool -
     } else {
         _ -> false
     };
-    (let linked =
-    text(value, "scope") == "enclosing_function"
-        and text(source, "function") == "head"
-        and Json.to_string(owner) == Json.to_string(selected_owner);
-let cleaned = clean(context);
-linked and cleaned).
+    let linked =
+        text(value, "scope") == "enclosing_function"
+            and text(source, "function") == "head"
+            and Json.to_string(owner) == Json.to_string(selected_owner);
+    let cleaned = clean(context);
+    linked and cleaned.
 
 @test
 pub type_queries_retain_struct_include_edges_and_original_field_metadata(): Bool ->
@@ -531,14 +537,14 @@ pub type_queries_retain_struct_include_edges_and_original_field_metadata(): Bool
     } else {
         _ -> false
     };
-    (let preserved =
-    Json.to_string(parent_field) == Json.to_string(copied_field)
-        and text(link, "entity_id") == text(base, "entity_id")
-        and text(link, "digest") == text(base, "digest")
-        and child_fields.length() == Ok(2)
-        and text(core_type, "name").ends_with("Leaf");
-let cleaned = clean(context);
-preserved and cleaned).
+    let preserved =
+        Json.to_string(parent_field) == Json.to_string(copied_field)
+            and text(link, "entity_id") == text(base, "entity_id")
+            and text(link, "digest") == text(base, "digest")
+            and child_fields.length() == Ok(2)
+            and text(core_type, "name").ends_with("Leaf");
+    let cleaned = clean(context);
+    preserved and cleaned.
 
 @test
 pub type_queries_expose_core_alias_payload_without_inventing_constructor_inhabitants(): Bool ->
@@ -553,12 +559,12 @@ pub type_queries_expose_core_alias_payload_without_inventing_constructor_inhabit
     } else {
         _ -> false
     };
-    (let typed =
-    not body.is_null()
-        and text(result, "status") == "complete"
-        and text(expected, "status") == "unavailable";
-let cleaned = clean(context);
-typed and cleaned).
+    let typed =
+        not body.is_null()
+            and text(result, "status") == "complete"
+            and text(expected, "status") == "unavailable";
+    let cleaned = clean(context);
+    typed and cleaned.
 
 source_fixture(inputs: List[Input]): Result[Fixture, Bool] ->
     when {
@@ -602,20 +608,20 @@ pub imported_include_aliases_resolve_to_exact_provider_snapshot_entities(): Bool
     } else {
         _ -> false
     };
-    (let linked =
-    text(origin, "entity_id") == text(provider, "entity_id")
-        and text(origin, "digest") == text(provider, "digest")
-        and text(binding, "local_name") == "Parent"
-        and text(binding, "source_module") == "library"
-        and text(binding, "source_name") == "Base"
-        and text(result, "status") == "complete";
-let budgeted =
-    case Query.run(context.store, request(context, child, "type", 65_536, used - 1, Json.null())) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-linked and budgeted and cleaned).
+    let linked =
+        text(origin, "entity_id") == text(provider, "entity_id")
+            and text(origin, "digest") == text(provider, "digest")
+            and text(binding, "local_name") == "Parent"
+            and text(binding, "source_module") == "library"
+            and text(binding, "source_name") == "Base"
+            and text(result, "status") == "complete";
+    let budgeted =
+        case Query.run(context.store, request(context, child, "type", 65_536, used - 1, Json.null())) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    linked and budgeted and cleaned.
 
 @test
 pub include_origins_outside_snapshot_remain_partial_with_resolved_alias_evidence(): Bool ->
@@ -635,14 +641,14 @@ pub include_origins_outside_snapshot_remain_partial_with_resolved_alias_evidence
     } else {
         _ -> false
     };
-    (let bounded =
-    text(result, "status") == "partial"
-        and origins.length() == Ok(0)
-        and first.as_string() == Ok("Error")
-        and text(binding, "source_module") == "std.core.Error"
-        and text(binding, "source_name") == "Error";
-let cleaned = clean(context);
-bounded and cleaned).
+    let bounded =
+        text(result, "status") == "partial"
+            and origins.length() == Ok(0)
+            and first.as_string() == Ok("Error")
+            and text(binding, "source_module") == "std.core.Error"
+            and text(binding, "source_name") == "Error";
+    let cleaned = clean(context);
+    bounded and cleaned.
 
 @test
 pub effect_queries_expose_checked_purity_without_claiming_a_complete_effect_set(): Bool ->
@@ -665,14 +671,14 @@ pub effect_queries_expose_checked_purity_without_claiming_a_complete_effect_set(
     } else {
         _ -> false
     };
-    (let scoped =
-    pure.as_bool() == Ok(true)
-        and io_pure.as_bool() == Ok(false)
-        and exhaustive.as_bool() == Ok(false)
-        and text(pure_result, "status") == "partial"
-        and text(io_result, "status") == "partial";
-let cleaned = clean(context);
-scoped and cleaned).
+    let scoped =
+        pure.as_bool() == Ok(true)
+            and io_pure.as_bool() == Ok(false)
+            and exhaustive.as_bool() == Ok(false)
+            and text(pure_result, "status") == "partial"
+            and text(io_result, "status") == "partial";
+    let cleaned = clean(context);
+    scoped and cleaned.
 
 @test
 pub effect_queries_match_overloads_by_exact_checked_signature(): Bool ->
@@ -694,7 +700,9 @@ pub effect_queries_match_overloads_by_exact_checked_signature(): Bool ->
     } else {
         _ -> false
     };
-    (let distinct = first_pure.as_bool() == Ok(true) and second_pure.as_bool() == Ok(false); let cleaned = clean(context); distinct and cleaned).
+    let distinct = first_pure.as_bool() == Ok(true) and second_pure.as_bool() == Ok(false);
+    let cleaned = clean(context);
+    distinct and cleaned.
 
 @test
 pub effect_contract_scans_count_against_the_query_work_budget(): Bool ->
@@ -706,13 +714,13 @@ pub effect_contract_scans_count_against_the_query_work_budget(): Bool ->
     } else {
         _ -> false
     };
-    (let limited =
-    case Query.run(context.store, request(context, entity, "effects", 16_384, used - 1, Json.null())) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-limited and cleaned).
+    let limited =
+        case Query.run(context.store, request(context, entity, "effects", 16_384, used - 1, Json.null())) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    limited and cleaned.
 
 coverage_value(rows: Json, subject: String, index: Int, count: Int): Result[Json, Bool] ->
     when {
@@ -754,16 +762,16 @@ pub coverage_queries_return_checked_case_verdicts_and_guard_assumptions(): Bool 
     } else {
         _ -> false
     };
-    (let checked =
-    covered.as_bool() == Ok(true)
-        and consistent.as_bool() == Ok(true)
-        and Json.to_string(guards) == "[0]"
-        and missing.length() == Ok(0)
-        and text(owner, "name") == "value"
-        and text(owner, "module") == "sample"
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-checked and cleaned).
+    let checked =
+        covered.as_bool() == Ok(true)
+            and consistent.as_bool() == Ok(true)
+            and Json.to_string(guards) == "[0]"
+            and missing.length() == Ok(0)
+            and text(owner, "name") == "value"
+            and text(owner, "module") == "sample"
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub coverage_queries_preserve_missing_function_head_alternatives(): Bool ->
@@ -778,13 +786,13 @@ pub coverage_queries_preserve_missing_function_head_alternatives(): Bool ->
     } else {
         _ -> false
     };
-    (let checked =
-    covered.as_bool() == Ok(false)
-        and missing.length() == Ok(1)
-        and alternative.as_string() == Ok("(false, Bool)")
-        and text(result, "status") == "partial";
-let cleaned = clean(context);
-checked and cleaned).
+    let checked =
+        covered.as_bool() == Ok(false)
+            and missing.length() == Ok(1)
+            and alternative.as_string() == Ok("(false, Bool)")
+            and text(result, "status") == "partial";
+    let cleaned = clean(context);
+    checked and cleaned.
 
 @test
 pub coverage_queries_keep_overloaded_origins_separate_and_charge_scans(): Bool ->
@@ -805,17 +813,17 @@ pub coverage_queries_keep_overloaded_origins_separate_and_charge_scans(): Bool -
     } else {
         _ -> false
     };
-    (let exact =
-    verdict.as_bool() == Ok(false)
-        and unknown.is_null()
-        and text(open_domain, "reason") == "finite_domain_not_available";
-let bounded =
-    case Query.run(
-        context.store,
-        request(context, boolean, "pattern_coverage", 32_768, used - 1, Json.null()),
-    ) {
-        Err(reason) -> reason.code == "semantic.query.work_limit";
-        _ -> false
-    };
-let cleaned = clean(context);
-exact and bounded and cleaned).
+    let exact =
+        verdict.as_bool() == Ok(false)
+            and unknown.is_null()
+            and text(open_domain, "reason") == "finite_domain_not_available";
+    let bounded =
+        case Query.run(
+            context.store,
+            request(context, boolean, "pattern_coverage", 32_768, used - 1, Json.null()),
+        ) {
+            Err(reason) -> reason.code == "semantic.query.work_limit";
+            _ -> false
+        };
+    let cleaned = clean(context);
+    exact and bounded and cleaned.

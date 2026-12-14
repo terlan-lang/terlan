@@ -51,20 +51,22 @@ parent(
                     ),
                 )
         };
-        (let matching = EntityLookup.text(payload, "kind") == "struct" and EntityLookup.text(payload, "name") == name;
-let next =
-    Found(
-        row = if {
-            matching -> row;
-            _ -> found.row
-        },
-        matches = found.matches + if {
+        let matching =
+            EntityLookup.text(payload, "kind") == "struct"
+                and EntityLookup.text(payload, "name") == name;
+        let next =
+            Found(
+                row = if {
+                    matching -> row;
+                    _ -> found.row
+                },
+                matches = found.matches + if {
     matching -> 1;
     _ -> 0
 },
-        used = found.used + 1,
-    );
-parent(rows, name, index + 1, count, next, maximum))
+                used = found.used + 1,
+            );
+        parent(rows, name, index + 1, count, next, maximum)
     }.
 
 origins(
@@ -98,80 +100,85 @@ origins(
                     ),
                 )
         };
-        (when {
-    Ok(selected) <-
-        parent(
-            rows,
-            name,
-            0,
-            row_count,
-            Found(row = Json.null(), matches = 0, used = found.used + 1),
-            maximum,
-        )
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    selected.matches == 1 -> when {
-        Ok(entity) <-
-            DeclarationEntities.entity(
-                selection.artifact,
-                EntityLookup.module_name(selection.artifact),
-                EntityLookup.text(selection.entity, "snapshot_id"),
+        when {
+            Ok(selected) <-
+                parent(
+                    rows,
+                    name,
+                    0,
+                    row_count,
+                    Found(row = Json.null(), matches = 0, used = found.used + 1),
+                    maximum,
+                )
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        if {
+            selected.matches == 1 -> when {
+                Ok(entity) <-
+                    DeclarationEntities.entity(
+                        selection.artifact,
+                        EntityLookup.module_name(selection.artifact),
+                        EntityLookup.text(selection.entity, "snapshot_id"),
+                        digest,
+                        selected.row,
+                    )
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            origins(
+                selection,
+                parents,
+                index + 1,
+                count,
+                rows,
+                row_count,
                 digest,
-                selected.row,
+                Origins(
+                    links = found.links.push(entity),
+                    bindings = found.bindings,
+                    unavailable = found.unavailable,
+                    used = selected.used,
+                ),
+                maximum,
+            );
+            _ -> when {
+                Ok(imported) <- ImportOrigins.resolve(selection, name, selected.used, maximum)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            let links =
+                if {
+                    imported.found -> found.links.push(imported.entity);
+                    _ -> found.links
+                };
+            let unavailable =
+                if {
+                    imported.found -> found.unavailable;
+                    _ -> found.unavailable.push(item)
+                };
+            let bindings =
+                if {
+                    imported.binding.is_null() -> found.bindings;
+                    _ -> found.bindings.push(imported.binding)
+                };
+            origins(
+                selection,
+                parents,
+                index + 1,
+                count,
+                rows,
+                row_count,
+                digest,
+                Origins(
+                    links = links,
+                    bindings = bindings,
+                    unavailable = unavailable,
+                    used = imported.used,
+                ),
+                maximum,
             )
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    origins(
-        selection,
-        parents,
-        index + 1,
-        count,
-        rows,
-        row_count,
-        digest,
-        Origins(
-            links = found.links.push(entity),
-            bindings = found.bindings,
-            unavailable = found.unavailable,
-            used = selected.used,
-        ),
-        maximum,
-    );
-    _ -> when {
-        Ok(imported) <- ImportOrigins.resolve(selection, name, selected.used, maximum)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (let links =
-    if {
-        imported.found -> found.links.push(imported.entity);
-        _ -> found.links
-    };
-let unavailable =
-    if {
-        imported.found -> found.unavailable;
-        _ -> found.unavailable.push(item)
-    };
-let bindings =
-    if {
-        imported.binding.is_null() -> found.bindings;
-        _ -> found.bindings.push(imported.binding)
-    };
-origins(
-    selection,
-    parents,
-    index + 1,
-    count,
-    rows,
-    row_count,
-    digest,
-    Origins(links = links, bindings = bindings, unavailable = unavailable, used = imported.used),
-    maximum,
-))
-})
+        }
     }.
 
 /**
@@ -193,29 +200,34 @@ pub included_origins(selection: Selection, used: Int, maximum: Int): Result[Orig
                 ),
             )
     };
-    (when {
-    Ok(rows) <- selection.artifact.get("source_declarations");
-    Ok(row_count) <- rows.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked declaration inventory is incomplete.",
-            ),
-        )
-};
-origins(
-    selection,
-    parents,
-    0,
-    count,
-    rows,
-    row_count,
-    Hash.sha256(Json.to_string(selection.artifact)),
-    Origins(links = Json.array(), bindings = Json.array(), unavailable = Json.array(), used = used),
-    maximum,
-)).
+    when {
+        Ok(rows) <- selection.artifact.get("source_declarations");
+        Ok(row_count) <- rows.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.artifact",
+                    message = "Checked declaration inventory is incomplete.",
+                ),
+            )
+    };
+    origins(
+        selection,
+        parents,
+        0,
+        count,
+        rows,
+        row_count,
+        Hash.sha256(Json.to_string(selection.artifact)),
+        Origins(
+            links = Json.array(),
+            bindings = Json.array(),
+            unavailable = Json.array(),
+            used = used,
+        ),
+        maximum,
+    ).
 
 scan(
     rows: Json,
@@ -245,20 +257,20 @@ scan(
                     ),
                 )
         };
-        (let matching = EntityLookup.text(row, "name") == name or EntityLookup.text(row, "name") == qualified;
-let next =
-    Found(
-        row = if {
-            matching -> row;
-            _ -> found.row
-        },
-        matches = found.matches + if {
+        let matching = EntityLookup.text(row, "name") == name or EntityLookup.text(row, "name") == qualified;
+        let next =
+            Found(
+                row = if {
+                    matching -> row;
+                    _ -> found.row
+                },
+                matches = found.matches + if {
     matching -> 1;
     _ -> 0
 },
-        used = found.used + 1,
-    );
-scan(rows, name, qualified, index + 1, count, next, maximum))
+                used = found.used + 1,
+            );
+        scan(rows, name, qualified, index + 1, count, next, maximum)
     }.
 
 /**
@@ -273,13 +285,13 @@ pub prepare(selection: Selection, maximum: Int): Result[Found, Failure] ->
     } else {
         _ -> Ok(Found(row = Json.null(), matches = 0, used = selection.work_used))
     };
-    (let name = EntityLookup.text(payload, "name");
-scan(
-    rows,
-    name,
-    EntityLookup.module_name(selection.artifact) + "." + name,
-    0,
-    count,
-    Found(row = Json.null(), matches = 0, used = selection.work_used),
-    maximum,
-)).
+    let name = EntityLookup.text(payload, "name");
+    scan(
+        rows,
+        name,
+        EntityLookup.module_name(selection.artifact) + "." + name,
+        0,
+        count,
+        Found(row = Json.null(), matches = 0, used = selection.work_used),
+        maximum,
+    ).

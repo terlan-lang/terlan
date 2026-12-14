@@ -157,22 +157,22 @@ scenario(mode: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = exercise(root, mode);
-let removed = Directory.remove_all(root) == Ok(Unit);
-let _printed =
-    Console.println(
-        String.concat(
-            [
-                "[directory publication] ",
-                mode,
-                if {
-                    valid and removed -> ": passed";
-                    _ -> ": failed"
-                },
-            ],
-        ),
-    );
-valid and removed).
+    let valid = exercise(root, mode);
+    let removed = Directory.remove_all(root) == Ok(Unit);
+    let _printed =
+        Console.println(
+            String.concat(
+                [
+                    "[directory publication] ",
+                    mode,
+                    if {
+                        valid and removed -> ": passed";
+                        _ -> ": failed"
+                    },
+                ],
+            ),
+        );
+    valid and removed.
 
 scenarios(values: List[String]): Bool ->
     case values {

@@ -268,46 +268,46 @@ site_from_model(
     } else {
         _ -> None
     };
-    (let coverage = projection.api_coverage;
-let search_rows = projection.search_rows;
-let search_count = projection.search_entries;
-case Json.parse(inspect_source) {
-    Err(_reason) -> None;
-    Ok(inspect_value) ->
-        let inspect = normalize_inspect(inspect_value);
-        let search = Json.object();
-        let _schema = search.put("schema", Json.string("terlan.docs-search.v1"));
-        let _entries = search.put("entries", search_rows);
-        let wrote =
-            write_site_assets(
-                installed,
-                destination,
-                share,
-                work,
-                compiler,
-                version,
-                metadata,
-                help,
-                inspect,
-                coverage,
-                search,
-            );
-        if {
-            not wrote -> None;
-            _ -> let _work_removed = Directory.remove_all(work);
-            Some(
-                Support.site_summary(
+    let coverage = projection.api_coverage;
+    let search_rows = projection.search_rows;
+    let search_count = projection.search_entries;
+    case Json.parse(inspect_source) {
+        Err(_reason) -> None;
+        Ok(inspect_value) ->
+            let inspect = normalize_inspect(inspect_value);
+            let search = Json.object();
+            let _schema = search.put("schema", Json.string("terlan.docs-search.v1"));
+            let _entries = search.put("entries", search_rows);
+            let wrote =
+                write_site_assets(
+                    installed,
+                    destination,
+                    share,
+                    work,
+                    compiler,
                     version,
-                    coverage.modules,
-                    Support.generated_file_count(destination),
-                    search_count,
-                    coverage,
-                    Support.commands().length() + 1,
+                    metadata,
+                    help,
                     inspect,
-                ),
-            )
-        }
-}).
+                    coverage,
+                    search,
+                );
+            if {
+                not wrote -> None;
+                _ -> let _work_removed = Directory.remove_all(work);
+                Some(
+                    Support.site_summary(
+                        version,
+                        coverage.modules,
+                        Support.generated_file_count(destination),
+                        search_count,
+                        coverage,
+                        Support.commands().length() + 1,
+                        inspect,
+                    ),
+                )
+            }
+    }.
 
 generate_site(installed: String, destination: String): Option[SiteSummary] ->
     let share = Support.child(installed, "share/terlan");
@@ -318,35 +318,35 @@ generate_site(installed: String, destination: String): Option[SiteSummary] ->
     } else {
         _ -> None
     };
-    (let compiler = Support.child(installed, platform.compiler_binary_name);
-let version_root = Support.child(destination, version);
-let api_html = Support.child(version_root, "api");
-let api_json = Support.child(version_root, "api-model");
-let work = Support.child(destination, ".work");
-case Directory.create_all(work) {
-    Err(_reason) -> None;
-    Ok(_unit) ->
-        when {
-            Some(_html) <-
-                Support.command_output(
-                    compiler,
-                    ["--out-dir", api_html, "doc", "std", "--format", "html"],
-                    work,
-                    installed,
-                );
-            Some(_json) <-
-                Support.command_output(
-                    compiler,
-                    ["--out-dir", api_json, "doc", "std", "--format", "json"],
-                    work,
-                    installed,
-                );
-            Some(model) <- read_json(Support.child(api_json, "model.json"))
-        } else {
-            _ -> None
-        };
-        site_from_model(installed, destination, share, work, compiler, version, metadata, model)
-}).
+    let compiler = Support.child(installed, platform.compiler_binary_name);
+    let version_root = Support.child(destination, version);
+    let api_html = Support.child(version_root, "api");
+    let api_json = Support.child(version_root, "api-model");
+    let work = Support.child(destination, ".work");
+    case Directory.create_all(work) {
+        Err(_reason) -> None;
+        Ok(_unit) ->
+            when {
+                Some(_html) <-
+                    Support.command_output(
+                        compiler,
+                        ["--out-dir", api_html, "doc", "std", "--format", "html"],
+                        work,
+                        installed,
+                    );
+                Some(_json) <-
+                    Support.command_output(
+                        compiler,
+                        ["--out-dir", api_json, "doc", "std", "--format", "json"],
+                        work,
+                        installed,
+                    );
+                Some(model) <- read_json(Support.child(api_json, "model.json"))
+            } else {
+                _ -> None
+            };
+            site_from_model(installed, destination, share, work, compiler, version, metadata, model)
+    }.
 
 adversarial_checks(repository: String, site: String, version: String): Option[Json] ->
     case Directory.create_temporary("terlan-docs-adversarial.") {
@@ -591,14 +591,14 @@ prepare(): Bool ->
     } else {
         _ -> false
     };
-    (let artifact = Support.child(repository, Support.child("dist", platform.artifact_name));
-if {
-    not Artifact.extract_and_verify(artifact, installed_root(repository)) -> false;
-    _ -> case generate_site(installed_root(repository), first_root(repository)) {
-        None -> false;
-        Some(summary) -> write_summary(first_summary_path(repository), summary)
-    }
-}).
+    let artifact = Support.child(repository, Support.child("dist", platform.artifact_name));
+    if {
+        not Artifact.extract_and_verify(artifact, installed_root(repository)) -> false;
+        _ -> case generate_site(installed_root(repository), first_root(repository)) {
+            None -> false;
+            Some(summary) -> write_summary(first_summary_path(repository), summary)
+        }
+    }.
 
 /**
  * Generates a second site from the already verified installed artifact.
@@ -636,22 +636,22 @@ closeout(): Bool ->
     } else {
         _ -> false
     };
-    (let artifact_relative = Support.child("dist", platform.artifact_name);
-let artifact = Support.child(repository, artifact_relative);
-case closeout_sites(
-    repository,
-    artifact_relative,
-    artifact,
-    platform.compiler_binary_name,
-    first_root(repository),
-    second_root(repository),
-    first_summary,
-    second_summary,
-    adversarial_evidence,
-) {
-    Some(_summary) -> true;
-    None -> false
-}).
+    let artifact_relative = Support.child("dist", platform.artifact_name);
+    let artifact = Support.child(repository, artifact_relative);
+    case closeout_sites(
+        repository,
+        artifact_relative,
+        artifact,
+        platform.compiler_binary_name,
+        first_root(repository),
+        second_root(repository),
+        first_summary,
+        second_summary,
+        adversarial_evidence,
+    ) {
+        Some(_summary) -> true;
+        None -> false
+    }.
 
 pub adversarial_contract_rejects_incomplete_evidence(): Bool ->
     let empty = Json.object();

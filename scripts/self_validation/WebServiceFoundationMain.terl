@@ -241,65 +241,65 @@ adapter_report(): Option[Json] ->
     } else {
         _ -> None
     };
-    (let forbidden =
-    first_present(
-        tree.names,
-        [
-            "sentry-core",
-            "tikv-jemallocator",
-            "serde_yaml",
-            "clap",
-            "opentelemetry",
-            "opentelemetry-proto",
-            "opentelemetry_sdk",
-        ],
-    );
-if {
-    not String.contains(manifest, "version = \"=5.11.0\"") -> let _reported = failure("Foundations must be pinned exactly to 5.11.0");
-    None;
-    not String.contains(manifest, "default-features = false") -> let _reported = failure("Foundations default features must remain disabled");
-    None;
-    not String.contains(manifest, "features = [\"metrics\", \"testing\"]") -> let _reported = failure("Foundations base feature closure drifted");
-    None;
-    String.contains(manifest, "foundations/tracing")
-        or String.contains(manifest, "foundations/telemetry-otlp-grpc") -> let _reported =
-        failure(
-            "Foundations tracing and OTLP features must remain excluded until their dependency closure is patched",
+    let forbidden =
+        first_present(
+            tree.names,
+            [
+                "sentry-core",
+                "tikv-jemallocator",
+                "serde_yaml",
+                "clap",
+                "opentelemetry",
+                "opentelemetry-proto",
+                "opentelemetry_sdk",
+            ],
         );
-    None;
-    forbidden != "" -> let _reported = failure(String.append("forbidden adapter dependency: ", forbidden));
-    None;
-    _ -> Some(
-        Json.object()
-            .put("base_features", string_array(["metrics", "testing"]))
-            .put("crate", Json.string("foundations"))
-            .put("default_features", Json.bool(false))
-            .put("dependency_tree", string_array(tree.lines))
-            .put(
-                "excluded_features",
-                string_array(
-                    [
-                        "default",
-                        "platform-common-default",
-                        "telemetry",
-                        "cli",
-                        "settings",
-                        "security",
-                        "sentry",
-                        "jemalloc",
-                        "memory-profiling",
-                        "telemetry-server",
-                        "tracing",
-                        "telemetry-otlp-grpc",
-                    ],
-                ),
-            )
-            .put("features", string_array(["metrics", "testing"]))
-            .put("license", Json.string("BSD-3-Clause"))
-            .put("selectable_features", string_array(List[String]()))
-            .put("version", Json.string("5.11.0")),
-    )
-}).
+    if {
+        not String.contains(manifest, "version = \"=5.11.0\"") -> let _reported = failure("Foundations must be pinned exactly to 5.11.0");
+        None;
+        not String.contains(manifest, "default-features = false") -> let _reported = failure("Foundations default features must remain disabled");
+        None;
+        not String.contains(manifest, "features = [\"metrics\", \"testing\"]") -> let _reported = failure("Foundations base feature closure drifted");
+        None;
+        String.contains(manifest, "foundations/tracing")
+            or String.contains(manifest, "foundations/telemetry-otlp-grpc") -> let _reported =
+            failure(
+                "Foundations tracing and OTLP features must remain excluded until their dependency closure is patched",
+            );
+        None;
+        forbidden != "" -> let _reported = failure(String.append("forbidden adapter dependency: ", forbidden));
+        None;
+        _ -> Some(
+            Json.object()
+                .put("base_features", string_array(["metrics", "testing"]))
+                .put("crate", Json.string("foundations"))
+                .put("default_features", Json.bool(false))
+                .put("dependency_tree", string_array(tree.lines))
+                .put(
+                    "excluded_features",
+                    string_array(
+                        [
+                            "default",
+                            "platform-common-default",
+                            "telemetry",
+                            "cli",
+                            "settings",
+                            "security",
+                            "sentry",
+                            "jemalloc",
+                            "memory-profiling",
+                            "telemetry-server",
+                            "tracing",
+                            "telemetry-otlp-grpc",
+                        ],
+                    ),
+                )
+                .put("features", string_array(["metrics", "testing"]))
+                .put("license", Json.string("BSD-3-Clause"))
+                .put("selectable_features", string_array(List[String]()))
+                .put("version", Json.string("5.11.0")),
+        )
+    }.
 
 pruning_report(): Option[Json] ->
     when {
@@ -308,21 +308,27 @@ pruning_report(): Option[Json] ->
     } else {
         _ -> None
     };
-    (let core_forbidden = first_present(core.names, excluded_packages());
-let compiler_forbidden = first_present(compiler.names, ["foundations", "slog", "prometheus", "opentelemetry"]);
-if {
-    core_forbidden != "" -> let _reported = failure(String.append("portable contract contains ", core_forbidden));
-    None;
-    compiler_forbidden != "" -> let _reported = failure(String.append("compiler runtime contains adapter dependency ", compiler_forbidden));
-    None;
-    _ -> Some(
-        Json.object()
-            .put("adapter_absent_from_terlan_runtime_tree", Json.bool(true))
-            .put("embedded_and_zephyr_adapter_selection", Json.string("excluded"))
-            .put("excluded_from_pure_contract", string_array(sort_unique(excluded_packages(), [])))
-            .put("pure_contract_dependencies", string_array(core.lines)),
-    )
-}).
+    let core_forbidden = first_present(core.names, excluded_packages());
+    let compiler_forbidden = first_present(compiler.names, ["foundations", "slog", "prometheus", "opentelemetry"]);
+    if {
+        core_forbidden != "" -> let _reported = failure(String.append("portable contract contains ", core_forbidden));
+        None;
+        compiler_forbidden != "" -> let _reported =
+            failure(
+                String.append("compiler runtime contains adapter dependency ", compiler_forbidden),
+            );
+        None;
+        _ -> Some(
+            Json.object()
+                .put("adapter_absent_from_terlan_runtime_tree", Json.bool(true))
+                .put("embedded_and_zephyr_adapter_selection", Json.string("excluded"))
+                .put(
+                    "excluded_from_pure_contract",
+                    string_array(sort_unique(excluded_packages(), [])),
+                )
+                .put("pure_contract_dependencies", string_array(core.lines)),
+        )
+    }.
 
 artifact_hashes(files: List[String], output: Json): Option[Json] ->
     case files {
@@ -530,7 +536,8 @@ write_report(): Bool ->
     } else {
         _ -> failure("cannot build service-foundation report")
     };
-    (let _printed = println("wrote docs/runtime/web-service-foundation-report.json"); true).
+    let _printed = println("wrote docs/runtime/web-service-foundation-report.json");
+    true.
 
 pub run(): Bool ->
     let mode = Arguments.get(0);

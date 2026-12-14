@@ -129,72 +129,72 @@ candidate_provenance(root: String, candidate: Candidate, inventory: Inventory): 
             let _cleaned = Support.cleanup(candidate, true);
             false
     };
-    (let metadata = inventory.source;
-let checksum_values = checksums(root, artifact);
-let checksum_ok = checksums_valid(checksum_values);
-let unsafe_ok = not has_unclassified(unsafe_files);
-let adversarial =
-    SupplyChainMetadata.self_test()
-        and file_hash(root, "docs/release/MISSING") == ""
-        and unsafe_classification("crates/new_unsafe_boundary.rs") == "";
-let sbom_written =
-    case File.write_text(
-        Support.child(root, "target/quality/release-sbom.cargo-metadata.json"),
-        metadata,
-    ) {
-        Ok(Unit) -> true;
-        Err(_reason) -> false
-    };
-let unsafe_inventory =
-    Json.object()
-        .put("schema", Json.string("terlan.release-unsafe-inventory.v1"))
-        .put("classification", Json.string("reviewed-subsystem-boundary:path"))
-        .put("paths", Support.string_array(unsafe_files));
-let unsafe_written = Support.write_report(root, "release-unsafe-inventory.json", unsafe_inventory);
-let cleaned = Support.cleanup(candidate, true);
-let passed = checksum_ok and unsafe_ok and sbom_written and unsafe_written and adversarial and cleaned;
-let report =
-    Json.object()
-        .put("schema", Json.string("terlan.release-supply-chain-provenance-report.v1"))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    passed -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        )
-        .put("package_count", Json.int(inventory.package_count))
-        .put("unsafe_file_count", Json.int(List.length(unsafe_files)))
-        .put("sbom_sha256", Json.string(Hash.sha256(metadata)))
-        .put("checksums", checksum_values)
-        .put(
-            "lockfile_policy",
-            Json.string("Cargo.lock is the complete transitive dependency/checksum inventory"),
-        )
-        .put(
-            "license_policy",
-            Json.string("every shipped workspace package declares Apache-2.0 in Cargo metadata"),
-        )
-        .put(
-            "adversarial_checks",
-            Support.string_array(
-                [
-                    "undeclared-license-rejected",
-                    "unsupported-license-rejected",
-                    "missing-metadata-rejected",
-                    "cross-workspace-metadata-rejected",
-                    "duplicate-workspace-member-rejected",
-                ],
-            ),
-        );
-let written = Support.write_report(root, "release-supply-chain-provenance-report.json", report);
-if {
-    passed and written -> let _printed = println("release supply-chain provenance passed");
-    true;
-    _ -> false
-}).
+    let metadata = inventory.source;
+    let checksum_values = checksums(root, artifact);
+    let checksum_ok = checksums_valid(checksum_values);
+    let unsafe_ok = not has_unclassified(unsafe_files);
+    let adversarial =
+        SupplyChainMetadata.self_test()
+            and file_hash(root, "docs/release/MISSING") == ""
+            and unsafe_classification("crates/new_unsafe_boundary.rs") == "";
+    let sbom_written =
+        case File.write_text(
+            Support.child(root, "target/quality/release-sbom.cargo-metadata.json"),
+            metadata,
+        ) {
+            Ok(Unit) -> true;
+            Err(_reason) -> false
+        };
+    let unsafe_inventory =
+        Json.object()
+            .put("schema", Json.string("terlan.release-unsafe-inventory.v1"))
+            .put("classification", Json.string("reviewed-subsystem-boundary:path"))
+            .put("paths", Support.string_array(unsafe_files));
+    let unsafe_written = Support.write_report(root, "release-unsafe-inventory.json", unsafe_inventory);
+    let cleaned = Support.cleanup(candidate, true);
+    let passed = checksum_ok and unsafe_ok and sbom_written and unsafe_written and adversarial and cleaned;
+    let report =
+        Json.object()
+            .put("schema", Json.string("terlan.release-supply-chain-provenance-report.v1"))
+            .put(
+                "decision",
+                Json.string(
+                    if {
+                        passed -> "pass";
+                        _ -> "fail"
+                    },
+                ),
+            )
+            .put("package_count", Json.int(inventory.package_count))
+            .put("unsafe_file_count", Json.int(List.length(unsafe_files)))
+            .put("sbom_sha256", Json.string(Hash.sha256(metadata)))
+            .put("checksums", checksum_values)
+            .put(
+                "lockfile_policy",
+                Json.string("Cargo.lock is the complete transitive dependency/checksum inventory"),
+            )
+            .put(
+                "license_policy",
+                Json.string("every shipped workspace package declares Apache-2.0 in Cargo metadata"),
+            )
+            .put(
+                "adversarial_checks",
+                Support.string_array(
+                    [
+                        "undeclared-license-rejected",
+                        "unsupported-license-rejected",
+                        "missing-metadata-rejected",
+                        "cross-workspace-metadata-rejected",
+                        "duplicate-workspace-member-rejected",
+                    ],
+                ),
+            );
+    let written = Support.write_report(root, "release-supply-chain-provenance-report.json", report);
+    if {
+        passed and written -> let _printed = println("release supply-chain provenance passed");
+        true;
+        _ -> false
+    }.
 
 evidence_report(root: String, relative: String, schema: String): Bool ->
     let path = Support.child(root, relative);

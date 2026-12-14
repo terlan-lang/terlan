@@ -307,49 +307,49 @@ compile_image(
     } else {
         _ -> fixture_failure("fixture", "cannot compile the release native-image fixture")
     };
-    (let images = tvm_images(discovered, []);
-case images {
-    [image | rest] ->
-        if {
-            length(rest) != 0 -> fixture_failure(
+    let images = tvm_images(discovered, []);
+    case images {
+        [image | rest] ->
+            if {
+                length(rest) != 0 -> fixture_failure(
+                    "fixture",
+                    String.append(
+                        "expected exactly one compiler-emitted image, found ",
+                        Int.to_string(length(images)),
+                    ),
+                );
+                _ -> when {
+                    Some(metadata_output) <-
+                        run_success(
+                            root,
+                            vm,
+                            [
+                                "package-image-metadata",
+                                image,
+                                "--entry",
+                                entry_name(),
+                                "--package-path",
+                                package_image_path(),
+                            ],
+                        );
+                    Some(metadata) <- parse_output(metadata_output, "package-image-metadata output")
+                } else {
+                    _ -> fixture_failure("metadata", "cannot inspect the compiled package fixture")
+                };
+                if {
+                    metadata_matches_host(metadata, host_abi()) -> Some(ImageFixture(image = image, metadata = metadata));
+                    _ -> None
+                }
+            };
+        _ ->
+            fixture_failure(
                 "fixture",
                 String.append(
                     "expected exactly one compiler-emitted image, found ",
                     Int.to_string(length(images)),
                 ),
-            );
-            _ -> when {
-                Some(metadata_output) <-
-                    run_success(
-                        root,
-                        vm,
-                        [
-                            "package-image-metadata",
-                            image,
-                            "--entry",
-                            entry_name(),
-                            "--package-path",
-                            package_image_path(),
-                        ],
-                    );
-                Some(metadata) <- parse_output(metadata_output, "package-image-metadata output")
-            } else {
-                _ -> fixture_failure("metadata", "cannot inspect the compiled package fixture")
-            };
-            if {
-                metadata_matches_host(metadata, host_abi()) -> Some(ImageFixture(image = image, metadata = metadata));
-                _ -> None
-            }
-        };
-    _ ->
-        fixture_failure(
-            "fixture",
-            String.append(
-                "expected exactly one compiler-emitted image, found ",
-                Int.to_string(length(images)),
-            ),
-        )
-}).
+            )
+    }.
 
 support_value_ok(left: Json, right: Json): Bool ->
     when {
@@ -372,21 +372,21 @@ support_value_ok(left: Json, right: Json): Bool ->
     } else {
         _ -> failure("support_bundle", "native support bundle is incomplete")
     };
-    (let expected_identity = String.concat([compiler, ":", build, ":", package, ":", module_name]);
-if {
-    schema != "terlan.vm.native-support-bundle.v1" -> failure("support_bundle", "unsupported support-bundle schema");
-    identity != expected_identity -> failure("support_bundle", "native image identity drifted");
-    bundle_digest != descriptor_digest -> failure("support_bundle", "native descriptor digest drifted");
-    bundle_continuation_text != continuation_text -> failure("support_bundle", "native continuation identity drifted");
-    generation != 1 -> failure("support_bundle", "admitted generation is missing");
-    not quiescent -> failure("support_bundle", "idle generation is not quiescent");
-    rendered.contains("coreIr") -> failure("support_bundle", "support bundle leaked coreIr");
-    rendered.contains("coreIR") -> failure("support_bundle", "support bundle leaked coreIR");
-    rendered.contains("instructions") -> failure("support_bundle", "support bundle leaked instructions");
-    rendered.contains("executableBytes") -> failure("support_bundle", "support bundle leaked executable bytes");
-    rendered.contains("sourcePath") -> failure("support_bundle", "support bundle leaked source paths");
-    _ -> true
-}).
+    let expected_identity = String.concat([compiler, ":", build, ":", package, ":", module_name]);
+    if {
+        schema != "terlan.vm.native-support-bundle.v1" -> failure("support_bundle", "unsupported support-bundle schema");
+        identity != expected_identity -> failure("support_bundle", "native image identity drifted");
+        bundle_digest != descriptor_digest -> failure("support_bundle", "native descriptor digest drifted");
+        bundle_continuation_text != continuation_text -> failure("support_bundle", "native continuation identity drifted");
+        generation != 1 -> failure("support_bundle", "admitted generation is missing");
+        not quiescent -> failure("support_bundle", "idle generation is not quiescent");
+        rendered.contains("coreIr") -> failure("support_bundle", "support bundle leaked coreIr");
+        rendered.contains("coreIR") -> failure("support_bundle", "support bundle leaked coreIR");
+        rendered.contains("instructions") -> failure("support_bundle", "support bundle leaked instructions");
+        rendered.contains("executableBytes") -> failure("support_bundle", "support bundle leaked executable bytes");
+        rendered.contains("sourcePath") -> failure("support_bundle", "support bundle leaked source paths");
+        _ -> true
+    }.
 
 check_support_bundle(root: String, vm: String, fixture: ImageFixture, temporary: String): Bool ->
     let arguments = ["support-bundle", fixture.image];
@@ -397,24 +397,24 @@ check_support_bundle(root: String, vm: String, fixture: ImageFixture, temporary:
     } else {
         _ -> false
     };
-    (let renamed = child(temporary, "renamed-support-bundle.tvm");
-let deterministic = first.stdout == second.stdout;
-let bundle_valid = support_value_ok(bundle, fixture.metadata);
-let rejection =
-    case write_text(renamed, "{}\n") {
-        Err(_reason) -> failure("support_bundle", "cannot stage renamed JSON rejection");
-        Ok(_written) ->
-            case run_failure(root, vm, ["support-bundle", renamed]) {
-                Some(output) -> output.stderr.contains("tvm.image.native_format");
-                None -> false
-            }
-    };
-if {
-    not deterministic -> failure("support_bundle", "support bundle changed across identical captures");
-    not bundle_valid -> false;
-    not rejection -> failure("support_bundle", "support-bundle consumer accepted renamed JSON");
-    _ -> true
-}).
+    let renamed = child(temporary, "renamed-support-bundle.tvm");
+    let deterministic = first.stdout == second.stdout;
+    let bundle_valid = support_value_ok(bundle, fixture.metadata);
+    let rejection =
+        case write_text(renamed, "{}\n") {
+            Err(_reason) -> failure("support_bundle", "cannot stage renamed JSON rejection");
+            Ok(_written) ->
+                case run_failure(root, vm, ["support-bundle", renamed]) {
+                    Some(output) -> output.stderr.contains("tvm.image.native_format");
+                    None -> false
+                }
+        };
+    if {
+        not deterministic -> failure("support_bundle", "support bundle changed across identical captures");
+        not bundle_valid -> false;
+        not rejection -> failure("support_bundle", "support-bundle consumer accepted renamed JSON");
+        _ -> true
+    }.
 
 replace_tvm_suffix(path: String, replacement: String): String ->
     let total = String.length(path);
@@ -578,7 +578,9 @@ mutate_native_field(package: String, field: String, value: String): Bool ->
     } else {
         _ -> failure("fixture", "cannot load native self-test metadata")
     };
-    (let changed_native = native.put(field, Json.string(value)); let changed_release = release.put("native_self_test", changed_native); write_json(child(package, "terlan-release.json"), changed_release)).
+    let changed_native = native.put(field, Json.string(value));
+    let changed_release = release.put("native_self_test", changed_native);
+    write_json(child(package, "terlan-release.json"), changed_release).
 
 mutate_release_field(package: String, field: String, value: String): Bool ->
     case load_release(package) {

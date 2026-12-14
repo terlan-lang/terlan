@@ -589,33 +589,33 @@ try_blocks_with_handlers(
     } else {
         _ -> None
     };
-    (let result = register(node_id);
-Some(
-    [
-        SemanticBlockPlan(
-            "entry",
-            [
-                SemanticInstructionPlan(
-                    "try-region",
-                    Some(result),
-                    List[String](),
-                    List[Option[String]](),
-                    result_type,
-                    None,
-                    Some(
-                        SemanticTryRegionPlan(
-                            protected,
-                            success_plan,
-                            failure_plan,
-                            cleanup_regions(cleanup, cleanup_id, facts, parameters),
+    let result = register(node_id);
+    Some(
+        [
+            SemanticBlockPlan(
+                "entry",
+                [
+                    SemanticInstructionPlan(
+                        "try-region",
+                        Some(result),
+                        List[String](),
+                        List[Option[String]](),
+                        result_type,
+                        None,
+                        Some(
+                            SemanticTryRegionPlan(
+                                protected,
+                                success_plan,
+                                failure_plan,
+                                cleanup_regions(cleanup, cleanup_id, facts, parameters),
+                            ),
                         ),
                     ),
-                ),
-            ],
-            SemanticTerminatorPlan("return", [result], List[String]()),
-        ),
-    ],
-)).
+                ],
+                SemanticTerminatorPlan("return", [result], List[String]()),
+            ),
+        ],
+    ).
 
 /**
  * Lowers a function-root try through structured ABI-1.6 regions.

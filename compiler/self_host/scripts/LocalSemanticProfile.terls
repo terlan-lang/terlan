@@ -16,10 +16,10 @@ when {
 } else {
     _ -> assert(false)
 };
-(let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
 let lexed = CanonicalLexer.lex(source);
 let frontend = ProjectedFrontend.compile(source, lexed.tokens);
 let semantics = ProjectedLocalSemantic.analyze_frontend_profile(frontend, catalog.interfaces);
 (println(
     String.concat(["local-semantic:done facts=", Int.to_string(semantics.types.facts.length())]),
-); Unit)).
+); Unit).

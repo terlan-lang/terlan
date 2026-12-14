@@ -106,25 +106,25 @@ commands(root: String, context: Context, names: List[String], reused: Bool): Boo
             } else {
                 _ -> fail(String.append("declare ", name))
             };
-            (let result = PreparationOwner.run_locked(root, owner);
-when {
-    true <-
-        if {
-            result.valid and result.reused == reused -> true;
-            _ -> fail(String.concat(["result invalid ", name, ": ", result.message]))
-        };
-    Ok(receipt) <- OwnerStorage.read_json(OwnerStorage.child(root, owner.output));
-    Some(actual) <- OwnerStorage.text(receipt, "command");
-    true <-
-        if {
-            actual == name -> true;
-            _ -> fail(String.append("receipt command mismatch ", name))
-        };
-    Some("pass") <- OwnerStorage.text(receipt, "decision")
-} else {
-    _ -> fail(String.append("validate ", name))
-};
-commands(root, context, rest, reused))
+            let result = PreparationOwner.run_locked(root, owner);
+            when {
+                true <-
+                    if {
+                        result.valid and result.reused == reused -> true;
+                        _ -> fail(String.concat(["result invalid ", name, ": ", result.message]))
+                    };
+                Ok(receipt) <- OwnerStorage.read_json(OwnerStorage.child(root, owner.output));
+                Some(actual) <- OwnerStorage.text(receipt, "command");
+                true <-
+                    if {
+                        actual == name -> true;
+                        _ -> fail(String.append("receipt command mismatch ", name))
+                    };
+                Some("pass") <- OwnerStorage.text(receipt, "decision")
+            } else {
+                _ -> fail(String.append("validate ", name))
+            };
+            commands(root, context, rest, reused)
     }.
 
 launches(root: String, expected: String): Bool ->
@@ -146,41 +146,41 @@ exercise(root: String): Bool ->
     } else {
         _ -> fail("initial contract commands")
     };
-    (let cold = "self-test\ntsan-self-test\nrelease-self-test\nmulticore-release-self-test\n";
-let expected = String.append(cold, "tsan-self-test\n");
-when {
-    true <- launches(root, cold);
-    Ok(owner) <-
-        PrepareContracts.declare(
-            root,
-            "target/tools/vm",
-            "target/tools/matrix.tvm",
-            context,
-            "tsan-self-test",
-        );
-    Ok(_corrupt) <- File.write_text(OwnerStorage.child(root, owner.output), "corrupt");
-    true <- commands(root, context, ["tsan-self-test"], false);
-    true <- commands(root, context, PrepareContracts.commands(), true);
-    true <- launches(root, expected);
-    Ok(_removed) <- File.delete(OwnerStorage.child(root, owner.output));
-    Ok(_obstruction) <- Directory.create_all(OwnerStorage.child(root, owner.output))
-} else {
-    _ -> fail("repair contract commands")
-};
-(let failed = PreparationOwner.run_locked(root, owner);
-when {
-    false <- failed.valid;
-    true <- launches(root, String.append(expected, "tsan-self-test\n"));
-    Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
-    Some("prepared") <- OwnerStorage.text(ledger, "outcome");
-    Ok(_cleared) <- Directory.remove_all(OwnerStorage.child(root, owner.output));
-    true <- commands(root, context, PrepareContracts.commands(), true);
-    true <- launches(root, String.append(expected, "tsan-self-test\n"))
-} else {
-    _ -> false
-};
-candidate_isolation(root, context)
-    and launches(root, String.append(expected, "tsan-self-test\ntsan-self-test\n")))).
+    let cold = "self-test\ntsan-self-test\nrelease-self-test\nmulticore-release-self-test\n";
+    let expected = String.append(cold, "tsan-self-test\n");
+    when {
+        true <- launches(root, cold);
+        Ok(owner) <-
+            PrepareContracts.declare(
+                root,
+                "target/tools/vm",
+                "target/tools/matrix.tvm",
+                context,
+                "tsan-self-test",
+            );
+        Ok(_corrupt) <- File.write_text(OwnerStorage.child(root, owner.output), "corrupt");
+        true <- commands(root, context, ["tsan-self-test"], false);
+        true <- commands(root, context, PrepareContracts.commands(), true);
+        true <- launches(root, expected);
+        Ok(_removed) <- File.delete(OwnerStorage.child(root, owner.output));
+        Ok(_obstruction) <- Directory.create_all(OwnerStorage.child(root, owner.output))
+    } else {
+        _ -> fail("repair contract commands")
+    };
+    let failed = PreparationOwner.run_locked(root, owner);
+    when {
+        false <- failed.valid;
+        true <- launches(root, String.append(expected, "tsan-self-test\n"));
+        Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
+        Some("prepared") <- OwnerStorage.text(ledger, "outcome");
+        Ok(_cleared) <- Directory.remove_all(OwnerStorage.child(root, owner.output));
+        true <- commands(root, context, PrepareContracts.commands(), true);
+        true <- launches(root, String.append(expected, "tsan-self-test\n"))
+    } else {
+        _ -> false
+    };
+    candidate_isolation(root, context)
+        and launches(root, String.append(expected, "tsan-self-test\ntsan-self-test\n")).
 
 candidate_isolation(root: String, prior: Context): Bool ->
     when {
@@ -226,17 +226,17 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> fail("temporary fixture directory")
     };
-    (let passed = fixture(root, origin, vm, image) and exercise(root);
-let cleaned =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            passed and cleaned -> "contract owner rehearsal passed: four cold launches, zero warm launches, selective repair, interrupted publication without replay, candidate isolation";
-            _ -> "contract owner rehearsal failed"
-        },
-    );
-passed and cleaned).
+    let passed = fixture(root, origin, vm, image) and exercise(root);
+    let cleaned =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                passed and cleaned -> "contract owner rehearsal passed: four cold launches, zero warm launches, selective repair, interrupted publication without replay, candidate isolation";
+                _ -> "contract owner rehearsal failed"
+            },
+        );
+    passed and cleaned.

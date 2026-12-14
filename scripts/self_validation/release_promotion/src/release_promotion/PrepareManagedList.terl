@@ -110,12 +110,12 @@ pub run_locked(root: String): Bool ->
             let _printed = Console.eprintln(String.append("managed-list preparation preflight: ", reason));
             false
     };
-    (let result = PreparationOwner.run_locked(root, owner);
-let message =
-    if {
-        not result.valid -> result.message;
-        result.reused -> "[preparation] managed-list-profile reused: zero Cargo/test launches";
-        _ -> "[preparation] managed-list-profile completed and checkpointed"
-    };
-let _printed = Console.println(message);
-result.valid).
+    let result = PreparationOwner.run_locked(root, owner);
+    let message =
+        if {
+            not result.valid -> result.message;
+            result.reused -> "[preparation] managed-list-profile reused: zero Cargo/test launches";
+            _ -> "[preparation] managed-list-profile completed and checkpointed"
+        };
+    let _printed = Console.println(message);
+    result.valid.

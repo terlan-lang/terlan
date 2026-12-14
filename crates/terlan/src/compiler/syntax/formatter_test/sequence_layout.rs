@@ -99,3 +99,36 @@ pub value(input: Result[Int, String]): Result[Int, String] ->
     assert!(formatted.contains("let current = value;\n            when {"));
     assert!(!formatted.contains("(when {"), "{formatted}");
 }
+
+/// A multiline initializer after a successful guard must keep the rest of
+/// the bindings at the enclosing statement depth, including in a case arm.
+#[test]
+fn when_continuation_preserves_binding_depth() {
+    let guard = "when { true <- value >= 0 } else { _ -> 0 }; \
+                 let doubled = case value { 1 -> 2; _ -> value + value }; \
+                 let total = doubled + 1; total";
+    for (body, depth) in [
+        (guard.to_string(), 1),
+        (format!("case value {{ 0 -> 1; _ -> {guard} }}"), 3),
+    ] {
+        let source = format!("module guarded.\npub sample(value: Int): Int -> {body}.\n");
+        let output = format_source_module(&source).expect("format guard");
+        let indent = "    ".repeat(depth);
+        assert!(
+            output.contains(&format!(
+                "}};\n{indent}let doubled =\n{indent}    case value"
+            )),
+            "{output}"
+        );
+        assert!(
+            output.contains(&format!(
+                "}};\n{indent}let total = doubled + 1;\n{indent}total"
+            )),
+            "{output}"
+        );
+        assert_eq!(
+            format_source_module(&output).expect("reparse guard"),
+            output
+        );
+    }
+}

@@ -49,11 +49,11 @@ path_count(rows: Json, path: String, index: Int, count: Int): Int ->
         } else {
             _ -> -100
         };
-        (let rest = path_count(rows, path, index + 1, count);
-if {
-    actual == path -> rest + 1;
-    _ -> rest
-})
+        let rest = path_count(rows, path, index + 1, count);
+        if {
+            actual == path -> rest + 1;
+            _ -> rest
+        }
     }.
 
 bound_parent(root: String): Bool ->
@@ -147,17 +147,17 @@ pub self_test(origin: String, vm: String, image: String): Bool ->
     } else {
         _ -> false
     };
-    (let valid = exercise(root, origin, vm, image);
-let removed =
-    case Directory.remove_all(root) {
-        Ok(_removed) -> true;
-        _ -> false
-    };
-let _printed =
-    Console.println(
-        if {
-            valid and removed -> "release reports graph rehearsal passed: cold, warm, dependency binding, selective failure, killed producer and recovery";
-            _ -> "release reports graph rehearsal failed"
-        },
-    );
-valid and removed).
+    let valid = exercise(root, origin, vm, image);
+    let removed =
+        case Directory.remove_all(root) {
+            Ok(_removed) -> true;
+            _ -> false
+        };
+    let _printed =
+        Console.println(
+            if {
+                valid and removed -> "release reports graph rehearsal passed: cold, warm, dependency binding, selective failure, killed producer and recovery";
+                _ -> "release reports graph rehearsal failed"
+            },
+        );
+    valid and removed.

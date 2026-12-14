@@ -480,13 +480,14 @@ write_canonical(path: String, value: Json): Bool ->
     } else {
         _ -> failure("external_package_matrix_json", "cannot encode canonical JSON")
     };
-    (when {
-    Ok(_unit) <- write_text(path, encoded);
-    Ok(read_back) <- read_text(path)
-} else {
-    _ -> failure("external_package_matrix_write", path)
-};
-read_back == encoded or failure("external_package_matrix_nondeterministic", "matrix bytes changed")).
+    when {
+        Ok(_unit) <- write_text(path, encoded);
+        Ok(read_back) <- read_text(path)
+    } else {
+        _ -> failure("external_package_matrix_write", path)
+    };
+    read_back == encoded
+        or failure("external_package_matrix_nondeterministic", "matrix bytes changed").
 
 record_with_policy(
     context: Context,
@@ -624,17 +625,24 @@ generate_rows(
             } else {
                 _ -> None
             };
-            (let matrix_row = matrix_row_json(row, status, profile);
-let per_gate =
-    Json.object()
-        .put("profile", Json.string(profile))
-        .put("row", matrix_row)
-        .put("schema", Json.string("terlan.external-package-matrix-row.v1"));
-let path = child(context.artifact_dir, String.append(row.gate, ".matrix.json"));
-if {
-    not write_canonical(path, per_gate) -> None;
-    _ -> generate_rows(context, policy, rest, profile, allow_missing, output.push(matrix_row))
-})
+            let matrix_row = matrix_row_json(row, status, profile);
+            let per_gate =
+                Json.object()
+                    .put("profile", Json.string(profile))
+                    .put("row", matrix_row)
+                    .put("schema", Json.string("terlan.external-package-matrix-row.v1"));
+            let path = child(context.artifact_dir, String.append(row.gate, ".matrix.json"));
+            if {
+                not write_canonical(path, per_gate) -> None;
+                _ -> generate_rows(
+                    context,
+                    policy,
+                    rest,
+                    profile,
+                    allow_missing,
+                    output.push(matrix_row),
+                )
+            }
     }.
 
 generate(context: Context, policy: Policy, profile: String, allow_missing: Bool): Option[Json] ->
@@ -659,15 +667,15 @@ generate(context: Context, policy: Policy, profile: String, allow_missing: Bool)
                 } else {
                     _ -> None
                 };
-                (let matrix =
-    Json.object()
-        .put("profile", Json.string(profile))
-        .put("rows", rows)
-        .put("schema", Json.string("terlan.external-package-execution-matrix.v1"));
-if {
-    write_canonical(context.matrix_path, matrix) -> Some(matrix);
-    _ -> None
-})
+                let matrix =
+                    Json.object()
+                        .put("profile", Json.string(profile))
+                        .put("rows", rows)
+                        .put("schema", Json.string("terlan.external-package-execution-matrix.v1"));
+                if {
+                    write_canonical(context.matrix_path, matrix) -> Some(matrix);
+                    _ -> None
+                }
         }
     }.
 
@@ -820,23 +828,23 @@ generate_command(options: Options, context: Context, policy: Policy): Bool ->
                     } else {
                         _ -> false
                     };
-                    (let _printed =
-    println(
-        String.append(
-            "[external-package-execution-matrix] profile=",
-            String.append(
-                options.profile,
-                String.append(
-                    " rows=",
-                    String.append(
-                        Int.to_string(total),
-                        String.append(" output=", context.matrix_path),
-                    ),
-                ),
-            ),
-        ),
-    );
-true)
+                    let _printed =
+                        println(
+                            String.append(
+                                "[external-package-execution-matrix] profile=",
+                                String.append(
+                                    options.profile,
+                                    String.append(
+                                        " rows=",
+                                        String.append(
+                                            Int.to_string(total),
+                                            String.append(" output=", context.matrix_path),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        );
+                    true
                 }
         }
     }.

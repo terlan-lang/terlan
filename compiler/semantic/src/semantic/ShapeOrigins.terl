@@ -42,36 +42,36 @@ scan(
                     ),
                 )
         };
-        (when {
-    Ok(found) <- ImportOrigins.resolve_reference(selection, reference, "shape", used + 1, maximum)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let status =
-    if {
-        found.found -> "resolved";
-        _ -> "unavailable"
-    };
-let reason =
-    if {
-        found.found -> Json.null();
-        _ -> Json.string("provider_outside_snapshot_or_unavailable")
-    };
-let evidence =
-    Json.object()
-        .put("source_reference", reference)
-        .put("entity", found.entity)
-        .put("status", Json.string(status))
-        .put("reason", reason);
-let value =
-    Json.object()
-        .put("relation_kind", Json.string("shape_expansion"))
-        .put("scope", Json.string("selected_pattern"))
-        .put("evidence", evidence)
-        .put("resolver_bindings", Json.array())
-        .put("satisfaction_at_call_site", Json.string("requires_verification"))
-        .put("candidate_set_exhaustive", Json.bool(false));
-scan(selection, references, index + 1, count, output.push(value), found.used, maximum)))
+        when {
+            Ok(found) <- ImportOrigins.resolve_reference(selection, reference, "shape", used + 1, maximum)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        let status =
+            if {
+                found.found -> "resolved";
+                _ -> "unavailable"
+            };
+        let reason =
+            if {
+                found.found -> Json.null();
+                _ -> Json.string("provider_outside_snapshot_or_unavailable")
+            };
+        let evidence =
+            Json.object()
+                .put("source_reference", reference)
+                .put("entity", found.entity)
+                .put("status", Json.string(status))
+                .put("reason", reason);
+        let value =
+            Json.object()
+                .put("relation_kind", Json.string("shape_expansion"))
+                .put("scope", Json.string("selected_pattern"))
+                .put("evidence", evidence)
+                .put("resolver_bindings", Json.array())
+                .put("satisfaction_at_call_site", Json.string("requires_verification"))
+                .put("candidate_set_exhaustive", Json.bool(false));
+        scan(selection, references, index + 1, count, output.push(value), found.used, maximum)
     }.
 
 pub select(selection: Selection, maximum: Int): Result[Selected, Failure] ->

@@ -54,9 +54,9 @@ pattern_fields(
         } else {
             _ -> false
         };
-        (let child_path = path + "/fields/" + Json.to_string(Json.int(index)) + "/value";
-pattern(output, context, origin, child_path, value)
-    and pattern_fields(output, context, origin, path, rows, index + 1, count))
+        let child_path = path + "/fields/" + Json.to_string(Json.int(index)) + "/value";
+        pattern(output, context, origin, child_path, value)
+            and pattern_fields(output, context, origin, path, rows, index + 1, count)
     }.
 
 patterns(
@@ -118,19 +118,22 @@ pattern(mut output: Json, context: Context, origin: Json, path: String, value: J
     } else {
         _ -> false
     };
-    (let kind = text(value, "kind");
-when {
-    true <- kind != ""
-} else {
-    _ -> false
-};
-(let _pattern =
-    output
-        .push(
-            Json.object().put("origin", origin).put("path", Json.string(path)).put("value", value),
-        );
-patterns(output, context, origin, path + "/children", children, 0, child_count)
-    and pattern_fields(output, context, origin, path, fields, 0, field_count))).
+    let kind = text(value, "kind");
+    when {
+        true <- kind != ""
+    } else {
+        _ -> false
+    };
+    let _pattern =
+        output
+            .push(
+                Json.object()
+                    .put("origin", origin)
+                    .put("path", Json.string(path))
+                    .put("value", value),
+            );
+    patterns(output, context, origin, path + "/children", children, 0, child_count)
+        and pattern_fields(output, context, origin, path, fields, 0, field_count).
 
 walk_array(
     mut output: Json,
@@ -168,17 +171,17 @@ walk_object(
             } else {
                 _ -> false
             };
-            (let child_path = path + "/" + key;
-let visited =
-    if {
-        key == "patterns" -> case field.length() {
-            Ok(count) -> patterns(output, context, origin, child_path, field, 0, count);
-            _ -> false
-        };
-        key == "span" -> true;
-        _ -> walk(output, context, origin, child_path, field)
-    };
-visited and walk_object(output, context, origin, path, value, rest))
+            let child_path = path + "/" + key;
+            let visited =
+                if {
+                    key == "patterns" -> case field.length() {
+                        Ok(count) -> patterns(output, context, origin, child_path, field, 0, count);
+                        _ -> false
+                    };
+                    key == "span" -> true;
+                    _ -> walk(output, context, origin, child_path, field)
+                };
+            visited and walk_object(output, context, origin, path, value, rest)
     }.
 
 walk(mut output: Json, context: Context, origin: Json, path: String, value: Json): Bool ->
@@ -203,20 +206,20 @@ materialize(mut output: Json, context: Context, rows: Json, index: Int, count: I
         } else {
             _ -> false
         };
-        (let _entity =
-    output
-        .push(
-            entity(
-                context.snapshot,
-                context.owner,
-                context.owner_name,
-                context.artifact_digest,
-                origin,
-                path,
-                value,
-            ),
-        );
-materialize(output, context, rows, index + 1, count))
+        let _entity =
+            output
+                .push(
+                    entity(
+                        context.snapshot,
+                        context.owner,
+                        context.owner_name,
+                        context.artifact_digest,
+                        origin,
+                        path,
+                        value,
+                    ),
+                );
+        materialize(output, context, rows, index + 1, count)
     }.
 
 collect_declaration(
@@ -289,9 +292,18 @@ declarations(
         } else {
             _ -> false
         };
-        (let visited = collect_declaration(output, artifact, module_name, snapshot, artifact_digest, row, payload);
-visited
-    and declarations(output, artifact, module_name, snapshot, artifact_digest, rows, index + 1, count))
+        let visited =
+            collect_declaration(
+                output,
+                artifact,
+                module_name,
+                snapshot,
+                artifact_digest,
+                row,
+                payload,
+            );
+        visited
+            and declarations(output, artifact, module_name, snapshot, artifact_digest, rows, index + 1, count)
     }.
 
 /**
@@ -321,39 +333,39 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
                 ),
             )
     };
-    (when {
-    Ok(core) <- artifact.get("core");
-    Ok(rows) <- artifact.get("source_declarations");
-    Ok(count) <- rows.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.patterns.artifact",
-                message = "Compiler pattern owners are incomplete.",
-            ),
-        )
-};
-(let output = Json.array();
-when {
-    true <-
-        declarations(
-            output,
-            artifact,
-            text(core, "module"),
-            snapshot,
-            Hash.sha256(Json.to_string(artifact)),
-            rows,
-            0,
-            count,
-        )
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.patterns.artifact",
-                message = "Compiler pattern inventory is incomplete.",
-            ),
-        )
-};
-Ok(output))).
+    when {
+        Ok(core) <- artifact.get("core");
+        Ok(rows) <- artifact.get("source_declarations");
+        Ok(count) <- rows.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.patterns.artifact",
+                    message = "Compiler pattern owners are incomplete.",
+                ),
+            )
+    };
+    let output = Json.array();
+    when {
+        true <-
+            declarations(
+                output,
+                artifact,
+                text(core, "module"),
+                snapshot,
+                Hash.sha256(Json.to_string(artifact)),
+                rows,
+                0,
+                count,
+            )
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.patterns.artifact",
+                    message = "Compiler pattern inventory is incomplete.",
+                ),
+            )
+    };
+    Ok(output).

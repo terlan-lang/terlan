@@ -55,18 +55,18 @@ pub repeated_capture_is_stable_and_preserves_source(): Bool ->
     } else {
         _ -> false
     };
-    (let id = text(first, "snapshot_id");
-let stable = id == text(second, "snapshot_id") and SnapshotStore.valid_id(id);
-let preserved = File.read_text(root + "/sample.terl") == Ok(source());
-let checked =
-    case SnapshotStore.compiler_artifact(root + "/store", id) {
-        Ok(artifact) ->
-            text(artifact, "status") == "checked"
-                and text(artifact, "source_name") == "src/sample.terl";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-stable and preserved and checked and cleaned).
+    let id = text(first, "snapshot_id");
+    let stable = id == text(second, "snapshot_id") and SnapshotStore.valid_id(id);
+    let preserved = File.read_text(root + "/sample.terl") == Ok(source());
+    let checked =
+        case SnapshotStore.compiler_artifact(root + "/store", id) {
+            Ok(artifact) ->
+                text(artifact, "status") == "checked"
+                    and text(artifact, "source_name") == "src/sample.terl";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    stable and preserved and checked and cleaned.
 
 @test
 pub original_edits_do_not_change_an_existing_snapshot(): Bool ->
@@ -91,14 +91,14 @@ pub original_edits_do_not_change_an_existing_snapshot(): Bool ->
     } else {
         _ -> false
     };
-    (let changed = text(first, "snapshot_id") != text(second, "snapshot_id");
-let previous =
-    case SnapshotStore.load(root + "/store", text(first, "snapshot_id")) {
-        Ok(document) -> Json.to_string(document) == Json.to_string(first);
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-changed and previous and cleaned).
+    let changed = text(first, "snapshot_id") != text(second, "snapshot_id");
+    let previous =
+        case SnapshotStore.load(root + "/store", text(first, "snapshot_id")) {
+            Ok(document) -> Json.to_string(document) == Json.to_string(first);
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    changed and previous and cleaned.
 
 @test
 pub modified_compiler_artifact_is_never_served(): Bool ->
@@ -115,15 +115,15 @@ pub modified_compiler_artifact_is_never_served(): Bool ->
     } else {
         _ -> false
     };
-    (let id = text(document, "snapshot_id");
-let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/compiler.json", "{}") == Ok(Unit);
-let rejected =
-    case SnapshotStore.compiler_artifact(root + "/store", id) {
-        Err(_) -> true;
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-corrupted and rejected and cleaned).
+    let id = text(document, "snapshot_id");
+    let corrupted = File.write_text(root + "/store/" + id.utf8_slice(2, 64) + "/compiler.json", "{}") == Ok(Unit);
+    let rejected =
+        case SnapshotStore.compiler_artifact(root + "/store", id) {
+            Err(_) -> true;
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    corrupted and rejected and cleaned.
 
 @test
 pub invalid_source_retains_compiler_rejection(): Bool ->
@@ -143,12 +143,12 @@ pub invalid_source_retains_compiler_rejection(): Bool ->
     } else {
         _ -> false
     };
-    (let invalid =
-    text(analysis, "status") == "invalid"
-        and text(artifact, "status") == "invalid"
-        and core.is_null();
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-invalid and cleaned).
+    let invalid =
+        text(analysis, "status") == "invalid"
+            and text(artifact, "status") == "invalid"
+            and core.is_null();
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    invalid and cleaned.
 
 @test
 pub malformed_handles_and_escaping_paths_are_rejected(): Bool ->
@@ -189,7 +189,10 @@ pub unsaved_overlay_is_versioned_and_preserves_disk_source(): Bool ->
     } else {
         _ -> false
     };
-    (let versioned = version.as_int() == Ok(7) and text(disk, "snapshot_id") != text(overlay, "snapshot_id"); let unchanged = File.read_text(root + "/sample.terl") == Ok(source()); let cleaned = Directory.remove_all(root) == Ok(Unit); versioned and unchanged and cleaned).
+    let versioned = version.as_int() == Ok(7) and text(disk, "snapshot_id") != text(overlay, "snapshot_id");
+    let unchanged = File.read_text(root + "/sample.terl") == Ok(source());
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    versioned and unchanged and cleaned.
 
 @test
 pub stale_overlay_base_is_rejected_before_publication(): Bool ->
@@ -199,19 +202,19 @@ pub stale_overlay_base_is_rejected_before_publication(): Bool ->
     } else {
         _ -> false
     };
-    (let rejected =
-    case Snapshot.capture_overlay(
-        compiler(),
-        root + "/sample.terl",
-        "src/sample.terl",
-        Hash.sha256("old bytes"),
-        1,
-        source(),
-        root + "/store",
-    ) {
-        Err(reason) -> reason.code == "semantic.snapshot.stale_overlay";
-        _ -> false
-    };
-let unpublished = not File.exists(root + "/store");
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-rejected and unpublished and cleaned).
+    let rejected =
+        case Snapshot.capture_overlay(
+            compiler(),
+            root + "/sample.terl",
+            "src/sample.terl",
+            Hash.sha256("old bytes"),
+            1,
+            source(),
+            root + "/store",
+        ) {
+            Err(reason) -> reason.code == "semantic.snapshot.stale_overlay";
+            _ -> false
+        };
+    let unpublished = not File.exists(root + "/store");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    rejected and unpublished and cleaned.

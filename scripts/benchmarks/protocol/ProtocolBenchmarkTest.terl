@@ -936,11 +936,11 @@ normalize_raw_report(raw: Json): Option[List[BenchmarkRow]] ->
         } else {
             _ -> None
         };
-        (let rows = reverse_rows(reversed, List[BenchmarkRow]());
-if {
-    scale_coverage_holds(rows) -> Some(rows);
-    _ -> None
-})
+        let rows = reverse_rows(reversed, List[BenchmarkRow]());
+        if {
+            scale_coverage_holds(rows) -> Some(rows);
+            _ -> None
+        }
     }.
 
 same_key(left: BenchmarkRow, right: BenchmarkRow): Bool ->

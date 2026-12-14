@@ -61,16 +61,16 @@ pub checked_types_traits_and_functions_have_distinct_handles(): Bool ->
     } else {
         _ -> false
     };
-    (let kinds =
-    count == 3
-        and text(type_entity, "kind") == "type"
-        and text(trait_entity, "kind") == "trait"
-        and text(function_entity, "kind") == "function";
-let distinct =
-    text(type_entity, "entity_id") != text(trait_entity, "entity_id")
-        and text(trait_entity, "entity_id") != text(function_entity, "entity_id");
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-kinds and distinct and cleaned).
+    let kinds =
+        count == 3
+            and text(type_entity, "kind") == "type"
+            and text(trait_entity, "kind") == "trait"
+            and text(function_entity, "kind") == "function";
+    let distinct =
+        text(type_entity, "entity_id") != text(trait_entity, "entity_id")
+            and text(trait_entity, "entity_id") != text(function_entity, "entity_id");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    kinds and distinct and cleaned.
 
 @test
 pub unrelated_insertion_preserves_declaration_identity(): Bool ->
@@ -87,13 +87,13 @@ pub unrelated_insertion_preserves_declaration_identity(): Bool ->
     } else {
         _ -> false
     };
-    (let stable =
-    text(before_type, "entity_id") == text(later_type, "entity_id")
-        and text(before_trait, "entity_id") == text(later_trait, "entity_id")
-        and text(before_fn, "entity_id") == text(later_fn, "entity_id");
-let changed = text(before_fn, "digest") != text(later_fn, "digest");
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-stable and changed and cleaned).
+    let stable =
+        text(before_type, "entity_id") == text(later_type, "entity_id")
+            and text(before_trait, "entity_id") == text(later_trait, "entity_id")
+            and text(before_fn, "entity_id") == text(later_fn, "entity_id");
+    let changed = text(before_fn, "digest") != text(later_fn, "digest");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    stable and changed and cleaned.
 
 @test
 pub same_name_and_arity_overloads_have_distinct_handles(): Bool ->
@@ -107,12 +107,12 @@ pub same_name_and_arity_overloads_have_distinct_handles(): Bool ->
     } else {
         _ -> false
     };
-    (let distinct =
-    count == 2
-        and text(first, "name") == text(second, "name")
-        and text(first, "entity_id") != text(second, "entity_id");
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-distinct and cleaned).
+    let distinct =
+        count == 2
+            and text(first, "name") == text(second, "name")
+            and text(first, "entity_id") != text(second, "entity_id");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    distinct and cleaned.
 
 @test
 pub semantic_payload_change_invalidates_declaration_handle(): Bool ->
@@ -125,7 +125,9 @@ pub semantic_payload_change_invalidates_declaration_handle(): Bool ->
     } else {
         _ -> false
     };
-    (let invalidated = text(before_fn, "entity_id") != text(later_fn, "entity_id"); let cleaned = Directory.remove_all(root) == Ok(Unit); invalidated and cleaned).
+    let invalidated = text(before_fn, "entity_id") != text(later_fn, "entity_id");
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    invalidated and cleaned.
 
 @test
 pub duplicate_checked_rows_are_rejected_before_catalog_publication(): Bool ->
@@ -139,12 +141,12 @@ pub duplicate_checked_rows_are_rejected_before_catalog_publication(): Bool ->
     } else {
         _ -> false
     };
-    (let _duplicate = rows.push(first);
-let _replaced = artifact.put("source_declarations", rows);
-let refused =
-    case DeclarationEntities.from_artifact(artifact, text(snapshot, "snapshot_id")) {
-        Err(reason) -> reason.code == "semantic.declarations.ambiguous";
-        _ -> false
-    };
-let cleaned = Directory.remove_all(root) == Ok(Unit);
-refused and cleaned).
+    let _duplicate = rows.push(first);
+    let _replaced = artifact.put("source_declarations", rows);
+    let refused =
+        case DeclarationEntities.from_artifact(artifact, text(snapshot, "snapshot_id")) {
+            Err(reason) -> reason.code == "semantic.declarations.ambiguous";
+            _ -> false
+        };
+    let cleaned = Directory.remove_all(root) == Ok(Unit);
+    refused and cleaned.

@@ -92,12 +92,12 @@ scan(
                         ),
                     )
             };
-            (let different =
-    case selected.get("compiler_type") {
-        Ok(previous) -> Json.to_string(previous) != Json.to_string(ty);
-        _ -> false
-    };
-scan(selection, rows, index + 1, count, row, conflict or different, used + 1, maximum))
+            let different =
+                case selected.get("compiler_type") {
+                    Ok(previous) -> Json.to_string(previous) != Json.to_string(ty);
+                    _ -> false
+                };
+            scan(selection, rows, index + 1, count, row, conflict or different, used + 1, maximum)
         }
     }.
 
@@ -113,39 +113,39 @@ pub select(selection: Selection, used: Int, maximum: Int): Result[Selected, Fail
                 ),
             )
     };
-    (when {
-    Ok(capture) <- selection.artifact.get("binding_type_observations")
-} else {
-    _ ->
-        Ok(
+    when {
+        Ok(capture) <- selection.artifact.get("binding_type_observations")
+    } else {
+        _ ->
+            Ok(
+                unknown(
+                    used + 1,
+                    "semantic.query.local_type_not_exported",
+                    "This producer does not export checked lexical binding types.",
+                ),
+            )
+    };
+    when {
+        Ok(truncated) <- capture.get("truncated");
+        Ok(incomplete) <- truncated.as_bool();
+        Ok(rows) <- capture.get("bindings");
+        Ok(count) <- rows.length()
+    } else {
+        _ ->
+            Err(
+                Failure(
+                    code = "semantic.query.artifact",
+                    message = "Checked binding type capture is malformed.",
+                ),
+            )
+    };
+    if {
+        incomplete -> Ok(
             unknown(
                 used + 1,
-                "semantic.query.local_type_not_exported",
-                "This producer does not export checked lexical binding types.",
+                "semantic.query.binding_types_incomplete",
+                "The compiler capture reached its bound. Missing or conflicting observations may have been omitted, so no inferred type is claimed.",
             ),
-        )
-};
-(when {
-    Ok(truncated) <- capture.get("truncated");
-    Ok(incomplete) <- truncated.as_bool();
-    Ok(rows) <- capture.get("bindings");
-    Ok(count) <- rows.length()
-} else {
-    _ ->
-        Err(
-            Failure(
-                code = "semantic.query.artifact",
-                message = "Checked binding type capture is malformed.",
-            ),
-        )
-};
-if {
-    incomplete -> Ok(
-        unknown(
-            used + 1,
-            "semantic.query.binding_types_incomplete",
-            "The compiler capture reached its bound. Missing or conflicting observations may have been omitted, so no inferred type is claimed.",
-        ),
-    );
-    _ -> scan(selection, rows, 0, count, Json.null(), false, used + 1, maximum)
-})).
+        );
+        _ -> scan(selection, rows, 0, count, Json.null(), false, used + 1, maximum)
+    }.

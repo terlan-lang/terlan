@@ -49,15 +49,15 @@ main_interface_unit(): Unit ->
     } else {
         None -> report_unit("usage: terlan-self-host interface-unit <source.terl> <interface>")
     };
-    (when {
-    Some(output) <- Arguments.get(2)
-} else {
-    None -> report_unit("usage: terlan-self-host interface-unit <source.terl> <interface>")
-};
-(let _completed =
-    ensure_directory(SelfHostPath.parent(output))
-        and ProjectedInterfaceCatalog.write_interface(input, output);
-Unit)).
+    when {
+        Some(output) <- Arguments.get(2)
+    } else {
+        None -> report_unit("usage: terlan-self-host interface-unit <source.terl> <interface>")
+    };
+    let _completed =
+        ensure_directory(SelfHostPath.parent(output))
+            and ProjectedInterfaceCatalog.write_interface(input, output);
+    Unit.
 
 main_interface_diagnostics(): Unit ->
     when {
@@ -65,7 +65,8 @@ main_interface_diagnostics(): Unit ->
     } else {
         None -> report_unit("usage: terlan-self-host interface-diagnostics <source.terl>")
     };
-    (let _reported = println(ProjectedInterfaceCatalog.canonical_diagnostic(input)); Unit).
+    let _reported = println(ProjectedInterfaceCatalog.canonical_diagnostic(input));
+    Unit.
 
 report_invalid_interface(path: String, diagnostic: String, invalid: Int): Int ->
     let _reported = println(String.concat([path, "\t", diagnostic]));

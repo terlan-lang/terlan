@@ -234,7 +234,9 @@ extract(): Bool ->
     } else {
         _ -> false
     };
-    (let artifact_relative = Support.child("dist", platform.artifact_name); let artifact = Support.child(repository, artifact_relative); Artifact.extract_and_verify(artifact, installed)).
+    let artifact_relative = Support.child("dist", platform.artifact_name);
+    let artifact = Support.child(repository, artifact_relative);
+    Artifact.extract_and_verify(artifact, installed).
 
 surface(): Bool ->
     let repository = repository_root();
@@ -246,26 +248,26 @@ surface(): Bool ->
     } else {
         _ -> false
     };
-    (let artifact_relative = Support.child("dist", platform.artifact_name);
-let artifact = Support.child(repository, artifact_relative);
-let compiler = installed_binary(installed, platform.compiler_binary_name);
-let lsp = installed_binary(installed, platform.lsp_binary_name);
-let environment = process_environment(installed);
-let version = editor.version;
-if {
-    not Support.nonempty_file(compiler) or not Support.nonempty_file(lsp) -> false;
-    tree.version != version -> false;
-    not version_holds(compiler, version, repository, environment) -> false;
-    not lsp_help_holds(lsp, repository, environment) -> false;
-    _ -> case Support.file_hash(artifact) {
-        None -> false;
-        Some(artifact_hash) ->
-            Support.write_json(
-                base_surface_path(repository),
-                build_surface_report(artifact_relative, artifact_hash, platform, editor, tree),
-            )
-    }
-}).
+    let artifact_relative = Support.child("dist", platform.artifact_name);
+    let artifact = Support.child(repository, artifact_relative);
+    let compiler = installed_binary(installed, platform.compiler_binary_name);
+    let lsp = installed_binary(installed, platform.lsp_binary_name);
+    let environment = process_environment(installed);
+    let version = editor.version;
+    if {
+        not Support.nonempty_file(compiler) or not Support.nonempty_file(lsp) -> false;
+        tree.version != version -> false;
+        not version_holds(compiler, version, repository, environment) -> false;
+        not lsp_help_holds(lsp, repository, environment) -> false;
+        _ -> case Support.file_hash(artifact) {
+            None -> false;
+            Some(artifact_hash) ->
+                Support.write_json(
+                    base_surface_path(repository),
+                    build_surface_report(artifact_relative, artifact_hash, platform, editor, tree),
+                )
+        }
+    }.
 
 packaged_smokes(): Bool ->
     let repository = repository_root();
@@ -297,11 +299,11 @@ assemble_surface(): Bool ->
     } else {
         _ -> false
     };
-    (let completed =
-    report
-        .put("tree_sitter", tree.put("fresh_generated_hash", Json.string(fresh_hash)))
-        .put("packaged_smokes", smoke_evidence);
-Support.write_json(surface_path(repository), completed)).
+    let completed =
+        report
+            .put("tree_sitter", tree.put("fresh_generated_hash", Json.string(fresh_hash)))
+            .put("packaged_smokes", smoke_evidence);
+    Support.write_json(surface_path(repository), completed).
 
 lsp_smoke(): Bool ->
     let repository = repository_root();
@@ -347,17 +349,25 @@ closeout(): Bool ->
     } else {
         _ -> false
     };
-    (let completed =
-    report
-        .put("lsp", lsp_evidence)
-        .put(
-            "hover_doc_coverage",
-            Support.string_array(
-                ["function", "generated-summary", "method", "module", "package", "stdlib", "struct"],
-            ),
-        )
-        .put("adversarial_checks", adversarial_evidence);
-Support.write_json(report_path(repository), completed)).
+    let completed =
+        report
+            .put("lsp", lsp_evidence)
+            .put(
+                "hover_doc_coverage",
+                Support.string_array(
+                    [
+                        "function",
+                        "generated-summary",
+                        "method",
+                        "module",
+                        "package",
+                        "stdlib",
+                        "struct",
+                    ],
+                ),
+            )
+            .put("adversarial_checks", adversarial_evidence);
+    Support.write_json(report_path(repository), completed).
 
 failure(message: String): Unit ->
     let _printed = println(message);
