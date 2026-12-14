@@ -291,3 +291,90 @@ fn scoped_loading_admits_primary_types_without_imports() {
         "primary type dependency: {diagnostics:?}"
     );
 }
+
+/// Linking may reuse a declaration, but every consumer owns a fresh import
+/// set. Same-length edits, broken replacements and deletions must be visible.
+#[test]
+fn linked_summaries_follow_current_source_and_closure() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("std/fixture");
+    std::fs::create_dir_all(&directory).unwrap();
+    let entry = directory.join("Entry.terl");
+    let active = root.path().join("std/caller.terl");
+    let mut linked = LinkInterfaces::default();
+    let load = |session: &mut LinkInterfaces| {
+        let mut interfaces = HashMap::new();
+        load_reachable_interfaces(
+            &active.to_string_lossy(),
+            BTreeSet::from(["std.fixture.Entry".into()]),
+            &mut interfaces,
+            None,
+            Some(session),
+        );
+        interfaces
+    };
+    for name in ["Value", "Other"] {
+        std::fs::write(
+            directory.join(format!("{name}.terl")),
+            format!("module std.fixture.{name}.\npub opaque type {name}.\n"),
+        )
+        .unwrap();
+    }
+    let api = "module std.fixture.Entry.\npub value(input: std.fixture.Value): std.fixture.Value -> input.\n";
+    std::fs::write(&entry, api).unwrap();
+    let mut cold = load(&mut linked);
+    assert!(cold.contains_key("std.fixture.Value"));
+    cold.get_mut("std.fixture.Entry")
+        .unwrap()
+        .dependency_modules
+        .clear();
+    let warm = load(&mut linked);
+    assert!(warm.contains_key("std.fixture.Value"));
+    assert!(linked
+        .lookup("std.fixture.Entry", &entry.to_string_lossy(), api)
+        .is_some());
+    assert!(linked
+        .lookup("std.fixture.Entry", "elsewhere.terl", api)
+        .is_none());
+    std::fs::write(&entry, api.replace("Value", "Other")).unwrap();
+    let changed = load(&mut linked);
+    assert!(changed.contains_key("std.fixture.Other"));
+    assert!(!changed.contains_key("std.fixture.Value"));
+    for broken in ["invalid", "module std.fixture.Wrong."] {
+        std::fs::write(&entry, broken).unwrap();
+        assert!(!load(&mut linked).contains_key("std.fixture.Entry"));
+    }
+    std::fs::remove_file(entry).unwrap();
+    assert!(!load(&mut linked).contains_key("std.fixture.Entry"));
+}
+
+/// An unchanged including provider must see the current fields of its base.
+#[test]
+fn linked_struct_includes_expand_against_each_graph() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("std/fixture");
+    std::fs::create_dir_all(&directory).unwrap();
+    let active = root.path().join("std/caller.terl");
+    std::fs::write(directory.join("Child.terl"),"module std.fixture.Child.\nimport std.fixture.Base.{Base}.\npub struct Child includes Base { tail: Int }.\n").unwrap();
+    let mut linked = LinkInterfaces::default();
+    for field in ["left", "right"] {
+        std::fs::write(
+            directory.join("Base.terl"),
+            format!("module std.fixture.Base.\npub struct Base {{ {field}: Int }}.\n"),
+        )
+        .unwrap();
+        let mut interfaces = HashMap::new();
+        load_reachable_interfaces(
+            &active.to_string_lossy(),
+            BTreeSet::from(["std.fixture.Child".into()]),
+            &mut interfaces,
+            None,
+            Some(&mut linked),
+        );
+        let fields = &interfaces["std.fixture.Child"].struct_fields["Child"];
+        assert_eq!(
+            fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            [field, "tail"]
+        );
+    }
+}

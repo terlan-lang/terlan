@@ -33,6 +33,7 @@ pub(super) fn link_libraries_with_profile(
     profile: crate::validation::target_profile::TargetProfile,
     cache_dir: Option<&Path>,
 ) -> Result<CoreModule, SourceLinkError> {
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
     let mut cores = vec![root.clone()];
     super::js_bindings::materialize(&mut cores[0]);
     let mut seen = BTreeSet::from([root.module.clone()]);
@@ -54,18 +55,18 @@ pub(super) fn link_libraries_with_profile(
             path: path.clone(),
             source,
         })?;
-        let mut compiled =
-            crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
-                &path.to_string_lossy(),
-                &source,
-                crate::DiagnosticFormat::default(),
-                cache_dir,
-                crate::validation::native_policy::NativePolicy::default(),
-                profile,
-            )
-            .map_err(|_| SourceLinkError::Compile {
-                module: module.clone(),
-            })?;
+        let mut compiled = crate::formal_pipeline::compile_syntax_module_with_interface_graph(
+            &path.to_string_lossy(),
+            &source,
+            crate::DiagnosticFormat::default(),
+            crate::formal_pipeline::InterfaceInputs::linked(cache_dir, &mut summaries),
+            crate::validation::native_policy::NativePolicy::default(),
+            profile,
+            Default::default(),
+        )
+        .map_err(|_| SourceLinkError::Compile {
+            module: module.clone(),
+        })?;
         if compiled.core.module != module {
             return Err(SourceLinkError::ModuleMismatch {
                 expected: module,
@@ -82,6 +83,7 @@ pub(super) fn link_libraries_with_profile(
         );
         cores.push(compiled.core);
     }
+    summaries.report();
     link_cores(cores)
 }
 

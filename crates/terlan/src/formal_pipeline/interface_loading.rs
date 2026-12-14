@@ -12,6 +12,9 @@ use crate::terlan_hir::{
 use crate::terlan_syntax::SyntaxModuleOutput;
 
 use super::EMBEDDED_STD_INTERFACES;
+#[path = "interface_loading/linked.rs"]
+mod linked;
+pub(crate) use linked::LinkInterfaces;
 
 /// Loads the complete inventory for release-interface regression fixtures.
 #[cfg(test)]
@@ -30,6 +33,15 @@ pub(crate) fn load_external_interfaces_for_module(
     cache_dir: Option<&Path>,
     module: &SyntaxModuleOutput,
 ) -> HashMap<String, ModuleInterface> {
+    load_module_interfaces(path, cache_dir, module, None)
+}
+
+pub(super) fn load_module_interfaces(
+    path: &str,
+    cache_dir: Option<&Path>,
+    module: &SyntaxModuleOutput,
+    linked: Option<&mut LinkInterfaces>,
+) -> HashMap<String, ModuleInterface> {
     let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
     let mut required = source_dependency_modules(module);
     required.extend(
@@ -38,7 +50,7 @@ pub(crate) fn load_external_interfaces_for_module(
             .filter(|entry| entry.module == "std.core" || entry.module.starts_with("std.core."))
             .map(|entry| entry.module.to_string()),
     );
-    load_required_standard_interfaces(path, required, &mut interfaces, None);
+    load_reachable_interfaces(path, required, &mut interfaces, None, linked);
     interfaces
 }
 
@@ -47,45 +59,70 @@ pub(crate) fn load_external_interfaces_for_module(
 /// than embedded in the compiler's fixed core-interface inventory.
 pub(crate) fn load_required_standard_interfaces(
     path: &str,
-    mut required: BTreeSet<String>,
+    required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
 ) {
-    required.extend(receiver_capability_modules(cache));
+    load_reachable_interfaces(path, required, interfaces, cache, None)
+}
+
+fn load_reachable_interfaces(
+    path: &str,
+    mut required: BTreeSet<String>,
+    interfaces: &mut HashMap<String, ModuleInterface>,
+    cache: Option<&DiskSourceCache>,
+    mut linked: Option<&mut LinkInterfaces>,
+) {
+    if let Some(session) = linked.as_deref_mut() {
+        required.extend(session.capabilities().iter().cloned());
+    } else {
+        required.extend(receiver_capability_modules(cache));
+    }
     let mut visited = BTreeSet::new();
     let mut source_modules = BTreeMap::new();
     while let Some(module_name) = required.pop_first() {
         if !visited.insert(module_name.clone()) {
             continue;
         }
+        let mut load = |path: &str, source: &str| {
+            if let Some(summary) = linked
+                .as_deref_mut()
+                .and_then(|session| session.lookup(&module_name, path, source))
+            {
+                return Some(summary);
+            }
+            let syntax = super::source_artifacts::parse(cache, path, source).ok()?;
+            if syntax.module_name != module_name {
+                return None;
+            }
+            let interface = syntax_module_output_to_interface(&syntax);
+            if has_includes(&syntax) {
+                // Expansion depends on the current graph, even if this file is unchanged.
+                source_modules.insert(module_name.clone(), syntax);
+            } else if let Some(session) = linked.as_deref_mut() {
+                session.remember(path, source, &interface);
+            }
+            Some(interface)
+        };
         let shipped = crate::commands::source_libraries::imported_std_source_path(
             &module_name,
             Path::new(path),
         )
-        .and_then(|source_path| {
-            let source = std::fs::read_to_string(&source_path).ok()?;
-            let syntax =
-                super::source_artifacts::parse(cache, &source_path.to_string_lossy(), &source)
-                    .ok()?;
-            (syntax.module_name == module_name).then(|| (syntax.module_name.clone(), syntax))
+        .and_then(|path| {
+            load(
+                &path.to_string_lossy(),
+                &std::fs::read_to_string(&path).ok()?,
+            )
         });
         let parsed = shipped.or_else(|| {
             let entry = EMBEDDED_STD_INTERFACES
                 .iter()
                 .find(|entry| entry.module == module_name && !entry.namespace)?;
-            let syntax = super::source_artifacts::parse(
-                cache,
-                &format!("{}.terl", entry.module),
-                entry.source,
-            )
-            .ok()?;
-            Some((syntax.module_name.clone(), syntax))
+            load(&format!("{}.terl", entry.module), entry.source)
         });
-        if let Some((name, syntax)) = parsed {
-            let interface = syntax_module_output_to_interface(&syntax);
+        if let Some(interface) = parsed {
             required.extend(interface.dependency_modules.iter().cloned());
-            interfaces.insert(name, interface);
-            source_modules.insert(module_name, syntax);
+            interfaces.insert(module_name, interface);
         } else if let Some(interface) = interfaces.get(&module_name) {
             // A reachable cached project provider can reference shipped atom
             // aliases even when the importing source never imports their owner.
@@ -172,6 +209,16 @@ pub(crate) fn load_embedded_std_interfaces(
     }
 }
 
+fn has_includes(syntax: &SyntaxModuleOutput) -> bool {
+    syntax.declarations.iter().any(|declaration| {
+        matches!(
+            &declaration.payload,
+            crate::terlan_syntax::SyntaxDeclarationPayload::Struct { includes, .. }
+                if !includes.is_empty()
+        )
+    })
+}
+
 /// Expands inherited public struct fields after every source interface in the
 /// reachable closure is available.
 fn expand_source_interface_includes(
@@ -180,15 +227,7 @@ fn expand_source_interface_includes(
 ) {
     let included = sources
         .iter()
-        .filter(|(_, syntax)| {
-            syntax.declarations.iter().any(|declaration| {
-                matches!(
-                    &declaration.payload,
-                    crate::terlan_syntax::SyntaxDeclarationPayload::Struct { includes, .. }
-                        if !includes.is_empty()
-                )
-            })
-        })
+        .filter(|(_, syntax)| has_includes(syntax))
         .collect::<Vec<_>>();
     if included.is_empty() {
         return;

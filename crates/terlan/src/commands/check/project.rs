@@ -66,10 +66,7 @@ pub(super) fn run_with_roots(
                     &file.to_string_lossy(),
                     &source,
                     state.diagnostic_format,
-                    crate::formal_pipeline::InterfaceInputs {
-                        cache_dir: None,
-                        source_graph: None,
-                    },
+                    crate::formal_pipeline::InterfaceInputs::new(None, None),
                     state.native_policy,
                     state.target_profile,
                     TargetProfileCheckOptions::default(),
@@ -149,10 +146,7 @@ pub(super) fn run_with_roots(
             &file.to_string_lossy(),
             &source,
             state.diagnostic_format,
-            crate::formal_pipeline::InterfaceInputs {
-                cache_dir: Some(&cache_dir),
-                source_graph: Some(&source_graph),
-            },
+            crate::formal_pipeline::InterfaceInputs::new(Some(&cache_dir), Some(&source_graph)),
             state.native_policy,
             target,
             TargetProfileCheckOptions::default(),
@@ -380,10 +374,10 @@ pub(super) fn run_selected(
                                 &file.to_string_lossy(),
                                 source,
                                 state.diagnostic_format,
-                                crate::formal_pipeline::InterfaceInputs {
-                                    cache_dir: Some(cache_dir),
-                                    source_graph: Some(source_graph),
-                                },
+                                crate::formal_pipeline::InterfaceInputs::new(
+                                    Some(cache_dir),
+                                    Some(source_graph),
+                                ),
                                 state.native_policy,
                                 target,
                                 TargetProfileCheckOptions::default(),

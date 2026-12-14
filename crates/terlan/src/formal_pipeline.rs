@@ -40,11 +40,11 @@ mod templates;
 use crate::DiagnosticFormat;
 #[cfg(test)]
 pub(crate) use interface_loading::load_external_interfaces;
-pub(crate) use interface_loading::source_dependency_modules;
 pub(crate) use interface_loading::{
     load_embedded_std_interfaces, load_external_interfaces_for_module,
     load_required_standard_interfaces,
 };
+pub(crate) use interface_loading::{source_dependency_modules, LinkInterfaces};
 
 /// Checked artifacts produced by the formal compile pipeline.
 ///
@@ -363,10 +363,7 @@ pub(crate) fn compile_syntax_module_through_phases_with_diagnostics_for_profile_
         path,
         source,
         diagnostic_format,
-        InterfaceInputs {
-            cache_dir,
-            source_graph: None,
-        },
+        InterfaceInputs::new(cache_dir, None),
         native_policy,
         target_profile,
         target_profile_options,
@@ -375,8 +372,30 @@ pub(crate) fn compile_syntax_module_through_phases_with_diagnostics_for_profile_
 
 /// Interface providers used while checking one source module.
 pub(crate) struct InterfaceInputs<'a> {
-    pub(crate) cache_dir: Option<&'a Path>,
-    pub(crate) source_graph: Option<&'a interface_graph::SourceInterfaceGraph>,
+    cache_dir: Option<&'a Path>,
+    source_graph: Option<&'a interface_graph::SourceInterfaceGraph>,
+    linked: Option<&'a mut LinkInterfaces>,
+}
+
+impl<'a> InterfaceInputs<'a> {
+    pub(crate) fn new(
+        cache_dir: Option<&'a Path>,
+        source_graph: Option<&'a interface_graph::SourceInterfaceGraph>,
+    ) -> Self {
+        Self {
+            cache_dir,
+            source_graph,
+            linked: None,
+        }
+    }
+
+    pub(crate) fn linked(cache_dir: Option<&'a Path>, summaries: &'a mut LinkInterfaces) -> Self {
+        Self {
+            cache_dir,
+            source_graph: None,
+            linked: Some(summaries),
+        }
+    }
 }
 
 /// Checks a source against an explicitly collected project interface graph.
@@ -395,6 +414,7 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     let InterfaceInputs {
         cache_dir,
         source_graph: supplied_interfaces,
+        linked,
     } = interfaces;
     let mut timings = phase_timings::FormalPipelineTimings::new(path);
     let mut result = CompileSyntaxModuleThroughPhasesResult {
@@ -467,7 +487,7 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     timings.mark("parse");
 
     let mut interfaces = supplied_interfaces.map_or_else(
-        || interface_loading::load_external_interfaces_for_module(path, cache_dir, &syntax_output),
+        || interface_loading::load_module_interfaces(path, cache_dir, &syntax_output, linked),
         |graph| graph.interfaces.clone(),
     );
     let dependency_diagnostics = interface_dependencies::check_interface_dependencies(
@@ -818,7 +838,7 @@ pub(crate) fn compile_syntax_module_through_phases_with_profile_options(
     compile_result_to_artifacts(result)
 }
 
-/// Compiles one module with an authoritative source interface graph.
+/// Compiles one module against the requested source interface inputs.
 pub(crate) fn compile_syntax_module_with_interface_graph(
     path: &str,
     source: &str,

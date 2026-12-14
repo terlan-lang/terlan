@@ -89,10 +89,10 @@ fn export_with_interfaces(
                             crate::DiagnosticFormat::Text {
                                 color: crate::ColorChoice::Never,
                             },
-                            crate::formal_pipeline::InterfaceInputs {
-                                cache_dir: state.cache_dir.as_deref(),
+                            crate::formal_pipeline::InterfaceInputs::new(
+                                state.cache_dir.as_deref(),
                                 source_graph,
-                            },
+                            ),
                             state.native_policy,
                             target,
                             crate::validation::target_profile::TargetProfileCheckOptions::default(),

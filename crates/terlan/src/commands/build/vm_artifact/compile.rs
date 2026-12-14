@@ -142,10 +142,7 @@ fn load_or_compile_checked_vm_artifacts(
         path,
         source_text,
         state.diagnostic_format,
-        crate::formal_pipeline::InterfaceInputs {
-            cache_dir: state.cache_dir.as_deref(),
-            source_graph,
-        },
+        crate::formal_pipeline::InterfaceInputs::new(state.cache_dir.as_deref(), source_graph),
         state.native_policy,
         TargetProfile::Vm,
         target_profile_options,
