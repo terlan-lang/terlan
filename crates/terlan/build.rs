@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+#[path = "src/build_support/runtime_link.rs"]
+mod runtime_link;
 #[path = "src/build_support/source_revision.rs"]
 mod source_revision;
 
@@ -12,6 +14,33 @@ fn main() {
     emit_native_codegen_revision();
     emit_test_runner_revision();
     emit_native_build_policy();
+    select_runtime_linker();
+}
+
+/// On GNU/Linux, BFD discards exception tables belonging to code that was
+/// eliminated from the VM and worker. This keeps unwinding enabled and
+/// reduces the VM prefix copied into each packaged application.
+fn select_runtime_linker() {
+    if !runtime_link::can_select_bfd(
+        &env::var("PROFILE").unwrap_or_default(),
+        &env::var("HOST").unwrap_or_default(),
+        &env::var("TARGET").unwrap_or_default(),
+        env::var_os("RUSTC_LINKER").is_some(),
+        &env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default(),
+    ) {
+        return;
+    }
+    // Probe through the same compiler driver used by the default target.
+    // Minimal toolchains may only provide the linker shipped with Rust.
+    let available = std::process::Command::new("cc")
+        .args(["-fuse-ld=bfd", "-Wl,--version"])
+        .env("LC_ALL", "C")
+        .output()
+        .is_ok_and(|output| output.status.success() && output.stdout.starts_with(b"GNU ld "));
+    if available {
+        println!("cargo:rustc-link-arg-bin=terlan-vm=-fuse-ld=bfd");
+        println!("cargo:rustc-link-arg-bin=terlan-native-worker=-fuse-ld=bfd");
+    }
 }
 
 /// Binds checked-implementation caches to the compiler phases that produced
