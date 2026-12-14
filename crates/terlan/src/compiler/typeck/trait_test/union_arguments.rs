@@ -67,3 +67,68 @@ fn ambiguous_absence_requires_more_evidence_in_either_order() {
         );
     }
 }
+
+const VALIDATE: &str = r#"
+module example.Validate.
+pub trait Validate[T] {
+    (value: T) validate(): Bool.
+}.
+"#;
+
+const CHOICE: &str = r#"
+module example.Choice.
+import example.Validate.
+pub type A.
+pub type B.
+pub type Choice = {A, Int} | {B, Int, Int}.
+pub impl Validate[Choice] for Choice {
+    (value: Choice) validate(): Bool -> true.
+}.
+pub check(value: Choice): Bool -> value.validate().
+"#;
+
+#[test]
+fn public_union_receiver_is_unique_with_its_own_interface() {
+    for interfaces in [
+        vec![VALIDATE],
+        vec![VALIDATE, CHOICE],
+        vec![CHOICE, VALIDATE],
+    ] {
+        let errors = check_syntax_output_with_interfaces(CHOICE, &interfaces);
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+}
+
+#[test]
+fn other_union_receiver_providers_still_participate_in_dispatch() {
+    let consumer = r#"
+module example.Consumer.
+import example.Choice.{Choice}.
+import example.Validate.
+pub check(value: Choice): Bool -> value.validate().
+"#;
+    let errors = check_syntax_output_with_interfaces(consumer, &[VALIDATE, CHOICE]);
+    assert!(errors.is_empty(), "{errors:#?}");
+
+    let other = r#"
+module example.Second.
+pub trait Second[T] {
+    (value: T) validate(): Bool.
+}.
+"#;
+    let both = CHOICE.replace(
+        "import example.Validate.",
+        "import example.Validate.\nimport example.Second.",
+    ) + r#"
+pub impl Second[Choice] for Choice {
+    (value: Choice) validate(): Bool -> false.
+}.
+"#;
+    let errors = check_syntax_output_with_interfaces(&both, &[VALIDATE, other]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.message.contains("ambiguous trait receiver method")),
+        "distinct implementations must not collapse: {errors:#?}"
+    );
+}
