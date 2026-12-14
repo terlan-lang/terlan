@@ -4,9 +4,13 @@ use std::path::Path;
 
 use terlan_source_cache::{CacheStatus, DiskSourceCache};
 
+mod segments;
+use segments::Segments;
+
 /// Opens the bounded shared syntax store for this exact frontend and build policy.
 pub(crate) fn open(directory: &Path) -> Option<DiskSourceCache> {
     let revision = concat!(
+        "syntax-segments-v1:",
         env!("CARGO_PKG_VERSION"),
         ":",
         env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
@@ -40,8 +44,14 @@ pub(crate) fn parse_with_status(
     CacheStatus,
 )> {
     let produce = || super::parse_source_as_syntax_output(path, source);
-    match cache {
-        Some(cache) => cache.get_or_try_insert(path.as_bytes(), source.as_bytes(), produce),
-        None => produce().map(|syntax| (syntax, CacheStatus::Miss)),
+    if let Some(cache) = cache {
+        let (parts, status) =
+            cache.get_or_try_insert(path.as_bytes(), source.as_bytes(), || {
+                produce().map(Segments::split)
+            })?;
+        if let Some(syntax) = parts.restore() {
+            return Ok((syntax, status));
+        }
     }
+    produce().map(|syntax| (syntax, CacheStatus::Miss))
 }
