@@ -97,3 +97,54 @@ fn completed_external_transitions_reset_only_uninterrupted_work() {
         assert_eq!(suspension.into_resume_state().resume_count, expected);
     }
 }
+
+/// Empty mailbox retries do not consume or complete the parked continuation.
+#[test]
+fn pending_receive_retries_preserve_the_uninterrupted_resume_count() {
+    use crate::runtime::vm::actor::VmActorRuntime;
+    use crate::runtime::vm::process::VmProcessSource;
+    use crate::runtime::vm::pure_native::{
+        pure_native_transport_test::typed_mailbox_boundary, PureNativeExecution,
+        PureNativeExecutionContext, PureNativeExecutionRuntime,
+    };
+
+    let mut actors = VmActorRuntime::default();
+    let owner = actors.spawn_root(VmProcessSource::new("typed.Mailbox", "round_trip", 0));
+    let peer = actors.spawn_root(VmProcessSource::new("typed.Mailbox", "peer", 0));
+    let mut boundary = typed_mailbox_boundary();
+    let mut execution = PureNativeExecutionRuntime::runtime_default().unwrap();
+    let mut context = PureNativeExecutionContext::new(owner, &mut execution);
+    let PureNativeExecution::Suspended(mut send) = boundary
+        .begin_call_for_actor(&mut actors, &mut context, "round_trip", &[])
+        .unwrap()
+    else {
+        panic!("expected the initial send");
+    };
+    // Deliver to another actor so the real receive has no matching message.
+    assert_eq!(send.operation(), super::TvmTransitionOperation::Send);
+    send.transition.arguments[0] = i64::try_from(peer.as_u64()).unwrap();
+    let before = send.resume_count();
+    let PureNativeExecution::Suspended(mut waiting) = boundary
+        .resume_transition_for_actor(&mut actors, &mut context, *send)
+        .unwrap()
+    else {
+        panic!("expected a receive after the send");
+    };
+    assert_eq!(waiting.operation(), super::TvmTransitionOperation::Receive);
+    assert_eq!(waiting.resume_count(), before + 1);
+    let request = waiting.request_id();
+    let continuation = waiting.continuation_id();
+    for _ in 0..3 {
+        let PureNativeExecution::Suspended(retry) = boundary
+            .resume_transition_for_actor(&mut actors, &mut context, *waiting)
+            .unwrap()
+        else {
+            panic!("empty mailbox completed a receive");
+        };
+        assert_eq!(retry.request_id(), request);
+        assert_eq!(retry.continuation_id(), continuation);
+        assert_eq!(retry.resume_count(), before + 1);
+        assert_eq!(actors.pending_native_continuation_count(), 1);
+        waiting = retry;
+    }
+}
