@@ -131,3 +131,35 @@ fn numeric_binary_inference_promotes_float_in_either_operand() {
         None,
     );
 }
+
+#[test]
+fn fallback_inference_keeps_overloads_and_direct_resolution_local() {
+    fn provider(source: &str) -> crate::terlan_typeck::CoreModule {
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+        let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+        crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
+    }
+
+    let modules = [
+        provider("module first. pub pick(x: Int): Int -> x."),
+        provider("module second. pub pick(x: Bool): Bool -> x."),
+        provider("module third. pub unrelated(x: Int): Bool -> false."),
+        provider("module fourth. pub pick(x: Int): Bool -> true."),
+    ];
+    let candidates = super::super::application_callable_templates(&modules[..3]);
+    let ambiguous = super::super::application_callable_templates(&modules);
+    let infer = |templates: &CallableTemplates, function: &str| {
+        infer_call_type(
+            function,
+            &[CoreExpr::Int(1)],
+            &[],
+            &HashMap::new(),
+            templates,
+            "consumer",
+        )
+    };
+    assert_eq!(infer(&candidates, "contract.pick"), Some(CoreType::Int));
+    assert_eq!(infer(&ambiguous, "contract.pick"), None);
+    assert_eq!(infer(&ambiguous, "first.pick"), Some(CoreType::Int));
+    assert_eq!(infer(&ambiguous, "contract.missing"), None);
+}

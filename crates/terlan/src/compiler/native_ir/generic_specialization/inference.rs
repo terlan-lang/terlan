@@ -348,38 +348,39 @@ fn infer_call_type(
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<CoreType> {
-    let fallback_candidates;
-    let candidates =
-        if let Some(candidates) = callable_templates(templates, module, function, args.len()) {
-            candidates
-        } else {
-            // Checked generic trait calls retain their qualified trait operation
-            // identity while the callable catalog contains concrete declaration-
-            // site implementations. Preserve the method identity here and let
-            // argument unification select the applicable implementation.
-            let method = function.rsplit('.').next()?;
-            let owner = function.strip_suffix(&format!(".{method}"))?;
-            let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
-            let suffix = format!(".{method}");
-            fallback_candidates = templates
-                .functions
-                .iter()
-                .filter(|((_, arity), _)| *arity == args.len())
-                .flat_map(|(_, candidates)| candidates.iter().cloned())
-                .filter(|candidate| match checked_trait_owner {
-                    Some(owner) => candidate.trait_method.as_ref().is_some_and(|identity| {
-                        identity.method == method
-                            && (identity.trait_name == owner || identity.dispatch_owner() == owner)
-                    }),
-                    None => candidate.name.ends_with(&suffix),
-                })
-                .collect::<Vec<_>>();
-            (!fallback_candidates.is_empty()).then_some(fallback_candidates.as_slice())?
-        };
+    let direct = callable_templates(templates, module, function, args.len());
+    let fallback = if direct.is_some() {
+        Vec::new()
+    } else {
+        // Checked generic trait calls retain their qualified trait operation
+        // identity while the callable catalog contains concrete declaration-
+        // site implementations. Preserve the method identity here and let
+        // argument unification select the applicable implementation.
+        let method = function.rsplit('.').next()?;
+        let owner = function.strip_suffix(&format!(".{method}"))?;
+        let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
+        let suffix = format!(".{method}");
+        templates
+            .functions
+            .iter()
+            .filter(|((_, arity), _)| *arity == args.len())
+            .flat_map(|(_, candidates)| candidates.iter())
+            .filter(|candidate| match checked_trait_owner {
+                Some(owner) => candidate.trait_method.as_ref().is_some_and(|identity| {
+                    identity.method == method
+                        && (identity.trait_name == owner || identity.dispatch_owner() == owner)
+                }),
+                None => candidate.name.ends_with(&suffix),
+            })
+            .collect::<Vec<_>>()
+    };
+    // Inference only reads signatures. Borrow candidates so a fallback
+    // lookup never copies the bodies of unrelated functions of equal arity.
+    let candidates = direct.into_iter().flatten().chain(fallback.iter().copied());
     // Checked calls whose candidates share one concrete result need no
     // argument inference to determine that result. Performing it first walks
     // nested fluent receiver chains once per ancestor and grows exponentially.
-    if let Some(result) = common_concrete_return_type(candidates) {
+    if let Some(result) = common_concrete_return_type(candidates.clone()) {
         return Some(result);
     }
     let mut matched_return = None;
@@ -909,23 +910,21 @@ fn list_element_type(ty: &CoreType) -> Option<&CoreType> {
     }
 }
 
-pub(super) fn common_concrete_return_type(candidates: &[CoreFunction]) -> Option<CoreType> {
-    let first = candidates.first()?.core_return_type.as_ref()?;
-    if contains_generic_parameter(first, &candidates[0].generic_params)
-        || candidates.iter().skip(1).any(|candidate| {
-            candidate.core_return_type.as_ref() != Some(first)
-                || contains_generic_parameter(
-                    candidate
-                        .core_return_type
-                        .as_ref()
-                        .expect("return type equality checked first"),
-                    &candidate.generic_params,
-                )
+pub(super) fn common_concrete_return_type<'a>(
+    candidates: impl IntoIterator<Item = &'a CoreFunction>,
+) -> Option<CoreType> {
+    let mut candidates = candidates.into_iter();
+    let first = candidates.next()?;
+    let result = first.core_return_type.as_ref()?;
+    if contains_generic_parameter(result, &first.generic_params)
+        || candidates.any(|candidate| {
+            candidate.core_return_type.as_ref() != Some(result)
+                || contains_generic_parameter(result, &candidate.generic_params)
         })
     {
         return None;
     }
-    Some(first.clone())
+    Some(result.clone())
 }
 
 pub(super) fn common_concrete_parameter_types(
