@@ -442,6 +442,7 @@ pub(super) fn lower_structural_constructor_call(
             fields.len()
         ));
     }
+    let canonical = super::expression::managed_semantic_contract(target);
     let mut lowered = Vec::with_capacity(fields.len());
     let mut descriptor_fields = Vec::with_capacity(fields.len());
     for (index, (argument, (field_name, field_type))) in args.iter().zip(&fields).enumerate() {
@@ -464,11 +465,14 @@ pub(super) fn lower_structural_constructor_call(
             ));
         }
         lowered.push(field);
-        descriptor_fields.push((field_name.clone(), managed_field_type(expected)?));
+        descriptor_fields.push((
+            canonical_structural_field_name(&canonical, name, index, field_name.as_deref()),
+            managed_field_type(expected)?,
+        ));
     }
     let descriptor = Arc::new(
         ManagedAggregateDescriptor::constructor(
-            &super::expression::managed_semantic_contract(target),
+            &canonical,
             name,
             discriminant,
             variant_count,

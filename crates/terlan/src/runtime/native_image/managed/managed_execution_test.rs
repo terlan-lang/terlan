@@ -775,13 +775,26 @@ fn continuation_capture_mixes_nullary_union_and_owned_reference() {
     )
     .expect("Some descriptor");
     let semantic = none.managed().semantic_id();
-    let layouts = [&none, &some]
+    let mut layouts = [&none, &some]
         .into_iter()
         .map(|descriptor| TvmManagedLayoutDescriptor {
             semantic_id: semantic.bytes(),
             encoded_layout: encode_aggregate_layout(descriptor).expect("encode Option layout"),
         })
         .collect::<Vec<_>>();
+    let unrelated = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Other]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("different nominal payload with identical storage");
+    let other = unrelated.managed().semantic_id().bytes();
+    layouts.push(TvmManagedLayoutDescriptor {
+        semantic_id: other,
+        encoded_layout: encode_aggregate_layout(&unrelated).expect("encode unrelated layout"),
+    });
     let mut runtime = ManagedExecutionRuntime::with_executable_image_metadata(
         &layouts,
         &[],
@@ -801,6 +814,16 @@ fn continuation_capture_mixes_nullary_union_and_owned_reference() {
     let boundary = TvmBoundaryType::Managed(semantic.bytes());
     let types = [boundary.clone(), boundary, TvmBoundaryType::Bool];
     let values = [none_word, some_word, 1];
+
+    // An owned payload must retain its precise semantic identity even
+    // when the preceding nullary alternative is transported as an atom.
+    let mut wrong = types.clone();
+    wrong[1] = TvmBoundaryType::Managed(other);
+    let error = runtime
+        .park_continuation_captures(97, 101, &wrong, &values)
+        .err()
+        .expect("reject a capture of the wrong semantic type");
+    assert!(error.contains("error[tvm.managed.type]"), "{error}");
 
     let (transported, pending) = runtime
         .park_continuation_captures(97, 101, &types, &values)

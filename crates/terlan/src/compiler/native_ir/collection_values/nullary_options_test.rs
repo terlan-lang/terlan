@@ -79,3 +79,53 @@ fn none_in_an_atom_union_keeps_its_scalar_representation() {
         }
     ));
 }
+
+#[test]
+fn specialized_record_retains_both_option_variants_across_recursion() {
+    use crate::compiler::native_ir::source_constructor_test::check_sources;
+    use crate::runtime::native_image::managed::decode_aggregate_layout;
+    use std::collections::BTreeSet;
+
+    let modules = check_sources(&[
+        r#"
+module sample.Consumer.
+import std.core.Option.{None}.
+import std.core.Result.{Ok}.
+import sample.Progress.{Ticket, Checkpoint, Invalid}.
+pub check(): Bool ->
+    case Checkpoint(2, 4, None, 12) {
+        Ok(value) -> value.count == 7;
+        _ -> false
+    }.
+"#,
+        r#"
+module sample.Progress.
+import std.core.Option.{Option, None, Some}.
+import std.core.Result.{Result, Err, Ok}.
+pub struct Ticket { id: Int }.
+pub struct Checkpoint[P, S] { owner: P, state: S, active: Option[Ticket], count: Int }.
+pub type Invalid.
+advance(n: Int): Result[Int, Invalid] ->
+    if { n < 0 -> Err(Invalid); n == 0 -> Ok(7); true -> advance(n - 1) }.
+pub constructor Checkpoint[P, S] {
+    (owner: P, state: S, prior: Option[{Ticket, Int}], n: Int): Result[Checkpoint[P, S], Invalid] ->
+        let active = case prior {
+            None -> None;
+            Some({ticket, _history}) -> Some(ticket)
+        };
+        case advance(n) {
+            Err(reason) -> Err(reason);
+            Ok(current) -> Ok(Checkpoint {owner: owner, state: state, active: active, count: current})
+        }
+}.
+"#,
+    ]);
+    let variants = modules
+        .iter()
+        .flat_map(|module| &module.managed_layouts)
+        .map(|bytes| decode_aggregate_layout(bytes).expect("aggregate metadata"))
+        .filter(|layout| layout.canonical_type() == "Apply(Option;Named(sample.Progress.Ticket))")
+        .filter_map(|layout| layout.variant_name().map(str::to_owned))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(variants, BTreeSet::from(["None".into(), "Some".into()]));
+}

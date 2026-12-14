@@ -7,6 +7,18 @@ pub(super) fn contextual_literal_type(
     expected: &CoreType,
 ) -> Option<CoreType> {
     match (argument, expected) {
+        // A checked None can reach specialization as a bare atom. It has
+        // no payload from which to reconstruct its enclosing Option.
+        (CoreExpr::Atom(tag), CoreType::Apply { constructor, args })
+            if tag == "none"
+                && args.len() == 1
+                && matches!(
+                    constructor.as_str(),
+                    "Option" | "std.core.Option" | "std.core.Option.Option"
+                ) =>
+        {
+            Some(expected.clone())
+        }
         (CoreExpr::Binary(_), CoreType::Binary | CoreType::String) => Some(expected.clone()),
         (CoreExpr::Binary(text), _) => {
             let literal = expected.js_string_literal()?;

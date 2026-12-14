@@ -58,6 +58,10 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
                 descriptor,
                 encoded_layout,
             });
+            // A specialized record's type arguments need not mention every
+            // field type. Keep the complete variant set even when a nullary
+            // value crosses a suspension as an immediate atom.
+            install_structural_type_layouts(fields.iter().map(|field| &field.ty), layouts)?;
             let qualified = (name.clone(), fields.len());
             if layouts.contains_key(&qualified) {
                 continue;
