@@ -118,22 +118,7 @@ pub(super) fn infer_interface_call<'interface>(
         .map_err(|failure| match failure {
             CallFailure::Call(message) => message,
             CallFailure::Argument((slot, name), message) => {
-                // Defaulted and named arguments have already been put into
-                // parameter order. The syntax stays in source order.
-                let span = call
-                    .expressions
-                    .iter()
-                    .enumerate()
-                    .find_map(|(i, expr)| {
-                        let matches = call
-                            .names
-                            .get(i)
-                            .and_then(Option::as_deref)
-                            .map_or(i == slot, |supplied| supplied == name);
-                        matches.then_some(expr.span)
-                    })
-                    .unwrap_or(call.call.span);
-                spanned_expression_error(span.into(), message)
+                call.argument_error(slot, Some(name), message)
             }
         })
         .map(|selected| {

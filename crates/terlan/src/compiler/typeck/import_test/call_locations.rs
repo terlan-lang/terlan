@@ -47,3 +47,35 @@ pub (window: Window[Int]) count(): Int -> window.sample.
         "{diagnostic:?}"
     );
 }
+
+/// A matching receiver must not hide an ordinary value argument error.
+#[test]
+fn imported_method_points_to_the_wrong_argument() {
+    let provider = r#"
+module fixtures.Invoice.
+pub struct Invoice { total: Int }.
+pub (invoice: Invoice) charge(multiplier: Int = 1, extra: Int = 0): Int ->
+    invoice.total * multiplier + extra.
+"#;
+    for call in [
+        r#"invoice.charge(1, "wrong")"#,
+        r#"invoice.charge(extra = "wrong", multiplier = 1)"#,
+        r#"invoice.charge(extra = "wrong")"#,
+    ] {
+        let source = format!(
+            "module example.\nimport fixtures.Invoice.{{Invoice, charge}}.\npub bill(invoice: Invoice): Int -> {call}.\n"
+        );
+        let diagnostics = check_syntax_output_with_interface(&source, provider);
+        let diagnostic = diagnostics
+            .iter()
+            .find(|d| d.message.contains("expected Int found Binary"))
+            .unwrap_or_else(|| panic!("{call}: {diagnostics:?}"));
+        assert_eq!(
+            &source[diagnostic.span.start..diagnostic.span.end],
+            r#""wrong""#
+        );
+        assert!(!diagnostics
+            .iter()
+            .any(|d| d.message.contains("no receiver method")));
+    }
+}

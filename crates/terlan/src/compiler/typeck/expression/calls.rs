@@ -52,6 +52,26 @@ struct SyntaxCallArguments<'a> {
     locals: &'a HashMap<String, Type>,
 }
 
+impl SyntaxCallArguments<'_> {
+    /// Inference sees declaration order, including defaults. Diagnostics
+    /// need the expression that supplied that slot in source order.
+    fn argument_error(self, slot: usize, name: Option<&str>, message: String) -> String {
+        let span = self
+            .expressions
+            .iter()
+            .enumerate()
+            .find_map(|(i, expr)| {
+                let matches = match self.names.get(i).and_then(Option::as_deref) {
+                    Some(supplied) => Some(supplied) == name,
+                    None => i == slot,
+                };
+                matches.then_some(expr.span)
+            })
+            .unwrap_or(self.call.span);
+        spanned_expression_error(span.into(), message)
+    }
+}
+
 use default_struct_constructor::*;
 pub(super) use function_value::*;
 use imported::*;
@@ -881,7 +901,7 @@ pub(super) fn infer_receiver_method_candidate(
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<Type, String> {
+) -> Result<Type, CallFailure<usize>> {
     let combined_scheme = receiver_call_scheme(candidate, ctx);
     let mut combined_args = Vec::with_capacity(arg_types.len() + 1);
     combined_args.push(qualify_imported_named_heads(receiver_type, ctx));
@@ -890,7 +910,7 @@ pub(super) fn infer_receiver_method_candidate(
             .iter()
             .map(|arg| qualify_imported_named_heads(arg, ctx)),
     );
-    infer_function_with_explicit_type_args(
+    infer_function_call(
         &combined_scheme,
         function_name,
         &combined_args,
