@@ -325,3 +325,37 @@ fn aggregate_word_abi_rejects_bad_scalars_references_and_arity_atomically() {
     );
     assert_eq!(owner.object_count(), 0);
 }
+
+#[test]
+fn aggregate_word_abi_checks_the_last_field_before_allocation() {
+    let mut owner = heap(97);
+    for width in [1, 8, 9, 128] {
+        let descriptor = ManagedAggregateDescriptor::array(
+            &format!("Array[Bool,{width}]"),
+            ManagedFieldType::Bool,
+            width,
+        )
+        .unwrap();
+        let mut words = vec![0; width];
+        words[width - 1] = 2;
+        let before = (owner.object_count(), owner.allocated_bytes());
+        assert_eq!(
+            owner.allocate_aggregate_descriptor_words(&descriptor, &words),
+            Err(ManagedMemoryError::InvalidManagedScalar)
+        );
+        assert_eq!((owner.object_count(), owner.allocated_bytes()), before);
+
+        words[width - 1] = 1;
+        let result = owner
+            .allocate_aggregate_descriptor_words(&descriptor, &words)
+            .unwrap();
+        let reference = TvmRef::from_encoded(NonZeroUsize::new(result as usize).unwrap());
+        let view = owner.read_aggregate(reference, &descriptor).unwrap();
+        for index in 0..width {
+            assert_eq!(
+                view.field(index),
+                Ok(ManagedFieldValue::Bool(index + 1 == width))
+            );
+        }
+    }
+}

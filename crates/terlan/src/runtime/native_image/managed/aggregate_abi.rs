@@ -129,13 +129,18 @@ impl ActorHeap {
         if words.len() != descriptor.fields().len() {
             return Err(ManagedMemoryError::InvalidAggregateArity);
         }
-        let values = descriptor
-            .fields()
-            .iter()
-            .zip(words)
-            .map(|(field, word)| decode_field_word(field.field_type(), *word))
-            .collect::<Result<Vec<_>, _>>()?;
-        let reference = self.allocate_aggregate_ref(descriptor, &values)?;
+        let mut inline = [ManagedFieldValue::Unit; 8];
+        let mut overflow;
+        let values = if let Some(values) = inline.get_mut(..words.len()) {
+            values
+        } else {
+            overflow = vec![ManagedFieldValue::Unit; words.len()];
+            &mut overflow
+        };
+        for ((field, word), slot) in descriptor.fields().iter().zip(words).zip(values.iter_mut()) {
+            *slot = decode_field_word(field.field_type(), *word)?;
+        }
+        let reference = self.allocate_aggregate_ref(descriptor, values)?;
         u64::try_from(reference.encoded().get())
             .map_err(|_| ManagedMemoryError::UnsupportedPointerWidth)
     }
