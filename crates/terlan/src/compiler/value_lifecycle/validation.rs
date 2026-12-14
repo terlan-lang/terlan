@@ -308,14 +308,16 @@ pub(super) fn validate_nominal_valued_union_uses(
                         &functions,
                         &mut diagnostics,
                     );
+                }
+                for_each_runtime_expr(declaration, |expr| {
                     validate_union_call_arguments(
-                        &clause.body,
+                        expr,
                         &unions,
                         &value_types,
                         &functions,
                         &mut diagnostics,
                     );
-                }
+                });
             }
             SyntaxDeclarationPayload::Struct { fields, .. } => {
                 for field in fields {
@@ -350,6 +352,21 @@ pub(super) fn validate_union_expected_expr(
     {
         return;
     }
+    // Validate each result before substitution, retaining the span of a bad
+    // arm. A checked parse is itself a case with a generated failure arm.
+    if matches!(expr.kind, SyntaxExprKind::Case | SyntaxExprKind::If) && !expr.clauses.is_empty() {
+        for clause in &expr.clauses {
+            validate_union_expected_expr(
+                &clause.body,
+                expected,
+                unions,
+                constant_types,
+                functions,
+                diagnostics,
+            );
+        }
+        return;
+    }
     diagnostics.push(diagnostic(
         "IMPLICIT_VALUED_UNION_CONVERSION",
         format!(
@@ -365,22 +382,12 @@ pub(super) fn expr_produces_union(
     constant_types: &HashMap<String, String>,
     functions: &HashMap<(String, usize), (Vec<String>, String)>,
 ) -> bool {
-    if expr
-        .raw
-        .as_deref()
-        .is_some_and(|raw| raw == format!("checked_valued_union_parse:{union}"))
-    {
-        return true;
-    }
-    if expr.kind == SyntaxExprKind::Case {
-        return !expr.clauses.is_empty()
-            && expr.clauses.iter().all(|clause| {
-                clause
-                    .body
-                    .raw
-                    .as_deref()
-                    .is_some_and(|raw| raw.starts_with(&format!("const_union:{union}.")))
-            });
+    if let Some(raw) = expr.raw.as_deref() {
+        if raw == format!("checked_valued_union_parse:{union}")
+            || raw.starts_with(&format!("const_union:{union}."))
+        {
+            return true;
+        }
     }
     if expr.kind == SyntaxExprKind::FieldAccess {
         return qualified_expr_name(expr)
@@ -444,12 +451,6 @@ pub(super) fn validate_union_call_arguments(
                 );
             }
         }
-    }
-    for child in &expr.children {
-        validate_union_call_arguments(child, unions, constant_types, functions, diagnostics);
-    }
-    for field in &expr.fields {
-        validate_union_call_arguments(&field.value, unions, constant_types, functions, diagnostics);
     }
 }
 

@@ -15,6 +15,8 @@ use super::{
 
 #[path = "const_eval_test/imported_signed_test.rs"]
 mod imported_signed;
+#[path = "const_eval_test/valued_branches.rs"]
+mod valued_branches;
 
 #[test]
 fn integer_separators_preserve_const_array_sizes() {
