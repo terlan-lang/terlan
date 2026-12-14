@@ -82,9 +82,10 @@ fn decode(encoded: &[u8]) -> Result<(u8, SemanticTypeId, Option<u32>), ManagedMe
         .get(24..28)
         .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
         .map(u32::from_le_bytes);
-    if (encoded[6] == TYPE_IS && discriminant.is_some())
-        || (encoded[6] == VARIANT_IS && discriminant.is_none())
-    {
+    if !matches!(
+        (encoded[6], discriminant),
+        (TYPE_IS, None) | (VARIANT_IS, Some(_))
+    ) {
         return Err(ManagedMemoryError::InvalidAggregateAbi);
     }
     Ok((encoded[6], semantic, discriminant))

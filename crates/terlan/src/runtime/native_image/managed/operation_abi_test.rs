@@ -1586,3 +1586,33 @@ fn read_only_projection_checks_operands_and_reads_the_same_words() {
         assert!(read(&[0]).is_err());
     }
 }
+
+#[test]
+fn predicate_opcodes_are_checked_before_any_early_mismatch() {
+    let layouts = registry();
+    let mut heap = heap();
+    let (request, _) = request_fixture(&mut heap, &layouts, 1);
+    let other = semantic(STRING_OPTION);
+    for mut encoded in [
+        super::encode_managed_type_is_operation(other),
+        super::encode_managed_variant_is_operation(other, 1),
+    ] {
+        let valid = encoded[6];
+        for opcode in 0..=u8::MAX {
+            encoded[6] = opcode;
+            let expected = if opcode == valid {
+                Ok(0)
+            } else {
+                Err(ManagedMemoryError::InvalidAggregateAbi)
+            };
+            for operand in [0, word(request)] {
+                assert_eq!(
+                    execute_managed_operation(&mut heap, &layouts, &encoded, &[operand]),
+                    expected,
+                    "opcode {opcode} with {} bytes and operand {operand}",
+                    encoded.len()
+                );
+            }
+        }
+    }
+}
