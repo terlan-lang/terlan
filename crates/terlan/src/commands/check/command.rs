@@ -106,7 +106,7 @@ pub(crate) fn run(cmd: CliCommand, mut state: CliState) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Groups changed files by their compiler-owned project context.
+/// Groups selected files by their compiler-owned project context.
 fn run_file_batch(
     paths: &[String],
     state: CliState,
@@ -134,14 +134,14 @@ fn run_file_batch(
     for (project, selected) in project_groups {
         let started = Instant::now();
         eprintln!(
-            "terlc check: started {} changed file(s) in {}",
+            "terlc check: started {} selected file(s) in {}",
             selected.len(),
             project.display()
         );
         let result =
             super::project::run_selected(&project, &selected, state.clone(), phase_manifest_path);
         eprintln!(
-            "terlc check: finished {} changed file(s) in {} in {:.2}s",
+            "terlc check: finished {} selected file(s) in {} in {:.2}s",
             selected.len(),
             project.display(),
             started.elapsed().as_secs_f64()
