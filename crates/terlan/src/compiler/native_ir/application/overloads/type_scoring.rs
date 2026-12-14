@@ -56,6 +56,24 @@ fn type_match_score_at(
         (CoreType::List(expected), CoreType::List(actual)) => {
             type_match_score_at(expected, actual, aliases, depth).map(|score| score + 4)
         }
+        (CoreType::Map(expected), CoreType::Map(actual)) if expected.len() == actual.len() => {
+            // A matching permutation scores like an exact record. A weak
+            // field match must not outrank a concrete record of the same shape.
+            let mut score = 8;
+            for field in expected {
+                let found = actual.iter().find(|other| other.key == field.key)?;
+                if field.operator != found.operator || field.readonly != found.readonly {
+                    return None;
+                }
+                score = score.min(type_match_score_at(
+                    &field.value,
+                    &found.value,
+                    aliases,
+                    depth + 1,
+                )?);
+            }
+            Some(score)
+        }
         (CoreType::Tuple(expected), CoreType::Tuple(actual)) if expected.len() == actual.len() => {
             let mut score = 4;
             for (expected, actual) in expected.iter().zip(actual) {
@@ -244,5 +262,59 @@ pub check(): Bool ->
             tagged_constructor("app.Pair", &[], &[None, None], &aliases),
             None
         );
+    }
+
+    #[test]
+    fn overloaded_receivers_retain_record_keys_in_lists() {
+        check_sources(&[r#"
+module sample.Keys.
+import std.collections.List.
+pub type Key = {tenant: String, depot: String}.
+pub struct Store { offset: Int }.
+pub struct Query { offset: Int }.
+pub (store: Store) fetch(keys: List[Key], matching: List[Int] = []): Int ->
+    store.offset + keys.length() + matching.length().
+pub (query: Query) fetch(keys: List[Key]): Int ->
+    query.offset + keys.length().
+pub check(): Bool ->
+    let store = Store {offset: 10};
+    let query = Query {offset: 20};
+    let first = {tenant: "alpha", depot: "main"};
+    let second = {depot: "west", tenant: "beta"};
+    let keys = [first, second];
+    store.fetch([]) == 10 and query.fetch([]) == 20
+        and store.fetch(keys) == 12 and query.fetch(keys) == 22
+        and store.fetch([first], [1]) == 12 and query.fetch([second]) == 21
+        and query.fetch([{depot: "west", tenant: "alpha"}]) == 21.
+"#]);
+    }
+
+    #[test]
+    fn record_scoring_checks_names_types_and_presence() {
+        let field = |name: &str, value| crate::terlan_typeck::CoreMapTypeField {
+            key: name.into(),
+            operator: ":".into(),
+            readonly: false,
+            value,
+        };
+        let id = field("id", CoreType::Int);
+        let label = field("label", CoreType::String);
+        let expected = CoreType::Map(vec![id.clone(), label.clone()]);
+        let score =
+            |fields| type_match_score(&expected, &CoreType::Map(fields), &AliasBodies::new());
+        assert_eq!(score(vec![label.clone(), id.clone()]), Some(8));
+        assert_eq!(
+            score(vec![id.clone(), field("other", CoreType::String)]),
+            None
+        );
+        assert_eq!(score(vec![id.clone(), field("label", CoreType::Int)]), None);
+        assert_eq!(score(vec![id.clone()]), None);
+        assert_eq!(
+            score(vec![id.clone(), field("label", CoreType::Dynamic)]),
+            Some(1)
+        );
+        let mut optional = label;
+        optional.operator = "?:".into();
+        assert_eq!(score(vec![id, optional]), None);
     }
 }

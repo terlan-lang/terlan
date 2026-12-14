@@ -28,6 +28,7 @@ pub(super) fn infer_binding_use(
     };
     let inference = UseInference {
         name,
+        record: matches!(binding.value, CoreExpr::Map(_)),
         collection: empty_collection(&binding.value, functions, module).or_else(|| {
             specialize_expr(&mut binding.value.clone(), variables, functions, module)
                 .filter(super::super::super::empty_list_values::is_bottom_list)
@@ -104,6 +105,7 @@ fn generic_collection_result(signature: &FunctionSignature) -> Option<Collection
 
 struct UseInference<'a> {
     name: &'a str,
+    record: bool,
     collection: Option<Collection>,
     functions: &'a FunctionTypes,
     module: &'a str,
@@ -117,7 +119,27 @@ impl UseInference<'_> {
         variables: &HashMap<String, CoreType>,
     ) -> Option<CoreType> {
         let mut variables = variables.clone();
-        for binding in bindings {
+        for (index, binding) in bindings.iter().enumerate() {
+            // A local record can reach a parameter through a let-bound list.
+            // Look up the list use only once and stop at lexical rebinding.
+            if self.record && list_contains_local(&binding.value, self.name) {
+                if let CorePattern::Var(list) = &binding.pattern {
+                    let consumer = UseInference {
+                        name: list,
+                        record: false,
+                        collection: None,
+                        functions: self.functions,
+                        module: self.module,
+                    };
+                    if let Some(CoreType::List(element)) =
+                        consumer.sequence(&bindings[index + 1..], body, &variables)
+                    {
+                        if matches!(*element, CoreType::Map(_)) {
+                            return Some(*element);
+                        }
+                    }
+                }
+            }
             if let Some(ty) = self.expression(&binding.value, &variables) {
                 return Some(ty);
             }
@@ -153,9 +175,14 @@ impl UseInference<'_> {
         // List[Never] can be used independently at multiple element types.
         // Actual mutations still select the binding's concrete element type.
         if !matches!(self.collection, Some(Collection::BottomList)) {
-            if let Some(ty) =
-                expected_call_argument_type(self.name, expr, variables, self.functions, self.module)
-            {
+            if let Some(ty) = expected_call_argument_type(
+                self.name,
+                self.record,
+                expr,
+                variables,
+                self.functions,
+                self.module,
+            ) {
                 return Some(ty);
             }
         }

@@ -493,6 +493,16 @@ pub(super) fn specialize_collection_new_bindings(
         );
         let binding = &mut bindings[index];
         if let Some(inferred) = inferred {
+            if matches!(
+                (&binding.value, &inferred),
+                (CoreExpr::Map(_), CoreType::Map(_))
+            ) {
+                let value = std::mem::replace(&mut binding.value, CoreExpr::Map(Vec::new()));
+                binding.value = CoreExpr::Cast {
+                    expr: Box::new(value),
+                    target_type: inferred.clone(),
+                };
+            }
             specialize_expected_collection_new(&mut binding.value, &inferred, functions, module);
             annotate_expected_structural_constructors(&mut binding.value, &inferred);
         }
@@ -508,8 +518,19 @@ pub(super) fn specialize_collection_new_bindings(
     }
 }
 
+fn list_contains_local(value: &CoreExpr, name: &str) -> bool {
+    match value {
+        CoreExpr::Cast { expr, .. } => list_contains_local(expr, name),
+        CoreExpr::List(items) => items
+            .iter()
+            .any(|item| matches!(item, CoreExpr::Var(local) if local == name)),
+        _ => false,
+    }
+}
+
 fn expected_call_argument_type(
     name: &str,
+    record: bool,
     expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
     functions: &FunctionTypes,
@@ -536,7 +557,7 @@ fn expected_call_argument_type(
             type_args,
         ),
         CoreExpr::Cast { expr, .. } => {
-            return expected_call_argument_type(name, expr, variables, functions, module);
+            return expected_call_argument_type(name, record, expr, variables, functions, module);
         }
         _ => return None,
     };
@@ -557,13 +578,23 @@ fn expected_call_argument_type(
     args.iter()
         .zip(&signature.params)
         .find_map(|(argument, expected)| {
-            if !matches!(argument, CoreExpr::Var(argument) if argument == name) {
+            let element = record && list_contains_local(argument, name);
+            if !element && !matches!(argument, CoreExpr::Var(argument) if argument == name) {
                 return None;
             }
             let mut parameter_signature = signature.clone();
             parameter_signature.result = expected.clone();
             let expected =
                 instantiated_result_type(&parameter_signature, type_args, &argument_types)?;
+            let expected = if element {
+                let field = list_element(&expected)?;
+                if !matches!(field, CoreType::Map(_)) {
+                    return None;
+                }
+                field.clone()
+            } else {
+                expected
+            };
             (!super::super::generic_specialization::contains_generic_parameter(
                 &expected,
                 &signature.generic_params,

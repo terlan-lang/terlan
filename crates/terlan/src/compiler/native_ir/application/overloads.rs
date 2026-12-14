@@ -602,8 +602,9 @@ fn rewrite_expr(
             base_type.and_then(|base_type| nominal_field_type(&base_type, field, aliases, 0))
         }
         CoreExpr::Map(fields) => {
+            let mut types = Vec::with_capacity(fields.len());
             for field in fields {
-                rewrite_expr(
+                let value = rewrite_expr(
                     &mut field.value,
                     current_module,
                     environment,
@@ -611,8 +612,17 @@ fn rewrite_expr(
                     returns,
                     aliases,
                 )?;
+                types.push(crate::terlan_typeck::CoreMapTypeField {
+                    key: field.key.clone(),
+                    operator: if field.required { ":" } else { "?:" }.into(),
+                    readonly: false,
+                    value: value.unwrap_or(CoreType::Dynamic),
+                });
             }
-            Some(CoreType::Map(Vec::new()))
+            // Compare list element types by field identity. The expressions
+            // above must retain source evaluation order.
+            types.sort_unstable_by(|a, b| a.key.cmp(&b.key));
+            Some(CoreType::Map(types))
         }
         CoreExpr::Intrinsic(call) => {
             rewrite_items(

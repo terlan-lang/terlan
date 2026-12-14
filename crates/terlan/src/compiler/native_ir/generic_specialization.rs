@@ -694,9 +694,19 @@ fn rewrite_expr(
                     .or_else(|| infer_type(&binding.value, &locals, templates, module))
                     .or(binding_type_before);
                 if let Some(ty) = binding_type {
-                    if matches!(binding.value, CoreExpr::RecordConstruct { .. })
-                        && matches!(ty, CoreType::Apply { .. })
-                    {
+                    // Native aggregate lowering needs the checked record layout
+                    // before a let-bound key reaches its collection or receiver.
+                    let needs_layout = match (&binding.value, &ty) {
+                        (CoreExpr::RecordConstruct { .. }, CoreType::Apply { .. }) => true,
+                        (CoreExpr::Map(fields), CoreType::Map(_)) => {
+                            fields.iter().all(|f| f.required)
+                        }
+                        (CoreExpr::List(_), CoreType::List(element)) => {
+                            matches!(element.as_ref(), CoreType::Map(_))
+                        }
+                        _ => false,
+                    };
+                    if needs_layout {
                         apply_contextual_argument_type(&mut binding.value, &ty);
                     }
                     bind_pattern_types_with_templates(
