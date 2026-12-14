@@ -282,6 +282,7 @@ fn refresh_core_evidence_in_expr_summary(summary: &mut CoreExprSummary) {
 ///   available to Core expression summarization.
 /// - `resolved`: resolved module state containing imported type names and
 ///   imported type-alias interfaces.
+/// - `imported_aliases`: aliases collected from this resolved module.
 ///
 /// Output:
 /// - Receiver-method dispatch signatures keyed by `(method name, non-receiver
@@ -294,9 +295,9 @@ fn refresh_core_evidence_in_expr_summary(summary: &mut CoreExprSummary) {
 pub(crate) fn core_receiver_method_dispatch_signatures(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
+    imported_aliases: &HashMap<String, TypeAlias>,
 ) -> HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>> {
     let local_aliases = collect_syntax_type_aliases(module);
-    let imported_aliases = imported_type_aliases(resolved);
     let imported_names = imported_type_names_for_module(module, resolved);
     let mut alias_names = collect_syntax_type_names(module);
     alias_names.extend(imported_aliases.keys().cloned());
@@ -308,7 +309,7 @@ pub(crate) fn core_receiver_method_dispatch_signatures(
         resolved,
         &alias_names,
         &imported_names,
-        &imported_aliases,
+        imported_aliases,
         &local_aliases,
     )
 }

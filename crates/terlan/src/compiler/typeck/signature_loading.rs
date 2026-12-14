@@ -1,7 +1,7 @@
 use super::*;
 
 /// Visible aliases and qualified type names used to parse declarations.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub(super) struct TypeResolutionEnvironment<'a> {
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) imported_type_names: &'a HashMap<String, QualifiedTypeName>,
@@ -674,6 +674,7 @@ pub(super) fn collect_syntax_struct_fields(
 /// - `resolved`: resolved module metadata with imported type names and loaded
 ///   provider interfaces.
 /// - `alias_names`: visible type names used while parsing field annotations.
+/// - `global_aliases`: imported aliases before local declarations are merged.
 ///
 /// Output:
 /// - Map from local imported type name to field-name/type mappings.
@@ -685,9 +686,9 @@ pub(super) fn collect_syntax_struct_fields(
 pub(super) fn collect_imported_struct_fields(
     resolved: &ResolvedModule,
     alias_names: &HashSet<String>,
+    global_aliases: &HashMap<String, TypeAlias>,
 ) -> HashMap<String, HashMap<String, Type>> {
     let mut out = HashMap::new();
-    let global_aliases = imported_type_aliases(resolved);
 
     for (local_name, imported) in &resolved.imported_types {
         let Some(interface) = resolved.interface_map.get(&imported.source_module) else {
@@ -723,7 +724,7 @@ pub(super) fn collect_imported_struct_fields(
                 )?;
                 let ty = expand_type_aliases(&ty, &provider_aliases);
                 let ty = qualify_type_names(&ty, &qualified_names);
-                let ty = expand_type_aliases(&ty, &global_aliases);
+                let ty = expand_type_aliases(&ty, global_aliases);
                 Some((field.name.clone(), ty))
             })
             .collect::<Option<HashMap<_, _>>>();

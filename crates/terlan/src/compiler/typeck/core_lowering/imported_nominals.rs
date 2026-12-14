@@ -2,7 +2,11 @@
 
 use super::*;
 
-pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
+pub(super) fn qualify(
+    core: &mut CoreModule,
+    resolved: &ResolvedModule,
+    imported_aliases: &HashMap<String, TypeAlias>,
+) {
     use crate::support::js_binding_registry::{
         METHOD_APPLICATION_BOUND, RECORD_CONDITIONAL_FIELD_TYPE_BOUND, RECORD_FIELD_TYPE_BOUND,
         RECORD_KEY_DEPENDENT_FIELD_BOUND, RECORD_PROPERTY_TYPE_BOUND,
@@ -32,8 +36,7 @@ pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
             .map(|bound| (local, bound))
         })
         .collect::<HashMap<_, _>>();
-    let singletons = singleton_types(resolved);
-    let imported_aliases = imported_type_aliases(resolved);
+    let singletons = singleton_types(imported_aliases);
     let mut names = resolved
         .imported_types
         .iter()
@@ -178,14 +181,13 @@ fn qualify_type(
 
 /// Retain the checked physical shape of imported singleton aliases. Their
 /// declarations need not be linked when the application only uses their values.
-fn singleton_types(resolved: &ResolvedModule) -> HashMap<String, CoreType> {
-    let aliases = imported_type_aliases(resolved);
+fn singleton_types(aliases: &HashMap<String, TypeAlias>) -> HashMap<String, CoreType> {
     let mut singletons = HashMap::new();
-    for (name, alias) in &aliases {
+    for (name, alias) in aliases {
         if alias.is_opaque || !alias.params.is_empty() {
             continue;
         }
-        if let Type::LiteralAtom(atom) = expand_type_aliases(&alias.body, &aliases) {
+        if let Type::LiteralAtom(atom) = expand_type_aliases(&alias.body, aliases) {
             let ty = CoreType::AtomLiteral(atom);
             singletons.insert(name.clone(), ty.clone());
             if let Some((module, leaf)) = name.rsplit_once('.') {

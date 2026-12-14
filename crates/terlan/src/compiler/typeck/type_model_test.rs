@@ -110,8 +110,9 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
         diagnostics: Vec::new(),
     };
     let visible = HashSet::from(["State".into(), "Observation".into()]);
-    let fields = collect_imported_struct_fields(&resolved, &visible);
-    let schemes = collect_imported_struct_schemes(&resolved, &visible);
+    let aliases = imported_type_aliases(&resolved);
+    let fields = collect_imported_struct_fields(&resolved, &visible, &aliases);
+    let schemes = collect_imported_struct_schemes(&resolved, &visible, &aliases);
 
     assert_eq!(fields["Transition"]["observation"], Type::Var(1));
     assert_eq!(fields["Transition"]["state"], Type::Var(0));
@@ -133,8 +134,13 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
         .expect("provider fields")[1]
         .annotation = "List[Int, String]".into();
 
-    assert!(!collect_imported_struct_fields(&malformed, &visible).contains_key("Transition"));
-    assert!(!collect_imported_struct_schemes(&malformed, &visible).contains_key("Transition"));
+    let aliases = imported_type_aliases(&malformed);
+    assert!(
+        !collect_imported_struct_fields(&malformed, &visible, &aliases).contains_key("Transition")
+    );
+    assert!(
+        !collect_imported_struct_schemes(&malformed, &visible, &aliases).contains_key("Transition")
+    );
 }
 
 /// The built-in array name preserves its size, including nested empty arrays.

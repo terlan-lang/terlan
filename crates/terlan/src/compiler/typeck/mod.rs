@@ -291,7 +291,8 @@ struct TypeCheckInputs<'a> {
     sql_verifier: Option<&'a dyn sql_forms::SqlVerifier>,
     database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
     import_maps: TypeCheckImportMaps,
-    local_aliases: HashMap<String, TypeAlias>,
+    environment: TypeResolutionEnvironment<'a>,
+    aliases: HashMap<String, TypeAlias>,
     local_type_names: HashSet<String>,
     kind_diagnostics: Vec<Diagnostic>,
     macro_decl_diagnostics: Vec<Diagnostic>,
@@ -324,7 +325,7 @@ struct TypeCheckInputs<'a> {
 ///
 /// Transformation:
 /// - Builds the shared expression inference context from pre-collected inputs,
-///   merges imported/local aliases, adapts resolver diagnostics to typechecker
+///   reuses the merged aliases, adapts resolver diagnostics to typechecker
 ///   diagnostics, and delegates callable body checking to the declaration
 ///   module.
 fn type_check_syntax_module_with_inputs<'a>(
@@ -342,7 +343,12 @@ fn type_check_syntax_module_with_inputs<'a>(
         })
         .collect::<Vec<_>>();
 
-    let local_aliases = inputs.local_aliases;
+    let TypeResolutionEnvironment {
+        local_aliases,
+        imported_type_names,
+        imported_type_aliases,
+        ..
+    } = inputs.environment;
     diagnostics.extend(inputs.kind_diagnostics);
     diagnostics.extend(inputs.macro_decl_diagnostics);
     let trait_signatures = inputs.trait_signatures;
@@ -352,14 +358,10 @@ fn type_check_syntax_module_with_inputs<'a>(
     if std::env::var("TYPL_TCDUMP").is_ok() {
         eprintln!("aliases: {:?}", local_aliases.keys().collect::<Vec<_>>());
     }
-    let imported_type_aliases = imported_type_aliases(resolved);
-    let mut aliases = imported_type_aliases.clone();
-    aliases.extend(local_aliases.clone());
+    let aliases = inputs.aliases;
 
     let mut alias_names: HashSet<String> = aliases.keys().cloned().collect();
     alias_names.extend(resolved.imported_types.keys().cloned());
-    let imported_type_names =
-        imported_type_names_for_module(inputs.syntax_function_module, resolved);
     alias_names.extend(inputs.local_type_names);
     alias_names.extend(primitive_type_names());
     let function_signatures = inputs.function_signatures;
@@ -398,7 +400,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         file_imports: &file_imports,
         markdown_imports: &markdown_imports,
         function_imports: &function_imports,
-        imported_type_names: &imported_type_names,
+        imported_type_names,
         imported_traits: &resolved.imported_traits,
         constructor_aliases: &constructor_aliases,
         constructors: &constructor_signatures,
@@ -435,9 +437,9 @@ fn type_check_syntax_module_with_inputs<'a>(
             constructor_signatures: &constructor_signatures,
             alias_names: &alias_names,
             aliases: &aliases,
-            imported_type_names: &imported_type_names,
-            imported_type_aliases: &imported_type_aliases,
-            local_aliases: &local_aliases,
+            imported_type_names,
+            imported_type_aliases,
+            local_aliases,
             expr_ctx: &expr_ctx,
         },
     ));
@@ -566,9 +568,11 @@ fn type_check_prepared_syntax_module_output(
         imported_type_aliases: &imported_aliases,
         local_aliases: &local_aliases,
     };
-    let mut struct_fields = collect_imported_struct_fields(resolved, &alias_names);
+    let mut struct_fields =
+        collect_imported_struct_fields(resolved, &alias_names, &imported_aliases);
     struct_fields.extend(collect_syntax_struct_fields(module, struct_environment));
-    let mut struct_schemes = collect_imported_struct_schemes(resolved, &alias_names);
+    let mut struct_schemes =
+        collect_imported_struct_schemes(resolved, &alias_names, &imported_aliases);
     struct_schemes.extend(collect_syntax_struct_schemes(module, struct_environment));
     let mut struct_field_visibility = collect_imported_struct_field_visibility(resolved);
     struct_field_visibility.extend(collect_syntax_struct_field_visibility(module));
@@ -578,7 +582,7 @@ fn type_check_prepared_syntax_module_output(
         sql_verifier,
         database_schema,
         import_maps: collect_syntax_import_maps(module, &resolved.interface_map),
-        local_aliases: local_aliases.clone(),
+        environment: struct_environment,
         local_type_names,
         kind_diagnostics: collect_syntax_kind_diagnostics(module, &trait_signatures, &aliases),
         macro_decl_diagnostics: check_syntax_macro_decl_signatures(module),
@@ -612,6 +616,7 @@ fn type_check_prepared_syntax_module_output(
         struct_field_visibility,
         template_schemes: collect_syntax_template_schemes(module, &alias_names),
         syntax_function_module: module,
+        aliases,
         trait_signatures,
         trait_method_calls,
     };
@@ -752,7 +757,8 @@ pub fn infer_syntax_expression_type(
         imported_type_aliases: &imported_aliases,
         local_aliases: &local_aliases,
     };
-    let mut struct_fields = collect_imported_struct_fields(resolved, &alias_names);
+    let mut struct_fields =
+        collect_imported_struct_fields(resolved, &alias_names, &imported_aliases);
     struct_fields.extend(collect_syntax_struct_fields(module, struct_environment));
     let struct_schemes = collect_syntax_struct_schemes(module, struct_environment);
     let mut struct_field_visibility = collect_imported_struct_field_visibility(resolved);

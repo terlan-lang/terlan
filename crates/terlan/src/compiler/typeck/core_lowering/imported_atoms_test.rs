@@ -5,8 +5,11 @@ use crate::terlan_hir::{
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
 fn lower(source: &str) -> CoreModule {
-    let provider = parse_module_as_syntax_output("module provider.\npub type NotFound.\n")
-        .expect("provider source");
+    lower_with_provider(source, "module provider.\npub type NotFound.\n")
+}
+
+fn lower_with_provider(source: &str, provider: &str) -> CoreModule {
+    let provider = parse_module_as_syntax_output(provider).expect("provider source");
     let interfaces = HashMap::from([(
         "provider".to_string(),
         syntax_module_output_to_interface(&provider),
@@ -147,4 +150,24 @@ fn imported_singleton_default_is_materialized_as_its_canonical_atom() {
         panic!("expected a local call: {:?}", run.clauses[0].body.core_expr);
     };
     assert_eq!(args, &[CoreExpr::Atom("not_found".into())]);
+}
+
+/// Reusing a local import name must respect the provider selected in this resolution.
+#[test]
+fn singleton_aliases_follow_each_resolved_selection() {
+    let provider = "module provider.\npub type NotFound.\npub type TimedOut.\n";
+    for (selected, expected) in [
+        ("NotFound", "not_found"),
+        ("TimedOut", "timed_out"),
+        ("NotFound", "not_found"),
+    ] {
+        let source = format!(
+            "module consumer.\nimport provider.{{{selected} as Failure}}.\npub value(): Atom -> Failure.\n"
+        );
+        let core = lower_with_provider(&source, provider);
+        assert_eq!(
+            core.functions[0].clauses[0].body.core_expr,
+            Some(CoreExpr::Atom(expected.into()))
+        );
+    }
 }

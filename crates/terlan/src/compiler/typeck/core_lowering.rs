@@ -176,7 +176,10 @@ pub fn lower_syntax_module_output_to_core(
         super::prepare_syntax_constants_with_interfaces(&prepared_module, &resolved.interface_map);
     annotate_syntax_comprehension_lifts(&mut prepared_module, resolved);
     let binding_identities = analyze_syntax_bindings(&prepared_module).evidence;
-    imported_atoms::canonicalize(&mut prepared_module, resolved);
+    // Atom lowering adds local aliases on a private copy. Receiver dispatch and
+    // nominal qualification must see only the imports of this resolved module.
+    let imported_aliases = imported_type_aliases(resolved);
+    imported_atoms::canonicalize(&mut prepared_module, resolved, &imported_aliases);
     let module = &prepared_module;
     core.functions = core_syntax_functions(module);
     for (arity, source) in receiver_sources {
@@ -234,7 +237,8 @@ pub fn lower_syntax_module_output_to_core(
         }
     }
 
-    let receiver_methods = core_receiver_method_dispatch_signatures(module, resolved);
+    let receiver_methods =
+        core_receiver_method_dispatch_signatures(module, resolved, &imported_aliases);
     let template_prop_order = core_syntax_template_prop_order(module);
     let mut function_clauses = core_syntax_function_clauses(
         module,
@@ -280,7 +284,7 @@ pub fn lower_syntax_module_output_to_core(
     }
     rewrite_structural_impl_calls(&mut core.functions, &structural_impl_dispatch);
     rewrite_concrete_trait_calls(&mut core.functions, resolved);
-    imported_nominals::qualify(&mut core, resolved);
+    imported_nominals::qualify(&mut core, resolved, &imported_aliases);
     implementation_dependencies::retain(&mut core, resolved);
     core.functions.sort_by(|left, right| {
         left.name

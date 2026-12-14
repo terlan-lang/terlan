@@ -4,9 +4,9 @@ use super::*;
 pub(in super::super) fn collect_imported_struct_schemes(
     resolved: &ResolvedModule,
     alias_names: &HashSet<String>,
+    global_aliases: &HashMap<String, TypeAlias>,
 ) -> HashMap<String, StructScheme> {
     let mut out = HashMap::new();
-    let global_aliases = imported_type_aliases(resolved);
 
     for (local_name, imported) in &resolved.imported_types {
         let Some(interface) = resolved.interface_map.get(&imported.source_module) else {
@@ -45,7 +45,7 @@ pub(in super::super) fn collect_imported_struct_schemes(
                 )?;
                 let ty = expand_type_aliases(&ty, &provider_aliases);
                 let ty = qualify_type_names(&ty, &qualified_names);
-                let ty = expand_type_aliases(&ty, &global_aliases);
+                let ty = expand_type_aliases(&ty, global_aliases);
                 Some((field.name.clone(), ty))
             })
             .collect::<Option<Vec<_>>>();

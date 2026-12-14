@@ -7,8 +7,12 @@ use crate::terlan_syntax::{SyntaxPatternKind, SyntaxPatternOutput};
 #[path = "imported_atoms_test.rs"]
 mod tests;
 
-pub(super) fn canonicalize(module: &mut SyntaxModuleOutput, resolved: &ResolvedModule) {
-    let mut aliases = imported_type_aliases(resolved);
+pub(super) fn canonicalize(
+    module: &mut SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+    imported_aliases: &HashMap<String, TypeAlias>,
+) {
+    let mut aliases = imported_aliases.clone();
     aliases.extend(collect_qualified_syntax_type_aliases(
         module,
         &imported_type_names(resolved),

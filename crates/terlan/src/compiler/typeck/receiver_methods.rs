@@ -10,8 +10,8 @@ use crate::terlan_syntax::{
 use super::signature_loading::TypeResolutionEnvironment;
 use super::{
     collect_local_syntax_struct_fields, expand_imported_aliases_except_named,
-    imported_type_aliases, normalize_trait_type_text, normalize_type_param_name,
-    parse_generic_bounds, parse_structural_implication_bounds, parse_type_expr, qualify_type_names,
+    normalize_trait_type_text, normalize_type_param_name, parse_generic_bounds,
+    parse_structural_implication_bounds, parse_type_expr, qualify_type_names,
     source_imported_module_names, FunctionBound, FunctionScheme, InterfaceSignatureContext,
     QualifiedTypeName, Type, TypeAlias, TypeVarId,
 };
@@ -148,8 +148,18 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures_with_imports(
         imported_type_aliases,
         local_aliases,
     );
-    extend_receiver_method_dispatch_with_imported_receiver_methods(module, resolved, &mut methods);
-    extend_receiver_method_dispatch_with_imported_struct_includes(module, resolved, &mut methods);
+    extend_receiver_method_dispatch_with_imported_receiver_methods(
+        module,
+        resolved,
+        imported_type_aliases,
+        &mut methods,
+    );
+    extend_receiver_method_dispatch_with_imported_struct_includes(
+        module,
+        resolved,
+        imported_type_aliases,
+        &mut methods,
+    );
     methods
 }
 
@@ -158,6 +168,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures_with_imports(
 /// Inputs:
 /// - `resolved`: resolved module context containing imported provider
 ///   interfaces.
+/// - `global_aliases`: imported aliases shared by this module.
 /// - `methods`: receiver-method dispatch table to extend.
 ///
 /// Output:
@@ -172,9 +183,9 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures_with_imports(
 fn extend_receiver_method_dispatch_with_imported_receiver_methods(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
+    global_aliases: &HashMap<String, TypeAlias>,
     methods: &mut HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
 ) {
-    let global_aliases = imported_type_aliases(resolved);
     let global_alias_names = std::cell::OnceCell::new();
     let mut imported_modules = source_imported_module_names(module, &resolved.interface_map);
     let source_imports = imported_modules.clone();
@@ -220,7 +231,6 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                 )
         })
         .flat_map(|interface| {
-            let global_aliases = &global_aliases;
             let global_alias_names = &global_alias_names;
             let explicit_binding = registry
                 .as_ref()
@@ -454,6 +464,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
 /// Inputs:
 /// - `module`: syntax-output module containing struct derivation clauses.
 /// - `resolved`: resolved imports and provider interfaces.
+/// - `global_aliases`: imported aliases shared by this module.
 /// - `methods`: receiver-method dispatch table to extend.
 ///
 /// Output:
@@ -468,10 +479,9 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
 fn extend_receiver_method_dispatch_with_imported_struct_includes(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
+    global_aliases: &HashMap<String, TypeAlias>,
     methods: &mut HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
 ) {
-    let global_aliases = imported_type_aliases(resolved);
-    let global_aliases = &global_aliases;
     let inherited = module
         .declarations
         .iter()
