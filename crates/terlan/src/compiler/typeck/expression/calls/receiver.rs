@@ -527,7 +527,7 @@ fn checked_receiver_overload(
         .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
         .collect::<Option<Vec<_>>>()?;
     let arguments = checked_key_callback_arguments(expr, args, 0, ctx, subst);
-    let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+    let mut call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
         module,
         function,
         None,
@@ -536,14 +536,29 @@ fn checked_receiver_overload(
     );
     let mut order = Vec::new();
     if expr.arg_names.iter().any(Option::is_some) {
-        order.extend(0..=args.len());
-        for (index, name) in expr.arg_names.iter().enumerate() {
-            if let Some(name) = name {
-                let slot = candidate
+        // Keep source indices separate from declaration slots. A named
+        // argument may target a slot beyond the number of supplied values.
+        let mut slots = vec![None; candidate.param_names.len()];
+        for index in 0..args.len() {
+            let slot = match expr.arg_names.get(index).and_then(Option::as_ref) {
+                Some(name) => candidate
                     .param_names
                     .iter()
-                    .position(|param| param == name)?;
-                *order.get_mut(slot + 1)? = index + 1;
+                    .position(|param| param == name)?,
+                None => index,
+            };
+            if slots.get_mut(slot)?.replace(index + 1).is_some() {
+                return None;
+            }
+        }
+        order.push(0);
+        let last = slots.iter().rposition(Option::is_some)?;
+        for (slot, source) in slots.into_iter().take(last + 1).enumerate() {
+            match source {
+                Some(index) => order.push(index),
+                None => call
+                    .defaults
+                    .push((slot + 1, candidate.param_defaults.get(slot)?.clone()?)),
             }
         }
     }

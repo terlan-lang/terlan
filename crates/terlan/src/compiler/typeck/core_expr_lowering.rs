@@ -396,6 +396,14 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             .map(|index| names.get(index).cloned().map(CoreExpr::Var))
             .collect::<Option<Vec<_>>>()?;
     }
+    // Casts and callback evidence refer to supplied arguments. Insert
+    // checked constants only after restoring declaration order.
+    for (slot, default) in checked.defaults {
+        if slot > args.len() {
+            return None;
+        }
+        args.insert(slot, core_expr_from_syntax(&default)?);
+    }
     let call = if primitive {
         core_intrinsic_expr_from_parts(&checked.module, &checked.function, args, expr.span.into())?
     } else if mutable {

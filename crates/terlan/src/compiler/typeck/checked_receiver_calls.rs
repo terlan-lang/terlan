@@ -144,6 +144,9 @@ pub(super) struct ReceiverCall {
     pub(super) function: String,
     pub(super) fixed_keys: Option<&'static FixedKeyOperation>,
     pub(super) type_arguments: Vec<CoreType>,
+    /// Only omitted slots preceding an explicit argument. The provider's
+    /// shortened arity continues to own any omitted trailing defaults.
+    pub(super) defaults: Vec<(usize, std::sync::Arc<SyntaxExprOutput>)>,
     pub(super) argument_casts: Vec<(usize, CoreType)>,
     pub(super) callback_parameters: Vec<(usize, Vec<Option<CoreType>>)>,
 }
@@ -170,6 +173,7 @@ impl ReceiverCall {
             function: function.into(),
             fixed_keys,
             type_arguments,
+            defaults: Vec::new(),
             argument_casts: Vec::new(),
             callback_parameters,
         }

@@ -169,3 +169,54 @@ pub (box: Box) name(): String -> "box".
     );
     assert!(!diagnostics.is_empty());
 }
+
+#[test]
+fn named_receiver_arguments_keep_provider_defaults_in_skipped_slots() {
+    let core = checked_core(
+        r#"module alias.Consumer.
+import alias.Provider.{Box, configure as set}.
+pub skipped(value: Box): Int -> value.set(1, last = 9).
+pub trailing(value: Box): Int -> value.set(1, third = 7).
+pub reordered(value: Box): Int -> value.set(last = 9, first = 1).
+"#,
+        &[r#"module alias.Provider.
+pub struct Box { value: Int }.
+pub (value: Box) configure(first: Int, second: Int = 2, third: Int = 3, last: Int = 4): Int ->
+    first + second + third + last.
+"#],
+    );
+    for (name, expected) in [("skipped", vec![1, 2, 3, 9]), ("trailing", vec![1, 2, 7])] {
+        let CoreExpr::RemoteCall {
+            module,
+            function,
+            args,
+            ..
+        } = body(&core, name)
+        else {
+            panic!("missing selected receiver call");
+        };
+        assert_eq!(module, "alias.Provider");
+        assert_eq!(function, "configure");
+        assert_eq!(args[0], CoreExpr::Var("value".into()));
+        assert_eq!(
+            &args[1..],
+            expected.into_iter().map(CoreExpr::Int).collect::<Vec<_>>()
+        );
+    }
+    let CoreExpr::Let { bindings, body } = body(&core, "reordered") else {
+        panic!("reordered arguments must evaluate in source order");
+    };
+    assert_eq!(bindings.len(), 3);
+    assert_eq!(bindings[1].value, CoreExpr::Int(9));
+    assert_eq!(bindings[2].value, CoreExpr::Int(1));
+    let CoreExpr::RemoteCall { args, .. } = *body else {
+        panic!("missing receiver call")
+    };
+    assert_eq!(&args[2..4], &[CoreExpr::Int(2), CoreExpr::Int(3)]);
+    for (slot, source) in [(0, 0), (1, 2), (4, 1)] {
+        let CorePattern::Var(name) = &bindings[source].pattern else {
+            panic!("missing binding")
+        };
+        assert_eq!(args[slot], CoreExpr::Var(name.clone()));
+    }
+}

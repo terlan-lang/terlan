@@ -36,7 +36,7 @@ pub(super) struct ReceiverMethodDispatchSignature {
     pub(super) receiver_type: Type,
     pub(super) scheme: FunctionScheme,
     pub(super) param_names: Vec<String>,
-    pub(super) param_defaults: Vec<Option<String>>,
+    pub(super) param_defaults: Vec<Option<std::sync::Arc<crate::terlan_syntax::SyntaxExprOutput>>>,
     pub(super) receiver_mutable: bool,
     pub(super) pure: bool,
 }
@@ -299,7 +299,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                                 .params
                                 .iter()
                                 .skip(1)
-                                .map(|param| param.default_text.clone())
+                                .map(|param| param.default.clone().map(std::sync::Arc::new))
                                 .collect(),
                             receiver_mutable: signature.receiver_mutable,
                             pure: signature.pure,
@@ -546,7 +546,7 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                                 .params
                                 .iter()
                                 .skip(1)
-                                .map(|param| param.default_text.clone())
+                                .map(|param| param.default.clone().map(std::sync::Arc::new))
                                 .collect(),
                             receiver_mutable: signature.receiver_mutable,
                             pure: signature.pure,
@@ -737,7 +737,7 @@ fn receiver_method_dispatch_signature(
         .collect::<Vec<_>>();
     let param_defaults = params
         .iter()
-        .map(|param| param.default_text.clone())
+        .map(|param| param.default.clone().map(std::sync::Arc::new))
         .collect::<Vec<_>>();
     let params = params
         .iter()
