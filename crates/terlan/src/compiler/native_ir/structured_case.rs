@@ -157,19 +157,9 @@ pub(super) fn pattern_plan(
     }
     match pattern {
         CorePattern::Wildcard => Ok(always()),
-        CorePattern::Var(name) if !matches!(name.as_str(), "true" | "false" | "Unit" | "unit") => {
-            Ok(PatternPlan {
-                predicate: NativeExpr::Bool(true),
-                bindings: vec![PatternBinding {
-                    name: name.clone(),
-                    value,
-                    ty: value_type,
-                    core_ty: core_type.cloned(),
-                }],
-            })
-        }
         CorePattern::Var(name) | CorePattern::Atom(name)
-            if matches!(name.as_str(), "true" | "false" | "Unit" | "unit") =>
+            if super::case_lowering::is_literal_pattern_name(name)
+                || (name == "unit" && matches!(pattern, CorePattern::Atom(_))) =>
         {
             let literal = match name.as_str() {
                 "true" => NativeExpr::Bool(true),

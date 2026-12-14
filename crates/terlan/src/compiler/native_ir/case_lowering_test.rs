@@ -917,3 +917,44 @@ fn scalar_case_shape_limits_are_enforced() {
         .unwrap_err()
         .starts_with("error[native_ir.case_depth_limit]:"));
 }
+
+/// Lowercase `unit` in a pattern binds an ordinary value, even when the
+/// underlying atom used for the uppercase literal has the same spelling.
+#[test]
+fn lowercase_unit_binds_a_scalar() {
+    let core = core("module scalar_binding.\npub answer(): Int -> case 42 { unit -> unit }.\n");
+    let modules = NativeModule::lower_application(&[&core]).expect("lower scalar binding");
+    let export_id = modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .find(|function| function.name == "answer")
+        .unwrap()
+        .export_id;
+    let object = emit_native_application_object("scalar_binding", &modules).unwrap();
+    assert_native_object_result("scalar-binding", &object, export_id, &[], 42);
+}
+
+/// The second recursive call needs the same tuple projection after the
+/// first call returns through its managed continuation.
+#[test]
+fn lowercase_unit_survives_a_recursive_call() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.ProjectedBinding.
+
+sum(items: List[Int], factor: Int, total: Int): Int ->
+    case items {
+        [] -> total;
+        [head | tail] -> sum(tail, factor, total + factor * head)
+    }.
+
+read(inputs: List[{Int, Int}]): Int ->
+    when {
+        [{_id, unit} | _rest] <- inputs
+    } else {
+        _ -> 0
+    };
+    sum([1, 2], unit, 0) + sum([3], unit, 0).
+
+pub check(): Bool -> read([{8, 7}]) == 42.
+"#]);
+}

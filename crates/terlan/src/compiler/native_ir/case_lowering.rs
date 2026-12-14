@@ -764,6 +764,12 @@ fn expression_contains_case(expr: &CoreExpr) -> bool {
     }
 }
 
+/// Source spellings that denote literals even in variable-shaped patterns.
+/// The atom payload `unit` represents `Unit` only in an explicit atom node.
+pub(super) fn is_literal_pattern_name(name: &str) -> bool {
+    matches!(name, "true" | "false" | "Unit")
+}
+
 /// Produces matching and binding operations for the scalar pattern subset.
 fn scalar_pattern_plan(
     pattern: &CorePattern,
@@ -774,19 +780,10 @@ fn scalar_pattern_plan(
             predicate: None,
             bindings: Vec::new(),
         }),
-        CorePattern::Var(value) if matches!(value.as_str(), "true" | "false" | "Unit" | "unit") => {
-            Ok(ScalarPatternPlan {
-                predicate: Some(scalar_equality(
-                    temporary,
-                    CoreExpr::Var(if value == "unit" {
-                        "Unit".to_string()
-                    } else {
-                        value.clone()
-                    }),
-                )),
-                bindings: Vec::new(),
-            })
-        }
+        CorePattern::Var(value) if is_literal_pattern_name(value) => Ok(ScalarPatternPlan {
+            predicate: Some(scalar_equality(temporary, CoreExpr::Var(value.clone()))),
+            bindings: Vec::new(),
+        }),
         CorePattern::Var(name) => Ok(ScalarPatternPlan {
             predicate: None,
             bindings: vec![name.clone()],

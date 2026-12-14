@@ -18,7 +18,7 @@ pub(super) fn specialize_fallback(
     let CorePattern::Var(name) = &last.pattern else {
         return;
     };
-    if matches!(name.as_str(), "true" | "false" | "Unit" | "unit") {
+    if super::super::case_lowering::is_literal_pattern_name(name) {
         return;
     }
     if last.guard.is_some() || !matches!(&last.body, CoreExpr::Var(value) if value == name) {
@@ -63,7 +63,7 @@ pub(super) fn specialize_fallback(
 fn irrefutable(pattern: &CorePattern, ty: &CoreType) -> bool {
     match (pattern, ty) {
         (CorePattern::Wildcard, _) => true,
-        (CorePattern::Var(name), _) => !matches!(name.as_str(), "true" | "false" | "Unit" | "unit"),
+        (CorePattern::Var(name), _) => !super::super::case_lowering::is_literal_pattern_name(name),
         (CorePattern::Alias { pattern, .. }, _) => irrefutable(pattern, ty),
         (CorePattern::Atom(value), CoreType::AtomLiteral(expected)) => value == expected,
         (CorePattern::Tuple(patterns), CoreType::Tuple(elements)) => {
