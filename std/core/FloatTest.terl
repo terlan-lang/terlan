@@ -1,8 +1,9 @@
 module std.core.FloatTest.
 
-import std.core.Float.{abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
+import std.core.Float.{FloatDomainError, FloatOverflow, FloatPole, abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, checked_exp, checked_log, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert, assert_equal, assert_false}.
 
 pub ordering_compare(left: Float, right: Float): Comparison ->
@@ -230,3 +231,23 @@ pub clamp_rejects_reversed_bounds(): Bool ->
         None -> true;
         Some(_invalid) -> false
     }.
+
+@test
+pub checked_exponential_classifies_the_binary64_boundary(): Bool ->
+    let rate = 9_223_372_036_854_775_807 / 10000.0;
+    case 709.782712893384.checked_exp() {
+        Ok(large) ->
+            large > 1.0
+                and 709.7827128933841.checked_exp() == Err(FloatOverflow)
+                and rate.checked_exp() == Err(FloatOverflow)
+                and 0.0.checked_exp() == Ok(1.0)
+                and (-1000.0).checked_exp() == Ok(0.0);
+        Err(_) -> false
+    }.
+
+@test
+pub checked_logarithm_distinguishes_zero_and_negative_inputs(): Bool ->
+    0.0.checked_log() == Err(FloatPole)
+        and (-0.0).checked_log() == Err(FloatPole)
+        and (-1.0).checked_log() == Err(FloatDomainError)
+        and 1.0.checked_log() == Ok(0.0).

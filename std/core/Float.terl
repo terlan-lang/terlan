@@ -8,6 +8,7 @@ module std.core.Float.
 
 import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
+import std.core.Result.{Err, Ok, Result}.
 
 /**
  * Returns whether two finite `Float` values are equal.
@@ -202,8 +203,7 @@ pub (value: Float) ceil(): Float -> 0.0.
  * Input: one finite `Float` greater than zero.
  * Output: the finite natural logarithm of the input.
  * Transformation: delegates to the VM-owned binary64 logarithm primitive.
- * Zero, negative, and non-finite runtime values fail with a stable domain
- * diagnostic instead of terminating the runtime.
+ * Use `checked_log()` to handle zero and negative arguments in source.
  */
 @compiler.intrinsic
 pub (value: Float) log(): Float -> 0.0.
@@ -246,6 +246,7 @@ pub (value: Float) trunc(): Float -> 0.0.
 
 /**
  * Returns `e` raised to a finite binary64 exponent.
+ * Use `checked_exp()` when the result could overflow.
  */
 @compiler.intrinsic
 pub (value: Float) exp(): Float -> 0.0.
@@ -484,3 +485,45 @@ pub sqrt2(): Float -> 1.4142135623730951.
  * Returns the nearest binary64 representation of one over square root two.
  */
 pub sqrt_half(): Float -> 0.7071067811865476.
+
+/**
+ * The exponential exceeds the largest finite binary64 value.
+ */
+pub type FloatOverflow.
+
+/**
+ * The logarithm of zero has a negative infinite limit.
+ */
+pub type FloatPole.
+
+/**
+ * The input lies outside the real domain of the operation.
+ */
+pub type FloatDomainError.
+
+/**
+ * Reasons a floating-point operation cannot return a finite result.
+ */
+pub type FloatArithmeticError = FloatOverflow | FloatPole | FloatDomainError.
+
+/**
+ * Computes a finite exponential or returns a typed overflow.
+ * 709.782712893384 is the last binary64 input below log(MAX_FLOAT).
+ * Its immediate successor overflows. Underflow to zero is a finite result.
+ */
+pub (value: Float) checked_exp(): Result[Float, FloatArithmeticError] ->
+    case value > 709.782712893384 {
+        true -> Err(FloatOverflow);
+        false -> Ok(value.exp())
+    }.
+
+/**
+ * Computes the natural logarithm of a positive input. Both signed zeros
+ * yield FloatPole. Negative inputs yield FloatDomainError.
+ */
+pub (value: Float) checked_log(): Result[Float, FloatArithmeticError] ->
+    if {
+        value == 0.0 -> Err(FloatPole);
+        value < 0.0 -> Err(FloatDomainError);
+        _ -> Ok(value.log())
+    }.
