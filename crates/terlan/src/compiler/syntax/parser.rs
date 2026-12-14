@@ -122,7 +122,7 @@ fn parse_script_with_assertion_guards(
             span: module_token.span(),
         });
     }
-    let generated = super::lalrpop_boundary::parse_script_syntax(&normalized, module_name)
+    let mut generated = super::lalrpop_boundary::parse_script_syntax(&normalized, module_name)
         .map_err(|mut error| {
             error.message = match error.message.as_str() {
                 "script is missing its executable expression" => "`.terls` script is missing its top-level executable expression".into(),
@@ -131,18 +131,14 @@ fn parse_script_with_assertion_guards(
             };
             super::lalrpop_diagnostics::module_diagnostic(&normalized, error)
         }).map_err(boundary_error)?;
-    let mut module = super::lalrpop_lowering::lower_lalrpop_module(&normalized, &generated)
-        .map_err(lowering_error)?;
     if lower_assertions {
-        if let Some(Decl::Function(main)) = module.declarations.iter_mut().find(
-            |declaration| matches!(declaration, Decl::Function(function) if function.name == "main")) {
-            if let Some(clause) = main.clauses.first_mut() {
-                clause.body = rewrite_script_assertions(clause.body.clone());
-            }
-        }
+        script_assertions::guard(&normalized, &mut generated);
     }
-    Ok(module)
+    super::lalrpop_lowering::lower_lalrpop_module(&normalized, &generated).map_err(lowering_error)
 }
+
+#[path = "script_assertions.rs"]
+mod script_assertions;
 
 fn is_script_trivia(token: &Token) -> bool {
     matches!(
@@ -153,86 +149,6 @@ fn is_script_trivia(token: &Token) -> bool {
             | TokenKind::ModuleDocComment
             | TokenKind::EOF
     )
-}
-
-fn rewrite_script_assertions(expression: Expr) -> Expr {
-    match expression {
-        Expr::Sequence(expressions) => rewrite_script_assertion_sequence(expressions),
-        Expr::Let {
-            bindings,
-            else_clauses,
-            body,
-        } => Expr::Let {
-            bindings,
-            else_clauses,
-            body: body.map(|body| Box::new(rewrite_script_assertions(*body))),
-        },
-        expression if is_script_assertion_call(&expression) => {
-            guarded_script_assertion(expression, Expr::Atom("true".to_string()))
-        }
-        expression => expression,
-    }
-}
-
-fn rewrite_script_assertion_sequence(mut expressions: Vec<Expr>) -> Expr {
-    let first = expressions.remove(0);
-    if expressions.is_empty() {
-        return rewrite_script_assertions(first);
-    }
-    let rest = rewrite_script_assertion_sequence(expressions);
-    if is_script_assertion_call(&first) {
-        guarded_script_assertion(first, rest)
-    } else {
-        match rest {
-            Expr::Sequence(mut tail) => {
-                tail.insert(0, first);
-                Expr::Sequence(tail)
-            }
-            rest => Expr::Sequence(vec![first, rest]),
-        }
-    }
-}
-
-fn is_script_assertion_call(expression: &Expr) -> bool {
-    matches!(
-        expression,
-        Expr::Call { callee, remote: None, .. }
-            if matches!(callee.as_ref(), Expr::Var(name) if matches!(
-                name.as_str(),
-                "assert" | "assert_equal" | "assert_false" | "assert_not_equal" | "assert_true" | "fail"
-            ))
-    )
-}
-
-fn guarded_script_assertion(assertion: Expr, success: Expr) -> Expr {
-    let reason = script_internal_call("__script_exit_reason", vec![Expr::Int(1)]);
-    // Both check branches are Unit-valued. Process.fail terminates the actor,
-    // so only the successful branch can reach the single remaining sequence.
-    // Copying `success` after failure doubles the AST for every assertion.
-    let check = Expr::If {
-        clauses: vec![
-            super::parse_tree::IfClause {
-                condition: assertion,
-                body: Expr::Atom("Unit".to_string()),
-            },
-            super::parse_tree::IfClause {
-                condition: Expr::Atom("true".to_string()),
-                body: script_internal_call("__script_fail", vec![reason]),
-            },
-        ],
-    };
-    Expr::Sequence(vec![check, success])
-}
-
-fn script_internal_call(name: &str, args: Vec<Expr>) -> Expr {
-    Expr::Call {
-        callee: Box::new(Expr::Var(name.to_string())),
-        type_args: Vec::new(),
-        arg_names: vec![None; args.len()],
-        args,
-        remote: None,
-        is_fun_value: false,
-    }
 }
 
 fn script_source_without_shebang(input: &str) -> String {

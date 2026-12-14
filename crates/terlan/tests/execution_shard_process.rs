@@ -174,3 +174,55 @@ Unit.
     );
     assert_eq!(result.stdout, input);
 }
+
+#[test]
+fn script_failure_preserves_console_output_and_exit_status() {
+    use crate::aot_fixture_directory::FixtureDirectory;
+
+    let fixture = FixtureDirectory::new("failed-script-output");
+    let root = fixture.path();
+    let script = root.join("diagnostic.terls");
+    std::fs::write(
+        &script,
+        r#"import std.io.Console.{eprintln, println}.
+
+check(): Bool ->
+    let _one = println("first");
+    let _two = eprintln("on stderr");
+    let _three = println("last");
+    false.
+
+assert(check());
+println("unreachable").
+"#,
+    )
+    .unwrap();
+    for streaming in ["0", "1"] {
+        let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .env("TERLAN_RUN_STDIO", streaming)
+            .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+            .arg("run")
+            .arg(&script)
+            .arg("--out-dir")
+            .arg(root.join("build"))
+            .arg("--cache-dir")
+            .arg(root.join("cache"))
+            .output()
+            .unwrap();
+        let diagnostic = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(result.status.code(), Some(1), "{diagnostic}");
+        assert_eq!(result.stdout, b"first\nlast\n", "{diagnostic}");
+        assert_eq!(diagnostic.matches("on stderr").count(), 1, "{diagnostic}");
+        assert_eq!(
+            diagnostic
+                .matches("script.diagnostic:9:1: assertion failed: assert")
+                .count(),
+            1,
+            "{diagnostic}"
+        );
+        assert!(
+            diagnostic.contains("error[pure_native_failure]"),
+            "{diagnostic}"
+        );
+    }
+}

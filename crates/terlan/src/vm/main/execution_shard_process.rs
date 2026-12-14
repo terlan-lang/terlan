@@ -111,17 +111,17 @@ pub(super) fn run_image(
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    let response = exchange(Request::Run {
-        image: path.to_path_buf(),
-        entry: entry.to_string(),
-        result_mode,
-        program_arguments: program_arguments.to_vec(),
-        storage_bindings: storage_bindings.to_vec(),
-    })?;
-    for line in response {
-        output(&line);
-    }
-    Ok(())
+    exchange_with_output(
+        Request::Run {
+            image: path.to_path_buf(),
+            entry: entry.to_string(),
+            result_mode,
+            program_arguments: program_arguments.to_vec(),
+            storage_bindings: storage_bindings.to_vec(),
+        },
+        output,
+    )
+    .map(|_| ())
 }
 
 /// Admits and unloads an image in a fresh supervised OS process.
@@ -536,6 +536,14 @@ fn execution_shard_executable() -> Result<PathBuf, String> {
 }
 
 fn exchange(request: Request) -> Result<Vec<String>, String> {
+    exchange_with_output(request, &mut |_| {})
+}
+
+/// Deliver application lines independently of the result of a validated run.
+fn exchange_with_output(
+    request: Request,
+    output: &mut dyn FnMut(&str),
+) -> Result<Vec<String>, String> {
     // A standalone run owns an isolated child group. Terminal signals sent
     // to the launcher cannot reach that group without explicit cleanup.
     #[cfg(unix)]
@@ -645,42 +653,40 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
             bounded_diagnostic(application_stdout)
         )));
     }
-    let application_stdout = if application_stdout.is_empty() {
-        Vec::new()
-    } else {
-        std::str::from_utf8(application_stdout)
-            .map_err(|error| {
-                lifecycle.crash(format!(
-                    "error[execution_shard.protocol]: shard {child_id} wrote non-UTF-8 application stdout: {error}"
-                ))
-            })?
-            .lines()
-            .map(str::to_string)
-            .collect::<Vec<_>>()
-    };
+    let application_stdout = std::str::from_utf8(application_stdout).map_err(|error| {
+        lifecycle.crash(format!(
+            "error[execution_shard.protocol]: shard {child_id} wrote non-UTF-8 application stdout: {error}"
+        ))
+    })?;
     let response = read_frame(&stdout[frame_offset..], RESPONSE_MAGIC).map_err(|error| {
         lifecycle.crash(format!(
             "{error}; stdout={}",
             bounded_diagnostic(&stdout[frame_offset..])
         ))
     })?;
-    match decode_response(&response) {
-        Ok(mut response) => {
+    let result = match decode_response(&response) {
+        Ok(response) => {
             lifecycle.complete(response.admission)?;
-            if application_output_policy == ApplicationOutputPolicy::Return
-                && !application_stdout.is_empty()
-            {
-                let mut fields = application_stdout;
-                fields.append(&mut response.fields);
-                return Ok(fields);
-            }
             Ok(response.fields)
         }
         Err(error) if error.starts_with("error[execution_shard.protocol]") => {
-            Err(lifecycle.crash(error))
+            return Err(lifecycle.crash(error));
         }
         Err(error) => Err(error),
+    };
+    // A failed application can still have printed diagnostics. Only release
+    // those after frame validation, and never for a test suite or probe.
+    if application_output_policy == ApplicationOutputPolicy::Return {
+        for line in application_stdout.lines() {
+            output(line);
+        }
+        if let Ok(fields) = &result {
+            for field in fields {
+                output(field);
+            }
+        }
     }
+    result
 }
 
 fn join_reader(

@@ -188,3 +188,73 @@ fn repository_scripts_use_the_production_parser_in_both_modes() {
     }
     assert!(count >= 40, "script corpus unexpectedly small");
 }
+
+/// A shebang, comments and non-ASCII text must not shift assertion sites.
+#[test]
+fn script_assertions_retain_original_scalar_columns_and_skip_value_positions() {
+    let source = "#!/usr/bin/env terlc\n// assert(false)\nlet x = \"λ\"; assert_true(true);\n  assert_false(false);\nUnit.\n";
+    let script = parse_script(source, "script.Locations").unwrap();
+    let Decl::Function(main) = script.declarations.last().unwrap() else {
+        panic!("expected script entry");
+    };
+    let Expr::Let { body, .. } = &main.clauses[0].body else {
+        panic!("expected script binding");
+    };
+    let Some(Expr::Sequence(statements)) = body.as_deref() else {
+        panic!("expected script statements");
+    };
+    for (statement, site) in statements.iter().zip([
+        "3:14: assertion failed: assert_true",
+        "4:3: assertion failed: assert_false",
+    ]) {
+        let Expr::If { clauses } = statement else {
+            panic!("expected an assertion guard");
+        };
+        let Expr::Sequence(failure) = &clauses[1].body else {
+            panic!("expected a diagnostic followed by actor failure");
+        };
+        let Expr::Call { args, .. } = &failure[0] else {
+            panic!("expected a diagnostic");
+        };
+        assert!(
+            matches!(&args[..], [Expr::Binary(text)] if text == &format!("\"script.Locations:{site}\""))
+        );
+    }
+    assert_eq!(statements.len(), 3);
+    for unguarded in [
+        parse_script_for_format(source, "script.Locations").unwrap(),
+        parse_script("let x = assert(false); x.", "script.Value").unwrap(),
+    ] {
+        assert!(!unguarded.declarations.iter().any(|decl| matches!(decl,
+            Decl::Import(import) if import.module_name == "std.io.Console"
+        )));
+    }
+}
+
+/// Verify the guarded statement and its shared tail directly, independently
+/// of the debug spelling of the generated imports.
+#[test]
+fn script_equality_guard_retains_operands_and_the_original_tail() {
+    let module = parse_script("assert_equal(1, 1); true.", "script.Validation").unwrap();
+    let Some(Decl::Function(main)) = module.declarations.last() else {
+        panic!("expected script entry");
+    };
+    let Expr::Sequence(statements) = &main.clauses[0].body else {
+        panic!("expected a guarded sequence");
+    };
+    let [Expr::If { clauses }, Expr::Var(tail)] = statements.as_slice() else {
+        panic!("expected a single check before the tail");
+    };
+    assert_eq!(tail, "true");
+    assert_eq!(clauses.len(), 2);
+    assert!(
+        matches!(&clauses[0].condition, Expr::Call { callee, args, .. }
+        if matches!(callee.as_ref(), Expr::Var(name) if name == "assert_equal")
+            && matches!(args.as_slice(), [Expr::Int(1), Expr::Int(1)]))
+    );
+    let Expr::Sequence(failure) = &clauses[1].body else {
+        panic!("expected assertion failure");
+    };
+    assert!(matches!(failure.last(), Some(Expr::Call { callee, .. })
+        if matches!(callee.as_ref(), Expr::Var(name) if name == "__script_fail")));
+}
