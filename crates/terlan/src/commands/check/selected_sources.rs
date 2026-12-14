@@ -10,9 +10,7 @@ use terlan_source_cache::{CacheStatus, DiskSourceCache};
 use crate::commands::source_layout::{
     expected_module_name_for_source_path, validate_module_layout,
 };
-use crate::formal_pipeline::{
-    parse_source_as_syntax_output, source_dependency_modules, terlan_check_sources_in_dir,
-};
+use crate::formal_pipeline::{source_dependency_modules, terlan_check_sources_in_dir};
 use crate::terlan_syntax::SyntaxModuleOutput;
 use crate::CliState;
 
@@ -105,11 +103,8 @@ fn read(
 ) -> Result<SourceInput, String> {
     let display = path.to_string_lossy();
     let source = crate::support::read_file(&display)?;
-    let produce = || parse_source_as_syntax_output(&display, &source);
-    let parsed = match cache {
-        Some(cache) => cache.get_or_try_insert(display.as_bytes(), source.as_bytes(), produce),
-        None => produce().map(|value| (value, CacheStatus::Miss)),
-    };
+    let parsed =
+        crate::formal_pipeline::source_artifacts::parse_with_status(cache, &display, &source);
     let (syntax, status) = parsed.map_err(|error| {
         crate::formal_pipeline::render_source_parse_error(&display, &error, state.diagnostic_format)
     })?;

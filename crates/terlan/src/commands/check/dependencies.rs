@@ -3,15 +3,16 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use std::time::{Duration, Instant};
+use terlan_source_cache::{CacheStatus, DiskSourceCache};
+
 use crate::commands::build::{project_check_source_roots, project_manifest};
 use crate::commands::source_layout::validate_module_layout;
-use crate::formal_pipeline::{parse_source_as_syntax_output, terlan_check_sources_in_dir};
+use crate::formal_pipeline::terlan_check_sources_in_dir;
 use crate::terlan_syntax::SyntaxModuleOutput;
 
-/// Reads dependency APIs using the same package resolution as build and test.
-pub(super) fn source_interfaces(
-    checked_root: &Path,
-) -> Result<Vec<(PathBuf, SyntaxModuleOutput)>, String> {
+/// Resolve external package roots when the caller has not already done so.
+fn dependency_roots(checked_root: &Path) -> Result<Vec<PathBuf>, String> {
     let checked_root = checked_root.canonicalize().map_err(|error| {
         format!(
             "cannot resolve check source root {}: {error}",
@@ -35,29 +36,133 @@ pub(super) fn source_interfaces(
         .collect::<Result<HashSet<_>, _>>()
         .map_err(|error| format!("cannot resolve package source roots: {error}"))?;
     let roots = project_check_source_roots(project_dir, &manifest)?;
-    interfaces_from_roots(
-        &roots
-            .into_iter()
-            .filter(|root| !own_roots.contains(root))
-            .collect::<Vec<_>>(),
-    )
+    Ok(roots
+        .into_iter()
+        .filter(|root| !own_roots.contains(root))
+        .collect())
 }
 
-/// Reads APIs from a dependency graph already resolved by the owning consumer.
-pub(super) fn interfaces_from_roots(
-    roots: &[PathBuf],
+#[derive(Default)]
+struct Reuse {
+    hits: usize,
+    misses: usize,
+}
+
+impl Reuse {
+    fn report(&self, started: Instant, complete: bool) {
+        eprintln!(
+            "terlc timing: check.dependencies: loaded={} disk_hits={} disk_misses={} complete={complete} elapsed={}ms {}",
+            self.hits + self.misses, self.hits, self.misses,
+            started.elapsed().as_millis(), crate::compiler_timings::memory_fields(),
+        );
+    }
+}
+
+/// Read every dependency, including providers of implicit trait implementations.
+/// Only syntax is reusable. Root membership and layout are checked on every pass.
+pub(super) fn source_interfaces(
+    checked_root: &Path,
+    resolved_roots: Option<&[PathBuf]>,
+    cache: Option<&DiskSourceCache>,
+    timings: bool,
 ) -> Result<Vec<(PathBuf, SyntaxModuleOutput)>, String> {
+    let owned;
+    let roots = match resolved_roots {
+        Some(roots) => roots,
+        None => {
+            owned = dependency_roots(checked_root)?;
+            &owned
+        }
+    };
+    let started = Instant::now();
+    let mut last_report = started;
+    let mut reuse = Reuse::default();
     let mut sources = Vec::new();
     for root in roots {
         for path in terlan_check_sources_in_dir(root).map_err(|error| error.to_string())? {
-            let text = crate::support::read_file(&path.to_string_lossy())?;
-            let syntax =
-                parse_source_as_syntax_output(&path.to_string_lossy(), &text).map_err(|error| {
-                    format!("cannot parse dependency {}: {error:?}", path.display())
-                })?;
-            validate_module_layout(root, &path, &syntax.module_name)?;
+            let syntax = read_dependency(root, &path, cache, &mut reuse)?;
             sources.push((path, syntax));
+            if timings && last_report.elapsed() >= Duration::from_secs(10) {
+                reuse.report(started, false);
+                last_report = Instant::now();
+            }
         }
     }
+    if timings {
+        reuse.report(started, true);
+    }
     Ok(sources)
+}
+
+fn read_dependency(
+    root: &Path,
+    path: &Path,
+    cache: Option<&DiskSourceCache>,
+    reuse: &mut Reuse,
+) -> Result<SyntaxModuleOutput, String> {
+    let display = path.to_string_lossy();
+    let text = crate::support::read_file(&display)?;
+    let (syntax, status) =
+        crate::formal_pipeline::source_artifacts::parse_with_status(cache, &display, &text)
+            .map_err(|error| format!("cannot parse dependency {}: {error:?}", path.display()))?;
+    match status {
+        CacheStatus::Hit => reuse.hits += 1,
+        CacheStatus::Miss => reuse.misses += 1,
+    }
+    validate_module_layout(root, path, &syntax.module_name)?;
+    Ok(syntax)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn directory_reuses_only_current_syntax_and_revalidates_layout() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("src");
+        let dep = root.join("dep");
+        std::fs::create_dir_all(&dep).unwrap();
+        let file = dep.join("Provider.terl");
+        let text = "module dep.Provider.\npub value(): Int -> 1.\n";
+        std::fs::write(&file, text).unwrap();
+        let cache = crate::formal_pipeline::source_artifacts::open(fixture.path()).unwrap();
+        let mut reuse = Reuse::default();
+        read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
+        read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
+        assert_eq!((reuse.hits, reuse.misses), (1, 1));
+        assert!(read_dependency(&dep, &file, Some(&cache), &mut reuse).is_err());
+        std::fs::write(&file, text.replace("1.", "2.")).unwrap();
+        let edited = read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
+        assert_eq!((reuse.hits, reuse.misses), (2, 2));
+        let direct = read_dependency(&root, &file, None, &mut reuse).unwrap();
+        assert_eq!(
+            serde_json::to_value(edited).unwrap(),
+            serde_json::to_value(direct).unwrap()
+        );
+        std::fs::write(&file, "module dep.Provider. pub broken(").unwrap();
+        assert!(read_dependency(&root, &file, Some(&cache), &mut reuse).is_err());
+        std::fs::remove_file(&file).unwrap();
+        assert!(read_dependency(&root, &file, Some(&cache), &mut reuse).is_err());
+    }
+
+    #[test]
+    fn warm_directory_still_discovers_new_unreferenced_providers() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("src");
+        let dep = root.join("dep");
+        std::fs::create_dir_all(&dep).unwrap();
+        let roots = std::slice::from_ref(&root);
+        let cache = crate::formal_pipeline::source_artifacts::open(fixture.path()).unwrap();
+        let read = || source_interfaces(&root, Some(roots), Some(&cache), false);
+        std::fs::write(dep.join("Provider.terl"), "module dep.Provider.").unwrap();
+        assert_eq!(read().unwrap().len(), 1);
+        let second = dep.join("Other.terl");
+        std::fs::write(&second, "module dep.Wrong.").unwrap();
+        assert!(read().is_err());
+        std::fs::write(&second, "module dep.Other.").unwrap();
+        assert_eq!(read().unwrap().len(), 2);
+        std::fs::remove_file(second).unwrap();
+        assert_eq!(read().unwrap().len(), 1);
+    }
 }

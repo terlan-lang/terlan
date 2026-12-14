@@ -385,9 +385,12 @@ pub(crate) fn run_check_dir(
 
     let mut interfaces: HashMap<String, ModuleInterface> = HashMap::new();
     load_interfaces_from_dir(&cache_dir, &mut interfaces);
-    let dependencies = match resolved_roots.map_or_else(
-        || super::dependencies::source_interfaces(dir),
-        super::dependencies::interfaces_from_roots,
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
+    let dependencies = match super::dependencies::source_interfaces(
+        dir,
+        resolved_roots,
+        syntax_cache.as_ref(),
+        state.timings,
     ) {
         Ok(dependencies) => dependencies,
         Err(message) => {
@@ -395,7 +398,6 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
     };
-    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = if dependencies.is_empty() {
         None
     } else {

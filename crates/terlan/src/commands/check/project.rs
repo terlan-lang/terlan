@@ -99,9 +99,12 @@ pub(super) fn run_with_roots(
         }
         inputs.push((file, source, syntax));
     }
-    let dependencies = match resolved_roots.map_or_else(
-        || super::dependencies::source_interfaces(root),
-        super::dependencies::interfaces_from_roots,
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
+    let dependencies = match super::dependencies::source_interfaces(
+        root,
+        resolved_roots,
+        syntax_cache.as_ref(),
+        state.timings,
     ) {
         Ok(dependencies) => dependencies,
         Err(message) => {
@@ -109,7 +112,6 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     };
-    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()

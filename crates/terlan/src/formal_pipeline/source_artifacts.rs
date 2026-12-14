@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use terlan_source_cache::DiskSourceCache;
+use terlan_source_cache::{CacheStatus, DiskSourceCache};
 
 /// Opens the bounded shared syntax store for this exact frontend and build policy.
 pub(crate) fn open(directory: &Path) -> Option<DiskSourceCache> {
@@ -27,11 +27,21 @@ pub(crate) fn parse(
     path: &str,
     source: &str,
 ) -> crate::terlan_syntax::ebnf::EbnfCompileResult<crate::terlan_syntax::SyntaxModuleOutput> {
+    parse_with_status(cache, path, source).map(|(syntax, _)| syntax)
+}
+
+/// Preserve the exact cache result for check-command phase accounting.
+pub(crate) fn parse_with_status(
+    cache: Option<&DiskSourceCache>,
+    path: &str,
+    source: &str,
+) -> crate::terlan_syntax::ebnf::EbnfCompileResult<(
+    crate::terlan_syntax::SyntaxModuleOutput,
+    CacheStatus,
+)> {
     let produce = || super::parse_source_as_syntax_output(path, source);
     match cache {
-        Some(cache) => cache
-            .get_or_try_insert(path.as_bytes(), source.as_bytes(), produce)
-            .map(|(syntax, _)| syntax),
-        None => produce(),
+        Some(cache) => cache.get_or_try_insert(path.as_bytes(), source.as_bytes(), produce),
+        None => produce().map(|syntax| (syntax, CacheStatus::Miss)),
     }
 }
