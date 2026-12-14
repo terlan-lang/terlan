@@ -267,7 +267,7 @@ impl ActorHeap {
         descriptor: &ManagedListDescriptor,
         list: TvmRef<ManagedList>,
     ) -> Result<Option<TvmRef<ManagedList>>, ManagedMemoryError> {
-        let (header, _) = read_root(self, descriptor, list)?;
+        let (header, payload) = read_root(self, descriptor, list)?;
         if header.length == 0 {
             return Ok(None);
         }
@@ -275,6 +275,14 @@ impl ActorHeap {
             return allocate_empty_root(self, descriptor).map(Some);
         }
         let remaining = header.length - 1;
+        if header.form == FORM_INLINE {
+            let mut values = [ManagedFieldValue::Unit; INLINE_LIMIT];
+            let tail = &mut values[..remaining];
+            for (i, slot) in tail.iter_mut().enumerate() {
+                *slot = self.list_element(descriptor, list, (header, payload), i + 1)?;
+            }
+            return self.list_from_elements(descriptor, tail).map(Some);
+        }
         if remaining <= INLINE_LIMIT {
             let elements = self.list_elements_from(descriptor, list, 1)?;
             return self.list_from_elements(descriptor, &elements).map(Some);

@@ -721,3 +721,34 @@ fn sliced_tree_lookup_and_traversal_agree_after_relocation() {
         );
     }
 }
+
+#[test]
+fn inline_reference_tail_survives_collection_without_retaining_the_head() {
+    let mut heap = heap();
+    let kind = ManagedFieldType::Reference(super::super::managed_bytes_semantic_id());
+    let descriptor = ManagedListDescriptor::new("List[Bytes]", kind).unwrap();
+    let values = (0..INLINE_LIMIT)
+        .map(|i| ManagedFieldValue::Reference(heap.allocate_bytes(&[i as u8]).unwrap().erase()))
+        .collect::<Vec<_>>();
+    let list = heap.list_from_elements(&descriptor, &values).unwrap();
+    let tail = heap.list_rest(&descriptor, list).unwrap().unwrap();
+    assert_eq!(heap.list_elements(&descriptor, list).unwrap(), values);
+    assert_eq!(heap.list_elements(&descriptor, tail).unwrap(), values[1..]);
+
+    let mut roots = [ManagedRoot::new(
+        heap.owner(),
+        RootLocation::ActorState { slot: 0 },
+        tail.erase(),
+    )];
+    let stats = heap.collect(&mut roots, usize::MAX).unwrap();
+    assert_eq!(stats.objects_after, INLINE_LIMIT);
+    let relocated = roots[0].reference().cast();
+    for index in 0..INLINE_LIMIT - 1 {
+        let ManagedFieldValue::Reference(value) =
+            heap.list_get(&descriptor, relocated, index).unwrap()
+        else {
+            panic!("expected a byte sequence");
+        };
+        assert_eq!(heap.read_bytes(value.cast()).unwrap(), &[(index + 1) as u8]);
+    }
+}
