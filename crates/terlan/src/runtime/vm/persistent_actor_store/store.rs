@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::ops::Bound::{Excluded, Unbounded};
 use std::path::PathBuf;
 
 use super::serialization::*;
@@ -246,10 +247,15 @@ impl VmInMemoryPersistentActorStore {
     }
 
     fn latest_event_sequence(&self, actor_id: &VmPersistentActorId) -> u64 {
+        let committed = self
+            .snapshots
+            .get(actor_id)
+            .map_or(0, |snapshot| snapshot.last_event_sequence);
         self.events
             .get(actor_id)
             .and_then(|events| events.keys().next_back().copied())
             .unwrap_or(0)
+            .max(committed)
     }
 
     fn incompatible_schema(
@@ -287,6 +293,19 @@ impl VmPersistentActorStoreAdapter for VmInMemoryPersistentActorStore {
             }
         }
 
+        if let Some((_, event)) = self
+            .events
+            .get(&snapshot.actor_id)
+            .and_then(BTreeMap::last_key_value)
+        {
+            if event.schema != snapshot.schema {
+                return Self::incompatible_schema(
+                    snapshot.actor_id,
+                    event.schema.clone(),
+                    snapshot.schema,
+                );
+            }
+        }
         let latest_event_sequence = self.latest_event_sequence(&snapshot.actor_id);
         if snapshot.last_event_sequence < latest_event_sequence {
             return VmPersistentActorStoreOutcome::StaleEvent {
@@ -320,6 +339,15 @@ impl VmPersistentActorStoreAdapter for VmInMemoryPersistentActorStore {
         }
 
         let events = self.events.entry(event.actor_id.clone()).or_default();
+        if let Some((_, previous)) = events.last_key_value() {
+            if previous.schema != event.schema {
+                return Self::incompatible_schema(
+                    event.actor_id,
+                    previous.schema.clone(),
+                    event.schema,
+                );
+            }
+        }
         if let Some(existing) = events.get(&event.sequence) {
             if existing == &event {
                 return VmPersistentActorStoreOutcome::Replayed(existing.clone());
@@ -367,7 +395,7 @@ impl VmPersistentActorStoreAdapter for VmInMemoryPersistentActorStore {
             .into_iter()
             .flat_map(|events| {
                 events
-                    .range((sequence + 1)..)
+                    .range((Excluded(sequence), Unbounded))
                     .map(|(_, event)| event.clone())
             })
             .collect()
@@ -463,11 +491,23 @@ impl VmFileBackedPersistentActorStore {
 
     fn persist_file_backed_log(&self) -> Result<(), String> {
         let mut lines = Vec::new();
-        for snapshot in self.inner.snapshots.values() {
+        // The loader applies normal admission checks in file order. Preserve
+        // history before its checkpoint and replay only the uncovered suffix.
+        for (id, snapshot) in &self.inner.snapshots {
+            if let Some(events) = self.inner.events.get(id) {
+                for (_, event) in events.range(..=snapshot.last_event_sequence) {
+                    lines.push(encode_event_record(event)?);
+                }
+            }
             lines.push(encode_snapshot_record(snapshot)?);
         }
-        for events in self.inner.events.values() {
-            for event in events.values() {
+        for (id, events) in &self.inner.events {
+            let start = self
+                .inner
+                .snapshots
+                .get(id)
+                .map_or(Unbounded, |snapshot| Excluded(snapshot.last_event_sequence));
+            for (_, event) in events.range((start, Unbounded)) {
                 lines.push(encode_event_record(event)?);
             }
         }

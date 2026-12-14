@@ -498,3 +498,101 @@ fn temp_store_path(name: &str) -> PathBuf {
         std::process::id()
     ))
 }
+
+/// A new generation cannot rewind the applied sequence even without a suffix.
+#[test]
+fn file_snapshot_never_rewinds_its_event_cursor() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("counter");
+    let id = actor_id("counter");
+    let schema = schema("Counter", 1);
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    let current = snapshot(id.clone(), schema.clone(), 1, ReplValue::Int(8), 8);
+    assert_snapshot_stored(store.store_snapshot(current.clone()));
+    let previous = fs::read(&file).unwrap();
+    let stale = snapshot(id.clone(), schema.clone(), 2, ReplValue::Int(7), 7);
+    assert_eq!(
+        store.store_snapshot(stale),
+        VmPersistentActorStoreOutcome::StaleEvent {
+            actor_id: id.clone(),
+            current_sequence: 8,
+            incoming_sequence: 7,
+        }
+    );
+    assert_eq!(store.load_snapshot(&id), Some(&current));
+    assert_eq!(fs::read(&file).unwrap(), previous);
+}
+
+/// Reopening after a checkpoint must skip covered events and replay only newer ones.
+#[test]
+fn file_snapshot_reopens_after_incorporating_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("counter");
+    let id = actor_id("counter");
+    let schema = schema("Counter", 1);
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    let initial = snapshot(id.clone(), schema.clone(), 1, ReplValue::Int(40), 0);
+    let updated = snapshot(id.clone(), schema.clone(), 2, ReplValue::Int(41), 1);
+    let covered = event(id.clone(), schema.clone(), 1, ReplValue::Int(1));
+    let suffix = event(id.clone(), schema.clone(), 2, ReplValue::Int(2));
+    assert_snapshot_stored(store.store_snapshot(initial));
+    assert_event_appended(store.append_event(covered.clone()));
+    assert_snapshot_stored(store.store_snapshot(updated.clone()));
+    assert_event_appended(store.append_event(suffix.clone()));
+    let reopened = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    let replay = reopened.replay(&id, &schema).unwrap();
+    assert_eq!(replay.snapshot, updated);
+    assert_eq!(replay.events, vec![suffix.clone()]);
+    assert_eq!(reopened.events_after(&id, 0), vec![covered, suffix]);
+}
+
+/// An exclusive suffix at the last representable event has no successor.
+#[test]
+fn snapshot_suffix_at_max_sequence_is_empty() {
+    let mut store = VmInMemoryPersistentActorStore::new();
+    let id = actor_id("last");
+    let schema = schema("End", 1);
+    assert_event_appended(store.append_event(event(
+        id.clone(),
+        schema.clone(),
+        u64::MAX,
+        ReplValue::Int(1),
+    )));
+    assert_snapshot_stored(store.store_snapshot(snapshot(
+        id.clone(),
+        schema.clone(),
+        1,
+        ReplValue::Int(1),
+        u64::MAX,
+    )));
+    assert!(store.replay(&id, &schema).unwrap().events.is_empty());
+}
+
+/// Retained history must belong to the same schema as the checkpoint.
+#[test]
+fn snapshot_checks_event_schema_before_the_first_checkpoint() {
+    let mut store = VmInMemoryPersistentActorStore::new();
+    let id = actor_id("counter");
+    assert_event_appended(store.append_event(event(
+        id.clone(),
+        schema("Count", 1),
+        1,
+        ReplValue::Int(1),
+    )));
+    assert!(matches!(
+        store.append_event(event(id.clone(), schema("Count", 2), 2, ReplValue::Int(2))),
+        VmPersistentActorStoreOutcome::IncompatibleSchema { .. }
+    ));
+    assert!(matches!(
+        store.store_snapshot(snapshot(
+            id.clone(),
+            schema("Count", 2),
+            1,
+            ReplValue::Int(1),
+            1
+        )),
+        VmPersistentActorStoreOutcome::IncompatibleSchema { .. }
+    ));
+    assert!(store.load_snapshot(&id).is_none());
+    assert_eq!(store.events_after(&id, 0).len(), 1);
+}
