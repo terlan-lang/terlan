@@ -15,6 +15,7 @@ fn is_identity_fallback(clauses: &[CaseClause]) -> bool {
             pattern: Pattern::Var(pattern_name),
             guard: None,
             body: Expr::Var(body_name),
+            ..
         }] if pattern_name == body_name
     )
 }

@@ -38,6 +38,7 @@ pub(super) fn format_as_grouped_refutable_when(expr: &Expr, indent: usize) -> Op
             let else_clauses = vec![CaseClause {
                 pattern: Pattern::Wildcard,
                 guard: None,
+                body_span: failure.body_span,
                 body: fallback.clone(),
             }];
             return Some(format_let_expr(

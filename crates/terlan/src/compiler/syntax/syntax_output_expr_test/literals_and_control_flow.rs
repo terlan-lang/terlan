@@ -592,3 +592,29 @@ pub(super) fn syntax_output_includes_map_constructor_record_and_template_field_t
     assert_eq!(template.fields[0].value.kind, SyntaxExprKind::Binary);
     assert_eq!(template.fields[0].value.text.as_deref(), Some("\"hello\""));
 }
+
+#[test]
+fn nested_case_and_if_keep_result_expression_ranges() {
+    let source = r#"module device.Switch.
+pub choose(value: Bool): Int ->
+    case value {
+        true -> if { value -> 31; _ -> 32 };
+        false -> 33
+    }.
+"#;
+    let module = parse_module_as_syntax_output(source).unwrap();
+    let SyntaxDeclarationPayload::Function { clauses, .. } =
+        &module.declarations.last().unwrap().payload
+    else {
+        panic!("expected choose")
+    };
+    let case = &clauses[0].body;
+    let inner = &case.clauses[0].body;
+    for (result, text) in [
+        (&inner.clauses[0].body, "31"),
+        (&inner.clauses[1].body, "32"),
+        (&case.clauses[1].body, "33"),
+    ] {
+        assert_eq!(&source[result.span.start..result.span.end], text);
+    }
+}

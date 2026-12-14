@@ -80,6 +80,7 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                         pattern: Pattern::Var(pattern_name),
                         guard: None,
                         body: Expr::Var(body_name),
+            ..
                     }]
                 ) if pattern_name == body_name
             ) {

@@ -642,11 +642,23 @@ pub enum HtmlAttrValue {
 }
 
 /// Pattern, optional guard, and body for case-like expressions.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CaseClause {
     pub pattern: Pattern,
     pub guard: Option<Box<Expr>>,
+    pub body_span: Span,
     pub body: Expr,
+}
+
+// As with call arguments, source coordinates do not describe expression shape.
+impl std::fmt::Debug for CaseClause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseClause")
+            .field("pattern", &self.pattern)
+            .field("guard", &self.guard)
+            .field("body", &self.body)
+            .finish()
+    }
 }
 
 /// Cleanup clause attached to a try expression.
@@ -657,10 +669,21 @@ pub struct TryAfterClause {
 }
 
 /// One branch in an `if` expression.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct IfClause {
     pub condition: Expr,
+    pub body_span: Span,
     pub body: Expr,
+}
+
+// As with call arguments, source coordinates do not describe expression shape.
+impl std::fmt::Debug for IfClause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IfClause")
+            .field("condition", &self.condition)
+            .field("body", &self.body)
+            .finish()
+    }
 }
 
 /// Unary operator kind.

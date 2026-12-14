@@ -794,7 +794,7 @@ fn case_clause_output(clause: &CaseClause, span: EbnfSourceSpan) -> SyntaxClause
             .guard
             .as_deref()
             .map(|guard| Box::new(expr_output_with_span(guard, span))),
-        body: Box::new(expr_output_with_span(&clause.body, span)),
+        body: Box::new(expr_output_with_span(&clause.body, clause.body_span.into())),
     }
 }
 
@@ -808,7 +808,7 @@ fn if_clause_output(clause: &IfClause, span: EbnfSourceSpan) -> SyntaxClauseOutp
         parameter_types: Vec::new(),
         patterns: Vec::new(),
         guard: Some(Box::new(expr_output_with_span(&clause.condition, span))),
-        body: Box::new(expr_output_with_span(&clause.body, span)),
+        body: Box::new(expr_output_with_span(&clause.body, clause.body_span.into())),
     }
 }
 

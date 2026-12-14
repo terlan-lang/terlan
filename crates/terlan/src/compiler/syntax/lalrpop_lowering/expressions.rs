@@ -384,6 +384,7 @@ fn lower_refutable(
         clauses.push(CaseClause {
             pattern: Pattern::Var(name.clone()),
             guard: None,
+            body_span: node.span,
             body: Expr::Var(name),
         });
     }
@@ -432,6 +433,7 @@ fn lower_case_clause(
         guard: has_guard
             .then(|| lower_expression(context, &node.children[pattern_count]).map(Box::new))
             .transpose()?,
+        body_span: body.span,
         body: lower_expression(context, body)?,
     })
 }
@@ -495,6 +497,7 @@ fn lower_if(
                 }
                 Ok(IfClause {
                     condition,
+                    body_span: clause.children[1].span,
                     body: lower_expression(context, &clause.children[1])?,
                 })
             })
