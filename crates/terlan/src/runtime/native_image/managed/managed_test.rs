@@ -532,3 +532,82 @@ fn shared_roots_and_fields_use_one_forwarding_destination() {
     assert_eq!(heap.read(roots[1].reference()).unwrap(), &[1; 8]);
     assert_eq!(heap.read(leaf), Err(ManagedMemoryError::StaleReference));
 }
+
+#[test]
+fn collection_rebinds_references_across_a_live_prefix_and_a_hole() {
+    let owner = actor(27);
+    let mut heap = ActorHeap::new(owner, limits()).unwrap();
+    let text = heap
+        .allocate_shared_string(bytes::Bytes::from_static(b"old"))
+        .unwrap();
+    let link = descriptor("example.Prefix", 264, vec![0]);
+    let stable = heap
+        .allocate::<()>(link, &[1; 264], &[(0, text.erase())])
+        .unwrap();
+    heap.allocate_shared_string(bytes::Bytes::from_static(b"dead"))
+        .unwrap();
+    let moved = heap
+        .allocate_shared_string(bytes::Bytes::from_static(b"new"))
+        .unwrap();
+    let pair = descriptor("example.Both", 16, vec![0, 8]);
+    let root = heap
+        .allocate::<()>(pair, &[0; 16], &[(0, stable), (8, moved.erase())])
+        .unwrap();
+    let mut roots = [ManagedRoot::new(
+        owner,
+        RootLocation::ActorState { slot: 0 },
+        root,
+    )];
+    let budget = 4 * 32 + 8 + 264 + 8 + 16 + 6;
+    assert_eq!(
+        heap.collect(&mut roots, budget - 1),
+        Err(ManagedMemoryError::CollectionBudgetExceeded)
+    );
+    assert_eq!(roots[0].reference(), root);
+    assert_eq!(heap.object_count(), 5);
+
+    // The second collection has no holes at all.
+    for _ in 0..2 {
+        let old_root = roots[0].reference();
+        let report = heap.collect(&mut roots, budget).unwrap();
+        assert_eq!((report.objects_after, report.work_bytes), (4, budget));
+        assert_eq!(heap.read(old_root), Err(ManagedMemoryError::StaleReference));
+        assert_eq!(
+            heap.read_string(text),
+            Err(ManagedMemoryError::StaleReference)
+        );
+        let current = roots[0].reference();
+        let left = heap.reference_field(current, 0).unwrap();
+        let right = heap.reference_field(current, 8).unwrap();
+        let inner = heap.reference_field(left, 0).unwrap();
+        assert_eq!(heap.read_string(inner.cast()).unwrap(), "old");
+        assert_eq!(heap.read_string(right.cast()).unwrap(), "new");
+    }
+}
+
+#[test]
+fn tracing_rejects_an_interior_offset_even_in_the_live_prefix() {
+    let owner = actor(28);
+    let mut heap = ActorHeap::new(owner, limits()).unwrap();
+    let leaf = heap
+        .allocate::<()>(descriptor("example.Leaf", 8, vec![]), &[1; 8], &[])
+        .unwrap();
+    let link = heap
+        .allocate::<()>(
+            descriptor("example.Link", 8, vec![0]),
+            &[0; 8],
+            &[(0, leaf)],
+        )
+        .unwrap();
+    let mut roots = [leaf, link]
+        .map(|value| ManagedRoot::new(owner, RootLocation::ActorState { slot: 0 }, value));
+    heap.corrupt_reference(link, 0, leaf.encoded().get() + 1);
+    let before = roots.clone();
+    assert_eq!(
+        heap.collect(&mut roots, 4096),
+        Err(ManagedMemoryError::CorruptedRelocationMetadata)
+    );
+    assert_eq!(roots, before);
+    assert_eq!(heap.collection_count(), 0);
+    assert_eq!(heap.read(leaf).unwrap(), &[1; 8]);
+}

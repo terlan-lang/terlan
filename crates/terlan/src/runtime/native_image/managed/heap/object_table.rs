@@ -87,10 +87,15 @@ impl ObjectTable {
     }
 
     /// Move live headers in place after relocation finishes using the old page index.
-    pub(super) fn compact(&mut self, forwarding: &[u32]) {
-        self.page_starts.clear();
-        let mut live = 0;
-        for (index, &destination) in forwarding.iter().enumerate() {
+    pub(super) fn compact(&mut self, forwarding: &[u32], prefix: usize) {
+        // The pages through the last unchanged start still index the same
+        // headers. A page spanned only by its payload can change its index.
+        let pages = self.entries[..prefix]
+            .last()
+            .map_or(0, |(last, _)| last / PAGE_BYTES + 1);
+        self.page_starts.truncate(pages);
+        let mut live = prefix;
+        for (index, &destination) in forwarding.iter().enumerate().skip(prefix) {
             if destination == u32::MAX {
                 continue;
             }
@@ -200,7 +205,7 @@ mod tests {
         for (offset, index) in expected {
             forwarding[index] = offset as u32;
         }
-        table.compact(&forwarding);
+        table.compact(&forwarding, 0);
         assert_eq!(table.len(), expected.len());
         for offset in 0..1024 {
             let actual = table
@@ -216,7 +221,7 @@ mod tests {
         table.insert(384, metadata(1));
         assert!(table.get(&384).is_some());
         assert!(table.get(&776).is_none());
-        table.compact(&[]);
+        table.compact(&[], 0);
         assert!(table.is_empty());
         table.insert(0, metadata(2));
         assert_eq!(table.index_of(0), Some(0));

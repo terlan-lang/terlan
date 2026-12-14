@@ -535,9 +535,28 @@ impl ActorHeap {
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
         let mut new_external_strings = ExternalStrings::default();
-        for ((old_offset, metadata), destination) in
-            self.objects.entries.iter().zip(&mut forwarding)
-        {
+        // Ordered copying cannot move any object before the first hole.
+        // Copy that entire run with its existing alignment padding.
+        let prefix = forwarding
+            .iter()
+            .position(|&mark| mark == u32::MAX)
+            .unwrap_or(forwarding.len());
+        let (unchanged, remaining) = forwarding.split_at_mut(prefix);
+        let (stable, moving) = self.objects.entries.split_at(prefix);
+        if let Some((offset, metadata)) = stable.last() {
+            let end = *offset + metadata.descriptor.size();
+            let source = self
+                .space
+                .get(..end)
+                .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
+            new_space.extend_from_slice(source);
+            for ((offset, _), destination) in stable.iter().zip(unchanged) {
+                *destination = *offset as u32;
+            }
+            new_external_strings.copy_prefix(&self.external_strings, end);
+        }
+        let prefix_end = new_space.len();
+        for ((old_offset, metadata), destination) in moving.iter().zip(remaining) {
             if *destination == u32::MAX {
                 continue;
             }
@@ -560,6 +579,7 @@ impl ActorHeap {
             new_token,
             &self.objects,
             &forwarding,
+            prefix_end,
         )?;
         for root in roots.iter_mut() {
             if root.owner() != self.owner {
@@ -573,7 +593,7 @@ impl ActorHeap {
         self.retire_token(self.token);
         self.token = new_token;
         self.space = new_space;
-        self.objects.compact(&forwarding);
+        self.objects.compact(&forwarding, prefix);
         self.external_strings = new_external_strings;
         self.adapt_collection_threshold();
         self.collections = self.collections.saturating_add(1);

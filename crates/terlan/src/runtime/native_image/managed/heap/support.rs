@@ -51,6 +51,13 @@ pub(super) struct ExternalStrings {
 }
 
 impl ExternalStrings {
+    /// Transfer strings whose live headers keep their original offsets.
+    pub(super) fn copy_prefix(&mut self, source: &Self, end: usize) {
+        for (&offset, value) in source.values.range(..end) {
+            self.insert(offset, value.clone());
+        }
+    }
+
     /// Borrows out-of-line bytes for an exact object start.
     pub(super) fn get(&self, offset: &usize) -> Option<&Bytes> {
         self.values.get(offset)
@@ -267,6 +274,7 @@ pub(super) fn relocate_object_fields(
     new_token: u32,
     old_objects: &ObjectTable,
     forwarding: &[u32],
+    prefix_end: usize,
 ) -> Result<(), ManagedMemoryError> {
     for ((_, metadata), &destination) in old_objects.entries.iter().zip(forwarding) {
         if destination == u32::MAX {
@@ -281,7 +289,14 @@ pub(super) fn relocate_object_fields(
             let old_offset = (encoded & OFFSET_MASK)
                 .checked_sub(1)
                 .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
-            let new_offset = forwarded_offset(old_objects, forwarding, old_offset)?;
+            // Tracing already checked every target against exact object starts.
+            // The copied prefix has no holes. Its offsets are unchanged, but
+            // references into it still need the new generation token.
+            let new_offset = if old_offset < prefix_end {
+                old_offset
+            } else {
+                forwarded_offset(old_objects, forwarding, old_offset)?
+            };
             let relocated = reference_with_token::<()>(new_token, new_offset)?;
             write_reference(
                 space,
