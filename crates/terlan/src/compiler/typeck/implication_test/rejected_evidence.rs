@@ -20,7 +20,7 @@ pub render(user: User): String -> display_name(user).
     assert!(
         diagnostics.iter().any(|diagnostic| {
             diagnostic.message
-                == "unproven_implication: `display_name` requires field type Binary, found Int"
+                == "unproven_implication: `display_name` requires field `name` on User to have type Binary, found Int"
         }),
         "diagnostics: {diagnostics:?}"
     );

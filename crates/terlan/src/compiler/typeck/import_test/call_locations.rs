@@ -79,3 +79,38 @@ pub (invoice: Invoice) charge(multiplier: Int = 1, extra: Int = 0): Int ->
             .any(|d| d.message.contains("no receiver method")));
     }
 }
+
+/// The subject can be a later parameter and appear first in a named call.
+#[test]
+fn structural_evidence_errors_point_to_each_supplied_record() {
+    let provider = r#"
+module fixtures.Payroll.
+pub hourly[Card => {rate: Int}](hours: Int, card: Card): Int -> hours * card.rate.
+"#;
+    let source = r#"
+module example.
+import fixtures.Payroll.{hourly}.
+struct Missing { hours: Int }.
+struct Unscaled { rate: String }.
+pub missing(value: Missing): Int -> hourly(40, value).
+pub unscaled(other: Unscaled): Int -> hourly(card = other, hours = 40).
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    for (record, argument) in [("Missing", "value"), ("Unscaled", "other")] {
+        let diagnostic = diagnostics
+            .iter()
+            .find(|d| d.message.contains(record) && d.message.contains("field `rate`"))
+            .unwrap_or_else(|| panic!("{record}: {diagnostics:?}"));
+        assert_eq!(diagnostic.span.start, source.rfind(argument).unwrap());
+        assert_eq!(
+            &source[diagnostic.span.start..diagnostic.span.end],
+            argument
+        );
+        if record == "Unscaled" {
+            assert!(
+                diagnostic.message.contains("type Int, found Binary"),
+                "{diagnostic:?}"
+            );
+        }
+    }
+}

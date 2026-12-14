@@ -154,6 +154,7 @@ pub(crate) fn check_function_bounds(
     subst: &HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
     check_function_bounds_with_structural_subst(scheme, function_name, ctx, subst, subst)
+        .map_err(CallFailure::into_message)
 }
 
 /// Checks function bounds at a call site while retaining concrete structural
@@ -164,7 +165,7 @@ pub(crate) fn check_function_call_bounds(
     args: &[Type],
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
-) -> Result<(), String> {
+) -> Result<(), CallFailure<usize>> {
     for bound in &scheme.bounds {
         if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND {
             if let [Type::Var(subject), Type::Named { .. }] = bound.trait_args.as_slice() {
@@ -175,7 +176,7 @@ pub(crate) fn check_function_call_bounds(
                         let context = function_name.unwrap_or("expression");
                         return Err(format!(
                             "unproven_implication: `{context}` cannot use Dynamic as evidence for a named bound"
-                        ));
+                        ).into());
                     }
                 }
             }
@@ -224,7 +225,8 @@ pub(crate) fn check_function_call_bounds(
                     "at `{}` call site: expected checked JavaScript callable, found {}",
                     function_name.unwrap_or("expression"),
                     pretty_type(&apply_subst(argument, subst)),
-                ));
+                )
+                .into());
             }
         }
     }
@@ -395,7 +397,7 @@ fn check_function_bounds_with_structural_subst(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
     structural_subst: &HashMap<TypeVarId, Type>,
-) -> Result<(), String> {
+) -> Result<(), CallFailure<usize>> {
     if scheme.bounds.is_empty() {
         return Ok(());
     }
@@ -456,7 +458,23 @@ fn check_function_bounds_with_structural_subst(
             }
         }
         if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND {
-            check_structural_implication_bound(&resolved_args, context, ctx, structural_subst)?;
+            check_structural_implication_bound(&resolved_args, context, ctx, structural_subst)
+                .map_err(|message| {
+                    // Use the original type parameter, before substitution.
+                    // Two unrelated parameters can have the same concrete type.
+                    let Some(subject @ Type::Var(_)) = bound.trait_args.first() else {
+                        return CallFailure::Call(message);
+                    };
+                    let mut slots = scheme
+                        .params
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, parameter)| *parameter == subject);
+                    match (slots.next(), slots.next()) {
+                        (Some((index, _)), None) => CallFailure::Argument(index, message),
+                        _ => CallFailure::Call(message),
+                    }
+                })?;
             continue;
         }
 
@@ -472,12 +490,14 @@ fn check_function_bounds_with_structural_subst(
                     shape.description(),
                     bound.trait_name,
                     pretty_type(subject)
-                ));
+                )
+                .into());
             }
             return Err(format!(
                 "at `{context}` call site: expected one argument for `{}`",
                 bound.trait_name
-            ));
+            )
+            .into());
         }
 
         let resolved_args = canonicalize_trait_lookup_types(&resolved_args);
@@ -508,7 +528,7 @@ fn check_function_bounds_with_structural_subst(
         if is_js_callable_bound(&bound.trait_name) {
             if !matches!(resolved_args.as_slice(), [subject] if has_js_callable_evidence(subject, ctx, bound_subst))
             {
-                return Err(format!("at `{context}` call site: expected checked JavaScript callable `{trait_description}`"));
+                return Err(format!("at `{context}` call site: expected checked JavaScript callable `{trait_description}`").into());
             }
             continue;
         }
@@ -517,14 +537,16 @@ fn check_function_bounds_with_structural_subst(
             return Err(format!(
                 "at `{}` call site: trait bound `{}` is explicitly denied",
                 context, trait_description
-            ));
+            )
+            .into());
         }
 
         if !trait_has_bound_implementation(&bound.trait_name, &resolved_args, ctx) {
             return Err(format!(
                 "at `{}` call site: expected trait bound `{}`",
                 context, trait_description
-            ));
+            )
+            .into());
         }
     }
 
@@ -677,7 +699,7 @@ fn check_structural_implication_bound(
             };
             bound.trait_name == STRUCTURAL_IMPLICATION_BOUND
                 && structural_evidence_type(candidate_subject, ctx, subst) == *subject
-                && structural_fields_entail(candidate_fields, required_fields, ctx, subst)
+                && structural_fields_entail(subject, candidate_fields, required_fields, ctx, subst)
         });
         return entailed.then_some(()).ok_or_else(|| {
             format!(
@@ -833,6 +855,7 @@ fn proves_named_bound_inner(
 
 /// Checks whether one evidence shape includes every field required by another.
 fn structural_fields_entail(
+    subject: &Type,
     available: &[MapFieldType],
     required: &[MapFieldType],
     ctx: &ExprInferContext<'_>,
@@ -847,7 +870,8 @@ fn structural_fields_entail(
             .is_some_and(|available_field| {
                 structural_field_type_satisfies(
                     &structural_evidence_type(&available_field.value, ctx, subst),
-                    &required_field.value,
+                    subject,
+                    required_field,
                     "structural evidence",
                     ctx,
                 )
@@ -899,7 +923,7 @@ fn check_concrete_structural_shape(
                             pretty_type(subject)
                         )
                     })?;
-                structural_field_type_satisfies(&actual, &required.value, context, ctx)?;
+                structural_field_type_satisfies(&actual, subject, required, context, ctx)?;
             }
             Ok(())
         }
@@ -914,7 +938,7 @@ fn check_concrete_structural_shape(
                         pretty_type(subject)
                     ));
                 };
-                structural_field_type_satisfies(&actual.value, &required.value, context, ctx)?;
+                structural_field_type_satisfies(&actual.value, subject, required, context, ctx)?;
             }
             Ok(())
         }
@@ -928,10 +952,12 @@ fn check_concrete_structural_shape(
 /// Checks one concrete field type, recursively validating nested shapes.
 fn structural_field_type_satisfies(
     actual: &Type,
-    required: &Type,
+    subject: &Type,
+    field: &MapFieldType,
     context: &str,
     ctx: &ExprInferContext<'_>,
 ) -> Result<(), String> {
+    let required = &field.value;
     if let Type::Map(required_fields) = required {
         return check_concrete_structural_shape(actual, required_fields, context, ctx);
     }
@@ -949,7 +975,9 @@ fn structural_field_type_satisfies(
         Ok(())
     } else {
         Err(format!(
-            "unproven_implication: `{context}` requires field type {}, found {}",
+            "unproven_implication: `{context}` requires field `{}` on {} to have type {}, found {}",
+            field.key,
+            pretty_type(subject),
             pretty_type(&required),
             pretty_type(&actual)
         ))

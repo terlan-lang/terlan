@@ -65,18 +65,22 @@ pub(crate) fn infer_function_with_explicit_type_args(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<Type, String> {
-    infer_function_call(scheme, function_name, args, type_args, ctx, subst).map_err(|failure| {
-        match failure {
-            CallFailure::Argument(_, message) | CallFailure::Call(message) => message,
-        }
-    })
+    infer_function_call(scheme, function_name, args, type_args, ctx, subst)
+        .map_err(CallFailure::into_message)
 }
 
-/// Preserve the failing declaration slot until the caller can map it to
-/// the supplied expression. A bound or arity failure has no single slot.
-pub(super) enum CallFailure<P> {
+/// Retain a declaration slot when a failure has a unique argument source.
+pub(crate) enum CallFailure<P> {
     Call(String),
     Argument(P, String),
+}
+
+impl<P> CallFailure<P> {
+    fn into_message(self) -> String {
+        match self {
+            Self::Argument(_, message) | Self::Call(message) => message,
+        }
+    }
 }
 
 impl<P> From<String> for CallFailure<P> {
