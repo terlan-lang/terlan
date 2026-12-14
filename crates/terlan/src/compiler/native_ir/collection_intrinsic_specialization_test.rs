@@ -822,3 +822,26 @@ fn mutable_set_binding_rebinds_persistent_receiver_and_preserves_unit_result() {
         }
     );
 }
+
+#[test]
+fn private_generic_record_in_a_list_keeps_callback_argument_identity() {
+    super::source_constructor_test::check_sources(&[r#"
+module sample.Actions.
+import std.collections.List.
+struct Action[S] { label: String, invoke: (S) -> Int }.
+pub struct Plan[S] { #actions: List[Action[S]] }.
+pub create[S](): Plan[S] -> Plan {#actions: List[Action[S]]()}.
+pub (plan: Plan[S]) add[S](label: String, invoke: (S) -> Int): Plan[S] ->
+    let entry = Action { invoke: invoke, label: label };
+    Plan { #actions: plan.#actions.concat([entry]) }.
+pub (plan: Plan[S]) run[S](state: S): Int ->
+    let matches = [entry | entry <- plan.#actions, entry.label == "sample"];
+    when { [entry] <- matches } else { _ -> 0 };
+    let action = entry.invoke;
+    action(state).
+pub increment(value: Int): Int -> value + 1.
+pub check(): Bool ->
+    let plan = create[Int]();
+    plan.add("sample", increment).run(41) == 42.
+"#]);
+}

@@ -14,6 +14,7 @@ pub(super) use expected_constructors::{
     annotate_expected_structural_constructors, annotate_function_result_constructors,
 };
 mod comprehension;
+mod record;
 mod task_intrinsics;
 use comprehension::specialize_comprehension;
 mod expected_new;
@@ -177,28 +178,7 @@ pub(super) fn specialize_expr(
             named_field_type_with_nominals(&base_type, field, functions, module)
         }
         CoreExpr::RecordConstruct { name, fields } => {
-            let nominal = CoreType::Named(name.clone());
-            let Some(record_type) =
-                nominal_type(functions, module, &nominal).map(|ty| ty.into_owned())
-            else {
-                for field in fields {
-                    specialize_expr(&mut field.value, variables, functions, module);
-                }
-                return Some(nominal);
-            };
-            for field in fields {
-                if let Some(expected) = named_field_type(&record_type, &field.key) {
-                    specialize_expected_collection_new(
-                        &mut field.value,
-                        expected,
-                        functions,
-                        module,
-                    );
-                    annotate_expected_structural_constructors(&mut field.value, expected);
-                }
-                specialize_expr(&mut field.value, variables, functions, module);
-            }
-            Some(record_type)
+            record::specialize(name, fields, variables, functions, module)
         }
         CoreExpr::Tuple(items) => items
             .iter_mut()
