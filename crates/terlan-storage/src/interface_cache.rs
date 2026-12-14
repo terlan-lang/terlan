@@ -110,6 +110,48 @@ pub fn read_all_interfaces(cache_dir: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// Atomically publishes a validated batch.
 pub fn publish(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> {
+    publish_batch(cache_dir, entries, Scope::Bundle)
+}
+
+/// Replace the interfaces owned by a complete directory scan. Independent
+/// source roots can share the same cache. An empty scan is significant.
+pub fn publish_directory(
+    cache_dir: &Path,
+    root: &Path,
+    entries: &[Publication],
+) -> Result<(), String> {
+    let root = root.canonicalize().map_err(|error| {
+        format!(
+            "cannot identify source directory {}: {error}",
+            root.display()
+        )
+    })?;
+    publish_batch(cache_dir, entries, Scope::Directory(&root))
+}
+
+/// Complete a checked source without transferring ownership to another root.
+pub fn publish_checked_source(
+    cache_dir: &Path,
+    source: &Path,
+    entry: &Publication,
+) -> Result<(), String> {
+    let canonical = source.canonicalize().ok();
+    let scope = canonical.as_deref().map_or(Scope::Bundle, Scope::Checked);
+    publish_batch(cache_dir, std::slice::from_ref(entry), scope)
+}
+
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    Bundle,
+    Directory(&'a Path),
+    Checked(&'a Path),
+}
+
+fn publish_batch(
+    cache_dir: &Path,
+    entries: &[Publication],
+    scope: Scope<'_>,
+) -> Result<(), String> {
     validate(entries)?;
     fs::create_dir_all(cache_dir).map_err(|error| {
         format!(
@@ -121,12 +163,74 @@ pub fn publish(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> 
     let transaction = connection
         .transaction()
         .map_err(|error| format!("cannot start interface cache transaction: {error}"))?;
+    if let Scope::Directory(root) = scope {
+        replace_directory_members(&transaction, root, entries)
+            .map_err(|error| format!("cannot reconcile source interfaces: {error}"))?;
+    }
     for entry in entries {
+        // Standalone bundles and checked sources from other roots supersede
+        // previous ownership, even if their public interface text is identical.
+        let detach = match scope {
+            Scope::Bundle => true,
+            Scope::Directory(_) => false,
+            Scope::Checked(source) => {
+                let previous: Option<Vec<u8>> = transaction
+                    .query_row(
+                        "SELECT root FROM directory_members WHERE module=?1",
+                        [&entry.module],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|error| format!("cannot identify interface owner: {error}"))?;
+                previous.is_some_and(|root| {
+                    !source
+                        .ancestors()
+                        .any(|path| path.as_os_str().as_encoded_bytes() == root)
+                })
+            }
+        };
+        if detach {
+            transaction
+                .execute(
+                    "DELETE FROM directory_members WHERE module=?1",
+                    [&entry.module],
+                )
+                .map_err(|error| format!("cannot detach cached interface: {error}"))?;
+        }
         publish_one(&transaction, entry)?;
     }
     transaction
         .commit()
         .map_err(|error| format!("cannot commit interface cache transaction: {error}"))
+}
+
+// Record membership in the same transaction as publication. Only rows
+// previously claimed by this root can be retired. Never infer ownership
+// from a module name or remove untracked sidecars on a cache upgrade.
+fn replace_directory_members(
+    transaction: &Transaction<'_>,
+    root: &Path,
+    entries: &[Publication],
+) -> rusqlite::Result<()> {
+    let key = root.as_os_str().as_encoded_bytes();
+    let mut previous = transaction
+        .prepare("SELECT module FROM directory_members WHERE root=?1")?
+        .query_map([key], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?;
+    let mut claim = transaction.prepare(
+        "INSERT INTO directory_members(module,root) VALUES(?1,?2) \
+         ON CONFLICT(module) DO UPDATE SET root=excluded.root",
+    )?;
+    for entry in entries {
+        if !previous.remove(&entry.module) {
+            claim.execute(params![entry.module, key])?;
+        }
+    }
+    for module in previous {
+        transaction.execute("DELETE FROM module_interfaces WHERE module=?1", [&module])?;
+        transaction.execute("DELETE FROM directory_members WHERE module=?1", [&module])?;
+    }
+    Ok(())
 }
 
 fn open_read_only(cache_dir: &Path) -> Option<Connection> {
@@ -183,7 +287,9 @@ fn initialize_schema(connection: &Connection) -> Result<(), String> {
              CREATE TABLE IF NOT EXISTS module_interfaces (module TEXT PRIMARY KEY NOT NULL, \
              interface BLOB NOT NULL, syntax_schema TEXT, syntax_algorithm TEXT, \
              syntax_fingerprint TEXT, source_hash BLOB, interface_hash BLOB, \
-             interface_doc_hash BLOB, dependencies BLOB) WITHOUT ROWID;"
+             interface_doc_hash BLOB, dependencies BLOB) WITHOUT ROWID; \
+             CREATE TABLE IF NOT EXISTS directory_members (module TEXT PRIMARY KEY NOT NULL, \
+             root BLOB NOT NULL) WITHOUT ROWID;"
         ))
         .map_err(|error| format!("cannot initialize interface cache: {error}"))
 }

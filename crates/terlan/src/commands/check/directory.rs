@@ -66,6 +66,7 @@ pub(crate) fn run_check_dir(
     let mut parsed_modules = Vec::new();
     let mut new_interfaces: HashMap<String, String> = HashMap::new();
     let mut previous_interfaces: HashMap<String, String> = HashMap::new();
+    let mut previous_dependencies = HashMap::new();
     let mut changed_sources = BTreeSet::new();
     let mut changed_interfaces = BTreeSet::new();
 
@@ -328,6 +329,8 @@ pub(crate) fn run_check_dir(
                 || manifest.syntax_contract_identity != syntax_contract_identity
         }) {
             changed_sources.insert(module_name.clone());
+        } else if let Some(manifest) = previous_manifest {
+            previous_dependencies.insert(module_name.clone(), manifest.dependencies);
         }
 
         parsed_modules.push((file.clone(), source, syntax_output));
@@ -377,8 +380,11 @@ pub(crate) fn run_check_dir(
             },
         )
         .collect::<Vec<_>>();
-    if let Err(err) = crate::commands::interface_cache::publish(&cache_dir, &interface_publications)
-    {
+    if let Err(err) = crate::commands::interface_cache::publish_directory(
+        &cache_dir,
+        dir,
+        &interface_publications,
+    ) {
         eprintln!("failed to publish interface cache: {err}");
         return ExitCode::from(1);
     }
@@ -443,12 +449,16 @@ pub(crate) fn run_check_dir(
         &standalone
     };
 
-    if state.incremental && source_graph.is_some() {
+    // An empty dependency scan can mean the final provider was removed.
+    // Compare against the same manifest used for source invalidation, even
+    // when this check has only local and standard interfaces left.
+    if state.incremental {
         for (file, _, syntax) in &parsed_modules {
+            if modules_to_check.contains(&syntax.module_name) {
+                continue;
+            }
             let current = collect_syntax_dependency_hashes(syntax, interfaces, Some(file), None);
-            let previous =
-                crate::commands::interface_cache::read_manifest(&cache_dir, &syntax.module_name);
-            if previous.is_none_or(|manifest| manifest.dependencies != current) {
+            if previous_dependencies.get(&syntax.module_name) != Some(&current) {
                 modules_to_check.insert(syntax.module_name.clone());
             }
         }
@@ -778,7 +788,9 @@ pub(crate) fn run_check_dir(
                 .unwrap_or_else(|| core.interface.to_terlan_interface_text()),
             manifest: Some(manifest),
         };
-        if let Err(err) = crate::commands::interface_cache::publish(&cache_dir, &[publication]) {
+        if let Err(err) =
+            crate::commands::interface_cache::publish_checked_source(&cache_dir, file, &publication)
+        {
             eprintln!("failed to publish dependency state: {err}");
             return ExitCode::from(1);
         }

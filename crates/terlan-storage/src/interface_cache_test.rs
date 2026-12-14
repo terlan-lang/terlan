@@ -93,3 +93,71 @@ fn corrupt_artifact_is_a_cache_miss() {
     assert!(read_manifest(root.path(), "app.Main").is_none());
     assert!(read_all_interfaces(root.path()).is_empty());
 }
+
+#[test]
+fn directory_refresh_only_retires_its_own_missing_interfaces() {
+    let cache = tempdir().unwrap();
+    let first = tempdir().unwrap();
+    let second = tempdir().unwrap();
+    let scan = |root: &std::path::Path, entries: &[Publication]| {
+        super::publish_directory(cache.path(), root, entries).unwrap();
+    };
+    let gone = publication("app.Gone", "gone", 1);
+    let moved = publication("app.Moved", "before", 2);
+    let shared = publication("app.Shared", "managed", 3);
+    let retained = publication("app.StillHere", "stable", 4);
+    scan(first.path(), &[gone, moved, shared, retained.clone()]);
+    scan(second.path(), &[publication("app.Moved", "after", 5)]);
+    publish(
+        cache.path(),
+        &[Publication {
+            module: "app.Shared".into(),
+            interface: b"external".to_vec(),
+            manifest: None,
+        }],
+    )
+    .unwrap();
+    scan(&first.path().join("."), &[retained]);
+    assert!(read_interface(cache.path(), "app.Gone").is_none());
+    assert!(read_manifest(cache.path(), "app.Gone").is_none());
+    assert_eq!(
+        read_manifest(cache.path(), "app.StillHere")
+            .unwrap()
+            .source_hash,
+        4
+    );
+    scan(first.path(), &[]);
+    assert_eq!(
+        read_all_interfaces(cache.path()),
+        vec![
+            ("app.Moved".to_owned(), b"after".to_vec()),
+            ("app.Shared".to_owned(), b"external".to_vec()),
+        ]
+    );
+}
+
+#[test]
+fn checked_source_preserves_only_the_matching_directory_owner() {
+    let cache = tempdir().unwrap();
+    let first = tempdir().unwrap();
+    let second = tempdir().unwrap();
+    let local = publication("app.Local", "stable", 1);
+    let moved = publication("app.Moved", "stable", 2);
+    let bundle = publication("app.Standalone", "stable", 3);
+    super::publish_directory(
+        cache.path(),
+        first.path(),
+        &[local.clone(), moved.clone(), bundle.clone()],
+    )
+    .unwrap();
+    for (root, entry) in [(&first, &local), (&second, &moved)] {
+        let file = root.path().join("source.terl");
+        fs::write(&file, "").unwrap();
+        super::publish_checked_source(cache.path(), &file, entry).unwrap();
+    }
+    publish(cache.path(), &[bundle]).unwrap();
+    super::publish_directory(cache.path(), first.path(), &[]).unwrap();
+    assert!(read_interface(cache.path(), "app.Local").is_none());
+    assert!(read_manifest(cache.path(), "app.Moved").is_some());
+    assert!(read_manifest(cache.path(), "app.Standalone").is_some());
+}

@@ -462,13 +462,14 @@ pub(super) fn publish_checked_dependency_manifest(
             None,
         ),
     };
-    crate::commands::interface_cache::publish(
+    crate::commands::interface_cache::publish_checked_source(
         cache_dir,
-        &[crate::commands::interface_cache::InterfacePublication {
+        Path::new(path),
+        &crate::commands::interface_cache::InterfacePublication {
             module: dependency_manifest.module.clone(),
             interface: core.interface.to_terlan_interface_text(),
             manifest: Some(dependency_manifest.clone()),
-        }],
+        },
     )
     .map_err(BuildOneError::Message)?;
     Ok(dependency_manifest)

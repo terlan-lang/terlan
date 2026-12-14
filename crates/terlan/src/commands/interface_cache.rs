@@ -60,31 +60,55 @@ pub(crate) fn read_all_interfaces(cache_dir: &Path) -> Vec<(String, String)> {
 }
 
 pub(crate) fn publish(cache_dir: &Path, entries: &[InterfacePublication]) -> Result<(), String> {
-    let stored = entries
-        .iter()
-        .map(|entry| terlan_storage::interface_cache::Publication {
-            module: entry.module.clone(),
-            interface: entry.interface.as_bytes().to_vec(),
-            manifest: entry.manifest.as_ref().map(|manifest| {
-                terlan_storage::interface_cache::Manifest {
-                    syntax_schema: manifest.syntax_contract_identity.schema.clone(),
-                    syntax_algorithm: manifest
-                        .syntax_contract_identity
-                        .fingerprint_algorithm
-                        .clone(),
-                    syntax_fingerprint: format!(
-                        "{CHECK_PREFIX}{}",
-                        manifest.syntax_contract_identity.fingerprint
-                    ),
-                    source_hash: manifest.source_hash,
-                    interface_hash: manifest.interface_hash,
-                    interface_doc_hash: manifest.interface_doc_hash,
-                    dependencies: manifest.dependencies.clone(),
-                }
-            }),
-        })
-        .collect::<Vec<_>>();
-    terlan_storage::interface_cache::publish(cache_dir, &stored)
+    terlan_storage::interface_cache::publish(cache_dir, &stored_entries(entries))
+}
+
+/// Replace only declarations owned by a complete scan of this source root.
+pub(crate) fn publish_directory(
+    cache_dir: &Path,
+    root: &Path,
+    entries: &[InterfacePublication],
+) -> Result<(), String> {
+    terlan_storage::interface_cache::publish_directory(cache_dir, root, &stored_entries(entries))
+}
+
+fn stored_entries(
+    entries: &[InterfacePublication],
+) -> Vec<terlan_storage::interface_cache::Publication> {
+    entries.iter().map(stored_entry).collect()
+}
+
+/// Complete a checked source while retaining its source directory association.
+pub(crate) fn publish_checked_source(
+    cache_dir: &Path,
+    source: &Path,
+    entry: &InterfacePublication,
+) -> Result<(), String> {
+    terlan_storage::interface_cache::publish_checked_source(cache_dir, source, &stored_entry(entry))
+}
+
+fn stored_entry(entry: &InterfacePublication) -> terlan_storage::interface_cache::Publication {
+    terlan_storage::interface_cache::Publication {
+        module: entry.module.clone(),
+        interface: entry.interface.as_bytes().to_vec(),
+        manifest: entry.manifest.as_ref().map(|manifest| {
+            terlan_storage::interface_cache::Manifest {
+                syntax_schema: manifest.syntax_contract_identity.schema.clone(),
+                syntax_algorithm: manifest
+                    .syntax_contract_identity
+                    .fingerprint_algorithm
+                    .clone(),
+                syntax_fingerprint: format!(
+                    "{CHECK_PREFIX}{}",
+                    manifest.syntax_contract_identity.fingerprint
+                ),
+                source_hash: manifest.source_hash,
+                interface_hash: manifest.interface_hash,
+                interface_doc_hash: manifest.interface_doc_hash,
+                dependencies: manifest.dependencies.clone(),
+            }
+        }),
+    }
 }
 
 #[cfg(test)]

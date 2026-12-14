@@ -295,3 +295,51 @@ fn ordinary_directory_check_publishes_incremental_core_cache() {
     );
     std::fs::remove_dir_all(root).expect("remove check fixture");
 }
+
+/// Reusing an unchanged consumer must never hide removal of its provider.
+#[test]
+fn directory_rechecks_after_the_last_provider_disappears() {
+    for external in [false, true] {
+        let root = crate::support::test_fs::temp_dir("check", "removed_provider");
+        let source = root.join("src");
+        let dependency = root.join("dependency");
+        let provider_root = if external { &dependency } else { &source };
+        std::fs::create_dir_all(source.join("demo")).unwrap();
+        std::fs::create_dir_all(provider_root.join("demo")).unwrap();
+        std::fs::write(source.join("demo/Consumer.terl"),
+            "module demo.Consumer.\nimport demo.Provider.{answer}.\npub read(): Bool -> answer().\n").unwrap();
+        let provider = provider_root.join("demo/Provider.terl");
+        let valid = "module demo.Provider.\npub answer(): Bool -> true.\n";
+        std::fs::write(&provider, valid).unwrap();
+        let roots = if external {
+            vec![dependency]
+        } else {
+            Vec::new()
+        };
+        let check = |cache: &str| {
+            super::directory::run_check_dir(
+                source.to_str().unwrap(),
+                CliState {
+                    incremental: true,
+                    cache_dir: Some(root.join(cache)),
+                    ..CliState::default()
+                },
+                None,
+                Some(&roots),
+            )
+        };
+        assert_eq!(check("warm"), std::process::ExitCode::SUCCESS);
+        assert_eq!(check("warm"), std::process::ExitCode::SUCCESS);
+        std::fs::remove_file(&provider).unwrap();
+        assert_eq!(check("fresh"), std::process::ExitCode::from(1));
+        assert_eq!(
+            check("warm"),
+            std::process::ExitCode::from(1),
+            "external={external}"
+        );
+        assert_eq!(check("warm"), std::process::ExitCode::from(1));
+        std::fs::write(&provider, valid).unwrap();
+        assert_eq!(check("warm"), std::process::ExitCode::SUCCESS);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
