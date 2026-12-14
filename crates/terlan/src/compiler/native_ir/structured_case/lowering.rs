@@ -8,8 +8,8 @@ use super::plain::closure_invocation_signature;
 pub(super) use super::plain::lower_plain;
 use super::type_support::type_excludes_pattern;
 use super::{
-    bind_values, bool_and, core_expr_type, core_expr_type_with_constructors, extend_bindings,
-    pattern_plan, validate_bindings,
+    bind_values, bool_and, case_binding_type, core_expr_type, core_expr_type_with_constructors,
+    extend_bindings, pattern_plan, validate_bindings,
 };
 use crate::compiler::native_ir::{
     infer_native_type_with_constructors, NativeConstructorLayouts, NativeExpr, NativeType,
@@ -149,20 +149,16 @@ pub(super) fn lower_containing_case(
                     }
                 }
                 let structured = contains_case(&binding.value);
-                let ty = if structured {
-                    core_expr_type_with_constructors(
+                let case_type = structured.then(|| {
+                    case_binding_type(
                         &binding.value,
                         &local_core_types,
                         function_core_types,
                         constructors,
                     )
-                    .and_then(|ty| {
-                        crate::compiler::native_ir::native_type_with_constructors(
-                            Some(&ty),
-                            &ty.contract_text(),
-                            constructors,
-                        )
-                    })
+                }).flatten();
+                let ty = if structured {
+                    case_type.as_ref().map(|(_, native)| *native)
                     .or_else(|| {
                         structured_result_type(
                             &binding.value,
@@ -226,7 +222,7 @@ pub(super) fn lower_containing_case(
                 });
                 locals.insert(name.clone(), next_local);
                 local_types.insert(name.clone(), ty);
-                if let Some(core_type) =
+                if let Some(core_type) = case_type.map(|(core, _)| core).or_else(|| {
                     core_expr_type(&binding.value, &local_core_types, function_core_types)
                     .or_else(|| {
                         crate::compiler::native_ir::constructors::result_core_type_for_native(
@@ -235,7 +231,7 @@ pub(super) fn lower_containing_case(
                         )
                     })
                     .map(|core_type| super::canonical_control_type(core_type, constructors))
-                {
+                }) {
                     local_core_types.insert(name.clone(), core_type);
                 }
                 next_local = next_local.saturating_add(1);

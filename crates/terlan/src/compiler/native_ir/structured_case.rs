@@ -76,6 +76,22 @@ pub(super) fn core_expr_type_with_constructors(
     type_support::core_expr_type_with_constructors(expr, types, functions, constructors)
 }
 
+/// Keep the checked case result and its native identity together. A join
+/// inferred from positional arms can omit nested payload labels or follow
+/// source arm order instead of the declared union layout.
+pub(super) fn case_binding_type(
+    expr: &CoreExpr,
+    types: &HashMap<String, CoreType>,
+    functions: &super::NativeFunctionCoreTypes,
+    constructors: &NativeConstructorLayouts,
+) -> Option<(CoreType, NativeType)> {
+    let inferred = core_expr_type_with_constructors(expr, types, functions, constructors)?;
+    let core = canonical_control_type(inferred, constructors);
+    let native =
+        super::native_type_with_constructors(Some(&core), &core.contract_text(), constructors)?;
+    Some((core, native))
+}
+
 fn contextualize_managed_control_result(
     expr: &CoreExpr,
     core_type: Option<&CoreType>,

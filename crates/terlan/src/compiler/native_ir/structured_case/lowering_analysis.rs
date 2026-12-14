@@ -6,7 +6,7 @@ use crate::compiler::native_ir::{infer_native_type_with_constructors, NativeExpr
 use crate::terlan_typeck::{CoreExpr, CorePattern, CoreType};
 
 use super::{
-    core_expr_type, core_expr_type_with_constructors, pattern_plan, type_excludes_pattern,
+    case_binding_type, core_expr_type, pattern_plan, type_excludes_pattern,
     StructuredCaseEnvironment,
 };
 
@@ -60,20 +60,19 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                             .into(),
                     );
                 };
-                let ty = if contains_case(&binding.value) {
-                    core_expr_type_with_constructors(
-                        &binding.value,
-                        &local_core_types,
-                        function_core_types,
-                        constructors,
-                    )
-                    .and_then(|ty| {
-                        crate::compiler::native_ir::native_type_with_constructors(
-                            Some(&ty),
-                            &ty.contract_text(),
+                let structured = contains_case(&binding.value);
+                let case_type = structured
+                    .then(|| {
+                        case_binding_type(
+                            &binding.value,
+                            &local_core_types,
+                            function_core_types,
                             constructors,
                         )
                     })
+                    .flatten();
+                let ty = if structured {
+                    case_type.as_ref().map(|(_, native)| *native)
                     .or_else(|| {
                         structured_result_type(
                             &binding.value,
@@ -111,7 +110,7 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                     })?
                 };
                 local_types.insert(name.clone(), ty);
-                if let Some(core_type) =
+                if let Some(core_type) = case_type.map(|(core, _)| core).or_else(|| {
                     core_expr_type(&binding.value, &local_core_types, function_core_types)
                         .or_else(|| {
                             crate::compiler::native_ir::constructors::result_core_type_for_native(
@@ -125,7 +124,7 @@ pub(in crate::compiler::native_ir) fn structured_result_type(
                                 constructors,
                             )
                         })
-                {
+                }) {
                     local_core_types.insert(name.clone(), core_type);
                 }
             }

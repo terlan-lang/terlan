@@ -100,3 +100,48 @@ pub check(): Bool ->
         include_str!("../../../../../std/core/Option.terl"),
     ]);
 }
+
+#[test]
+fn nested_envelope_preserves_option_across_suspension() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module nested_envelope.
+
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+import std.vm.Process.
+
+pub struct Payload { value: Int }.
+pub type Unavailable.
+pub type Invalid.
+pub type Absent.
+pub type Present = {Atom["present"], payload: Option[Payload]}.
+pub type Failure = Unavailable | Invalid.
+pub type Envelope = Present | Absent.
+
+consume(input: Result[Option[Payload], Failure]): Int ->
+    let current = case input {
+        Ok(accepted) -> case accepted {
+            Some(payload) -> Present(Some(payload));
+            None -> Present(None)
+        };
+        Err(_) -> Absent
+    };
+    Process.yield_now();
+    case current {
+        Present(accepted) -> case accepted {
+            Some(payload) -> payload.value;
+            None -> -1
+        };
+        Absent -> -2
+    }.
+
+pub check(): Bool ->
+    consume(Ok(Some(Payload {value: 71}))) == 71
+        and consume(Ok(None)) == -1
+        and consume(Err(Unavailable)) == -2.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+}

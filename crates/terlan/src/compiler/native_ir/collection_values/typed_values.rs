@@ -172,7 +172,8 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
             constructor_identity: Some("std.core.Option.None".to_string()),
             args: Vec::new(),
         });
-    let tagged_constructor = structural_tagged_tuple_constructor(value, expected);
+    let tagged_constructor = structural_tagged_tuple_constructor(value, expected)
+        .or_else(|| local_nullary_constructor(value, expected));
     let structural_value = none_constructor
         .as_ref()
         .or(tagged_constructor.as_ref())
@@ -296,5 +297,28 @@ pub(super) fn structural_tagged_tuple_constructor(
         constructor: tagged_variant_name(tag)?,
         constructor_identity: None,
         args: items.iter().skip(1).cloned().collect(),
+    })
+}
+
+/// A locally inferred tagged union need not occur in any function signature.
+/// Emit its nullary layout alongside the valued arms so immediate atoms can
+/// be validated against the same semantic identity at a continuation boundary.
+fn local_nullary_constructor(value: &CoreExpr, expected: &CoreType) -> Option<CoreExpr> {
+    let CoreType::Union(variants) = expected else {
+        return None;
+    };
+    let tag = checked_atom_literal(value)?;
+    if !variants
+        .iter()
+        .any(|ty| matches!(ty, CoreType::AtomLiteral(atom) if atom == tag))
+        || !variants.iter().any(|ty| matches!(ty, CoreType::Tuple(_)))
+    {
+        return None;
+    }
+    Some(CoreExpr::ConstructorCall {
+        type_args: Vec::new(),
+        constructor: tagged_variant_name(tag)?,
+        constructor_identity: None,
+        args: Vec::new(),
     })
 }

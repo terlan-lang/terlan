@@ -351,41 +351,68 @@ pub(in crate::compiler::native_ir) fn lower_yield_region(
     // Liveness determines continuation captures, not which source expressions
     // execute. An unused result can still mutate state, perform I/O, or fail.
     for (index, binding) in region.prefix.iter().enumerate() {
-        let value_type = infer_native_type_with_constructors(
-            &binding.value,
-            &entry_types,
+        let case_type = structured_case::contains_case(&binding.value)
+            .then(|| {
+                structured_case::case_binding_type(
+                    &binding.value,
+                    &entry_core_types,
+                    function_core_types,
+                    constructors,
+                )
+            })
+            .flatten();
+        let case_environment = structured_case::StructuredCaseEnvironment {
+            functions,
             function_types,
+            function_core_types,
             constructors,
-        )
-        .or_else(|| {
-            structured_case::core_expr_type(&binding.value, &entry_core_types, function_core_types)
-                .and_then(|core_type| native_type(Some(&core_type), &core_type.contract_text()))
-        })
-        .ok_or_else(|| {
-            format!(
-                "error[native_ir.yield_type]: cannot infer captured scalar `{}`",
-                prefix_names[index]
-            )
-        })?;
-        let value = structured_case::lower_lexical_expr(
-            &binding.value,
-            &entry_vars,
-            &entry_types,
-            &entry_core_types,
-            structured_case::StructuredCaseEnvironment {
-                functions,
-                function_types,
+        };
+        let (core_type, value_type, value) = if let Some((core, native)) = case_type {
+            let value = structured_case::lower_lexical_expr_as(
+                &binding.value,
+                &core,
+                &entry_vars,
+                &entry_types,
+                &entry_core_types,
+                case_environment,
+            )?;
+            (Some(core), native, value)
+        } else {
+            let core = structured_case::core_expr_type(
+                &binding.value,
+                &entry_core_types,
                 function_core_types,
+            );
+            let native = infer_native_type_with_constructors(
+                &binding.value,
+                &entry_types,
+                function_types,
                 constructors,
-            },
-        )?;
+            )
+            .or_else(|| {
+                core.as_ref()
+                    .and_then(|ty| native_type(Some(ty), &ty.contract_text()))
+            })
+            .ok_or_else(|| {
+                format!(
+                    "error[native_ir.yield_type]: cannot infer captured scalar `{}`",
+                    prefix_names[index]
+                )
+            })?;
+            let value = structured_case::lower_lexical_expr(
+                &binding.value,
+                &entry_vars,
+                &entry_types,
+                &entry_core_types,
+                case_environment,
+            )?;
+            (core, native, value)
+        };
         entry_bindings.push(value);
         let value_index = first_local + entry_bindings.len() - 1;
         entry_vars.insert(prefix_names[index].clone(), value_index);
         entry_types.insert(prefix_names[index].clone(), value_type);
-        if let Some(core_type) =
-            structured_case::core_expr_type(&binding.value, &entry_core_types, function_core_types)
-        {
+        if let Some(core_type) = core_type {
             entry_core_types.insert(prefix_names[index].clone(), core_type);
         }
     }
