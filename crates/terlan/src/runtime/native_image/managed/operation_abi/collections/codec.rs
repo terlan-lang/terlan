@@ -35,22 +35,17 @@ pub(super) fn multi_semantic_operation(tag: u8, semantics: &[SemanticTypeId]) ->
     encoded
 }
 
-pub(super) fn decode(
-    encoded: &[u8],
-) -> Result<(u8, Vec<SemanticTypeId>, bool), ManagedMemoryError> {
-    let semantic_count = match encoded.get(6).copied() {
+/// Borrows the exact one, two or three identities encoded by the operation.
+pub(super) fn decode(encoded: &[u8]) -> Result<(u8, &[[u8; 16]]), ManagedMemoryError> {
+    let expected_bytes = match encoded.get(6).copied() {
         Some(
             LIST_FIRST_OPTION | LIST_REST_OPTION | MAP_GET_OPTION | SET_FROM_LIST | SET_ITERATOR,
-        ) => 2,
-        Some(MAP_TAKE | MAP_ITERATOR | MAP_FROM_ENTRY_LIST | ITERATOR_NEXT) => 3,
-        Some(_) => 1,
+        ) => OPTION_OPERATION_BYTES,
+        Some(MAP_TAKE | MAP_ITERATOR | MAP_FROM_ENTRY_LIST | ITERATOR_NEXT) => {
+            TRIPLE_OPERATION_BYTES
+        }
+        Some(_) => OPERATION_BYTES,
         None => return Err(ManagedMemoryError::InvalidAggregateAbi),
-    };
-    let expected_bytes = match semantic_count {
-        1 => OPERATION_BYTES,
-        2 => OPTION_OPERATION_BYTES,
-        3 => TRIPLE_OPERATION_BYTES,
-        _ => unreachable!("closed collection semantic count"),
     };
     if encoded.len() != expected_bytes
         || encoded.get(..4) != Some(MAGIC)
@@ -59,14 +54,12 @@ pub(super) fn decode(
     {
         return Err(ManagedMemoryError::InvalidAggregateAbi);
     }
-    let semantics = encoded[HEADER_BYTES..]
-        .chunks_exact(16)
-        .map(|bytes| {
-            bytes
-                .try_into()
-                .map(SemanticTypeId::from_bytes)
-                .map_err(|_| ManagedMemoryError::InvalidAggregateAbi)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok((encoded[6], semantics, encoded[7] == 1))
+    let (semantics, []) = encoded[HEADER_BYTES..].as_chunks::<16>() else {
+        return Err(ManagedMemoryError::InvalidAggregateAbi);
+    };
+    Ok((encoded[6], semantics))
 }
+
+#[cfg(test)]
+#[path = "codec_test.rs"]
+mod tests;

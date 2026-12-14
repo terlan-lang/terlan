@@ -308,10 +308,10 @@ pub(super) fn execute_collection_operation(
     encoded: &[u8],
     words: &[i64],
 ) -> Result<u64, ManagedMemoryError> {
-    let (operation, semantics, _) = decode(encoded)?;
-    let semantic = semantics[0];
+    let (operation, semantics) = decode(encoded)?;
+    let semantic = |index: usize| SemanticTypeId::from_bytes(semantics[index]);
     let collection = layouts
-        .collection(semantic)
+        .collection(semantic(0))
         .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
     match operation {
         LIST_FROM_ELEMENTS => {
@@ -486,7 +486,7 @@ pub(super) fn execute_collection_operation(
                 .list_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let value = heap.list_first(descriptor, reference_word(*list)?.cast())?;
-            allocate_option(heap, layouts, semantics[1], value)
+            allocate_option(heap, layouts, semantic(1), value)
         }
         LIST_REST_OPTION => {
             let [list] = words else {
@@ -498,7 +498,7 @@ pub(super) fn execute_collection_operation(
             let value = heap
                 .list_rest(descriptor, reference_word(*list)?.cast())?
                 .map(|list| ManagedFieldValue::Reference(list.erase()));
-            allocate_option(heap, layouts, semantics[1], value)
+            allocate_option(heap, layouts, semantic(1), value)
         }
         MAP_CONTAINS | MAP_GET => {
             let [map, key] = words else {
@@ -559,7 +559,7 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             let value = map_get(heap, descriptor, reference_word(*map)?.cast(), key)?;
-            allocate_option(heap, layouts, semantics[1], value)
+            allocate_option(heap, layouts, semantic(1), value)
         }
         MAP_PUT => {
             let [map, key, value] = words else {
@@ -604,8 +604,8 @@ pub(super) fn execute_collection_operation(
             let map = reference_word(*map)?.cast();
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             let (value, remainder) = map_take(heap, descriptor, map, key)?;
-            let option = allocate_option_ref(heap, layouts, semantics[1], value)?;
-            let result = super::unique_layout(layouts, semantics[2], 2)?;
+            let option = allocate_option_ref(heap, layouts, semantic(1), value)?;
+            let result = super::unique_layout(layouts, semantic(2), 2)?;
             heap.allocate_aggregate_ref(
                 result,
                 &[
@@ -623,9 +623,9 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let entries = heap.map_entries(descriptor, reference_word(*map)?.cast())?;
-            let pair = super::unique_layout(layouts, semantics[2], 2)?;
+            let pair = super::unique_layout(layouts, semantic(2), 2)?;
             let list = layouts
-                .collection(semantics[1])
+                .collection(semantic(1))
                 .and_then(|collection| collection.list_descriptor())
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let mut values = Vec::with_capacity(entries.len());
@@ -644,10 +644,10 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let list = layouts
-                .collection(semantics[1])
+                .collection(semantic(1))
                 .and_then(|collection| collection.list_descriptor())
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            let pair = super::unique_layout(layouts, semantics[2], 2)?;
+            let pair = super::unique_layout(layouts, semantic(2), 2)?;
             let entries = heap.list_elements(list, reference_word(*entries)?.cast())?;
             let entries = entries
                 .into_iter()
@@ -677,7 +677,7 @@ pub(super) fn execute_collection_operation(
                 let rest = heap
                     .list_rest(descriptor, iterator)?
                     .ok_or(ManagedMemoryError::CorruptedCollection)?;
-                let step = super::unique_layout(layouts, semantics[2], 2)?;
+                let step = super::unique_layout(layouts, semantic(2), 2)?;
                 Some(ManagedFieldValue::Reference(
                     heap.allocate_aggregate_ref(
                         step,
@@ -688,7 +688,7 @@ pub(super) fn execute_collection_operation(
             } else {
                 None
             };
-            allocate_option(heap, layouts, semantics[1], value)
+            allocate_option(heap, layouts, semantic(1), value)
         }
         SET_FROM_LIST => {
             let [elements] = words else {
@@ -698,7 +698,7 @@ pub(super) fn execute_collection_operation(
                 .set_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let list = layouts
-                .collection(semantics[1])
+                .collection(semantic(1))
                 .and_then(|collection| collection.list_descriptor())
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let elements = heap.list_elements(list, reference_word(*elements)?.cast())?;
@@ -776,7 +776,7 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let elements = heap.set_elements(descriptor, reference_word(*set)?.cast())?;
             let list = layouts
-                .collection(semantics[1])
+                .collection(semantic(1))
                 .and_then(|collection| collection.list_descriptor())
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             heap.list_from_elements(list, &elements)
