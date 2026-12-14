@@ -109,6 +109,10 @@ fn core_expr_type_impl(
             .or_else(|| Some(CoreType::Named(name.clone()))),
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base = core_expr_type_impl(base, types, functions, constructors)?;
+            if matches!(base, CoreType::Named(_) | CoreType::Apply { .. }) {
+                return nominal_field_type(&base, field, constructors?)
+                    .map(normalize_inferred_type);
+            }
             let CoreType::Struct { fields, .. } = base else {
                 return None;
             };
@@ -218,15 +222,17 @@ pub(super) fn core_expr_type_with_constructors(
     functions: &super::super::NativeFunctionCoreTypes,
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
-    if let Some(ty) = core_expr_type_impl(expr, types, functions, Some(constructors)) {
-        return Some(ty);
-    }
-    let (CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. }) = expr
-    else {
-        return None;
-    };
-    let base = core_expr_type_with_constructors(base, types, functions, constructors)?;
-    let canonical = super::super::expression::managed_semantic_contract(&base);
+    core_expr_type_impl(expr, types, functions, Some(constructors))
+}
+
+/// Resolve a retained nominal anchor at the projection itself, including
+/// projections nested in a case scrutinee or a clause body.
+fn nominal_field_type(
+    base: &CoreType,
+    field: &str,
+    constructors: &NativeConstructorLayouts,
+) -> Option<CoreType> {
+    let canonical = super::super::expression::managed_semantic_contract(base);
     constructors
         .values()
         .filter_map(|layout| layout.result_core_type.as_ref())
@@ -235,7 +241,7 @@ pub(super) fn core_expr_type_with_constructors(
                 return None;
             };
             (super::super::expression::managed_semantic_contract(candidate) == canonical)
-                .then(|| fields.iter().find(|candidate| candidate.name == *field))
+                .then(|| fields.iter().find(|candidate| candidate.name == field))
                 .flatten()
                 .map(|candidate| candidate.ty.clone())
         })

@@ -319,3 +319,54 @@ fn structural_record_prefix_recovers_checked_fields_without_guessing_unknown_val
         None
     );
 }
+
+#[test]
+fn nested_case_projects_only_the_exact_instantiated_record() {
+    use crate::terlan_typeck::{CoreCaseClause, CoreStructTypeField, CoreTypeDecl, CoreVisibility};
+    let page = |ty| CoreType::Apply {
+        constructor: "sample.Page".into(),
+        args: vec![ty],
+    };
+    let declaration = CoreTypeDecl {
+        name: "Page".into(),
+        visibility: CoreVisibility::Public,
+        params: vec![],
+        body: vec![],
+        core_body: Some(CoreType::Struct {
+            name: page(CoreType::Int).contract_text(),
+            fields: vec![CoreStructTypeField {
+                name: "items".into(),
+                ty: CoreType::List(Box::new(CoreType::Int)),
+                is_private: false,
+            }],
+        }),
+    };
+    let mut constructors = NativeConstructorLayouts::new();
+    super::super::constructors::install_struct_layouts(
+        &[("sample", &[declaration])],
+        "sample",
+        &mut constructors,
+    )
+    .unwrap();
+    let expr = CoreExpr::Case {
+        scrutinee: Box::new(CoreExpr::FieldAccess {
+            base: Box::new(CoreExpr::Var("page".into())),
+            field: "items".into(),
+        }),
+        clauses: vec![CoreCaseClause {
+            pattern: CorePattern::List(vec![CorePattern::Var("item".into())]),
+            guard: None,
+            body: CoreExpr::Var("item".into()),
+        }],
+    };
+    let infer = |ty| {
+        super::type_support::core_expr_type_with_constructors(
+            &expr,
+            &HashMap::from([("page".into(), page(ty))]),
+            &HashMap::new(),
+            &constructors,
+        )
+    };
+    assert_eq!(infer(CoreType::Int), Some(CoreType::Int));
+    assert_eq!(infer(CoreType::String), None);
+}
