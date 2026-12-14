@@ -54,7 +54,18 @@ pub fn parse_interface_dependency_entries(contents: &str) -> Option<Vec<(String,
 /// Transformation: reads the sole transactional `interfaces.typi` bundle and
 /// inserts richer duplicate interfaces preferentially.
 pub fn load_interfaces_from_dir(dir: &Path, acc: &mut HashMap<String, ModuleInterface>) {
-    for (module_name, source) in crate::commands::interface_cache::read_all_interfaces(dir) {
+    install_interfaces(
+        crate::commands::interface_cache::read_all_interfaces(dir),
+        acc,
+    );
+}
+
+/// Install exactly the rows whose identity was recorded by the graph loader.
+pub(crate) fn install_interfaces(
+    rows: Vec<(String, String)>,
+    acc: &mut HashMap<String, ModuleInterface>,
+) {
+    for (module_name, source) in rows {
         if let Some((parsed_name, interface)) = parse_interface_text(&source) {
             let name = if parsed_name.is_empty() {
                 module_name

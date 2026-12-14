@@ -310,6 +310,7 @@ fn linked_summaries_follow_current_source_and_closure() {
             &mut interfaces,
             None,
             Some(session),
+            None,
         );
         interfaces
     };
@@ -370,6 +371,7 @@ fn linked_struct_includes_expand_against_each_graph() {
             &mut interfaces,
             None,
             Some(&mut linked),
+            None,
         );
         let fields = &interfaces["std.fixture.Child"].struct_fields["Child"];
         assert_eq!(

@@ -70,6 +70,8 @@ pub(crate) fn run_check_dir(
     let mut changed_sources = BTreeSet::new();
     let mut changed_interfaces = BTreeSet::new();
 
+    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
+    let mut local = evidence::SourceDigest::default();
     for file in &files {
         let path_text = file.to_string_lossy().to_string();
         let source = match crate::support::read_file(&path_text) {
@@ -83,115 +85,119 @@ pub(crate) fn run_check_dir(
             eprintln!("{}", message);
             return ExitCode::from(1);
         }
-        let syntax_output =
-            match crate::formal_pipeline::parse_source_as_syntax_output(&path_text, &source) {
-                Ok(output) => output,
-                Err(crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span)) => {
-                    crate::support::emit_diagnostic(
-                        "parse_error",
-                        &message,
-                        &path_text,
-                        span.start,
-                        span.end,
-                        state.diagnostic_format,
+        let syntax_output = match crate::formal_pipeline::source_artifacts::parse(
+            syntax_cache.as_ref(),
+            &path_text,
+            &source,
+        ) {
+            Ok(output) => {
+                local.record(file, &source);
+                output
+            }
+            Err(crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span)) => {
+                crate::support::emit_diagnostic(
+                    "parse_error",
+                    &message,
+                    &path_text,
+                    span.start,
+                    span.end,
+                    state.diagnostic_format,
+                );
+                if let Some(manifest_root) = phase_manifest_root.as_deref() {
+                    let module_name = file
+                        .file_stem()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("unparsed");
+                    let manifest_path = check_dir_phase_manifest_path(manifest_root, module_name);
+                    let parse_output = create_phase(
+                        "parse",
+                        "error",
+                        vec![PhaseManifestDiagnostic {
+                            code: "parse_error",
+                            severity: "error",
+                            message: message.clone(),
+                            path: path_text.clone(),
+                            span_start: span.start,
+                            span_end: span.end,
+                            ..Default::default()
+                        }],
                     );
-                    if let Some(manifest_root) = phase_manifest_root.as_deref() {
-                        let module_name = file
-                            .file_stem()
-                            .and_then(|value| value.to_str())
-                            .unwrap_or("unparsed");
-                        let manifest_path =
-                            check_dir_phase_manifest_path(manifest_root, module_name);
-                        let parse_output = create_phase(
-                            "parse",
-                            "error",
-                            vec![PhaseManifestDiagnostic {
-                                code: "parse_error",
-                                severity: "error",
-                                message: message.clone(),
-                                path: path_text.clone(),
-                                span_start: span.start,
-                                span_end: span.end,
-                                ..Default::default()
-                            }],
-                        );
-                        if let Err(manifest_err) = emit_phase_manifest(
-                            &manifest_path,
-                            PhaseManifestIdentity {
-                                source_path: &path_text,
-                                module_name: None,
-                                source_hash: fingerprint(source.as_bytes()),
-                                interface_hash: 0,
-                                interface_doc_hash: 0,
-                                core_ir_hash: 0,
-                            },
-                            PhaseManifestCoreProofCoverage::default(),
-                            &[],
-                            &[
-                                parse_output,
-                                create_phase("macro_expansion", "skipped", Vec::new()),
-                                create_phase("include_expansion", "skipped", Vec::new()),
-                                create_phase("resolve", "skipped", Vec::new()),
-                                create_phase("typecheck", "skipped", Vec::new()),
-                                create_phase("core", "skipped", Vec::new()),
-                            ],
-                        ) {
-                            eprintln!("failed to write phase manifest: {}", manifest_err);
-                            return ExitCode::from(1);
-                        }
+                    if let Err(manifest_err) = emit_phase_manifest(
+                        &manifest_path,
+                        PhaseManifestIdentity {
+                            source_path: &path_text,
+                            module_name: None,
+                            source_hash: fingerprint(source.as_bytes()),
+                            interface_hash: 0,
+                            interface_doc_hash: 0,
+                            core_ir_hash: 0,
+                        },
+                        PhaseManifestCoreProofCoverage::default(),
+                        &[],
+                        &[
+                            parse_output,
+                            create_phase("macro_expansion", "skipped", Vec::new()),
+                            create_phase("include_expansion", "skipped", Vec::new()),
+                            create_phase("resolve", "skipped", Vec::new()),
+                            create_phase("typecheck", "skipped", Vec::new()),
+                            create_phase("core", "skipped", Vec::new()),
+                        ],
+                    ) {
+                        eprintln!("failed to write phase manifest: {}", manifest_err);
+                        return ExitCode::from(1);
                     }
-                    return ExitCode::from(1);
                 }
-                Err(crate::terlan_syntax::ebnf::EbnfCompileError::Serialize(message)) => {
-                    eprintln!("{}", message);
-                    if let Some(manifest_root) = phase_manifest_root.as_deref() {
-                        let module_name = file
-                            .file_stem()
-                            .and_then(|value| value.to_str())
-                            .unwrap_or("unparsed");
-                        let manifest_path =
-                            check_dir_phase_manifest_path(manifest_root, module_name);
-                        let parse_output = create_phase(
-                            "parse",
-                            "error",
-                            vec![PhaseManifestDiagnostic {
-                                code: "SYNTAX_OUTPUT_ERROR",
-                                severity: "error",
-                                message,
-                                path: path_text.clone(),
-                                span_start: 0,
-                                span_end: 0,
-                                ..Default::default()
-                            }],
-                        );
-                        if let Err(manifest_err) = emit_phase_manifest(
-                            &manifest_path,
-                            PhaseManifestIdentity {
-                                source_path: &path_text,
-                                module_name: None,
-                                source_hash: fingerprint(source.as_bytes()),
-                                interface_hash: 0,
-                                interface_doc_hash: 0,
-                                core_ir_hash: 0,
-                            },
-                            PhaseManifestCoreProofCoverage::default(),
-                            &[],
-                            &[
-                                parse_output,
-                                create_phase("macro_expansion", "skipped", Vec::new()),
-                                create_phase("include_expansion", "skipped", Vec::new()),
-                                create_phase("resolve", "skipped", Vec::new()),
-                                create_phase("typecheck", "skipped", Vec::new()),
-                                create_phase("core", "skipped", Vec::new()),
-                            ],
-                        ) {
-                            eprintln!("failed to write phase manifest: {}", manifest_err);
-                            return ExitCode::from(1);
-                        }
+                return ExitCode::from(1);
+            }
+            Err(crate::terlan_syntax::ebnf::EbnfCompileError::Serialize(message)) => {
+                eprintln!("{}", message);
+                if let Some(manifest_root) = phase_manifest_root.as_deref() {
+                    let module_name = file
+                        .file_stem()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("unparsed");
+                    let manifest_path = check_dir_phase_manifest_path(manifest_root, module_name);
+                    let parse_output = create_phase(
+                        "parse",
+                        "error",
+                        vec![PhaseManifestDiagnostic {
+                            code: "SYNTAX_OUTPUT_ERROR",
+                            severity: "error",
+                            message,
+                            path: path_text.clone(),
+                            span_start: 0,
+                            span_end: 0,
+                            ..Default::default()
+                        }],
+                    );
+                    if let Err(manifest_err) = emit_phase_manifest(
+                        &manifest_path,
+                        PhaseManifestIdentity {
+                            source_path: &path_text,
+                            module_name: None,
+                            source_hash: fingerprint(source.as_bytes()),
+                            interface_hash: 0,
+                            interface_doc_hash: 0,
+                            core_ir_hash: 0,
+                        },
+                        PhaseManifestCoreProofCoverage::default(),
+                        &[],
+                        &[
+                            parse_output,
+                            create_phase("macro_expansion", "skipped", Vec::new()),
+                            create_phase("include_expansion", "skipped", Vec::new()),
+                            create_phase("resolve", "skipped", Vec::new()),
+                            create_phase("typecheck", "skipped", Vec::new()),
+                            create_phase("core", "skipped", Vec::new()),
+                        ],
+                    ) {
+                        eprintln!("failed to write phase manifest: {}", manifest_err);
+                        return ExitCode::from(1);
                     }
-                    return ExitCode::from(1);
                 }
-            };
+                return ExitCode::from(1);
+            }
+        };
         let (syntax_output, macro_expansion_diagnostics) = expand_syntax_raw_macros(syntax_output);
         if !macro_expansion_diagnostics.is_empty() {
             for diag in &macro_expansion_diagnostics {
@@ -310,9 +316,12 @@ pub(crate) fn run_check_dir(
         let interface = syntax_module_output_to_interface(&syntax_output);
         let interface_text = interface.to_terlan_interface_text();
         let interface_type_hash = fingerprint(interface.to_terlan_interface_type_text().as_bytes());
-        let previous = crate::commands::interface_cache::read_interface(&cache_dir, &module_name)
-            .unwrap_or_default();
-        previous_interfaces.insert(module_name.clone(), previous);
+        if state.trace_invalidation {
+            let previous =
+                crate::commands::interface_cache::read_interface(&cache_dir, &module_name)
+                    .unwrap_or_default();
+            previous_interfaces.insert(module_name.clone(), previous);
+        }
         new_interfaces.insert(module_name.clone(), interface_text);
 
         let previous_manifest =
@@ -389,8 +398,7 @@ pub(crate) fn run_check_dir(
         return ExitCode::from(1);
     }
 
-    let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
-    let dependencies = match super::dependencies::source_interfaces(
+    let dependencies = match super::dependencies::inventory(
         dir,
         resolved_roots,
         syntax_cache.as_ref(),
@@ -402,52 +410,27 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
     };
-    let source_graph = if dependencies.is_empty() {
-        None
-    } else {
-        Some(
-            crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
-                parsed_modules
-                    .iter()
-                    .map(|(path, _, syntax)| (path.as_path(), syntax))
-                    .chain(
-                        dependencies
-                            .iter()
-                            .map(|(path, syntax)| (path.as_path(), syntax)),
-                    ),
-                Some(&cache_dir),
-                syntax_cache.as_ref(),
-            ),
-        )
+    let has_dependencies = !dependencies.sources.is_empty();
+    let inventory = evidence::Directory {
+        local: &parsed_modules,
+        dependencies: &dependencies.sources,
+        cache_dir: &cache_dir,
+        cache: syntax_cache.as_ref(),
+        identity: (local.finish(), dependencies.identity),
+    };
+    let can_reuse =
+        state.incremental && modules_to_check.is_empty() && phase_manifest_root.is_none();
+    let Some(graph) = inventory.load(
+        &previous_dependencies,
+        can_reuse,
+        &format!("{:?}/{:?}", state.native_policy, target_profile),
+        state.timings,
+    ) else {
+        return ExitCode::SUCCESS;
     };
     drop(dependencies);
-    // The graph already includes sidecars, shipped dependencies and expanded
-    // declarations. Reloading sources here can overwrite the expanded contracts.
-    let mut standalone = HashMap::new();
-    let interfaces = if let Some(graph) = &source_graph {
-        &graph.interfaces
-    } else {
-        load_interfaces_from_dir(&cache_dir, &mut standalone);
-        crate::formal_pipeline::load_embedded_std_interfaces(
-            &mut standalone,
-            syntax_cache.as_ref(),
-        );
-        if let Some((file, _, _)) = parsed_modules.first() {
-            let required = parsed_modules
-                .iter()
-                .flat_map(|(_, _, module)| {
-                    crate::formal_pipeline::source_dependency_modules(module)
-                })
-                .collect();
-            crate::formal_pipeline::load_required_standard_interfaces(
-                &file.to_string_lossy(),
-                required,
-                &mut standalone,
-                syntax_cache.as_ref(),
-            );
-        }
-        &standalone
-    };
+    let interfaces = &graph.interfaces;
+    let source_graph = has_dependencies.then_some(&graph);
 
     // An empty dependency scan can mean the final provider was removed.
     // Compare against the same manifest used for source invalidation, even
@@ -492,7 +475,7 @@ pub(crate) fn run_check_dir(
                 source,
                 &state,
                 TargetProfileCheckOptions::default(),
-                source_graph.as_ref(),
+                source_graph,
             ) {
                 Ok(_) => continue,
                 Err(_) => {
@@ -853,9 +836,10 @@ use crate::commands::artifacts::{
     collect_syntax_dependency_hashes, fingerprint, DependencyManifest,
 };
 use crate::commands::source_layout::validate_module_layout;
+use crate::formal_pipeline::interface_graph::evidence;
 use crate::terlan_hir::{
-    expand_syntax_shape_imports, load_interfaces_from_dir,
-    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    expand_syntax_shape_imports, resolve_syntax_module_output_with_interfaces,
+    syntax_module_output_to_interface,
 };
 use crate::terlan_typeck::{
     expand_syntax_includes, expand_syntax_macros_with_interfaces, expand_syntax_raw_macros,

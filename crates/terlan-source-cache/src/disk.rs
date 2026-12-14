@@ -110,13 +110,28 @@ impl DiskSourceCache {
     where
         T: Serialize + DeserializeOwned + PartialEq,
     {
+        self.get_or_try_insert_validated(context, source, |_| true, produce)
+    }
+
+    /// Revalidate inputs discovered while producing an artifact. Both callbacks
+    /// run outside the database lock and may consult the same cache.
+    pub fn get_or_try_insert_validated<T, E>(
+        &self,
+        context: &[u8],
+        source: &[u8],
+        accept: impl FnOnce(&T) -> bool,
+        produce: impl FnOnce() -> Result<T, E>,
+    ) -> Result<(T, CacheStatus), E>
+    where
+        T: Serialize + DeserializeOwned + PartialEq,
+    {
         let mut digest = Sha256::new();
         for field in [SCHEMA.as_bytes(), self.revision.as_slice(), context, source] {
             digest.update((field.len() as u64).to_le_bytes());
             digest.update(field);
         }
         let key: Key = digest.finalize().into();
-        if let Some(value) = self.load(&key) {
+        if let Some(value) = self.load(&key).filter(accept) {
             return Ok((value, CacheStatus::Hit));
         }
         let value = produce()?;

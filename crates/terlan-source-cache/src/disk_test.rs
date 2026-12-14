@@ -222,3 +222,28 @@ fn cache_hits_preserve_recency_across_reopen_and_eviction() {
     assert_eq!(value(&cache, b"path", b"third").1, CacheStatus::Hit);
     assert_eq!(value(&cache, b"path", b"second").1, CacheStatus::Miss);
 }
+
+#[test]
+fn rejected_values_are_replaced_only_after_successful_recomputation() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("sources.sqlite3");
+    let open = || DiskSourceCache::open(&path, b"frontend", 16, 4096).unwrap();
+    let cache = open();
+    value(&cache, b"graph", b"first");
+    let failed =
+        cache.get_or_try_insert_validated(b"graph", b"first", |_: &String| false, || Err("failed"));
+    assert_eq!(failed, Err("failed"));
+    assert_eq!(value(&cache, b"graph", b"first").1, CacheStatus::Hit);
+    let replaced = cache.get_or_try_insert_validated(
+        b"graph",
+        b"first",
+        |old: &String| old == "second",
+        || Ok::<_, ()>(value(&cache, b"child", b"second").0),
+    );
+    assert_eq!(replaced, Ok(("second".to_owned(), CacheStatus::Miss)));
+    drop(cache);
+    assert_eq!(
+        value(&open(), b"graph", b"first"),
+        ("second".to_owned(), CacheStatus::Hit)
+    );
+}

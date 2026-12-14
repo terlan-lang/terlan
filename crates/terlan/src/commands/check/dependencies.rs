@@ -1,5 +1,6 @@
 //! Source interfaces for the selected package's declared dependency graph.
 
+use crate::formal_pipeline::interface_graph::evidence::SourceDigest;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -46,6 +47,7 @@ fn dependency_roots(checked_root: &Path) -> Result<Vec<PathBuf>, String> {
 struct Reuse {
     hits: usize,
     misses: usize,
+    digest: SourceDigest,
 }
 
 impl Reuse {
@@ -66,6 +68,20 @@ pub(super) fn source_interfaces(
     cache: Option<&DiskSourceCache>,
     timings: bool,
 ) -> Result<Vec<(PathBuf, SyntaxModuleOutput)>, String> {
+    inventory(checked_root, resolved_roots, cache, timings).map(|inventory| inventory.sources)
+}
+
+pub(super) struct Inventory {
+    pub sources: Vec<(PathBuf, SyntaxModuleOutput)>,
+    pub identity: [u8; 32],
+}
+
+pub(super) fn inventory(
+    checked_root: &Path,
+    resolved_roots: Option<&[PathBuf]>,
+    cache: Option<&DiskSourceCache>,
+    timings: bool,
+) -> Result<Inventory, String> {
     let owned;
     let roots = match resolved_roots {
         Some(roots) => roots,
@@ -91,7 +107,10 @@ pub(super) fn source_interfaces(
     if timings {
         reuse.report(started, true);
     }
-    Ok(sources)
+    Ok(Inventory {
+        sources,
+        identity: reuse.digest.finish(),
+    })
 }
 
 fn read_dependency(
@@ -102,6 +121,7 @@ fn read_dependency(
 ) -> Result<SyntaxModuleOutput, String> {
     let display = path.to_string_lossy();
     let text = crate::support::read_file(&display)?;
+    reuse.digest.record(path, &text);
     let (syntax, status) =
         crate::formal_pipeline::source_artifacts::parse_with_status(cache, &display, &text)
             .map_err(|error| format!("cannot parse dependency {}: {error:?}", path.display()))?;

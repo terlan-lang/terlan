@@ -11,6 +11,7 @@ use crate::terlan_hir::{
 };
 use crate::terlan_syntax::SyntaxModuleOutput;
 
+use super::interface_graph::evidence;
 use super::EMBEDDED_STD_INTERFACES;
 #[path = "interface_loading/linked.rs"]
 mod linked;
@@ -50,7 +51,7 @@ pub(super) fn load_module_interfaces(
             .filter(|entry| entry.module == "std.core" || entry.module.starts_with("std.core."))
             .map(|entry| entry.module.to_string()),
     );
-    load_reachable_interfaces(path, required, &mut interfaces, None, linked);
+    load_reachable_interfaces(path, required, &mut interfaces, None, linked, None);
     interfaces
 }
 
@@ -63,18 +64,26 @@ pub(crate) fn load_required_standard_interfaces(
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
 ) {
-    load_reachable_interfaces(path, required, interfaces, cache, None)
+    load_reachable_interfaces(path, required, interfaces, cache, None, None)
 }
 
-fn load_reachable_interfaces(
+pub(super) fn load_reachable_interfaces(
     path: &str,
     required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
     linked: Option<&mut LinkInterfaces>,
+    inputs: Option<&mut evidence::Inputs>,
 ) {
-    let sources =
-        load_reachable_sources(path, required, interfaces, cache, linked, BTreeSet::new());
+    let sources = load_reachable_sources(
+        path,
+        required,
+        interfaces,
+        cache,
+        linked,
+        BTreeSet::new(),
+        inputs,
+    );
     expand_source_interface_includes(&sources, interfaces);
 }
 
@@ -88,6 +97,7 @@ pub(super) fn load_reachable_sources(
     cache: Option<&DiskSourceCache>,
     mut linked: Option<&mut LinkInterfaces>,
     mut visited: BTreeSet<String>,
+    mut inputs: Option<&mut evidence::Inputs>,
 ) -> BTreeMap<String, SyntaxModuleOutput> {
     if let Some(session) = linked.as_deref_mut() {
         required.extend(session.capabilities().iter().cloned());
@@ -119,16 +129,11 @@ pub(super) fn load_reachable_sources(
             }
             Some(interface)
         };
-        let shipped = crate::commands::source_libraries::imported_std_source_path(
-            &module_name,
-            Path::new(path),
-        )
-        .and_then(|path| {
-            load(
-                &path.to_string_lossy(),
-                &std::fs::read_to_string(&path).ok()?,
-            )
-        });
+        let source = evidence::provider(&module_name, Path::new(path));
+        if let Some(inputs) = inputs.as_deref_mut() {
+            inputs.observe(&module_name, source.as_ref());
+        }
+        let shipped = source.and_then(|(path, text)| load(&path.to_string_lossy(), &text));
         let parsed = shipped.or_else(|| {
             let entry = EMBEDDED_STD_INTERFACES
                 .iter()

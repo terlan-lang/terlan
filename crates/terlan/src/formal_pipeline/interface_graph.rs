@@ -1,11 +1,12 @@
 //! Shared source and dependency inventory for project and batch compilation.
 
+#[path = "interface_graph/evidence.rs"]
+pub(crate) mod evidence;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use crate::terlan_hir::{
-    load_interfaces_from_dir, syntax_module_output_to_interface, ModuleInterface,
-};
+use crate::terlan_hir::{syntax_module_output_to_interface, ModuleInterface};
 use crate::terlan_syntax::SyntaxModuleOutput;
 
 /// The complete visible graph and the source identities its caller validates.
@@ -23,18 +24,22 @@ impl SourceInterfaceGraph {
         cache_dir: Option<&Path>,
         syntax_cache: Option<&terlan_source_cache::DiskSourceCache>,
     ) -> Self {
+        Self::collect_tracked(sources, cache_dir, syntax_cache, None)
+    }
+
+    fn collect_tracked<'a>(
+        sources: impl IntoIterator<Item = (&'a Path, &'a SyntaxModuleOutput)>,
+        cache_dir: Option<&Path>,
+        syntax_cache: Option<&terlan_source_cache::DiskSourceCache>,
+        mut inputs: Option<&mut evidence::Inputs>,
+    ) -> Self {
         let mut timings = super::phase_timings::FormalPipelineTimings::new("source-interfaces");
         let mut directories = BTreeSet::new();
         let mut active_path = None;
         let mut declarations = BTreeMap::new();
         for (path, syntax) in sources {
             active_path.get_or_insert_with(|| path.to_path_buf());
-            directories.insert(
-                path.parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .unwrap_or(Path::new("."))
-                    .to_path_buf(),
-            );
+            directories.insert(source_directory(path).to_path_buf());
             declarations.insert(syntax.module_name.as_str(), syntax);
         }
         let mut interfaces = HashMap::new();
@@ -43,7 +48,7 @@ impl SourceInterfaceGraph {
             .into_iter()
             .chain(directories.iter().map(PathBuf::as_path))
         {
-            load_interfaces_from_dir(directory, &mut interfaces);
+            evidence::load_bundle(directory, &mut interfaces, inputs.as_deref_mut());
         }
         timings.mark("sidecars");
         let mut required = BTreeSet::new();
@@ -64,6 +69,7 @@ impl SourceInterfaceGraph {
                 syntax_cache,
                 None,
                 declarations.keys().map(|name| (*name).to_owned()).collect(),
+                inputs,
             )
         } else {
             BTreeMap::new()
@@ -76,6 +82,12 @@ impl SourceInterfaceGraph {
         timings.mark("expanded-contracts");
         Self { interfaces }
     }
+}
+
+fn source_directory(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 #[cfg(test)]
