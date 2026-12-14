@@ -38,6 +38,7 @@ impl VmActorRuntime {
         owner: VmProcessId,
         operation: &str,
         args: &[ReplValue],
+        declared_atoms: &[String],
     ) -> Result<ReplValue, VmSupervisionError> {
         match (operation, args) {
             ("current_child", [policy, spec]) => self
@@ -64,9 +65,13 @@ impl VmActorRuntime {
                 }
                 Ok(ReplValue::Unit)
             }
-            ("checkpoint" | "append_event" | "restore", _) => {
-                self.source_supervision.persistence(owner, operation, args)
-            }
+            (
+                "checkpoint" | "append_event" | "restore" | "persistence" | "typed_checkpoint"
+                | "typed_restore",
+                _,
+            ) => self
+                .source_supervision
+                .persistence(owner, operation, args, declared_atoms),
             _ => Err(VmSupervisionError::new(
                 VmSupervisionErrorKind::Configuration,
                 "unknown source supervision operation",

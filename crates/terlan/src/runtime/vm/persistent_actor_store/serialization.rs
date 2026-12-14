@@ -112,6 +112,29 @@ pub(super) fn embedded_event_key(actor_id: &VmPersistentActorId, sequence: u64) 
     )
 }
 
+// Existing version-only records stay byte-for-byte compatible.
+fn encode_version(schema: &VmPersistentActorSchema) -> String {
+    match &schema.state_type {
+        None => schema.version.to_string(),
+        Some(identity) => format!("{}:{identity}", schema.version),
+    }
+}
+
+fn decode_schema(id: &str, version: &str) -> Result<VmPersistentActorSchema, String> {
+    let (version, identity) = match version.split_once(':') {
+        None => (version, None),
+        Some((version, identity)) => (version, Some(identity)),
+    };
+    let schema = VmPersistentActorSchema::new(
+        hex_decode_string(id)?,
+        parse_u64(version, "schema version")?,
+    )?;
+    match identity {
+        None => Ok(schema),
+        Some(identity) => schema.typed(identity),
+    }
+}
+
 pub(super) fn encode_snapshot_record(
     snapshot: &VmPersistentActorSnapshot,
 ) -> Result<String, String> {
@@ -119,7 +142,7 @@ pub(super) fn encode_snapshot_record(
         "snapshot\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
         hex_encode(snapshot.actor_id.as_str().as_bytes()),
         hex_encode(snapshot.schema.id.as_bytes()),
-        snapshot.schema.version,
+        encode_version(&snapshot.schema),
         snapshot.generation,
         snapshot.last_event_sequence,
         encode_repl_value(&snapshot.state)?,
@@ -134,7 +157,7 @@ pub(super) fn encode_event_record(event: &VmPersistentActorEvent) -> Result<Stri
         "event\t{}\t{}\t{}\t{}\t{}",
         hex_encode(event.actor_id.as_str().as_bytes()),
         hex_encode(event.schema.id.as_bytes()),
-        event.schema.version,
+        encode_version(&event.schema),
         event.sequence,
         encode_repl_value(&event.payload)?
     ))
@@ -146,10 +169,7 @@ pub(super) fn parse_file_backed_record(line: &str) -> Result<FileBackedRecord, S
         ["snapshot", actor, schema_id, schema_version, generation, last_event_sequence, state, mailbox, timers, resources] => {
             Ok(FileBackedRecord::Snapshot(VmPersistentActorSnapshot::new(
                 VmPersistentActorId::new(hex_decode_string(actor)?)?,
-                VmPersistentActorSchema::new(
-                    hex_decode_string(schema_id)?,
-                    parse_u64(schema_version, "schema version")?,
-                )?,
+                decode_schema(schema_id, schema_version)?,
                 parse_u64(generation, "snapshot generation")?,
                 parse_repl_value(state)?,
                 parse_repl_values(mailbox)?,
@@ -163,10 +183,7 @@ pub(super) fn parse_file_backed_record(line: &str) -> Result<FileBackedRecord, S
         ["event", actor, schema_id, schema_version, sequence, payload] => {
             Ok(FileBackedRecord::Event(VmPersistentActorEvent::new(
                 VmPersistentActorId::new(hex_decode_string(actor)?)?,
-                VmPersistentActorSchema::new(
-                    hex_decode_string(schema_id)?,
-                    parse_u64(schema_version, "schema version")?,
-                )?,
+                decode_schema(schema_id, schema_version)?,
                 parse_u64(sequence, "event sequence")?,
                 parse_repl_value(payload)?,
             )?))

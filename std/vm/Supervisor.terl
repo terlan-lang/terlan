@@ -3,8 +3,11 @@
  */
 module std.vm.Supervisor.
 
-import std.core.{Error, Result, Unit}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result, Unit}.
 import std.vm.Bytes.
+import std.vm.PersistentActor.{Persistable}.
 import std.vm.Process.{Entry, Process}.
 
 pub type OneForOne.
@@ -204,6 +207,91 @@ pub struct RecoveryState {
     state: Bytes,
     events: List[PersistedEvent],
 }.
+
+/**
+ * Names the durable schema expected by one concrete state type.
+ */
+pub struct PersistentSchema[State] {
+    #name: String,
+    #version: Int,
+}.
+
+/**
+ * Builds a schema witness. The current supervised child validates its binding.
+ */
+pub persistent_schema[State](name: String, version: Int): PersistentSchema[State] ->
+    PersistentSchema {#name: name, #version: version}.
+
+/**
+ * A capability scoped to the supervised process that acquired it.
+ * Replacement processes must acquire a new capability before restoring.
+ */
+pub struct Persistence[State] {
+    #binding: {Int, String, String, Int, String},
+}.
+
+/**
+ * Durable state with its checked schema identity and event position.
+ */
+pub struct RestoredSnapshot[State] {
+    schema: String,
+    version: Int,
+    sequence: Int,
+    state: State,
+}.
+
+@target.vm {process_mailbox: true}
+@compiler.native {std.vm.supervisor.persistence}
+acquire_persistence[State: Persistable](
+    supervisor: Supervisor,
+    schema: PersistentSchema[State],
+): Result[{Int, String, String, Int, String}, SupervisorError].
+
+/**
+ * Acquires a typed store only from the current durable child binding.
+ */
+@target.vm {process_mailbox: true}
+pub (supervisor: Supervisor) persistence[State: Persistable](
+    schema: PersistentSchema[State],
+): Result[Persistence[State], SupervisorError] ->
+    case acquire_persistence[State](supervisor, schema) {
+        Ok(binding) -> Ok(Persistence {#binding: binding});
+        Err(reason) -> Err(reason)
+    }.
+
+/**
+ * Atomically publishes typed state after structural serialization succeeds.
+ */
+@target.vm {process_mailbox: true}
+@compiler.native {std.vm.supervisor.typed_checkpoint}
+pub (store: Persistence[State]) checkpoint[State: Persistable](sequence: Int, state: State): Result[Unit, SupervisorError].
+
+@target.vm {process_mailbox: true}
+@compiler.native {std.vm.supervisor.typed_restore}
+restore_persistence[State: Persistable](
+    store: Persistence[State],
+): Result[Option[{String, Int, Int, State}], SupervisorError].
+
+/**
+ * Reads the last validated snapshot. No checkpoint yet returns Ok(None).
+ */
+@target.vm {process_mailbox: true}
+pub (store: Persistence[State]) restore[State: Persistable](): Result[Option[RestoredSnapshot[State]], SupervisorError] ->
+    case restore_persistence[State](store) {
+        Ok(Some({schema, version, sequence, state})) ->
+            Ok(
+                Some(
+                    RestoredSnapshot {
+                        schema: schema,
+                        version: version,
+                        sequence: sequence,
+                        state: state,
+                    },
+                ),
+            );
+        Ok(None) -> Ok(None);
+        Err(reason) -> Err(reason)
+    }.
 
 /**
  * Stores a durable snapshot for the calling supervised child.

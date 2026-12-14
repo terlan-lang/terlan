@@ -58,13 +58,19 @@ pub(crate) fn encode_tetf_checkpoint(
             Policy::Merge => 3,
             Policy::ExplicitUserResolution => 4,
         })?;
-        encode_value(&entry.value, declared_atoms, &mut bytes, 0)?;
+        encode_value(
+            &entry.value,
+            declared_atoms,
+            &mut bytes,
+            0,
+            super::RecordOrder::Alphabetical,
+        )?;
     }
     Ok(bytes.into_vec())
 }
 
 /// Counts borrowed source values before allocating the encoded representation.
-fn validate_value_budget(
+pub(super) fn validate_value_budget(
     value: &super::ReplValue,
     remaining: &mut usize,
     depth: usize,

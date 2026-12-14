@@ -190,7 +190,7 @@ fn stopped_reaped_sibling_does_not_break_group_restart() {
     runtime.take_supervised_start().unwrap();
     runtime.take_supervised_start().unwrap();
     runtime
-        .supervised_operation(owner, "stop_child", &[policy.clone(), first])
+        .supervised_operation(owner, "stop_child", &[policy.clone(), first], &[])
         .unwrap();
     runtime.reap_exited_actors().unwrap();
     assert!(runtime.processes().get(old_first).is_none());
@@ -220,7 +220,7 @@ fn owner_exit_terminates_a_child_already_waiting_for_shutdown() {
         .unwrap();
     runtime.take_supervised_start().unwrap();
     runtime
-        .supervised_operation(owner, "stop_child", &[policy, declaration])
+        .supervised_operation(owner, "stop_child", &[policy, declaration], &[])
         .unwrap();
     assert!(runtime.is_alive(child));
     runtime.exit_actor(owner, VmExitReason::Normal).unwrap();
@@ -255,3 +255,6 @@ fn source_errors_preserve_configuration_and_lifecycle_categories() {
     assert_eq!(error.kind(), ChildLifecycle);
     assert_eq!(error.message(), "child has no running process");
 }
+
+#[path = "typed_test.rs"]
+mod typed;

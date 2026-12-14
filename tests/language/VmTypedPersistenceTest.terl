@@ -1,0 +1,101 @@
+module tests.language.VmTypedPersistenceTest.
+
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.
+import std.core.Result.{Ok}.
+import std.io.Directory.
+import std.vm.Process.{ActorMessage, Entry, Process}.
+import std.vm.Supervisor.{OneForOne, Permanent, Persistence, SupervisorError}.
+import std.vm.{Message, Process, Supervisor}.
+
+pub struct Inventory {
+    units: Int,
+    bins: List[{Int, String}],
+}.
+
+pub store(): Result[Persistence[Inventory], SupervisorError] ->
+    let policy = Supervisor.root(731, OneForOne, 3, 100);
+    policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
+
+pub spawn_731(): Unit ->
+    let parent = Message.unwrap[Process[Int]](Process.receive[Process[Int]]());
+    let state = Inventory {units: 41, bins: [{3, "ready"}]};
+    let committed =
+        (when {
+    Ok(binding) <- store();
+    Ok(None) <- binding.restore();
+    Ok(_) <- binding.checkpoint(7, state)
+} else {
+    _ -> 0
+};
+41);
+    _ <- Process.send[Int](parent, Message.wrap[Int](committed));
+    Process.fail(Process.exit_reason(7)).
+
+pub spawn_732(): Unit ->
+    let parent = Message.unwrap[Process[Int]](Process.receive[Process[Int]]());
+    let restored =
+        (when {
+    Ok(binding) <- store();
+    Ok(Some(snapshot)) <- binding.restore();
+    [{count, status}] <- snapshot.state.bins
+} else {
+    _ -> 0
+};
+if {
+    snapshot.schema == "Stock"
+        and snapshot.version == 2
+        and snapshot.sequence == 7
+        and count == 3
+        and status == "ready" -> snapshot.state.units;
+    _ -> 0
+});
+    _ <- Process.send[Int](parent, Message.wrap[Int](restored));
+    _ <- Process.receive[Process[Int]]();
+    Unit.
+
+pub restart(path: String): Bool ->
+    let policy = Supervisor.root(731, OneForOne, 3, 100);
+    let spec =
+        Supervisor.child_spec[Entry[Process[Int]]](
+            1,
+            Process.entry[Process[Int]](731),
+            Permanent,
+            0,
+            0,
+            0,
+            0,
+        );
+    let recovery = Supervisor.recovery[Process[Int]](path, "Stock", 2, Process.entry[Process[Int]](732));
+    when {
+        Ok(first) <- Supervisor.start_persistent_child[Process[Int]](policy, spec, recovery)
+    } else {
+        _ -> false
+    };
+    let parent = Process.current[Int]();
+    _ <- Process.send[Process[Int]](first, Message.wrap[Process[Int]](parent));
+    let committed = Message.unwrap[Int](Process.receive[Int]());
+    when {
+        Ok(next) <- Supervisor.current_child[Process[Int]](policy, spec)
+    } else {
+        _ -> false
+    };
+    _ <- Process.send[Process[Int]](next, Message.wrap[Process[Int]](parent));
+    let restored = Message.unwrap[Int](Process.receive[Int]());
+    when {
+        Ok(_) <- Supervisor.stop_child[Process[Int]](policy, spec)
+    } else {
+        _ -> false
+    };
+    first != next and committed == 41 and restored == 41.
+
+@test
+pub replacement_restores_a_typed_inventory(): Bool ->
+    case Directory.create_temporary("terlan-typed-recovery-") {
+        Ok(directory) ->
+            let passed = restart(directory + "/stock.log");
+            _ <- Directory.remove_all(directory);
+            passed;
+        Err(_) -> false
+    }.

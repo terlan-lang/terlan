@@ -32,7 +32,19 @@ impl PureNativeBoundary {
             ("start_persistent_child", [policy, spec, recovery]) => {
                 self.admit_supervised_child(actors, context.actor(), policy, spec, Some(recovery))
             }
-            _ => actors.supervised_operation(context.actor(), operation, args),
+            _ => {
+                let atoms = if matches!(operation, "typed_checkpoint" | "typed_restore") {
+                    context
+                        .managed_ref()
+                        .layout_registry()
+                        .atom_identities()
+                        .map(str::to_owned)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                actors.supervised_operation(context.actor(), operation, args, &atoms)
+            }
         };
         let value = match result {
             Ok(value) => ReplValue::Record {

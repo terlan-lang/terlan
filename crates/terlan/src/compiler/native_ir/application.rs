@@ -44,6 +44,7 @@ mod source_constructors;
 mod typed_calls;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use typed_calls::resolve_typed_source_calls;
+mod persistence;
 mod struct_instances;
 mod structural_patterns;
 pub(super) mod transparent_aliases;
@@ -424,6 +425,7 @@ impl NativeModule {
             Ok(())
         })?;
         struct_instances::retain(&mut normalized_cores, &mut specialization_budget)?;
+        persistence::seal(&mut normalized_cores)?;
         timings.mark("late-normalization-and-struct-retention");
         let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();
         let constructor_layouts =

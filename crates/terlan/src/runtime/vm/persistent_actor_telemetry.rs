@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::model_sync::VmModelSyncChange;
 use super::persistent_actor_store::{
-    VmPersistentActorEvent, VmPersistentActorId, VmPersistentActorReplay, VmPersistentActorSchema,
-    VmPersistentActorSnapshot, VmPersistentActorStoreAdapter, VmPersistentActorStoreOutcome,
+    VmPersistentActorEvent, VmPersistentActorId, VmPersistentActorReplay,
+    VmPersistentActorReplayResult, VmPersistentActorSchema, VmPersistentActorSnapshot,
+    VmPersistentActorStoreAdapter, VmPersistentActorStoreOutcome,
 };
 
 #[path = "persistent_actor_telemetry/lifecycle_finish.rs"]
@@ -331,10 +332,7 @@ impl<A: VmPersistentActorStoreAdapter> VmPersistentActorTelemetryLifecycle<A> {
     pub(crate) fn replay(
         &mut self,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<
-        Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome>,
-        VmPersistentActorTelemetryLifecycleError,
-    > {
+    ) -> Result<VmPersistentActorReplayResult, VmPersistentActorTelemetryLifecycleError> {
         let replay = self.adapter.replay(&self.actor_id, expected_schema);
         match &replay {
             Ok(replayed) => self.emit_replay_lifecycle(replayed)?,

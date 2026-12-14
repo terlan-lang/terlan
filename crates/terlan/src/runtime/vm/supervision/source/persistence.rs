@@ -3,6 +3,9 @@
 use super::*;
 use crate::runtime::vm::persistent_actor_store::*;
 
+#[path = "typed.rs"]
+mod typed;
+
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 const MAX_STORE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -28,6 +31,7 @@ impl VmSourceSupervision {
         owner: VmProcessId,
         operation: &str,
         arguments: &[ReplValue],
+        declared_atoms: &[String],
     ) -> Result<ReplValue, VmSupervisionError> {
         let (key, child) = self
             .children
@@ -56,6 +60,20 @@ impl VmSourceSupervision {
             nonnegative(recovery, "version", 3)?,
         )
         .map_err(|message| VmSupervisionError::new(Configuration, message))?;
+        if matches!(
+            operation,
+            "persistence" | "typed_checkpoint" | "typed_restore"
+        ) {
+            return typed::Binding {
+                store: &mut store,
+                actor,
+                schema,
+                owner,
+                policy: &self.roots[&key.0].policy,
+                declared_atoms,
+            }
+            .run(operation, arguments);
+        }
         match (operation, arguments) {
             ("checkpoint", [ReplValue::Int(sequence), state @ ReplValue::Bytes(bytes)])
                 if *sequence >= 0 =>

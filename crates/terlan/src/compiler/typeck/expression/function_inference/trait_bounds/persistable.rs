@@ -54,6 +54,7 @@ pub(super) fn check(
                         "std.vm.Process",
                         "Process" | "Entry" | "Timer" | "Monitor" | "Resource" | "ResourceKind"
                     ) | ("std.vm.Message", "Message")
+                        | ("std.vm.Supervisor", "Persistence")
                         | ("std.vm.NativeBridge", "NativeBridge")
                 ) {
                     return Err(reject(format!("{} belongs to an actor", pretty_type(&ty))));

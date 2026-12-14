@@ -19,6 +19,37 @@ const MAX_NESTING_DEPTH: usize = 128;
 const PROFILE_RUNTIME_TERM: u8 = 1;
 const PROFILE_DISTRIBUTION_ENVELOPE: u8 = 2;
 const PROFILE_LOGICAL_CHECKPOINT: u8 = 3;
+const PROFILE_ACTOR_STATE: u8 = 4;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RecordOrder {
+    Alphabetical,
+    Declaration,
+}
+
+pub(crate) use decoder::decode_actor_state;
+
+/// One logical actor state. Charge the entire graph before allocating output.
+pub(crate) fn encode_actor_state(
+    value: &ReplValue,
+    declared_atoms: &[String],
+    maximum: usize,
+) -> super::VmRuntimeResult<Vec<u8>> {
+    let mut remaining = checkpoint::MAX_VALUES;
+    checkpoint::validate_value_budget(value, &mut remaining, 0)?;
+    let mut bytes = EncodingBuffer::new(maximum);
+    bytes.extend_from_slice(MAGIC)?;
+    bytes.push(VERSION)?;
+    bytes.push(PROFILE_ACTOR_STATE)?;
+    encode_value(
+        value,
+        declared_atoms,
+        &mut bytes,
+        0,
+        RecordOrder::Declaration,
+    )?;
+    Ok(bytes.into_vec())
+}
 
 const TAG_UNIT: u8 = 0x01;
 const TAG_FALSE: u8 = 0x02;
@@ -136,7 +167,13 @@ pub(crate) fn encode_tetf(value: &ReplValue, declared_atoms: &[String]) -> Resul
     bytes.extend_from_slice(MAGIC)?;
     bytes.push(VERSION)?;
     bytes.push(PROFILE_RUNTIME_TERM)?;
-    encode_value(value, declared_atoms, &mut bytes, 0)?;
+    encode_value(
+        value,
+        declared_atoms,
+        &mut bytes,
+        0,
+        RecordOrder::Alphabetical,
+    )?;
     Ok(bytes.into_vec())
 }
 
@@ -204,7 +241,13 @@ pub(crate) fn encode_tetf_distribution_envelope_bounded(
     for reference in &envelope.refs {
         encode_vm_ref(reference, &mut bytes)?;
     }
-    encode_value(&envelope.payload, declared_atoms, &mut bytes, 0)?;
+    encode_value(
+        &envelope.payload,
+        declared_atoms,
+        &mut bytes,
+        0,
+        RecordOrder::Alphabetical,
+    )?;
     Ok(bytes.into_vec())
 }
 
@@ -214,6 +257,7 @@ fn encode_value(
     declared_atoms: &[String],
     bytes: &mut EncodingBuffer,
     depth: usize,
+    order: RecordOrder,
 ) -> Result<(), String> {
     if depth >= MAX_NESTING_DEPTH {
         return Err(format!(
@@ -277,7 +321,7 @@ fn encode_value(
             bytes.push(TAG_TUPLE)?;
             write_len(bytes, items.len())?;
             for item in items {
-                encode_value(item, declared_atoms, bytes, depth + 1)?;
+                encode_value(item, declared_atoms, bytes, depth + 1, order)?;
             }
         }
         ReplValue::Record { name, fields } => {
@@ -297,22 +341,30 @@ fn encode_value(
                     pair[0].0
                 ));
             }
+            // Canonical wire records sort by name. An actor checkpoint
+            // must round-trip the exact field order of its native layout.
+            if order == RecordOrder::Declaration {
+                ordered.clear();
+                ordered.extend(fields);
+            }
             for (field, value) in ordered {
                 validate_record_field(field)?;
                 write_text(bytes, field)?;
-                encode_value(value, declared_atoms, bytes, depth + 1)?;
+                encode_value(value, declared_atoms, bytes, depth + 1, order)?;
             }
         }
         ReplValue::List(items) => {
             bytes.push(TAG_LIST)?;
             write_len(bytes, items.len())?;
             for item in items {
-                encode_value(item, declared_atoms, bytes, depth + 1)?;
+                encode_value(item, declared_atoms, bytes, depth + 1, order)?;
             }
         }
-        ReplValue::Map(entries) => encode_map(entries, declared_atoms, bytes, depth)?,
+        ReplValue::Map(entries) => encode_map(entries, declared_atoms, bytes, depth, order)?,
         #[cfg(test)]
-        ReplValue::MapIndexed(map) => encode_map(&map.to_entries(), declared_atoms, bytes, depth)?,
+        ReplValue::MapIndexed(map) => {
+            encode_map(&map.to_entries(), declared_atoms, bytes, depth, order)?
+        }
         ReplValue::Set(items) => {
             bytes.push(TAG_SET)?;
             bytes.require(4)?;
@@ -323,7 +375,7 @@ fn encode_value(
                 // Duplicates may use the entire original item budget, even when
                 // previous unique items have exhausted the remaining budget.
                 let mut encoded = EncodingBuffer::new(maximum);
-                encode_value(item, declared_atoms, &mut encoded, depth + 1)?;
+                encode_value(item, declared_atoms, &mut encoded, depth + 1, order)?;
                 let encoded = encoded.into_vec();
                 if !ordered.contains(&encoded) {
                     remaining = remaining
@@ -428,6 +480,7 @@ fn encode_map(
     declared_atoms: &[String],
     bytes: &mut EncodingBuffer,
     depth: usize,
+    order: RecordOrder,
 ) -> super::VmRuntimeResult<()> {
     bytes.push(TAG_MAP)?;
     write_len(bytes, entries.len())?;
@@ -438,7 +491,7 @@ fn encode_map(
     let mut ordered = Vec::with_capacity(entries.len());
     for (key, value) in entries {
         let mut encoded = EncodingBuffer::new(remaining);
-        encode_value(key, declared_atoms, &mut encoded, depth + 1)?;
+        encode_value(key, declared_atoms, &mut encoded, depth + 1, order)?;
         let encoded = encoded.into_vec();
         remaining -= encoded.len();
         ordered.push((encoded, value));
@@ -449,7 +502,7 @@ fn encode_map(
     }
     for (key, value) in ordered {
         bytes.extend_from_slice(&key)?;
-        encode_value(value, declared_atoms, bytes, depth + 1)?;
+        encode_value(value, declared_atoms, bytes, depth + 1, order)?;
     }
     Ok(())
 }

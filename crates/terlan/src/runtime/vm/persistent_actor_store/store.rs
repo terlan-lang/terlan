@@ -30,6 +30,9 @@ impl VmPersistentActorId {
 pub(crate) struct VmPersistentActorSchema {
     pub(crate) id: String,
     pub(crate) version: u64,
+    /// None denotes the byte-oriented protocol. A schema name supplied by
+    /// an application cannot impersonate a typed checkpoint.
+    pub(crate) state_type: Option<String>,
 }
 
 impl VmPersistentActorSchema {
@@ -41,7 +44,23 @@ impl VmPersistentActorSchema {
         if version == 0 {
             return Err("error[vm_persistent_actor]: schema version must be non-zero".to_string());
         }
-        Ok(Self { id, version })
+        Ok(Self {
+            id,
+            version,
+            state_type: None,
+        })
+    }
+
+    pub(crate) fn typed(mut self, digest: &str) -> Result<Self, String> {
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        {
+            return Err("invalid persistence type fingerprint".into());
+        }
+        self.state_type = Some(digest.to_owned());
+        Ok(self)
     }
 }
 
@@ -210,6 +229,11 @@ pub(crate) enum VmPersistentActorStoreOutcome {
     },
 }
 
+/// Only failed replays allocate an outcome. Successful writes continue to
+/// return their event directly, even when the schema carries a fingerprint.
+pub(crate) type VmPersistentActorReplayResult =
+    Result<VmPersistentActorReplay, Box<VmPersistentActorStoreOutcome>>;
+
 /// Explicit adapter contract shared by VM-owned persistent actor stores.
 pub(crate) trait VmPersistentActorStoreAdapter {
     fn store_snapshot(
@@ -232,7 +256,7 @@ pub(crate) trait VmPersistentActorStoreAdapter {
         &self,
         actor_id: &VmPersistentActorId,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome>;
+    ) -> VmPersistentActorReplayResult;
 }
 
 /// Deterministic in-memory adapter used by VM replay and adversarial tests.
@@ -406,18 +430,18 @@ impl VmPersistentActorStoreAdapter for VmInMemoryPersistentActorStore {
         &self,
         actor_id: &VmPersistentActorId,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome> {
+    ) -> VmPersistentActorReplayResult {
         let Some(snapshot) = self.load_snapshot(actor_id) else {
-            return Err(VmPersistentActorStoreOutcome::MissingSnapshot(
+            return Err(Box::new(VmPersistentActorStoreOutcome::MissingSnapshot(
                 actor_id.clone(),
-            ));
+            )));
         };
         if &snapshot.schema != expected_schema {
-            return Err(Self::incompatible_schema(
+            return Err(Box::new(Self::incompatible_schema(
                 actor_id.clone(),
                 expected_schema.clone(),
                 snapshot.schema.clone(),
-            ));
+            )));
         }
         Ok(VmPersistentActorReplay {
             snapshot: snapshot.clone(),
@@ -536,7 +560,7 @@ impl VmPersistentActorStoreAdapter for VmFileBackedPersistentActorStore {
         &self,
         actor_id: &VmPersistentActorId,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome> {
+    ) -> VmPersistentActorReplayResult {
         self.inner.replay(actor_id, expected_schema)
     }
 }
@@ -674,7 +698,7 @@ impl VmPersistentActorStoreAdapter for VmEmbeddedKeyValuePersistentActorStore {
         &self,
         actor_id: &VmPersistentActorId,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome> {
+    ) -> VmPersistentActorReplayResult {
         self.inner.replay(actor_id, expected_schema)
     }
 }
@@ -834,7 +858,7 @@ impl VmPersistentActorStoreAdapter for VmDatabaseBackedPersistentActorStore {
         &self,
         actor_id: &VmPersistentActorId,
         expected_schema: &VmPersistentActorSchema,
-    ) -> Result<VmPersistentActorReplay, VmPersistentActorStoreOutcome> {
+    ) -> VmPersistentActorReplayResult {
         self.inner.replay(actor_id, expected_schema)
     }
 }

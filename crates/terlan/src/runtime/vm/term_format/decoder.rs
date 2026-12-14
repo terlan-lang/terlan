@@ -15,6 +15,24 @@ pub(crate) use checkpoint::decode_tetf_checkpoint;
 #[cfg(test)]
 use super::{PROFILE_RUNTIME_TERM, TAG_TYPE};
 
+/// Decode a single bounded actor graph under the restoring image's atom table.
+pub(crate) fn decode_actor_state(
+    bytes: &[u8],
+    declared_atoms: &[String],
+    maximum: usize,
+) -> Result<ReplValue, String> {
+    if bytes.len() > maximum {
+        return Err("error[tetf_size]: actor state exceeds storage limit".into());
+    }
+    let mut decoder = Decoder::new(bytes, declared_atoms);
+    decoder.read_header(super::PROFILE_ACTOR_STATE)?;
+    decoder.remaining_value_slots = super::checkpoint::MAX_VALUES - 1;
+    decoder.order = super::RecordOrder::Declaration;
+    let value = decoder.decode_value(0)?;
+    decoder.finish()?;
+    Ok(value)
+}
+
 /// Decodes one complete Terlan-owned runtime value.
 ///
 /// Inputs:
@@ -82,6 +100,7 @@ struct Decoder<'a> {
     offset: usize,
     declared_atoms: &'a [String],
     remaining_value_slots: usize,
+    order: super::RecordOrder,
 }
 
 impl<'a> Decoder<'a> {
@@ -91,6 +110,7 @@ impl<'a> Decoder<'a> {
             offset: 0,
             declared_atoms,
             remaining_value_slots: usize::MAX,
+            order: super::RecordOrder::Alphabetical,
         }
     }
 
@@ -227,20 +247,23 @@ impl<'a> Decoder<'a> {
         self.require_remaining_items(len, 2)?;
         self.reserve_value_slots(len)?;
         let mut fields = Vec::with_capacity(len);
-        let mut previous_field = None::<String>;
+        let mut seen = std::collections::HashSet::new();
         for _ in 0..len {
             let field = self.read_text()?;
             super::validate_record_field(&field)?;
-            if previous_field
-                .as_ref()
-                .is_some_and(|previous| previous >= &field)
+            if self.order == super::RecordOrder::Declaration {
+                if !seen.insert(field.clone()) {
+                    return Err("error[tetf_canonical]: duplicate actor state field".into());
+                }
+            } else if fields
+                .last()
+                .is_some_and(|(previous, _)| previous >= &field)
             {
                 return Err(
                     "error[tetf_canonical]: record fields must be strictly ordered".to_string(),
                 );
             }
             let value = self.decode_value(depth + 1)?;
-            previous_field = Some(field.clone());
             fields.push((field, value));
         }
         Ok(ReplValue::Record { name, fields })

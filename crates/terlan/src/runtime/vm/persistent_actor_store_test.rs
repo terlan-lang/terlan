@@ -44,6 +44,29 @@ fn vm_persistent_actor_store_replays_snapshot_and_events_deterministically() {
 }
 
 #[test]
+fn replay_preserves_missing_actor_and_conflicting_type_fingerprints() {
+    let mut store = VmInMemoryPersistentActorStore::new();
+    let id = actor_id("counter");
+    let stored = schema("Count", 1).typed(&"a".repeat(64)).unwrap();
+    let requested = schema("Count", 1).typed(&"b".repeat(64)).unwrap();
+    assert_eq!(
+        *store.replay(&id, &requested).unwrap_err(),
+        VmPersistentActorStoreOutcome::MissingSnapshot(id.clone())
+    );
+    let checkpoint = snapshot(id.clone(), stored.clone(), 1, ReplValue::Int(42), 0);
+    assert_snapshot_stored(store.store_snapshot(checkpoint.clone()));
+    assert_eq!(
+        *store.replay(&id, &requested).unwrap_err(),
+        VmPersistentActorStoreOutcome::IncompatibleSchema {
+            actor_id: id.clone(),
+            expected: requested,
+            actual: stored.clone(),
+        }
+    );
+    assert_eq!(store.replay(&id, &stored).unwrap().snapshot, checkpoint);
+}
+
+#[test]
 fn vm_persistent_actor_store_rejects_stale_snapshot_and_schema_drift() {
     let mut store = VmInMemoryPersistentActorStore::new();
     let actor_id = actor_id("session-1");
