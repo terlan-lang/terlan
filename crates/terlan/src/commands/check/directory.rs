@@ -383,8 +383,6 @@ pub(crate) fn run_check_dir(
         return ExitCode::from(1);
     }
 
-    let mut interfaces: HashMap<String, ModuleInterface> = HashMap::new();
-    load_interfaces_from_dir(&cache_dir, &mut interfaces);
     let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let dependencies = match super::dependencies::source_interfaces(
         dir,
@@ -416,26 +414,38 @@ pub(crate) fn run_check_dir(
             ),
         )
     };
-    if let Some(graph) = &source_graph {
-        interfaces.extend(graph.interfaces.clone());
-    }
-    crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces, syntax_cache.as_ref());
-    if let Some((file, _, _)) = parsed_modules.first() {
-        let required = parsed_modules
-            .iter()
-            .flat_map(|(_, _, module)| crate::formal_pipeline::source_dependency_modules(module))
-            .collect();
-        crate::formal_pipeline::load_required_standard_interfaces(
-            &file.to_string_lossy(),
-            required,
-            &mut interfaces,
+    drop(dependencies);
+    // The graph already includes sidecars, shipped dependencies and expanded
+    // declarations. Reloading sources here can overwrite the expanded contracts.
+    let mut standalone = HashMap::new();
+    let interfaces = if let Some(graph) = &source_graph {
+        &graph.interfaces
+    } else {
+        load_interfaces_from_dir(&cache_dir, &mut standalone);
+        crate::formal_pipeline::load_embedded_std_interfaces(
+            &mut standalone,
             syntax_cache.as_ref(),
         );
-    }
+        if let Some((file, _, _)) = parsed_modules.first() {
+            let required = parsed_modules
+                .iter()
+                .flat_map(|(_, _, module)| {
+                    crate::formal_pipeline::source_dependency_modules(module)
+                })
+                .collect();
+            crate::formal_pipeline::load_required_standard_interfaces(
+                &file.to_string_lossy(),
+                required,
+                &mut standalone,
+                syntax_cache.as_ref(),
+            );
+        }
+        &standalone
+    };
 
-    if state.incremental && !dependencies.is_empty() {
+    if state.incremental && source_graph.is_some() {
         for (file, _, syntax) in &parsed_modules {
-            let current = collect_syntax_dependency_hashes(syntax, &interfaces, Some(file), None);
+            let current = collect_syntax_dependency_hashes(syntax, interfaces, Some(file), None);
             let previous =
                 crate::commands::interface_cache::read_manifest(&cache_dir, &syntax.module_name);
             if previous.is_none_or(|manifest| manifest.dependencies != current) {
@@ -483,7 +493,7 @@ pub(crate) fn run_check_dir(
         }
 
         let (mut syntax_output, imported_macro_diagnostics) =
-            expand_syntax_macros_with_interfaces(syntax_output.clone(), &interfaces);
+            expand_syntax_macros_with_interfaces(syntax_output.clone(), interfaces);
         if !imported_macro_diagnostics.is_empty() {
             for diag in &imported_macro_diagnostics {
                 crate::support::emit_diagnostic(
@@ -498,7 +508,7 @@ pub(crate) fn run_check_dir(
             has_errors = true;
             continue;
         }
-        if let Err(error) = expand_syntax_shape_imports(&mut syntax_output, &interfaces) {
+        if let Err(error) = expand_syntax_shape_imports(&mut syntax_output, interfaces) {
             let (message, span_start, span_end) = match error {
                 crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span) => {
                     (message, span.start, span.end)
@@ -517,7 +527,7 @@ pub(crate) fn run_check_dir(
         }
 
         let resolved =
-            resolve_syntax_module_output_with_interfaces(&syntax_output, &interfaces).module;
+            resolve_syntax_module_output_with_interfaces(&syntax_output, interfaces).module;
         let resolve_diagnostics = resolved
             .diagnostics
             .iter()
@@ -729,7 +739,7 @@ pub(crate) fn run_check_dir(
                     core_ir_hash,
                 },
                 core_proof_coverage,
-                &collect_syntax_dependency_hashes(&syntax_output, &interfaces, Some(file), None),
+                &collect_syntax_dependency_hashes(&syntax_output, interfaces, Some(file), None),
                 &[
                     create_phase("parse", "ok", Vec::new()),
                     macro_output,
@@ -749,7 +759,7 @@ pub(crate) fn run_check_dir(
             continue;
         }
         let dependency_hashes =
-            collect_syntax_dependency_hashes(&syntax_output, &interfaces, Some(file), None);
+            collect_syntax_dependency_hashes(&syntax_output, interfaces, Some(file), None);
         let manifest = DependencyManifest {
             module: module_name.clone(),
             syntax_contract_identity: syntax_contract_identity.clone(),
@@ -781,7 +791,7 @@ pub(crate) fn run_check_dir(
                     &file.to_string_lossy(),
                     source,
                     &syntax_output,
-                    &interfaces,
+                    interfaces,
                     &core,
                     &state,
                 )
@@ -834,7 +844,6 @@ use crate::commands::source_layout::validate_module_layout;
 use crate::terlan_hir::{
     expand_syntax_shape_imports, load_interfaces_from_dir,
     resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
-    ModuleInterface,
 };
 use crate::terlan_typeck::{
     expand_syntax_includes, expand_syntax_macros_with_interfaces, expand_syntax_raw_macros,

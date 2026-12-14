@@ -68,17 +68,32 @@ pub(crate) fn load_required_standard_interfaces(
 
 fn load_reachable_interfaces(
     path: &str,
+    required: BTreeSet<String>,
+    interfaces: &mut HashMap<String, ModuleInterface>,
+    cache: Option<&DiskSourceCache>,
+    linked: Option<&mut LinkInterfaces>,
+) {
+    let sources =
+        load_reachable_sources(path, required, interfaces, cache, linked, BTreeSet::new());
+    expand_source_interface_includes(&sources, interfaces);
+}
+
+/// Load providers outside the supplied inventory. The caller seeds `visited`
+/// only with declarations whose direct dependencies are already in `required`.
+/// Return inherited declarations for expansion with the caller's complete graph.
+pub(super) fn load_reachable_sources(
+    path: &str,
     mut required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
     cache: Option<&DiskSourceCache>,
     mut linked: Option<&mut LinkInterfaces>,
-) {
+    mut visited: BTreeSet<String>,
+) -> BTreeMap<String, SyntaxModuleOutput> {
     if let Some(session) = linked.as_deref_mut() {
         required.extend(session.capabilities().iter().cloned());
     } else {
         required.extend(receiver_capability_modules(cache));
     }
-    let mut visited = BTreeSet::new();
     let mut source_modules = BTreeMap::new();
     while let Some(module_name) = required.pop_first() {
         if !visited.insert(module_name.clone()) {
@@ -129,7 +144,7 @@ fn load_reachable_interfaces(
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
-    expand_source_interface_includes(&source_modules, interfaces);
+    source_modules
 }
 
 /// Finds shipped modules that export public trait conformances. Receiver

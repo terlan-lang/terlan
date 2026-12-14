@@ -26,7 +26,7 @@ impl SourceInterfaceGraph {
         let mut timings = super::phase_timings::FormalPipelineTimings::new("source-interfaces");
         let mut directories = BTreeSet::new();
         let mut active_path = None;
-        let mut local_modules: BTreeMap<String, SyntaxModuleOutput> = BTreeMap::new();
+        let mut declarations = BTreeMap::new();
         for (path, syntax) in sources {
             active_path.get_or_insert_with(|| path.to_path_buf());
             directories.insert(
@@ -35,7 +35,7 @@ impl SourceInterfaceGraph {
                     .unwrap_or(Path::new("."))
                     .to_path_buf(),
             );
-            local_modules.insert(syntax.module_name.clone(), syntax.clone());
+            declarations.insert(syntax.module_name.as_str(), syntax);
         }
         let mut interfaces = HashMap::new();
         timings.mark("inventory");
@@ -46,28 +46,33 @@ impl SourceInterfaceGraph {
             load_interfaces_from_dir(directory, &mut interfaces);
         }
         timings.mark("sidecars");
-        let declarations = local_modules;
-        if let Some(path) = active_path {
-            let required = declarations
-                .values()
-                .flat_map(super::interface_loading::source_dependency_modules)
-                .collect();
-            super::interface_loading::load_required_standard_interfaces(
+        let mut required = BTreeSet::new();
+        for (&name, syntax) in &declarations {
+            let interface = syntax_module_output_to_interface(syntax);
+            required.extend(interface.dependency_modules.iter().cloned());
+            interfaces.insert(name.to_owned(), interface);
+        }
+        timings.mark("source-declarations");
+        // Every supplied source is already accounted for, including providers
+        // reached transitively from an external interface. Never reopen a
+        // second copy from disk in place of the caller's snapshot.
+        let inherited = if let Some(path) = active_path {
+            super::interface_loading::load_reachable_sources(
                 &path.to_string_lossy(),
                 required,
                 &mut interfaces,
                 syntax_cache,
-            );
-        }
+                None,
+                declarations.keys().map(|name| (*name).to_owned()).collect(),
+            )
+        } else {
+            BTreeMap::new()
+        };
         timings.mark("required-standard");
-        for (name, syntax) in &declarations {
-            interfaces.insert(name.clone(), syntax_module_output_to_interface(syntax));
-        }
-        timings.mark("source-declarations");
         super::interface_loading::load_embedded_std_interfaces(&mut interfaces, syntax_cache);
         timings.mark("embedded-standard");
-        let modules = declarations.into_values().collect::<Vec<_>>();
-        super::interface_contract::expand_interface_graph(&modules, &mut interfaces);
+        let modules = declarations.into_values().chain(inherited.values());
+        super::interface_contract::expand_interface_graph(modules, &mut interfaces);
         timings.mark("expanded-contracts");
         Self { interfaces }
     }

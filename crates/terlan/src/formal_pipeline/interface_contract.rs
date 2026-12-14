@@ -11,13 +11,14 @@ use crate::terlan_typeck::expand_syntax_includes;
 
 /// Expands source-visible interface shapes to a fixed point before consumers
 /// resolve inherited fields. Invalid expansions are never installed.
-pub(crate) fn expand_interface_graph(
-    modules: &[SyntaxModuleOutput],
+pub(crate) fn expand_interface_graph<'a>(
+    modules: impl IntoIterator<Item = &'a SyntaxModuleOutput>,
     interfaces: &mut HashMap<String, ModuleInterface>,
 ) {
+    let modules = modules.into_iter().collect::<Vec<_>>();
     for _ in 0..modules.len() {
         let mut changed = false;
-        for module in modules {
+        for &module in &modules {
             let (mut expanded, errors) = crate::terlan_typeck::expand_syntax_macros_with_interfaces(
                 module.clone(),
                 interfaces,
