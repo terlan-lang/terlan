@@ -534,7 +534,6 @@ impl ActorHeap {
         let objects_before = self.objects.len();
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
-        let mut new_objects = ObjectTable::default();
         let mut new_external_strings = ExternalStrings::default();
         for ((old_offset, metadata), destination) in
             self.objects.entries.iter().zip(&mut forwarding)
@@ -550,7 +549,6 @@ impl ActorHeap {
                 .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
             new_space.extend_from_slice(source);
             *destination = new_offset as u32;
-            new_objects.insert(new_offset, metadata.clone());
             if let Some(external) = self.external_strings.get(old_offset) {
                 new_external_strings.insert(new_offset, external.clone());
             }
@@ -558,7 +556,6 @@ impl ActorHeap {
 
         relocate_object_fields(
             &mut new_space,
-            &new_objects,
             self.token,
             new_token,
             &self.objects,
@@ -576,7 +573,7 @@ impl ActorHeap {
         self.retire_token(self.token);
         self.token = new_token;
         self.space = new_space;
-        self.objects = new_objects;
+        self.objects.compact(&forwarding);
         self.external_strings = new_external_strings;
         self.adapt_collection_threshold();
         self.collections = self.collections.saturating_add(1);
@@ -671,7 +668,9 @@ impl ActorHeap {
             enqueue(root.reference().encoded().get(), &mut queue)?;
         }
         let mut work = 0_usize;
+        let mut live_end = 0;
         while let Some(index) = queue.pop_front() {
+            live_end = live_end.max(index + 1);
             let (offset, metadata) = &self.objects.entries[index];
             let external_bytes = self.external_strings.get(offset).map_or(0, Bytes::len);
             work = work
@@ -686,6 +685,8 @@ impl ActorHeap {
                     .map_err(|_| ManagedMemoryError::CorruptedRelocationMetadata)?;
             }
         }
+        // No field or root can refer to an object above the last marked entry.
+        forwarding.truncate(live_end);
         Ok((forwarding, work))
     }
 

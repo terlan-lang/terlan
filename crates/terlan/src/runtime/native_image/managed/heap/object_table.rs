@@ -74,11 +74,38 @@ impl ObjectTable {
             self.entries.last().is_none_or(|(prior, _)| *prior < offset),
             "managed objects must be appended in offset order"
         );
+        self.record_page(offset, self.entries.len());
+        self.entries.push((offset, metadata));
+    }
+
+    /// Fill any skipped pages with the index of their first possible object.
+    fn record_page(&mut self, offset: usize, index: usize) {
         let page = offset / PAGE_BYTES;
         if page >= self.page_starts.len() {
-            self.page_starts.resize(page + 1, self.entries.len() as u32);
+            self.page_starts.resize(page + 1, index as u32);
         }
-        self.entries.push((offset, metadata));
+    }
+
+    /// Move live headers in place after relocation finishes using the old page index.
+    pub(super) fn compact(&mut self, forwarding: &[u32]) {
+        self.page_starts.clear();
+        let mut live = 0;
+        for (index, &destination) in forwarding.iter().enumerate() {
+            if destination == u32::MAX {
+                continue;
+            }
+            // Only processed slots have moved. The next source is untouched.
+            self.entries.swap(index, live);
+            self.entries[live].0 = destination as usize;
+            self.record_page(destination as usize, live);
+            live += 1;
+        }
+        self.entries.truncate(live);
+        // Release excess capacity after a sparse collection, retaining the
+        // same growth room as a freshly populated table.
+        self.entries.shrink_to(live.next_power_of_two());
+        self.page_starts
+            .shrink_to(self.page_starts.len().next_power_of_two());
     }
 
     pub(super) fn truncate_from(&mut self, offset: usize) {
@@ -160,5 +187,38 @@ mod tests {
         table.insert(8, metadata(4));
         assert!(table.contains_key(&8));
         assert!(!table.contains_key(&0));
+    }
+
+    #[test]
+    fn compaction_moves_exact_headers_and_rebuilds_pages_after_gaps() {
+        let mut table = ObjectTable::default();
+        for index in 0_u8..96 {
+            table.insert(usize::from(index) * 256, metadata(index));
+        }
+        let expected = [(0, 3), (8, 4), (128, 27), (776, 45), (784, 72)];
+        let mut forwarding = vec![u32::MAX; 73];
+        for (offset, index) in expected {
+            forwarding[index] = offset as u32;
+        }
+        table.compact(&forwarding);
+        assert_eq!(table.len(), expected.len());
+        for offset in 0..1024 {
+            let actual = table
+                .get(&offset)
+                .map(|entry| entry.descriptor.semantic_id());
+            let wanted = expected
+                .iter()
+                .find(|(start, _)| *start == offset)
+                .map(|(_, index)| SemanticTypeId::from_bytes([*index as u8; 16]));
+            assert_eq!(actual, wanted);
+        }
+        table.truncate_from(776);
+        table.insert(384, metadata(1));
+        assert!(table.get(&384).is_some());
+        assert!(table.get(&776).is_none());
+        table.compact(&[]);
+        assert!(table.is_empty());
+        table.insert(0, metadata(2));
+        assert_eq!(table.index_of(0), Some(0));
     }
 }

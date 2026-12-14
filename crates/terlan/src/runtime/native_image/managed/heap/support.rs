@@ -263,13 +263,16 @@ pub(super) fn forwarded_offset(
 /// Rewrites every copied managed field using the completed relocation table.
 pub(super) fn relocate_object_fields(
     space: &mut [u8],
-    objects: &ObjectTable,
     old_token: u32,
     new_token: u32,
     old_objects: &ObjectTable,
     forwarding: &[u32],
 ) -> Result<(), ManagedMemoryError> {
-    for (object_offset, metadata) in &objects.entries {
+    for ((_, metadata), &destination) in old_objects.entries.iter().zip(forwarding) {
+        if destination == u32::MAX {
+            continue;
+        }
+        let object_offset = destination as usize;
         for reference_offset in metadata.descriptor.reference_offsets() {
             let encoded = read_reference(space, object_offset + reference_offset)?;
             if (encoded >> TOKEN_SHIFT) as u32 != old_token {
