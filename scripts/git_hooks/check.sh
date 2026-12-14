@@ -989,20 +989,26 @@ run_workspace_suite() {
   local receipts="${TERLAN_RUST_PHASE_RECEIPT_DIR:-${CARGO_TARGET_DIR:-$PWD/target}/validation-results/rust-phases}"
   local shard_reports="$PWD/target/quality/rust-test-suite-shards"
   local pids=()
-  ensure_test_program_snapshots
+  ensure_test_program_snapshots || return $?
   TERLC="$TERLAN_RUST_SUITE_TERLC" \
   TERLAN_VALIDATION_BOOTSTRAPPED=1 \
   TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
   TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
-    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo
-  # Materialize the exact shared harness before concurrent shard owners start.
-  # Each orchestrator still re-admits the Cargo declaration and executable,
-  # but no shard compiles or blocks another shard on Cargo's build lock.
-  cargo test --profile dev --locked -p terlan --lib \
-    --features validation-union --no-run
+    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo || return $?
   if [[ -z "${TERLAN_TEST_SUITE_SCOPE:-}" || "${TERLAN_TEST_SUITE_SCOPE:-}" == complete ]]; then
-    mkdir -p "$shard_reports"
-    shard_count=$("$orchestrator_path" --library-shard-count)
+    mkdir -p "$shard_reports" || return $?
+    # Ask Cargo once per suite. All owners, including the receipt verifier,
+    # recheck this declaration and bind the executable before running it.
+    local handoff
+    handoff=$(mktemp -d "$shard_reports/harness.XXXXXXXX") || return $?
+    TERLC="$TERLAN_RUST_SUITE_TERLC" \
+      "$orchestrator_path" --prepare-library-harness "$handoff/library.json" || return $?
+    if [[ ! -s "$handoff/library.json" ]]; then
+      echo 'pre-commit: missing prepared Rust library harness' >&2
+      return 1
+    fi
+    local -x TERLAN_RUST_SUITE_PREPARED_HARNESS="$handoff/library.json"
+    shard_count=$("$orchestrator_path" --library-shard-count) || return $?
     case "$shard_count" in ''|*[!0-9]*|0) echo 'Invalid Rust library shard count' >&2; return 2 ;; esac
     shard_jobs=$("$orchestrator_path" --local-library-shard-jobs) || return $?
     if [[ ! "$shard_jobs" =~ ^[1-9][0-9]*$ ]]; then
@@ -1072,7 +1078,7 @@ run_workspace_suite() {
     TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts" \
     TERLAN_TEST_REQUIRE_SHARD_RECEIPTS="$([[ ${#pids[@]} -gt 0 ]] && printf 1 || printf 0)" \
       "$orchestrator_path"; then
-    test -s "$report"
+    test -s "$report" || return 1
     return 0
   else
     status=$?

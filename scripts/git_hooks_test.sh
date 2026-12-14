@@ -1428,8 +1428,6 @@ grep -Fq 'TERLAN_CARGO_METADATA_OWNER="$orchestrator_path"' \
   <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_SUITE_REPORT="$report"' <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts"' <<< "$workspace_suite"
-grep -Fq 'cargo test --profile dev --locked -p terlan --lib' <<< "$workspace_suite"
-grep -Fq -- '--features validation-union --no-run' <<< "$workspace_suite"
 grep -Fq 'shard_count=$("$orchestrator_path" --library-shard-count)' <<< "$workspace_suite"
 grep -Fq 'TERLAN_TEST_SUITE_SCOPE="library-shard-$shard"' <<< "$workspace_suite"
 grep -Fq 'TERLAN_TEST_REQUIRE_SHARD_RECEIPTS=' <<< "$workspace_suite"
@@ -2460,14 +2458,30 @@ RESOLVER
   orchestrator_path="$PWD/orchestrator"
   TERLAN_RUST_SUITE_TERLC="$PWD/compiler"
   ensure_test_program_snapshots() { :; }
-  cargo() { :; }
+  cargo() { touch unexpected-cargo; return 31; }
+  export TERLAN_RUST_SUITE_PREPARED_HARNESS="$PWD/hosted.json"
+  printf 'hosted' > hosted.json
+  unset TERLAN_TEST_SUITE_SCOPE
   cat > "$orchestrator_path" <<'ORCHESTRATOR'
 #!/usr/bin/env python3
 import fcntl, json, os, pathlib, sys, time
 args = sys.argv[1:]
 if args and args[0] == '--cargo-metadata':
+    if os.environ.get('MOCK_FAILURE') == 'metadata':
+        sys.exit(32)
     pathlib.Path(args[1]).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(args[1]).write_text('{}')
+    sys.exit(0)
+if args and args[0] == '--prepare-library-harness':
+    destination = pathlib.Path(args[1])
+    assert not destination.exists()
+    assert os.environ['TERLC'].endswith('/compiler')
+    with open('prepared', 'a') as record:
+        print(destination, file=record)
+    if os.environ.get('MOCK_FAILURE') == 'prepare':
+        sys.exit(33)
+    if os.environ.get('MOCK_FAILURE') != 'missing':
+        destination.write_text('local')
     sys.exit(0)
 if args == ['--library-shard-count']:
     print(5)
@@ -2476,6 +2490,14 @@ if args == ['--local-library-shard-jobs']:
     print(os.environ.get('MOCK_JOBS', '2'))
     sys.exit(int(os.environ.get('MOCK_QUERY_STATUS', '0')))
 scope = os.environ.get('TERLAN_TEST_SUITE_SCOPE', '')
+handoff = pathlib.Path(os.environ['TERLAN_RUST_SUITE_PREPARED_HARNESS'])
+if scope == 'library-shard-9':
+    assert handoff.read_text() == 'hosted'
+    assert os.environ['TERLAN_TEST_REQUIRE_SHARD_RECEIPTS'] == '0'
+    pathlib.Path(os.environ['TERLAN_RUST_SUITE_REPORT']).write_text('{}')
+    sys.exit(0)
+assert str(handoff) == pathlib.Path('prepared').read_text().splitlines()[-1]
+assert handoff.read_text() == 'local'
 if scope.startswith('library-shard-'):
     shard = int(scope.rsplit('-', 1)[1])
     with open('state', 'a+') as state:
@@ -2518,11 +2540,28 @@ ORCHESTRATOR
   if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
     export MOCK_WAIT_ANY=1
   fi
+  TERLAN_TEST_SUITE_SCOPE=library-shard-9 run_workspace_suite
+  test ! -e prepared
+  for failure in metadata prepare missing; do
+    status=0
+    MOCK_FAILURE="$failure" run_workspace_suite || status=$?
+    case "$failure" in
+      metadata) test "$status" = 32; test ! -e prepared ;;
+      prepare) test "$status" = 33 ;;
+      missing) test "$status" = 1 ;;
+    esac
+    test ! -e state
+    test ! -e closed
+  done
   for failed_shard in '' 4 2 1; do
     rm -f state closed replacement started
+    : > prepared
     export MOCK_FAIL_SHARD="$failed_shard"
     status=0
     run_workspace_suite || status=$?
+    test "$(wc -l < prepared)" = 1
+    test "$TERLAN_RUST_SUITE_PREPARED_HARNESS" = "$PWD/hosted.json"
+    test ! -e unexpected-cargo
     python3 - <<'CHECK'
 import json
 state = json.load(open('state'))
