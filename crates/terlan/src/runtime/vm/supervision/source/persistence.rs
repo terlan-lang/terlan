@@ -43,23 +43,7 @@ impl VmSourceSupervision {
             VmSupervisionError::new(Configuration, "child has no durable recovery binding")
         })?;
         let path = text(recovery, "path", 1)?;
-        match std::fs::metadata(path) {
-            Ok(metadata) if metadata.len() > MAX_STORE_BYTES => {
-                return Err(VmSupervisionError::new(
-                    Configuration,
-                    "supervised child store exceeds 64 MiB",
-                ))
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(VmSupervisionError::new(
-                    Configuration,
-                    format!("cannot inspect recovery store: {error}"),
-                ))
-            }
-        }
-        let mut store = VmFileBackedPersistentActorStore::open_file_backed(path)
+        let mut store = VmFileBackedPersistentActorStore::open_bounded(path, MAX_STORE_BYTES)
             .map_err(|message| VmSupervisionError::new(Configuration, message))?;
         let actor = VmPersistentActorId::new(format!(
             "supervisor:{}/child:{}",

@@ -1,5 +1,3 @@
-use std::path::{Path, PathBuf};
-
 use super::store::{
     FileBackedRecord, VmPersistentActorDurability, VmPersistentActorEvent, VmPersistentActorId,
     VmPersistentActorSchema, VmPersistentActorSnapshot,
@@ -312,17 +310,4 @@ pub(super) fn hex_value(byte: u8) -> Result<u8, String> {
         b'A'..=b'F' => Ok(byte - b'A' + 10),
         _ => Err(format!("invalid hex digit `{}`", byte as char)),
     }
-}
-
-pub(super) fn temporary_file_backed_path(path: &Path) -> PathBuf {
-    let mut extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_string();
-    if !extension.is_empty() {
-        extension.push('.');
-    }
-    extension.push_str("tmp");
-    path.with_extension(extension)
 }

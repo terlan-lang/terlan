@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
-use std::fs;
+#[path = "file_log.rs"]
+mod file_log;
 use std::ops::Bound::{Excluded, Unbounded};
 use std::path::PathBuf;
 
@@ -429,136 +430,29 @@ impl VmPersistentActorStoreAdapter for VmInMemoryPersistentActorStore {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct VmFileBackedPersistentActorStore {
     path: PathBuf,
+    maximum_bytes: u64,
     inner: VmInMemoryPersistentActorStore,
 }
 
 impl VmFileBackedPersistentActorStore {
+    #[cfg(any(test, feature = "benchmark-tools"))]
     pub(crate) fn open_file_backed(path: impl Into<PathBuf>) -> Result<Self, String> {
+        Self::open_bounded(path, u64::MAX)
+    }
+
+    /// Enforce the same byte budget during recovery and every later write.
+    pub(crate) fn open_bounded(
+        path: impl Into<PathBuf>,
+        maximum_bytes: u64,
+    ) -> Result<Self, String> {
         let path = path.into();
         let mut store = Self {
             path,
+            maximum_bytes,
             inner: VmInMemoryPersistentActorStore::new(),
         };
         store.load_file_backed_log()?;
         Ok(store)
-    }
-
-    fn load_file_backed_log(&mut self) -> Result<(), String> {
-        if !self.path.exists() {
-            return Ok(());
-        }
-
-        let text = fs::read_to_string(&self.path).map_err(|err| {
-            format!(
-                "error[vm_persistent_actor]: failed to read file-backed store `{}`: {err}",
-                self.path.display()
-            )
-        })?;
-        for (line_index, line) in text.lines().enumerate() {
-            if line.trim().is_empty() {
-                continue;
-            }
-            let record = parse_file_backed_record(line).map_err(|err| {
-                format!(
-                    "error[vm_persistent_actor]: persistent actor file-backed log is corrupt at line {}: {err}",
-                    line_index + 1
-                )
-            })?;
-            match record {
-                FileBackedRecord::Snapshot(snapshot) => match self.inner.store_snapshot(snapshot) {
-                    VmPersistentActorStoreOutcome::SnapshotStored(_) => {}
-                    outcome => {
-                        return Err(format!(
-                            "error[vm_persistent_actor]: persistent actor file-backed log replay rejected snapshot at line {}: {outcome:?}",
-                            line_index + 1
-                        ));
-                    }
-                },
-                FileBackedRecord::Event(event) => match self.inner.append_event(event) {
-                    VmPersistentActorStoreOutcome::EventAppended(_)
-                    | VmPersistentActorStoreOutcome::Replayed(_) => {}
-                    outcome => {
-                        return Err(format!(
-                            "error[vm_persistent_actor]: persistent actor file-backed log replay rejected event at line {}: {outcome:?}",
-                            line_index + 1
-                        ));
-                    }
-                },
-            }
-        }
-        Ok(())
-    }
-
-    fn persist_file_backed_log(&self) -> Result<(), String> {
-        let mut lines = Vec::new();
-        // The loader applies normal admission checks in file order. Preserve
-        // history before its checkpoint and replay only the uncovered suffix.
-        for (id, snapshot) in &self.inner.snapshots {
-            if let Some(events) = self.inner.events.get(id) {
-                for (_, event) in events.range(..=snapshot.last_event_sequence) {
-                    lines.push(encode_event_record(event)?);
-                }
-            }
-            lines.push(encode_snapshot_record(snapshot)?);
-        }
-        for (id, events) in &self.inner.events {
-            let start = self
-                .inner
-                .snapshots
-                .get(id)
-                .map_or(Unbounded, |snapshot| Excluded(snapshot.last_event_sequence));
-            for (_, event) in events.range((start, Unbounded)) {
-                lines.push(encode_event_record(event)?);
-            }
-        }
-
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent).map_err(|err| {
-                format!(
-                    "error[vm_persistent_actor]: failed to create file-backed store directory `{}`: {err}",
-                    parent.display()
-                )
-            })?;
-        }
-        let tmp_path = temporary_file_backed_path(&self.path);
-        fs::write(&tmp_path, format!("{}\n", lines.join("\n"))).map_err(|err| {
-            format!(
-                "error[vm_persistent_actor]: failed to write file-backed store `{}`: {err}",
-                tmp_path.display()
-            )
-        })?;
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&tmp_path)
-            .and_then(|file| file.sync_all())
-            .map_err(|err| {
-                format!(
-                    "error[vm_persistent_actor]: failed to sync store `{}`: {err}",
-                    tmp_path.display()
-                )
-            })?;
-        fs::rename(&tmp_path, &self.path).map_err(|err| {
-            format!(
-                "error[vm_persistent_actor]: failed to commit file-backed store `{}`: {err}",
-                self.path.display()
-            )
-        })?;
-        #[cfg(unix)]
-        if let Some(parent) = self
-            .path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-        {
-            fs::File::open(parent)
-                .and_then(|directory| directory.sync_all())
-                .map_err(|err| {
-                    format!(
-                        "error[vm_persistent_actor]: failed to sync store directory `{}`: {err}",
-                        parent.display()
-                    )
-                })?;
-        }
-        Ok(())
     }
 }
 
@@ -567,17 +461,24 @@ impl VmPersistentActorStoreAdapter for VmFileBackedPersistentActorStore {
         &mut self,
         snapshot: VmPersistentActorSnapshot,
     ) -> VmPersistentActorStoreOutcome {
-        if let Err(reason) = encode_snapshot_record(&snapshot) {
-            return VmPersistentActorStoreOutcome::PersistenceFailed {
-                actor_id: snapshot.actor_id,
-                reason,
-            };
-        }
+        let previous = self.inner.snapshots.get(&snapshot.actor_id).cloned();
         let outcome = self.inner.store_snapshot(snapshot);
         if let VmPersistentActorStoreOutcome::SnapshotStored(stored) = &outcome {
+            let actor_id = &stored.actor_id;
             if let Err(reason) = self.persist_file_backed_log() {
+                if let Some(previous) = previous {
+                    self.inner.snapshots.insert(actor_id.clone(), previous);
+                } else {
+                    self.inner.snapshots.remove(actor_id);
+                }
                 return VmPersistentActorStoreOutcome::PersistenceFailed {
-                    actor_id: stored.actor_id.clone(),
+                    actor_id: actor_id.clone(),
+                    reason,
+                };
+            }
+            if let Err(reason) = self.sync_publication() {
+                return VmPersistentActorStoreOutcome::PersistenceFailed {
+                    actor_id: actor_id.clone(),
                     reason,
                 };
             }
@@ -586,17 +487,24 @@ impl VmPersistentActorStoreAdapter for VmFileBackedPersistentActorStore {
     }
 
     fn append_event(&mut self, event: VmPersistentActorEvent) -> VmPersistentActorStoreOutcome {
-        if let Err(reason) = encode_event_record(&event) {
-            return VmPersistentActorStoreOutcome::PersistenceFailed {
-                actor_id: event.actor_id,
-                reason,
-            };
-        }
         let outcome = self.inner.append_event(event);
         if let VmPersistentActorStoreOutcome::EventAppended(appended) = &outcome {
+            let actor_id = &appended.actor_id;
             if let Err(reason) = self.persist_file_backed_log() {
+                if let Some(events) = self.inner.events.get_mut(actor_id) {
+                    events.remove(&appended.sequence);
+                    if events.is_empty() {
+                        self.inner.events.remove(actor_id);
+                    }
+                }
                 return VmPersistentActorStoreOutcome::PersistenceFailed {
-                    actor_id: appended.actor_id.clone(),
+                    actor_id: actor_id.clone(),
+                    reason,
+                };
+            }
+            if let Err(reason) = self.sync_publication() {
+                return VmPersistentActorStoreOutcome::PersistenceFailed {
+                    actor_id: actor_id.clone(),
                     reason,
                 };
             }

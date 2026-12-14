@@ -596,3 +596,112 @@ fn snapshot_checks_event_schema_before_the_first_checkpoint() {
     assert!(store.load_snapshot(&id).is_none());
     assert_eq!(store.events_after(&id, 0).len(), 1);
 }
+
+/// A failed rename must leave the old generation live and allow the same retry.
+#[test]
+fn failed_snapshot_publish_preserves_previous_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("count");
+    let saved = dir.path().join("saved");
+    let id = actor_id("counter");
+    let schema = schema("Counter", 1);
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    let first = snapshot(id.clone(), schema.clone(), 1, ReplValue::Int(40), 0);
+    let next = snapshot(id.clone(), schema.clone(), 2, ReplValue::Int(41), 1);
+    assert_snapshot_stored(store.store_snapshot(first.clone()));
+    fs::rename(&file, &saved).unwrap();
+    fs::create_dir(&file).unwrap();
+    let outcome = store.store_snapshot(next.clone());
+    assert!(
+        matches!(
+            outcome,
+            VmPersistentActorStoreOutcome::PersistenceFailed { .. }
+        ),
+        "{outcome:?}"
+    );
+    fs::remove_dir(&file).unwrap();
+    fs::rename(&saved, &file).unwrap();
+    assert_eq!(store.load_snapshot(&id), Some(&first));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_snapshot_stored(store.store_snapshot(next.clone()));
+    let reopened = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    assert_eq!(reopened.load_snapshot(&id), Some(&next));
+}
+
+/// A retry after a failed event write must perform the durable append.
+#[test]
+fn failed_event_publish_never_reports_a_phantom_replay() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("count");
+    let id = actor_id("counter");
+    let schema = schema("Counter", 1);
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    let first = event(id.clone(), schema, 1, ReplValue::Int(1));
+    fs::create_dir(&file).unwrap();
+    assert!(matches!(
+        store.append_event(first.clone()),
+        VmPersistentActorStoreOutcome::PersistenceFailed { .. }
+    ));
+    fs::remove_dir(&file).unwrap();
+    assert!(store.events_after(&id, 0).is_empty());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert_event_appended(store.append_event(first.clone()));
+    let reopened = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    assert_eq!(reopened.events_after(&id, 0), vec![first]);
+}
+
+/// The staging file must be owned by this publication.
+#[test]
+fn file_snapshot_never_overwrites_an_unrelated_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("actor.log");
+    let occupied = dir.path().join("actor.log.tmp");
+    fs::write(&occupied, b"another writer").unwrap();
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(file).unwrap();
+    assert_snapshot_stored(store.store_snapshot(snapshot(
+        actor_id("counter"),
+        schema("Count", 1),
+        1,
+        ReplValue::Int(1),
+        0,
+    )));
+    assert_eq!(fs::read(&occupied).unwrap(), b"another writer");
+}
+
+/// Never publish a file that the same supervised binding cannot read again.
+#[test]
+fn file_store_limits_the_encoded_replacement_before_publication() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("count");
+    let id = actor_id("counter");
+    let schema = schema("Counter", 1);
+    let first = snapshot(id.clone(), schema.clone(), 1, ReplValue::Int(40), 0);
+    let mut store = VmFileBackedPersistentActorStore::open_file_backed(&file).unwrap();
+    assert_snapshot_stored(store.store_snapshot(first.clone()));
+    let old = fs::read(&file).unwrap();
+    let maximum = old.len() as u64;
+    assert!(VmFileBackedPersistentActorStore::open_bounded(&file, maximum - 1).is_err());
+    let mut store = VmFileBackedPersistentActorStore::open_bounded(&file, maximum).unwrap();
+    let outcome = store.store_snapshot(snapshot(
+        id.clone(),
+        schema.clone(),
+        2,
+        ReplValue::Int(100),
+        1,
+    ));
+    assert!(matches!(
+        outcome,
+        VmPersistentActorStoreOutcome::PersistenceFailed { .. }
+    ));
+    assert_eq!(store.load_snapshot(&id), Some(&first));
+    assert!(matches!(
+        store.append_event(event(id.clone(), schema.clone(), 1, ReplValue::Int(2))),
+        VmPersistentActorStoreOutcome::PersistenceFailed { .. }
+    ));
+    assert_eq!(fs::read(&file).unwrap(), old);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    let next = snapshot(id.clone(), schema, 2, ReplValue::Int(41), 1);
+    assert_snapshot_stored(store.store_snapshot(next.clone()));
+    let reopened = VmFileBackedPersistentActorStore::open_bounded(&file, maximum).unwrap();
+    assert_eq!(reopened.load_snapshot(&id), Some(&next));
+}
