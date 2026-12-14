@@ -622,14 +622,11 @@ fn project_field(
     aggregate: i64,
 ) -> Result<u64, ManagedMemoryError> {
     let reference = reference_word(aggregate)?;
-    let descriptor = match layouts.layouts(semantic) {
-        [descriptor] => descriptor.as_ref(),
-        _ => layouts
-            .layout_for_reference(heap, semantic, reference)
-            .map_err(|_| ManagedMemoryError::ManagedTypeMismatch)?,
-    };
     let value = heap
-        .read_aggregate(reference.cast::<ManagedAggregate>(), descriptor)?
+        .read_admitted_aggregate(
+            reference.cast::<ManagedAggregate>(),
+            layouts.layouts(semantic),
+        )?
         .field(field)?;
     Ok(field_word(value))
 }

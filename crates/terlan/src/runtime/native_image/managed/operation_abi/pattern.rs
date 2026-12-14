@@ -2,7 +2,10 @@
 
 use std::num::NonZeroUsize;
 
-use super::super::{ActorHeap, ManagedLayoutRegistry, ManagedMemoryError, SemanticTypeId, TvmRef};
+use super::super::{
+    ActorHeap, ManagedAggregateDescriptor, ManagedLayoutRegistry, ManagedMemoryError,
+    SemanticTypeId, TvmRef,
+};
 
 const MAGIC: &[u8; 4] = b"TVMP";
 const VERSION: u16 = 1;
@@ -42,9 +45,8 @@ pub(super) fn execute_pattern_operation(
         TYPE_IS => Ok(1),
         VARIANT_IS => {
             let expected = discriminant.ok_or(ManagedMemoryError::InvalidAggregateAbi)?;
-            let layout = layouts
-                .layout_for_reference(heap, semantic, reference)
-                .map_err(|_| ManagedMemoryError::ManagedTypeMismatch)?;
+            let layout =
+                ManagedAggregateDescriptor::matching_layout(layouts.layouts(semantic), actual)?;
             Ok(u64::from(layout.discriminant() == Some(expected)))
         }
         _ => Err(ManagedMemoryError::InvalidAggregateAbi),

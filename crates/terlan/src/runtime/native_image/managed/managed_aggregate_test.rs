@@ -355,3 +355,72 @@ fn aggregate_reference_fields_reject_wrong_semantic_types() {
     );
     assert_eq!(heap.object_count(), 1);
 }
+
+/// Variant projection must validate the specific admitted shape and its live generation.
+#[test]
+fn admitted_reads_match_the_live_variant_before_and_after_collection() {
+    let mut heap = heap();
+    let layout = |name, tag| {
+        Arc::new(
+            ManagedAggregateDescriptor::constructor(
+                "app.Sides",
+                name,
+                tag,
+                2,
+                vec![(None, ManagedFieldType::Int)],
+            )
+            .expect("valid variant"),
+        )
+    };
+    let layouts = [layout("Left", 0), layout("Right", 1)];
+    let value = heap
+        .allocate_aggregate_ref(&layouts[1], &[ManagedFieldValue::Int(43)])
+        .unwrap();
+    let view = heap.read_admitted_aggregate(value, &layouts).unwrap();
+    assert_eq!(view.discriminant(), Some(1));
+    assert_eq!(view.field(0), Ok(ManagedFieldValue::Int(43)));
+    assert_eq!(
+        view.field(1),
+        Err(ManagedMemoryError::InvalidAggregateField)
+    );
+    for missing in [&layouts[..0], &layouts[..1]] {
+        assert!(matches!(
+            heap.read_admitted_aggregate(value, missing),
+            Err(ManagedMemoryError::ManagedTypeMismatch)
+        ));
+    }
+    let unlisted = layout("Other", 1);
+    let other = heap
+        .allocate_aggregate_ref(&unlisted, &[ManagedFieldValue::Int(43)])
+        .unwrap();
+    assert!(matches!(
+        heap.read_admitted_aggregate(other, &layouts),
+        Err(ManagedMemoryError::ManagedTypeMismatch)
+    ));
+    let right = layouts[1].managed();
+    let bad_tag = heap
+        .allocate(right.clone(), &vec![0; right.size()], &[])
+        .unwrap();
+    assert!(matches!(
+        heap.read_admitted_aggregate(bad_tag, &layouts),
+        Err(ManagedMemoryError::InvalidVariantDiscriminant)
+    ));
+    let mut roots = [ManagedRoot::new(
+        heap.owner(),
+        RootLocation::ActorState { slot: 0 },
+        value.erase(),
+    )];
+    heap.collect(&mut roots, 4096).unwrap();
+    assert!(matches!(
+        heap.read_admitted_aggregate(value, &layouts),
+        Err(ManagedMemoryError::ManagedTypeMismatch)
+    ));
+    assert!(matches!(
+        heap.read_admitted_aggregate(value, &layouts[1..]),
+        Err(ManagedMemoryError::StaleReference)
+    ));
+    let moved = heap
+        .read_admitted_aggregate(roots[0].reference().cast(), &layouts)
+        .unwrap();
+    assert_eq!(moved.field(0), Ok(ManagedFieldValue::Int(43)));
+}

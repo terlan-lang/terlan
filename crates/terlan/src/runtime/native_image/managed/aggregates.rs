@@ -123,6 +123,21 @@ pub struct ManagedAggregateDescriptor {
 }
 
 impl ManagedAggregateDescriptor {
+    /// Finds the exact live shape among admitted layouts, including its semantic identity.
+    pub(super) fn matching_layout<'a>(
+        layouts: &'a [Arc<Self>],
+        actual: &ManagedTypeDescriptor,
+    ) -> Result<&'a Self, ManagedMemoryError> {
+        layouts
+            .iter()
+            .find(|layout| {
+                layout.managed.semantic_id() == actual.semantic_id()
+                    && layout.managed.fingerprint() == actual.fingerprint()
+            })
+            .map(Arc::as_ref)
+            .ok_or(ManagedMemoryError::ManagedTypeMismatch)
+    }
+
     /// Builds an ordered tuple descriptor.
     pub fn tuple(
         canonical_type: &str,
@@ -410,6 +425,34 @@ impl ActorHeap {
         if actual.fingerprint() != descriptor.managed.fingerprint() {
             return Err(ManagedMemoryError::ManagedTypeMismatch);
         }
+        self.checked_aggregate_view(value, descriptor, payload)
+    }
+
+    /// Chooses an admitted layout and opens the same resolved object for a projection.
+    pub(super) fn read_admitted_aggregate<'a>(
+        &'a self,
+        value: TvmRef<ManagedAggregate>,
+        layouts: &'a [Arc<ManagedAggregateDescriptor>],
+    ) -> Result<ManagedAggregateView<'a>, ManagedMemoryError> {
+        if let [only] = layouts {
+            return self.read_aggregate(value, only);
+        }
+        // Variant selection historically reports any resolution failure as a type
+        // mismatch. A singleton read above retains its precise reference errors.
+        let (actual, payload) = self
+            .descriptor_and_payload(value)
+            .map_err(|_| ManagedMemoryError::ManagedTypeMismatch)?;
+        let descriptor = ManagedAggregateDescriptor::matching_layout(layouts, actual)?;
+        self.checked_aggregate_view(value, descriptor, payload)
+    }
+
+    /// Verifies the active tag after the object's physical layout has matched.
+    fn checked_aggregate_view<'a>(
+        &'a self,
+        value: TvmRef<ManagedAggregate>,
+        descriptor: &'a ManagedAggregateDescriptor,
+        payload: &'a [u8],
+    ) -> Result<ManagedAggregateView<'a>, ManagedMemoryError> {
         if let Some(discriminant) = descriptor.discriminant {
             if read_u32(payload, 0)? != discriminant {
                 return Err(ManagedMemoryError::InvalidVariantDiscriminant);
