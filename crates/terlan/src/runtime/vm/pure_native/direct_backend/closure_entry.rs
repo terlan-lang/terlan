@@ -60,7 +60,7 @@ impl DirectNativeBackend {
             request_id,
             invocation.target().callable_id(),
             invocation.words(),
-            Vec::new(),
+            super::PendingNativeCompletions::new(),
         )
         .map_err(Into::into)
     }

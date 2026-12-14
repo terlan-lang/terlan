@@ -54,3 +54,10 @@ pub yielded_eight(value: Int): Int ->
 
 pub non_tail_eight(value: Int): Int ->
     yielded_eight(value) + 1.
+
+pub suspend_then_multiply(value: Int): Int ->
+    Process.yield_now();
+    yielded_add_twice(value) * 3.
+
+pub suspend_with_outer_offset(value: Int, offset: Int): Int ->
+    suspend_then_multiply(value) + offset.

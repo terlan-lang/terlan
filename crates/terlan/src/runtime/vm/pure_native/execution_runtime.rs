@@ -1,6 +1,6 @@
 //! Shard-owned mutable state for direct native actor execution.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::native_image::managed::{ManagedExecutionRuntime, PendingManagedCaptures};
@@ -27,8 +27,11 @@ struct PendingNativeContinuation {
     /// Precise managed roots retained outside scalar transition values.
     managed: Option<PendingManagedCaptures>,
     /// Caller completion frames ordered from innermost to outermost.
-    completions: Vec<PendingNativeCompletionFrame>,
+    completions: PendingNativeCompletions,
 }
+
+/// Innermost caller first, shared across repeated suspension and resumption.
+pub(crate) type PendingNativeCompletions = VecDeque<PendingNativeCompletionFrame>;
 
 /// One VM-owned caller frame retained independently of generated code.
 #[derive(Debug)]
@@ -55,7 +58,7 @@ pub(crate) struct NativeContinuationClaim {
     injected_type: Option<TvmBoundaryType>,
     /// Precise managed roots retained while the actor was parked.
     managed: Option<PendingManagedCaptures>,
-    completions: Vec<PendingNativeCompletionFrame>,
+    completions: PendingNativeCompletions,
 }
 
 impl NativeContinuationClaim {
@@ -80,7 +83,7 @@ impl NativeContinuationClaim {
     ) -> (
         Option<TvmBoundaryType>,
         Option<PendingManagedCaptures>,
-        Vec<PendingNativeCompletionFrame>,
+        PendingNativeCompletions,
     ) {
         (self.injected_type, self.managed, self.completions)
     }
@@ -143,7 +146,7 @@ impl PureNativeExecutionRuntime {
     pub(super) fn pending_completion_frames_for_test(
         &self,
         owner_id: u64,
-    ) -> &[PendingNativeCompletionFrame] {
+    ) -> &PendingNativeCompletions {
         &self
             .continuations
             .get(&owner_id)
@@ -241,7 +244,7 @@ impl PureNativeExecutionRuntime {
             continuation_id,
             injected_type,
             managed,
-            Vec::new(),
+            PendingNativeCompletions::new(),
         )
     }
 
@@ -253,7 +256,7 @@ impl PureNativeExecutionRuntime {
         continuation_id: u64,
         injected_type: Option<TvmBoundaryType>,
         managed: Option<PendingManagedCaptures>,
-        completions: Vec<PendingNativeCompletionFrame>,
+        completions: PendingNativeCompletions,
     ) -> Result<(), String> {
         if self.continuations.contains_key(&owner_id) {
             return Err(format!(

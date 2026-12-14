@@ -27,7 +27,7 @@ use crate::runtime::vm::ReplValue;
 
 use super::{
     decode_native_value, NativeContinuationTable, NativeImageBackend, PendingNativeCompletionFrame,
-    PureNativeExecutionContext,
+    PendingNativeCompletions, PureNativeExecutionContext,
 };
 use frames::{capability_result_type, frame_from_status};
 use managed_values::{allocate_public_managed, materialize_public_managed, PublicManagedMetadata};
@@ -159,7 +159,7 @@ impl DirectNativeBackend {
         request_id: u64,
         entry_id: u64,
         arguments: &[i64],
-        mut completions: Vec<PendingNativeCompletionFrame>,
+        mut completions: PendingNativeCompletions,
     ) -> Result<TvmControlFrame, String> {
         let mut entry_id = entry_id;
         let mut arguments = arguments.to_vec();
@@ -220,7 +220,7 @@ impl DirectNativeBackend {
             self.validate_result(context, entry_id, &frame)?;
             match &frame {
                 TvmControlFrame::Success { value, .. } if !completions.is_empty() => {
-                    let completion = completions.remove(0);
+                    let completion = completions.pop_front().expect("nonempty completion stack");
                     let parameters = self.entry_parameters(completion.continuation_id)?.to_vec();
                     let capture_types = parameters.get(..parameters.len().saturating_sub(1)).ok_or_else(|| {
                     format!("error[execution_shard.completion_shape]: completion {} has no result parameter", completion.continuation_id)
@@ -320,7 +320,7 @@ impl DirectNativeBackend {
         &mut self,
         context: &mut PureNativeExecutionContext<'_>,
         frame: &mut TvmControlFrame,
-        inherited_completions: Vec<PendingNativeCompletionFrame>,
+        mut completions: PendingNativeCompletions,
     ) -> Result<(), String> {
         let TvmControlFrame::Transition {
             request_id,
@@ -344,7 +344,7 @@ impl DirectNativeBackend {
             ));
         }
         let encoded_completions = values.split_off(captures.len());
-        let mut completions = Vec::new();
+        let inherited = completions.len();
         for (completion_id, raw_captures) in decode_completion_frame_words(encoded_completions)? {
             let capture_count = raw_captures.len();
             let parameters = self.entry_parameters(completion_id)?.to_vec();
@@ -362,13 +362,15 @@ impl DirectNativeBackend {
                 &parameters[..declared_captures],
                 &raw_captures,
             )?;
-            completions.push(PendingNativeCompletionFrame {
+            completions.push_back(PendingNativeCompletionFrame {
                 continuation_id: completion_id,
                 scalar_captures,
                 managed,
             });
         }
-        completions.extend(inherited_completions);
+        // Decode and validate in wire order, then put only the newly parked
+        // callers ahead of the inherited stack. A plain yield moves no frames.
+        completions.rotate_right(completions.len() - inherited);
         let (transported, managed) = context.managed().park_continuation_captures(
             *owner_id,
             *continuation_id,
@@ -396,7 +398,7 @@ impl DirectNativeBackend {
         request_id: u64,
         continuation_id: u64,
         transported: &[i64],
-    ) -> Result<(Vec<i64>, Vec<PendingNativeCompletionFrame>), String> {
+    ) -> Result<(Vec<i64>, PendingNativeCompletions), String> {
         let claim = context.claim_continuation(request_id, continuation_id)?;
         let owner_id = claim.owner_id();
         debug_assert_eq!(claim.request_id(), request_id);
@@ -527,7 +529,13 @@ impl NativeImageBackend for DirectNativeBackend {
                 encode_public_argument(context.managed(), owner_id, boundary_type, value)
             })
             .collect::<Result<SmallVec<[i64; 4]>, _>>()?;
-        self.dispatch(context, request_id, export_id, &arguments, Vec::new())
+        self.dispatch(
+            context,
+            request_id,
+            export_id,
+            &arguments,
+            PendingNativeCompletions::new(),
+        )
     }
 
     fn resume_frame(

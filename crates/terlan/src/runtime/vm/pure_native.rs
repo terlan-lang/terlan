@@ -38,8 +38,8 @@ pub(crate) use execution::{dispatch_transition_operation, validate_transition_ar
 pub(crate) use execution::{
     repl_value_to_boundary_term, PureNativeCapabilityRequest, PureNativeExecution,
 };
-pub(crate) use execution_runtime::PendingNativeCompletionFrame;
 pub(crate) use execution_runtime::{NativeContinuationClaim, PureNativeExecutionRuntime};
+pub(crate) use execution_runtime::{PendingNativeCompletionFrame, PendingNativeCompletions};
 pub(crate) use execution_shard::managed_capability_term;
 #[cfg(test)]
 pub(crate) use execution_shard::PureNativeActorImportFailure;
@@ -99,7 +99,7 @@ impl<'a> PureNativeExecutionContext<'a> {
         continuation_id: u64,
         injected_type: Option<TvmBoundaryType>,
         managed: Option<crate::runtime::native_image::managed::PendingManagedCaptures>,
-        completions: Vec<PendingNativeCompletionFrame>,
+        completions: PendingNativeCompletions,
     ) -> Result<(), String> {
         let owner_id = self.owner_id();
         self.runtime.park_continuation_with_completions(

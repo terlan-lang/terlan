@@ -284,6 +284,7 @@ fn compiled_boundary_preserves_transition_payloads_and_resume_authority() {
     tail_calls::assert_tail_calls(&mut fixture);
     calls::assert_non_tail_calls(&mut fixture);
     multi_stage::assert_multi_stage_calls(&mut fixture);
+    assert_nested_completions(&mut fixture);
     // Unload the library before removing its owned source/build directory.
     let Fixture {
         backend,
@@ -418,4 +419,23 @@ fn assert_capture_shapes(fixture: &mut Fixture) {
             .ensure_idle()
             .expect("validated capture released");
     }
+}
+
+fn assert_nested_completions(fixture: &mut Fixture) {
+    use ReplValue::Int;
+    // A resumed caller parks a second time with a new inner completion.
+    // The multiplication must run before the inherited addition.
+    let nested = calls::assert_call_stages(
+        fixture,
+        "suspend_with_outer_offset",
+        &[Int(4), Int(7)],
+        &[
+            (vec![4], vec![vec![7]]),
+            (vec![4], vec![vec![], vec![7]]),
+            (vec![5], vec![vec![], vec![7]]),
+        ],
+        Ok(25),
+    );
+    assert_eq!(nested[0].1[0], nested[1].1[1]);
+    assert_eq!(nested[1].1, nested[2].1);
 }
