@@ -143,3 +143,60 @@ fn structural_field_projection_covers_records_products_and_maps() {
         assert_eq!(templates.field_type(&ty, "missing", "app"), None);
     }
 }
+
+/// The checked argument cannot be recovered by examining the id field.
+#[test]
+fn whole_record_bindings_keep_unrepresented_generic_arguments() {
+    use crate::terlan_typeck::CorePattern;
+    let mut templates = CallableTemplates::default();
+    templates.nominal_types.insert(
+        "fixture.Token".into(),
+        NominalTypeTemplate {
+            params: vec!["State".into()],
+            transparent: true,
+            body: CoreType::Struct {
+                name: "fixture.Token".into(),
+                fields: vec![field("id", CoreType::Int)],
+            },
+        },
+    );
+    for state in [CoreType::String, CoreType::Int] {
+        let token = CoreType::Apply {
+            constructor: "fixture.Token".into(),
+            args: vec![state],
+        };
+        let var = CorePattern::Var("token".into());
+        let result = CoreType::Union(vec![
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("ok".into())),
+                CoreTupleTypeElem::Field {
+                    name: "value".into(),
+                    ty: token.clone(),
+                },
+            ]),
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("error".into())),
+                CoreTupleTypeElem::Field {
+                    name: "reason".into(),
+                    ty: CoreType::Int,
+                },
+            ]),
+        ]);
+        let ok = CorePattern::Constructor {
+            name: "Ok".into(),
+            constructor_identity: None,
+            args: vec![var.clone()],
+        };
+        for (pattern, ty) in [(var, token.clone()), (ok, result)] {
+            let mut variables = HashMap::new();
+            super::super::pattern_types::bind_pattern_types_with_templates(
+                &pattern,
+                &ty,
+                &mut variables,
+                &templates,
+                "fixture",
+            );
+            assert_eq!(variables.get("token"), Some(&token));
+        }
+    }
+}
