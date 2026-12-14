@@ -261,3 +261,86 @@ pub struct User includes Error, Error {\n\
         duplicate_diagnostics
     );
 }
+
+#[test]
+fn opaque_representations_keep_nominal_members_in_the_owner() {
+    use crate::terlan_hir::{
+        resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    };
+
+    let sheet = "pub struct Sheet { cost: Int, }.";
+    for owner in ["ledger.Factory", "ledger.Sheet"] {
+        for representation in ["Sheet", "{Sheet, Int}"] {
+            let source = format!(
+                "module {owner}.
+                {sheet}
+                pub opaque type Finished = {representation}.
+                pub wrap(value: {representation}): Finished -> value.
+                pub unwrap(value: Finished): {representation} -> value."
+            );
+            let syntax = parse_module_as_syntax_output(&source).unwrap();
+            let mut interfaces = HashMap::new();
+            for publish in [false, true] {
+                if publish {
+                    interfaces.insert(owner.to_owned(), syntax_module_output_to_interface(&syntax));
+                }
+                let resolved =
+                    resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+                let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+                assert!(
+                    diagnostics.is_empty(),
+                    "{owner} {representation} {publish}: {diagnostics:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn opaque_representation_access_cannot_cross_an_owner_boundary() {
+    use crate::terlan_hir::{
+        resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    };
+    let provider = parse_module_as_syntax_output(
+        "module ledger.Factory.
+         pub struct Sheet { cost: Int, }.
+         pub opaque type Finished = {Sheet, Int}.",
+    )
+    .unwrap();
+    let other =
+        parse_module_as_syntax_output("module ledger.Other. pub struct Sheet { cost: Int, }.")
+            .unwrap();
+    for source in [
+        "module ledger.Factory.
+         import ledger.Other.{Sheet as Foreign}.
+         pub struct Sheet { cost: Int, }.
+         pub opaque type Finished = {Sheet, Int}.
+         pub unwrap(x: Finished): {Foreign, Int} -> x.",
+        "module ledger.Outside.
+         import ledger.Factory.{Sheet, Finished}.
+         pub unwrap(x: Finished): {Sheet, Int} -> x.",
+        "module ledger.Outside.
+         import ledger.Factory.{Sheet, Finished}.
+         pub wrap(x: {Sheet, Int}): Finished -> x.",
+    ] {
+        let syntax = parse_module_as_syntax_output(source).unwrap();
+        let interfaces = HashMap::from([
+            (
+                provider.module_name.clone(),
+                syntax_module_output_to_interface(&provider),
+            ),
+            (
+                other.module_name.clone(),
+                syntax_module_output_to_interface(&other),
+            ),
+        ]);
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|error| error.message.contains("Finished") && error.message.contains("Sheet")),
+            "{source}: {diagnostics:?}"
+        );
+    }
+}

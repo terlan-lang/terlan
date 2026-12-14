@@ -223,7 +223,18 @@ pub(super) fn check_syntax_callable_clauses(
                 reveal_opaque_aliases(&expected_return, aliases, expr_ctx.current_module);
             let revealed_inferred =
                 reveal_opaque_aliases(&inferred_expanded, aliases, expr_ctx.current_module);
-            if unify_return_type(&revealed_expected, &revealed_inferred, &mut subst).is_ok() {
+            // An owner interface can qualify a public struct in the signature
+            // while its spelling in the opaque body remains local. Compare both
+            // using the declaration's bindings, retaining foreign identities.
+            let names = expr_ctx.imported_type_names;
+            if (revealed_expected != expected_return || revealed_inferred != inferred_expanded)
+                && unify_return_type(
+                    &type_system::qualify_type_names(&revealed_expected, names),
+                    &type_system::qualify_type_names(&revealed_inferred, names),
+                    &mut subst,
+                )
+                .is_ok()
+            {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
                 binding_types.finish(&subst);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
