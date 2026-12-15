@@ -413,3 +413,122 @@ fn struct_constructor_specializes_collection_arguments_without_widening_foreign_
         );
     }
 }
+
+#[test]
+fn nested_output_waits_for_a_witness_before_casting() {
+    let signature = FunctionSignature {
+        generic_params: vec!["Provider".into(), "Output".into()],
+        params: vec![CoreType::Named("Provider".into())],
+        result: CoreType::Apply {
+            constructor: "Entry".into(),
+            args: vec![
+                CoreType::Named("Provider".into()),
+                CoreType::Named("Output".into()),
+            ],
+        },
+    };
+    let args = [Some(CoreType::Int)];
+    assert_eq!(
+        super::super::instantiated_result_type(&signature, &[], &args),
+        None
+    );
+    assert_eq!(
+        super::super::instantiated_result_type(&signature, &[CoreType::Int, CoreType::Bool], &args),
+        Some(CoreType::Apply {
+            constructor: "Entry".into(),
+            args: vec![CoreType::Int, CoreType::Bool]
+        }),
+    );
+}
+
+#[test]
+fn trait_result_reaches_nested_tuple_and_constructor_across_binders() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module output_bound.PathTest.
+import std.core.Result.{Ok}.
+import output_bound.Counter.{Counter, Reading, Failed}.
+import output_bound.Source.{Source}.
+import output_bound.Sample.{Sample}.
+import output_bound.Path.{Path}.
+import output_bound.Experiment.{Experiment, Problem, evaluate_path}.
+pub check(): Bool ->
+    let experiment = Experiment(Counter(7));
+    when {
+        Ok(path) <- experiment.evaluate_path()
+    } else {
+        _ -> false
+    };
+    path.trace and path.sample.value.number == 7.
+"#,
+        r#"
+module output_bound.Experiment.
+import std.core.Option.{Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+import output_bound.Source.{Source}.
+import output_bound.Sample.{Sample}.
+import output_bound.Path.{Path}.
+pub type BadTrace.
+pub type FailedRead.
+pub type Problem[F] = BadTrace | {FailedRead, F}.
+pub struct Experiment[Population] {source: Population, }.
+pub constructor Experiment[Population] {
+    (source: Population): Experiment[Population] -> Experiment {source: source}
+}.
+(experiment: Experiment[Population]) execute[Population: Source[Population, State, Failure], State, Failure](
+    trace: Bool,
+): Result[{Sample[Population, State], Bool}, Problem[Failure]] ->
+    case experiment.source.read() {
+        Ok(value) -> Ok({Sample(experiment.source, value), trace});
+        Err(reason) -> Err({FailedRead, reason})
+    }.
+pub (experiment: Experiment[P]) evaluate_path[P: Source[P, S, F], S, F](): Result[Path[P, S], Problem[F]] ->
+    case experiment.execute(true) {
+        Err(reason) -> Err(reason);
+        Ok({comparison, trace}) -> case Path(comparison, trace) {
+            None -> Err(BadTrace);
+            Some(path) -> Ok(path)
+        }
+    }.
+"#,
+        r#"
+module output_bound.Path.
+import std.core.Option.{Option, Some}.
+import output_bound.Sample.{Sample}.
+pub struct Path[P, S] {sample: Sample[P, S], trace: Bool, }.
+pub constructor Path[P, S] {
+    (sample: Sample[P, S], trace: Bool): Option[Path[P, S]] ->
+        Some(Path {sample: sample, trace: trace})
+}.
+"#,
+        r#"
+module output_bound.Sample.
+pub struct Sample[Population, State] {source: Population, value: State, }.
+pub constructor Sample[Population, State] {
+    (source: Population, value: State): Sample[Population, State] ->
+        Sample {source: source, value: value}
+}.
+"#,
+        r#"
+module output_bound.Counter.
+import std.core.Result.{Result, Ok}.
+import output_bound.Source.{Source}.
+pub struct Counter { value: Int, }.
+pub constructor Counter {
+    (value: Int): Counter -> Counter {value: value}
+}.
+pub struct Reading { number: Int, }.
+pub type Failed.
+pub impl Source[Counter, Reading, Failed] for Counter {
+    (source: Counter) read(): Result[Reading, Failed] -> Ok(Reading {number: source.value}).
+}.
+"#,
+        r#"
+module output_bound.Source.
+import std.core.Result.{Result}.
+pub trait Source[P, S, F] {
+    (source: P) read(): Result[S, F].
+}.
+"#,
+    ]);
+}

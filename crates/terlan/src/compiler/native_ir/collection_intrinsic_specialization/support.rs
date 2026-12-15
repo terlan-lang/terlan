@@ -564,6 +564,22 @@ pub(super) fn instantiated_result_type(
             unify(parameter, argument, &signature.generic_params, &mut values).ok()?;
         }
     }
+    // A parameter that occurs only in the result can require trait evidence.
+    // A partial cast here would bind the caller's pattern to a callee-local
+    // name, even when that name is nested in a tuple or constructor payload.
+    // Leave this call to generic specialization, which has the conformances.
+    for name in &signature.generic_params {
+        let parameter = std::slice::from_ref(name);
+        if !values.contains_key(name)
+            && contains_generic_parameter(&signature.result, parameter)
+            && !signature
+                .params
+                .iter()
+                .any(|ty| contains_generic_parameter(ty, parameter))
+        {
+            return None;
+        }
+    }
     // A bare unbound result has no structural context to offer. Passing it
     // to another generic call would bind that call to a callee-local name
     // and freeze the name into a scrutinee cast before specialization.
