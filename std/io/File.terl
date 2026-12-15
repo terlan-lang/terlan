@@ -70,6 +70,15 @@ pub struct FileError includes Error {
 }.
 
 /**
+ * Creates a portable file error from a file error code, message and path.
+ * Providers can report a failure without performing a filesystem operation.
+ */
+pub constructor FileError {
+    (code: FileErrorCode, message: String, path: String): FileError ->
+        FileError {code: code, message: message, path: path}
+}.
+
+/**
  * One UTF-8 text file returned by a batch read.
  *
  * Input: the requested path and decoded UTF-8 contents.

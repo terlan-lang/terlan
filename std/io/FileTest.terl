@@ -9,6 +9,11 @@ import std.test.Test.{assert_equal}.
 import std.vm.Bytes.{from_list, from_utf8}.
 
 @test
+pub file_error_retains_inherited_fields_and_path(): Bool ->
+    let reason = FileError(NotFound, "missing", "evaluation");
+    reason.code == NotFound and reason.message == "missing" and reason.path == "evaluation".
+
+@test
 pub text_write_plan_retains_both_string_fields(): Bool ->
     let plan = TextWritePlan("target/report.txt", "complete");
     plan.path == "target/report.txt" and plan.contents == "complete".
