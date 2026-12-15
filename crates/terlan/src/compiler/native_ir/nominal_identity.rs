@@ -89,6 +89,12 @@ pub(crate) fn qualify_application_nominal_types(cores: &mut [CoreModule]) {
                         .insert(format!("{provider}.{primary}"));
                 }
             }
+            // Imports describe entire modules, including implicit script
+            // imports. Leave local aliases available for expansion even
+            // when a provider exports a nominal with the same short name.
+            for declaration in &core.types {
+                candidates.remove(&declaration.name);
+            }
             candidates
                 .into_iter()
                 .filter_map(|(name, candidates)| {

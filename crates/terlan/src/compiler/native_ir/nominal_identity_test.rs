@@ -317,3 +317,50 @@ fn default_nominal_does_not_replace_an_exact_parent_declaration() {
         Some(CoreType::Named("package.Item".into()))
     );
 }
+
+#[test]
+fn local_alias_shadows_an_implicitly_imported_opaque_type() {
+    let provider = checked_core("module std.vm.Process. pub opaque type Entry[T].");
+    let mut caller = checked_core(
+        r#"module app.Consumer.
+        type Empty = Atom["empty_probe"].
+        type Entry[T] = {Atom["entry_probe"], value: T, offset: Int}.
+        type Input[T] = Empty | Entry[T].
+        pub get(value: String): Input[String] -> Entry(value, 1)."#,
+    );
+    let before = caller
+        .types
+        .iter()
+        .find(|ty| ty.name == "Input")
+        .unwrap()
+        .core_body
+        .clone();
+    assert!(matches!(before, Some(CoreType::Union(_))));
+    caller.imports.push(CoreImport {
+        module: "std.vm.Process".into(),
+        kind: CoreImportKind::TypeModule,
+    });
+    let mut ordinary = consumer(&["std.vm.Process"]);
+    ordinary.functions[0].core_return_type = Some(CoreType::Apply {
+        constructor: "Entry".into(),
+        args: vec![CoreType::String],
+    });
+    let mut cores = [provider, caller, ordinary];
+    qualify_application_nominal_types(&mut cores);
+    assert_eq!(
+        cores[1]
+            .types
+            .iter()
+            .find(|ty| ty.name == "Input")
+            .unwrap()
+            .core_body,
+        before
+    );
+    assert_eq!(
+        cores[2].functions[0].core_return_type,
+        Some(CoreType::Apply {
+            constructor: "std.vm.Process.Entry".into(),
+            args: vec![CoreType::String],
+        })
+    );
+}
