@@ -1,25 +1,24 @@
 //! Per-module worklist for bounded generic function instantiation.
 
+use super::super::specialization_budget::{
+    GenericHistory, SpecializationBudget, SpecializationKind,
+};
 use super::*;
 use std::time::Instant;
 
 pub(super) fn specialize_core(
     core: &mut CoreModule,
     templates: &CallableTemplates,
-    budget: &mut super::super::specialization_budget::SpecializationBudget,
+    budget: &mut SpecializationBudget,
     retain_generic_templates: bool,
 ) -> Result<(), String> {
-    let previous = core
+    let history = budget.generics.remove(&core.module).unwrap_or_default();
+    let earlier = core
         .functions
         .iter()
         .filter(|function| function.name.starts_with("$aot_generic_"))
-        .map(|function| function.name.as_str())
-        .collect::<HashSet<_>>()
-        .len();
-    let mut cache = Specializations {
-        previous,
-        ..Default::default()
-    };
+        .map(|function| function.name.as_str());
+    let mut cache = Specializations::resume(history, earlier);
     let trace = crate::compiler_timings::native_enabled();
     let mut cursor = 0usize;
     while cursor < core.functions.len() {
@@ -91,6 +90,24 @@ pub(super) fn specialize_core(
         }
         cursor += 1;
     }
+    if trace && cache.len() >= MAX_GENERIC_SPECIALIZATIONS {
+        eprintln!(
+            "terlc native-aot: generic-specialization-budget.{}: bodies={} providers={} largest={}",
+            core.module,
+            cache.len(),
+            cache.history.providers.len(),
+            cache
+                .history
+                .providers
+                .values()
+                .max()
+                .copied()
+                .unwrap_or_default()
+        );
+    }
+    if retain_generic_templates && !cache.history.parents.is_empty() {
+        budget.generics.insert(core.module.clone(), cache.history);
+    }
     if !retain_generic_templates {
         core.functions
             .retain(|function| !function_is_generic(function));
@@ -107,10 +124,37 @@ pub(super) struct Specializations {
     pub(super) entries: BTreeMap<Key, String>,
     previous: usize,
     caller: String,
-    parents: BTreeMap<String, String>,
+    history: GenericHistory,
 }
 
 impl Specializations {
+    fn resume<'a>(history: GenericHistory, earlier: impl Iterator<Item = &'a str>) -> Self {
+        // Preserve charges even if an intervening pass dropped a function.
+        // Unknown pre-existing symbols are conservatively charged to every
+        // provider. Never infer ownership by parsing a generated symbol.
+        let previous = history.parents.len()
+            + earlier
+                .filter(|name| !history.parents.contains_key(*name))
+                .collect::<HashSet<_>>()
+                .len();
+        Self {
+            previous,
+            history,
+            ..Default::default()
+        }
+    }
+
+    fn chain_full(&self) -> bool {
+        let mut caller = self.caller.as_str();
+        for _ in 0..MAX_GENERIC_SPECIALIZATIONS {
+            let Some(parent) = self.history.parents.get(caller) else {
+                return false;
+            };
+            caller = parent;
+        }
+        true
+    }
+
     fn len(&self) -> usize {
         self.previous + self.entries.len()
     }
@@ -119,18 +163,38 @@ impl Specializations {
         &mut self,
         module: &str,
         key: Key,
-        budget: &mut super::super::specialization_budget::SpecializationBudget,
+        budget: &mut SpecializationBudget,
     ) -> Result<String, String> {
-        if self.len() >= MAX_GENERIC_SPECIALIZATIONS {
-            return Err(self.limit_error(module, &key));
+        // application_callable_templates qualifies each source declaration
+        // before any consumer can request a body. Independent providers
+        // share the application ceiling, but have separate local quotas.
+        let owner = key.0.rsplit_once('.').map_or(module, |(owner, _)| owner);
+        let unknown = self.len() - self.history.parents.len();
+        let count = unknown
+            + self
+                .history
+                .providers
+                .get(owner)
+                .copied()
+                .unwrap_or_default();
+        if count >= MAX_GENERIC_SPECIALIZATIONS {
+            return Err(format!(
+                "{}. Provider `{owner}` has {count} charges",
+                self.limit_error(module, &key)
+            ));
         }
-        budget.reserve(
-            super::super::specialization_budget::SpecializationKind::Generic,
-            module,
-            1,
-        )?;
+        if self.len() >= MAX_GENERIC_SPECIALIZATIONS && self.chain_full() {
+            return Err(format!(
+                "{}. Instantiation chain is full",
+                self.limit_error(module, &key)
+            ));
+        }
+        budget.reserve(SpecializationKind::Generic, module, 1)?;
         let name = format!("$aot_generic_{}_{}", key.0, self.len());
-        self.parents.insert(name.clone(), self.caller.clone());
+        *self.history.providers.entry(owner.to_owned()).or_default() += 1;
+        self.history
+            .parents
+            .insert(name.clone(), self.caller.clone());
         self.entries.insert(key, name.clone());
         Ok(name)
     }
@@ -154,8 +218,8 @@ impl Specializations {
             .join(", ");
         let mut caller = self.caller.as_str();
         let mut chain = vec![caller];
-        for _ in 0..self.parents.len() {
-            let Some(parent) = self.parents.get(caller) else {
+        for _ in 0..self.history.parents.len() {
+            let Some(parent) = self.history.parents.get(caller) else {
                 break;
             };
             caller = parent.as_str();
@@ -171,7 +235,7 @@ impl Specializations {
             types.push('…');
         }
         format!(
-            "error[native_ir.generic_budget]: module `{module}` exceeds {MAX_GENERIC_SPECIALIZATIONS} generic specializations. \
+            "error[native_ir.generic_budget]: module `{module}` exceeds {MAX_GENERIC_SPECIALIZATIONS} generic specializations per provider or chain. \
              {} earlier bodies, {} distinct keys across {} templates. Largest counts [{}]. \
              Instantiation chain {}. Requested key [{}]. Prior keys for this template {prior_keys}",
             self.previous, self.entries.len(), counts.len(), largest, chain.join(" -> "), types.trim_end()
@@ -182,7 +246,6 @@ impl Specializations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::native_ir::specialization_budget::SpecializationBudget;
 
     #[test]
     fn generic_budget_reports_first_caller_across_nested_instantiations() {
@@ -220,3 +283,7 @@ mod tests {
         assert!(!error.contains(&"文".repeat(241)));
     }
 }
+
+#[cfg(test)]
+#[path = "module/provider_test.rs"]
+mod provider_test;

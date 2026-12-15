@@ -1,5 +1,7 @@
 //! Deterministic application-wide bounds for NativeIR specialization.
 
+use std::collections::BTreeMap;
+
 /// Maximum total expansion admitted across one native application.
 pub(super) const MAX_APPLICATION_SPECIALIZATIONS: usize = 4096;
 
@@ -31,11 +33,20 @@ impl SpecializationKind {
     }
 }
 
+/// Charges and caller links surviving deferred receiver resolution. Body
+/// names are local to a consuming module, including imported instantiations.
+#[derive(Debug, Default)]
+pub(super) struct GenericHistory {
+    pub(super) providers: BTreeMap<String, usize>,
+    pub(super) parents: BTreeMap<String, String>,
+}
+
 /// Shared monotonic expansion budget for one canonically ordered application.
 #[derive(Debug, Default)]
 pub(super) struct SpecializationBudget {
     /// Number of expansions admitted by all specialization passes so far.
     consumed: usize,
+    pub(super) generics: BTreeMap<String, GenericHistory>,
 }
 
 impl SpecializationBudget {
