@@ -155,3 +155,30 @@ pub(super) fn materialize_const_literal_tuples(argument: &mut CoreExpr, expected
         _ => {}
     }
 }
+
+/// A helper can return a checked tagged tuple even when the caller passes
+/// it to a union parameter. Carry the receiving type across specialization
+/// without changing the producer's representation or its other uses.
+pub(super) fn apply_call_argument_type(
+    argument: &mut CoreExpr,
+    expected: &CoreType,
+    infer: impl FnOnce(&CoreExpr) -> Option<CoreType>,
+) {
+    if matches!(argument, CoreExpr::Call { .. } | CoreExpr::Var(_))
+        && matches!(expected, CoreType::Union(arms) if arms.iter().any(|arm| matches!(arm, CoreType::Tuple(_))))
+    {
+        if let Some(actual @ CoreType::Tuple(_)) = infer(argument) {
+            if super::generic_unification::contextual_union_argument(expected.clone(), actual, &[])
+                == *expected
+            {
+                let expr = Box::new(std::mem::replace(argument, CoreExpr::Atom("Unit".into())));
+                *argument = CoreExpr::Cast {
+                    expr,
+                    target_type: expected.clone(),
+                };
+                return;
+            }
+        }
+    }
+    apply_contextual_argument_type(argument, expected);
+}

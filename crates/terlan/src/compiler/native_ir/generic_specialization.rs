@@ -39,8 +39,8 @@ mod type_relation;
 #[path = "generic_specialization/type_substitution.rs"]
 mod type_substitution;
 use contextual_arguments::{
-    apply_contextual_argument_type, contextual_binding_literal_type, contextual_literal_type,
-    materialize_const_literal_tuples,
+    apply_call_argument_type, apply_contextual_argument_type, contextual_binding_literal_type,
+    contextual_literal_type, materialize_const_literal_tuples,
 };
 pub(super) use generic_unification::substitute;
 pub(super) use generic_unification::unify;
@@ -267,7 +267,9 @@ fn rewrite_expr(
                             super::empty_list_values::coerce(argument, &actual, &expected);
                         }
                     }
-                    apply_contextual_argument_type(argument, &expected);
+                    apply_call_argument_type(argument, &expected, |arg| {
+                        infer_type(arg, variables, templates, module)
+                    });
                 }
             }
             let template = generic_template(templates, module, function, args.len());
@@ -306,7 +308,9 @@ fn rewrite_expr(
                     {
                         materialize_const_literal_tuples(argument, expected);
                     }
-                    apply_contextual_argument_type(argument, expected);
+                    apply_call_argument_type(argument, expected, |arg| {
+                        infer_type(arg, variables, templates, module)
+                    });
                 }
             }
             for (index, arg) in args.iter_mut().enumerate() {
@@ -412,7 +416,9 @@ fn rewrite_expr(
                     &substitution,
                 );
                 super::empty_list_values::coerce(argument, actual, &expected);
-                apply_contextual_argument_type(argument, &expected);
+                apply_call_argument_type(argument, &expected, |arg| {
+                    infer_type(arg, variables, templates, module)
+                });
                 parameters.push(expected);
             }
             if let Some(intrinsic) = specialized_vm_process_intrinsic(template, args, &substitution)

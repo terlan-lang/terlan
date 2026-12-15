@@ -244,18 +244,30 @@ fn lower_boundary_collection_value_with_recursive_element(
         .map(Some)
         .map_err(String::from);
     }
-    if let (CoreExpr::Tuple(items), CoreType::Union(variants)) = (body, expected) {
-        let Some(tag) = items.first().and_then(checked_atom_literal) else {
-            return Ok(None);
-        };
+    let tagged = match (expected, body) {
+        (CoreType::Union(_), CoreExpr::Tuple(items)) => items
+            .first()
+            .and_then(checked_atom_literal)
+            .map(|tag| (tag, TaggedSource::Literal(items))),
+        (CoreType::Union(variants), CoreExpr::Var(_) | CoreExpr::Call { .. }) => {
+            let actual = infer_native_type_with_constructors(
+                body,
+                param_types,
+                function_types,
+                constructors,
+            );
+            if actual == native_type(Some(expected), &expected.contract_text(), constructors) {
+                None
+            } else {
+                exact_tuple_source(variants, actual)
+            }
+        }
+        _ => None,
+    };
+    if let (CoreType::Union(variants), Some((tag, source))) = (expected, tagged) {
         let Some((discriminant, elements)) = tagged_union_variant(variants, tag) else {
             return Ok(None);
         };
-        if items.len() != elements.len() {
-            return Err(
-                "error[native_ir.union_value]: tagged tuple value arity mismatch".to_string(),
-            );
-        }
         let variant_name = tagged_variant_name(tag).ok_or_else(|| {
             "error[native_ir.union_value]: tagged tuple has an empty atom".to_string()
         })?;
@@ -305,26 +317,82 @@ fn lower_boundary_collection_value_with_recursive_element(
             encode_aggregate_layout(&descriptor)
                 .map_err(|error| format!("error[native_ir.union_value_abi]: {error}"))?,
         );
-        let fields = items
-            .iter()
-            .skip(1)
-            .zip(elements.iter().skip(1))
-            .map(|(item, element)| {
-                lower_typed_value(
-                    item,
-                    tuple_element_type(element),
+        let mut producer = None;
+        let fields = match source {
+            TaggedSource::Literal(items) => {
+                if items.len() != elements.len() {
+                    return Err(
+                        "error[native_ir.union_value]: tagged tuple value arity mismatch"
+                            .to_string(),
+                    );
+                }
+                items
+                    .iter()
+                    .skip(1)
+                    .zip(elements.iter().skip(1))
+                    .map(|(item, element)| {
+                        lower_typed_value(
+                            item,
+                            tuple_element_type(element),
+                            params,
+                            param_types,
+                            functions,
+                            function_types,
+                            constructors,
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?
+            }
+            TaggedSource::Projected(semantic) => {
+                // Preserve effects and sharing even when several payloads
+                // are read from a single helper call.
+                producer = Some(lower_expr_with_constructors(
+                    body,
                     params,
                     param_types,
                     functions,
                     function_types,
                     constructors,
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        return Ok(Some(NativeExpr::Construct {
+                )?);
+                let local = params
+                    .values()
+                    .copied()
+                    .max()
+                    .map_or(0, |n| n.saturating_add(1));
+                elements
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .map(|(offset, element)| {
+                        let ty = tuple_element_type(element);
+                        let native = native_type(Some(ty), &ty.contract_text(), constructors)
+                            .ok_or_else(|| {
+                                format!(
+                                    "error[native_ir.union_value_type]: unsupported union field {}",
+                                    ty.contract_text()
+                                )
+                            })?;
+                        super::structured_case::project(
+                            NativeExpr::Param(local),
+                            semantic,
+                            offset,
+                            native,
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?
+            }
+        };
+        let value = NativeExpr::Construct {
             descriptor,
             encoded_layout,
             fields,
+        };
+        return Ok(Some(match producer {
+            Some(input) => NativeExpr::Let {
+                bindings: vec![input],
+                body: Box::new(value),
+            },
+            None => value,
         }));
     }
     if let (CoreExpr::Tuple(items), CoreType::Tuple(elements)) = (body, expected) {
@@ -567,6 +635,35 @@ fn recursive_union_list_type(collection: &CoreType, union: &CoreType) -> CoreTyp
         },
         _ => collection.clone(),
     }
+}
+
+enum TaggedSource<'a> {
+    Literal(&'a [CoreExpr]),
+    Projected(SemanticTypeId),
+}
+
+/// The physical tuple includes the tag at offset zero. Require that
+/// exact identity, since a canonicalized Option is already a union.
+fn exact_tuple_source(
+    variants: &[CoreType],
+    actual: Option<NativeType>,
+) -> Option<(&str, TaggedSource<'_>)> {
+    let NativeType::ManagedRef(semantic) = actual? else {
+        return None;
+    };
+    let mut matching = variants.iter().filter_map(|variant| {
+        let CoreType::Tuple(elements) = variant else {
+            return None;
+        };
+        let CoreType::AtomLiteral(tag) = tuple_element_type(elements.first()?) else {
+            return None;
+        };
+        (super::expression::native_type(Some(variant), &variant.contract_text()) == actual)
+            .then_some(tag.as_str())
+    });
+    let tag = matching.next()?;
+    if matching.next().is_some() || variants.iter().filter(|ty| matches!(ty, CoreType::Tuple(fields) if matches!(fields.first().map(tuple_element_type), Some(CoreType::AtomLiteral(name)) if name == tag))).count() != 1 { return None }
+    Some((tag, TaggedSource::Projected(semantic)))
 }
 
 fn tagged_union_variant<'a>(

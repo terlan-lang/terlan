@@ -614,7 +614,7 @@ fn map_plan(
     merge(plans)
 }
 
-fn project(
+pub(super) fn project(
     value: NativeExpr,
     semantic: crate::runtime::native_image::managed::SemanticTypeId,
     index: usize,

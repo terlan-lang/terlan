@@ -979,3 +979,19 @@ pub check(): Bool ->
     read(select(None)) == 2 and read(None) == 0.
 "#]);
 }
+
+#[test]
+fn exact_variant_flows_into_a_union_parameter() {
+    super::source_constructor_test::check_sources(&[r#"
+module variant_parameter.
+type Missing = Atom["probe_missing"].
+type Present[T] = {Atom["probe_present"], value: T}.
+type Input[T] = Missing | Present[T].
+struct Reading { number: Int, }.
+wrap(value: Reading): Present[Reading] -> Present(value).
+read(value: Input[Reading]): Int -> case value { Missing -> 0; Present(item) -> item.number }.
+pub check(): Bool ->
+    let wrapped = wrap(Reading {number: 9});
+    read(wrap(Reading {number: 7})) == 7 and read(wrapped) == 9 and read(Missing) == 0.
+"#]);
+}
