@@ -529,3 +529,51 @@ fn run_command_with_timeout_reports_timeout() {
         "{message}"
     );
 }
+
+#[test]
+fn empty_constructor_calls_count_toward_test_fixture_coverage() {
+    let root = tempfile::tempdir().expect("create test project");
+    let tests = root.path().join("tests/probe");
+    fs::create_dir_all(&tests).unwrap();
+    fs::create_dir(root.path().join("src")).unwrap();
+    fs::write(
+        root.path().join("terlan.toml"),
+        "[package]\nname = \"probe\"\nversion = \"0.0.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    let fixture = tests.join("Fixture.terl");
+    fs::write(
+        &fixture,
+        r#"
+module probe.Fixture.
+pub struct Fixture {}.
+pub constructor Fixture {
+    (): Fixture -> Fixture {}
+}.
+pub (fixture: Fixture) score(): Int -> 9.
+"#,
+    )
+    .unwrap();
+    let test = tests.join("FixtureTest.terl");
+    fs::write(
+        &test,
+        r#"
+module probe.FixtureTest.
+import probe.Fixture.{Fixture}.
+@test
+pub reads_value(): Bool -> Fixture().score() == 9.
+"#,
+    )
+    .unwrap();
+    let command = CliCommand {
+        verb: Some("test".into()),
+        args: vec![
+            test.to_string_lossy().into_owned(),
+            "--coverage-source".into(),
+            fixture.to_string_lossy().into_owned(),
+            "--coverage-threshold".into(),
+            "100".into(),
+        ],
+    };
+    assert_eq!(run(command, CliState::default()), ExitCode::SUCCESS);
+}

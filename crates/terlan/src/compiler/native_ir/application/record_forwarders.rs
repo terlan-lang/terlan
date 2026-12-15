@@ -158,7 +158,10 @@ fn record_forwarder(function: &CoreFunction) -> Option<RecordForwarder> {
     let CoreExpr::RecordConstruct { name, fields } = clause.body.core_expr.as_ref()? else {
         return None;
     };
-    if fields.len() != function.params.len()
+    // A nullary record constructs a value without forwarding any inputs.
+    // Keep the source call so its declaration remains observable to coverage.
+    if fields.is_empty()
+        || fields.len() != function.params.len()
         || !fields
             .iter()
             .zip(&function.params)
