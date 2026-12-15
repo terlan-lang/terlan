@@ -378,6 +378,12 @@ fn widen_case_scrutinee_type_for_patterns(
         return None;
     }
 
+    // A compatible union elsewhere in the interface graph must not widen an
+    // already valid match and invent variants outside the scrutinee's type.
+    if case_patterns_accept_type(expr, scrutinee_type, ctx, subst) {
+        return None;
+    }
+
     let mut visible_aliases = ctx.aliases.iter().collect::<Vec<_>>();
     visible_aliases.sort_by_key(|(left, _)| *left);
 

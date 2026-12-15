@@ -24,7 +24,7 @@ pub(super) fn analyze_case(
     patterns: &[(SyntaxPatternOutput, bool)],
     aliases: &HashMap<String, TypeAlias>,
 ) -> Analysis {
-    let mut result = analyze(expected, patterns, aliases);
+    let mut result = analyze_patterns(expected, patterns, aliases, true);
     let expanded = expand_interface_global_aliases(expected, aliases);
     if matches!(
         expanded,
@@ -60,6 +60,15 @@ pub(super) fn analyze(
     patterns: &[(SyntaxPatternOutput, bool)],
     aliases: &HashMap<String, TypeAlias>,
 ) -> Analysis {
+    analyze_patterns(expected, patterns, aliases, false)
+}
+
+fn analyze_patterns(
+    expected: &Type,
+    patterns: &[(SyntaxPatternOutput, bool)],
+    aliases: &HashMap<String, TypeAlias>,
+    check_tagged_products: bool,
+) -> Analysis {
     let expanded = expand_interface_global_aliases(expected, aliases);
     let mut remaining = as_exhaustive_union_variants(&expanded);
     let mut result = Analysis {
@@ -73,7 +82,11 @@ pub(super) fn analyze(
         reason: None,
         error: None,
     };
-    if remaining.len() <= 1 && !has_finite_fields(&expanded) {
+    // A single constructor can still be missed by a guard or a payload
+    // literal. Subtraction can check this without inventing sibling variants.
+    let tagged_product = check_tagged_products
+        && matches!(&expanded, Type::Tuple(items) if matches!(items.first(), Some(Type::LiteralAtom(_))));
+    if remaining.len() <= 1 && !tagged_product && !has_finite_fields(&expanded) {
         result.reason = Some("finite_domain_not_available");
         return result;
     }

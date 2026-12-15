@@ -169,6 +169,17 @@ fn covers(pattern: &SyntaxPatternOutput, ty: &Type, aliases: &HashMap<String, Ty
     if let Some(child) = nested_pattern(pattern) {
         return covers(child, ty, aliases);
     }
+    // A literal selects values inside an open scalar domain; it cannot cover
+    // that entire payload merely because the pattern has the right type.
+    if matches!(ty, Type::Int | Type::Float | Type::Binary | Type::Atom) {
+        return matches!(
+            pattern.kind,
+            SyntaxPatternKind::Var
+                | SyntaxPatternKind::Wildcard
+                | SyntaxPatternKind::Ignore
+                | SyntaxPatternKind::Placeholder
+        );
+    }
     if let Type::Union(items) = ty {
         return items.iter().all(|item| covers(pattern, item, aliases));
     }

@@ -178,3 +178,38 @@ fn nested_boolean_constructor_values_can_be_passed_to_typed_functions() {
     let diagnostics = check_syntax_output_with_std_interfaces(source, "std/core/Option.terl");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn exact_constructor_matches_require_complete_payload_coverage() {
+    for (ty, arms, complete) in [
+        ("Some[Int]", "Some(n) -> n", true),
+        ("Some[Int]", "Some(1) -> 1", false),
+        ("Some[Int]", "Some(n) where n > 0 -> n", false),
+        ("Some[Int]", "Some(1) -> 1; Some(n) -> n", true),
+        ("Some[Bool]", "Some(true) -> 1", false),
+        ("Some[Bool]", "Some(true) -> 1; Some(false) -> 0", true),
+        ("Option[Int]", "Some(n) -> n", false),
+        ("Option[Int]", "Some(n) -> n; None -> 0", true),
+    ] {
+        let source = format!(
+            r#"module fixture.ExactConstructor.
+pub type None = Atom["none"].
+pub type Some[T] = {{Atom["some"], value: T}}.
+pub type Option[T] = None | Some[T].
+pub read(value: {ty}): Int -> case value {{ {arms} }}.
+"#
+        );
+        let diagnostics = check_syntax_output(&source);
+        if complete {
+            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+        } else {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| matches!(d.severity, DiagSeverity::Error)
+                        && d.message.contains("non-exhaustive case expression")),
+                "{source}: {diagnostics:?}"
+            );
+        }
+    }
+}

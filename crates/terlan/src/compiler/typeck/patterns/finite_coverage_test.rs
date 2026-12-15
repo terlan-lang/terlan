@@ -56,3 +56,25 @@ fn bounded_refinement_preserves_the_unmatched_boolean() {
         vec![Type::LiteralAtom("false".into())]
     );
 }
+
+#[test]
+fn scalar_literals_do_not_cover_open_payloads() {
+    for (ty, kind, text) in [
+        (Type::Int, SyntaxPatternKind::Int, "1"),
+        (Type::Float, SyntaxPatternKind::Float, "1.0"),
+        (Type::Binary, SyntaxPatternKind::String, "title"),
+        (Type::Atom, SyntaxPatternKind::Atom, "missing_field"),
+    ] {
+        let mut pattern = true_pattern();
+        pattern.kind = kind;
+        pattern.text = Some(text.into());
+        assert_eq!(
+            subtract_finite_pattern(vec![ty.clone()], &pattern, &HashMap::new()).unwrap(),
+            vec![ty.clone()],
+        );
+        pattern.kind = SyntaxPatternKind::Wildcard;
+        assert!(subtract_finite_pattern(vec![ty], &pattern, &HashMap::new())
+            .unwrap()
+            .is_empty());
+    }
+}
