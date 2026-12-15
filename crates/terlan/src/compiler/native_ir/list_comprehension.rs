@@ -16,6 +16,7 @@ mod deferred;
 pub(super) use completed::completed_effect_list_type;
 use completed::fold_completed_effect_runs;
 pub(super) use completed::lower_completed_guard_results;
+pub(super) use deferred::effect_guard_type;
 #[cfg(test)]
 pub(super) use deferred::lower_guards;
 

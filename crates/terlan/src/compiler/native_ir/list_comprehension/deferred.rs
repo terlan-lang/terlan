@@ -58,6 +58,14 @@ pub(in crate::compiler::native_ir) fn lower_guards(guards: &mut [CoreExpr]) {
     }
 }
 
+/// A lifted comprehension may mix ordinary Boolean and effectful guards.
+pub(in crate::compiler::native_ir) fn effect_guard_type(
+    lift: Option<&str>,
+    declared: &CoreType,
+) -> Option<CoreType> {
+    (lift == Some(EFFECT_CONTAINER) && is_effect(declared)).then(|| effect(CoreType::Bool))
+}
+
 fn effect(result: CoreType) -> CoreType {
     CoreType::Apply {
         constructor: EFFECT_CONTAINER.to_string(),

@@ -30,7 +30,24 @@ pub(super) fn specialize_comprehension(
         bind_pattern(&generator.pattern, &element, &mut scoped);
     }
     for guard in guards {
-        if let Some(ty) = specialize_expr(guard, &scoped, functions, module) {
+        let ty = specialize_expr(guard, &scoped, functions, module).or_else(|| {
+            // A terminal effect can leave its output parameter unconstrained.
+            // Only a checked effect guard supplies the missing Bool witness.
+            let signature = match guard {
+                CoreExpr::Call { function, args, .. } if !scoped.contains_key(function) => {
+                    super::function_signature(functions, module, function, args.len())?
+                }
+                CoreExpr::RemoteCall {
+                    module,
+                    function,
+                    args,
+                    ..
+                } => functions.get(&(module.clone(), function.clone(), args.len()))?,
+                _ => return None,
+            };
+            super::super::list_comprehension::effect_guard_type(lift.as_deref(), &signature.result)
+        });
+        if let Some(ty) = ty {
             if !matches!(guard, CoreExpr::Cast { .. }) {
                 *guard = CoreExpr::Cast {
                     expr: Box::new(guard.clone()),
@@ -73,5 +90,72 @@ fn comprehension_element_type(source: &CoreType) -> Option<CoreType> {
             constructor: name, ..
         } if name.rsplit('.').next() == Some("Range") => Some(CoreType::Int),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::FunctionSignature;
+    use super::*;
+
+    #[test]
+    fn only_effect_guards_receive_a_contextual_bool_witness() {
+        let container = "std.core.Effect.Effect".to_string();
+        let effect = |value| CoreType::Apply {
+            constructor: container.clone(),
+            args: vec![value],
+        };
+        let signature = |result| FunctionSignature {
+            generic_params: vec!["T".into()],
+            params: vec![],
+            result,
+        };
+        let t = CoreType::Named("T".into());
+        let functions = FunctionTypes::from([
+            (
+                ("test".into(), "stop".into(), 0),
+                signature(effect(t.clone())),
+            ),
+            (("test".into(), "unknown".into(), 0), signature(t)),
+        ]);
+        let local = |name: &str| CoreExpr::Call {
+            function: name.into(),
+            args: vec![],
+            type_args: vec![],
+        };
+        let mut guards = [
+            local("stop"),
+            CoreExpr::RemoteCall {
+                module: "test".into(),
+                function: "stop".into(),
+                args: vec![],
+                type_args: vec![],
+            },
+            local("unknown"),
+            CoreExpr::Var("ready".into()),
+        ];
+        specialize_comprehension(
+            &mut CoreExpr::Int(1),
+            &mut [],
+            &mut guards,
+            &Some(container.clone()),
+            &HashMap::from([("ready".into(), CoreType::Bool)]),
+            &functions,
+            "test",
+        )
+        .unwrap();
+        for guard in &guards[..2] {
+            assert!(
+                matches!(guard, CoreExpr::Cast { target_type, .. } if target_type == &effect(CoreType::Bool))
+            );
+        }
+        assert!(matches!(guards[2], CoreExpr::Call { .. }));
+        assert!(matches!(
+            guards[3],
+            CoreExpr::Cast {
+                target_type: CoreType::Bool,
+                ..
+            }
+        ));
     }
 }
