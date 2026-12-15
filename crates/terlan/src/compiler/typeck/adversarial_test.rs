@@ -162,3 +162,34 @@ pub clamp(value: Int, max: Int = value): Int ->\n\
         "diagnostics: {diagnostics:?}"
     );
 }
+
+#[test]
+fn unresolved_lowercase_values_do_not_become_implicit_atoms() {
+    for name in ["probe_present", "unknown_tag"] {
+        let text = format!(
+            r#"
+module unresolved_tag.
+pub wrap(value: Int): {{Atom["probe_present"], Int}} -> {{{name}, value}}.
+"#
+        );
+        let diagnostics = check_syntax_output(&text);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains(&format!(
+                    "unknown value `{name}`; import or declare it before use"
+                ))),
+            "{name}: {diagnostics:?}"
+        );
+    }
+    let diagnostics = check_syntax_output(
+        r#"
+module known_tag.
+type PresentTag = Atom["probe_present"].
+pub named(value: Int): {PresentTag, Int} -> {PresentTag, value}.
+pub explicit(value: Int): {Atom["probe_present"], Int} -> {Atom["probe_present"], value}.
+pub bound(probe_present: PresentTag): PresentTag -> probe_present.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

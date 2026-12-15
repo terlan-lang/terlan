@@ -397,10 +397,17 @@ pub(super) fn infer_syntax_expr(
                 return Type::Bool;
             }
             let inferred = infer_syntax_var(name, locals, ctx, errors);
+            // An unresolved value must not become Dynamic and escape into
+            // a native capture. Overload selection can still resolve a
+            // declared function when its expected signature is known.
             if inferred.is_none()
-                && is_constructor_name(name)
+                && !is_reserved_lowercase_unit_spelling(name)
                 && !is_reserved_uppercase_bool_literal_spelling(name)
                 && !ctx.function_imports.contains_key(name)
+                && !ctx
+                    .signatures
+                    .keys()
+                    .any(|(candidate, _)| candidate == name)
             {
                 errors.push(format!(
                     "unknown value `{name}`; import or declare it before use"

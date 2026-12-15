@@ -156,8 +156,9 @@ pub trait ActorMessage[T] {
 pub impl ActorMessage[T] for T {
     (value: T) message(): T -> value.
 }.
-pub (process: Process[T]) send[T: ActorMessage[T]](message: Message[T]): Unit ->
-    native.
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+pub (process: Process[T]) send[T: ActorMessage](message: Message[T]): Unit.
 "#,
     ]);
     let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
