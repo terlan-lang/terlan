@@ -36,8 +36,40 @@ pub(in crate::compiler::native_ir) fn free_variables_with_bindings<'a>(
     for pattern in patterns {
         bind_pattern(pattern, &mut bound);
     }
-    collect_free_variables(expr, &mut bound, &mut free);
+    collect_free_variables(expr, &mut bound, &mut |read| {
+        if let FreeRead::Value(name) = read {
+            free.insert(name.to_owned());
+        }
+    });
     free
+}
+
+enum FreeRead<'a> {
+    Value(&'a str),
+    Call(&'a str, usize),
+}
+
+/// Source CoreIR still spells a bound callback invocation like a direct call.
+/// Only unbound names participate in module import resolution.
+pub(in crate::compiler::native_ir) fn visit_free_calls(
+    function: &CoreFunction,
+    clause: &CoreFunctionClause,
+    expr: &CoreExpr,
+    mut visit: impl FnMut(&str, usize),
+) {
+    let mut bound = function
+        .params
+        .iter()
+        .map(|param| param.name.clone())
+        .collect();
+    for pattern in clause.core_patterns.iter().flatten() {
+        bind_pattern(pattern, &mut bound);
+    }
+    collect_free_variables(expr, &mut bound, &mut |read| {
+        if let FreeRead::Call(name, arity) = read {
+            visit(name, arity);
+        }
+    });
 }
 
 /// Returns every lexical name introduced by a checked binding pattern.
@@ -51,12 +83,12 @@ pub(crate) fn pattern_bound_names(pattern: &CorePattern) -> HashSet<String> {
 fn collect_free_variables(
     expr: &CoreExpr,
     bound: &mut HashSet<String>,
-    free: &mut HashSet<String>,
+    free: &mut impl FnMut(FreeRead<'_>),
 ) {
     match expr {
         CoreExpr::Var(name) if !matches!(name.as_str(), "Unit" | "true" | "false") => {
             if !bound.contains(name) {
-                free.insert(name.clone());
+                free(FreeRead::Value(name));
             }
         }
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
@@ -95,8 +127,13 @@ fn collect_free_variables(
                 collect_free_variables(&field.value, bound, free);
             }
         }
+        CoreExpr::Call { function, args, .. } => {
+            if !bound.contains(function) {
+                free(FreeRead::Call(function, args.len()));
+            }
+            collect_many(args, bound, free);
+        }
         CoreExpr::RemoteCall { args, .. }
-        | CoreExpr::Call { args, .. }
         | CoreExpr::ConstructorCall { args, .. }
         | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
             collect_many(args, bound, free);
@@ -179,7 +216,11 @@ fn collect_free_variables(
     }
 }
 
-fn collect_many(expressions: &[CoreExpr], bound: &mut HashSet<String>, free: &mut HashSet<String>) {
+fn collect_many(
+    expressions: &[CoreExpr],
+    bound: &mut HashSet<String>,
+    free: &mut impl FnMut(FreeRead<'_>),
+) {
     for expression in expressions {
         collect_free_variables(expression, bound, free);
     }
@@ -188,7 +229,7 @@ fn collect_many(expressions: &[CoreExpr], bound: &mut HashSet<String>, free: &mu
 fn collect_case_clauses(
     clauses: &[crate::terlan_typeck::CoreCaseClause],
     bound: &mut HashSet<String>,
-    free: &mut HashSet<String>,
+    free: &mut impl FnMut(FreeRead<'_>),
 ) {
     for clause in clauses {
         let original = bound.clone();

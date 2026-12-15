@@ -355,6 +355,7 @@ mod specialization_budget;
 #[path = "native_ir/specialization_budget_test.rs"]
 #[cfg(test)]
 mod specialization_budget_test;
+mod standard_abi;
 mod static_callable;
 #[cfg(test)]
 #[path = "native_ir/static_callable_test.rs"]

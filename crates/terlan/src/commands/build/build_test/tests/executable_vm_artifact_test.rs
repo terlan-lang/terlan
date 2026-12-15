@@ -359,3 +359,123 @@ std.io.Console.println(show(User(\"Ada\"))).\n",
     assert!(interface_cached(&out_dir, "app.Main"));
     assert!(!out_dir.join("bin/app").exists());
 }
+
+#[test]
+fn specialized_receiver_keeps_private_recursive_projection_in_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("app");
+    let provider = root.path().join("provider");
+    let out_dir = root.path().join("build");
+    fs::create_dir_all(app.join("src/app")).unwrap();
+    fs::create_dir_all(provider.join("src/provider/selection")).unwrap();
+    fs::write(
+        app.join(TERLAN_PROJECT_MANIFEST_FILE),
+        r#"[package]
+name = "app"
+version = "0.0.1"
+[build]
+source_roots = ["src"]
+artifact = "terlan-vm"
+[dependencies]
+provider = { path = "../provider" }
+"#,
+    )
+    .unwrap();
+    fs::write(
+        provider.join(TERLAN_PROJECT_MANIFEST_FILE),
+        r#"[package]
+name = "provider"
+version = "0.0.1"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .unwrap();
+    fs::write(
+        provider.join("src/provider/selection/Path.terl"),
+        r#"module provider.selection.Path.
+import std.collections.List.{List}.
+import std.core.Option.{None, Option, Some}.
+pub struct Path[P, S] { producer: P, state: S, rows: List[Option[Int]] }.
+accounts(rows: List[Option[Int]], index: Int): Option[List[{Int, Int}]] ->
+    case rows {
+        [] -> Some([]);
+        [row | rest] -> when {
+            Some(value) <- row;
+            Some(others) <- accounts(rest, index + 1)
+        } else { _ -> None };
+        Some([{index, value} | others])
+    }.
+pub (path: Path[P, S]) project[P, S](): Option[List[{Int, Int}]] ->
+    accounts(path.rows, 1).
+"#,
+    )
+    .unwrap();
+    // The local binding makes the receiver eligible for scalar replacement.
+    fs::write(
+        provider.join("src/provider/selection/Study.terl"),
+        r#"module provider.selection.Study.
+import std.collections.List.{List}.
+import std.core.Option.{None, Option, Some}.
+import provider.selection.Path.{Path}.
+pub struct Study[P, S] { active: Path[P, S] }.
+pub (study: Study[P, S]) report[P, S](): Option[List[{Int, Int}]] ->
+    let active = study.active;
+    when { Some(accounts) <- active.project() } else { _ -> None };
+    Some(accounts).
+"#,
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/app/Replay.terl"),
+        r#"module app.Replay.
+import std.collections.List.{List}.
+import std.core.Option.{None, Option, Some}.
+import provider.selection.Path.{Path}.
+import provider.selection.Study.{Study, report}.
+pub collect(rows: List[Option[Int]]): Option[List[{Int, Int}]] ->
+    let active = Path {producer: 1, state: true, rows: rows};
+    let study = Study {active: active};
+    when { Some(result) <- study.report() } else { _ -> None };
+    Some(result).
+"#,
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/app/Main.terl"),
+        r#"module app.Main.
+import std.core.Option.{None, Some}.
+import app.Replay.{collect}.
+pub main(): Int ->
+    if {
+        collect([]) != Some([]) -> 1;
+        collect([Some(8), Some(5)]) != Some([{1, 8}, {2, 5}]) -> 2;
+        collect([Some(8), None]) != None -> 3;
+        true -> 0
+    }.
+"#,
+    )
+    .unwrap();
+    let status = run(
+        CliCommand {
+            verb: Some("build".into()),
+            args: vec![
+                app.display().to_string(),
+                "--target".into(),
+                "terlan-vm".into(),
+                "--release".into(),
+            ],
+        },
+        CliState {
+            out_dir: out_dir.clone(),
+            ..CliState::default()
+        },
+    );
+    assert_eq!(status, ExitCode::SUCCESS);
+    let output = std::process::Command::new(application_executable(&out_dir))
+        .current_dir(&app)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}

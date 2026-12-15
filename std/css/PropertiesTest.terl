@@ -38,17 +38,17 @@ pub shorthand_components_keep_their_numeric_constraints(): Bool ->
     assert_equal(None, Padding.component_length(Values.px(-1.0)))
         and assert_equal(None, Padding.component_percentage(Values.percent(-1.0)))
         and (case Padding.component_length(Values.px(0.0)) {
-    Some(_) -> true;
-    None -> false
-}).
+            Some(_) -> true;
+            None -> false
+        }).
 
 @test
 pub border_width_parts_reject_negative_lengths(): Bool ->
     assert_equal(None, Border.line_width_length(Values.px(-1.0)))
         and (case Border.line_width_length(Values.px(0.0)) {
-    Some(_) -> true;
-    None -> false
-}).
+            Some(_) -> true;
+            None -> false
+        }).
 
 @test
 pub keyword_enums_accept_property_and_css_wide_choices(): Bool ->
@@ -60,11 +60,11 @@ pub keyword_enums_accept_property_and_css_wide_choices(): Bool ->
 pub grid_lines_accept_both_directions_and_reject_zero(): Bool ->
     assert_equal(None, GridRowStart.integer(0))
         and (case {
-    GridRowStart.integer(-1),
-    GridRowStart.integer(1),
-    GridRowStart.integer(-10),
-    GridRowStart.integer(10),
-} {
-    {Some(_), Some(_), Some(_), Some(_)} -> true;
-    _ -> false
-}).
+            GridRowStart.integer(-1),
+            GridRowStart.integer(1),
+            GridRowStart.integer(-10),
+            GridRowStart.integer(10),
+        } {
+            {Some(_), Some(_), Some(_), Some(_)} -> true;
+            _ -> false
+        }).

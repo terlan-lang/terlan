@@ -94,6 +94,9 @@ pub struct RequestContext {
     pub actor_id: Option<String>,
     pub source: SourceIdentity,
     pub trace: Option<TraceContext>,
+    /// Absolute nanoseconds from the host process's std.time monotonic origin.
+    #[serde(default)]
+    pub deadline_ns: Option<i64>,
 }
 
 /// Lifecycle state of the parent work that is creating a child actor.
@@ -134,6 +137,7 @@ impl RequestContext {
             child.route_id.clear();
             child.handler_id.clear();
             child.trace = None;
+            child.deadline_ns = None;
         }
         Some(child)
     }

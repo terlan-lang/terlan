@@ -21,6 +21,8 @@ pub(super) fn validate_native_boundary_dispatch(
         "std.system.process.run"
             | "std.system.process.run_many"
             | "std.system.process.run_length_framed"
+            | "std.system.process.open_stream"
+            | "std.system.process.stream_step"
     ) {
         if let Some(granted) = granted_capabilities {
             if !granted.contains(&"process") {

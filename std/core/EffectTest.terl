@@ -1,7 +1,7 @@
 module std.core.EffectTest.
 
 import std.core.Effect.
-import std.core.Effect.{FlatMap, Mapped}.
+import std.core.Effect.{Cancelled, Failed, FlatMap, Mapped}.
 import std.test.Test.{assert_equal}.
 
 @pure
@@ -18,6 +18,22 @@ handler_plan(value: Int): Effect[Int] ->
 
 run_completed(effect: Effect[Int]): Int ->
     Effect.run(effect).
+
+@test
+pub failure_is_inert_until_run(): Bool ->
+    let planned = Effect.fail[String, Int]("rejected");
+    case planned {
+        Failed(_) -> true;
+        _ -> false
+    }.
+
+@test
+pub cancellation_is_inert_until_run(): Bool ->
+    let planned = Effect.cancelled[Int]();
+    case planned {
+        Cancelled(_) -> true;
+        _ -> false
+    }.
 
 @test
 pub succeed_wraps_completed_value(): Bool ->

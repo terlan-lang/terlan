@@ -372,6 +372,7 @@ pub(super) fn target_profile_accepts_documented_core_v0_shape_matrix() {
         scrutinee: Box::new(CoreExpr::Var("input".to_string())),
         clauses: vec![
             CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Tuple(vec![
                     CorePattern::Int(0),
                     CorePattern::Atom("zero".to_string()),
@@ -387,6 +388,7 @@ pub(super) fn target_profile_accepts_documented_core_v0_shape_matrix() {
                 ]),
             },
             CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Constructor {
                     name: "Ok".to_string(),
                     constructor_identity: Some("Ok/1".to_string()),

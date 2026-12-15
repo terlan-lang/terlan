@@ -9,6 +9,7 @@ use terlan_storage::{Checkpoint, MAX_CHECKPOINT_BYTES};
 mod budget;
 mod lifecycle;
 use lifecycle::Resource;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(super) use lifecycle::{Pending, Request, Step};
 
 /// Checkpoints are immutable, bounded bytes in a distinct owner-checked namespace.

@@ -45,7 +45,7 @@ pub trait GuardResult[R, F[_]] {
 /**
  * The standard effect descriptor explicitly opts into comprehension guards.
  */
-pub impl GuardResult[Effect[Bool], std.core.Effect] for Effect[Bool] {
+pub impl GuardResult[std.core.Effect] for Effect[Bool] {
     (result: Effect[Bool]) into_guard(): Effect[Bool] ->
         result.
 }.

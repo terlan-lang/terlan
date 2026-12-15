@@ -3,7 +3,9 @@
 use super::*;
 use crate::runtime::vm::capability_worker::VmCapabilityId;
 use crate::runtime::vm::process::VmProcessId;
-use crate::runtime::vm::pure_native::{PureNativeCapabilityWait, PureNativeSuspension};
+use crate::runtime::vm::pure_native::{
+    NativeCallTarget, PureNativeCapabilityWait, PureNativeSuspension,
+};
 use std::sync::Arc;
 use std::task::{Wake, Waker};
 
@@ -38,7 +40,24 @@ pub(crate) fn execute_call(
     function: &str,
     arguments: &[ReplValue],
 ) -> VmRuntimeResult<ReplValue> {
-    let (owner, execution) = shard.begin_call(function, arguments)?;
+    execute_target_call(
+        shard,
+        helpers,
+        &NativeCallTarget::Export(function.into()),
+        arguments,
+    )
+}
+
+/// Drives a retained managed callback through the same owner lifecycle and
+/// capability services as an exported script entry. Captures remain VM values;
+/// they never enter the native worker wire format.
+pub(super) fn execute_target_call(
+    shard: &mut PureNativeExecutionShard,
+    helpers: &mut VmPackageNativeHelpers,
+    target: &NativeCallTarget<'_>,
+    arguments: &[ReplValue],
+) -> VmRuntimeResult<ReplValue> {
+    let (owner, execution) = shard.begin_target_call(target, arguments)?;
     let resources = OwnerResources { helpers, owner };
     execute_root(shard, &mut *resources.helpers, owner, execution)
 }
@@ -195,6 +214,27 @@ fn execute_root(
                     execution = Some(shard.resume_native_service_call(owner, *suspension, wait)?);
                     continue;
                 }
+                if wait.request().operation == super::http_testing::OPERATION {
+                    let result = super::http_testing::dispatch(
+                        shard,
+                        helpers,
+                        wait.request()
+                            .package_arguments
+                            .as_deref()
+                            .ok_or("error[http.testing.arguments]: missing managed arguments")?,
+                    );
+                    let value = match result {
+                        Ok(value) => value,
+                        Err(error) => return cancel_with_error(shard, owner, error),
+                    };
+                    execution = Some(shard.resume_capability_value_call(
+                        owner,
+                        *suspension,
+                        wait,
+                        value,
+                    )?);
+                    continue;
+                }
                 let postgres_request = match helpers.postgres.prepare(
                     owner.as_u64(),
                     wait.request(),
@@ -269,9 +309,27 @@ fn service_resident_capability(
     shard: &mut PureNativeExecutionShard,
     helpers: &mut VmPackageNativeHelpers,
 ) -> VmRuntimeResult<bool> {
-    let Some((owner, suspension, wait)) = shard.take_resident_capability_call()? else {
+    let Some((owner, suspension, wait)) =
+        shard.take_resident_capability_call(|actor| helpers.close_owner(actor.as_u64()))?
+    else {
         return Ok(false);
     };
+    if wait.request().operation == super::http_testing::OPERATION {
+        let result = super::http_testing::dispatch(
+            shard,
+            helpers,
+            wait.request()
+                .package_arguments
+                .as_deref()
+                .ok_or("error[http.testing.arguments]: missing managed arguments")?,
+        );
+        let value =
+            result.map_err(|error| fail_resident_capability(shard, helpers, owner, error))?;
+        if shard.resume_resident_capability_value_call(owner, suspension, wait, value)? {
+            helpers.close_owner(owner.as_u64());
+        }
+        return Ok(true);
+    }
     if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
         eprintln!(
             "native-actor: capability process {} operation {}",

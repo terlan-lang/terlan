@@ -15,6 +15,29 @@ pub(super) fn is_bottom_list(ty: &CoreType) -> bool {
     matches!(ty, CoreType::List(element) if element.as_ref() == &CoreType::Never)
 }
 
+/// Complete a checked empty list's element layout without replacing evidence
+/// from another argument. In List[Entry[T]], the empty value has no Entry
+/// from which unification could recover T.
+pub(super) fn bind_missing_element_parameters(
+    expected: &CoreType,
+    parameters: &[String],
+    bindings: &mut HashMap<String, CoreType>,
+) {
+    let CoreType::List(element) = expected else {
+        return;
+    };
+    for name in parameters {
+        if !bindings.contains_key(name)
+            && super::generic_specialization::contains_generic_parameter(
+                element,
+                std::slice::from_ref(name),
+            )
+        {
+            bindings.insert(name.clone(), CoreType::Never);
+        }
+    }
+}
+
 /// Applies a checked consumer layout after native lexical types are available.
 /// Bare literals already use the boundary's expected type; other bottom values
 /// reuse ordinary coercion so effectful producers still execute exactly once.

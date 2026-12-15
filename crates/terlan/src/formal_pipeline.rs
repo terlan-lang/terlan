@@ -577,28 +577,12 @@ pub(crate) fn compile_syntax_module_with_interfaces(
     }
     timings.mark("shapes");
 
-    let resolved = resolve_syntax_module_output_with_interfaces(&syntax_output, &interfaces).module;
+    let mut resolved =
+        resolve_syntax_module_output_with_interfaces(&syntax_output, &interfaces).module;
     result.resolved_imports = resolution_metadata::imports(&resolved);
     timings.mark("resolve");
-    for diag in resolved.diagnostics.iter() {
-        crate::support::emit_diagnostic(
-            "type_error",
-            &diag.message,
-            path,
-            diag.span.start,
-            diag.span.end,
-            diagnostic_format,
-        );
-        result.resolve_diagnostics.push(PhaseManifestDiagnostic {
-            code: "resolve_error",
-            severity: "error",
-            message: diag.message.clone(),
-            path: path.to_string(),
-            span_start: diag.span.start,
-            span_end: diag.span.end,
-            ..Default::default()
-        });
-    }
+    result.resolve_diagnostics =
+        resolution_metadata::emit_diagnostics(&mut resolved, path, diagnostic_format);
 
     let (syntax_output, include_expansion_diagnostics) =
         expand_syntax_includes(syntax_output, &resolved);

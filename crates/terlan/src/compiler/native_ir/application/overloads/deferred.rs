@@ -62,17 +62,17 @@ pub check(): Bool -> rank(1) == 11 and apply(1, (value) -> rank(value)) == 11.
             r#"
 module priority.Bound.
 import priority.Rank.{Rank}.
-by_trait[T: Rank[T]](value: T): Int -> value.rank().
+by_trait[T: Rank](value: T): Int -> value.rank().
 pub check(): Bool -> by_trait(1) == 21 and by_trait(true) == 30.
 "#,
             r#"
 module priority.Rank.
 pub trait Rank[T] { (value: T) rank(): Int. }.
 pub rank(value: Int): Int -> value + 10.
-pub impl Rank[Int] for Int {
+pub impl Rank for Int {
     (value: Int) rank(): Int -> value + 20.
 }.
-pub impl Rank[Bool] for Bool {
+pub impl Rank for Bool {
     (_value: Bool) rank(): Int -> 30.
 }.
 "#,

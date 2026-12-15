@@ -1,58 +1,46 @@
-# SQL Forms Internals
+# Typed SQL forms
 
-This directory owns typecheck support for SQL forms. The implementation is
-centered on typed SQL macro/query shapes. Its most important boundary is that
-SQL parsing and validation should use maintained Rust crates where possible
-instead of hand-rolled SQL logic.
+Terlan owns the syntax of `sql[Row] { ... }`, interpolation binding, Terlan
+types and CoreIR. The application's pinned driver package owns SQL dialect
+analysis. PostgreSQL is the current supported target.
 
-## Responsibilities
+## From source to a typed query
 
-- Recognize SQL-related syntax forms.
-- Convert accepted SQL forms into typed core expressions.
-- Surface diagnostics for unsupported SQL usage.
+1. [SQL regions](../../syntax/sql_regions.rs) and [binding](../sql_forms.rs)
+   identify interpolation expressions outside quoted text and comments.
+   Binding replaces each expression with a positional parameter in order.
+   User-written positional placeholders and empty interpolations are errors.
+2. [Expression checking](../expression/sql.rs) checks the Terlan expressions
+   and passes their ordered scalar types and any schema snapshot to the
+   selected [package verifier](../../../validation/sql_verifier.rs).
+   Set `build.sql_verifier` to a direct, pinned Git dependency. The loader
+   obtains its locked `sql-verifier-v1.wasm` and runs `sql_analyze` with
+   memory and execution limits. A module without SQL loads no verifier.
+3. The package returns a statement shape or a diagnostic. The shape carries
+   [operation class and transaction requirement](classification.rs),
+   cardinality, optional projected names and optional [resolved schema
+   columns](database.rs). Expression checking compares these with the declared
+   Terlan row. Unknown projection metadata does not establish schema compatibility.
+4. [Wrapper planning](../sql_forms.rs) retrieves the checked statement.
+   The compiler checks row type arity and parameter count, rejects ambiguous
+   cardinality and leaves transaction control to the typed transaction API.
+   Production compilation fails if the checked shape is missing.
+5. [Core lowering](../core_sql_lowering.rs) preserves the bound SQL, expression
+   parameters, query kind, transaction requirement, projection names and
+   result type in `CoreExpr::SqlQuery`.
 
-## Public Surface
+| Package cardinality | Terlan result |
+| --- | --- |
+| `optional_one` | `Result[Option[Row], Error]` |
+| `many_rows` | `Result[List[Row], Error]` |
+| `affected_rows` | `Result[Int, Error]` |
+| `ambiguous` | No wrapper |
 
-- `mod.rs`: SQL form typecheck entry points.
-- `validation.rs`: maintained `sqlparser` PostgreSQL syntax boundary.
-- `classification.rs`: query-kind and cardinality inference over the parsed
-  SQL AST.
-- `projection.rs`: AST-owned output-name extraction and duplicate-name
-  validation for SQL `SELECT` and `RETURNING` forms.
-- `compiler/syntax/sql_regions.rs`: shared opaque-region and interpolation
-  cursor logic used by both syntax extraction and typecheck binding; it does
-  not classify statements, derive projections, or validate SQL syntax.
+## Verification
 
-## Core Model
-
-SQL forms are compiler-visible data access expressions that can later feed
-database adapters and generated clients.
-
-The main flow is:
-
-1. Inspect syntax calls or macro forms.
-2. Bind interpolation islands to PostgreSQL positional parameters.
-3. Parse exactly one statement through the maintained PostgreSQL parser.
-4. Derive query kind and conservative cardinality from AST nodes.
-5. Derive projection field metadata from AST nodes when every output name is
-   statically known, rejecting duplicate output names.
-6. Produce a typed expression for downstream lowering.
-
-Important invariants:
-
-- SQL forms must stay explicit in source.
-- Validation should be delegated to proven parser crates when available.
-- Unsupported SQL must not silently lower to runtime strings.
-- User-authored `$N` placeholders are rejected; every bound parameter must
-  originate from a Terlan `${expression}` outside SQL quoted/comment regions.
-- Projection extraction consumes parser-owned AST metadata; it is not an authoritative SQL
-  parser or a substitute for live-schema validation.
-
-## Integration Points
-
-- `terlan_typeck`: owns typed conversion from syntax to core forms.
-- Future database adapters: consume typed SQL metadata.
-
-## Testing Notes
-
-- Add tests for query parsing, parameter typing, and invalid SQL diagnostics.
+The [compiler tests](../sql_forms_test.rs) can load a PostgreSQL verifier
+fixture under `cfg(test)`. Exercise driver classification and snapshot
+diagnostics in the driver's own verifier tests. Also check a consuming
+application with the real compiler to cover dependency selection, missing
+registration and source locations. Turlo's `make test-postgres-verifier`
+generates such an application from the adjacent PostgreSQL checkout.

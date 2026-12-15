@@ -508,6 +508,8 @@ fn lex_number_token(chars: &[char], start: usize) -> (TokenKind, String, usize) 
         );
     }
 
+    // Keep each candidate intact so the EBNF lexical contract can reject
+    // misplaced separators with a span covering the complete literal.
     let mut end = start + 1;
     let mut has_dot = false;
     while end < chars.len() && (chars[end].is_ascii_digit() || chars[end] == '_') {
@@ -520,7 +522,7 @@ fn lex_number_token(chars: &[char], start: usize) -> (TokenKind, String, usize) 
     {
         has_dot = true;
         end += 2;
-        while end < chars.len() && chars[end].is_ascii_digit() {
+        while end < chars.len() && (chars[end].is_ascii_digit() || chars[end] == '_') {
             end += 1;
         }
     }
@@ -562,11 +564,13 @@ fn scientific_exponent_end(chars: &[char], start: usize) -> Option<usize> {
     if matches!(chars.get(end), Some('+' | '-')) {
         end += 1;
     }
-    let first_digit = end;
-    while end < chars.len() && chars[end].is_ascii_digit() {
+    if !chars.get(end).is_some_and(char::is_ascii_digit) {
+        return None;
+    }
+    while end < chars.len() && (chars[end].is_ascii_digit() || chars[end] == '_') {
         end += 1;
     }
-    (end > first_digit).then_some(end)
+    Some(end)
 }
 
 /// Finds the exclusive end of a prefixed integer literal.

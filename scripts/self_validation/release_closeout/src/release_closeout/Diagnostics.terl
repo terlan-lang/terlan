@@ -168,7 +168,7 @@ pub diagnostic_catalog(root: String): Bool ->
             let passed = validated and cleaned;
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.release-diagnostic-catalog-report.v1"))
+                    .put("schema", Json.string("terlan.release-diagnostic-catalog-report"))
                     .put(
                         "decision",
                         Json.string(
@@ -254,7 +254,15 @@ rows_valid(root: String, changes: Json, index: Int, count: Int, surfaces: List[S
             _ -> false
         };
         not contains_string(surfaces, surface)
-            and change_fields_valid(root, surface, classification, previous, current, guidance, evidence)
+            and change_fields_valid(
+                root,
+                surface,
+                classification,
+                previous,
+                current,
+                guidance,
+                evidence,
+            )
             and rows_valid(root, changes, index + 1, count, [surface | surfaces])
     }.
 
@@ -328,20 +336,28 @@ pub compatibility_baseline(root: String): Bool ->
             let adversarial =
                 not classification_allowed("unknown")
                     and not unique_strings(["duplicate", "duplicate"], [])
-                    and not change_fields_valid(root, "missing-guidance", "breaking", "before", "after", "", "CHANGELOG.md")
                     and not change_fields_valid(
-    root,
-    "stale-evidence",
-    "additive",
-    "before",
-    "after",
-    "Use the new surface.",
-    "docs/release/MISSING.md",
-);
+                        root,
+                        "missing-guidance",
+                        "breaking",
+                        "before",
+                        "after",
+                        "",
+                        "CHANGELOG.md",
+                    )
+                    and not change_fields_valid(
+                        root,
+                        "stale-evidence",
+                        "additive",
+                        "before",
+                        "after",
+                        "Use the new surface.",
+                        "docs/release/MISSING.md",
+                    );
             let passed = valid and count >= 5 and adversarial;
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.release-compatibility-baseline-report.v1"))
+                    .put("schema", Json.string("terlan.release-compatibility-baseline-report"))
                     .put(
                         "decision",
                         Json.string(
@@ -436,7 +452,9 @@ pub release_notes(root: String): Bool ->
                 );
             let docs_ready =
                 File.exists(String.concat([root, "/docs/language/SCRIPTS.md"]))
-                    and File.exists(String.concat([root, "/docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md"]));
+                    and File.exists(
+                        String.concat([root, "/docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md"]),
+                    );
             let references_ready =
                 artifact
                     and multicore
@@ -449,25 +467,25 @@ pub release_notes(root: String): Bool ->
             let valid = release_notes_valid(source, version, references_ready);
             let adversarial =
                 release_notes_valid(
-    String.replace(source, "Executable\n", "Executable\r\n"),
-    version,
-    references_ready,
-)
+                    String.replace(source, "Executable\n", "Executable\r\n"),
+                    version,
+                    references_ready,
+                )
                     and not release_notes_valid(
-    String.replace(source, "direct-AOT", "unsupported claim"),
-    version,
-    references_ready,
-)
+                        String.replace(source, "direct-AOT", "unsupported claim"),
+                        version,
+                        references_ready,
+                    )
                     and not release_notes_valid(
-    String.append(source, "\nall platforms are supported\n"),
-    version,
-    references_ready,
-)
+                        String.append(source, "\nall platforms are supported\n"),
+                        version,
+                        references_ready,
+                    )
                     and not release_notes_valid(source, version, false);
             let passed = valid and adversarial;
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.release-notes-accuracy-report.v1"))
+                    .put("schema", Json.string("terlan.release-notes-accuracy-report"))
                     .put(
                         "decision",
                         Json.string(

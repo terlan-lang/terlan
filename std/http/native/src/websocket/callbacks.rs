@@ -60,7 +60,7 @@ impl<I: CallbackInvocation<WebSocketEvent>> WebSocketCallbacks<I> {
         } else {
             // An absent callback has no source work that could own a wait.
             let state = self.invoke(event, Vec::new())?;
-            crate::channel_completion::finish_terminal(
+            crate::channel_completion::require_complete(
                 &mut self.invocation,
                 event,
                 state,
@@ -334,15 +334,15 @@ impl<I: CallbackInvocation<WebSocketEvent>> WebSocketCallbacks<I> {
         reason: String,
     ) -> Result<CallbackState<I::Value, I::Wait>, ServiceError> {
         self.live.close();
-        self.invocation.cancel_pending(reason.clone())?;
+        crate::channel_completion::begin_terminal(&mut self.invocation, reason.clone())?;
         let state = self.invoke(
             WebSocketEvent::Cancellation,
             vec![NativeValue::String(reason)],
         );
-        crate::channel_completion::finish_terminal(
+        crate::channel_completion::finish_terminal_result(
             &mut self.invocation,
             WebSocketEvent::Cancellation,
-            state?,
+            state,
             "websocket",
         )
     }

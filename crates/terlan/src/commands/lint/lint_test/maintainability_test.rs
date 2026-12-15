@@ -149,3 +149,38 @@ pub query(email: String): Result[Option[Row], Error] ->
         "wrapped SQL must remain accepted: {diagnostics:?}"
     );
 }
+
+#[test]
+fn unicode_before_calls_is_safe_for_full_and_filtered_lint() {
+    use super::super::rules::lint_source_only;
+    let path = Path::new("Distribution.terl");
+    let source = r#"module sample.Distribution.
+import sample.Tools.
+import sample.Console.{write}.
+/**
+ * Here log Γ(x+1) = log x + log Γ(x). Ignore debug(x).
+ */
+pub shift(x: Int): Int ->
+    let y = x; /* Γ(🦀) */ debug(Tools.shift(Console.write(y))).
+"#;
+    let full = lint_source(path, source);
+    for id in ["TL0006", "TL0904", "TL0608", "TL0609"] {
+        let focused = lint_source_only(path, source, id);
+        let expected: Vec<_> = full.iter().filter(|d| d.rule_id == id).cloned().collect();
+        assert_eq!(focused, expected, "{id}");
+        if matches!(id, "TL0608" | "TL0609") {
+            assert_eq!(focused.len(), 1, "{id}");
+        }
+    }
+    let debug = lint_source_only(path, source, "TL0904");
+    assert_eq!(debug.len(), 1);
+    assert_eq!(debug[0].line, 8);
+    assert_eq!(debug[0].column, "    let y = x; /* Γ(🦀) */ ".len() + 1);
+    assert!(lint_source_only(path, source, "TL0006").is_empty());
+    assert!(lint_source_only(
+        path,
+        " * expansion through 1/x^11. Here log Γ(x+1) = log x + log Γ(x).",
+        "TL0904"
+    )
+    .is_empty());
+}

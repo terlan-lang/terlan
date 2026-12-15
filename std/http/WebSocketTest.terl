@@ -62,13 +62,13 @@ pub websocket_control_records_close_descriptor(): Bool ->
 @test
 pub websocket_control_records_ping_and_pong_descriptors(): Bool ->
     (case WebSocket.ping("hb") {
-    PingFrame(value) -> value == "hb";
-    _ -> false
-})
+        PingFrame(value) -> value == "hb";
+        _ -> false
+    })
         and (case heartbeat_frames() {
-    PongFrame(value) -> value == "hb";
-    _ -> false
-}).
+            PongFrame(value) -> value == "hb";
+            _ -> false
+        }).
 
 @test
 pub websocket_endpoint_records_channel_limits(): Bool ->
@@ -88,10 +88,19 @@ pub websocket_variants_remain_distinct_with_identical_payloads(): Bool ->
 @test
 pub websocket_payloads_are_source_values_not_encoded_frames(): Bool ->
     (case WebSocket.text("line\nbreak") {
-    TextFrame(value) -> value == "line\nbreak";
-    _ -> false
-})
+        TextFrame(value) -> value == "line\nbreak";
+        _ -> false
+    })
         and (case WebSocket.ping("") {
-    PingFrame(value) -> value == "";
-    _ -> false
-}).
+            PingFrame(value) -> value == "";
+            _ -> false
+        }).
+
+/**
+ * A broadcast transformer is retained without executing it during construction.
+ */
+@test
+pub broadcast_records_topic_and_limits(): Bool ->
+    let original = WebSocket.endpoint(3, 512);
+    let joined = original.broadcast("news", 8, (frame: String) -> frame);
+    joined != original and joined.max_pending_frames == 3 and joined.max_frame_bytes == 512.

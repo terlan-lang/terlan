@@ -3,6 +3,7 @@
  */
 module tvm_aot_platform_matrix.ReleaseInstallerSmoke.
 
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -333,7 +334,7 @@ write_staged_report(root: String, seal: String, artifact_hash: String): Bool ->
         };
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-staged-distribution-verification.v1"))
+            .put("schema", Json.string(ReportContract.staged_distribution()))
             .put("decision", Json.string("pass"))
             .put("candidate_seal", Json.string(seal))
             .put("artifact_sha256", Json.string(artifact_hash))
@@ -453,7 +454,12 @@ run_initial_staged_install(
         Some(output) ->
             if {
                 output.status == 0
-                    and installed_valid(temporary, ReleasePayload.child(temporary, "install/bin"), platform, version) -> snapshot_staged_binary(
+                    and installed_valid(
+                        temporary,
+                        ReleasePayload.child(temporary, "install/bin"),
+                        platform,
+                        version,
+                    ) -> snapshot_staged_binary(
                     root,
                     temporary,
                     installer,

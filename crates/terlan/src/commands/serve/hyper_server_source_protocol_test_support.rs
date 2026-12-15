@@ -73,18 +73,72 @@ pub(super) fn with_source_protocol_connections(
     web: PathBuf,
     check: impl FnOnce(&dyn Fn() -> StreamOwned<ClientConnection, std::net::TcpStream>),
 ) {
-    assert_ne!(
-        std::env::var("TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES").as_deref(),
-        Ok("1"),
-        "source integration must exercise the default external worker"
+    with_source_protocol_connections_timeout(
+        web,
+        terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
+        check,
     );
+}
+
+pub(super) fn with_source_protocol_connections_timeout(
+    web: PathBuf,
+    request_timeout_ms: u64,
+    check: impl FnOnce(&dyn Fn() -> StreamOwned<ClientConnection, std::net::TcpStream>),
+) {
+    with_source_protocol_connections_policy(web, request_timeout_ms, false, check);
+}
+
+/// Explicit opt-in for subprocess-isolated tests observing trusted host I/O.
+pub(super) fn with_trusted_source_protocol_server(
+    web: PathBuf,
+    check: impl FnOnce(&dyn Fn(&str) -> String),
+) {
+    assert_eq!(
+        std::env::var("TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES").as_deref(),
+        Ok("1")
+    );
+    with_source_protocol_connections_policy(
+        web,
+        terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
+        true,
+        |connect| {
+            check(&|wire| {
+                let mut stream = connect();
+                std::io::Write::write_all(&mut stream, wire.as_bytes()).unwrap();
+                let mut response = String::new();
+                std::io::Read::read_to_string(&mut stream, &mut response).unwrap();
+                response
+            });
+        },
+    );
+}
+
+pub(super) fn with_source_protocol_connections_policy(
+    web: PathBuf,
+    request_timeout_ms: u64,
+    allow_trusted: bool,
+    check: impl FnOnce(&dyn Fn() -> StreamOwned<ClientConnection, std::net::TcpStream>),
+) {
+    if !allow_trusted {
+        assert_ne!(
+            std::env::var("TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES").as_deref(),
+            Ok("1"),
+            "source integration must exercise the default external worker"
+        );
+    }
     let (server_config, client_config) = tls_pair_with_client_alpn(b"http/1.1");
     let listener =
         crate::runtime::vm::protocol_task_executor::bind_protocol_listener("127.0.0.1", 0)
             .expect("bind source integration listener");
     let mut server = start_protocol_tasks_with_topology(
         listener,
-        tls_factory(web, server_config, 4096, Arc::new(WebSocketHub::default())),
+        tls_factory_with_timeout(
+            web,
+            server_config,
+            4096,
+            Arc::new(WebSocketHub::default()),
+            request_timeout_ms,
+        ),
         VmSchedulerTopology::new(1).unwrap(),
     )
     .expect("start source integration protocol owners");

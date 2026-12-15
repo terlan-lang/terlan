@@ -121,11 +121,34 @@ pub(super) fn assemble_native_module(
     managed_layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
     managed_layouts.dedup_by(|left, right| left.as_ref() == right.as_ref());
 
-    let mut managed_collections = managed_collection_layouts(candidate_types())?;
+    let mut managed_collections = Vec::new();
+    for candidate in selected_candidates() {
+        let function = candidate.function;
+        let types = function
+            .params
+            .iter()
+            .filter_map(|parameter| parameter.core_ty.as_ref())
+            .chain(function.core_return_type.iter());
+        managed_collections.extend(managed_collection_layouts(types).map_err(|error| {
+            format!(
+                "{error}; while inventorying signature of `{}/{}`",
+                function.name, function.arity
+            )
+        })?);
+        let expressions = function
+            .clauses
+            .iter()
+            .filter_map(|clause| clause.body.core_expr.as_ref());
+        managed_collections.extend(managed_expression_collection_layouts(expressions).map_err(
+            |error| {
+                format!(
+                    "{error}; while inventorying body of `{}/{}`",
+                    function.name, function.arity
+                )
+            },
+        )?);
+    }
     managed_collections.extend(managed_collection_layouts(inferred_dynamic_returns.iter())?);
-    managed_collections.extend(managed_expression_collection_layouts(
-        candidate_expressions(),
-    )?);
     managed_collections.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
     managed_collections.dedup_by(|left, right| left.as_ref() == right.as_ref());
 
@@ -317,4 +340,20 @@ pub(super) fn finalize_native_application(
         .collect::<Vec<_>>();
     validate_composed_suspending_calls(&modules, &actual_suspending, &actual_targets)?;
     Ok(modules)
+}
+
+/// Reject duplicate export IDs across independently lowered module chunks.
+pub(super) fn merge_export_ids(
+    seen: &mut HashSet<u64>,
+    local: Vec<u64>,
+    module: &str,
+) -> Result<(), String> {
+    for id in local {
+        if !seen.insert(id) {
+            return Err(format!(
+                "error[native_ir.export_identity]: module `{module}` duplicates export identity {id}"
+            ));
+        }
+    }
+    Ok(())
 }

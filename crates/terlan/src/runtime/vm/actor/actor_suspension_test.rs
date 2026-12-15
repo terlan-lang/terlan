@@ -715,6 +715,42 @@ fn native_spawn_transition_rejects_invalid_ownership_without_child_creation() {
 }
 
 #[test]
+fn native_spawn_rejects_cancelled_parent_without_resuming_or_allocating() {
+    let mut runtime = VmActorRuntime::default();
+    let owner = runtime.spawn_root(source("cancelled-spawner"));
+    runtime
+        .park_native_continuation(owner.as_u64(), 103, 107)
+        .unwrap();
+    runtime
+        .scheduler
+        .request_cancellation(&mut runtime.processes, owner)
+        .unwrap();
+    let reductions = runtime.scheduler.metrics().total_reductions;
+    assert_eq!(
+        runtime
+            .service_native_spawn(owner.as_u64(), 103, 107, 109)
+            .unwrap_err(),
+        "parent process 1 has cancellation requested"
+    );
+    assert_eq!(runtime.live_process_ids(), vec![owner]);
+    assert_eq!(runtime.pending_native_continuation_count(), 1);
+    assert_eq!(runtime.scheduler.metrics().total_reductions, reductions);
+    assert_eq!(
+        runtime.processes().get(owner).unwrap().state,
+        VmProcessState::Suspended(VmProcessResumeState::Runnable)
+    );
+    assert!(runtime
+        .enforce_native_cancellation_boundary(owner.as_u64())
+        .unwrap());
+    assert_eq!(runtime.pending_native_continuation_count(), 0);
+    assert_eq!(
+        runtime.processes().get(owner).unwrap().state,
+        VmProcessState::Exited(VmExitReason::Killed)
+    );
+    assert_eq!(runtime.spawn_root(source("next")).as_u64(), 2);
+}
+
+#[test]
 fn native_timer_transition_fires_before_exact_owner_resume() {
     let mut runtime = VmActorRuntime::default();
     let owner = runtime.spawn_root(source("native-sleeper"));
@@ -1187,4 +1223,41 @@ fn native_self_cancellation_wins_before_resume_boundary() {
             .state,
         VmProcessState::Exited(VmExitReason::Killed)
     );
+}
+
+#[test]
+fn request_scope_cancellation_stops_native_and_runnable_children_before_execution() {
+    use crate::service_foundation::{tests::context_fixture, RequestContextScope};
+    let mut runtime = VmActorRuntime::default();
+    let owner = {
+        let _scope = RequestContextScope::enter(context_fixture("cancel-scope"));
+        runtime.spawn_root(source("request"))
+    };
+    let native = runtime.spawn_child(owner, source("native-child")).unwrap();
+    let runnable = runtime
+        .spawn_child(owner, source("runnable-child"))
+        .unwrap();
+    runtime
+        .park_native_continuation(native.as_u64(), 227, 229)
+        .unwrap();
+    runtime.processes().cancel_request_work(owner).unwrap();
+    assert!(
+        !runtime
+            .processes()
+            .get(native)
+            .unwrap()
+            .cancellation_requested
+    );
+    assert!(runtime
+        .enforce_native_cancellation_boundary(native.as_u64())
+        .unwrap());
+    assert_eq!(runtime.pending_native_continuation_count(), 0);
+    for _ in 0..2 {
+        runtime
+            .run_next(|_, _| panic!("cancelled request work must not run"))
+            .unwrap();
+    }
+    for pid in [owner, native, runnable] {
+        assert!(!runtime.is_alive(pid));
+    }
 }

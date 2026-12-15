@@ -48,6 +48,7 @@ pub enum WebSocketPlanError {
     DuplicateCallbacks,
     PairingConflict,
     DuplicatePairing,
+    InvalidBroadcast,
 }
 
 impl std::fmt::Display for WebSocketPlanError {
@@ -58,6 +59,7 @@ impl std::fmt::Display for WebSocketPlanError {
             Self::CallbacksConflict => "callbacks conflict with pairing",
             Self::DuplicateCallbacks => "callbacks already configured",
             Self::PairingConflict => "pairing conflicts with callbacks",
+            Self::InvalidBroadcast => "invalid or conflicting broadcast policy",
             Self::DuplicatePairing => "pairing already configured",
         };
         write!(f, "error[vm_websocket_endpoint]: {reason}")

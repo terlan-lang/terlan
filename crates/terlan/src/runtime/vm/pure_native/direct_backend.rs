@@ -810,6 +810,7 @@ fn transition_injected_type(
             Ok(TvmBoundaryType::from_transition_words(arguments).map(Some)?)
         }
         TvmTransitionOperation::Spawn
+        | TvmTransitionOperation::SpawnDetached
         | TvmTransitionOperation::Monitor
         | TvmTransitionOperation::Resource => Ok(Some(TvmBoundaryType::Int)),
         TvmTransitionOperation::Unlink

@@ -5,8 +5,12 @@
 #[cfg(test)]
 mod package_native_helper_test;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+mod accelerator;
 #[path = "package_native_helper/capability.rs"]
 mod capability;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use accelerator::accelerator_resource_handles;
 #[path = "package_native_helper/cluster.rs"]
 mod cluster;
 mod descriptor;
@@ -15,7 +19,10 @@ mod direct_std;
 #[path = "package_native_helper/distributed_state.rs"]
 mod distributed_state;
 mod distributed_storage;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod execution;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+mod http_testing;
 #[path = "package_native_helper/model_sync.rs"]
 mod model_sync;
 mod owned_native_dispatch;
@@ -41,10 +48,13 @@ mod http_channel_value_test;
 mod scheduling;
 #[cfg(test)]
 pub(crate) mod source_test_support;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod storage_transport;
 mod test_fixtures;
 mod value_package;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use execution::execute_call;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use storage_transport::VmStorageBinding;
 #[path = "package_native_helper/helper_process.rs"]
 mod helper_process;
@@ -68,17 +78,19 @@ use std::collections::{BTreeMap, HashSet};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::accelerator_contract::{
     AcceleratorAddressSpace, AcceleratorResourceClass, AcceleratorResourceHandle,
     AcceleratorResourceId, AcceleratorResourcePrincipal, AcceleratorResourceRole,
 };
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::vm::native_exchange::{NativeExchangeBroker, NativeExchangeToken};
 use crate::terlan_native_boundary::resource::ResourceStore;
 
-use super::pure_native::{
-    PureNativeCapabilityRequest, PureNativeExecution, PureNativeExecutionShard,
-};
+use super::pure_native::PureNativeCapabilityRequest;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use super::pure_native::{PureNativeExecution, PureNativeExecutionShard};
 use super::{ReplValue, VmRuntimeError, VmRuntimeResult};
 
 /// Package helpers isolated by compiler-native operation namespace.
@@ -94,14 +106,18 @@ pub(crate) struct VmPackageNativeHelpers {
     persistent_actor: persistent_actor::VmPersistentActorRuntime,
     scheduling: scheduling::VmSchedulingRuntime,
     distributed_storage: distributed_storage::VmDistributedStorageRuntime,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     storage_workers: storage_transport::VmStorageWorkers,
     postgres: postgres::Adapter,
-    postgres_workers: postgres_transport::Workers,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    postgres_workers: postgres_transport::Workers<postgres_transport::Continuation>,
     test_fixtures: bool,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     program_arguments: Vec<String>,
 }
 
 impl VmPackageNativeHelpers {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Starts explicitly authorized storage workers before entering generated code.
     pub(crate) fn configure_storage(
         &mut self,
@@ -120,6 +136,7 @@ impl VmPackageNativeHelpers {
         );
         Ok(())
     }
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Builds one helper set with immutable arguments owned by this VM run.
     pub(crate) fn with_program_arguments(program_arguments: Vec<String>) -> Self {
         let mut helpers = Self::default();
@@ -266,8 +283,11 @@ impl VmPackageNativeHelpers {
 
     /// Releases every helper resource owned by a completed or cancelled actor.
     pub(crate) fn close_owner(&mut self, owner_process_id: u64) {
-        self.storage_workers.cancel_owner(owner_process_id);
-        self.postgres_workers.close_owner(owner_process_id);
+        #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+        {
+            self.storage_workers.cancel_owner(owner_process_id);
+            self.postgres_workers.close_owner(owner_process_id);
+        }
         self.postgres.close_owner(owner_process_id);
         self.exchanges.close_owner(owner_process_id);
         self.direct_std_resources.dispose_owner(owner_process_id);
@@ -350,6 +370,7 @@ fn helper_environment_namespace(environment: &str) -> VmRuntimeResult<String> {
 pub(crate) use capability::dispatch_vm_capability;
 pub(crate) use capability::dispatch_vm_capability_with_program_arguments;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn cancel_with_error(
     shard: &mut PureNativeExecutionShard,
     owner: crate::runtime::vm::process::VmProcessId,

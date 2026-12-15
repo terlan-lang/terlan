@@ -72,6 +72,9 @@ impl PureNativeExecutionRuntime {
         &mut self,
         owner_id: u64,
     ) -> Result<PureNativeActorExecutionTransfer, String> {
+        if self.mailbox_wakers.contains_key(&owner_id) {
+            return Err(format!("error[execution_shard.transfer_mailbox_owner]: actor {owner_id} is awaiting mail on its host owner"));
+        }
         let continuation = self.continuations.get(&owner_id).ok_or_else(|| {
             format!(
                 "error[execution_shard.transfer_safepoint]: actor {owner_id} has no parked continuation"

@@ -28,7 +28,7 @@ fn release_code_hygiene_writes_report() {
     assert_eq!(REPORT_PATH, summary.report_path);
     let report =
         fs::read_to_string(repo.path().join(REPORT_PATH)).expect("read release hygiene report");
-    assert!(report.contains("terlan.release-code-hygiene.v1"));
+    assert!(report.contains("terlan.release-code-hygiene"));
     assert!(report.contains("rust-warnings-check"));
     assert!(report.contains("shared-helper-check"));
     assert!(report.contains("panic_unwrap_inventory"));

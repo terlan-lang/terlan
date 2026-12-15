@@ -211,8 +211,14 @@ impl NativeModule {
     }
 
     /// Lowers an owned checked CoreIR closure without cloning its function bodies.
-    pub(crate) fn lower_owned_application(
+    pub(crate) fn lower_owned_application(cores: Vec<CoreModule>) -> Result<Vec<Self>, String> {
+        Self::lower_owned_application_with_policy(cores, super::NativeCodegenPolicy::Development)
+    }
+
+    /// Explicit coverage needs a callable for each executed source declaration.
+    pub(crate) fn lower_owned_application_with_policy(
         mut normalized_cores: Vec<CoreModule>,
+        policy: super::NativeCodegenPolicy,
     ) -> Result<Vec<Self>, String> {
         fn for_each_module(
             modules: &mut [CoreModule],
@@ -330,10 +336,12 @@ impl NativeModule {
             &mut normalized_cores,
         )?;
         super::effect_execution::lower(&mut normalized_cores, &mut specialization_budget)?;
+        let qualified = dynamic_targets::QualifiedReferences::collect(&normalized_cores);
         for core in &mut normalized_cores {
             super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
                 core,
                 &mut specialization_budget,
+                &qualified,
             )?;
             super::higher_order_context::specialize_higher_order_contexts(
                 core,
@@ -342,7 +350,10 @@ impl NativeModule {
         }
         super::nested_closure_lifting::lift_nested_closure_arguments(&mut normalized_cores)?;
         list_builder_recursion::normalize_recursive_list_builders(&mut normalized_cores);
-        record_forwarders::inline_record_forwarders(&mut normalized_cores);
+        let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
+        if !preserve_calls {
+            record_forwarders::inline_record_forwarders(&mut normalized_cores);
+        }
         timings.mark("effect-and-higher-order-specialization");
         // Specialization can introduce concrete trait adapters that are not
         // reachable from any executable root. Remove those before requiring
@@ -398,10 +409,12 @@ impl NativeModule {
             super::case_lowering::lower_scalar_cases,
         )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
-        super::callee_scalar_replacement::specialize_projection_callees_with_budget(
-            &mut normalized_cores,
-            &mut specialization_budget,
-        )?;
+        if !preserve_calls {
+            super::callee_scalar_replacement::specialize_projection_callees_with_budget(
+                &mut normalized_cores,
+                &mut specialization_budget,
+            )?;
+        }
         // Preserve generic resource arguments through specialization, then
         // admit the same concrete capability layout as nongeneric resources.
         canonicalize_native_package_types(&mut normalized_cores, &native_aliases, true)?;
@@ -427,9 +440,9 @@ impl NativeModule {
         struct_instances::retain(&mut normalized_cores, &mut specialization_budget)?;
         persistence::seal(&mut normalized_cores)?;
         timings.mark("late-normalization-and-struct-retention");
-        let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();
         let constructor_layouts =
-            super::constructors::native_application_constructor_layouts(&normalized_cores)?;
+            super::constructors::native_application_constructor_layouts(&mut normalized_cores)?;
+        let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();
         super::application_admission::validate_core_application(
             &normalized_cores,
             &constructor_layouts,

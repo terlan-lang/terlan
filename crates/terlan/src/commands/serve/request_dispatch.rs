@@ -3,6 +3,34 @@ use super::server_lifecycle::*;
 use super::*;
 use std::io::Write as _;
 
+/// Gives every source admission path the same host-owned identity and trace policy.
+pub(super) fn source_request_context(
+    web_root: &Path,
+    owner: &handler::WebPackageHandler,
+    headers: &http::HeaderMap,
+    extensions: &http::Extensions,
+) -> terlan_service_foundation::RequestContext {
+    let source = owner.source.as_ref();
+    let mut context = crate::service_foundation::next_request_context(
+        crate::service_foundation::RequestContextDescriptor {
+            service: "terlc-serve",
+            route: &owner.route,
+            module: &owner.module,
+            function: &owner.function,
+            release_id: &manifest_build_id(web_root),
+            source_file: source.map_or("", |source| source.path.as_str()),
+            source_line: source.map_or(0, |source| source.line),
+        },
+        headers
+            .get("traceparent")
+            .and_then(|value| value.to_str().ok()),
+    );
+    context.deadline_ns = extensions
+        .get::<terlan_http_native::request_pipeline::RequestDeadline>()
+        .map(|value| value.0);
+    context
+}
+
 /// Exercises the production package pipeline with an in-memory Hyper body.
 /// Reload subscriber tests retain their development-only hub.
 #[cfg(test)]
@@ -81,12 +109,20 @@ pub(super) fn handle_vm_stream_request(
                     OpeningHandshake::Reject(response) => return Ok(response),
                     OpeningHandshake::Upgrade(response) => response,
                 };
-            let native_request = terlan_http_native::Request::from_http_parts(
+            let mut native_request = terlan_http_native::Request::from_http_parts(
                 &request,
                 body,
                 &[],
                 terlan_http_native::RequestFieldProjection::Complete,
             );
+            if let Some(owner) = handler::websocket_router_handler(&websocket) {
+                native_request = native_request.with_context(source_request_context(
+                    web_root,
+                    &owner,
+                    &request.headers,
+                    &request.extensions,
+                ));
+            }
             match execute_websocket_vm_router(web_root, &websocket, &native_request) {
                 Ok(Some(VmWebSocketRouterAdmission::Respond(response))) => {
                     return serve_vm_stream_handler_response(response, false);
@@ -124,25 +160,14 @@ pub(super) fn handle_vm_stream_request(
                 unreachable!("WebSocket routes are handled before reserved endpoints")
             }
             MatchedWebPackageRoute::Handler(handler) => {
-                let source = handler.handler.source.as_ref();
-                let traceparent = request
-                    .headers
-                    .get("traceparent")
-                    .and_then(|value| value.to_str().ok());
-                let context = crate::service_foundation::next_request_context(
-                    crate::service_foundation::RequestContextDescriptor {
-                        service: "terlc-serve",
-                        route: &handler.handler.route,
-                        module: &handler.handler.module,
-                        function: &handler.handler.function,
-                        release_id: &manifest_build_id(web_root),
-                        source_file: source.map_or("", |source| source.path.as_str()),
-                        source_line: source.map_or(0, |source| source.line),
-                    },
-                    traceparent,
+                let context = source_request_context(
+                    web_root,
+                    &handler.handler,
+                    &request.headers,
+                    &request.extensions,
                 );
                 let _request_context_scope =
-                    crate::service_foundation::RequestContextScope::enter(context);
+                    crate::service_foundation::RequestContextScope::enter(context.clone());
                 let response = match with_cached_vm_handler_runtime_for_request(
                     web_root,
                     &handler.handler,
@@ -157,7 +182,8 @@ pub(super) fn handle_vm_stream_request(
                             body,
                             &handler.params,
                             projection,
-                        );
+                        )
+                        .with_context(context.clone());
                         execute_dynamic_vm_handler_with_runtime(
                             runtime,
                             web_root,
@@ -235,7 +261,13 @@ pub(super) fn handle_vm_stream_request(
                     body,
                     &[],
                     terlan_http_native::RequestFieldProjection::Complete,
-                );
+                )
+                .with_context(source_request_context(
+                    web_root,
+                    &handler::sse_router_handler(&endpoint),
+                    &request.headers,
+                    &request.extensions,
+                ));
                 return match execute_sse_vm_router(
                     web_root,
                     &endpoint,

@@ -11,7 +11,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 mod disk;
-pub use disk::{CacheStatus, DiskSourceCache};
+pub use disk::{CacheStatus, DiskSourceCache, DiskSourceScan};
 
 type Key = [u8; 32];
 

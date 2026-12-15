@@ -489,6 +489,9 @@ fn real_compiled_inventory_checks_selectors_without_executing_tests() {
     let ignored = list(&harness, true, &environment, control, &mut observe).unwrap();
     assert_eq!(launches, 2);
     assert_eq!(all, names(&["unit", "quality::probe", "separate_owner"]));
+    let inventory = fixture.0.join("owners.txt");
+    publish_for_owners(&harness, &inventory, &environment, control).unwrap();
+    assert_eq!(parse(&fs::read(&inventory).unwrap()).unwrap(), all);
     assert_eq!(ignored, names(&["separate_owner"]));
     let tiers =
         "selector\ttier\towner\tisolation\nseparate_owner\tintegration\texternal\tfixture\n";

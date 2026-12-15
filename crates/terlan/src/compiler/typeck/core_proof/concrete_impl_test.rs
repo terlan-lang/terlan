@@ -2,10 +2,72 @@
 
 use super::*;
 
+#[test]
+fn trait_dispatch_identity_canonicalizes_only_standard_string_representations() {
+    let owner = |ty| {
+        CoreTraitMethodIdentity {
+            trait_name: "rules.Rule".into(),
+            type_args: vec![ty],
+            method: "check".into(),
+        }
+        .dispatch_owner()
+    };
+    let expected = owner(CoreType::Binary);
+    for ty in [
+        CoreType::String,
+        CoreType::Named("std.core.String".into()),
+        CoreType::Named("std.core.String.String".into()),
+    ] {
+        assert_eq!(owner(ty.clone()), expected);
+        assert_eq!(
+            owner(CoreType::List(Box::new(ty))),
+            owner(CoreType::List(Box::new(CoreType::Binary)))
+        );
+    }
+    assert_ne!(owner(CoreType::Named("app.String".into())), expected);
+    assert_ne!(owner(CoreType::AtomLiteral("String".into())), expected);
+    assert_ne!(owner(CoreType::Int), expected);
+}
+
 fn lower(source: &str) -> CoreModule {
     let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).expect("parse");
     let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
     lower_syntax_module_output_to_core(&syntax, &resolved)
+}
+
+#[test]
+fn concrete_receiver_impl_preserves_method_generics_and_bounds() {
+    let core = lower(
+        r#"
+module receiver_generics.
+pub type Host.
+pub trait Inspect[Filter] { (filter: Filter) inspect(): Bool. }.
+pub trait Configure[Receiver] {
+    (receiver: Receiver) configure[Filter: Inspect[Filter]](filter: Filter): Bool.
+}.
+pub impl Configure[Host] for Host {
+    (receiver: Host) configure[Filter: Inspect[Filter]](filter: Filter): Bool -> filter.inspect().
+}.
+"#,
+    );
+    let method = core
+        .functions
+        .iter()
+        .find(|function| function.trait_method.is_some())
+        .unwrap();
+    assert_eq!(method.generic_params, ["Filter"]);
+    assert_eq!(
+        method.generic_bounds,
+        [core_type_from_text("Inspect[Filter]").unwrap()]
+    );
+    let restored: CoreModule = serde_json::from_slice(&serde_json::to_vec(&core).unwrap()).unwrap();
+    let restored = restored
+        .functions
+        .iter()
+        .find(|function| function.name == method.name)
+        .unwrap();
+    assert_eq!(restored.generic_params, method.generic_params);
+    assert_eq!(restored.generic_bounds, method.generic_bounds);
 }
 
 #[test]
@@ -112,7 +174,7 @@ fn concrete_trait_sources_survive_core_serialization() {
 #[test]
 fn same_named_trait_implementation_uses_public_type_path() {
     let core = lower(
-        "module collections.Enumerable. pub trait Enumerable[C[_]] { (values: C[T]) filter[T](predicate: (T) -> Bool): C[T]. }. pub impl Enumerable[List] for List { (values: List[T]) filter(predicate: (T) -> Bool): List[T] -> values. }.",
+        "module collections.Enumerable. pub trait Enumerable[C[_]] { (values: C[T]) filter[T](predicate: (T) -> Bool): C[T]. }. pub impl Enumerable for List { (values: List[T]) filter(predicate: (T) -> Bool): List[T] -> values. }.",
     );
     let identity = core
         .functions
@@ -130,7 +192,7 @@ fn same_named_trait_implementation_uses_public_type_path() {
 #[test]
 fn same_named_trait_argument_uses_public_type_path() {
     let core = lower(
-        "module app.Model. pub struct Model {}. pub trait Validate[T] { (value: T) validate(): Bool. }. pub impl Validate[Model] for Model { (_value: Model) validate(): Bool -> true. }.",
+        "module app.Model. pub struct Model {}. pub trait Validate[T] { (value: T) validate(): Bool. }. pub impl Validate for Model { (_value: Model) validate(): Bool -> true. }.",
     );
     let identity = core
         .functions

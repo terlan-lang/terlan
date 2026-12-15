@@ -1,4 +1,4 @@
-//! Comparable checked-CoreIR and native-AOT HTTP benchmark harness.
+//! Native HTTP benchmark and same-machine regression comparison.
 
 use std::env;
 use std::fs;
@@ -51,47 +51,11 @@ pub(crate) const COMPARE_COMMAND: &str = "http-aot-performance-compare";
 pub(crate) const SELF_TEST_COMMAND: &str = "http-aot-performance-self-test";
 
 const REPORT_SCHEMA: &str = "terlan-http-aot-performance-v2";
-const LEGACY_CHECKED_COREIR_SCHEMA: &str = "terlan-http-aot-performance-v1";
-const COMPARISON_SCHEMA: &str = "terlan-http-aot-performance-comparison-v2";
+const COMPARISON_SCHEMA: &str = "terlan-http-aot-performance-comparison-v3";
 const DEFAULT_NATIVE_OUTPUT: &str = "target/quality/http-native-aot-performance.json";
-const DEFAULT_CHECKED_COREIR_OUTPUT: &str =
-    "../benchmarks/results/http-checked-coreir-performance.json";
 const DEFAULT_COMPARISON_OUTPUT: &str = "target/quality/http-aot-performance-comparison.json";
 const DEFAULT_POLICY: &str = "benchmarks/baselines/http-aot-performance-limits.json";
-
-/// Runtime implementation measured by one report.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-enum HttpExecutionLane {
-    /// Preserved checked-CoreIR interpreter reference.
-    CheckedCoreir,
-    /// Current native image handler runtime.
-    NativeAot,
-}
-
-impl HttpExecutionLane {
-    /// Parses the stable environment spelling for a runtime lane.
-    fn from_env() -> Result<Self, String> {
-        match env::var("TERLAN_BENCH_HTTP_AOT_LANE")
-            .unwrap_or_else(|_| "native-aot".to_string())
-            .as_str()
-        {
-            "checked-coreir" => Ok(Self::CheckedCoreir),
-            "native-aot" => Ok(Self::NativeAot),
-            value => Err(format!(
-                "TERLAN_BENCH_HTTP_AOT_LANE expects `checked-coreir` or `native-aot`, got `{value}`"
-            )),
-        }
-    }
-
-    /// Returns the default report path for this lane.
-    fn default_output(self) -> &'static str {
-        match self {
-            Self::CheckedCoreir => DEFAULT_CHECKED_COREIR_OUTPUT,
-            Self::NativeAot => DEFAULT_NATIVE_OUTPUT,
-        }
-    }
-}
+const NATIVE_LANE: &str = "native-aot";
 
 /// Fixed workload dimensions shared by both executable lanes.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -241,7 +205,7 @@ struct HttpNamedWorkloadEvidence {
 struct HttpPerformanceReport {
     schema: String,
     status: String,
-    lane: HttpExecutionLane,
+    lane: String,
     timestamp_unix_seconds: u64,
     compiler_binary_sha256: String,
     hardware: HardwareFingerprint,
@@ -259,18 +223,18 @@ struct HttpPerformanceReport {
     benchmark_evidence: Option<benchmark_evidence::HttpExtendedBenchmarkEvidence>,
 }
 
-/// Comparison deltas between the checked reference and native AOT lane.
+/// Comparison deltas between the baseline reference and native AOT lane.
 #[derive(Clone, Debug, Serialize)]
 struct HttpPerformanceComparison {
     schema: &'static str,
     status: &'static str,
     hardware_fingerprint_sha256: String,
     workload: HttpPerformanceWorkload,
-    checked_coreir_report_sha256: String,
+    baseline_report_sha256: String,
     native_aot_report_sha256: String,
     performance_policy_sha256: String,
     performance_policy: policy::HttpPerformancePolicy,
-    checked_coreir: HttpPerformanceReport,
+    baseline: HttpPerformanceReport,
     native_aot: HttpPerformanceReport,
     deltas: serde_json::Value,
 }
@@ -289,7 +253,7 @@ pub(crate) fn run_cli() -> ExitCode {
     }
 }
 
-/// Compares checked-CoreIR and native-AOT reports from the same machine.
+/// Compares baseline and native-AOT reports from the same machine.
 pub(crate) fn run_compare_cli() -> ExitCode {
     match compare_from_env() {
         Ok(path) => {
@@ -319,7 +283,6 @@ pub(crate) fn run_self_test_cli() -> ExitCode {
 
 /// Runs deterministic benchmark-report checks shared with unit coverage.
 fn run_self_test() -> Result<(), String> {
-    report_io::self_test_legacy_adapter()?;
     let timing = HttpTiming::from_durations(
         &[
             Duration::from_nanos(10),
@@ -336,24 +299,38 @@ fn run_self_test() -> Result<(), String> {
         return Err("tail latency or throughput summary changed".to_string());
     }
     let comparison = compare_reports(
-        fixture_report(HttpExecutionLane::CheckedCoreir),
-        fixture_report(HttpExecutionLane::NativeAot),
-        "checked".to_string(),
+        fixture_report(),
+        fixture_report(),
+        "baseline".to_string(),
         "native".to_string(),
     )?;
     if comparison.hardware_fingerprint_sha256 != "hardware" {
         return Err("matching hardware comparison changed".to_string());
     }
-    let checked = fixture_report(HttpExecutionLane::CheckedCoreir);
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let baseline = fixture_report();
+    let mut native = fixture_report();
     native.hardware.sha256 = "different".to_string();
-    if compare_reports(checked, native, "checked".to_string(), "native".to_string()).is_ok() {
+    if compare_reports(
+        baseline,
+        native,
+        "baseline".to_string(),
+        "native".to_string(),
+    )
+    .is_ok()
+    {
         return Err("mixed hardware reports were accepted".to_string());
     }
-    let checked = fixture_report(HttpExecutionLane::CheckedCoreir);
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let baseline = fixture_report();
+    let mut native = fixture_report();
     native.pressure.completed_requests = 1;
-    if compare_reports(checked, native, "checked".to_string(), "native".to_string()).is_ok() {
+    if compare_reports(
+        baseline,
+        native,
+        "baseline".to_string(),
+        "native".to_string(),
+    )
+    .is_ok()
+    {
         return Err("incomplete pressure evidence was accepted".to_string());
     }
     expect_budget_rejection("sequential_p50", |report| report.sequential.p50_ns *= 2)?;
@@ -405,10 +382,10 @@ fn expect_budget_rejection(
     dimension: &str,
     mutate: impl FnOnce(&mut HttpPerformanceReport),
 ) -> Result<(), String> {
-    let checked = fixture_report(HttpExecutionLane::CheckedCoreir);
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let baseline = fixture_report();
+    let mut native = fixture_report();
     mutate(&mut native);
-    let error = policy::validate_performance(&checked, &native, &policy::canonical_policy()?)
+    let error = policy::validate_performance(&baseline, &native, &policy::canonical_policy()?)
         .expect_err("over-budget performance evidence must be rejected");
     if !error.contains(dimension) {
         return Err(format!("{dimension} performance budget diagnostic changed"));
@@ -417,7 +394,7 @@ fn expect_budget_rejection(
 }
 
 /// Builds one complete deterministic report for contract verification.
-fn fixture_report(lane: HttpExecutionLane) -> HttpPerformanceReport {
+fn fixture_report() -> HttpPerformanceReport {
     let timing = HttpTiming::from_durations(
         &[Duration::from_nanos(10), Duration::from_nanos(20)],
         Duration::from_nanos(30),
@@ -426,7 +403,7 @@ fn fixture_report(lane: HttpExecutionLane) -> HttpPerformanceReport {
     HttpPerformanceReport {
         schema: REPORT_SCHEMA.to_string(),
         status: "completed".to_string(),
-        lane,
+        lane: NATIVE_LANE.to_string(),
         timestamp_unix_seconds: 1,
         compiler_binary_sha256: "compiler".to_string(),
         hardware: HardwareFingerprint {
@@ -491,22 +468,20 @@ fn fixture_report(lane: HttpExecutionLane) -> HttpPerformanceReport {
 
 /// Resolves environment settings and records one lane.
 fn run_lane_from_env() -> Result<PathBuf, String> {
-    let lane = HttpExecutionLane::from_env()?;
     let output = env::var_os("TERLAN_BENCH_HTTP_AOT_OUTPUT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(lane.default_output()));
+        .unwrap_or_else(|| PathBuf::from(DEFAULT_NATIVE_OUTPUT));
     let compiler = env::var_os("TERLAN_BENCH_HTTP_AOT_TERLC_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("target/release/terlc"));
-    let report = run_lane(lane, &compiler, HttpPerformanceWorkload::from_env())?;
-    validate_report(&report, lane)?;
+    let report = run_lane(&compiler, HttpPerformanceWorkload::from_env())?;
+    validate_report(&report)?;
     write_json(&output, &report)?;
     Ok(output)
 }
 
 /// Executes the full HTTP lifecycle benchmark against one compiler binary.
 fn run_lane(
-    lane: HttpExecutionLane,
     compiler: &Path,
     workload: HttpPerformanceWorkload,
 ) -> Result<HttpPerformanceReport, String> {
@@ -654,7 +629,6 @@ fn run_lane(
     .flatten()
     .max();
     validate_run_limits(
-        lane,
         peak,
         [&sequential_rounds, &pressure_rounds, &longevity_rounds],
     )?;
@@ -681,7 +655,7 @@ fn run_lane(
     Ok(HttpPerformanceReport {
         schema: REPORT_SCHEMA.to_string(),
         status: "completed".to_string(),
-        lane,
+        lane: NATIVE_LANE.to_string(),
         timestamp_unix_seconds: unix_timestamp_seconds(),
         compiler_binary_sha256: sha256_file(compiler)?,
         hardware: HardwareFingerprint::current(),
@@ -745,23 +719,20 @@ fn run_lane(
 
 /// Applies opt-in absolute memory and repeatability gates to fresh evidence.
 fn validate_run_limits(
-    lane: HttpExecutionLane,
     peak_rss: Option<u64>,
     round_sets: [&[HttpTiming]; 3],
 ) -> Result<(), String> {
-    if lane == HttpExecutionLane::NativeAot {
-        if let Some(limit) = env::var("TERLAN_BENCH_HTTP_AOT_MAX_RSS_BYTES")
-            .ok()
-            .and_then(|value| value.parse::<u64>().ok())
-        {
-            let peak = peak_rss.ok_or_else(|| {
-                "HTTP native AOT memory gate requires a resident-memory sample".to_string()
-            })?;
-            if peak > limit {
-                return Err(format!(
-                    "error[http_aot.memory_regression]: peak RSS {peak} exceeds {limit}"
-                ));
-            }
+    if let Some(limit) = env::var("TERLAN_BENCH_HTTP_AOT_MAX_RSS_BYTES")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+    {
+        let peak = peak_rss.ok_or_else(|| {
+            "HTTP native AOT memory gate requires a resident-memory sample".to_string()
+        })?;
+        if peak > limit {
+            return Err(format!(
+                "error[http_aot.memory_regression]: peak RSS {peak} exceeds {limit}"
+            ));
         }
     }
     if let Some(limit) = env::var("TERLAN_BENCH_HTTP_MAX_ROUND_SPREAD_PERCENT")
@@ -797,12 +768,11 @@ fn validate_run_limits(
     Ok(())
 }
 
-/// Records protocol and payload shapes that can move independently.
-/// Reads both lane reports, validates comparability, and writes one result.
+/// Compares a saved native baseline with the current measurement.
 fn compare_from_env() -> Result<PathBuf, String> {
-    let checked_path = env::var_os("TERLAN_BENCH_HTTP_CHECKED_COREIR_REPORT")
+    let baseline_path = env::var_os("TERLAN_BENCH_HTTP_BASELINE_REPORT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_CHECKED_COREIR_OUTPUT));
+        .ok_or("set TERLAN_BENCH_HTTP_BASELINE_REPORT to a saved native report")?;
     let native_path = env::var_os("TERLAN_BENCH_HTTP_NATIVE_AOT_REPORT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(DEFAULT_NATIVE_OUTPUT));
@@ -812,16 +782,16 @@ fn compare_from_env() -> Result<PathBuf, String> {
     let policy_path = env::var_os("TERLAN_BENCH_HTTP_AOT_POLICY")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(DEFAULT_POLICY));
-    let checked_bytes = read_file(&checked_path)?;
+    let baseline_bytes = read_file(&baseline_path)?;
     let native_bytes = read_file(&native_path)?;
     let policy_bytes = read_file(&policy_path)?;
-    let checked = parse_report(&checked_path, &checked_bytes)?;
+    let baseline = parse_report(&baseline_path, &baseline_bytes)?;
     let native = parse_report(&native_path, &native_bytes)?;
     let performance_policy = policy::parse_policy(&policy_path, &policy_bytes)?;
     let comparison = compare_reports_with_policy(
-        checked,
+        baseline,
         native,
-        sha256(&checked_bytes),
+        sha256(&baseline_bytes),
         sha256(&native_bytes),
         performance_policy,
         sha256(&policy_bytes),
@@ -832,15 +802,15 @@ fn compare_from_env() -> Result<PathBuf, String> {
 
 /// Validates lane identity, workload equality, fingerprints, and evidence.
 fn compare_reports(
-    checked: HttpPerformanceReport,
+    baseline: HttpPerformanceReport,
     native: HttpPerformanceReport,
-    checked_sha256: String,
+    baseline_sha256: String,
     native_sha256: String,
 ) -> Result<HttpPerformanceComparison, String> {
     compare_reports_with_policy(
-        checked,
+        baseline,
         native,
-        checked_sha256,
+        baseline_sha256,
         native_sha256,
         policy::canonical_policy()?,
         "embedded-canonical-policy".to_string(),
@@ -849,52 +819,47 @@ fn compare_reports(
 
 /// Validates and compares two reports under one explicit performance budget.
 fn compare_reports_with_policy(
-    checked: HttpPerformanceReport,
+    baseline: HttpPerformanceReport,
     native: HttpPerformanceReport,
-    checked_sha256: String,
+    baseline_sha256: String,
     native_sha256: String,
     performance_policy: policy::HttpPerformancePolicy,
     performance_policy_sha256: String,
 ) -> Result<HttpPerformanceComparison, String> {
-    validate_report(&checked, HttpExecutionLane::CheckedCoreir)?;
-    validate_report(&native, HttpExecutionLane::NativeAot)?;
-    if checked.hardware.sha256 != native.hardware.sha256 {
+    validate_report(&baseline)?;
+    validate_report(&native)?;
+    if baseline.hardware.sha256 != native.hardware.sha256 {
         return Err(format!(
-            "HTTP benchmark hardware fingerprints differ: checked-CoreIR={} native-AOT={}",
-            checked.hardware.sha256, native.hardware.sha256
+            "HTTP benchmark hardware fingerprints differ: baseline={} native-AOT={}",
+            baseline.hardware.sha256, native.hardware.sha256
         ));
     }
-    if !comparable_workloads(&checked, &native) {
+    if baseline.workload != native.workload {
         return Err("HTTP benchmark workloads differ between runtime lanes".to_string());
     }
-    policy::validate_performance(&checked, &native, &performance_policy)?;
-    let deltas = deltas::comparison_deltas(&checked, &native);
+    policy::validate_performance(&baseline, &native, &performance_policy)?;
+    let deltas = deltas::comparison_deltas(&baseline, &native);
     Ok(HttpPerformanceComparison {
         schema: COMPARISON_SCHEMA,
         status: "completed",
-        hardware_fingerprint_sha256: checked.hardware.sha256.clone(),
+        hardware_fingerprint_sha256: baseline.hardware.sha256.clone(),
         workload: native.workload.clone(),
-        checked_coreir_report_sha256: checked_sha256,
+        baseline_report_sha256: baseline_sha256,
         native_aot_report_sha256: native_sha256,
         performance_policy_sha256,
         performance_policy,
-        checked_coreir: checked,
+        baseline,
         native_aot: native,
         deltas,
     })
 }
 
 /// Rejects incomplete reports before any comparison is published.
-fn validate_report(
-    report: &HttpPerformanceReport,
-    expected_lane: HttpExecutionLane,
-) -> Result<(), String> {
-    let legacy_reference = report.schema == LEGACY_CHECKED_COREIR_SCHEMA
-        && expected_lane == HttpExecutionLane::CheckedCoreir;
-    if (!legacy_reference && report.schema != REPORT_SCHEMA) || report.status != "completed" {
+fn validate_report(report: &HttpPerformanceReport) -> Result<(), String> {
+    if report.schema != REPORT_SCHEMA || report.status != "completed" {
         return Err("HTTP benchmark report is not a completed v2 report".to_string());
     }
-    if report.lane != expected_lane {
+    if report.lane != NATIVE_LANE {
         return Err(format!("unexpected HTTP benchmark lane: {:?}", report.lane));
     }
     for (name, timing) in [
@@ -952,34 +917,23 @@ fn validate_report(
     {
         return Err("HTTP benchmark lifecycle evidence is incomplete".to_string());
     }
-    if expected_lane == HttpExecutionLane::NativeAot {
-        let evidence = report.benchmark_evidence.as_ref().ok_or_else(|| {
-            "native AOT HTTP benchmark lacks reproducibility evidence".to_string()
-        })?;
-        if evidence.integrity.attempted_requests != evidence.integrity.completed_requests
-            || evidence.integrity.failed_requests != 0
-            || !evidence.integrity.response_body_verified
-            || evidence.protocol_validation.status != "validated"
-            || evidence.execution.server_binary_sha256.len() != 64
-            || !evidence.protocol_scenarios.iter().any(|scenario| {
-                scenario.name == "error-response-404" && scenario.status == "validated"
-            })
-        {
-            return Err("native AOT HTTP benchmark extended evidence is incomplete".to_string());
-        }
+    let evidence = report
+        .benchmark_evidence
+        .as_ref()
+        .ok_or_else(|| "native AOT HTTP benchmark lacks reproducibility evidence".to_string())?;
+    if evidence.integrity.attempted_requests != evidence.integrity.completed_requests
+        || evidence.integrity.failed_requests != 0
+        || !evidence.integrity.response_body_verified
+        || evidence.protocol_validation.status != "validated"
+        || evidence.execution.server_binary_sha256.len() != 64
+        || !evidence
+            .protocol_scenarios
+            .iter()
+            .any(|scenario| scenario.name == "error-response-404" && scenario.status == "validated")
+    {
+        return Err("native AOT HTTP benchmark extended evidence is incomplete".to_string());
     }
     Ok(())
-}
-
-fn comparable_workloads(checked: &HttpPerformanceReport, native: &HttpPerformanceReport) -> bool {
-    if checked.schema != LEGACY_CHECKED_COREIR_SCHEMA {
-        return checked.workload == native.workload;
-    }
-    checked.workload.sequential_requests == native.workload.sequential_requests
-        && checked.workload.concurrency == native.workload.concurrency
-        && checked.workload.requests_per_worker == native.workload.requests_per_worker
-        && checked.workload.longevity_requests == native.workload.longevity_requests
-        && checked.workload.payload_bytes == native.workload.payload_bytes
 }
 
 #[cfg(test)]

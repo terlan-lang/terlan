@@ -76,12 +76,12 @@ pub constructor BackendWorkerReply {
         BackendWorkerReply {identity: identity, success: success}
 }.
 
-pub impl ActorMessage[BackendWorkerCommand] for BackendWorkerCommand {
+pub impl ActorMessage for BackendWorkerCommand {
     (value: BackendWorkerCommand) message(): BackendWorkerCommand ->
         value.
 }.
 
-pub impl ActorMessage[BackendWorkerReply] for BackendWorkerReply {
+pub impl ActorMessage for BackendWorkerReply {
     (value: BackendWorkerReply) message(): BackendWorkerReply ->
         value.
 }.

@@ -331,7 +331,7 @@ pub trait SendAcrossNode[T] {
  * capability validation, and transport lifecycle remain VM-owned.
  */
 @target.vm {process_mailbox: true}
-pub impl SendAcrossNode[T] for T {
+pub impl SendAcrossNode for T {
     (value: T) transfer(): T ->
         value.
 }.

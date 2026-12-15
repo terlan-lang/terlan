@@ -4,6 +4,32 @@ use crate::{
     terlan_typeck::lower_syntax_module_output_to_core,
 };
 
+#[test]
+fn concrete_imported_string_rule_executes_through_intermediate_module() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"module rules.Application.
+import rules.Fields.
+pub check(): Bool -> Fields.read("blank") == ["blank"] and Fields.read("valid") == [].
+"#,
+        r#"module rules.Fields.
+import std.core.{String}.
+import rules.Validation.{Rule, Nonblank}.
+pub read(value: String): List[String] ->
+    let rule = Nonblank;
+    rule.violations(value).
+"#,
+        r#"module rules.Validation.
+import std.core.{String}.
+pub trait Rule[R, V] { (rule: R) violations(value: V): List[String]. }.
+pub type Nonblank.
+pub impl Rule[String] for Nonblank {
+    (rule: Nonblank) violations(value: String): List[String] ->
+        if { value == "blank" -> ["blank"]; _ -> [] }.
+}.
+"#,
+    ]);
+}
+
 /// Trait bounds are selected after generic arguments become concrete, in the
 /// caller's module so a declaration-site implementation remains usable.
 #[test]
@@ -13,14 +39,14 @@ fn generic_trait_dispatch_uses_the_instantiated_argument() {
 module generic_trait.Caller.
 import generic_trait.Library.{Measure}.
 struct Value { number: Int }.
-impl Measure[Value] for Value { (value: Value) measure(): Int -> value.number. }.
-measure[T: Measure[T]](value: T): Int -> value.measure().
+impl Measure for Value { (value: Value) measure(): Int -> value.number. }.
+measure[T: Measure](value: T): Int -> value.measure().
 pub check(): Bool -> measure(Value { number: 42 }) == 42 and measure(7) == 7.
 "#,
         r#"
 module generic_trait.Library.
 pub trait Measure[T] { (value: T) measure(): Int. }.
-pub impl Measure[Int] for Int { (value: Int) measure(): Int -> value. }.
+pub impl Measure for Int { (value: Int) measure(): Int -> value. }.
 "#,
     ]);
 }
@@ -71,7 +97,7 @@ module trait_identity.Model.
 import trait_identity.Validate.
 pub struct Model {}.
 pub constructor Model { (): Model -> Model {} }.
-pub impl Validate[Model] for Model {
+pub impl Validate for Model {
     (_model: Model) validate(): Bool -> true.
 }.
 "#,
@@ -90,7 +116,7 @@ fn generic_bound_preserves_its_checked_trait_provider() {
 module bound_dispatch.Main.
 import bound_dispatch.Model.{Model}.
 import bound_dispatch.Rank.{Rank}.
-rank[T: Rank[T]](value: T): Int -> value.rank().
+rank[T: Rank](value: T): Int -> value.rank().
 pub check(): Bool -> Model().rank() == 1 and rank(Model()) == 2.
 "#,
         r#"
@@ -99,7 +125,7 @@ import bound_dispatch.Rank.{Rank}.
 pub struct Model {}.
 pub constructor Model { (): Model -> Model {} }.
 pub (_model: Model) rank(): Int -> 1.
-pub impl Rank[Model] for Model {
+pub impl Rank for Model {
     (_model: Model) rank(): Int -> 2.
 }.
 "#,
@@ -623,8 +649,8 @@ fn concrete_trait_calls_select_distinct_typed_bodies() {
         r#"
 module app.TraitChoice.
 pub trait Score[T] { (value: T) score(): Int. }.
-pub impl Score[Bool] for Bool { (_value: Bool) score(): Int -> 11. }.
-pub impl Score[Int] for Int { (value: Int) score(): Int -> value + 7. }.
+pub impl Score for Bool { (_value: Bool) score(): Int -> 11. }.
+pub impl Score for Int { (value: Int) score(): Int -> value + 7. }.
 pub integer(value: Int): Int -> value.score().
 pub boolean(value: Bool): Int -> value.score().
 "#,
@@ -679,9 +705,9 @@ fn explicit_trait_targets_select_return_only_implementations_after_pruning() {
         r#"
 module app.ExplicitTrait.
 pub trait Default[T] { (witness: T) value(): T. }.
-pub impl Default[Int] for Int { (_witness: Int) value(): Int -> 42. }.
-pub impl Default[Bool] for Bool { (_witness: Bool) value(): Bool -> true. }.
-pub impl Default[Float] for Float { (_witness: Float) value(): Float -> 3.5. }.
+pub impl Default for Int { (_witness: Int) value(): Int -> 42. }.
+pub impl Default for Bool { (_witness: Bool) value(): Bool -> true. }.
+pub impl Default for Float { (_witness: Float) value(): Float -> 3.5. }.
 pub integer(): Int -> 0.value().
 pub boolean(): Bool -> false.value().
 "#,
@@ -746,7 +772,7 @@ fn imported_concrete_trait_alias_selects_its_owning_module() {
         r#"
 module app.TraitProvider.
 pub trait Score[T] { (value: T) score(): Int. }.
-pub impl Score[Int] for Int { (value: Int) score(): Int -> value + 7. }.
+pub impl Score for Int { (value: Int) score(): Int -> value + 7. }.
 "#,
     );
     let syntax = parse_module_as_syntax_output(
@@ -808,8 +834,8 @@ fn imported_declaration_site_traits_dispatch_and_satisfy_bounds() {
 module multi.Consumer.
 import multi.Contract.{First, Second}.
 import multi.Value.{Value}.
-call_first[T: First[T]](value: T): Int -> value.first().
-call_second[T: Second[T]](value: T, increment: Int): Int ->
+call_first[T: First](value: T): Int -> value.first().
+call_second[T: Second](value: T, increment: Int): Int ->
     value.second(increment).
 pub check(): Bool ->
     let value = Value(4);
@@ -845,7 +871,7 @@ module generic_owner.Consumer.
 import generic_owner.Contract.{Validate}.
 import generic_owner.Value.{Generic}.
 import generic_owner.Contract.{Validate}.
-validate_with[T: Validate[T]](value: T): Bool -> value.validate().
+validate_with[T: Validate](value: T): Bool -> value.validate().
 pub check(): Bool ->
     let value = Generic(42);
     validate_with(value).
@@ -877,7 +903,7 @@ import bound.Producer.{Producer}.
 import bound.Model.{Model}.
 import bound.Producer.{Producer}.
 import std.core.Option.{Option}.
-same[M: Producer[M, S], S](model: M, state: S): S -> state.
+same[M: Producer[S], S](model: M, state: S): S -> state.
 pub check(): Bool ->
     let model = Model();
     when { Some(initial) <- model.initial() } else {
@@ -923,7 +949,7 @@ pub struct Implementation implements Handler[Implementation, Message, Output, In
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
     Ok(Output(message.value())).
-handle_with[Implementation: Handler[Implementation, Message, Output, Failure], Message, Output, Failure](
+handle_with[Implementation: Handler[Message, Output, Failure], Message, Output, Failure](
     implementation: Implementation,
     message: Message,
 ): Result[Output, Failure] ->
@@ -1081,7 +1107,7 @@ import std.core.Result.{Ok}.
 import generic_result.Contract.{Lookup}.
 import generic_result.Provider.{Failure, Provider}.
 import std.core.Result.{Result}.
-resolve[ProviderType: Lookup[ProviderType, Value, FailureType], Value, FailureType](
+resolve[ProviderType: Lookup[Value, FailureType], Value, FailureType](
     provider: ProviderType,
 ): Result[Value, FailureType] ->
     provider.lookup().
@@ -1125,7 +1151,7 @@ fn explicit_generic_trait_method_checks_arguments_during_specialization() {
         r#"
 module app.GenericTrait.
 pub trait Pair[T] { (receiver: T) first[A](left: A, right: A): A. }.
-pub impl Pair[Int] for Int { (_receiver: Int) first(left: A, _right: A): A -> left. }.
+pub impl Pair for Int { (_receiver: Int) first(left: A, _right: A): A -> left. }.
 pub run(): Int -> 0.first[Int](42, 43).
 "#,
     );
@@ -1181,7 +1207,7 @@ fn concrete_trait_calls_reject_wrong_types_and_duplicate_candidates() {
         r#"
 module app.TraitRejection.
 pub trait Score[T] { (value: T) score(): Int. }.
-pub impl Score[Int] for Int { (value: Int) score(): Int -> value. }.
+pub impl Score for Int { (value: Int) score(): Int -> value. }.
 pub run(value: Bool): Int -> value.score().
 "#,
     );
@@ -1212,5 +1238,26 @@ pub run(value: Bool): Int -> value.score().
         error.contains("native_ir.unsupported_application_function")
             && error.contains("RemoteCall(__receiver__:score"),
         "{error}"
+    );
+}
+
+#[test]
+fn template_argument_exposes_the_html_facade_before_rendering() {
+    let mut value = CoreExpr::TemplateInstantiate {
+        name: "Greeting".into(),
+        fields: vec![],
+    };
+    let ty = rewrite_expr(
+        &mut value,
+        "views",
+        &mut HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        ty,
+        Some(CoreType::Named("std.template.Template.Html".into()))
     );
 }

@@ -1,10 +1,5 @@
 # Terlan VM Ownership Classification
 
-Status: 0.0.7 baseline contract.
-
-The Terlan VM is not an OTP compatibility project. Runtime work is classified
-by Terlan product ownership before it becomes a release gate.
-
 Terlan VM is the runtime. It owns actor scheduling, async wakeups, timers,
 mailboxes, cancellation, resource lifecycle, backpressure, failure propagation,
 and runtime observability. Tokio is not a Terlan runtime layer and must be
@@ -82,28 +77,11 @@ Boundary-owned behavior can use maintained Rust crates for protocol and OS
 integration, but adapter-local async machinery is migration debt unless it is
 owned and driven by the Terlan VM.
 
-`reference-only` behavior may use OTP, Erlang, BEAM, benchmarks, or external
-runtime material as semantic evidence, migration evidence, or historical
-comparison. It must not become a default Terlan runtime requirement unless it
-is reclassified.
+Reference material can inform regression tests. Release checks exercise
+the Terlan behavior a program depends on. Unsupported capabilities must
+produce a typed diagnostic.
 
-`out-of-contract` behavior is intentionally unsupported by the default Terlan
-runtime. Examples include OTP NIF ABI compatibility, BEAM opcode parity as a
-goal, arbitrary OTP application boot, Erlang GUI tooling, Java/Jinterface, and
-runtime atom creation from dynamic strings.
+## Verification
 
-## Rules
-
-Every retained VM/runtime gate must name the product capability it validates.
-Compiler-owned behavior must not be promoted into VM-owned behavior only
-because OTP executes it in BEAM. Reference-only corpus material must not be a
-release gate by itself. Out-of-contract behavior must fail with a typed
-unsupported-capability diagnostic when encountered in active product paths.
-
-## Gate
-
-The contract is guarded by:
-
-```bash
-make vm-ownership-classification-check
-```
+Run `make vm-actor-mutator-ownership-check` for actor ownership and
+`make vm-resource-ownership-check` for resource transfer and cleanup.

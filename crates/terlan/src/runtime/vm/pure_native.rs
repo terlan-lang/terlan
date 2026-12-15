@@ -44,8 +44,8 @@ pub(crate) use execution_shard::managed_capability_term;
 #[cfg(test)]
 pub(crate) use execution_shard::PureNativeActorImportFailure;
 pub(crate) use execution_shard::{
-    PureNativeActorTransfer, PureNativeCapabilityWait, PureNativeExecutionImage,
-    PureNativeExecutionShard, PureNativeTimerWait,
+    PureNativeActorImportOutcome, PureNativeActorTransfer, PureNativeCapabilityWait,
+    PureNativeExecutionImage, PureNativeExecutionShard, PureNativeTimerWait,
 };
 pub(crate) use io_wakeup::{PureNativeIoWait, PureNativeIoWake};
 pub(crate) use thread_neutral::PureNativeSuspension;

@@ -94,3 +94,30 @@ pub(super) fn lexical_core_result_type(
         super::super::structured_case::canonical_control_type(core_type, environment.constructors)
     })
 }
+
+/// Constructor literals already use the expected layout. Completed calls
+/// and lexical variables may instead carry a narrower, allocated sum.
+pub(super) fn widen_completed_value(
+    expr: &CoreExpr,
+    target: &CoreType,
+    scope: super::YieldLoweringScope<'_>,
+    environment: &YieldLoweringEnvironment<'_>,
+) -> Option<CoreExpr> {
+    let value = match expr {
+        CoreExpr::Cast { expr, target_type } if target_type == target => expr.as_ref(),
+        other => other,
+    };
+    if !matches!(
+        value,
+        CoreExpr::Var(_) | CoreExpr::Call { .. } | CoreExpr::FunctionCall { .. }
+    ) {
+        return None;
+    }
+    let source = super::super::structured_case::core_expr_type_with_constructors(
+        value,
+        scope.param_core_types,
+        environment.function_core_types,
+        environment.constructors,
+    )?;
+    super::super::structured_case::widen_control_value(value, &source, target)
+}

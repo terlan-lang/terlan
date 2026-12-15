@@ -57,6 +57,18 @@ pub(super) fn run_tvm_image_in_shard(
     shutdown?;
     match result_mode {
         RunResultMode::Discard => {}
+        RunResultMode::Application => {
+            let code = match &value {
+                ReplValue::Tuple(fields) => match fields.as_slice() {
+                    [ReplValue::Atom(tag), ReplValue::Int(code)] if tag == "exit_status" => {
+                        u8::try_from(*code).map_err(|_| "application exit status outside 0..255")?
+                    }
+                    _ => 0,
+                },
+                _ => 0,
+            };
+            output(&code.to_string());
+        }
         RunResultMode::Test => evaluate_test_result(value)?,
         RunResultMode::Script => {
             if let Some(rendered) = evaluate_script_result(value) {

@@ -80,6 +80,8 @@ pub(super) struct VmServeMetrics {
     dropped_events: u64,
     repeated_signals: u64,
     forced_shutdowns: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pressure: Option<serde_json::Value>,
     domain_events: BTreeMap<VmEventDomain, u64>,
     status_events: BTreeMap<String, u64>,
 }
@@ -120,6 +122,21 @@ pub(super) struct VmObservabilityArtifacts {
 }
 
 impl VmServeObservability {
+    /// Retain the latest sample for the final metrics artifact. Live inspection
+    /// does not consume any of the bounded lifecycle event capacity.
+    #[cfg(unix)]
+    pub(super) fn sample_pressure(
+        &mut self,
+        web_root: &Path,
+        owners: &crate::runtime::vm::protocol_task_executor::VmProtocolTaskServer,
+    ) -> &serde_json::Value {
+        let (reserved, capacity, full) = owners.pressure();
+        self.metrics.pressure.insert(serde_json::json!({
+            "protocol": {"reserved": reserved, "capacity": capacity, "fullSchedulers": full},
+            "routers": super::handler_cache::admission_pressure(web_root),
+        }))
+    }
+
     pub(super) fn new(config: &EffectiveServeConfig, capacity: usize) -> super::ServeResult<Self> {
         if capacity == 0 {
             return Err(
@@ -139,6 +156,7 @@ impl VmServeObservability {
                 dropped_events: 0,
                 repeated_signals: 0,
                 forced_shutdowns: 0,
+                pressure: None,
                 domain_events: ALL_EVENT_DOMAINS
                     .into_iter()
                     .map(|domain| (domain, 0))
@@ -234,6 +252,19 @@ impl VmServeObservability {
             "shutdown.drain",
             VmEventStatus::Started,
         );
+    }
+
+    /// A second termination signal forces cleanup before the deadline.
+    #[cfg(unix)]
+    pub(super) fn interrupt_shutdown(&mut self) {
+        self.draining = false;
+        self.metrics.forced_shutdowns = self.metrics.forced_shutdowns.saturating_add(1);
+        self.record(
+            VmEventDomain::Scheduler,
+            "shutdown.interrupted",
+            VmEventStatus::Completed,
+        );
+        self.finish_shutdown(false);
     }
 
     pub(super) fn finish_shutdown(&mut self, timed_out: bool) {

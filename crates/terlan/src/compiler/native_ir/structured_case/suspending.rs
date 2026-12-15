@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use super::type_support::type_excludes_pattern;
-use crate::terlan_typeck::{CoreExpr, CoreIfClause};
+use crate::terlan_typeck::{CoreExpr, CoreIfClause, CoreLetBinding, CorePattern};
 
 use super::{
     bind_values, bool_and, canonical_control_type, core_expr_type_with_constructors,
@@ -19,10 +19,10 @@ use crate::compiler::native_ir::{
 
 const MAX_SUSPENDING_CASE_CLAUSES: usize = 256;
 
-/// Lowers a top-level structured case whose scrutinee has already been
-/// resumed, while allowing each selected clause body to suspend independently.
+/// Evaluates the scrutinee once before matching. The selected clause may
+/// suspend independently of the scrutinee.
 pub(crate) fn lower_suspending_case(
-    expr: &CoreExpr,
+    mut expr: CoreExpr,
     scope: YieldLoweringScope<'_>,
     environment: &YieldLoweringEnvironment<'_>,
     state: &mut YieldLoweringState<'_>,
@@ -47,9 +47,31 @@ pub(crate) fn lower_suspending_case(
         arity,
         return_type,
     } = *environment;
+    // A conditional call cannot be lifted out of its branch. Join the
+    // whole scrutinee as a lexical value, then resume pattern matching.
+    if let CoreExpr::Case { scrutinee, .. } = &mut expr {
+        if expr_calls_suspending(scrutinee, suspending_functions)
+            || super::super::contains_process_yield(scrutinee)
+        {
+            let name = format!("$native_case_input_{}", state.ordinal);
+            let value = std::mem::replace(scrutinee.as_mut(), CoreExpr::Var(name.clone()));
+            return control::lower_owned_expr_with_yields(
+                CoreExpr::Let {
+                    bindings: vec![CoreLetBinding {
+                        pattern: CorePattern::Var(name),
+                        value,
+                    }],
+                    body: Box::new(expr),
+                },
+                scope,
+                environment,
+                state,
+            );
+        }
+    }
     let ordinal = &mut *state.ordinal;
     let stable_ids = &mut *state.stable_ids;
-    let CoreExpr::Case { scrutinee, clauses } = expr else {
+    let CoreExpr::Case { scrutinee, clauses } = &expr else {
         return Err(
             "error[native_ir.suspending_case_route]: expected a top-level structured case"
                 .to_string(),
@@ -61,19 +83,13 @@ pub(crate) fn lower_suspending_case(
             clauses.len()
         ));
     }
-    if expr_calls_suspending(scrutinee, suspending_functions)
-        || super::super::contains_process_yield(scrutinee)
-    {
-        return Err(
-            format!(
-                "error[native_ir.suspending_case_scrutinee]: structured case scrutinee `{}` was not composed before pattern lowering",
-                scrutinee.contract_text()
-            ),
-        );
-    }
-    let result_core =
-        core_expr_type_with_constructors(expr, param_core_types, function_core_types, constructors)
-            .map(|core_type| canonical_control_type(core_type, constructors));
+    let result_core = core_expr_type_with_constructors(
+        &expr,
+        param_core_types,
+        function_core_types,
+        constructors,
+    )
+    .map(|core_type| canonical_control_type(core_type, constructors));
     let managed_result_core = result_core.as_ref().filter(|result| {
         matches!(
             crate::compiler::native_ir::native_type(Some(result), &result.contract_text(),),

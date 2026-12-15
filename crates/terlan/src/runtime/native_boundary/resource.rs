@@ -28,6 +28,8 @@ pub enum ResourceKind {
     PostgresRow,
     /// `std.native.collections.Vector.Vector[T]`.
     NativeVector,
+    /// Actor-owned bounded child output stream.
+    ProcessStream,
 }
 
 /// Adapter-owned opaque resource value.
@@ -47,6 +49,8 @@ pub enum ResourceValue {
     PostgresRow(postgres::Row),
     /// Native vector resource owned by the Rust vector adapter.
     NativeVector(vector::NativeVector),
+    /// A running child and its bounded pipe reader.
+    ProcessStream(super::dispatch::ProcessStream),
 }
 
 impl ResourceValue {
@@ -69,6 +73,7 @@ impl ResourceValue {
             Self::PostgresPool(_) => ResourceKind::PostgresPool,
             Self::PostgresRow(_) => ResourceKind::PostgresRow,
             Self::NativeVector(_) => ResourceKind::NativeVector,
+            Self::ProcessStream(_) => ResourceKind::ProcessStream,
         }
     }
 }

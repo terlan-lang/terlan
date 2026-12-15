@@ -11,6 +11,31 @@ use std::{
     time::{Duration, Instant},
 };
 
+use std::path::{Path, PathBuf};
+
+/// Selects only the installed sibling worker; PATH and application input grant no authority.
+pub(super) fn installed_worker_path(executable: &Path) -> VmRuntimeResult<PathBuf> {
+    if !executable.is_absolute() || executable.file_name().is_none() {
+        return Err(
+            "error[vm.distributed_storage.executable]: expected an absolute executable path".into(),
+        );
+    }
+    if let Some(pinned) = crate::runtime::executable::pinned_worker_path()? {
+        return Ok(pinned);
+    }
+    if executable.is_file() && crate::runtime::executable::is_application(executable)? {
+        return Ok(executable.to_path_buf());
+    }
+    let directory = executable
+        .parent()
+        .ok_or("error[vm.distributed_storage.executable]: missing executable directory")?;
+    Ok(directory.join(if cfg!(windows) {
+        "terlan-native-worker.exe"
+    } else {
+        "terlan-native-worker"
+    }))
+}
+
 pub(super) struct Pending<T, P> {
     pub(super) owner: VmProcessId,
     pub(super) payload: T,
@@ -71,7 +96,7 @@ impl<T, P> Workers<T, P> {
                     let executable = std::env::current_exe().map_err(|_| {
                         "error[resource_worker.path]: cannot locate installed worker"
                     })?;
-                    super::storage_transport::installed_worker_path(&executable)?
+                    installed_worker_path(&executable)?
                 }
             };
             let policy =
@@ -128,6 +153,7 @@ impl<T, P> Workers<T, P> {
             worker.pump.register_event_waker(waker);
         }
     }
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(super) fn register_waker(&self, waker: &Waker) {
         for worker in self
             .owners
@@ -199,6 +225,7 @@ impl<T, P> Workers<T, P> {
         }
         Ok(None)
     }
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(super) fn idle_duration(&self) -> Duration {
         self.owners
             .values()

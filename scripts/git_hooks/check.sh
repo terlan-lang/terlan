@@ -762,7 +762,7 @@ run_compiler_heavy_rust_tests() {
     run_terlan_rust_tests "$@"
 }
 run_specialized_rust_test_owners() {
-  local path profile filter inventory selectors changed
+  local path profile filter inventory selectors changed prepared digest
   local union_changes="${specialized_rust_tests}.union"
   local postgres_changes="${specialized_rust_tests}.postgres"
   local features=()
@@ -787,8 +787,25 @@ run_specialized_rust_test_owners() {
     esac
     inventory="${changed}.inventory"
     selectors="${changed}.selectors"
-    cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan --lib \
-      "${features[@]}" -- --list > "$inventory" || return $?
+    # A restored list is useful only when this run's preparation job
+    # attests the exact bytes read by the owner resolver.
+    if [[ "$profile" == union && "$hosted_affected_rust_lanes" == skip &&
+          "$hosted_workspace_suite_mode" == skip ]]; then
+      prepared="$CARGO_TARGET_DIR/validation-tools/terlan-library-tests.txt"
+      digest=${TERLAN_HOSTED_UNION_INVENTORY_SHA256:-}
+      if [[ ! "$digest" =~ ^[0-9a-f]{64}$ || ! -f "$prepared" || -L "$prepared" || ! -s "$prepared" ]]; then
+        echo 'pre-commit: missing prepared library inventory or digest' >&2
+        return 1
+      fi
+      cp -- "$prepared" "$inventory" || return $?
+      if [[ "$(sha256sum < "$inventory" | cut -d' ' -f1)" != "$digest" ]]; then
+        echo 'pre-commit: prepared library inventory digest mismatch' >&2
+        return 1
+      fi
+    else
+      cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan --lib \
+        "${features[@]}" -- --list > "$inventory" || return $?
+    fi
     "$orchestrator_path" --rust-test-owners crates/terlan/src/lib.rs \
       "$changed" "$inventory" > "$selectors" || return $?
     # Keep owner discovery fail-closed. Required hosted library shards execute
@@ -914,7 +931,7 @@ run_test_orchestrator_lane() {
 }
 
 run_affected_rust_lane() {
-  local lane=$1 filter
+  local lane=$1
   affected_rust_lane_supported=true
   case "$lane" in
     commands-test) run_commands_test_lane ;;
@@ -972,10 +989,21 @@ run_affected_rust_lane() {
     quality)
       run_terlan_rust_tests quality::
       ;;
-    syntax|compiler)
-      filter=compiler::
-      if [[ "$lane" == syntax ]]; then filter=compiler::syntax::; fi
-      run_terlan_rust_tests "$filter"
+    syntax) run_terlan_rust_tests compiler::syntax:: ;;
+    compiler)
+      # Changes to name resolution also affect REPL examples, direct JS
+      # lowering and native test imports. Share the library test process.
+      local filters=(compiler:: tests::check_target_profile_progression_test:: tests::emit_js_test::)
+      if ! lane_has commands; then
+        filters+=(commands::doc::validation::)
+        if ! lane_has commands-emit-js; then
+          filters+=(commands::emit_js::direct_ast_test::)
+        fi
+        if ! lane_has commands-test; then
+          filters+=(commands::test::test_command_test::execution_cases::closure::)
+        fi
+      fi
+      run_terlan_rust_tests -- "${filters[@]}"
       ;;
     workspace)
       run_workspace_suite
@@ -1339,7 +1367,7 @@ if preflight_has workflow-contract; then
     --coverage --coverage-threshold 100
   printf '%s\n' \
     scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/MulticoreRelease.terl \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/MulticoreContract.terl \
     scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/WorkflowContractTest.terl \
     >> "$prechecked_terlan"
 fi

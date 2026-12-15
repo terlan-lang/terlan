@@ -24,6 +24,7 @@ pub(crate) use command_capture::{
 };
 mod pipe_scope;
 mod response;
+pub(super) mod stream;
 use framed::FrameSignal;
 use pipe_scope::PipeScope;
 use response::{framed_process_output, process_batch_output, process_error, process_output};

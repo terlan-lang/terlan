@@ -413,3 +413,67 @@ pub (user: User) display_name(): String ->
     assert!(html.contains("pub&#32;(user:&#32;User)&#32;display_name():&#32;String."));
     assert!(html.contains("user.display_name()."));
 }
+
+#[test]
+fn implementation_method_docs_survive_formatting_and_remain_scoped() {
+    use crate::terlan_syntax::{
+        format_validated_source_module, parse_module_as_syntax_output, SyntaxDeclarationPayload,
+    };
+
+    let source = r#"module audit.Receiver.
+/** Validates an interval. */
+pub trait Validate[T] {
+    /** Checks the endpoints. */
+    (value: T) validate(): Bool.
+}.
+/** Closed interval. */
+pub struct Interval { low: Int, high: Int }.
+/** Implements interval checks. */
+pub impl Validate for Interval {
+    /** Compares <both> endpoints. */
+    (value: Interval) validate(): Bool -> value.low <= value.high.
+}.
+/** Hidden flag. */
+struct Flag { valid: Bool }.
+/** Local validation. */
+impl Validate for Flag {
+    /** Reads the flag. */
+    (value: Flag) validate(): Bool -> value.valid.
+}.
+"#;
+    let formatted = format_validated_source_module(source).unwrap();
+    assert_eq!(
+        format_validated_source_module(&formatted).unwrap(),
+        formatted
+    );
+    for input in [source, &formatted] {
+        let module = parse_module_as_syntax_output(input).unwrap();
+        let impl_docs: Vec<_> = module
+            .declarations
+            .iter()
+            .filter_map(|declaration| {
+                let SyntaxDeclarationPayload::TraitImpl { methods, .. } = &declaration.payload
+                else {
+                    return None;
+                };
+                Some(methods[0].docs.as_slice())
+            })
+            .collect();
+        assert_eq!(impl_docs.len(), 2);
+        assert_eq!(impl_docs[0], ["Compares <both> endpoints."]);
+        assert_eq!(impl_docs[1], ["Reads the flag."]);
+        let text = render_syntax_module_docs_json(&module);
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let method = &parsed["declarations"][2]["methods"][0];
+        assert_eq!(method["docs"][0], "Compares <both> endpoints.");
+        assert_eq!(method["signature"], "(value: Interval) validate(): Bool.");
+        let md = render_syntax_module_docs_markdown(&module);
+        let html = render_syntax_module_docs_html(&module);
+        assert!(md.contains("Compares <both> endpoints."));
+        let html = html.replace("&#32;", " ");
+        assert!(html.contains("Compares &lt;both&gt; endpoints."));
+        for output in [text, md, html] {
+            assert!(!output.contains("Reads the flag."));
+        }
+    }
+}

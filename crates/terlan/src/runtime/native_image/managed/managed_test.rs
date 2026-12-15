@@ -261,6 +261,48 @@ fn heap_rejects_cross_actor_stale_and_unknown_references() {
 }
 
 #[test]
+fn object_lookup_preserves_identity_across_markers_and_collections() {
+    let owner = actor(42);
+    let mut heap = ActorHeap::new(owner, limits()).unwrap();
+    let foreign = ActorHeap::new(actor(43), limits()).unwrap();
+    let layout = descriptor("example.Word", 8, vec![]);
+    let word = heap
+        .allocate::<u64>(Arc::clone(&layout), &[7; 8], &[])
+        .unwrap();
+    let interior =
+        TvmRef::<()>::from_encoded(std::num::NonZeroUsize::new(word.encoded().get() + 1).unwrap());
+    assert_eq!(
+        heap.read(interior),
+        Err(ManagedMemoryError::UnknownReference)
+    );
+    assert_eq!(
+        foreign.read(word.erase()),
+        Err(ManagedMemoryError::CrossActorReference)
+    );
+    let mut roots = [ManagedRoot::new(
+        owner,
+        RootLocation::ActorState { slot: 0 },
+        word.erase(),
+    )];
+    heap.collect(&mut roots, 4096).unwrap();
+    let previous = roots[0].reference();
+    heap.collect(&mut roots, 4096).unwrap();
+    for retired in [word.erase(), previous] {
+        assert_eq!(heap.read(retired), Err(ManagedMemoryError::StaleReference));
+        assert_eq!(
+            foreign.read(retired),
+            Err(ManagedMemoryError::CrossActorReference)
+        );
+    }
+    let current = roots[0].reference();
+    assert_eq!(heap.read(current.cast::<u64>()).unwrap(), &[7; 8]);
+    assert_eq!(
+        heap.descriptor(current).unwrap().fingerprint(),
+        layout.fingerprint()
+    );
+}
+
+#[test]
 fn allocation_enforces_layout_reference_map_and_hard_limit() {
     let owner = actor(12);
     let mut heap =

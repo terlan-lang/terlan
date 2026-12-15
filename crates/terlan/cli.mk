@@ -29,7 +29,8 @@ CLI_BUILD_EXECUTABLE_HANDOFF_DIR ?= $(TERLAN_TEST_WORKSPACE_ROOT)/terlc-build-ex
 
 .PHONY: abi1-pre-freeze-check abi1-continuous-fuzz-check abi1-cross-target-conformance-check abi1-tail-latency-check abi1-zero-copy-conformance-check abi1-specialization-equivalence-check abi1-trusted-adapter-audit-check abi1-release-candidate-check abi1-compatibility-freeze-check self-host-source-slice-check self-host-token-parity-check self-host-token-corpus-parity-check
 
-abi1-pre-freeze-check:
+abi1-pre-freeze-check: terlan-vm-artifact-format-check native-boundary-runtime-adversarial-check
+	$(RUST_TEST) -p terlan --lib runtime::native_boundary::resource::resource_test
 	$(TERLAN_QUALITY) abi1-pre-freeze
 
 abi1-continuous-fuzz-check:
@@ -121,7 +122,7 @@ self-host-error-parity-check: target/debug/terlc
 		target/quality/self-host-error-corpus \
 		error
 
-.PHONY: cli-help cli-check cli-build cli-test cli-test-fast cli-test-full cli-test-release cli-release-artifact-current cli-release-artifact-linux cli-clean vm-artifact-check cli-terlc-build-executable-check cli-terlan-vm-compiler-bridge-check browser-package-preflight js-stdlib-smoke-check static-profile-preflight static-docs-check web-profile-preflight serve-static-smoke serve-web-smoke static-command-check http-router-check http-observability-check http-tls-check http-acme-live-check web-compose-check template-contract-check artifact-template-check typed-template-interpolation-check typed-template-interpolation-vm-check typed-template-interpolation-js-check typed-template-interpolation-tooling-check typed-template-interpolation-backend-check function-language-surface-check repeated-let-syntax-check comprehension-guards-check flexible-shape-guards-check private-field-check db-command-check terlc-debugger-check terlc-debugger-selector-inventory native-boundary-postgres-check native-boundary-http-cookie-check native-boundary-postgres-docker-check repl-check sql-form-check sql-runtime-check http-route-discovery-check runtime-release-dependency-check terlan-format-check terlan-lint-style-check terlan-readability-canonicalization-check terlan-grouped-binding-check terlan-function-reference-check formal-cli-phase-contract-gate formal-cli-build-gate formal-cli-js-gate formal-cli-rust-gate formal-cli-doc-gate formal-cli-a0-50-template-frontend-gate formal-cli-a0-54-constructor-contract-gate formal-cli-a0-55-function-clause-contract-gate formal-cli-a0-56-primary-expression-contract-gate formal-cli-a0-57-keyword-expression-contract-gate formal-cli-a0-58-calls-and-references-contract-gate formal-cli-a0-59-data-form-contract-gate formal-cli-a0-60-pattern-contract-gate formal-cli-a0-61-lexical-and-name-contract-gate formal-cli-a0-62-template-boundary-contract-gate formal-incremental-gate formal-phase-gate formal-directory-phase-gate
+.PHONY: cli-help cli-check cli-build cli-test cli-test-fast cli-test-full cli-test-release cli-release-artifact-current cli-release-artifact-linux cli-clean vm-artifact-check cli-terlc-build-executable-check cli-terlan-vm-compiler-bridge-check browser-package-preflight js-stdlib-smoke-check static-profile-preflight static-docs-check web-profile-preflight serve-static-smoke serve-web-smoke static-command-check http-router-check http-observability-check http-tls-check http-acme-live-check web-compose-check template-contract-check artifact-template-check typed-template-interpolation-check typed-template-interpolation-vm-check typed-template-interpolation-js-check typed-template-interpolation-tooling-check typed-template-interpolation-backend-check function-language-surface-check repeated-let-syntax-check comprehension-guards-check flexible-shape-guards-check private-field-check db-command-check terlc-debugger-check native-boundary-postgres-check native-boundary-http-cookie-check native-boundary-postgres-docker-check repl-check sql-form-check sql-runtime-check http-route-discovery-check runtime-release-dependency-check terlan-format-check terlan-lint-style-check terlan-readability-canonicalization-check terlan-grouped-binding-check terlan-function-reference-check formal-cli-phase-contract-gate formal-cli-build-gate formal-cli-js-gate formal-cli-rust-gate formal-cli-doc-gate formal-cli-a0-50-template-frontend-gate formal-cli-a0-54-constructor-contract-gate formal-cli-a0-55-function-clause-contract-gate formal-cli-a0-56-primary-expression-contract-gate formal-cli-a0-57-keyword-expression-contract-gate formal-cli-a0-58-calls-and-references-contract-gate formal-cli-a0-59-data-form-contract-gate formal-cli-a0-60-pattern-contract-gate formal-cli-a0-61-lexical-and-name-contract-gate formal-cli-a0-62-template-boundary-contract-gate formal-incremental-gate formal-phase-gate formal-directory-phase-gate
 
 cli-help:
 	@echo "  make browser-package-preflight - build and validate a JS browser package"
@@ -139,7 +140,7 @@ cli-help:
 	@echo "  make web-compose-check - run web-profile Docker Compose contract regressions"
 	@echo "  make template-contract-check - run typed template metadata/render regressions"
 	@echo "  make artifact-template-check - run artifact-template suffix and structure regressions"
-	@echo "  make typed-template-interpolation-check - run 0.0.7 typed interpolation closure gates"
+	@echo "  make typed-template-interpolation-check - check typed interpolation"
 	@echo "  make typed-template-interpolation-vm-check - run VM/HTTP typed interpolation regressions"
 	@echo "  make typed-template-interpolation-js-check - run JS/browser typed interpolation regressions"
 	@echo "  make typed-template-interpolation-backend-check - compare VM, JS/browser, and artifact renderers"
@@ -215,294 +216,22 @@ terlan-format-check: | terlan-compiler-bootstrap
 		tests/test_model/runtime \
 		tests/std
 
-terlc-debugger-check: terlan-vm-run-command-check terlan-vm-test-command-check vm-diagnostics-quality-check
+terlc-debugger-check: terlan-vm-run-command-check terlan-vm-test-command-check vm-diagnostics-quality-check repl-check
 	$(TERLAN_QUALITY) source-map-debug-info
-
-terlc-debugger-selector-inventory:
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_debug_command_to_native_admission -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_debug_command_after_json_diagnostic_flag -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_repl_debug_to_vm_surface -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_repl_debug_after_json_diagnostic_flag -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_invalid_breakpoint_spec -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_empty_breakpoint_condition -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_missing_script_file -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_debug_breakpoint_management_script_to_native_admission -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_script_invalid_breakpoint_selector -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_without_target_or_script -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_duplicate_script -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_rejects_debug_command_too_many_targets -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::debug_usage_documents_script_commands -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_help_debug_to_debug_usage -- --exact
-	$(TERLC_EXACT_TEST) \
-		tests::debug_cli_test::run_cli_routes_debug_help_to_debug_usage -- --exact
-	$(RUST_TEST) -p terlan --lib runtime::vm::debugger_control::debugger_control_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::debugger_transport::debugger_transport_test
-	$(TERLC_EXACT_TEST) \
-		commands::serve::handler_cache::invocation::invocation_test::debugger_pause_and_step_follow_owner_migration_without_duplicate_execution -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::native_debug_session_admits_built_image_and_resolves_breakpoint -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::native_debug_script_stops_steps_and_inspects_real_aot_actor -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::public_debug_command_executes_script_through_live_native_shard -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::live_debugger_rejects_missing_process_and_frame_eval_with_stable_errors -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::explicit_debug_intrinsic_stops_and_resumes_generated_continuation -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::failure_condition_exposes_typed_restart_and_skip_resumes_in_vm -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::native_debug_session_rejects_stale_source_map -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_requires_target_or_script -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_accepts_target_breakpoint_script_and_json_events -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_accepts_nested_module_and_file_line_breakpoints -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_accepts_conditional_breakpoints -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_invalid_breakpoint_spec -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_empty_breakpoint_condition -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_zero_line_breakpoint -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_unknown_option -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_missing_breakpoint_value -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_missing_script_value -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_duplicate_script -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_args_rejects_too_many_targets -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_accepts_commands_and_breakpoints -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_command_inventory_matches_parser -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_unknown_command -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_missing_command_argument -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_invalid_frame_selector -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_invalid_breakpoint_selector -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_unexpected_list_argument -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_unexpected_help_argument -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_script_rejects_empty_scripts -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_native_image_text_report_is_stable -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_native_image_json_report_is_stable -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_native_image_text_report_includes_script_command_count -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::debug::debug_test::debug_error_renderers_are_stable -- --exact
-	$(RUST_TEST) -p terlan --lib commands::debug::evaluation::test
-	$(RUST_TEST) -p terlan --lib commands::debug::presentation::test
-	$(RUST_TEST) -p terlan --lib commands::debug::tracing::test
-	$(TERLC_EXACT_TEST) \
-		commands::repl::repl_aot_test::repl_debug_mode_executes_generation_through_live_vm_debugger -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::build::build_test::tests::debug_info_artifact_test::debug_info_artifact_covers_public_and_private_functions -- --exact
-	$(TERLC_EXACT_TEST) \
-		commands::build::build_test::tests::debug_info_artifact_test::debug_info_artifact_covers_generated_continuation_functions -- --exact
-	$(TERLC_EXACT_TEST) \
-		runtime::vm::process::process_test::debugger_mailbox_snapshot_is_bounded_without_consuming_or_advancing_cursor -- --exact
-
-terlan-lint-style-selector-inventory:
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_semicolon_chain_with_stable_diagnostic -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_fix_splits_simple_semicolon_chain -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_fix_preserves_comment_semicolon_lines -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_fix_splits_semicolon_chains_with_string_arguments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_directory_sources_in_sorted_order -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_command_fix_rewrites_safe_chain -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_command_reports_unfixed_chain -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_command_rejects_unknown_flag -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_deep_expression_tree -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_staged_expression_tree -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_short_callback_name_for_multi_expression_body -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_meaningful_callback_name_for_multi_expression_body -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_short_callback_name_for_single_expression_body -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_unused_destructured_let_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_underscore_prefixed_destructured_let_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_used_destructured_let_bindings -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_unused_destructured_case_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_redundant_comment_restatement -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_explanatory_line_comment -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_doc_comment_before_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::branch_test::lint_reports_boolean_heavy_branch_condition -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::branch_test::lint_accepts_simple_boolean_branch_condition -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::branch_test::lint_accepts_named_predicate_branch_condition -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::branch_test::lint_accepts_boolean_heavy_branch_text_inside_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_public_declaration_without_docs -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_documented_public_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_undocumented_public_test_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_reports_doc_comment_missing_star_space -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_accepts_canonical_doc_comment_spacing -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::readability_test::lint_ignores_non_doc_block_comment_spacing -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_reports_function_clause_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_accepts_function_clause_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_reports_match_arm_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_accepts_match_arm_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_reports_ordinary_source_file_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_accepts_ordinary_source_file_at_size_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::complexity_test::lint_accepts_generated_source_file_size_with_manifest_policy -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::maintainability_test::lint_reports_unstructured_debug_call_in_production_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::maintainability_test::lint_accepts_debug_words_in_strings_and_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::maintainability_test::lint_accepts_structured_logger_debug_call -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::maintainability_test::lint_accepts_debug_call_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_reports_manual_message_tag_equality_in_actor_handler -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_pattern_matched_actor_message_handler -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_tag_equality_outside_actor_handler -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_message_tag_equality_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_reports_actor_lifecycle_state_parameter_without_state_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_actor_lifecycle_state_parameter_with_state_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_state_typed_parameter_outside_actor_lifecycle -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::actor_vm_test::lint_accepts_actor_lifecycle_state_parameter_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_import_before_module_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_docs_before_module_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_line_comments_before_module_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_import_after_function_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_imports_before_declarations -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_docs_between_imports_and_declarations -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_duplicate_module_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_module_mentions_inside_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_type_declaration_after_function_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_impl_declaration_after_function_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_type_impl_function_declaration_order -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_reports_std_module_declaration_path_mismatch -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_std_module_declaration_matching_path -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_non_std_module_declaration_path_mismatch -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_std_module_path_with_comment_module_mentions -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_comments_between_declaration_blocks -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::consistency_test::lint_accepts_multiple_impl_blocks_with_methods_before_functions -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_reports_generated_file_missing_source_manifest -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_generated_file_with_source_manifest -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_non_generated_file_mentioning_generated_values -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_reports_generated_file_inline_lint_suppression -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_generated_file_lint_suppression_manifest -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_non_generated_inline_lint_suppression_text -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_reports_generated_file_unstructured_skip_note -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_generated_file_skip_manifest -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::generated_test::lint_accepts_non_generated_unsupported_notes -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_duplicate_import_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_distinct_selected_imports -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_import_text_inside_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_duplicate_selected_import_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_distinct_selected_import_names -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_duplicate_selected_type_import_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_unsorted_import_declaration -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_sorted_import_declarations -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_import_text_inside_block_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_unsorted_selected_import_names -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_sorted_selected_import_names -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_sorted_type_selected_import_names -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_reports_split_selected_imports_from_same_module -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_grouped_selected_imports_from_same_module -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::lint_accepts_separate_value_and_type_selected_imports -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_reports_unused_selected_value_import -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_selected_value_imports -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_selected_type_import -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_constructor_shaped_selected_import_without_textual_use -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_selected_import_alias -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_reports_unused_module_import -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_module_import_by_visible_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_module_import_by_qualified_path -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_used_module_import_alias -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_selected_imports_for_module_unused_rule -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::unused_test::lint_accepts_type_and_asset_imports_for_module_unused_rule -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_reports_redundant_module_qualified_selected_import_call -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_reports_redundant_full_qualified_selected_import_call -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_accepts_direct_selected_import_call -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_reports_redundant_qualified_call_for_aliased_selected_import -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_accepts_type_and_constructor_selected_imports_for_redundant_qualifier_rule -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::redundant_test::lint_accepts_qualified_selected_import_text_inside_comments_and_strings -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_reports_default_import_that_could_be_selected -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_reports_full_qualified_default_import_that_could_be_selected -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_accepts_default_import_used_for_multiple_members -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_accepts_aliased_default_import -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_accepts_constructor_shaped_member_use -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_accepts_default_import_used_for_constructor_and_member -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::imports_test::selected_default_test::lint_accepts_default_import_member_text_inside_comments_and_strings -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_camel_case_function_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_snake_case_function_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_camel_case_method_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_upper_camel_type_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_noncanonical_type_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_noncanonical_struct_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_upper_camel_struct_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_case_underscore_function_name_collision -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_case_underscore_type_name_collision -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_distinct_declaration_names -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_camel_case_function_parameter_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_reports_camel_case_let_pattern_binding -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_snake_case_value_bindings -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::naming_test::lint_accepts_underscore_prefixed_value_bindings -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::targets_test::lint_reports_incompatible_target_std_imports -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::targets_test::lint_accepts_vm_and_native_std_imports_together -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::targets_test::lint_accepts_target_std_imports_inside_comments -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_literal_true_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_literal_true_body_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_unannotated_helper_identity_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_non_literal_assertion_condition_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_qualified_literal_true_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_identity_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_non_identity_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_declaration_only_surface_test_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_generated_declaration_only_surface_test_name -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_unannotated_declaration_only_helper_name_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_oversized_test_assertion_volume -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_focused_test_assertion_volume_threshold -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_unannotated_helper_assertion_volume_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_repeated_assert_equal_table_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_two_assert_equal_rows_without_table_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_accepts_mixed_assertions_without_table_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_rejects_identity_assertion_rule_outside_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::lint_reports_qualified_identity_assertion_in_test_source -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::test_rules_test::lint_reports_roundtrip_test_without_property_runner -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::test_rules_test::lint_accepts_roundtrip_test_with_property_runner -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::test_rules_test::lint_accepts_ordinary_ordering_example_without_property_runner -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::test_rules_test::lint_reports_ordering_law_without_property_runner -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_reports_safe_nested_module_call_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_command_fix_rewrites_safe_nested_module_call_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_reports_safe_receiver_inner_call_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_command_fix_rewrites_safe_receiver_inner_call_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_command_fix_rewrites_declared_local_helper_pipe_stage -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_command_fix_rewrites_selected_import_pipe_stage -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_rejects_named_argument_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_rejects_named_receiver_call_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_rejects_function_value_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_rejects_unproven_local_variable_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) commands::lint::lint_test::pipe_test::lint_rejects_nested_argument_pipe_candidate -- --exact
-	$(TERLC_EXACT_TEST) tests::help_test::top_level_usage_hides_internal_scratch_commands -- --exact
-	$(TERLC_EXACT_TEST) tests::help_test::run_cli_accepts_command_local_help_for_known_commands -- --exact
+	$(TERLC_EXACT_TEST) tests::debug_cli_test::
+	$(TERLC_EXACT_TEST) commands::debug::
+	$(TERLC_EXACT_TEST) runtime::vm::debugger_control::debugger_control_test::
+	$(TERLC_EXACT_TEST) runtime::vm::debugger_transport::debugger_transport_test::
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::debug_info_artifact_test::debug_info_artifact_
+	$(TERLC_EXACT_TEST) commands::serve::handler_cache::invocation::invocation_test::debugger_pause_and_step_follow_owner_migration_without_duplicate_execution -- --exact
+	$(TERLC_EXACT_TEST) runtime::vm::process::process_test::debugger_mailbox_snapshot_is_bounded_without_consuming_or_advancing_cursor -- --exact
 
 terlan-lint-style-check: terlan-readability-canonicalization-check
 	$(RUST_TEST) -p terlan --lib commands::lint::lint_test::
 	$(RUST_TEST) -p terlan --lib tests::help_test::
 	$(TERLC) lint std/collections
 
-TERLAN_GROUPED_BINDING_STDLIB_ROOTS := $(filter-out std/js/ std/summaries/,$(wildcard std/*/))
+TERLAN_GROUPED_BINDING_STDLIB_ROOTS := $(filter-out std/js/,$(wildcard std/*/))
 
 terlan-readability-canonicalization-check:
 	$(TERLC) lint --only TL0009 --only TL0010 benchmarks crates proofs scripts tests $(TERLAN_GROUPED_BINDING_STDLIB_ROOTS)
@@ -684,7 +413,7 @@ http-tls-check:
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::acme_domain_identifiers_preserve_dns_names -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::acme_domain_identifiers_reject_empty_domains -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::acme_contact_strings_wrap_optional_email -- --exact
-	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::serve_live_acme_issuance_starts_vm_worker_lane -- --exact
+	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::serve_acme_handoff_uses_package_plan_without_vm_protocol_state -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::pending_http01_challenges_select_pending_http_challenges -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::pending_http01_challenges_skip_valid_authorizations -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::tls::acme_runtime::tls_test::tls_and_acme_fixtures::pending_http01_challenges_reject_missing_http01 -- --exact
@@ -755,7 +484,6 @@ typed-template-interpolation-vm-check: compiler-purity-metadata-check template-c
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::project_layout_test::build_command_compiles_project_template_backed_http_handler -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::http::template_response_target_test::
 	$(RUST_TEST) -p terlan --lib runtime::vm::http_session::http_session_live_template_response_test::
-	$(RUST_TEST) -p terlan --lib runtime::vm::live_template_protocol::live_template_protocol_test::
 
 typed-template-interpolation-js-check: template-contract-check
 	$(TERLC_EXACT_TEST) commands::emit_js::template_runtime::template_runtime_test::generated_js_template_runtime_renders_and_rejects_typed_slots -- --exact
@@ -869,75 +597,32 @@ native-boundary-postgres-docker-check:
 		runtime::vm::postgres::libpq_worker::libpq_docker_gate_test::libpq_docker_gate_validates_success_failure_cancellation_and_cleanup \
 		-- --ignored --exact
 	$(TERLC_EXACT_TEST) \
-		runtime::vm::source_postgres::source_postgres_docker_gate_test::source_postgres_docker_gate_validates_transaction_callbacks \
-		-- --ignored --exact
-	$(TERLC_EXACT_TEST) \
 		commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres \
 		-- --ignored --exact
 
 repl-check:
+	$(TERLC_EXACT_TEST) commands::repl::repl_aot_test::
 
-sql-form-check:
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_parses_result_type -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_parses_interpolation_expressions -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_rejects_bad_interpolation -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_ignores_comment_interpolation_text -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_adversarial_test::tests::formal_typed_sql_raw_macro_expr_ignores_dollar_quoted_interpolation_text -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_adversarial_test::tests::formal_typed_sql_raw_macro_expr_ignores_nested_comment_interpolation_text -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_includes_typed_sql_raw_macro_expr_trees -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_includes_typed_sql_interpolation_children -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_ignores_typed_sql_comment_interpolation_text -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_ignores_typed_sql_dollar_quoted_interpolation_text -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::infers_select_limit_one_as_optional_one -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::infers_cte_select_from_postgres_ast -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::infers_fetch_first_one_as_optional_one -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::keeps_dynamic_limit_and_fetch_with_ties_as_many_rows -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::classifies_postgres_statement_kinds_from_ast -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::infers_transaction_requirements_from_postgres_ast -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::builds_locking_query_with_active_transaction_requirement -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::rejects_vm_owned_transaction_control_from_wrapper_plan -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::derives_aliased_expression_and_cte_projection_fields_from_ast -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::rejects_duplicate_projection_output_names -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::folds_unquoted_projection_names_before_duplicate_validation -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::rejects_duplicate_unqualified_names_from_compound_columns -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::infers_mutating_statement_without_returning_as_affected_rows -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::rewrites_interpolations_to_postgres_placeholders_in_order -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::leaves_parameter_text_inside_postgres_dollar_quotes_untouched -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::analyzes_dollar_quoted_sql_without_parameter_drift -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::rejects_explicit_postgres_placeholders -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::reports_ready_sql_wrapper_lowering_front_door -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::builds_ready_sql_wrapper_plan -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::sql_macro_validation_rejects_malformed_postgres_syntax -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::sql_macro_validation_rejects_multiple_statements -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::sql_macro_validation_rejects_comment_only_forms -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_forms_test::sql_macro_validation_keeps_injection_shaped_values_parameterized -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_parameter_type_test::sql_parameter_types_accept_runtime_scalar_contract -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_parameter_type_test::sql_parameter_types_reject_structured_dynamic_and_nullable_values -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_parameter_type_test::sql_parameter_type_diagnostic_preserves_interpolation_index_and_span -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_accepts_scalar_tuple_and_infers_result_type -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_accepts_transparent_scalar_tuple_alias -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_rejects_tuple_projection_arity_mismatch -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_rejects_non_decodable_structural_fields -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_accepts_nullable_scalar_tuple_and_struct_fields -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::sql_row_descriptor_test::sql_row_descriptor_rejects_nullable_structured_payloads -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::sql_macro_validation_reports_duplicate_projection_name -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::sql_macro_validation_rejects_explicit_postgres_placeholders -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_rejects_raw_macro_expr_without_macro_resolution -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::sql_macro_validation_reports_stable_malformed_sql_diagnostic -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::sql_macro_validation_rejects_vm_owned_transaction_control -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_rejects_sql_projection_field_not_on_row_struct -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_uses_sql_wrapper_result_type_for_return_checking -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::interface_and_effects::syntax_output_lowering_to_core_records_sql_query_payload -- --exact
+.PHONY: sql-lowering-check
+sql-lowering-check:
+	$(TERLC_EXACT_TEST) compiler::typeck::core_lowering_test::interface_and_effects::syntax_output_lowering_to_core_records_sql_query_payload -- --exact
 
-sql-runtime-check:
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::interface_and_effects::syntax_output_lowering_to_core_records_sql_query_payload -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::decode_projection_preserves_order -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::decode_params_accepts_arrays_and_rejects_non_arrays -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::decode_params_rejects_malformed_json -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::encode_decoded_value_serializes_supported_scalar_values -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::encode_decoded_value_serializes_json_and_null_values -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::run_inner_rejects_unsupported_operation_before_database_lookup -- --exact
-	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::malformed_invocation_returns_error_protocol -- --exact
+sql-form-check: sql-lowering-check
+	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_
+	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_adversarial_test::tests::formal_typed_sql_raw_macro_expr_
+	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_includes_typed_sql_
+	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_ignores_typed_sql_comment_interpolation_text -- --exact
+	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_ignores_typed_sql_dollar_quoted_interpolation_text -- --exact
+	$(TERLC_EXACT_TEST) compiler::typeck::sql_forms_test::
+	$(TERLC_EXACT_TEST) compiler::typeck::sql_parameter_type_test::
+	$(TERLC_EXACT_TEST) compiler::typeck::sql_row_descriptor_test::
+	$(TERLC_EXACT_TEST) compiler::typeck::diagnostic_test::macros_sql_and_shapes::sql_macro_validation_
+	$(TERLC_EXACT_TEST) compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_rejects_raw_macro_expr_without_macro_resolution -- --exact
+	$(TERLC_EXACT_TEST) compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_rejects_sql_projection_field_not_on_row_struct -- --exact
+	$(TERLC_EXACT_TEST) compiler::typeck::diagnostic_test::macros_sql_and_shapes::syntax_output_uses_sql_wrapper_result_type_for_return_checking -- --exact
+
+sql-runtime-check: sql-lowering-check
+	$(TERLC_EXACT_TEST) commands::sql_runtime::sql_runtime_test::
 
 http-route-discovery-check:
 	$(TERLC_EXACT_TEST) commands::deploy::routes::tests::handler_discovery_evaluates_computed_groups_closures_and_source_changes -- --exact
@@ -1008,15 +693,13 @@ formal-cli-a0-56-primary-expression-contract-gate:
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_array_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_map_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_construct_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_access_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_update_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_constructor_chain_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::profile_inference_and_collections::run_check_single_file_rejects_list_comprehension_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_call_for_core_v0_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_profile -- --exact
 
 formal-cli-a0-57-keyword-expression-contract-gate:
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_allows_keyword_expressions_in_operator_chains -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_preserves_keyword_expressions -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_if_expression_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_try_expression_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_checks_if_expr_on_formal_path -- --exact
@@ -1036,7 +719,6 @@ formal-cli-a0-58-calls-and-references-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::assignment_templates_and_html::syntax_output_infers_field_access_on_formal_path -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::pattern_coverage::syntax_output_lowering_to_core_records_local_call_core_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::pattern_coverage::syntax_output_lowering_to_core_records_function_value_call_core_expr -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_lowering_test::pattern_coverage::syntax_output_typechecks_pipe_into_function_value_call -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_index_expr_uses_index_get_call -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_field_access_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_marks_remote_call_proof_model_required -- --exact
@@ -1056,7 +738,6 @@ formal-cli-a0-58-calls-and-references-contract-gate:
 formal-cli-a0-59-data-form-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_rejects_erlang_binary_segment_text -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_pattern_test::tests::syntax_output_includes_list_cons_expr_and_pattern_trees -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_record_suffix_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_map_constructor_record_and_template_field_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_binds_list_comprehension_patterns_on_formal_path -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_rejects_list_comprehension_non_list_source_on_formal_path -- --exact
@@ -1066,8 +747,6 @@ formal-cli-a0-59-data-form-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_array_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_list_comprehension_expr -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_record_construct_expr -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_record_access_expr -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_expr_test::syntax_output_lowering_to_core_record_update_expr -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_progression_test::early_profiles::run_check_single_file_accepts_lists_for_a0_7_vm_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_progression_test::early_profiles::run_check_single_file_keeps_lists_out_of_a0_6_vm_target_profile -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_progression_test::early_profiles::run_check_single_file_accepts_binary_for_a0_8_vm_target_profile -- --exact
@@ -1080,8 +759,6 @@ formal-cli-a0-59-data-form-contract-gate:
 	$(TERLC_EXACT_TEST) tests::check_language_feature_rejection_test::run_check_single_file_accepts_multi_generator_list_comprehension_phase_manifest -- --exact
 	$(TERLC_EXACT_TEST) tests::check_language_feature_rejection_test::run_check_single_file_rejects_binary_segment_lowering_in_phase_manifest -- --exact
 	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_construct_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_access_for_core_v0_target_profile -- --exact
-	$(TERLC_EXACT_TEST) tests::check_target_profile_gate_test::core_shape_rejections::run_check_single_file_rejects_record_update_for_core_v0_target_profile -- --exact
 
 formal-cli-a0-60-pattern-contract-gate:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::expression_trees::syntax_output_includes_recursive_expression_and_pattern_trees -- --exact
@@ -1183,7 +860,7 @@ formal-cli-js-gate:
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_direct_oxc_ast_handles_integer_literal_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_direct_oxc_ast_handles_float_literal_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_direct_oxc_ast_handles_bool_literal_case_expr -- --exact
-	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_oxc_codegen_falls_back_for_partial_case_expr -- --exact
+	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_oxc_codegen_handles_exhaustive_atom_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_oxc_codegen_handles_guarded_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_oxc_codegen_handles_destructuring_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::direct_core_lowering::emit_core_module_with_direct_oxc_ast_handles_lambda_value -- --exact
@@ -1205,7 +882,6 @@ formal-cli-js-gate:
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_field_access -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_record_construct -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_record_access -- --exact
-	$(TERLC_EXACT_TEST) commands::emit_js::record_template_emit_test::emit_core_module_with_direct_oxc_ast_handles_record_update -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::record_template_emit_test::emit_core_module_with_direct_oxc_ast_handles_template_instantiate -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_binary_operator_set -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::fallback_lowering::emit_core_module_with_direct_oxc_ast_handles_named_call -- --exact
@@ -1215,7 +891,7 @@ formal-cli-js-gate:
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::emit_core_module_with_oxc_codegen_emits_named_call_private_helper -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::emit_core_module_with_direct_oxc_ast_ignores_unreachable_private_function -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::emit_core_module_with_oxc_codegen_uses_direct_reachability_filter -- --exact
-	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::emit_core_module_with_oxc_codegen_falls_back_for_binding_case_expr -- --exact
+	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::emit_core_module_with_oxc_codegen_handles_binding_case_expr -- --exact
 	$(TERLC_EXACT_TEST) commands::emit_js::emit_js_test::intrinsics_and_declarations::declarations_test::emit_core_module_to_typescript_declarations_uses_core_surface -- --exact
 	$(TERLC_EXACT_TEST) tests::emit_js_test::run_emit_js_reports_errors -- --exact
 	$(TERLC_EXACT_TEST) tests::emit_js_test::run_emit_js_writes_js_and_declarations -- --exact
@@ -1516,7 +1192,6 @@ self-host-fast-check:
 		bash compiler/self_host/scripts/fast_affected_check.sh $(CHANGED)
 
 SELF_HOST_RELEASE_BOOTSTRAP_STAMP := target/quality/self-host/release-bootstrap.stamp
-SELF_HOST_RELEASE_BOOTSTRAP_INPUTS := Cargo.toml Cargo.lock rust-toolchain.toml $(shell find crates std -type f \( -name '*.rs' -o -name 'Cargo.toml' \) -print)
 TERLAN_SELF_HOST_AUTHORITY_IMAGE ?= target/bootstrap/terlc2/bin/terlan-self-host
 
 .PHONY: self-host-release-bootstrap

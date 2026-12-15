@@ -93,3 +93,37 @@ fn returned_local_function_survives_callable_factory_wrappers() {
 
     assert_eq!(returned_local_function(&expression), Some("configure"));
 }
+
+#[test]
+fn named_factory_targets_are_profiled_without_callback_parameters() {
+    use crate::compiler::native_ir::{
+        source_constructor_test::checked_source_cores, stable_export_id,
+    };
+    let cores = checked_source_cores(&[r#"
+module sample.Stored.
+read(item: Int): Int -> item.
+unused(item: Int): Int -> item + 1.
+pub factory(): (Int) -> Int -> read.
+"#]);
+    let core = &cores[0];
+    let candidates = core
+        .functions
+        .iter()
+        .map(|function| Candidate { core, function })
+        .collect::<Vec<_>>();
+    let selected = vec![true; candidates.len()];
+    let resolvers = super::super::application_resolvers(&[core], &candidates, &selected);
+    let targets = callback_targets(&candidates, &selected, &resolvers);
+    assert!(targets.by_candidate.is_empty());
+    assert_eq!(
+        targets.referenced,
+        HashSet::from([stable_export_id(&core.module, "read", 1)])
+    );
+    let selected = candidates
+        .iter()
+        .map(|candidate| candidate.function.name != "factory")
+        .collect::<Vec<_>>();
+    assert!(callback_targets(&candidates, &selected, &resolvers)
+        .referenced
+        .is_empty());
+}

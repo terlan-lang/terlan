@@ -16,6 +16,10 @@ mod direct_aot_local_shard;
 mod direct_aot_package;
 #[path = "execution_shard_process.rs"]
 mod execution_shard_process;
+#[path = "list_cons.rs"]
+mod list_cons;
+#[path = "literal_diagnostics.rs"]
+mod literal_diagnostics;
 #[path = "managed_continuation_aot.rs"]
 mod managed_continuation_aot;
 #[path = "tvm_transition_rejection.rs"]

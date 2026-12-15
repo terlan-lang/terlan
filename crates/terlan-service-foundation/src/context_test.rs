@@ -19,6 +19,7 @@ fn parses_sampled_and_unsampled_w3c_context() {
 
 fn request_context() -> RequestContext {
     RequestContext {
+        deadline_ns: Some(99),
         service: "registry".into(),
         request_id: "request-1".into(),
         connection_id: "connection-1".into(),
@@ -47,6 +48,7 @@ fn nested_cancelled_timed_out_and_detached_rules_are_deterministic() {
         .unwrap();
     assert_eq!(nested.request_id, "request-1");
     assert!(nested.trace.is_some());
+    assert_eq!(nested.deadline_ns, Some(99));
     assert!(context
         .child(
             "actor-3",
@@ -66,5 +68,6 @@ fn nested_cancelled_timed_out_and_detached_rules_are_deterministic() {
         .unwrap();
     assert!(detached.request_id.is_empty());
     assert!(detached.trace.is_none());
+    assert_eq!(detached.deadline_ns, None);
     assert_eq!(detached.release_id, "release-1");
 }

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use terlan_source_cache::{CacheStatus, DiskSourceCache};
+use terlan_source_cache::{CacheStatus, DiskSourceCache, DiskSourceScan};
 
 mod segments;
 use segments::Segments;
@@ -43,12 +43,33 @@ pub(crate) fn parse_with_status(
     crate::terlan_syntax::SyntaxModuleOutput,
     CacheStatus,
 )> {
+    parse_cached(cache.map(Access::Immediate), path, source)
+}
+
+pub(crate) enum Access<'a, 'b> {
+    Immediate(&'a DiskSourceCache),
+    Scanning(&'a mut DiskSourceScan<'b>),
+}
+
+pub(crate) fn parse_cached(
+    cache: Option<Access<'_, '_>>,
+    path: &str,
+    source: &str,
+) -> crate::terlan_syntax::ebnf::EbnfCompileResult<(
+    crate::terlan_syntax::SyntaxModuleOutput,
+    CacheStatus,
+)> {
     let produce = || super::parse_source_as_syntax_output(path, source);
     if let Some(cache) = cache {
-        let (parts, status) =
-            cache.get_or_try_insert(path.as_bytes(), source.as_bytes(), || {
-                produce().map(Segments::split)
-            })?;
+        let split = || produce().map(Segments::split);
+        let (parts, status) = match cache {
+            Access::Immediate(cache) => {
+                cache.get_or_try_insert(path.as_bytes(), source.as_bytes(), split)
+            }
+            Access::Scanning(scan) => {
+                scan.get_or_try_insert(path.as_bytes(), source.as_bytes(), split)
+            }
+        }?;
         if let Some(syntax) = parts.restore() {
             return Ok((syntax, status));
         }

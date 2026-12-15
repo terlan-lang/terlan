@@ -39,7 +39,7 @@ save(root: String, journal: String, state: Json): Bool ->
         root,
         journal,
         Json.object()
-            .put("schema", Json.string("terlan.preparation-native-cycle.v1"))
+            .put("schema", Json.string("terlan.preparation-native-cycle"))
             .put("body", state)
             .put("body_sha256", Json.string(digest)),
     ).
@@ -57,7 +57,7 @@ number(state: Json, field: String): Result[Int, String] ->
 load(root: String, journal: String, candidate: String, graph: String): Result[Json, String] ->
     when {
         Ok(document) <- OwnerStorage.read_json(OwnerStorage.child(root, journal));
-        Some("terlan.preparation-native-cycle.v1") <- OwnerStorage.text(document, "schema");
+        Some("terlan.preparation-native-cycle") <- OwnerStorage.text(document, "schema");
         Ok(state) <- document.get("body");
         Some(expected) <- OwnerStorage.text(document, "body_sha256");
         Ok(actual) <- OwnerStorage.digest(state);

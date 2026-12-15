@@ -2,11 +2,13 @@
 
 use crate::channel_plan::{SseEndpointPlan, WebSocketEndpointPlan};
 use crate::route_pattern::WebRouteError;
-use crate::route_pattern::{match_route_pattern, route_ambiguity_key, validate_route_pattern};
+use crate::route_pattern::{
+    route_ambiguity_key, select_route, select_route_exact, validate_route_pattern,
+};
 use terlan_runtime_abi::{DescriptorValue, DescriptorView};
 
 mod overload;
-pub use overload::{OverloadConfig, OverloadPolicy};
+pub use overload::{Admission, AdmissionSnapshot, OverloadConfig, OverloadPolicy};
 
 /// HTTP method accepted by the HTTP router.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +38,8 @@ pub enum RouteTarget<C> {
     Handler(C),
     SseEndpoint(SseEndpointPlan<C>),
     WebSocketEndpoint(WebSocketEndpointPlan<C>),
+    SseFactory(C),
+    WebSocketFactory(C),
 }
 
 /// Source-composed fallback handler and its complete callback ordering.
@@ -183,15 +187,17 @@ impl RouteAmbiguityDiagnostic {
 ///   middleware short-circuit before handler execution.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Router<C> {
+    pub(crate) shutdown: Option<C>,
     routes: Vec<Route<C>>,
     fallback: Option<Fallback<C>>,
     error: Option<C>,
-    overload: Option<OverloadConfig>,
+    overload: Option<Admission>,
 }
 
 impl<C> Default for Router<C> {
     fn default() -> Self {
         Self {
+            shutdown: None,
             routes: Vec::new(),
             fallback: None,
             error: None,
@@ -201,6 +207,11 @@ impl<C> Default for Router<C> {
 }
 
 impl<C: DescriptorValue + Clone> Router<C> {
+    /// The configured cleanup function, owned by the serving generation.
+    pub fn shutdown_callback(&self) -> Option<&C> {
+        self.shutdown.as_ref()
+    }
+
     /// Creates an empty HTTP router.
     pub fn new() -> Self {
         Self::default()
@@ -285,36 +296,64 @@ impl<C: DescriptorValue + Clone> Router<C> {
         if self.overload.is_some() {
             return Err("router overload policy is already configured".into());
         }
-        self.overload = Some(config);
+        self.overload = Some(Admission::new(config));
         Ok(self)
     }
 
     /// Returns the validated source-level overload configuration.
     pub fn overload_config(&self) -> Option<OverloadConfig> {
-        self.overload
+        self.overload.as_ref().map(|gate| gate.config)
     }
 
-    /// Dispatches one request without executing middleware.
+    /// Shared across all workers serving this router generation.
+    pub fn admission(&self) -> Option<Admission> {
+        self.overload.clone()
+    }
+
+    /// Dispatches an exact selected method without executing middleware.
     pub fn dispatch(
         &self,
         method: RouteMethod,
         path: &str,
     ) -> Result<RouterOutcome<C>, WebRouteError> {
+        self.dispatch_selected(method, path, false)
+    }
+
+    /// Selects an HTTP request using the transport's shared route precedence.
+    /// Explicit HEAD routes precede GET fallback; the router fallback is used
+    /// only after both fail. The returned method identifies the selected route,
+    /// while the host retains the original request method and suppresses HEAD bodies.
+    pub fn dispatch_request(
+        &self,
+        method: RouteMethod,
+        path: &str,
+    ) -> Result<RouterOutcome<C>, WebRouteError> {
+        self.dispatch_selected(method, path, true)
+    }
+
+    fn dispatch_selected(
+        &self,
+        method: RouteMethod,
+        path: &str,
+        http_method_fallback: bool,
+    ) -> Result<RouterOutcome<C>, WebRouteError> {
         let path = normalize_router_path(path)?;
-        if let Some((route, matched)) = self
-            .routes
-            .iter()
-            .filter(|route| route.method == method)
-            .filter_map(|route| {
-                match_route_pattern(&route.path, &path).map(|matched| (route, matched))
+        let selected = if http_method_fallback {
+            select_route(&self.routes, method.as_str(), &path, |route| {
+                (route.method.as_str(), route.path.as_str())
             })
-            .max_by_key(|(_, matched)| matched.score)
-        {
+        } else {
+            select_route_exact(&self.routes, method.as_str(), &path, |route| {
+                (route.method.as_str(), route.path.as_str())
+            })
+        };
+        if let Some(selected) = selected {
+            let route = selected.route;
             return Ok(RouterOutcome::Matched(Box::new(RouteDispatch {
-                method,
+                method: route.method,
                 path,
                 route_pattern: route.path.clone(),
-                route_params: matched.params,
+                route_params: selected.params,
                 target: route.target.clone(),
                 middleware: route.middleware.clone(),
                 response_middleware: route.response_middleware.clone(),

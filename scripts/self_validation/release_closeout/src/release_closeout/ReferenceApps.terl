@@ -141,7 +141,7 @@ pub check(root: String): Bool ->
             let passed = validated and cleaned;
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.release-reference-app-suite-report.v1"))
+                    .put("schema", Json.string("terlan.release-reference-app-suite-report"))
                     .put(
                         "decision",
                         Json.string(

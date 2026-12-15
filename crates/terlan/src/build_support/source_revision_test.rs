@@ -19,7 +19,6 @@ fn production_revision_excludes_every_supported_test_only_shape() {
 fn production_revision_retains_non_test_sources_with_similar_words() {
     for path in [
         "src/compiler/native_ir/source_constructor.rs",
-        "src/quality/otp_test_pipeline_inventory.rs",
         "src/quality/package_release_test_matrix.rs",
         "src/commands/test/runner.rs",
         "src/contest.rs",

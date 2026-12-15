@@ -65,4 +65,10 @@ pub trait CallbackInvocation<Event>: Debug {
     }
 
     fn cancel_pending(&mut self, reason: String) -> Result<(), String>;
+
+    /// Releases child work from completed callbacks before or after a terminal
+    /// callback. Hosts may create a fresh scope for subsequent cleanup work.
+    fn finish_work(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }

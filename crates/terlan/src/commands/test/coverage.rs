@@ -5,8 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::runtime::native_image::debug::{
-    inspect_tvm_native_debug, tvm_debug_source_sha256, TvmNativeDebugRecord,
+    inspect_tvm_native_debug, tvm_coverage_callable_id, tvm_debug_source_sha256,
+    TvmNativeDebugRecord,
 };
+
+#[path = "coverage/explicit.rs"]
+mod explicit;
 
 /// Source identity shared by all native specializations of one declaration.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -61,9 +65,9 @@ impl DeclarationCoverage {
             .map(|root| canonical_path(root))
             .collect::<Result<Vec<_>, _>>()?;
         for record in records {
-            if is_compiler_generated_callable(&record.function) {
+            let Some((module, function, arity)) = source_callable(&record) else {
                 continue;
-            }
+            };
             let source_file = canonical_path(Path::new(&record.source_file))?;
             if !roots.iter().any(|root| source_file.starts_with(root)) {
                 continue;
@@ -89,16 +93,15 @@ impl DeclarationCoverage {
                 self.declarations
                     .entry(identity)
                     .or_insert_with(|| DeclarationCallables {
-                        module: record.module.clone(),
-                        function: record.function.clone(),
-                        arity: record.arity,
+                        module: module.to_owned(),
+                        function: function.to_owned(),
+                        arity,
                         callable_ids: BTreeSet::new(),
                     });
-            if declaration.module.starts_with("$terlan.") && !record.module.starts_with("$terlan.")
-            {
-                declaration.module.clone_from(&record.module);
-                declaration.function.clone_from(&record.function);
-                declaration.arity = record.arity;
+            if declaration.module.starts_with("$terlan.") && !module.starts_with("$terlan.") {
+                module.clone_into(&mut declaration.module);
+                function.clone_into(&mut declaration.function);
+                declaration.arity = arity;
             }
             declaration.callable_ids.insert(record.callable_id);
         }
@@ -166,6 +169,28 @@ impl DeclarationCoverage {
             covered.saturating_mul(100) >= total.saturating_mul(usize::from(required))
         }))
     }
+}
+
+/// Attribute a constructor adapter to its source clause, never to the
+/// generated helper itself. The source arity can differ from the call
+/// arity when arguments are defaulted or variadic.
+fn source_callable(record: &TvmNativeDebugRecord) -> Option<(&str, &str, usize)> {
+    if record.function.starts_with("$constructor_call_")
+        || (record.function.starts_with("$aot_generic_")
+            && record.function.contains(".$constructor_call_"))
+    {
+        let origin = record.source_origin.strip_prefix("generated:")?;
+        let (qualified, arity) = origin.rsplit_once('/')?;
+        let (module, function) = qualified.rsplit_once('.')?;
+        let arity = arity.parse().ok()?;
+        return (tvm_coverage_callable_id(module, function, arity) == record.callable_id)
+            .then_some((module, function, arity));
+    }
+    (!is_compiler_generated_callable(&record.function)).then_some((
+        &record.module,
+        &record.function,
+        record.arity,
+    ))
 }
 
 fn is_compiler_generated_callable(function: &str) -> bool {

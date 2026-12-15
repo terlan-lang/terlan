@@ -50,6 +50,9 @@ impl PureNativeExecutionShard {
     ) -> Result<VmProcessId, BoundaryError> {
         self.require_routable("spawn_fixed_owner_actor")
             .map_err(service_actor_error)?;
+        // The reusable host actor is not owned by whichever request happened
+        // to initialize this shard. Entry installs each invocation's context.
+        let _scope = crate::service_foundation::RequestContextScope::enter_optional(None);
         Ok(self
             .actors
             .spawn_fixed_owner_root(call_source(function, arity)))

@@ -15,6 +15,7 @@ import std.data.Json.
 import std.http.Cookies.
 import std.http.Cookies.Jar.
 import std.net.Uri.
+import std.service.Context.RequestContext.
 
 type InvalidBody = Atom["http.body_json"].
 
@@ -34,7 +35,61 @@ pub struct Request {
     #headers: List[{String, String}],
     #cookies: List[String],
     #body_file_path: String,
+    #context: Option[RequestContext],
 }.
+
+/**
+ * Builds an in-memory request for direct handler and middleware execution.
+ * Headers are normalized like parsed request metadata. Route parameters and
+ * query text are supplied explicitly; this constructor does not match routes,
+ * parse an HTTP message, or allocate a temporary body file.
+ */
+pub constructor Request {
+    (method: String = "GET", path: String = "/", headers: List[{String, String}] = [], params: List[{String, String}] = [], query_string: String = "", body: String = ""): Request ->
+        let normalized = normalized_headers(headers);
+        Request {
+            #method: method,
+            #path: path,
+            #params: params,
+            #body: body,
+            #query_string: query_string,
+            #headers: normalized,
+            #cookies: cookie_headers(normalized),
+            #body_file_path: "",
+            #context: None,
+        }
+}.
+
+/**
+ * Host-supplied identity and validated trace metadata for this request.
+ * In-memory requests have no host context unless a fixture supplies one.
+ * This immutable snapshot does not contain application services or live
+ * deadline/cancellation state.
+ */
+pub (request: Request) context(): Option[RequestContext] ->
+    request.#context.
+
+/**
+ * Supplies explicit identity for direct tests or an application-owned request.
+ */
+pub (request: Request) with_context(context: RequestContext): Request ->
+    Request {
+        #method: request.#method,
+        #path: request.#path,
+        #params: request.#params,
+        #body: request.#body,
+        #query_string: request.#query_string,
+        #headers: request.#headers,
+        #cookies: request.#cookies,
+        #body_file_path: request.#body_file_path,
+        #context: Some(context),
+    }.
+
+normalized_headers(headers: List[{String, String}]): List[{String, String}] ->
+    [{name.lowercase(), value} | {name, value} <- headers].
+
+cookie_headers(headers: List[{String, String}]): List[String] ->
+    [value | {name, value} <- headers, name == "cookie"].
 
 /**
  * Returns the HTTP method.

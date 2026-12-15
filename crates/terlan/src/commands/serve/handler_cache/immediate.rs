@@ -7,9 +7,10 @@ use crate::runtime::vm::pure_native::{
     PureNativeCapabilityWait, PureNativeExecution, PureNativeExecutionShard, PureNativeSuspension,
     PureNativeTimerWait,
 };
-use crate::runtime::vm::scheduler_topology::VmFixedActorRoute;
+use crate::runtime::vm::scheduler_topology::{VmFixedActorRoute, VmSchedulerId};
 use crate::runtime::vm::ReplValue;
 use crate::terlan_native_boundary::term::NativeBoundaryReplyTerm;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use terlan_http_native::{RequestFieldProjection, RequestParts};
 
@@ -33,13 +34,141 @@ pub(super) struct LocalImmediateShard {
     timer_origin: Instant,
 }
 
+pub(super) fn with_current_handler_resource<R>(
+    generation: &Arc<super::AotHandlerGeneration>,
+    initialize: impl FnOnce(VmSchedulerId) -> Result<LocalImmediateShard, String>,
+    use_resource: impl FnOnce(&mut LocalImmediateShard) -> Result<R, String>,
+) -> Result<Option<R>, String> {
+    let mut entered = false;
+    let result = crate::runtime::vm::protocol_task_executor::with_current_protocol_resource_cleanup(
+        generation.identity,
+        initialize,
+        |shard| shard.shard.cleanup_cancelled_work(),
+        |shard| {
+            entered = true;
+            use_resource(shard)
+        },
+    );
+    if entered {
+        invocation::schedule_spawned_work(generation);
+    }
+    result
+}
+
+/// Service independent children after every native resume, including failure.
+/// Scheduling happens after the shard borrow ends, under the same protocol owner.
+pub(super) fn with_existing_handler_resource<R>(
+    generation: &Arc<super::AotHandlerGeneration>,
+    use_resource: impl FnOnce(&mut LocalImmediateShard) -> Result<R, String>,
+) -> Result<R, String> {
+    let mut entered = false;
+    let result =
+        crate::runtime::vm::protocol_task_executor::with_existing_current_protocol_resource(
+            generation.identity,
+            |shard| {
+                entered = true;
+                use_resource(shard)
+            },
+        );
+    if entered {
+        invocation::schedule_spawned_work(generation);
+    }
+    result
+}
+
 impl LocalImmediateShard {
+    /// Tries queued mail before parking, retaining the same host route and resources.
+    pub(super) fn poll_mailbox(
+        &mut self,
+        route: VmFixedActorRoute,
+        owner: VmProcessId,
+        pending: &mut Option<PureNativeSuspension>,
+        waker: &std::task::Waker,
+    ) -> Result<std::task::Poll<OwnedInvocationStep>, String> {
+        self.shard.register_mailbox_waker(owner, waker)?;
+        let suspension = pending
+            .take()
+            .ok_or_else(|| "error[serve.aot.mailbox]: missing receive continuation".to_string())?;
+        let identity = (suspension.request_id(), suspension.continuation_id());
+        let result = self.shard.resume_call(owner, suspension);
+        match result {
+            Ok(PureNativeExecution::Suspended(suspension))
+                if suspension.operation() == TvmTransitionOperation::Receive
+                    && (suspension.request_id(), suspension.continuation_id()) == identity =>
+            {
+                *pending = Some(*suspension);
+                Ok(std::task::Poll::Pending)
+            }
+            result => {
+                self.shard.clear_mailbox_waker(owner);
+                self.advance(route, owner, result?)
+                    .map(std::task::Poll::Ready)
+            }
+        }
+    }
+
+    pub(super) fn take_spawned_host_wait(&mut self) -> Option<PureNativeSuspension> {
+        self.shard.take_spawned_host_suspension()
+    }
+
+    pub(super) fn register_resident_waker(
+        &mut self,
+        owner: VmProcessId,
+        waker: &std::task::Waker,
+    ) -> Result<bool, String> {
+        self.shard.register_resident_waker(owner, waker)
+    }
+
+    pub(super) fn park_resident(&mut self, suspension: PureNativeSuspension) -> Result<(), String> {
+        let owner = VmProcessId::from_native_owner(suspension.owner_id())?;
+        let result = self.shard.park_resident_call(suspension);
+        if let Err(error) = &result {
+            let _ = self.shard.cancel_host_call(owner, error.clone());
+        }
+        result
+    }
+
+    pub(super) fn adopt_resident(
+        &mut self,
+        route: VmFixedActorRoute,
+        suspension: PureNativeSuspension,
+    ) -> Result<OwnedInvocationStep, String> {
+        let owner = VmProcessId::from_native_owner(suspension.owner_id())?;
+        let result = self.advance(
+            route,
+            owner,
+            PureNativeExecution::Suspended(Box::new(suspension)),
+        );
+        if let Err(error) = &result {
+            let _ = self.shard.cancel_host_call(owner, error.clone());
+        }
+        result
+    }
+
+    #[cfg(test)]
+    pub(super) fn process_snapshots(&self) -> Vec<crate::runtime::vm::process::VmProcessSnapshot> {
+        self.shard.debugger_process_snapshots()
+    }
+
+    #[cfg(test)]
+    pub(super) fn spawned_resume_count(&self) -> usize {
+        self.shard
+            .debugger_process_snapshots()
+            .iter()
+            .filter(|process| process.parent.is_some())
+            .map(|process| self.shard.actor_resume_count(process.pid))
+            .sum()
+    }
+
     pub(super) fn new(
         mut shard: PureNativeExecutionShard,
         module: &str,
         function: &str,
         arity: usize,
     ) -> Result<Self, String> {
+        if crate::runtime::vm::protocol_task_executor::protocol_owner_task_admission_active() {
+            shard.enable_spawned_host_scheduling();
+        }
         let export = format!("{module}.{function}");
         let owner = shard.spawn_fixed_owner_actor(&export, arity)?;
         Ok(Self {
@@ -187,6 +316,17 @@ impl LocalImmediateShard {
         self.advance(route, owner, execution)
     }
 
+    /// Resumes a runnable continuation after its protocol scheduler turn.
+    pub(super) fn resume_yield(
+        &mut self,
+        route: VmFixedActorRoute,
+        owner: VmProcessId,
+        suspension: PureNativeSuspension,
+    ) -> Result<OwnedInvocationStep, String> {
+        let execution = self.shard.resume_call(owner, suspension)?;
+        self.advance(route, owner, execution)
+    }
+
     /// Resumes one protocol-owned actor from its exact typed I/O wake.
     pub(super) fn resume(
         &mut self,
@@ -228,7 +368,7 @@ impl LocalImmediateShard {
 
     /// Releases a parked protocol-owned actor without crossing a thread.
     pub(super) fn cancel(&mut self, owner: VmProcessId, reason: String) -> Result<(), String> {
-        self.shard.cancel_call(owner, reason)
+        self.shard.cancel_host_call(owner, reason)
     }
 
     fn advance(
@@ -243,6 +383,15 @@ impl LocalImmediateShard {
                 PureNativeExecution::Complete(value) => {
                     self.shard.finish_completed_call(owner)?;
                     return Ok(OwnedInvocationStep::Complete { route, value });
+                }
+                PureNativeExecution::Suspended(suspension)
+                    if suspension.operation() == TvmTransitionOperation::Yield =>
+                {
+                    return Ok(OwnedInvocationStep::Yielding {
+                        route,
+                        owner,
+                        suspension: *suspension,
+                    });
                 }
                 PureNativeExecution::Suspended(suspension)
                     if suspension.operation() == TvmTransitionOperation::Receive =>
@@ -315,7 +464,7 @@ impl LocalImmediateShard {
             let reason = format!(
                 "error[serve.aot.transition_budget]: generated callback exceeded {MAX_LOCAL_TRANSITIONS_PER_STEP} local transitions; last operation was {operation:?}"
             );
-            self.shard.cancel_call(owner, reason.clone())?;
+            self.shard.cancel_host_call(owner, reason.clone())?;
             return Err(reason);
         }
         Ok(())
@@ -323,8 +472,18 @@ impl LocalImmediateShard {
 }
 
 pub(super) fn finish_immediate_step(
-    step: invocation::AotHandlerInvocationStep,
+    mut step: invocation::AotHandlerInvocationStep,
 ) -> Result<ReplValue, String> {
+    let mut yields = 0;
+    while let invocation::AotHandlerInvocationStep::Yielding(invocation) = step {
+        yields += 1;
+        if yields > MAX_LOCAL_TRANSITIONS_PER_STEP {
+            let reason = format!("error[serve.aot.transition_budget]: synchronous callback exceeded {MAX_LOCAL_TRANSITIONS_PER_STEP} yields");
+            invocation.cancel(reason.clone())?;
+            return Err(reason);
+        }
+        step = invocation.resume_now()?;
+    }
     match step {
         invocation::AotHandlerInvocationStep::Complete(value) => Ok(value),
         invocation::AotHandlerInvocationStep::Waiting(invocation) => {
@@ -356,6 +515,9 @@ pub(super) fn finish_immediate_step(
                     "{reason}; error[serve.aot.invocation_shutdown]: {cleanup}"
                 )),
             }
+        }
+        invocation::AotHandlerInvocationStep::Yielding(_) => {
+            unreachable!("synchronous yields settled above")
         }
     }
 }

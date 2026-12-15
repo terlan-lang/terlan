@@ -88,6 +88,7 @@ fn generic_consumer_respects_case_and_lambda_binding_scope() {
             CoreExpr::Case {
                 scrutinee: Box::new(CoreExpr::Int(1)),
                 clauses: vec![crate::terlan_typeck::CoreCaseClause {
+                    binding_success: false,
                     pattern,
                     guard: None,
                     body: call.clone(),

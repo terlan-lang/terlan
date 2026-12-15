@@ -75,7 +75,10 @@ pub checked_mul_rejects_overflow_for_every_sign_pair(): Bool ->
 @test
 pub checked_mul_div_uses_a_widened_intermediate(): Bool ->
     assert_equal(Some(21), checked_mul_div(6, 7, 2))
-        and assert_equal(Some(9_223_372_036_854_775_807), checked_mul_div(9_223_372_036_854_775_807, 2, 2))
+        and assert_equal(
+            Some(9_223_372_036_854_775_807),
+            checked_mul_div(9_223_372_036_854_775_807, 2, 2),
+        )
         and assert_equal(Some(minimum_value()), checked_mul_div(minimum_value(), 2, 2)).
 
 @test
@@ -105,9 +108,9 @@ pub checked_mul_div_round_uses_nearest_ties_away_from_zero(): Bool ->
 @test
 pub checked_mul_div_round_preserves_width_and_rejects_invalid_results(): Bool ->
     assert_equal(
-    Some(9_223_372_036_854_775_807),
-    checked_mul_div_round(9_223_372_036_854_775_807, 2, 2),
-)
+        Some(9_223_372_036_854_775_807),
+        checked_mul_div_round(9_223_372_036_854_775_807, 2, 2),
+    )
         and assert_equal(Some(minimum_value()), checked_mul_div_round(minimum_value(), 2, 2))
         and assert_equal(None, checked_mul_div_round(1, 1, 0))
         and assert_equal(None, checked_mul_div_round(9_223_372_036_854_775_807, 2, 1))

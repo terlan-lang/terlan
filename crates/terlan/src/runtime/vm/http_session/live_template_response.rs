@@ -185,9 +185,6 @@ impl VmHttpSessionRuntime {
         session: &VmHttpSession,
         plan: VmHttpSessionLiveTemplateRenderPlan<'_>,
     ) -> Result<VmHttpSessionLiveTemplateActorBinding, String> {
-        crate::runtime::vm::live_template_protocol::validate_vm_live_template_protocol_manifest(
-            &self.live_template_protocol,
-        )?;
         let binding = self
             .bind_live_template_to_actor_state(session, plan.template_id, plan.state_key)
             .map_err(|detail| {

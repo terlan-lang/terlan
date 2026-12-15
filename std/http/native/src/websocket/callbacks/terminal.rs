@@ -11,9 +11,34 @@ impl<I: CallbackInvocation<WebSocketEvent>> WebSocketCallbacks<I> {
             return Ok(());
         }
         self.live.close();
-        self.invocation
-            .cancel_pending("websocket transport closed".into())?;
-        self.notify_suspendable(WebSocketEvent::Close).await
+        crate::channel_completion::begin_terminal(
+            &mut self.invocation,
+            "websocket transport closed".into(),
+        )?;
+        let mut work = crate::channel_completion::TerminalWork::new(&mut self.invocation);
+        if let Some(callback) = self.live.plan().callback(WebSocketEvent::Close) {
+            let result = work
+                .invocation
+                .invoke_suspendable(WebSocketEvent::Close, callback, vec![])
+                .await
+                .map(|_| ())
+                .map_err(ServiceError::from);
+            work.finish(result)
+        } else {
+            let state = work
+                .invocation
+                .invoke(WebSocketEvent::Close, None, vec![])
+                .map_err(ServiceError::from);
+            let result = crate::channel_completion::finish_terminal_result(
+                work.invocation,
+                WebSocketEvent::Close,
+                state,
+                "websocket",
+            )
+            .map(|_| ());
+            work.active = false;
+            result
+        }
     }
 }
 

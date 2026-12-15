@@ -212,7 +212,8 @@ fn release_gate_shard_resume_writes_report() {
         "docs/release/RELEASE_GATE_SHARD_RESUME.md",
         &complete_contract(),
     );
-    repo.write("Makefile", &complete_makefile());
+    repo.write("Makefile", "include mk/checks.mk\n");
+    repo.write("mk/checks.mk", &complete_makefile());
 
     let summary =
         run_release_gate_shard_resume(repo.path()).expect("release gate shard/resume gate");
@@ -228,7 +229,7 @@ fn release_gate_shard_resume_writes_report() {
             .join("target/quality/release-gate-shard-resume-report.json"),
     )
     .expect("read release gate shard/resume report");
-    assert!(report.contains("terlan.release-gate-shard-resume.v1"));
+    assert!(report.contains("terlan.release-gate-shard-resume"));
     assert!(report.contains("release gate shard/resume contract"));
     assert!(report.contains("gate_dag"));
 }

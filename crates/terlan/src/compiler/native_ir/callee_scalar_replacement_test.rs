@@ -198,3 +198,71 @@ fn shadowed_projection_name_does_not_keep_the_helper_alive() {
         .iter()
         .any(|function| function.name == "sum_pair"));
 }
+
+/// A private call must keep its originating declaration across inlining.
+#[test]
+fn provider_calls_keep_their_authority_in_specialized_projection_bodies() {
+    use crate::terlan_typeck::CoreExpr;
+
+    for (same_origin, calls_provider, retained) in [
+        (false, true, true),
+        (true, true, false),
+        (false, false, false),
+    ] {
+        let mut core = checked_core(projection_source());
+        for function in &mut core.functions {
+            let helper = function.name == "sum_pair";
+            if helper || same_origin {
+                function.source = Some(function.source_declaration("app.Provider"));
+                function.source.as_mut().unwrap().module = "app.Provider".into();
+            }
+            if helper && calls_provider {
+                let body = &mut function.clauses[0].body.core_expr;
+                let argument = body.take().unwrap();
+                *body = Some(CoreExpr::Call {
+                    type_args: vec![],
+                    function: "app.Provider.hidden".into(),
+                    args: vec![argument],
+                });
+            }
+        }
+        specialize_projection_callees(std::slice::from_mut(&mut core)).unwrap();
+        assert_eq!(
+            core.functions
+                .iter()
+                .any(|function| function.name == "sum_pair"),
+            retained,
+            "same origin {same_origin}, provider call {calls_provider}"
+        );
+    }
+}
+
+#[test]
+fn a_local_projection_rewrite_keeps_external_specializations_linked() {
+    use crate::terlan_typeck::CoreExpr;
+    let provider = checked_core(projection_source());
+    let mut caller = checked_core("module app.Caller. pub run(): Int -> 42.");
+    let clone = &mut caller.functions[0];
+    clone.source = Some(provider.functions[1].source_declaration(&provider.module));
+    let mut call = provider
+        .functions
+        .iter()
+        .find(|f| f.name == "direct")
+        .unwrap()
+        .clauses[0]
+        .body
+        .core_expr
+        .clone()
+        .unwrap();
+    let CoreExpr::Call { function, .. } = &mut call else {
+        panic!("direct helper call")
+    };
+    *function = format!("{}.sum_pair", provider.module);
+    clone.clauses[0].body.core_expr = Some(call);
+    let mut modules = vec![provider, caller];
+    specialize_projection_callees(&mut modules).unwrap();
+    assert!(modules[0]
+        .functions
+        .iter()
+        .any(|f| f.name == "sum_pair" && !f.public));
+}

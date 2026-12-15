@@ -435,7 +435,10 @@ pub protocol_shape_set_decodes_direct_and_alias_names(): Bool ->
     decoded_protocol_int_value(direct, "version") == Some(1)
         and decoded_protocol_int_value(alias, "length") == Some(2)
         and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(direct))
-        and assert_equal(decoded_protocol_remaining_bytes(direct), decoded_protocol_remaining_bytes(alias)).
+        and assert_equal(
+            decoded_protocol_remaining_bytes(direct),
+            decoded_protocol_remaining_bytes(alias),
+        ).
 
 @test
 pub protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip(): Bool ->
@@ -461,11 +464,14 @@ pub protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip(): Bool ->
     };
     assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
         and (case protocol_shape_set_decode(set, "current", encoded) {
-    Err(_reason) -> false;
-    Ok(roundtrip) ->
-        decoded_protocol_int_value(roundtrip, "kind") == Some(2)
-            and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(roundtrip))
-}).
+            Err(_reason) -> false;
+            Ok(roundtrip) ->
+                decoded_protocol_int_value(roundtrip, "kind") == Some(2)
+                    and assert_equal(
+                        Bytes.from_list([170, 187]),
+                        decoded_protocol_remaining_bytes(roundtrip),
+                    )
+        }).
 
 @test
 pub protocol_shape_set_encodes_prefix_for_direct_and_alias_names(): Bool ->
@@ -784,13 +790,16 @@ pub encode_exact_roundtrips_compact_frame(): Bool ->
         Ok(encoded) ->
             assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
                 and (case decode_prefixed_body(compact_frame_shape(), encoded) {
-    Err(_reason) -> false;
-    Ok(roundtrip) ->
-        decoded_protocol_int_value(roundtrip, "version") == Some(1)
-            and decoded_protocol_int_value(roundtrip, "kind") == Some(2)
-            and decoded_protocol_int_value(roundtrip, "length") == Some(2)
-            and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(roundtrip))
-})
+                    Err(_reason) -> false;
+                    Ok(roundtrip) ->
+                        decoded_protocol_int_value(roundtrip, "version") == Some(1)
+                            and decoded_protocol_int_value(roundtrip, "kind") == Some(2)
+                            and decoded_protocol_int_value(roundtrip, "length") == Some(2)
+                            and assert_equal(
+                                Bytes.from_list([170, 187]),
+                                decoded_protocol_remaining_bytes(roundtrip),
+                            )
+                })
     }.
 
 @test

@@ -53,6 +53,20 @@ pub spawn_capture(entry: Entry[Int], value: Int): Int ->
     let child = Process.spawn[Int](entry);
     value + 1.
 
+pub spawn_detached_capture(entry: Entry[Int], value: Int): Int ->
+    let child = entry.spawn_detached();
+    value + 1.
+
+pub composed_spawn_detached(entry: Entry[Int], value: Int): Int ->
+    spawn_detached_capture(entry, value) + 1.
+
+spawn_detached_only(entry: Entry[Int]): Process[Int] ->
+    entry.spawn_detached().
+
+pub delegated_spawn_detached(entry: Entry[Int], value: Int): Int ->
+    let child = spawn_detached_only(entry);
+    value + 1.
+
 pub timer_capture(value: Int): Int ->
     Process.sleep(Process.timer(3));
     value + 1.
@@ -127,7 +141,9 @@ pub nested_branch_yield(outer: Bool, inner: Bool): Int ->
     }.
 
 pub short_circuit_yield(left: Bool, right: Bool): Bool ->
-    left and (Process.yield_now(); right).
+    left
+        and (Process.yield_now();
+        right).
 
 pub yield_then_branch(flag: Bool): Int ->
     Process.yield_now();

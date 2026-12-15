@@ -785,6 +785,7 @@ fn intrinsic_is_actor_operation(id: &CoreIntrinsicId) -> bool {
         | CoreIntrinsicId::VmProcessSendMessage(_)
         | CoreIntrinsicId::VmProcessReceiveMessage(_)
         | CoreIntrinsicId::VmProcessSpawn(_)
+        | CoreIntrinsicId::VmProcessSpawnDetached(_)
         | CoreIntrinsicId::VmProcessCurrent(_)
         | CoreIntrinsicId::VmProcessLink(_)
         | CoreIntrinsicId::VmProcessUnlink(_)

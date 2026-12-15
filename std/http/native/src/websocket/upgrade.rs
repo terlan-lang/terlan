@@ -47,13 +47,39 @@ pub fn admit<C: Callbacks>(
     route: String,
     target: String,
 ) -> Result<(), HttpError> {
-    let pending = PendingUpgrade {
+    admit_on_server(slot, on_upgrade, callbacks, route, target, None)
+}
+
+/// Reserve membership before committing HTTP 101. Abandoned upgrades release the reservation.
+pub(crate) fn admit_on_server<C: Callbacks>(
+    slot: Option<&UpgradeSlot<C>>,
+    on_upgrade: Option<hyper::upgrade::OnUpgrade>,
+    callbacks: C,
+    route: String,
+    target: String,
+    topics: Option<&crate::broadcast::Registry>,
+) -> Result<(), HttpError> {
+    let mut pending = PendingUpgrade {
+        subscription: None,
         on_upgrade,
         callbacks,
         route,
         target,
         cancel_on_drop: true,
     };
+    let plan = pending.callbacks.plan();
+    if let (Some(registry), Some((topic, _))) = (topics, plan.broadcast()) {
+        match registry.subscribe(topic, plan.max_pending_frames(), plan.max_frame_bytes()) {
+            Ok(sub) => pending.subscription = Some(sub),
+            Err(_) => {
+                return Err(pending.reject(HttpError::new(
+                    "serve.broadcast.full",
+                    "Topic unavailable",
+                    503,
+                )))
+            }
+        }
+    }
     let error = match slot {
         None => HttpError::new(
             "serve_http.upgrade_adapter_missing",
@@ -90,6 +116,7 @@ pub struct PendingUpgrade<C: Callbacks> {
     route: String,
     target: String,
     cancel_on_drop: bool,
+    subscription: Option<crate::broadcast::Subscription>,
 }
 
 impl<C: Callbacks> PendingUpgrade<C> {
@@ -128,12 +155,13 @@ impl<C: Callbacks> PendingUpgrade<C> {
             UpgradeIo::<I>::from_upgraded(upgraded).map_err(String::from)
         };
         self.cancel_on_drop = false;
-        connection::serve(
+        connection::serve_reserved(
             io,
             &mut self.callbacks,
             hub,
             std::mem::take(&mut self.route),
             std::mem::take(&mut self.target),
+            self.subscription.take(),
             wait,
         )
         .await

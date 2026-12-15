@@ -12,9 +12,13 @@ mod response_bridge;
 mod route;
 mod router_host;
 use router_host::RouterHost;
+mod request_lifetime;
 mod sse;
 mod sse_invocation;
 mod suspendable;
+use request_lifetime::RequestLifetime;
+#[cfg(test)]
+mod request_lifetime_test;
 mod suspendable_router;
 pub(super) use suspendable_router::execute_suspendable_router;
 mod suspendable_channel;
@@ -179,12 +183,12 @@ fn execute_vm_router_with_package_root(
     .map_err(String::from)
 }
 
-#[derive(Clone, Copy)]
 pub(super) struct RouterResponseRuntime<'a> {
     vm: &'a AotHandlerRuntime,
     module: &'a str,
     request: &'a native_http::Request,
     package_root: &'a Path,
+    lifetime: RequestLifetime<'a>,
 }
 
 impl<'a> RouterResponseRuntime<'a> {
@@ -199,6 +203,7 @@ impl<'a> RouterResponseRuntime<'a> {
             module,
             request,
             package_root,
+            lifetime: RequestLifetime::new(vm),
         }
     }
 }
@@ -223,22 +228,6 @@ pub(super) fn execute_router_recovery(
     .map_err(String::from)
 }
 
-fn finish_router_response(
-    runtime: RouterResponseRuntime<'_>,
-    output: &mut dyn FnMut(&str),
-    response: ReplValue,
-    route_params: Vec<(String, String)>,
-    response_middleware: Vec<ReplValue>,
-) -> Result<HandlerResponse, String> {
-    native_http::router_execution::finish(
-        response,
-        &route_params,
-        &response_middleware,
-        &mut RouterHost { runtime, output },
-    )
-    .map_err(String::from)
-}
-
 /// Converts a validated manifest method into the VM router method domain.
 fn vm_route_method(method: &str) -> Result<RouteMethod, String> {
     RouteMethod::from_name(method)
@@ -253,6 +242,11 @@ fn execute_vm_handler_response(
     projection: native_http::RequestFieldProjection,
     output: &mut dyn FnMut(&str),
 ) -> Result<ReplValue, String> {
+    let lifetime = RequestLifetime::new(vm);
+    let _context = crate::service_foundation::RequestContextScope::enter_with_work(
+        request.context().cloned(),
+        Some(lifetime.begin_callback()),
+    );
     if matched.handler.arity == 1
         && vm.uses_source_request(&matched.handler.module, &matched.handler.function, 1)
     {

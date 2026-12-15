@@ -14,10 +14,33 @@ pub(super) fn union_record_plan(
     let Some(union @ CoreType::Union(variants)) = subject.core_type else {
         return Ok(None);
     };
-    let Some((source_index, variant @ CoreType::Struct { fields, .. })) = variants.iter().enumerate().find(|(_, variant)| {
-        matches!(variant, CoreType::Struct { name: identity, .. } if identity == name)
-    }) else {
-        return Err(format!("error[native_ir.record_identity]: `{name}` is not a declared record variant"));
+    let (source_index, variant) = super::super::union_values::record_variant(name, variants)?;
+    let fields = match variant {
+        CoreType::Struct { fields, .. } => fields,
+        CoreType::Apply { .. } => {
+            // The retained instance, unlike the declaration, contains the
+            // concrete payload types in physical field order.
+            let canonical = super::super::expression::managed_semantic_contract(variant);
+            let layout = constructors
+                .iter()
+                .find_map(|((key, _), layout)| (key == &canonical).then_some(layout));
+            let Some(CoreType::Struct {
+                name: identity,
+                fields,
+            }) = layout.and_then(|layout| layout.result_core_type.as_ref())
+            else {
+                return Err(format!(
+                    "error[native_ir.record_layout]: missing instance `{canonical}`"
+                ));
+            };
+            if identity != &canonical {
+                return Err(format!(
+                    "error[native_ir.record_layout]: mismatched instance `{canonical}`"
+                ));
+            }
+            fields
+        }
+        _ => unreachable!("record_variant only returns declared records"),
     };
     let union_semantic = managed_semantic(subject.native_type)?;
     let (discriminant, record_value, record_semantic) =

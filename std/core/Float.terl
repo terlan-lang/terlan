@@ -487,12 +487,12 @@ pub sqrt2(): Float -> 1.4142135623730951.
 pub sqrt_half(): Float -> 0.7071067811865476.
 
 /**
- * The exponential exceeds the largest finite binary64 value.
+ * The result exceeds the finite binary64 range.
  */
 pub type FloatOverflow.
 
 /**
- * The logarithm of zero has a negative infinite limit.
+ * A logarithm or a nonzero numerator encounters a pole at zero.
  */
 pub type FloatPole.
 
@@ -505,6 +505,67 @@ pub type FloatDomainError.
  * Reasons a floating-point operation cannot return a finite result.
  */
 pub type FloatArithmeticError = FloatOverflow | FloatPole | FloatDomainError.
+
+/**
+ * Scaling by powers of two preserves binary64 rounding near overflow.
+ * Always evaluate the original operation on success to preserve subnormals.
+ */
+half_max(): Float -> 8.988465674311579e307.
+
+/**
+ * Returns the threshold for a product scaled down by four.
+ */
+quarter_max(): Float -> 4.4942328371557893e307.
+
+/**
+ * Adds finite inputs. Returns FloatOverflow if the rounded sum is infinite.
+ */
+pub (left: Float) checked_add(right: Float): Result[Float, FloatArithmeticError] ->
+    case (left * 0.5 + right * 0.5).abs() > half_max() {
+        true -> Err(FloatOverflow);
+        false -> Ok(left + right)
+    }.
+
+/**
+ * Subtracts finite inputs. Returns FloatOverflow on either sign of overflow.
+ */
+pub (left: Float) checked_sub(right: Float): Result[Float, FloatArithmeticError] ->
+    case (left * 0.5 - right * 0.5).abs() > half_max() {
+        true -> Err(FloatOverflow);
+        false -> Ok(left - right)
+    }.
+
+/**
+ * Multiplies finite inputs. Underflow to zero is a successful result.
+ * The coarse bound keeps the scaled product within half the finite
+ * range, even allowing for rounding of the bound itself.
+ */
+pub (left: Float) checked_mul(right: Float): Result[Float, FloatArithmeticError] ->
+    let factor = right.abs();
+    let scaled = left.abs() * 0.25;
+    if {
+        factor <= 1.0 -> Ok(left * right);
+        scaled > half_max() / factor -> Err(FloatOverflow);
+        scaled * factor > quarter_max() -> Err(FloatOverflow);
+        _ -> Ok(left * right)
+    }.
+
+/**
+ * Divides finite inputs. Zero over zero yields FloatDomainError. Any other
+ * division by either signed zero yields FloatPole. Tiny nonzero divisors
+ * can produce FloatOverflow.
+ */
+pub (left: Float) checked_div(right: Float): Result[Float, FloatArithmeticError] ->
+    let divisor = right.abs();
+    let scaled = left.abs() * 0.25;
+    if {
+        divisor == 0.0 and left == 0.0 -> Err(FloatDomainError);
+        divisor == 0.0 -> Err(FloatPole);
+        divisor >= 1.0 -> Ok(left / right);
+        scaled > half_max() * divisor -> Err(FloatOverflow);
+        scaled / divisor > quarter_max() -> Err(FloatOverflow);
+        _ -> Ok(left / right)
+    }.
 
 /**
  * Computes a finite exponential or returns a typed overflow.

@@ -13,6 +13,8 @@ pub const SCHEDULER: &str = "normal";
 pub const FUNCTIONS: &[(&str, usize)] = &[
     ("sha256", 1),
     ("sha256_bytes", 1),
+    ("hmac_sha256", 2),
+    ("verify_hmac_sha256", 3),
     ("sha256_framed", 1),
     ("sha256_domain_framed", 2),
     ("sha256_nul_separated", 1),
@@ -21,6 +23,8 @@ pub const FUNCTIONS: &[(&str, usize)] = &[
 pub const OPERATIONS: &[(&str, &str, usize)] = &[
     ("sha256", "std.crypto.hash.sha256", 1),
     ("sha256_bytes", "std.crypto.hash.sha256_bytes", 1),
+    ("hmac_sha256", "std.crypto.hash.hmac_sha256", 2),
+    ("verify_hmac_sha256", "std.crypto.hash.verify_hmac_sha256", 3),
     ("sha256_framed", "std.crypto.hash.sha256_framed", 1),
     ("sha256_domain_framed", "std.crypto.hash.sha256_domain_framed", 2),
     ("sha256_nul_separated", "std.crypto.hash.sha256_nul_separated", 1),
@@ -153,6 +157,8 @@ fn worker_loop(rx: Receiver<NativeBoundaryCommand>, credit_window: usize) {
                     Ok(()) => match operation {
                         "std.crypto.hash.sha256" => native_unimplemented_operation(operation),
                         "std.crypto.hash.sha256_bytes" => native_unimplemented_operation(operation),
+                        "std.crypto.hash.hmac_sha256" => native_unimplemented_operation(operation),
+                        "std.crypto.hash.verify_hmac_sha256" => native_unimplemented_operation(operation),
                         "std.crypto.hash.sha256_framed" => native_unimplemented_operation(operation),
                         "std.crypto.hash.sha256_domain_framed" => native_unimplemented_operation(operation),
                         "std.crypto.hash.sha256_nul_separated" => native_unimplemented_operation(operation),

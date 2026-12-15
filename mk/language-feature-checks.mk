@@ -10,7 +10,7 @@ pattern-matching-support-check:
 # Validates string capture pattern parsing, typing, and lowering.
 string-pattern-matching-check:
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_string_capture_pattern_in_case_clause -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_string_capture_pattern_in_let_binding -- --exact
+	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_string_capture_pattern_in_bare_refutable_binding -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_string_capture_pattern_in_function_clause -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_string_capture_pattern_in_lambda_parameter -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::rejects_elixir_style_string_capture_pattern -- --exact
@@ -38,7 +38,7 @@ binary-bitstring-processing-check: binary-descriptor-check binary-syntax-scaffol
 
 
 # Validates binary layout syntax parsing, typing, and lowering.
-binary-syntax-scaffold-check: tree-sitter-package-check tree-sitter-cli-check
+binary-syntax-scaffold-check: tree-sitter-package-check tree-sitter-cli-check binary-runtime-suite-check
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_binary_layout_expression_scaffold -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::expands_binary_layout_shape_captures_without_rewriting_descriptors -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::rejects_structural_arguments_for_binary_layout_shape_captures -- --exact
@@ -84,13 +84,14 @@ binary-syntax-scaffold-check: tree-sitter-package-check tree-sitter-cli-check
 		tests/binary/BinaryPatternTest.terl \
 		tests/binary/BinaryPropertyTest.terl
 
-	target/debug/terlc check std/binary/Binary.terl
-	target/debug/terlc check std/binary/BinaryTest.terl
-	target/debug/terlc test \
+binary-runtime-suite-check:
+	$(TERLC) check std/binary/Binary.terl
+	$(TERLC) check std/binary/BinaryTest.terl
+	$(TERLC) test \
 		std/binary \
 		tests/binary/BinaryDynamicSizeTest.terl \
 		std/vm/BitStringTest.terl
-	target/debug/terlc check std/vm/BitString.terl
+	$(TERLC) check std/vm/BitString.terl
 	$(TERLC_EXACT_TEST) compiler::typeck::core_intrinsic_test::vm_primitive_registry::vm_bitstring_intrinsics_have_closed_ids_and_return_types -- --exact
 	$(TERLC_EXACT_TEST) runtime::vm::bitstring::bitstring_test -- --nocapture
 	$(TERLC_EXACT_TEST) runtime::vm::memory::memory_test::limits_and_accounting::memory_logical_value_size_accounts_nested_structural_values_exactly -- --exact
@@ -244,7 +245,7 @@ shape-synonyms-check: shape-implications-check tree-sitter-package-check tree-si
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::expands_nested_shape_guards_and_substitutes_parameters -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::rejects_guard_parameter_substitution_from_non_value_pattern -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::composes_guarded_shape_with_comprehension_filter -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::expands_guarded_shape_in_let_pattern_as_case_assertion -- --exact
+	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::carries_guarded_shapes_into_grouped_let_success_guards -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::shapes_test::tests::carries_guarded_shapes_into_grouped_let_success_guards -- --exact
 	$(TERLC_EXACT_TEST) compiler::typeck::let_else_test::guarded_shape_grouped_let_typechecks_and_lowers_success_guards -- --exact
 	$(TERLC_EXACT_TEST) compiler::typeck::let_else_test::guarded_shape_grouped_let_keeps_fallback_outside_success_scope -- --exact

@@ -4,6 +4,7 @@
  */
 module release_promotion.PublicationBundle.
 
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String, Unit}.
@@ -96,7 +97,7 @@ candidate_plan_source(root: String, publication_plan: Json): Result[String, Stri
         Ok(candidate) <- Json.parse(source);
         Ok(schema_value) <- candidate.get("schema");
         Ok(schema) <- schema_value.as_string();
-        true <- schema == "terlan.release-candidate-plan.v1";
+        true <- schema == ReportContract.candidate_plan();
         Ok(version_value) <- candidate.get("version");
         Ok(version) <- version_value.as_string();
         true <- version == publication_version;
@@ -112,7 +113,7 @@ stage(root: String, staging: String, plan: Json): Result[Unit, String] ->
     when {
         Ok(schema) <- plan.get("schema");
         Ok(schema_name) <- schema.as_string();
-        true <- schema_name == "terlan.publication-plan.v1";
+        true <- schema_name == "terlan.publication-plan";
         Ok(rows) <- plan.get("artifacts");
         Ok(values) <- Json.required_field_rows(rows, ["path", "sha256"], ["size_bytes"], []);
         true <- not List.is_empty(values);
@@ -154,9 +155,9 @@ pub seal_plan(root: String, plan: Json, output: String): Bool ->
                 staged
                     and parent_ready
                     and (case Directory.copy_tree_excluding(staging, output, []) {
-    Ok(Unit) -> true;
-    Err(_reason) -> false
-});
+                        Ok(Unit) -> true;
+                        Err(_reason) -> false
+                    });
             let cleaned =
                 case Directory.remove_all(staging) {
                     Ok(Unit) -> true;

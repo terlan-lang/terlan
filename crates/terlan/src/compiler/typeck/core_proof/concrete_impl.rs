@@ -6,13 +6,13 @@ use super::*;
 #[path = "concrete_impl_test.rs"]
 mod tests;
 
-/// Materializes checked, non-generic implementations as ordinary typed functions.
+/// Materializes checked, non-generic impl declarations as ordinary typed functions,
+/// retaining generic parameters and bounds declared by individual methods.
 /// The trait identity is metadata, never inferred from the generated symbol.
 pub(crate) fn core_syntax_concrete_impl_functions(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
-    template_prop_order: &HashMap<String, Vec<String>>,
 ) -> Vec<CoreFunction> {
     let mut functions = Vec::new();
     let type_refs = trait_type_refs(resolved);
@@ -38,6 +38,11 @@ pub(crate) fn core_syntax_concrete_impl_functions(
         let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
         let trait_name = canonical_trait_name(head, resolved);
         for method in methods {
+            let Some(generic_bounds) =
+                core_generic_bounds_from_texts(&method.generic_bounds, &method.generic_params)
+            else {
+                continue;
+            };
             let locals = function_value_parameter_names(&method.params);
             let identity = CoreTraitMethodIdentity {
                 trait_name: trait_name.clone(),
@@ -68,8 +73,8 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                 trait_method: Some(identity),
                 arity: method.params.len(),
                 public: *is_public,
-                generic_params: Vec::new(),
-                generic_bounds: Vec::new(),
+                generic_params: method.generic_params.clone(),
+                generic_bounds,
                 native_operation: None,
                 params: method
                     .params
@@ -85,14 +90,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                 clauses: method
                     .clauses
                     .iter()
-                    .map(|clause| {
-                        core_function_clause_summary(
-                            clause,
-                            receiver_methods,
-                            template_prop_order,
-                            &locals,
-                        )
-                    })
+                    .map(|clause| core_function_clause_summary(clause, receiver_methods, &locals))
                     .collect(),
             });
         }

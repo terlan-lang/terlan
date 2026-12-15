@@ -11,7 +11,7 @@ stdlib-help:
 	@echo "  make stdlib-release-check - run stdlib-check plus release-scale stdlib tests"
 	@echo "  make stdlib-build-interfaces - regenerate the stdlib binary interface bundle"
 	@echo "  make stdlib-doc-format-check - verify stdlib TypeDoc block marker spacing"
-	@echo "  make stdlib-summary-drift-check - verify regenerated stdlib summaries match committed artifacts"
+	@echo "  make stdlib-summary-drift-check - check the generated interface bundle against stdlib sources"
 	@echo "  make stdlib-embedded-interface-contract-check - verify canonical embedded std summaries"
 	@echo "  make stdlib-js-bindings-drift-check - verify generated std.js bindings match pinned TypeScript inputs"
 	@echo "  make stdlib-js-review-surface-check - verify generated std.js manifests and provenance headers"
@@ -132,7 +132,7 @@ stdlib-http-security-check:
 
 stdlib-log-check:
 	@$(TERLC) test std/log/LogTest.terl
-	@$(EXACT_CARGO_TEST) -p terlan compiler::typeck::core_intrinsic_test::syntax_output_lowering_to_core_maps_all_std_log_levels_to_runtime_capability -- --exact
+	@$(TERLC_EXACT_TEST) compiler::typeck::core_intrinsic_test::surface_intrinsics::syntax_output_lowering_to_core_preserves_std_log_source_calls -- --exact
 
 stdlib-sync-check:
 	@$(TERLC) test std/sync

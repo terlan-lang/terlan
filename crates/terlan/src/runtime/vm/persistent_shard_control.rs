@@ -2,9 +2,14 @@
 
 #[cfg(test)]
 use std::ffi::OsStr;
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use std::fs::File;
+use std::fs::{self, OpenOptions};
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use std::io::Read;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,11 +27,13 @@ const MAX_IDENTITY_BYTES: usize = 64 * 1024;
 const MAX_CONTINUATIONS: usize = 65_536;
 static NEXT_EVENT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Parent-owned private directory used by one persistent child generation.
 pub(crate) struct PersistentShardControl {
     directory: tempfile::TempDir,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl PersistentShardControl {
     /// Creates a fresh channel and adds its path to a child command's environment.
     pub(crate) fn attach(command: &mut Command) -> Result<Self, String> {
@@ -112,6 +119,7 @@ fn publish_to(directory: &Path, process_id: u32, image: &VmSealedShardImage) -> 
     Ok(())
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn drain_directory(directory: &Path, child_id: u32) -> Result<Vec<VmSealedShardImage>, String> {
     let expected_prefix = format!("{child_id:010}-");
     let mut paths = Vec::new();
@@ -146,6 +154,7 @@ fn drain_directory(directory: &Path, child_id: u32) -> Result<Vec<VmSealedShardI
         .collect()
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn read_event(path: &Path, child_id: u32) -> Result<VmSealedShardImage, String> {
     let mut input = File::open(path)
         .map_err(|error| control_error(format!("open admission event: {error}")))?;
@@ -205,6 +214,7 @@ fn encode_event(process_id: u32, image: &VmSealedShardImage) -> Result<Vec<u8>, 
     Ok(output)
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn decode_event(bytes: &[u8], child_id: u32) -> Result<VmSealedShardImage, String> {
     let mut input = EventDecoder::new(bytes);
     if input.take(EVENT_MAGIC.len())? != EVENT_MAGIC {
@@ -250,11 +260,13 @@ fn decode_event(bytes: &[u8], child_id: u32) -> Result<VmSealedShardImage, Strin
         .map_err(|error| control_error(format!("invalid sealed image evidence: {error:?}")))
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 struct EventDecoder<'a> {
     bytes: &'a [u8],
     position: usize,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl<'a> EventDecoder<'a> {
     const fn new(bytes: &'a [u8]) -> Self {
         Self { bytes, position: 0 }

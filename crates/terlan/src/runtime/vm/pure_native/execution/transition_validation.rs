@@ -47,15 +47,15 @@ pub(crate) fn validate_transition_arguments(
             "error[pure_native_transition_arguments]: Receive transition requires 0 scalar or 3 typed arguments, received {} arguments",
             arguments.len()
         )),
-        TvmTransitionOperation::Spawn if arguments.len() != 1 => Err(format!(
+        TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached if arguments.len() != 1 => Err(format!(
             "error[pure_native_transition_arguments]: Spawn transition requires one native entry identity, received {} arguments",
             arguments.len()
         )),
-        TvmTransitionOperation::Spawn if arguments[0] <= 0 => Err(
+        TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached if arguments[0] <= 0 => Err(
             "error[pure_native_transition_arguments]: Spawn entry must be a positive native identity"
                 .to_string(),
         ),
-        TvmTransitionOperation::Spawn => Ok(()),
+        TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached => Ok(()),
         TvmTransitionOperation::Timer if arguments.len() != 1 => Err(format!(
             "error[pure_native_transition_arguments]: Timer transition requires one positive delay, received {} arguments",
             arguments.len()

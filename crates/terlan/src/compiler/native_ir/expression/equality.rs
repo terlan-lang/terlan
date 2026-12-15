@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use crate::runtime::native_image::managed::{
-    encode_list_empty_operation, managed_binary_semantic_id, managed_bytes_semantic_id,
-    managed_string_semantic_id, SemanticTypeId,
+    encode_list_empty_operation, encode_string_byte_size_operation, managed_binary_semantic_id,
+    managed_bytes_semantic_id, managed_string_semantic_id, SemanticTypeId,
 };
 use crate::terlan_typeck::CoreExpr;
 
@@ -23,6 +23,27 @@ pub(super) fn managed_equality_semantic(ty: NativeType) -> Option<SemanticTypeId
         _ => None,
     }
 }
+
+/// Inspect the lowered operand so contextual casts have already been checked.
+/// A computed expression must still execute even if it returns an empty string.
+pub(super) fn is_empty_string_literal(expr: &NativeExpr) -> bool {
+    matches!(expr, NativeExpr::ManagedLiteral { encoded }
+        if super::encode_string_literal("").is_ok_and(|empty| encoded.as_ref() == empty.as_slice()))
+}
+
+/// The existing byte-size operation validates the actor-owned UTF-8 value.
+pub(super) fn string_is_empty(value: NativeExpr) -> NativeExpr {
+    NativeExpr::Binary {
+        operator: super::NativeBinaryOperator::Equal,
+        operand_type: NativeType::Int,
+        left: Box::new(NativeExpr::ManagedOperation {
+            encoded: encode_string_byte_size_operation().into(),
+            args: vec![value],
+        }),
+        right: Box::new(NativeExpr::Int(0)),
+    }
+}
+
 pub(super) fn lower_equality_operand(
     expr: &CoreExpr,
     expected: NativeType,

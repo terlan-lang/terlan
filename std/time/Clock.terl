@@ -21,3 +21,10 @@ pub unix_time_ns(): Int.
  */
 @compiler.native
 pub monotonic_time_ns(): Int.
+
+/**
+ * Wait at least this many elapsed milliseconds on a native worker.
+ * Negative durations return false without waiting. Zero returns immediately.
+ */
+@compiler.native
+pub sleep_ms(milliseconds: Int): Bool.

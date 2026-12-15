@@ -37,3 +37,13 @@ else()
     -Werror
   )
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_test(NAME cpp_public_inventory
+    COMMAND ${CMAKE_COMMAND}
+      -DEXTRACTOR=$<TARGET_FILE:terlan-cpp-metadata-extractor>
+      -DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/fixtures
+      -DOUT=${CMAKE_CURRENT_BINARY_DIR}/public-inventory.json
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/check_inventory.cmake)
+endif()

@@ -10,8 +10,8 @@ use super::support::{declaration_is_compiler_pure, sanitize_html_text};
 use super::{
     render_constructor_signature, render_function_signature, render_method_signature,
     render_purity_marked_signature, render_raw_shape_signature, render_struct_signature,
-    render_syntax_param_signature, render_syntax_trait_method_signature,
-    render_trait_impl_signature, render_trait_signature, render_type_signature,
+    render_syntax_trait_method_signature, render_trait_impl_signature, render_trait_signature,
+    render_type_signature,
 };
 
 /// Renders syntax-output module documentation as a static HTML reference page.
@@ -628,17 +628,9 @@ fn render_impl_methods_html(methods: &[SyntaxImplMethodOutput]) -> String {
         .iter()
         .map(|method| {
             format!(
-                "<li><code>{}({}): {}.</code></li>",
-                sanitize_html_text(&method.name),
-                sanitize_html_text(
-                    &method
-                        .params
-                        .iter()
-                        .map(render_syntax_param_signature)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                sanitize_html_text(&method.return_type.text),
+                "<li><code>{}</code>{}</li>",
+                sanitize_html_text(&super::impl_method_signature(method)),
+                render_inline_docs_suffix(&method.docs),
             )
         })
         .collect::<Vec<_>>()

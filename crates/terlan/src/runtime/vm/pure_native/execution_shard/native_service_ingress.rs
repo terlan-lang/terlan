@@ -5,10 +5,12 @@ use crate::runtime::vm::native_value::{from_native, to_native};
 
 impl PureNativeExecutionShard {
     pub(crate) fn has_native_service(&self, wait: &PureNativeCapabilityWait) -> bool {
-        self.execution
-            .managed_ref()
-            .native_services()
-            .is_some_and(|services| services.contains(&wait.request.operation))
+        crate::std_native_packages::actor_context_binding(&wait.request.operation).is_some()
+            || self
+                .execution
+                .managed_ref()
+                .native_services()
+                .is_some_and(|services| services.contains(&wait.request.operation))
     }
 
     /// Executes a host-granted synchronous context on its owner. These grants
@@ -35,6 +37,35 @@ impl PureNativeExecutionShard {
                 suspension.request_id(),
                 suspension.continuation_id(),
             )?;
+            self.ensure_owner_not_cancelled(owner)?;
+            if let Some(binding) =
+                crate::std_native_packages::actor_context_binding(&wait.request.operation)
+            {
+                let arguments = wait.request.package_arguments.as_ref().ok_or(
+                    "error[native_service.arguments]: actor call has no decoded package arguments",
+                )?;
+                binding
+                    .validate_arity(arguments.len())
+                    .map_err(|error| error.to_string())?;
+                let arguments = arguments
+                    .iter()
+                    .map(to_native)
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(String::from)?;
+                let process = self
+                    .actors
+                    .processes()
+                    .get(owner)
+                    .ok_or("error[native_service.actor]: missing actor owner")?;
+                let mut snapshot = terlan_std_native::service::ActorContext {
+                    metadata: process.request_context.clone(),
+                    cancelled: process.request_work_cancelled(),
+                };
+                return binding
+                    .call(&mut snapshot, &arguments)
+                    .map(from_native)
+                    .map_err(|error| error.to_string());
+            }
             let services = self.execution.managed_ref().native_services().ok_or(
                 "error[native_service.unavailable]: image has no granted service contexts",
             )?;
@@ -68,6 +99,7 @@ impl PureNativeExecutionShard {
         self.complete_capability_value(owner, suspension, &wait.request.result_type, &value)
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(crate) fn resume_resident_native_service_call(
         &mut self,
         owner: VmProcessId,
@@ -82,3 +114,7 @@ impl PureNativeExecutionShard {
 #[cfg(test)]
 #[path = "native_service_ingress_test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actor_context_ingress_test.rs"]
+mod actor_context_tests;

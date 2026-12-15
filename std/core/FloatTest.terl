@@ -1,6 +1,6 @@
 module std.core.FloatTest.
 
-import std.core.Float.{FloatDomainError, FloatOverflow, FloatPole, abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, checked_exp, checked_log, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
+import std.core.Float.{FloatDomainError, FloatOverflow, FloatPole, abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, checked_add, checked_div, checked_exp, checked_log, checked_mul, checked_sub, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.core.Result.{Err, Ok}.
@@ -251,3 +251,37 @@ pub checked_logarithm_distinguishes_zero_and_negative_inputs(): Bool ->
         and (-0.0).checked_log() == Err(FloatPole)
         and (-1.0).checked_log() == Err(FloatDomainError)
         and 1.0.checked_log() == Ok(0.0).
+
+@test
+pub checked_sums_respect_rounding_and_sign(): Bool ->
+    let largest = 1.7976931348623157e308;
+    let negative = 0.0 - largest;
+    largest.checked_add(largest) == Err(FloatOverflow)
+        and negative.checked_add(negative) == Err(FloatOverflow)
+        and largest.checked_sub(negative) == Err(FloatOverflow)
+        and negative.checked_sub(largest) == Err(FloatOverflow)
+        and largest.checked_add(1.0) == Ok(largest)
+        and largest.checked_sub(largest) == Ok(0.0)
+        and 5e-324.checked_add(5e-324) == Ok(1e-323).
+
+@test
+pub checked_products_cover_finite_and_overflow_boundaries(): Bool ->
+    let half = 8.988465674311579e307;
+    half.checked_mul(2.0) == Ok(1.7976931348623157e308)
+        and half.checked_mul(-2.0000000000000004) == Err(FloatOverflow)
+        and 1e300.checked_mul(1e300) == Err(FloatOverflow)
+        and 1e300.checked_mul(0.0) == Ok(0.0)
+        and 5e-324.checked_mul(2.0) == Ok(1e-323)
+        and 5e-324.checked_mul(0.5) == Ok(0.0).
+
+@test
+pub checked_quotients_distinguish_tiny_divisors_from_zero(): Bool ->
+    let half = 8.988465674311579e307;
+    half.checked_div(0.5) == Ok(1.7976931348623157e308)
+        and half.checked_div(-0.49999999999999994) == Err(FloatOverflow)
+        and 1.0.checked_div(5e-324) == Err(FloatOverflow)
+        and 5e-324.checked_div(5e-324) == Ok(1.0)
+        and 1.0.checked_div(-2.0) == Ok(-0.5)
+        and 1.0.checked_div(-0.0) == Err(FloatPole)
+        and (-1.0).checked_div(0.0) == Err(FloatPole)
+        and 0.0.checked_div(-0.0) == Err(FloatDomainError).

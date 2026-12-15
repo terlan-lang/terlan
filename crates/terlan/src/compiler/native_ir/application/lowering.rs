@@ -45,12 +45,10 @@ pub(super) fn lower_selected_application(
         profile_dependencies,
     } = candidate_analysis::analyze_candidates(candidates, selected, candidate_resolvers);
     let candidate_core_types = candidate_core_types(candidates);
-    let dynamic_parameter_targets =
-        dynamic_targets::candidate_parameter_targets(candidates, selected, candidate_resolvers);
-    let referenced_dynamic_targets = dynamic_parameter_targets
-        .values()
-        .flat_map(|targets| targets.iter().copied())
-        .collect::<HashSet<_>>();
+    let dynamic_targets::CallbackTargets {
+        by_candidate: dynamic_parameter_targets,
+        referenced: referenced_dynamic_targets,
+    } = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
     let mut suspending = application_suspending_candidates.clone();
     let suspension_count = suspending.len();
     suspending.retain(|candidate| !opaque_dynamic_boundaries.contains(candidate));
@@ -667,6 +665,19 @@ pub(super) fn lower_selected_application(
                         &native_function_labels,
                         &call_profile_gaps,
                     );
+                    trace_native_aot(
+                        started,
+                        "profile-gap",
+                        format_args!(
+                            "function={} reason={} body={:#?}",
+                            native_function_labels
+                                .get(&native_index)
+                                .map(String::as_str)
+                                .unwrap_or("<unknown>"),
+                            reason,
+                            native.body,
+                        ),
+                    );
                     call_profile_gaps.insert(native_index, reason);
                     if !recursive_seed {
                         if call_profiles.remove(&native_index).is_some() {
@@ -962,15 +973,11 @@ pub(super) fn lower_selected_application(
             }
         };
         for (core_index, (module, mut local_lifted, local_export_ids)) in outputs {
-            for id in local_export_ids {
-                if !export_ids.insert(id) {
-                    return Err(format!(
-                        "error[native_ir.export_identity]: module `{}` duplicates export identity {id}",
-                        cores[core_index].module,
-                    )
-                    .into());
-                }
-            }
+            module_assembly::merge_export_ids(
+                &mut export_ids,
+                local_export_ids,
+                &cores[core_index].module,
+            )?;
             lifted_functions.append(&mut local_lifted);
             if let Some(module) = module {
                 modules.push(module);

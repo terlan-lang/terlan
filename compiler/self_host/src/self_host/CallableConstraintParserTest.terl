@@ -1,0 +1,18 @@
+module self_host.CallableConstraintParserTest.
+
+import self_host.CallableConstraintParser.
+import std.collections.List.
+
+@test
+pub rejects_trailing_constraints(): Bool ->
+    not CallableConstraintParser.parse("[RequestFilter[Filter]]").valid
+        and not CallableConstraintParser.parse("[]").valid
+        and CallableConstraintParser.parse("").valid.
+
+@test
+pub reads_head_constraints_with_nested_types(): Bool ->
+    let head = CallableConstraintParser.head("run[T: Read + Decode[(String) -> Int]](value: T): Int");
+    head.source == "run[T](value: T): Int"
+        and head.constraints.valid
+        and List.length(head.constraints.values) == 2
+        and not CallableConstraintParser.with_suffix(head.constraints, "[Read[T]]").valid.

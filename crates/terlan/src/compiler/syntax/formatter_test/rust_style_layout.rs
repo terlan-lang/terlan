@@ -416,3 +416,28 @@ pub report(): Json -> Json.object().put("schema", Json.string("terlan.release.re
 
     assert_eq!(twice, once);
 }
+
+#[test]
+fn wrapped_boolean_operands_keep_their_continuation_depth() {
+    for operator in ["and", "or"] {
+        let source = format!(
+            r#"module nested_operands.
+pub check(value: String): Bool ->
+    value != "" {operator} not matches(value, "a-long-literal-that-forces-a-wrapped-call-even-without-a-preceding-boolean-expression-123456789") {operator} value != "unknown".
+"#
+        );
+        let output = format_source_module(&source).unwrap();
+        assert!(
+            output.contains(&format!(
+                "\n        {operator} not matches(\n            value,"
+            )),
+            "{output}"
+        );
+        assert!(
+            output.contains(&format!("\n        )\n        {operator} value")),
+            "{output}"
+        );
+        parse_module(&output).unwrap();
+        assert_eq!(format_source_module(&output).unwrap(), output);
+    }
+}

@@ -97,7 +97,7 @@ impl Drop for TestRepo {
 }
 
 const COMPLETE_MAKEFILE: &str = r#"
-typed-template-render-mode-check: vm-live-template-client-protocol-check typed-template-interpolation-check
+typed-template-render-mode-check: vm-live-template-stream-check typed-template-interpolation-check
 	node editors/vscode/test/template_links_test.js
 	$(RUST_TEST) -p terlan --bin terlan-quality typed_template_render_mode_test
 	$(CARGO) run -p terlan --bin terlan-quality --quiet -- typed-template-render-mode

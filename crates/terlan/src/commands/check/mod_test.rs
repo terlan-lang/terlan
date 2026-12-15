@@ -246,6 +246,9 @@ fn check_dir_phase_manifest_path_uses_file_stem_for_file_root() {
 #[test]
 fn ordinary_directory_check_publishes_incremental_core_cache() {
     let root = crate::support::test_fs::temp_dir("check", "automatic_incremental_cache");
+    // Keep the shared implementation cache inside this fixture even when
+    // the temporary directory sits under another repository.
+    std::fs::create_dir(root.join(".git")).expect("fixture repository");
     let source_root = root.join("src");
     std::fs::create_dir_all(source_root.join("app")).expect("source root");
     std::fs::write(
@@ -268,7 +271,7 @@ fn ordinary_directory_check_publishes_incremental_core_cache() {
     };
     assert_eq!(check(), std::process::ExitCode::SUCCESS);
     assert!(crate::commands::interface_cache::read_manifest(&cache, "app.Main").is_some());
-    let checked_entries = std::fs::read_dir(cache.join("checked-v2"))
+    let checked_entries = std::fs::read_dir(root.join(".terlan/compiler-cache/checked-v2"))
         .expect("checked cache buckets")
         .flatten()
         .flat_map(|bucket| {
@@ -341,5 +344,155 @@ fn directory_rechecks_after_the_last_provider_disappears() {
         std::fs::write(&provider, valid).unwrap();
         assert_eq!(check("warm"), std::process::ExitCode::SUCCESS);
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn selected_check_revalidates_reachable_receiver_declarations() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src/app");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(
+        root.path().join("terlan.toml"),
+        "[package]\nname = \"check-provider\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\n",
+    ).unwrap();
+    let main = src.join("Main.terl");
+    std::fs::write(
+        &main,
+        r#"module app.Main.
+import app.Sample.{Sample}.
+pub identity(value: Sample): Sample -> value.
+"#,
+    )
+    .unwrap();
+    let check = || {
+        run(
+            CliCommand {
+                verb: Some("check".into()),
+                args: vec![main.to_string_lossy().into_owned()],
+            },
+            CliState {
+                cache_dir: Some(root.path().join("cache")),
+                ..CliState::default()
+            },
+        )
+    };
+    for (reference, status) in [("Validate", 0), ("Validate[Sample]", 1), ("Validate", 0)] {
+        std::fs::write(
+            src.join("Sample.terl"),
+            format!(
+                r#"module app.Sample.
+pub struct Sample {{ count: Int }}.
+pub trait Validate[T] {{ (value: T) validate(): Bool. }}.
+pub impl {reference} for Sample {{
+    (value: Sample) validate(): Bool -> value.count > 0.
+}}.
+"#
+            ),
+        )
+        .unwrap();
+        assert_eq!(check(), std::process::ExitCode::from(status), "{reference}");
+    }
+}
+
+#[test]
+fn imported_type_conflicts_belong_only_to_resolution() {
+    let root = crate::support::test_fs::temp_dir("check", "import_conflict");
+    let source = root.join("src");
+    let probe = source.join("probe");
+    let manifests = root.join("phases");
+    std::fs::create_dir_all(&probe).unwrap();
+    std::fs::write(
+        probe.join("Scalar.terl"),
+        "module probe.Scalar.\npub type Scalar = Int.\npub from_int(value: Int): Scalar -> value.\n",
+    ).unwrap();
+    std::fs::write(
+        probe.join("Tensor.terl"),
+        "module probe.Tensor.\npub type Tensor = Int.\npub type Scalar = Float.\n",
+    )
+    .unwrap();
+    let primary = "import probe.Scalar.{from_int as scalar_int}.";
+    for (first, second) in [
+        (primary, "import probe.Tensor."),
+        (primary, "import probe.Tensor.{Scalar}."),
+        ("import probe.Tensor.", primary),
+        ("import probe.Tensor.", "import probe.Scalar."),
+        ("import probe.Tensor.", "import probe.Scalar.{*}."),
+        ("import probe.Tensor.", "import probe.Scalar.Scalar."),
+    ] {
+        let text = format!("module probe.Consumer.\n{first}\n{second}\npub value(): Int -> 1.\n");
+        std::fs::write(probe.join("Consumer.terl"), &text).unwrap();
+        let path = check_dir_phase_manifest_path(&manifests, "probe.Consumer");
+        if path.exists() {
+            std::fs::remove_file(&path).unwrap();
+        }
+        let status = super::directory::run_check_dir(
+            source.to_str().unwrap(),
+            CliState {
+                cache_dir: Some(root.join("cache")),
+                ..CliState::default()
+            },
+            Some(&manifests),
+            Some(&[]),
+        );
+        assert_eq!(status, std::process::ExitCode::from(1), "{text}");
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let phases = manifest["phases"].as_array().unwrap();
+        let phase = |name: &str| phases.iter().find(|p| p["name"] == name).unwrap();
+        let errors = phase("resolve")["diagnostics"].as_array().unwrap();
+        assert_eq!(errors.len(), 1, "{text}\n{phases:?}");
+        let message = errors[0]["message"].as_str().unwrap();
+        assert!(
+            message.contains("probe.Scalar.Scalar") && message.contains("probe.Tensor.Scalar"),
+            "{message}"
+        );
+        assert!(
+            phase("typecheck")["diagnostics"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{text}\n{phases:?}"
+        );
+        assert_eq!(phase("core")["status"], "skipped");
+        assert_eq!(manifest["core_ir_hash"], 0);
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn selected_results_are_retired_in_order_and_workers_stop_on_failure() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Output<'a>(usize, &'a AtomicUsize);
+    impl Drop for Output<'_> {
+        fn drop(&mut self) {
+            self.1.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    for workers in [1, 2, 4] {
+        for stop in [0, 5, 85] {
+            let live = AtomicUsize::new(0);
+            let peak = AtomicUsize::new(0);
+            let mut visited = Vec::new();
+            let result = super::project::check_in_order(
+                85,
+                workers,
+                |index| {
+                    let count = live.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(count, Ordering::SeqCst);
+                    Output(index, &live)
+                },
+                |index, output| {
+                    assert_eq!(output.0, index);
+                    visited.push(index);
+                    index != stop
+                },
+            )
+            .unwrap();
+            assert_eq!(result, stop == 85);
+            assert_eq!(visited, (0..85.min(stop + 1)).collect::<Vec<_>>());
+            assert_eq!(live.load(Ordering::SeqCst), 0);
+            assert!(peak.load(Ordering::SeqCst) <= workers + 1);
+        }
     }
 }

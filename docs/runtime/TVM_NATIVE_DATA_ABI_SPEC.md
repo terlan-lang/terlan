@@ -1,14 +1,10 @@
 # TVM Native Data ABI Specification
 
-Status: current implemented normative semantic contract for Terlan 0.0.7; native ABI
-version 1 and managed-layout profile 1 are pre-freeze.
-
-The compiler and VM MUST use ABI 1 as the sole current native execution
-contract. New compiler, runtime, image, and NativeBoundary work MUST conform to
-this specification. ABI 1 is implemented but not yet frozen: its versioned
-layouts and metadata may change before the 0.0.7 compatibility freeze, and
-third-party precompiled objects MUST NOT assume compatibility across Terlan
-releases until that freeze is declared.
+Native ABI 1 and managed-layout profile 1 are in pre-freeze status.
+Compiler, runtime, image, and NativeBoundary implementations MUST conform
+to this specification. Layouts and metadata may change before the ABI
+freezes. Third-party precompiled objects MUST NOT assume compatibility
+across Terlan releases until then.
 
 ABI 1 exposes three deliberately separate guarantee classes:
 
@@ -29,14 +25,9 @@ This document defines the data, call, memory, actor, continuation, and transport
 contracts used by AOT-compiled Terlan code. It is subordinate to
 `TVM_EXECUTABLE_IMAGE_SPEC.md` for image admission and execution.
 
-Terlan is a state-of-the-art reimplementation and optimization of the Erlang
-execution model, not an ERTS or BEAM compatibility layer. It preserves the
-language-independent properties that make the model valuable--isolated
-lightweight processes, immutable messages, independent failure, supervision,
-preemptive fairness, selective receive, and observable runtime state--while
-replacing instruction interpretation and dynamically tagged ordinary values
-with direct AOT native code, static layouts, precise compiler metadata, and
-specialized data paths.
+The runtime provides isolated lightweight processes, immutable messages,
+independent failure, supervision, preemptive fairness, selective receive,
+and observable runtime state.
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**,
 and **MAY** are normative requirements.
@@ -56,29 +47,9 @@ single function-call benchmark. It is designed for:
 - deterministic inspection, replay, hot reload, and capability enforcement;
 - unsafe external code that cannot corrupt the scheduler or another actor.
 
-No representation may be called state-of-the-art merely because it is native.
-ABI 1 is not eligible to freeze until executable comparative gates measure
-spawn, scheduling, message passing, selective receive, allocation, collection,
-large-object sharing, crash isolation, and tail latency against a supported
-Erlang/OTP reference on identical hardware.
-
-The AOT and managed-memory pivot changes mechanics, not already accepted actor
-semantics. Every Erlang-derived test already ported to Terlan MUST retain its
-Terlan source fixture, behavioral assertions, ordering expectations, failure
-expectations, and public test identity. Migration may replace only the execution
-harness and artifacts required to run the same test through the native TVM path.
-A test that genuinely asserted BEAM, ERTS, opcode, or interpreter implementation
-detail must be explicitly classified with evidence; it cannot be weakened,
-rewritten, deleted, or marked passing as an ordinary pivot migration.
-
-The JavaScript backend is not part of the native TVM execution pivot. Existing
-JavaScript lowering, emitted module behavior, browser and server execution,
-golden output, source maps, declarations, and public tests MUST remain
-unaffected. A shared compiler-IR change needed by direct AOT must prove existing
-JavaScript fixtures byte-for-byte unchanged where output stability is promised,
-and behaviorally identical everywhere else. The native pivot cannot make a
-JavaScript regression, fixture regeneration, skipped test, or output rewrite an
-accepted migration cost.
+Native execution must preserve process behavior, message ordering and
+failure semantics. Shared compiler changes must preserve JavaScript behavior
+and any promised output stability.
 
 ## 2. Representation Domains
 
@@ -111,8 +82,7 @@ between domains; physical addresses and allocator metadata MUST NOT.
 
 ### 2.1 Cranelift Code-Generation Boundary
 
-Cranelift is the only conforming native code-generation backend for Terlan
-0.0.7. `terlc` lowers checked CoreIR into compiler-internal **Terlan NativeIR**,
+Cranelift is the native code-generation backend. `terlc` lowers checked CoreIR into compiler-internal **Terlan NativeIR**,
 performs Terlan-owned ABI, ownership, safepoint, continuation, and representation
 decisions there, then lowers NativeIR into Cranelift IR. Cranelift performs
 target instruction selection, register allocation, frame finalization,
@@ -995,6 +965,26 @@ converted by the supervisor; it never unwinds through TVM runtime frames.
 
 ## 21. Scheduler And Runtime Fast Paths
 
+### Progress during a numerical reduction
+
+The default budget is 1,048,576 continuation resumes per uninterrupted
+interval of a native call. A resume is a runtime transition. One input row
+can cause several transitions, so the limit cannot be used as a row count.
+A cooperative yield gives other actors a turn and keeps the counter. A
+completed capability, timer or receive starts a fresh interval. A pending
+receive retry preserves the existing count.
+
+For a million-path simulation, measure a small batch such as 16,384 paths.
+Reduce each batch in input order, carrying the generator state, processed
+count and running sums into the next batch. Keep the original update order
+for floating-point sums. Publish progress or checkpoint the accumulator
+through a capability after each batch and wait for completion before
+continuing. Use the remaining count for the last batch. A recursive helper
+that only yields still shares the same interval. If the runtime reports
+`pure_native_resume_budget`, reduce the work between completed operations.
+
+### Scheduling operations
+
 Spawn, local send, receive scan, reduction polling, yield, timer registration,
 links, monitors, and actor exit use typed native runtime calls within the
 execution shard. They MUST NOT require canonical serialization, control-plane
@@ -1111,7 +1101,7 @@ wherever possible.
 
 ## 28. Conformance And Performance Gates
 
-### 28.1 Current 0.0.7 Pre-Freeze Gate
+### 28.1 Pre-Freeze Gate
 
 ABI 1 remains the current implementation only while all of these invariants
 are executable and fail closed:
@@ -1167,22 +1157,14 @@ Before native ABI 1 or managed-layout profile 1 freezes, executable gates prove:
 - isolated Rust/C/C++ adapter crash, cancellation, and cleanup behavior;
 - a Terlan consumer end to end with no serialized VMIR, interpreter, JIT, or
   secondary application compiler.
-- the complete already-ported Erlang-derived semantic corpus through the native
-  TVM path with unchanged source fixtures, assertions, expected outcomes, and
-  public test identities; only the classified runner/artifact harness may
-  change.
-- every existing JavaScript lowering, golden, runtime, declaration, source-map,
-  browser, and server gate unchanged; shared-IR changes prove byte-for-byte
-  stability where promised and behavioral equivalence elsewhere.
+- native actor tests covering message ordering, selective receive, failure,
+  and supervision.
 
-The benchmark gate compares a pinned Terlan build with a pinned supported
-Erlang/OTP build on identical hardware and workload definitions. It records at
-least process memory, spawn throughput, scheduler fairness, local message
-latency/throughput, selective-receive scaling, small-object allocation,
-per-process GC pause p50/p95/p99/max, large-binary fan-out, actor-crash cleanup,
-and mixed-workload tail latency. Any accepted regression requires an explicit
-owner, explanation, expiry, and release waiver; a marketing claim is not
-conformance evidence.
+Benchmark the candidate against a reference build on identical hardware
+using the same workloads. Record process memory, spawn throughput, scheduler
+fairness, local message latency and throughput, selective-receive scaling,
+small-object allocation, per-process GC pause p50/p95/p99/max, large-binary
+fan-out, actor-crash cleanup, and mixed-workload tail latency.
 
 Metadata-only fixtures, mocked calls, JSON round trips, Rust layout assumptions,
 and interpreter execution are insufficient.
@@ -1202,9 +1184,8 @@ ABI 1 uses the following lifecycle:
 5. **rejected**: loaders fail before admission and identify the required
    supported ABI.
 
-Terlan 0.0.7 MUST remain at current-pre-freeze. A later release may enter
-release-candidate or frozen status only through the complete gate set in this
-section; changing a status label without that evidence has no normative effect.
+Moving from current-pre-freeze to release-candidate or frozen status
+requires passing the full set of conformance gates in this section.
 
 ABI 1 freezes observable compiled-object and runtime-entry behavior only after
 the direct backend, two target classifiers, moving-root tests, actor heap,

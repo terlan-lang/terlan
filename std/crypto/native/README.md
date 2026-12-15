@@ -1,7 +1,19 @@
 # Crypto Native Ownership
 
-The package owns maintained-provider calls for Ed25519, OS entropy, and pure
-SHA-256 operations. `std.crypto.Hash.sha256` is an explicit native declaration, not a
+The package owns maintained-provider calls for Ed25519, OS entropy, SHA-256
+and HMAC-SHA256. The HMAC bindings pass UTF-8 key and message bytes to
+`ring`. Signing returns the full tag as 64 lowercase hexadecimal characters.
+Verification rejects other encodings and delegates comparison to `ring`.
+
+`std.crypto.Aead` uses `ring` ChaCha20-Poly1305 with a fresh 12-byte nonce
+from `getrandom` for each encryption. Supply a dedicated 32-byte key as
+unpadded base64url. The wire value uses the same encoding for the nonce,
+ciphertext and full tag in that order. Associated data is the exact UTF-8
+context supplied by the caller. Opening returns no text until authentication
+and UTF-8 validation both succeed. Never log keys or decrypted values.
+Callers own key rotation, expiry, replay policy and payload limits.
+
+`std.crypto.Hash.sha256` is an explicit native declaration, not a
 compiler intrinsic. Text, bytes, and framed-field exports use the shared
 copied-value binding registry; compiler and VM execution do not select hashing
 behavior from source function names or a dedicated digest opcode.
@@ -24,3 +36,8 @@ registering blocking file work as a nonblocking copied-value operation.
 Tests cover standard vectors, binary and Unicode inputs, ordered framing,
 wrong argument shapes, source-body authority, compiled Terlan package calls,
 and rejection of the retired managed digest opcode.
+
+`std.crypto.Password` delegates salt generation, Argon2id hashing and password
+verification to RustCrypto on the native worker. The package accepts its own
+PHC profile only. Changing that profile requires a compatibility and rehash
+plan for existing records. Applications own password policy and rate limits.

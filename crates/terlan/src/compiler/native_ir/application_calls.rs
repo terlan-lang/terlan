@@ -18,20 +18,20 @@ pub(super) fn arguments_are_non_suspending(
 }
 
 /// Extracts the first suspending argument while preserving eager prefix order.
-pub(super) fn eager_argument_yield(
-    args: &[CoreExpr],
+pub(super) fn eager_argument_yield<'a>(
+    args: impl IntoIterator<Item = &'a CoreExpr> + Clone,
     depth: usize,
 ) -> Option<(YieldRegion, Vec<CoreExpr>)> {
-    for (yield_index, arg) in args.iter().enumerate() {
+    for (yield_index, arg) in args.clone().into_iter().enumerate() {
         let Some(mut region) = condition_yield_region_at_depth(arg, depth.saturating_add(1)) else {
             if !expr_is_scalar(arg) {
                 return None;
             }
             continue;
         };
-        let mut resumed = args.to_vec();
+        let mut resumed = args.clone().into_iter().cloned().collect::<Vec<_>>();
         let mut prefix = Vec::with_capacity(yield_index + region.prefix.len());
-        for (index, earlier) in args[..yield_index].iter().enumerate() {
+        for (index, earlier) in args.into_iter().take(yield_index).enumerate() {
             // In particular, preserve tagged-tuple discriminants across a
             // direct runtime transition; a literal needs no capture slot.
             if matches!(earlier, CoreExpr::Atom(_)) {

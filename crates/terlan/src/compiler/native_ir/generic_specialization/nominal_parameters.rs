@@ -416,7 +416,13 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
 ) -> bool {
     match ty {
         CoreType::Named(name) => parameters.contains(name),
-        CoreType::Apply { args, .. } | CoreType::Union(args) => args
+        CoreType::Apply { constructor, args } => {
+            parameters.contains(constructor)
+                || args
+                    .iter()
+                    .any(|ty| contains_generic_parameter(ty, parameters))
+        }
+        CoreType::Union(args) => args
             .iter()
             .any(|ty| contains_generic_parameter(ty, parameters)),
         CoreType::List(element) => contains_generic_parameter(element, parameters),

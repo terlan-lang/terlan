@@ -22,7 +22,9 @@ use super::style::TestOutputStyle;
 use super::vm_runner::run_discovered_terlan_vm_tests;
 use super::wasm::run_wasm_tests;
 use crate::commands::build::vm_artifact::native_debug::NativeDebugInput;
-use crate::commands::build::vm_artifact::native_image::compile_test_native_image_owned;
+use crate::commands::build::vm_artifact::native_image::{
+    compile_test_native_image_owned, TestImageOptions,
+};
 use crate::commands::dev_dependencies;
 use crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic;
 use crate::terlan_typeck::{CoreImportKind, CoreModule};
@@ -281,8 +283,8 @@ pub(super) fn run_terlan_vm_tests(args: &TestArgs, state: CliState) -> ExitCode 
     finish_declaration_coverage(
         status,
         args.coverage_threshold,
-        coverage.as_ref(),
-        !args.coverage_sources.is_empty(),
+        coverage,
+        &args.coverage_sources,
     )
 }
 
@@ -302,14 +304,13 @@ pub(super) fn run_terlan_vm_test_file(
 
     // A focused file owns only its import closure. Publish source signatures so
     // imports resolve, then let closure compilation typecheck reachable modules.
-    let project_context =
-        match discover_test_project_context(Path::new(path), state.cache_dir.as_ref()) {
-            Ok(context) => context,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+    let mut project_context = match discover_test_project_context(Path::new(path), &state) {
+        Ok(context) => context,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    };
     let mut state = state;
     state.target_profile = TargetProfile::Vm;
     state.incremental = true;
@@ -320,14 +321,19 @@ pub(super) fn run_terlan_vm_test_file(
             return ExitCode::from(1);
         }
     };
-    if let Some(context) = project_context.as_ref() {
+    if let Some(context) = project_context.as_mut() {
+        context.cache_dir = super::project_closure::focused_cache_dir(context);
         state.cache_dir = Some(context.cache_dir.clone());
-        if let Err(message) =
-            prepare_project_source_interface_closure(context, &state, path, &source)
-        {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
+        // An implementation can outlive its retired interface. Recheck a
+        // restored test against the project's current declarations.
+        state.incremental =
+            match prepare_project_source_interface_closure(context, &state, path, &source) {
+                Ok(current) => current,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(1);
+                }
+            };
     }
     let compiled = match crate::commands::build::vm_artifact::compile_checked_vm_artifacts(
         path,
@@ -339,6 +345,8 @@ pub(super) fn run_terlan_vm_test_file(
         Err(exit_code) => return exit_code,
     };
 
+    // Dependency compilation still performs its own incremental checks.
+    state.incremental = true;
     let tests = match discover_tests(&compiled.syntax_output) {
         Ok(tests) => tests,
         Err(messages) => {
@@ -464,7 +472,10 @@ pub(super) fn run_terlan_vm_test_file(
             application_cores,
             &test_roots,
             &debug_inputs,
-            state.incremental,
+            TestImageOptions {
+                incremental: state.incremental,
+                explicit_coverage: !args.coverage_sources.is_empty(),
+            },
         )
     }) {
         Ok(image) => image,
@@ -560,16 +571,20 @@ pub(super) fn run_terlan_vm_test_file(
 pub(super) fn finish_declaration_coverage(
     status: ExitCode,
     threshold: Option<u8>,
-    coverage: Option<&DeclarationCoverage>,
-    explicit_sources: bool,
+    coverage: Option<DeclarationCoverage>,
+    explicit_sources: &[PathBuf],
 ) -> ExitCode {
     if status != ExitCode::SUCCESS {
         return status;
     }
-    let Some(coverage) = coverage else {
+    let Some(mut coverage) = coverage else {
         return status;
     };
-    match coverage.finish(threshold, explicit_sources) {
+    if let Err(message) = coverage.include_explicit_sources(explicit_sources) {
+        eprintln!("{message}");
+        return ExitCode::FAILURE;
+    }
+    match coverage.finish(threshold, !explicit_sources.is_empty()) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => {
             eprintln!(

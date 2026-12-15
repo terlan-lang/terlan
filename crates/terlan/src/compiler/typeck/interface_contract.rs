@@ -370,13 +370,11 @@ fn generic_shape(params: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Rejects unknown names and arities in declared signatures rather
-/// than interpreting a misspelled declared type as an inferred variable.
-pub(super) fn check_interface_annotations(
+/// Names which denote visible types rather than receiver binders.
+pub(super) fn signature_type_names(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
-) -> Vec<Diagnostic> {
-    let is_interface = module.source_kind == crate::terlan_syntax::SyntaxSourceKind::Interface;
+) -> HashSet<String> {
     let mut names = collect_syntax_type_names(module);
     names.extend(resolved.imported_types.keys().cloned());
     names.extend(resolved.imported_traits.keys().cloned());
@@ -397,6 +395,39 @@ pub(super) fn check_interface_annotations(
         ]
         .map(str::to_string),
     );
+    names
+}
+
+/// Keep implicit receiver variables in source order after explicit method
+/// parameters. The spelling need not match the type declaration's slot.
+pub(super) fn receiver_parameters(
+    receiver: &str,
+    names: &HashSet<String>,
+    generics: &[String],
+) -> Vec<String> {
+    let mut vars = generics
+        .iter()
+        .enumerate()
+        .map(|(index, name)| (normalize_type_param_name(name), index))
+        .collect::<HashMap<_, _>>();
+    let mut next = generics.len();
+    let _ = parse_type_expr(receiver, names, &mut vars, &mut next);
+    let mut inherited = vars
+        .into_iter()
+        .filter(|(_, index)| *index >= generics.len())
+        .collect::<Vec<_>>();
+    inherited.sort_by_key(|(_, index)| *index);
+    inherited.into_iter().map(|(name, _)| name).collect()
+}
+
+/// Rejects unknown names and arities in declared signatures rather
+/// than interpreting a misspelled declared type as an inferred variable.
+pub(super) fn check_interface_annotations(
+    module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+) -> Vec<Diagnostic> {
+    let is_interface = module.source_kind == crate::terlan_syntax::SyntaxSourceKind::Interface;
+    let names = signature_type_names(module, resolved);
     let mut arities = names
         .iter()
         .map(|name| (name.clone(), 0))
@@ -487,19 +518,9 @@ pub(super) fn check_interface_annotations(
                     annotations.push(&receiver.annotation);
                     if let Some((owner, _)) = split_named_type(&receiver.annotation.text) {
                         if names.contains(owner) || arities.contains_key(owner) {
-                            let mut receiver_vars = generics
-                                .iter()
-                                .enumerate()
-                                .map(|(index, name)| (normalize_type_param_name(name), index))
-                                .collect::<HashMap<_, _>>();
-                            let mut next = receiver_vars.len();
-                            let _ = parse_type_expr(
-                                &receiver.annotation.text,
-                                &names,
-                                &mut receiver_vars,
-                                &mut next,
-                            );
-                            generics.extend(receiver_vars.into_keys());
+                            let inherited =
+                                receiver_parameters(&receiver.annotation.text, &names, &generics);
+                            generics.extend(inherited);
                         }
                     }
                 }

@@ -233,6 +233,7 @@ fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {
         CoreIntrinsicId::VmProcessSendMessage(ty)
         | CoreIntrinsicId::VmProcessReceiveMessage(ty)
         | CoreIntrinsicId::VmProcessSpawn(ty)
+        | CoreIntrinsicId::VmProcessSpawnDetached(ty)
         | CoreIntrinsicId::VmProcessEntry(ty)
         | CoreIntrinsicId::VmProcessCurrent(ty)
         | CoreIntrinsicId::VmProcessLink(ty)

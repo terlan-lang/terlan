@@ -226,11 +226,16 @@ pub(super) fn check_syntax_callable_clauses(
             // An owner interface can qualify a public struct in the signature
             // while its spelling in the opaque body remains local. Compare both
             // using the declaration's bindings, retaining foreign identities.
-            let names = expr_ctx.imported_type_names;
+            // Revealing the representation can introduce a transparent alias
+            // (for example Option) after the signature has already expanded it.
+            let normalize = |ty: &Type| {
+                let qualified = type_system::qualify_type_names(ty, expr_ctx.imported_type_names);
+                expand_interface_global_aliases(&qualified, aliases)
+            };
             if (revealed_expected != expected_return || revealed_inferred != inferred_expanded)
                 && unify_return_type(
-                    &type_system::qualify_type_names(&revealed_expected, names),
-                    &type_system::qualify_type_names(&revealed_inferred, names),
+                    &normalize(&revealed_expected),
+                    &normalize(&revealed_inferred),
                     &mut subst,
                 )
                 .is_ok()

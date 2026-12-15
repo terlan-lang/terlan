@@ -442,13 +442,39 @@ pub(crate) fn alias_constructor_schemes(
     } else {
         Vec::new()
     };
+    let coverage_template = match &body {
+        Type::LiteralAtom(atom) => Some(coverage_pattern(
+            SyntaxPatternKind::Atom,
+            Some(atom.clone()),
+            Vec::new(),
+        )),
+        Type::Tuple(items) => {
+            let Type::LiteralAtom(atom) = items.first()? else {
+                return None;
+            };
+            let mut children = vec![coverage_pattern(
+                SyntaxPatternKind::Atom,
+                Some(atom.clone()),
+                Vec::new(),
+            )];
+            children.extend((0..fixed_params.len()).map(|index| {
+                coverage_pattern(
+                    SyntaxPatternKind::Placeholder,
+                    Some(format!("$constructor_param:{index}")),
+                    Vec::new(),
+                )
+            }));
+            Some(coverage_pattern(SyntaxPatternKind::Tuple, None, children))
+        }
+        _ => None,
+    };
     Some(vec![ConstructorScheme {
         param_names,
         min_arity: fixed_params.len(),
         fixed_params,
         vararg: None,
         ret: body,
-        coverage_template: None,
+        coverage_template,
     }])
 }
 

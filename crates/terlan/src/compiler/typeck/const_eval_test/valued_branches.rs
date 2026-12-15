@@ -93,3 +93,177 @@ pub enabled(flag: Bool): Bool -> if {{ flag -> read(2); _ -> false }}.
         .message
         .contains("IMPLICIT_VALUED_UNION_CONVERSION"));
 }
+
+#[test]
+fn valued_results_follow_bindings_and_failure_clauses() {
+    for body in [
+        "let days = count; if { days <= 0 -> Mode.OFF; _ -> Mode.ON }",
+        "let days = count; Mode.ON",
+        "let choice = Mode.ON; choice",
+        "let choice = if { count > 0 -> Mode.ON; _ -> Mode.OFF }; choice",
+        "when { true <- count > 0 } else { _ -> Mode.OFF }; Mode.ON",
+    ] {
+        let source =
+            format!("module device.Switch.\n{OUTPUT}\npub select(count: Int): Mode -> {body}.");
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let (prepared, diagnostics) = prepare_syntax_constants(&syntax);
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:#?}");
+        let resolved =
+            resolve_syntax_module_output_with_interfaces(&prepared, &HashMap::new()).module;
+        let diagnostics = type_check_syntax_module_output(&prepared, &resolved);
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:#?}");
+    }
+}
+
+#[test]
+fn valued_binding_results_reject_raw_or_shadowed_alternatives() {
+    for body in [
+        "let days = 2; if { days <= 0 -> Mode.OFF; _ -> 1 }",
+        "let mode = 1; mode",
+        "let days = 2; Signal.START",
+        "when { true <- flag } else { _ -> 1 }; Mode.ON",
+        "when { true <- flag } else { _ -> Mode.OFF }; 1",
+    ] {
+        let source = format!(
+            "module device.Switch.\n{OUTPUT}\npub type Signal: Int = START = 1.\npub select(mode: Mode, flag: Bool): Mode -> {body}."
+        );
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let (_, diagnostics) = prepare_syntax_constants(&syntax);
+        assert_eq!(diagnostics.len(), 1, "{body}: {diagnostics:#?}");
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("IMPLICIT_VALUED_UNION_CONVERSION"),
+            "{body}: {diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn local_union_tracks_record_and_option_through_nested_patterns() {
+    let source = r#"
+module device.Switch.
+import std.collections.List.{List}.
+import std.core.Option.{Option, Some, None}.
+pub type Mode: Int = OFF = 1 | ON = 2.
+pub struct Row { initial: Mode, }.
+modes(): List[Mode] -> [Mode.OFF, Mode.ON].
+read(mode: Mode): Bool -> mode == Mode.ON.
+next(row: Row): Option[Mode] -> Some(row.initial).
+pub check(book: List[{Row, List[Int]}], signals: List[Int]): Bool ->
+    case {book, signals} {
+        {[{row, prices} | _], [_ | _]} ->
+            when { Some(mode) <- next(row) } else { None -> false };
+            read(row.initial) and read(mode);
+        _ -> false
+    }.
+pub check_capture(value: Option[Mode]): Bool ->
+    case value { Some(mode) -> read(mode); None -> false }.
+"#;
+    let syntax = parse_module_as_syntax_output(source).unwrap();
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+    let (prepared, diagnostics) = prepare_syntax_constants(&syntax);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let resolved = resolve_syntax_module_output_with_interfaces(&prepared, &interfaces).module;
+    let diagnostics = type_check_syntax_module_output(&prepared, &resolved);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
+fn raw_and_shadowed_captures_cannot_supply_a_local_union() {
+    for expression in [
+        "read(row.raw)",
+        "case value { Some(mode) -> read(mode); None -> false }",
+        "when { Some(mode) <- value } else { None -> false }; read(mode)",
+        "let mode = 1; read(mode)",
+        "read(row.other)",
+    ] {
+        let source = format!(
+            r#"
+module device.Switch.
+import std.core.Option.{{Option, Some, None}}.
+{OUTPUT}
+pub type Other: Int = OTHER = 1.
+pub struct Row {{raw: Int, other: Other,}}.
+read(mode: Mode): Bool -> true.
+pub check(mode: Mode, row: Row, value: Option[Int]): Bool -> {expression}.
+"#
+        );
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let (_, diagnostics) = prepare_syntax_constants(&syntax);
+        assert_eq!(diagnostics.len(), 1, "{expression}: {diagnostics:#?}");
+        assert!(diagnostics[0]
+            .message
+            .contains("IMPLICIT_VALUED_UNION_CONVERSION"));
+    }
+}
+
+#[test]
+fn invalid_argument_does_not_hide_valid_arms_or_independent_errors() {
+    let source = format!(
+        r#"
+module device.Switch.
+{OUTPUT}
+read(mode: Mode): Bool -> mode == Mode.ON.
+pub enabled(): Bool -> read(2) and read(Mode.OFF).
+pub unrelated(): Int -> missing_value.
+"#
+    );
+    let syntax = parse_module_as_syntax_output(&source).unwrap();
+    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &HashMap::new()).module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    for expected in ["IMPLICIT_VALUED_UNION_CONVERSION", "missing_value"] {
+        assert!(
+            diagnostics.iter().any(|d| d.message.contains(expected)),
+            "{diagnostics:#?}"
+        );
+    }
+    for spurious in [
+        "unknown value `Mode`",
+        "field access requires struct receiver",
+    ] {
+        assert!(
+            !diagnostics.iter().any(|d| d.message.contains(spurious)),
+            "{diagnostics:#?}"
+        );
+    }
+}
+
+#[test]
+fn forwarding_constructor_failures_preserves_only_the_declared_union() {
+    for (constructor, reason, accepted) in [
+        ("Level", "reason", true),
+        ("CheckedLevel", "reason", true),
+        ("CheckedLevel", "1", false),
+        ("CheckedLevel", "Other.BAD", false),
+    ] {
+        let source = format!(
+            r#"
+module device.Levels.
+import std.core.Result.{{Result, Ok, Err}}.
+pub type Failure: Int = BAD = 1.
+pub type Other: Int = BAD = 1.
+pub opaque type Level = Int.
+pub constructor {constructor} {{
+    (x: Int): Result[Level, Failure] ->
+        if {{ x < 0 -> Err(Failure.BAD); _ -> Ok(Level(x)) }}
+}}.
+pub load(x: Int): Result[Int, Failure] ->
+    case {constructor}(x) {{
+        Err(reason) -> Err({reason});
+        Ok(_level) -> Ok(x)
+    }}.
+"#
+        );
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let (_, diagnostics) = prepare_syntax_constants(&syntax);
+        if accepted {
+            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+        } else {
+            assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+            assert!(diagnostics[0]
+                .message
+                .contains("IMPLICIT_VALUED_UNION_CONVERSION"));
+        }
+    }
+}

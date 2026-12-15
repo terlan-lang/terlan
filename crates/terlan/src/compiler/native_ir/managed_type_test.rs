@@ -443,6 +443,65 @@ fn managed_parameters_and_returns_emit_as_native_reference_slots() {
 }
 
 #[test]
+fn empty_string_comparisons_read_the_dynamic_operand_once() {
+    use crate::runtime::native_image::managed::encode_string_byte_size_operation;
+
+    let params = HashMap::from([("value".to_string(), 0)]);
+    let types = HashMap::from([("value".to_string(), NativeType::StringRef)]);
+    let lower = |op: &str, left: CoreExpr, right: CoreExpr| {
+        lower_expr_with_constructors(
+            &CoreExpr::BinaryOp {
+                operator: op.into(),
+                left: Box::new(left),
+                right: Box::new(right),
+            },
+            &params,
+            &types,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+    };
+    let value = || CoreExpr::Var("value".into());
+    let typed_empty = || CoreExpr::Cast {
+        expr: Box::new(CoreExpr::Binary(String::new())),
+        target_type: CoreType::String,
+    };
+    for (op, left, right) in [
+        ("==", value(), CoreExpr::Binary("\"\"".into())),
+        ("!=", CoreExpr::Binary(String::new()), value()),
+        ("==", typed_empty(), value()),
+        ("!=", value(), typed_empty()),
+    ] {
+        let comparison = match (op, lower(op, left, right).unwrap()) {
+            ("!=", NativeExpr::Not(comparison)) => *comparison,
+            ("==", comparison) => comparison,
+            _ => panic!("expected negated equality"),
+        };
+        let NativeExpr::Binary {
+            operator: super::super::NativeBinaryOperator::Equal,
+            operand_type: NativeType::Int,
+            left,
+            right,
+        } = comparison
+        else {
+            panic!("expected a byte-size comparison");
+        };
+        assert!(matches!(*right, NativeExpr::Int(0)));
+        assert!(
+            matches!(*left, NativeExpr::ManagedOperation { encoded, args }
+            if encoded.as_ref() == encode_string_byte_size_operation()
+                && matches!(args.as_slice(), [NativeExpr::Param(0)]))
+        );
+    }
+    assert!(matches!(
+        lower("==", value(), CoreExpr::Binary("\"π\"".into())).unwrap(),
+        NativeExpr::ManagedOperation { args, .. } if args.len() == 2
+    ));
+    assert!(lower("==", value(), CoreExpr::Binary("\"".into())).is_err());
+}
+
+#[test]
 fn managed_content_equality_is_not_lowered_as_pointer_identity() {
     let variables = HashMap::from([
         ("left".to_owned(), NativeType::StringRef),

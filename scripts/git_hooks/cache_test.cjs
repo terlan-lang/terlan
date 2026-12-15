@@ -44,6 +44,35 @@ try {
   assert.ok(returned.removed > 0);
   cargo(first, ['build', '--offline']);
   assert.equal(output(), 'first', 'returning to the original checkout must also compile its source');
+  const source = path.join(first, 'src/main.rs');
+  fs.writeFileSync(source, 'fn main() { println!("backdated"); }\n');
+  fs.utimesSync(source, 1, 1);
+  const backdated = prepareWorkspaceCache(metadata, target, first);
+  assert.ok(backdated.removed > 0, 'a backdated edit in the same directory must force compilation');
+  cargo(first, ['build', '--offline']);
+  assert.equal(output(), 'backdated');
+  fs.utimesSync(source, 2, 2);
+  assert.deepEqual(prepareWorkspaceCache(metadata, target, first), { removed: 0, reused: true });
+  assert.equal(fs.readFileSync(marker, 'utf8'), 'keep');
+  const grammarRoot = path.join(root, 'workspace');
+  const grammar = path.join(grammarRoot, 'docs/grammar/TERLAN_SYNTAX_SPEC.ebnf');
+  const packages = ['terlan', 'terlan-generated-parser'].map(name => ({
+    name, id: name, manifest_path: path.join(grammarRoot, 'crates', name, 'Cargo.toml'),
+  }));
+  const workspace = { workspace_root: grammarRoot, workspace_members: packages.map(pkg => pkg.id), packages };
+  fs.mkdirSync(path.dirname(grammar), { recursive: true });
+  fs.writeFileSync(grammar, 'original');
+  prepareWorkspaceCache(workspace, target, grammarRoot);
+  const fingerprints = packages.map(pkg =>
+    path.join(target, 'aarch64-unknown-linux-gnu/release/.fingerprint', pkg.name + '-0000000000000000'));
+  for (const dir of fingerprints) fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(grammarRoot, 'crates/terlan'), { recursive: true });
+  fs.writeFileSync(path.join(grammarRoot, 'crates/terlan/build.rs'), 'fn main() {}');
+  assert.equal(prepareWorkspaceCache(workspace, target, grammarRoot).removed, 1);
+  assert.ok(fs.existsSync(fingerprints[1]), 'compiler edits must leave the generated parser reusable');
+  fs.writeFileSync(grammar, 'changed');
+  assert.equal(prepareWorkspaceCache(workspace, target, grammarRoot).removed, 1);
+  assert.ok(!fs.existsSync(fingerprints[1]), 'external EBNF changes must rebuild the parser');
   assert.throws(() => prepareWorkspaceCache(metadata, 'relative-target', first), /absolute Cargo target/);
   const sourceMarker = path.join(target, '.terlan-workspace-source-root');
   fs.rmSync(sourceMarker);

@@ -57,6 +57,7 @@ pub(super) fn lower(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
             }
             let mut clauses = Vec::with_capacity(fallback_clauses.len() + 1);
             clauses.push(CoreCaseClause {
+                binding_success: true,
                 pattern: binding.pattern,
                 guard,
                 body: continuation,

@@ -17,6 +17,18 @@ pub(super) struct RouterStartup {
 }
 
 impl AotHandlerRuntime {
+    /// Sample the actual configured gate, never the offline declaration it replaced.
+    #[cfg(unix)]
+    pub(super) fn admission_snapshot(
+        &self,
+    ) -> Option<terlan_http_native::routing::AdmissionSnapshot> {
+        let router = match &self.router_startup {
+            Some(startup) => startup.admitted.get()?.as_ref().ok()?,
+            None => self.router.as_ref()?,
+        };
+        Some(router.admission()?.snapshot())
+    }
+
     pub(super) fn admit_source_router(mut self) -> Result<Self, String> {
         let configure = self
             .generation
@@ -41,11 +53,23 @@ impl AotHandlerRuntime {
         Ok(self)
     }
 
+    /// Arm cleanup only for the actual serving table. Offline evaluation and
+    /// rejected configuration must never release resources for a live server.
     pub(in crate::commands::serve) fn initialize_router(
         &self,
-    ) -> Result<Option<terlan_http_native::routing::Router<ReplValue>>, String> {
+    ) -> Result<Option<&terlan_http_native::routing::Router<ReplValue>>, String> {
+        let router = self.serving_router()?;
+        if let Some(callback) = router.and_then(|table| table.shutdown_callback()) {
+            self.arm_shutdown(callback)?;
+        }
+        Ok(router)
+    }
+
+    fn serving_router(
+        &self,
+    ) -> Result<Option<&terlan_http_native::routing::Router<ReplValue>>, String> {
         let Some(startup) = &self.router_startup else {
-            return Ok(self.router.clone());
+            return Ok(self.router.as_ref());
         };
         startup.admitted.get_or_init(|| {
             if std::env::var("TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES").as_deref() != Ok("1") {
@@ -55,7 +79,7 @@ impl AotHandlerRuntime {
                 Some((ReplValue::String(key.into_string().ok()?), ReplValue::String(value.into_string().ok()?)))
             }).collect());
             self.configured_router(startup, environment)
-        }).clone().map(Some)
+        }).as_ref().map(Some).map_err(Clone::clone)
     }
 
     fn configured_router(
@@ -141,8 +165,8 @@ fn route_shape(router: &source_descriptor::Router<ReplValue>) -> (Vec<(String, S
             .map(|route| {
                 let kind = match &route.target {
                     RouteTarget::Handler(_) => 0,
-                    RouteTarget::Sse(_) => 1,
-                    RouteTarget::WebSocket(_) => 2,
+                    RouteTarget::Sse(_) | RouteTarget::SseFactory(_) => 1,
+                    RouteTarget::WebSocket(_) | RouteTarget::WebSocketFactory(_) => 2,
                 };
                 (route.method.clone(), route.path.clone(), kind)
             })

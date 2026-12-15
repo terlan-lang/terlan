@@ -5,6 +5,9 @@ use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod widen;
+pub(super) use widen::lower_widening;
+
 pub(super) const VARIANT_PREFIX: &str = "$native.union.";
 
 /// Tagged sums retain their established constructor ABI; enum-only unions stay atoms.
@@ -97,13 +100,13 @@ pub(super) fn lower(
     if !is_boxed(target) {
         return Ok(None);
     }
-    // Retain the checked member's tuple fields; scalar ABI inference alone loses
-    // singleton enums and can no longer recover a heterogeneous tuple's type.
-    if let (CoreExpr::Tuple(items), CoreType::Union(members)) = (value, target) {
+    // Retain checked aggregate fields: scalar ABI inference cannot recover a
+    // record literal's layout or a tagged tuple's singleton enum identity.
+    if let CoreType::Union(members) = target {
         let candidates = members
             .iter()
-            .filter(|member| match member {
-                CoreType::Tuple(fields) if fields.len() == items.len() => {
+            .filter(|member| match (value, member) {
+                (CoreExpr::Tuple(items), CoreType::Tuple(fields)) if fields.len() == items.len() => {
                     match (items.first(), fields.first()) {
                         (
                             Some(CoreExpr::Atom(actual)),
@@ -112,16 +115,31 @@ pub(super) fn lower(
                         _ => false,
                     }
                 }
+                (CoreExpr::Map(fields), CoreType::Map(types)) if fields.len() == types.len() => {
+                    fields.iter().all(|field| {
+                        let Some(ty) = types.iter().find(|ty| ty.key == field.key) else {
+                            return false;
+                        };
+                        let source = super::infer_native_type_with_constructors(
+                            &field.value, param_types, function_types, constructors,
+                        );
+                        source.is_none_or(|source| {
+                            super::native_type(Some(&ty.value), &ty.value.contract_text()) == Some(source)
+                                || matches!(&ty.value, CoreType::Union(variants) if variants.iter().any(|variant|
+                                    super::native_type(Some(variant), &variant.contract_text()) == Some(source)))
+                        })
+                    })
+                }
                 _ => false,
             })
             .collect::<Vec<_>>();
         if let [member] = candidates.as_slice() {
             let kind = super::native_type(Some(member), &member.contract_text())
-                .ok_or("union tuple has no native representation")?;
+                .ok_or("union aggregate has no native representation")?;
             let (_, descriptor) = layouts(target)?
                 .into_iter()
                 .find(|(candidate, _)| *candidate == kind)
-                .ok_or("union tuple layout is missing")?;
+                .ok_or("union aggregate layout is missing")?;
             let field = super::collection_values::lower_typed_value(
                 value,
                 member,
@@ -141,12 +159,24 @@ pub(super) fn lower(
             }));
         }
     }
-    let source = super::infer_native_type_with_constructors(
-        value,
-        param_types,
-        function_types,
-        constructors,
-    )
+    // A generic record literal carries the nominal constructor but not
+    // its substitutions. Use the checked member and its registered layout.
+    let record = match (value, target) {
+        (CoreExpr::RecordConstruct { name, .. }, CoreType::Union(members))
+            if members.iter().any(|member| {
+                matches!(member,
+                CoreType::Apply { constructor, .. } if constructor == name)
+            }) =>
+        {
+            Some(record_variant(name, members)?.1)
+        }
+        _ => None,
+    };
+    let source = if let Some(member) = record {
+        super::native_type(Some(member), &member.contract_text())
+    } else {
+        super::infer_native_type_with_constructors(value, param_types, function_types, constructors)
+    }
     .ok_or_else(|| format!("error[native_ir.union_source]: cannot infer {value:?}"))?;
     let expected = super::native_type(Some(target), &target.contract_text())
         .ok_or("union has no native identity")?;
@@ -161,23 +191,49 @@ pub(super) fn lower(
         )
         .map(Some);
     }
-    let (_, descriptor) = layouts(target)?
+    let Some((_, descriptor)) = layouts(target)?
         .into_iter()
         .find(|(kind, _)| *kind == source)
-        .ok_or_else(|| {
-            format!(
-                "error[native_ir.union_member]: {source:?} is not a native member of {}",
-                target.contract_text()
-            )
-        })?;
-    let field = super::lower_expr_with_constructors(
-        value,
-        params,
-        param_types,
-        functions,
-        function_types,
-        constructors,
-    )?;
+    else {
+        if let Some(converted) =
+            lower_widening(source, target, expected, params, constructors, || {
+                super::lower_expr_with_constructors(
+                    value,
+                    params,
+                    param_types,
+                    functions,
+                    function_types,
+                    constructors,
+                )
+            })?
+        {
+            return Ok(Some(converted));
+        }
+        return Err(format!(
+            "error[native_ir.union_member]: {source:?} is not a native member of {}",
+            target.contract_text()
+        ));
+    };
+    let field = if let Some(member) = record {
+        super::collection_values::lower_typed_value(
+            value,
+            member,
+            params,
+            param_types,
+            functions,
+            function_types,
+            constructors,
+        )?
+    } else {
+        super::lower_expr_with_constructors(
+            value,
+            params,
+            param_types,
+            functions,
+            function_types,
+            constructors,
+        )?
+    };
     let encoded_layout = encode_aggregate_layout(&descriptor)
         .map_err(|error| error.to_string())?
         .into();
@@ -186,4 +242,78 @@ pub(super) fn lower(
         encoded_layout,
         fields: vec![field],
     }))
+}
+
+/// Select by qualified identity. A constructor alone cannot choose between
+/// multiple instantiations of the same nominal declaration.
+pub(super) fn record_variant<'a>(
+    name: &str,
+    members: &'a [CoreType],
+) -> Result<(usize, &'a CoreType), String> {
+    let mut matches = members
+        .iter()
+        .enumerate()
+        .filter(|(_, member)| match member {
+            CoreType::Struct { name: identity, .. }
+            | CoreType::Apply {
+                constructor: identity,
+                ..
+            } => identity == name,
+            _ => false,
+        });
+    match (matches.next(), matches.next()) {
+        (Some(member), None) => Ok(member),
+        (None, _) => Err(format!(
+            "error[native_ir.record_identity]: `{name}` is not a declared record variant"
+        )),
+        _ => Err(format!(
+            "error[native_ir.record_identity]: `{name}` has multiple declared record variants"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn applied_record_variants_require_a_unique_provider_and_layout() {
+        let applied = |ty| CoreType::Apply {
+            constructor: "provider.Failure".into(),
+            args: vec![ty],
+        };
+        let members = [applied(CoreType::Int), applied(CoreType::String)];
+        assert!(record_variant("other.Failure", &members).is_err());
+        assert!(record_variant("provider.Failure", &members).is_err());
+        assert_eq!(
+            record_variant("provider.Failure", &members[..1]).unwrap(),
+            (0, &members[0])
+        );
+    }
+
+    #[test]
+    fn imported_failure_preserves_the_saved_record_and_cause() {
+        super::super::source_constructor_test::check_sources(&[
+            r#"module sample.Consumer.
+import sample.Commit.{Failure, attempt}.
+import std.core.Result.Err.
+struct Snapshot { count: Int }.
+pub check(): Bool ->
+    let snapshot = Snapshot(count = 17);
+    case attempt[Snapshot](snapshot) {
+        Err(Failure {value: saved, cause: reason}) ->
+            saved.count == 17 and reason.message == "failed";
+        _ -> false
+    }."#,
+            r#"module sample.Commit.
+import std.core.{Result, Error}.
+import std.core.Result.Err.
+type Failed.
+pub struct Failure[T] { value: T, cause: Error }.
+pub attempt[T](value: T): Result[T, Failure[T] | Error] ->
+    Err(Failure(value = value, cause = Error(Failed, "failed")))."#,
+            include_str!("../../../../../std/core/Error.terl"),
+            include_str!("../../../../../std/core/Result.terl"),
+        ]);
+    }
 }

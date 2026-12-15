@@ -53,7 +53,7 @@ pub(super) fn admit(
     )?;
     if context_digest != key
         || context["revision"] != revision
-        || candidate["schema"] != "terlan.hosted-candidate-validation.v1"
+        || candidate["schema"] != "terlan.hosted-candidate-validation"
         || candidate["decision"] != "pass"
         || candidate["source_revision"] != revision
         || candidate["workflow"] != ".github/workflows/ci.yml"

@@ -1,5 +1,6 @@
 //! Validates public storage operations before selecting a bounded worker request.
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use super::*;
 
 pub(super) fn arity(operation: &str) -> usize {
@@ -38,6 +39,7 @@ pub(super) fn operation_name(operation: &str) -> Option<&'static str> {
     })
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl VmDistributedStorageRuntime {
     /// Checks all source handles before selecting a worker; denied lifecycle calls stay local.
     pub(in super::super::super) fn prepare(

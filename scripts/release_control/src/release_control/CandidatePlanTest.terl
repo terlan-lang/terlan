@@ -5,32 +5,43 @@ module release_control.CandidatePlanTest.
 
 import release_control.{CandidatePlan, Support}.
 import std.collections.List.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
-import std.io.{Directory, File}.
-
-paths(): List[String] ->
-    [
-        "Cargo.toml",
-        "Cargo.lock",
-        "rust-toolchain.toml",
-        "Makefile",
-        "mk/release-publish.mk",
-        ".github/workflows/ci.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/publish.yml",
-    ].
+import std.io.{Directory, File, Path}.
 
 write_inputs(root: String, values: List[String]): Bool ->
     case values {
         [] -> true;
         [path | rest] ->
-            case File.write_text(String.concat([root, "/", path]), path) {
-                Err(_reason) -> false;
-                Ok(_unit) -> write_inputs(root, rest)
-            }
+            when {
+                Ok(file) <- Path.from_string(String.concat([root, "/", path]));
+                Some(parent) <- file.parent();
+                Ok(_made) <- Directory.create_all(parent.to_string());
+                Ok(_written) <- File.write_text(file.to_string(), path)
+            } else {
+                _ -> false
+            };
+            write_inputs(root, rest)
     }.
+
+direct_execution_stops_at_preparation(document: Json): Bool ->
+    CandidatePlan.preparation_target(document, "local_validation") == Ok("release-candidate-check")
+        and CandidatePlan.preparation_target(document, "prediction") == Ok("release-predict")
+        and CandidatePlan.preparation_target(document, "preparation") == Ok("publish-prepare")
+        and (case CandidatePlan.preparation_target(document, "publication") {
+            Err(reason) -> reason.contains("guarded");
+            Ok(_target) -> false
+        })
+        and (case CandidatePlan.preparation_target(document, "tag_publication") {
+            Err(reason) -> reason.contains("guarded");
+            Ok(_target) -> false
+        })
+        and (case CandidatePlan.preparation_target(document, "other") {
+            Err(reason) -> reason.contains("unknown");
+            Ok(_target) -> false
+        }).
 
 field(document: Json, name: String): String ->
     Support.text(document, name).
@@ -50,10 +61,7 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
     case Directory.create_temporary("terlan-candidate-plan-") {
         Err(_reason) -> false;
         Ok(root) ->
-            let prepared =
-                Directory.create_all(String.concat([root, "/mk"])) == Ok(Unit)
-                    and Directory.create_all(String.concat([root, "/.github/workflows"])) == Ok(Unit)
-                    and write_inputs(root, paths());
+            let prepared = write_inputs(root, CandidatePlan.input_paths());
             let result = CandidatePlan.build(root, "revision", "tree", "0.0.11");
             let passed =
                 case result {
@@ -61,13 +69,18 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                     Ok(document) ->
                         let written = CandidatePlan.write(root, document) == Ok(Unit);
                         let verified =
-                            CandidatePlan.verify(
-    root,
-    String.concat([root, "/target/quality/release-candidate-plan.json"]),
-    "revision",
-    "tree",
-    "0.0.11",
-) == Ok(Unit);
+                            case CandidatePlan.verify(
+                                root,
+                                String.concat([root, "/target/quality/release-candidate-plan.json"]),
+                                "revision",
+                                "tree",
+                                "0.0.11",
+                            ) {
+                                Err(_reason) -> false;
+                                Ok(plan) ->
+                                    Support.render(plan) == Support.render(document)
+                                        and direct_execution_stops_at_preparation(plan)
+                            };
                         let inputs =
                             case document.get("inputs") {
                                 Err(_reason) -> Json.array();
@@ -87,11 +100,11 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             File.read_text(
                                 String.concat([root, "/target/quality/release-candidate-plan.json"]),
                             );
-                        field(document, "schema") == "terlan.release-candidate-plan.v1"
+                        field(document, "schema") == "terlan.release-candidate-plan"
                             and field(document, "revision") == "revision"
                             and field(document, "source_tree") == "tree"
                             and field(document, "version") == "0.0.11"
-                            and inputs.length() == Ok(8)
+                            and inputs.length() == Ok(CandidatePlan.input_paths().length())
                             and features.length() == Ok(1)
                             and targets.length() == Ok(6)
                             and budgets_match(document)
@@ -100,19 +113,20 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             and CandidatePlan.target(document, "publication") == Ok("publish-upload")
                             and CandidatePlan.target(document, "tag_publication") == Ok("publish-tag")
                             and (case CandidatePlan.target(document, "missing") {
-    Err(reason) -> String.contains(reason, "unknown");
-    Ok(_target) -> false
-})
+                                Err(reason) -> String.contains(reason, "unknown");
+                                Ok(_target) -> false
+                            })
                             and (case CandidatePlan.target(Json.object(), "preparation") {
-    Err(reason) -> String.contains(reason, "no executable stages");
-    Ok(_target) -> false
-})
+                                Err(reason) -> String.contains(reason, "no executable stages");
+                                Ok(_target) -> false
+                            })
                             and written
                             and verified
                             and (case source {
-    Err(_reason) -> false;
-    Ok(text) -> String.contains(text, "\"publication_rebuilds\": false")
-})
+                                Err(_reason) -> false;
+                                Ok(text) ->
+                                    String.contains(text, "\"publication_rebuilds\": false")
+                            })
                 };
             let missing_rejected =
                 case CandidatePlan.build(root, "revision", "tree", "0.0.11") {
@@ -136,6 +150,18 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                     Err(reason) -> String.contains(reason, "differs");
                     Ok(_unit) -> false
                 };
+            let _changed = File.write_text(String.concat([root, "/.cargo/config.toml"]), "new flags");
+            let config_drift =
+                case CandidatePlan.verify(
+                    root,
+                    String.concat([root, "/target/quality/release-candidate-plan.json"]),
+                    "revision",
+                    "tree",
+                    "0.0.11",
+                ) {
+                    Err(reason) -> reason.contains("differs");
+                    Ok(_document) -> false
+                };
             let cleaned = Directory.remove_all(root) == Ok(Unit);
-            prepared and passed and missing_rejected and drift_rejected and cleaned
+            prepared and passed and missing_rejected and drift_rejected and config_drift and cleaned
     }.

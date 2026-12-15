@@ -67,6 +67,7 @@ fn empty_resolved(name: &str) -> ResolvedModule {
             module: name.to_string(),
             ..ModuleInterface::default()
         },
+        invalid_trait_headers: Vec::new(),
         diagnostics: Vec::new(),
     }
 }
@@ -91,6 +92,30 @@ fn imported_named_defaults_materialize_in_declaration_order() {
 }
 
 #[test]
+fn imported_named_defaults_materialize_inside_trait_implementation_methods() {
+    let mut module = parse_module_as_syntax_output(
+        "module sample.Caller.
+         pub type Builder.
+         pub trait Build[T] { (value: T) build(): Int. }
+         . impl Build[Builder] for Builder {
+             (value: Builder) build(): Int -> sample.Options.configure(third = 9).
+         }.",
+    )
+    .expect("parse implementation");
+    materialize_default_call_arguments(&mut module, &resolved_with_import(), &[]);
+    let SyntaxDeclarationPayload::TraitImpl { methods, .. } = &module.declarations[2].payload
+    else {
+        panic!("trait implementation");
+    };
+    let call = &methods[0].clauses[0].body;
+    assert_eq!(call.arity, 3);
+    assert_eq!(call.arg_names, vec![None, None, None]);
+    assert_eq!(call.children[1].text.as_deref(), Some("1"));
+    assert_eq!(call.children[2].text.as_deref(), Some("2"));
+    assert_eq!(call.children[3].text.as_deref(), Some("9"));
+}
+
+#[test]
 fn local_defaults_materialize_without_touching_unknown_calls() {
     let mut module = parse_module_as_syntax_output(
         "module sample.Local.\n\
@@ -106,6 +131,48 @@ fn local_defaults_materialize_without_touching_unknown_calls() {
     assert_eq!(clauses[0].body.arity, 2);
     assert_eq!(clauses[0].body.children[1].text.as_deref(), Some("1"));
     assert_eq!(clauses[0].body.children[2].text.as_deref(), Some("7"));
+}
+
+#[test]
+fn script_request_constructor_materializes_imported_defaults() {
+    let mut module = crate::terlan_syntax::parse_script_as_syntax_output(
+        "import std.http.{Request, Response}.\nlet request = Request(headers = [{\"X-Test\", \"value\"}]); request.",
+        "scripts.RequestDefaults",
+    ).expect("parse request script");
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&module);
+    let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
+    let original = module.clone();
+    materialize_default_call_arguments(&mut module, &resolved, &[]);
+    let clauses = module
+        .declarations
+        .iter()
+        .find_map(|declaration| match &declaration.payload {
+            SyntaxDeclarationPayload::Function { name, clauses, .. } if name == "main" => {
+                Some(clauses)
+            }
+            _ => None,
+        })
+        .expect("script main");
+    let call = &clauses[0].body.children[0];
+    assert_eq!(call.arity, 6, "{call:#?}");
+    assert_eq!(call.children[1].text.as_deref(), Some("\"GET\""));
+    assert_eq!(
+        call.children[3].kind,
+        crate::terlan_syntax::SyntaxExprKind::List
+    );
+    let core = lower_syntax_module_output_to_core(&original, &resolved);
+    let main = core
+        .functions
+        .iter()
+        .find(|function| function.name == "main")
+        .unwrap();
+    let CoreExpr::Let { bindings, .. } = main.clauses[0].body.core_expr.as_ref().unwrap() else {
+        panic!("expected let expression");
+    };
+    let CoreExpr::ConstructorCall { args, .. } = &bindings[0].value else {
+        panic!("expected request constructor");
+    };
+    assert_eq!(args.len(), 6, "{args:#?}");
 }
 
 /// Verifies imported valued-union defaults become represented Core values.
@@ -158,6 +225,35 @@ fn imported_valued_union_defaults_lower_to_represented_core_values() {
             args: vec![CoreExpr::Int(3), CoreExpr::Int(0)],
         })
     );
+}
+
+#[test]
+fn selected_generic_struct_fields_follow_the_provider_layout() {
+    let provider = parse_module_as_syntax_output(
+        "module sample.Layout. pub struct Pair[T] { first: T, second: String }.",
+    )
+    .unwrap();
+    let interfaces = HashMap::from([(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    )]);
+    let mut caller = parse_module_as_syntax_output(
+        r#"module sample.Caller.
+           import sample.Layout.{Pair}.
+           pub make(): Pair[Int] -> Pair[Int](second = "two", first = 1)."#,
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output_with_interfaces(&caller, &interfaces).module;
+    materialize_default_call_arguments(&mut caller, &resolved, &[]);
+    let SyntaxDeclarationPayload::Function { clauses, .. } =
+        &caller.declarations.last().unwrap().payload
+    else {
+        panic!("expected caller function");
+    };
+    let call = &clauses[0].body;
+    assert_eq!(call.arg_names, vec![None, None]);
+    assert_eq!(call.children[1].text.as_deref(), Some("1"));
+    assert_eq!(call.children[2].text.as_deref(), Some("\"two\""));
 }
 
 #[test]

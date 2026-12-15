@@ -106,7 +106,7 @@ where
         "repl" => repl(cmd, state),
         "fmt" => commands::fmt::run(&cmd.args),
         "fuzz" => commands::fuzz::run(&cmd.args, &state.out_dir),
-        "lint" => commands::lint::run(&cmd.args),
+        "lint" => commands::lint::run_with_state(&cmd.args, &state),
         "migrate" => commands::migrate::run(cmd),
         "hover" => commands::hover::run(cmd, state),
         "lsp" => commands::lsp::run(&cmd.args),

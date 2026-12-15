@@ -508,6 +508,25 @@ refresh_early_toolchain
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-status-two.log"
 )
+# The compiler lane covers the command consumers in one libtest process.
+(
+  cd "$temporary/early-bindings"
+  calls="$temporary/early-compiler.calls"
+  status=0
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_TEST_LANE=compiler \
+    HOOK_ORDER_CALLS="$calls" HOOK_CARGO_STATUS=101 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/early-compiler.log" 2>&1 || status=$?
+  test "$status" = 101
+  test "$(wc -l < "$calls")" = 1
+  grep -Fq -- '-- compiler::' "$calls"
+  grep -Fq 'tests::check_target_profile_progression_test::' "$calls"
+  grep -Fq 'tests::emit_js_test::' "$calls"
+  grep -Fq 'commands::doc::validation::' "$calls"
+  grep -Fq 'commands::emit_js::direct_ast_test::' "$calls"
+  grep -Fq 'commands::test::test_command_test::execution_cases::closure::' "$calls"
+  grep -Fq 'early affected Rust lane failed: compiler' "$temporary/early-compiler.log"
+)
 # Later successful Terlan tests must never mask a failed Rust suite.
 (
   cd "$temporary/early-bindings"
@@ -2427,7 +2446,28 @@ RESOLVER
   : > calls
   : > postgres-calls
   hosted_workspace_suite_mode=skip
+  CARGO_TARGET_DIR="$PWD/target"
+  mkdir -p "$CARGO_TARGET_DIR/validation-tools"
+  prepared_list="$CARGO_TARGET_DIR/validation-tools/terlan-library-tests.txt"
+  : > inventory-calls
+  unset TERLAN_HOSTED_UNION_INVENTORY_SHA256
+  if run_specialized_rust_test_owners; then exit 1; fi
+  printf '%s\n' 'actual::tests::compiled: test' > "$prepared_list"
+  if run_specialized_rust_test_owners; then exit 1; fi
+  TERLAN_HOSTED_UNION_INVENTORY_SHA256=$(sha256sum < "$prepared_list" | cut -d' ' -f1)
+  mv "$prepared_list" saved
+  if run_specialized_rust_test_owners; then exit 1; fi
+  ln -s "$PWD/saved" "$prepared_list"
+  if run_specialized_rust_test_owners; then exit 1; fi
+  unlink "$prepared_list"
+  printf '%s\n' 'stale::test: test' > "$prepared_list"
+  if run_specialized_rust_test_owners; then exit 1; fi
+  test ! -s inventory-calls
+  mv saved "$prepared_list"
   run_specialized_rust_test_owners
+  cmp "$prepared_list" "${specialized_rust_tests}.union.inventory"
+  test "$(wc -l < inventory-calls)" = 1
+  grep -Fq -- '--features native-codegen,postgres-libpq -- --list' inventory-calls
   test ! -s calls
   grep -Fq 'commands::db::live_test::' postgres-calls
   status=0

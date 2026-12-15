@@ -167,6 +167,7 @@ pub(super) fn specialize_expr(
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) if value == "Unit" => Some(CoreType::Named("Unit".to_string())),
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
+        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Var(_) => specialize_variable(expr, variables),
         CoreExpr::Lam {
             params,
@@ -175,10 +176,38 @@ pub(super) fn specialize_expr(
         } => specialize_lambda(params, parameter_types, body, variables, functions, module),
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base_type = specialize_expr(base, variables, functions, module)?;
+            // A literal has no parameter or return signature to carry its layout.
+            // Preserve the full product so every field is evaluated exactly once.
+            if matches!(base.as_ref(), CoreExpr::Map(_)) && matches!(base_type, CoreType::Map(_)) {
+                let literal = std::mem::replace(base.as_mut(), CoreExpr::Map(Vec::new()));
+                **base = CoreExpr::Cast {
+                    expr: Box::new(literal),
+                    target_type: base_type.clone(),
+                };
+            }
             named_field_type_with_nominals(&base_type, field, functions, module)
         }
         CoreExpr::RecordConstruct { name, fields } => {
             record::specialize(name, fields, variables, functions, module)
+        }
+        CoreExpr::Map(fields) => {
+            let inferred = fields
+                .iter_mut()
+                .map(|field| {
+                    specialize_expr(&mut field.value, variables, functions, module).map(|value| {
+                        crate::terlan_typeck::CoreMapTypeField {
+                            key: field.key.clone(),
+                            operator: ":".into(),
+                            readonly: false,
+                            value,
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            inferred
+                .into_iter()
+                .collect::<Option<Vec<_>>>()
+                .map(CoreType::Map)
         }
         CoreExpr::Tuple(items) => items
             .iter_mut()
@@ -271,9 +300,17 @@ pub(super) fn specialize_expr(
             Some(map_type)
         }
         CoreExpr::ListCons { head, tail } => {
-            let head = specialize_expr(head, variables, functions, module);
-            specialize_expr(tail, variables, functions, module)
-                .or_else(|| head.map(|head| CoreType::List(Box::new(head))))
+            let head_type = specialize_expr(head, variables, functions, module);
+            let list = specialize_expr(tail, variables, functions, module)
+                .or_else(|| head_type.map(|head| CoreType::List(Box::new(head))))?;
+            // Preserve the tuple schema before a lexical binding is lowered
+            // to a managed reference that only carries its storage identity.
+            if matches!(head.as_ref(), CoreExpr::Tuple(_)) {
+                if let Some(element) = list_element(&list) {
+                    specialize_expected_collection_new(head, element, functions, module);
+                }
+            }
+            Some(list)
         }
         CoreExpr::Index { base, index } => {
             let base_type = specialize_expr(base, variables, functions, module);

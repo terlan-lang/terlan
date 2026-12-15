@@ -94,44 +94,15 @@ fn redundant_qualified_call_column(line: &str, import: &SelectedValueImport) -> 
 }
 
 fn first_code_match_column(line: &str, needle: &str) -> Option<usize> {
-    let mut index = 0;
-    let bytes = line.as_bytes();
-    let mut in_string = false;
-    let mut escaped = false;
-
-    while index < bytes.len() {
-        let ch = bytes[index] as char;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            index += 1;
-            continue;
-        }
-        if ch == '/' && bytes.get(index + 1).is_some_and(|next| *next == b'/') {
-            break;
-        }
-        if line[index..].starts_with(needle) && has_call_boundaries(line, index, needle.len()) {
-            return Some(index + 1);
-        }
-        index += 1;
-    }
-
-    None
-}
-
-fn has_call_boundaries(line: &str, start: usize, len: usize) -> bool {
-    let before = line[..start].chars().next_back();
-    let after = line[start + len..].chars().next();
-    !before.is_some_and(|ch| is_identifier_char(ch) || ch == '.')
-        && !after.is_some_and(is_identifier_char)
+    super::super::code_offsets(line, &mut false)
+        .find(|&at| {
+            // The needle includes the opening parenthesis. The next character
+            // belongs to the first argument and cannot extend the callee.
+            line[at..].starts_with(needle)
+                && !line[..at]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|ch| is_identifier_char(ch) || ch == '.')
+        })
+        .map(|at| at + 1)
 }

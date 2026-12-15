@@ -87,7 +87,6 @@ const ASSET_GRAPH: &[&str] = &[
     "asset-file",
     "asset-markdown",
     "static-asset",
-    "live-template-protocol-asset.rejectedUntilProtocolHashCompatibility",
     "wasm-asset.rejectedUntilHostedWasmExecution",
 ];
 
@@ -117,7 +116,6 @@ const REJECTED_ASSET_PATHS: &[&str] = &[
     "compression metadata",
     "stale generated asset rejection",
     "mixed compiler version client asset rejection",
-    "live-template protocol asset hash compatibility",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

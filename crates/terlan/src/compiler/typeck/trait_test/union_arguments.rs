@@ -2,12 +2,12 @@ use super::*;
 
 const OPTION: &str = include_str!("../../../../../../std/core/Option.terl");
 const INTEGERS: &str = r#"
-impl Route[Router, Option[Int]] for Router {
+impl Route[Option[Int]] for Router {
     (receiver: Router) route(value: Option[Int]): Int -> 1.
 }.
 "#;
 const STRINGS: &str = r#"
-impl Route[Router, Option[String]] for Router {
+impl Route[Option[String]] for Router {
     (receiver: Router) route(value: Option[String]): Int -> 2.
 }.
 "#;
@@ -22,7 +22,7 @@ trait Route[R, Input] {{
     (receiver: R) route(value: Input): Int.
 }}.
 {implementations}
-(receiver: Router) forward[R: Route[R, Input], Input](destination: R, value: Input): Int ->
+(receiver: Router) forward[R: Route[Input], Input](destination: R, value: Input): Int ->
     destination.route(value).
 pub run(router: Router): Int -> router.{call}.
 "#
@@ -81,7 +81,7 @@ import example.Validate.
 pub type A.
 pub type B.
 pub type Choice = {A, Int} | {B, Int, Int}.
-pub impl Validate[Choice] for Choice {
+pub impl Validate for Choice {
     (value: Choice) validate(): Bool -> true.
 }.
 pub check(value: Choice): Bool -> value.validate().
@@ -97,6 +97,25 @@ fn public_union_receiver_is_unique_with_its_own_interface() {
         let errors = check_syntax_output_with_interfaces(CHOICE, &interfaces);
         assert!(errors.is_empty(), "{errors:#?}");
     }
+}
+
+#[test]
+fn local_receiver_trait_is_unique_with_its_own_interface() {
+    let local = CHOICE.replace(
+        "import example.Validate.",
+        "pub trait Validate[T] { (value: T) validate(): Bool. }.",
+    );
+    for interfaces in [vec![], vec![local.as_str()]] {
+        let errors = check_syntax_output_with_interfaces(&local, &interfaces);
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+    let consumer = r#"
+module example.Consumer.
+import example.Choice.{Choice}.
+pub check(value: Choice): Bool -> value.validate().
+"#;
+    let errors = check_syntax_output_with_interfaces(consumer, &[&local]);
+    assert!(errors.is_empty(), "{errors:#?}");
 }
 
 #[test]
@@ -120,7 +139,7 @@ pub trait Second[T] {
         "import example.Validate.",
         "import example.Validate.\nimport example.Second.",
     ) + r#"
-pub impl Second[Choice] for Choice {
+pub impl Second for Choice {
     (value: Choice) validate(): Bool -> false.
 }.
 "#;

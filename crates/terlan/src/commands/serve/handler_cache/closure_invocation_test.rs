@@ -233,6 +233,16 @@ pub expected(body: String): Response -> Response.text(body).
 }
 
 fn protocol_callbacks(runtime: &AotHandlerRuntime, callback: &ReplValue, waiting: &ReplValue) {
+    fn settle_yields(
+        mut step: Result<AotHandlerInvocationStep, String>,
+    ) -> Result<AotHandlerInvocationStep, String> {
+        loop {
+            match step? {
+                AotHandlerInvocationStep::Yielding(invocation) => step = invocation.resume_now(),
+                settled => return Ok(settled),
+            }
+        }
+    }
     let protocol = next_protocol_task_route(VmSchedulerId::primary()).unwrap();
     let value = with_protocol_task_for_test(protocol, || {
         runtime.execute_callable(
@@ -246,7 +256,11 @@ fn protocol_callbacks(runtime: &AotHandlerRuntime, callback: &ReplValue, waiting
     assert_eq!(value, ReplValue::String("captured:protocol".into()));
     let AotHandlerInvocationStep::Waiting(invocation) =
         with_protocol_task_for_test(protocol, || {
-            runtime.begin_closure_invocation(waiting.clone(), vec![])
+            settle_yields(
+                runtime
+                    .begin_closure_invocation(waiting.clone(), vec![])
+                    .map_err(String::from),
+            )
         })
         .unwrap()
     else {
@@ -257,14 +271,18 @@ fn protocol_callbacks(runtime: &AotHandlerRuntime, callback: &ReplValue, waiting
         .unwrap()
         .wake(ReplValue::String("protocol wake".into()));
     let AotHandlerInvocationStep::Complete(value) =
-        with_protocol_task_for_test(protocol, || invocation.resume(wake)).unwrap()
+        with_protocol_task_for_test(protocol, || settle_yields(invocation.resume(wake))).unwrap()
     else {
         panic!("protocol callback must complete")
     };
     assert_eq!(value, ReplValue::String("captured:protocol wake".into()));
     let AotHandlerInvocationStep::Waiting(invocation) =
         with_protocol_task_for_test(protocol, || {
-            runtime.begin_closure_invocation(waiting.clone(), vec![])
+            settle_yields(
+                runtime
+                    .begin_closure_invocation(waiting.clone(), vec![])
+                    .map_err(String::from),
+            )
         })
         .unwrap()
     else {

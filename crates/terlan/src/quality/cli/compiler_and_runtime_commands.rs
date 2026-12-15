@@ -6,6 +6,16 @@ pub(super) fn run_compiler_and_runtime_command(
 ) -> Option<ExitCode> {
     let _ = &mut *args;
     let result = match command {
+        #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+        Some("source-docs") => {
+            let mut options = vec!["lint".to_owned(), "--only".to_owned(), "TL0006".to_owned()];
+            options.extend(args);
+            if options.iter().any(|item| item == "--fix") {
+                eprintln!("source-docs is a read-only check");
+                return Some(ExitCode::from(2));
+            }
+            crate::cli_dispatch::run_cli(options)
+        }
         Some("rust-quality") => match run_rust_quality(Path::new(".")) {
             Ok(summary) => {
                 println!(
@@ -244,18 +254,6 @@ pub(super) fn run_compiler_and_runtime_command(
             }
             Err(message) => failure(message),
         },
-        Some("dev-fast-feedback-profile") => match run_dev_fast_feedback_profile(Path::new(".")) {
-            Ok(summary) => {
-                println!(
-                    "[dev-fast-feedback-profile] {} profiles, {} gate mappings; report written to {}.",
-                    summary.profile_count,
-                    summary.mapping_count,
-                    summary.report_path.display()
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => failure(message),
-        },
         Some("std-source-naming") => match run_std_source_naming(Path::new(".")) {
             Ok(summary) => {
                 println!(
@@ -487,27 +485,6 @@ pub(super) fn run_compiler_and_runtime_command(
             }
             Err(message) => failure(message),
         },
-        Some("erlang-backend-classification") => {
-            match run_erlang_backend_classification(Path::new(".")) {
-                Ok(()) => {
-                    println!(
-                        "[erlang-backend-classification] no forbidden backend source paths found."
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
-        Some("vm-artifact-format") => match run_vm_artifact_format(Path::new(".")) {
-            Ok(summary) => {
-                println!(
-                    "[vm-artifact-format] {} artifact contract groups enforced.",
-                    summary.required_group_count
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => failure(message),
-        },
         Some("vm-native-worker-runtime") => match run_vm_native_worker_runtime(Path::new(".")) {
             Ok(summary) => {
                 println!(
@@ -608,22 +585,6 @@ pub(super) fn run_compiler_and_runtime_command(
             }
             Err(message) => failure(message),
         },
-        Some("vm-live-template-client-protocol") => {
-            match run_vm_live_template_client_protocol(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[vm-live-template-client-protocol] {} protocol events, {} payload validation cases, {} compatibility cases, {} rejected protocol paths checked; report written to {}.",
-                        summary.protocol_event_count,
-                        summary.payload_validation_case_count,
-                        summary.compatibility_case_count,
-                        summary.rejected_protocol_path_count,
-                        summary.report_path.display()
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         Some("typed-template-render-mode") => {
             match run_typed_template_render_mode(Path::new(".")) {
                 Ok(summary) => {

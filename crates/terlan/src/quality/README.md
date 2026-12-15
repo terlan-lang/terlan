@@ -31,8 +31,7 @@ and tested in Rust.
   JavaScript backend and binding-generator ownership boundaries.
 - `terlan-quality terlan-lint-style-profile`: validates the lint style profile
   rule families, severities, diagnostic ID policy, and roadmap/Make hooks.
-- `terlan-quality vm-artifact-format`: validates that the 0.0.7 VM artifact
-  contract is compiler-owned and does not drift back to BEAM/Erlang defaults.
+
 ## Testing Notes
 
 Compiler implementation checks belong in normal Rust tests next to this crate.

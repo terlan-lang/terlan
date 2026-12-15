@@ -37,8 +37,11 @@ pub(super) fn write(
         .map_err(|cause| {
             format!("application runtime must support single executables: {cause:?}")
         })?;
-    if version != b"1\n" && version != b"1\r\n" {
-        return Err("application runtime must support executable format 1; install the compiler-paired terlan-vm".into());
+    let expected = crate::runtime::executable::FORMAT_VERSION;
+    if version != format!("{expected}\n").as_bytes()
+        && version != format!("{expected}\r\n").as_bytes()
+    {
+        return Err(format!("application runtime must support executable format {expected}; install the compiler-paired terlan-vm"));
     }
     let mut resources = Vec::new();
     for directory in ["vm", "web", "native"] {

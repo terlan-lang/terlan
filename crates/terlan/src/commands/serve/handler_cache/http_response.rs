@@ -1,6 +1,6 @@
 //! Typed fixed-owner HTTP response calls with generic fallback.
 
-use crate::runtime::vm::protocol_task_executor::with_current_protocol_resource;
+use super::immediate::with_current_handler_resource;
 use crate::runtime::vm::{ReplValue, VmRuntimeResult};
 use terlan_http_native::{RequestFieldProjection, RequestParts};
 
@@ -33,18 +33,29 @@ impl AotHandlerRuntime {
         Self::finish_suspendable_step(step).await
     }
 
-    async fn finish_suspendable_step(step: AotHandlerInvocationStep) -> VmRuntimeResult<ReplValue> {
-        match Self::advance_suspendable_step(step).await? {
-            AotHandlerInvocationStep::Complete(value) => Ok(value),
-            AotHandlerInvocationStep::Waiting(invocation) => {
-                let boundary = invocation.wait()?.boundary_type().clone();
-                let reason = format!(
-                    "error[serve.aot.http_io]: HTTP handler suspended on {boundary:?} without a protocol operation adapter"
-                );
-                invocation.cancel(reason.clone())?;
-                Err(reason.into())
+    async fn finish_suspendable_step(
+        mut step: AotHandlerInvocationStep,
+    ) -> VmRuntimeResult<ReplValue> {
+        loop {
+            step = match Self::advance_suspendable_step(step).await? {
+                AotHandlerInvocationStep::Complete(value) => return Ok(value),
+                // Ordinary HTTP receives wait on their actor mailbox. Channel callbacks
+                // use advance_suspendable_step directly and retain their external wakes.
+                AotHandlerInvocationStep::Waiting(invocation)
+                    if invocation.has_protocol_owner() =>
+                {
+                    invocation.resume_from_mailbox().await?
+                }
+                AotHandlerInvocationStep::Waiting(invocation) => {
+                    let boundary = invocation.wait()?.boundary_type().clone();
+                    let reason = format!(
+                        "error[serve.aot.http_io]: HTTP handler suspended on {boundary:?} without a protocol operation adapter"
+                    );
+                    invocation.cancel(reason.clone())?;
+                    return Err(reason.into());
+                }
+                _ => unreachable!("host work is driven until completion or a protocol wait"),
             }
-            _ => unreachable!("host work is driven until completion or a protocol wait"),
         }
     }
 
@@ -59,6 +70,9 @@ impl AotHandlerRuntime {
                 | AotHandlerInvocationStep::Waiting(_)) => return Ok(done),
                 AotHandlerInvocationStep::TimerWaiting(invocation) => {
                     invocation.resume_at_deadline().await?
+                }
+                AotHandlerInvocationStep::Yielding(invocation) => {
+                    invocation.resume_after_yield().await?
                 }
                 AotHandlerInvocationStep::CapabilityWaiting(invocation) => {
                     invocation.resume_from_worker().await?
@@ -95,8 +109,8 @@ impl AotHandlerRuntime {
         _output: &mut dyn FnMut(&str),
     ) -> Result<ReplValue, String> {
         self.require_module(module)?;
-        if let Some(value) = with_current_protocol_resource(
-            self.generation.identity,
+        if let Some(value) = with_current_handler_resource(
+            &self.generation,
             |scheduler| {
                 LocalImmediateShard::new(
                     self.generation.image.spawn_shard_on_scheduler(scheduler)?,
@@ -125,8 +139,8 @@ impl AotHandlerRuntime {
             let entry = entry.to_string();
             let argument = scalar_request_argument(request, field)?;
             let mut argument = Some(argument);
-            if let Some(value) = with_current_protocol_resource(
-                self.generation.identity,
+            if let Some(value) = with_current_handler_resource(
+                &self.generation,
                 |scheduler| {
                     LocalImmediateShard::new(
                         self.generation.image.spawn_shard_on_scheduler(scheduler)?,
@@ -154,8 +168,8 @@ impl AotHandlerRuntime {
             )?);
         }
         let mut request = Some(request);
-        if let Some(value) = with_current_protocol_resource(
-            self.generation.identity,
+        if let Some(value) = with_current_handler_resource(
+            &self.generation,
             |scheduler| {
                 LocalImmediateShard::new(
                     self.generation.image.spawn_shard_on_scheduler(scheduler)?,

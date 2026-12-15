@@ -20,13 +20,16 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
             };
             let parameters = fields
                 .iter()
-                .map(|field| native_type(Some(&field.ty), &field.ty.contract_text()))
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    format!(
-                        "error[native_ir.struct_layout_type]: struct `{name}` has an unsupported field"
-                    )
-                })?;
+                .map(|field| {
+                    let contract = field.ty.contract_text();
+                    native_type(Some(&field.ty), &contract).ok_or_else(|| {
+                        format!(
+                            "error[native_ir.struct_layout_type]: struct `{name}` has an unsupported field `{}` of type `{contract}`",
+                            field.name
+                        )
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             let canonical = super::super::expression::managed_semantic_contract(
                 declaration.core_body.as_ref().expect("matched struct body"),
             );
@@ -70,6 +73,41 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
             if *module == consumer_module {
                 layouts.insert((declaration.name.clone(), fields.len()), layout);
             }
+        }
+    }
+    Ok(())
+}
+
+/// Register expression-local records in their consumer only. Signature
+/// inventory cannot see a literal that is constructed and projected in place.
+pub(super) fn install_local_record_layouts(
+    core: &mut CoreModule,
+    layouts: &mut NativeConstructorLayouts,
+) -> Result<(), String> {
+    for clause in core.functions.iter_mut().flat_map(|f| &mut f.clauses) {
+        for expression in clause
+            .guard
+            .iter_mut()
+            .chain(std::iter::once(&mut clause.body))
+        {
+            let Some(expr) = &mut expression.core_expr else {
+                continue;
+            };
+            let mut result = Ok(());
+            crate::terlan_typeck::visit_core_expr_mut(expr, &mut |expr| {
+                if let CoreExpr::FieldAccess { base, .. } = expr {
+                    if let CoreExpr::Cast {
+                        target_type: ty @ CoreType::Map(_),
+                        ..
+                    } = base.as_ref()
+                    {
+                        if result.is_ok() {
+                            result = install_structural_type_layouts([ty], layouts);
+                        }
+                    }
+                }
+            });
+            result?;
         }
     }
     Ok(())

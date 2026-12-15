@@ -17,6 +17,7 @@ fn terminal_contract<E: Copy + Debug + Send>(event: E, channel: &str) {
     };
     assert_eq!(actual, value);
     assert!(invocation.cancellations.is_empty());
+    assert_eq!(invocation.finished_work, 1);
 
     for wait in [Wait::Text, Wait::Bytes] {
         for fail in [false, true] {
@@ -38,9 +39,31 @@ fn terminal_contract<E: Copy + Debug + Send>(event: E, channel: &str) {
                 [format!("terminal {event:?} callback cannot suspend")]
             );
             assert!(!invocation.is_waiting());
+            assert_eq!(invocation.finished_work, 1);
             assert!(invocation.calls.is_empty());
         }
     }
+}
+
+#[test]
+fn failed_terminal_callback_and_pending_cleanup_still_release_child_work() {
+    let mut invocation = Executor::<SseEvent> {
+        cancel_error: true,
+        ..Executor::default()
+    };
+    assert!(begin_terminal(&mut invocation, "closed".into()).is_err());
+    assert_eq!(invocation.finished_work, 1);
+    invocation.finish_work_error = true;
+    let error = finish_terminal_result(
+        &mut invocation,
+        SseEvent::Cancellation,
+        Err("callback failed".into()),
+        "sse",
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("callback failed"));
+    assert!(error.to_string().contains("work cleanup failed"));
+    assert_eq!(invocation.finished_work, 2);
 }
 
 #[test]

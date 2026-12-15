@@ -20,7 +20,7 @@ use crate::runtime::vm::fixed_scheduler_telemetry::{
 };
 use crate::runtime::vm::process::VmProcessId;
 #[cfg(test)]
-use crate::runtime::vm::pure_native::PureNativeActorImportFailure;
+use crate::runtime::vm::pure_native::{PureNativeActorImportFailure, PureNativeActorImportOutcome};
 use crate::runtime::vm::pure_native::{
     PureNativeCapabilityWait, PureNativeExecution, PureNativeExecutionShard, PureNativeIoWait,
     PureNativeSuspension, PureNativeTimerWait,
@@ -253,10 +253,16 @@ fn handle_command(
     match command {
         ShardCommand::Begin {
             route,
+            context,
+            work,
             target,
             args,
             reply,
         } => {
+            let _context_scope = crate::service_foundation::RequestContextScope::enter_with_work(
+                context.map(|value| *value),
+                work,
+            );
             record_or_panic(telemetry, VmFixedSchedulerEventKind::Command, Some(route));
             let lease = reject_duplicate_route(routes, route)
                 .and_then(|()| validate_scheduler_route(route, &thread::current()))
@@ -347,7 +353,7 @@ fn handle_command(
                 Ok(()) => shard.import_actor_state(transfer),
                 Err(reason) => Err(PureNativeActorImportFailure::rejected(reason, transfer)),
             };
-            if result.is_ok() {
+            if matches!(result, Ok(PureNativeActorImportOutcome::Ready)) {
                 routes.insert(route.actor_id(), owner);
             }
             let _ = reply.send(result);
@@ -383,9 +389,7 @@ fn handle_command(
                     transfer: Some(Box::new(*transfer)),
                 })
             } else {
-                import_runnable(
-                    shard, routes, runnable, telemetry, *scheduler, route, *transfer,
-                )
+                import_runnable(state, route, *transfer)
             };
             let _ = reply.send(result);
         }
@@ -412,9 +416,19 @@ fn handle_command(
             }
             let _ = reply.send(result);
         }
+        ShardCommand::CancelWork { work, reply } => {
+            let result = shard.cancel_work_scope(&work);
+            if let Some(reply) = reply {
+                let _ = reply.send(result);
+            }
+        }
         #[cfg(test)]
         ShardCommand::CompletedCount { reply } => {
             let _ = reply.send(shard.completed_call_count());
+        }
+        #[cfg(test)]
+        ShardCommand::ProcessSnapshots { reply } => {
+            let _ = reply.send(shard.debugger_process_snapshots());
         }
         #[cfg(test)]
         ShardCommand::PanicWhileOwning { route } => {

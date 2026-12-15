@@ -70,12 +70,6 @@ pub(super) fn reject_unsupported_external_dependencies(
 ) -> Result<(), String> {
     for dependency in &manifest.dependencies {
         if let Some((target, source, package, version)) = external_dependency_metadata(dependency) {
-            if target == "js"
-                && source == "npm"
-                && super::web_toolchain::is_managed_js_dependency(package, version)
-            {
-                continue;
-            }
             return Err(format!(
                 "terlc build package `{}` declares unsupported {} dependency `{}` from {} package `{}` version `{}`; package-manager integration is not available in A0.42.4",
                 manifest.package.name,

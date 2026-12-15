@@ -36,6 +36,8 @@ terlan-data-native = { path = "../../data/native" }
 terlan-net-native = { path = "../../net/native" }
 time = { workspace = true, features = ["formatting", "parsing"] }
 terlan-runtime-abi.workspace = true
+terlan-service-foundation.workspace = true
+terlan-service-native = { path = "../../service/native" }
 tempfile.workspace = true
 
 [dev-dependencies]

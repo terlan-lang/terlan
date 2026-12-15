@@ -12,28 +12,7 @@ use crate::runtime::vm::pure_native::{PureNativeCapabilityWait, PureNativeSuspen
 use crate::terlan_native_boundary::metadata::NativeBoundaryExecutionProfile;
 use crate::terlan_native_boundary::term::{NativeBoundaryReplyTerm, NativeBoundaryTerm};
 
-/// Selects only the installed sibling worker; PATH and application input grant no authority.
-pub(super) fn installed_worker_path(executable: &Path) -> VmRuntimeResult<PathBuf> {
-    if !executable.is_absolute() || executable.file_name().is_none() {
-        return Err(
-            "error[vm.distributed_storage.executable]: expected an absolute executable path".into(),
-        );
-    }
-    if let Some(pinned) = crate::runtime::executable::pinned_worker_path()? {
-        return Ok(pinned);
-    }
-    if executable.is_file() && crate::runtime::executable::is_application(executable)? {
-        return Ok(executable.to_path_buf());
-    }
-    let directory = executable
-        .parent()
-        .ok_or("error[vm.distributed_storage.executable]: missing executable directory")?;
-    Ok(directory.join(if cfg!(windows) {
-        "terlan-native-worker.exe"
-    } else {
-        "terlan-native-worker"
-    }))
-}
+use super::resource_transport::installed_worker_path;
 
 /// Explicit host authority, never constructed from an application's storage policy.
 #[derive(Clone, Debug, Eq, PartialEq)]

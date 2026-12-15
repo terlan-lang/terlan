@@ -145,3 +145,30 @@ pub check(): Bool ->
         include_str!("../../../../../std/core/Result.terl"),
     ]);
 }
+
+#[test]
+fn optional_pair_from_nested_list_case_checks_both_payloads_and_none() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module projected_option.Pair.
+import std.collections.List.{List}.
+import std.core.Option.{Some, None}.
+
+lookup(xs: List[Float]): Float ->
+    when {
+        Some({value, tail}) <- case xs {
+            [] -> Some({100.0, []});
+            [a | rest] -> case rest {
+                [b | _] -> Some({a + b, rest});
+                _ -> None
+            }
+        }
+    } else { _ -> -1.0 };
+    value.
+
+pub check(): Bool ->
+    lookup([]) == 100.0 and lookup([2.0, 3.0]) == 5.0 and lookup([2.0]) == -1.0.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+    ]);
+}

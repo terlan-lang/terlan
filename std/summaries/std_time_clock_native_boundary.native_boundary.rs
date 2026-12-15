@@ -13,11 +13,13 @@ pub const SCHEDULER: &str = "normal";
 pub const FUNCTIONS: &[(&str, usize)] = &[
     ("unix_time_ns", 0),
     ("monotonic_time_ns", 0),
+    ("sleep_ms", 1),
 ];
 
 pub const OPERATIONS: &[(&str, &str, usize)] = &[
     ("unix_time_ns", "std.time.clock.unix_time_ns", 0),
     ("monotonic_time_ns", "std.time.clock.monotonic_time_ns", 0),
+    ("sleep_ms", "std.time.clock.sleep_ms", 1),
 ];
 
 pub const DEFAULT_CREDIT_WINDOW: usize = 32;
@@ -147,6 +149,7 @@ fn worker_loop(rx: Receiver<NativeBoundaryCommand>, credit_window: usize) {
                     Ok(()) => match operation {
                         "std.time.clock.unix_time_ns" => native_unimplemented_operation(operation),
                         "std.time.clock.monotonic_time_ns" => native_unimplemented_operation(operation),
+                        "std.time.clock.sleep_ms" => native_unimplemented_operation(operation),
                         _ => native_unknown_operation(operation),
                     },
                     Err(err) => Err(err),

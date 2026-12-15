@@ -182,7 +182,7 @@ pub trait Persistable[T] {
  * durability, replay, and schema validation remain VM-owned.
  */
 @target.vm {process_mailbox: true}
-pub impl Persistable[T] for T {
+pub impl Persistable for T {
     (value: T) persist(): T ->
         value.
 }.

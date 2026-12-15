@@ -187,19 +187,7 @@ pub add(x: Int): Int ->
     assert!(error.message.contains("output mismatch"));
 }
 
-/// Verifies expected-error examples match the AOT boundary diagnostic.
-///
-/// Inputs:
-/// - One parsed module with an `@example error` block expecting
-///   the removed interpreter fallback diagnostic.
-///
-/// Output:
-/// - Successful validation when the REPL prompt fails with matching
-///   diagnostic content.
-///
-/// Transformation:
-/// - Executes the prompt through REPL-backed validation and compares the
-///   returned compiler diagnostic text against the expected example output.
+/// Match the diagnostic for the unresolved name in the REPL prompt.
 #[test]
 fn validates_expected_error_repl_doc_example() {
     let source = r#"module doc_examples.
@@ -209,7 +197,7 @@ fn validates_expected_error_repl_doc_example() {
  *
  * @example error
  * > missing_value.
- * runtime CoreIR interpretation has been removed
+ * unknown value `missing_value`
  */
 pub value(): Int ->
     1.
@@ -263,18 +251,7 @@ pub value(): Int ->
     .expect("skip non-matching target example");
 }
 
-/// Verifies expected-error examples reject mismatched diagnostic text.
-///
-/// Inputs:
-/// - One parsed module with an `@example error` block expecting the wrong
-///   diagnostic code.
-///
-/// Output:
-/// - `DoctestError` describing the expected-error mismatch.
-///
-/// Transformation:
-/// - Executes the prompt through REPL-backed validation and requires the
-///   expected output text to appear in the returned diagnostic.
+/// Require the diagnostic to identify the unresolved name in the example.
 #[test]
 fn rejects_expected_error_repl_doc_example_mismatch() {
     let source = r#"module doc_examples.
@@ -284,7 +261,7 @@ fn rejects_expected_error_repl_doc_example_mismatch() {
  *
  * @example error
  * > missing_value.
- * type_error
+ * unknown value `other_value`
  */
 pub value(): Int ->
     1.

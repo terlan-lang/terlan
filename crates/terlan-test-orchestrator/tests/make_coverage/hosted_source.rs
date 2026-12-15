@@ -22,7 +22,7 @@ fn checkpoint(root: &Path, revision: &str, summary: &Value) -> String {
     let key = digest(&context);
     let cache = format!("target/publication-downloads/{key}");
     let candidate = serde_json::to_vec(&json!({
-        "schema":"terlan.hosted-candidate-validation.v1", "decision":"pass",
+        "schema":"terlan.hosted-candidate-validation", "decision":"pass",
         "source_revision":revision,"workflow":".github/workflows/ci.yml","run_id":123456,
         "coverage":{"cache_key":key,"producer_job_id":1,"producer_attempt":2,
             "authentication":"github-attestation","records":summary}

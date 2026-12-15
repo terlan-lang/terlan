@@ -2,6 +2,12 @@
 
 use super::*;
 
+mod defaults;
+mod implementation;
+pub(crate) use implementation::dependency_receiver_diagnostics;
+#[cfg(test)]
+mod implementation_test;
+
 pub(super) fn first_order_trait(parameters: &[String]) -> bool {
     !parameters.is_empty()
         && parameters.iter().all(|parameter| {
@@ -15,9 +21,14 @@ pub(super) fn first_order_trait(parameters: &[String]) -> bool {
 /// Split a parsed type application using lexer tokens so nested type arguments
 /// and punctuation inside atom/string literals cannot become separators.
 pub(super) fn trait_application(text: &str) -> Option<(&str, Vec<&str>)> {
-    use crate::terlan_syntax::{lex, TokenKind};
+    use crate::terlan_syntax::TokenKind;
     let (head, inner) = text.split_once('[')?;
     let inner = inner.strip_suffix(']')?;
+    Some((head.trim(), split_arguments(inner, TokenKind::Comma)?))
+}
+
+fn split_arguments(inner: &str, separator: crate::terlan_syntax::TokenKind) -> Option<Vec<&str>> {
+    use crate::terlan_syntax::{lex, TokenKind};
     let mut start = 0;
     let mut depth = 0usize;
     let mut arguments = Vec::new();
@@ -27,7 +38,7 @@ pub(super) fn trait_application(text: &str) -> Option<(&str, Vec<&str>)> {
             TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
                 depth = depth.checked_sub(1)?
             }
-            TokenKind::Comma if depth == 0 => {
+            ref kind if depth == 0 && kind == &separator => {
                 arguments.push(inner[start..token.start].trim());
                 start = token.end;
             }
@@ -35,8 +46,7 @@ pub(super) fn trait_application(text: &str) -> Option<(&str, Vec<&str>)> {
         }
     }
     arguments.push(inner[start..].trim());
-    (depth == 0 && arguments.iter().all(|argument| !argument.is_empty()))
-        .then_some((head.trim(), arguments))
+    (depth == 0 && arguments.iter().all(|argument| !argument.is_empty())).then_some(arguments)
 }
 
 fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, usize> {
@@ -135,6 +145,18 @@ pub(crate) fn normalize_trait_parameters(
     module: &SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> SyntaxModuleOutput {
+    let mut normalized = normalize_trait_parameters_for_resolution(module, interfaces, None);
+    defaults::materialize(&mut normalized);
+    normalized
+}
+
+/// Validate the written header during resolution only. Subsequent compiler
+/// passes may see a fully expanded reference with an internal owner slot.
+pub(super) fn normalize_trait_parameters_for_resolution(
+    module: &SyntaxModuleOutput,
+    interfaces: &HashMap<String, ModuleInterface>,
+    diagnostics: Option<&mut Vec<Diagnostic>>,
+) -> SyntaxModuleOutput {
     let mut traits = catalog(interfaces);
     for (local, canonical) in collect_syntax_callable_type_refs(module) {
         if let Some(trait_name) = traits.get(&canonical).cloned() {
@@ -149,6 +171,7 @@ pub(crate) fn normalize_trait_parameters(
         }
     }
     let mut normalized = module.clone();
+    implementation::normalize_declarations(&mut normalized, interfaces, diagnostics);
     for declaration in &mut normalized.declarations {
         match &mut declaration.payload {
             SyntaxDeclarationPayload::Function {
@@ -211,6 +234,7 @@ pub(crate) fn normalize_trait_parameters(
 pub(super) fn normalize_trait_parameter_interfaces(
     interfaces: &mut HashMap<String, ModuleInterface>,
 ) {
+    implementation::normalize_interfaces(interfaces);
     let traits = catalog(interfaces);
     for interface in interfaces.values_mut() {
         let mut visible = traits.clone();
@@ -424,8 +448,8 @@ pub invalid(): Bool -> accept(1).
             r#"
 module independent_direct_bounds.
 pub trait Policy[Value] { (value: Value) accepts(): Bool. }.
-pub impl Policy[Int] for Int { (value: Int) accepts(): Bool -> true. }.
-pub impl Policy[String] for String { (value: String) accepts(): Bool -> true. }.
+pub impl Policy for Int { (value: Int) accepts(): Bool -> true. }.
+pub impl Policy for String { (value: String) accepts(): Bool -> true. }.
 pub both(first: Policy, second: Policy): Bool -> second.accepts().
 pub valid(): Bool -> both(1, "two").
 "#,

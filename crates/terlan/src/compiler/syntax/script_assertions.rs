@@ -7,7 +7,7 @@ use super::super::lalrpop_syntax::{
 /// Only executable scripts need an assertion failure path. Formatting and
 /// ordinary expression positions must preserve the author's Boolean calls.
 pub(super) fn guard(source: &str, script: &mut LalrpopModuleSyntaxOutput) {
-    let Some(main) = script.root.children.last_mut() else {
+    let Some((main, declarations)) = script.root.children.split_last_mut() else {
         return;
     };
     let Some(body) = main.children.last_mut() else {
@@ -18,7 +18,12 @@ pub(super) fn guard(source: &str, script: &mut LalrpopModuleSyntaxOutput) {
         module: &script.module_name,
         lines: Vec::new(),
     };
-    sites.statement(body, true);
+    for declaration in declarations {
+        if declaration.kind == Kind::FunctionDeclaration {
+            sites.visit(declaration, Position::Value);
+        }
+    }
+    sites.visit(body, Position::Entry);
     if !sites.lines.is_empty() {
         script.root.children.insert(
             1,
@@ -33,6 +38,15 @@ pub(super) fn guard(source: &str, script: &mut LalrpopModuleSyntaxOutput) {
     }
 }
 
+/// A helper's return value, an argument, and a condition stay Boolean.
+/// Only discarded statements and the script entry itself own failure exits.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Position {
+    Value,
+    Discard,
+    Entry,
+}
+
 struct Sites<'a> {
     source: &'a str,
     module: &'a str,
@@ -40,56 +54,53 @@ struct Sites<'a> {
 }
 
 impl Sites<'_> {
-    fn statement(&mut self, node: &mut Node, terminal: bool) {
-        match node.kind {
-            Kind::Let | Kind::Group => {
-                if let Some(body) = node.children.last_mut() {
-                    self.statement(body, terminal);
+    fn visit(&mut self, node: &mut Node, position: Position) {
+        // Descend before rewriting so generated checks are never guarded twice.
+        let last = node.children.len().saturating_sub(1);
+        for (index, child) in node.children.iter_mut().enumerate() {
+            let child_position = match node.kind {
+                Kind::Sequence if index != last => Position::Discard,
+                Kind::Sequence | Kind::Group | Kind::Let | Kind::Clause if index == last => {
+                    position
                 }
+                Kind::If | Kind::Case if child.kind == Kind::Clause => position,
+                _ => Position::Value,
+            };
+            self.visit(child, child_position);
+        }
+        if node.kind == Kind::Call && position != Position::Value {
+            let Some(callee) = node.children.first() else {
+                return;
+            };
+            let Some(name) = callee.text.as_deref() else {
+                return;
+            };
+            if callee.kind != Kind::Binding
+                || !matches!(
+                    name,
+                    "assert"
+                        | "assert_equal"
+                        | "assert_false"
+                        | "assert_not_equal"
+                        | "assert_true"
+                        | "fail"
+                )
+            {
+                return;
             }
-            Kind::Sequence => {
-                if let Some((last, statements)) = node.children.split_last_mut() {
-                    for statement in statements {
-                        self.statement(statement, false);
-                    }
-                    self.statement(last, terminal);
-                }
+            let start = callee.span.start;
+            if self.lines.is_empty() {
+                self.lines.push(0);
+                self.lines.extend(
+                    self.source
+                        .match_indices('\n')
+                        .map(|(offset, _)| offset + 1),
+                );
             }
-            Kind::Call => {
-                let Some(callee) = node.children.first() else {
-                    return;
-                };
-                let Some(name) = callee.text.as_deref() else {
-                    return;
-                };
-                if callee.kind != Kind::Binding
-                    || !matches!(
-                        name,
-                        "assert"
-                            | "assert_equal"
-                            | "assert_false"
-                            | "assert_not_equal"
-                            | "assert_true"
-                            | "fail"
-                    )
-                {
-                    return;
-                }
-                let start = callee.span.start;
-                if self.lines.is_empty() {
-                    self.lines.push(0);
-                    self.lines.extend(
-                        self.source
-                            .match_indices('\n')
-                            .map(|(offset, _)| offset + 1),
-                    );
-                }
-                let line = self.lines.partition_point(|&offset| offset <= start);
-                let column = self.source[self.lines[line - 1]..start].chars().count() + 1;
-                let message = format!("{}:{line}:{column}: assertion failed: {name}", self.module);
-                guard_call(node, terminal, &message);
-            }
-            _ => {}
+            let line = self.lines.partition_point(|&offset| offset <= start);
+            let column = self.source[self.lines[line - 1]..start].chars().count() + 1;
+            let message = format!("{}:{line}:{column}: assertion failed: {name}", self.module);
+            guard_call(node, position == Position::Entry, &message);
         }
     }
 }

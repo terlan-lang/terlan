@@ -59,6 +59,20 @@ pub(crate) fn dispatch_transition_operation(
                 .service_native_spawn(owner_id, request_id, continuation_id, entry_id)
                 .map(|child| Some(vec![child as i64]))
         }
+        TvmTransitionOperation::SpawnDetached => {
+            let entry_id = u64::try_from(arguments[0]).map_err(|_| {
+                "error[pure_native_transition_arguments]: SpawnDetached entry must be a positive native identity".to_string()
+            })?;
+            actors
+                .service_native_spawn_with_disposition(
+                    owner_id,
+                    request_id,
+                    continuation_id,
+                    entry_id,
+                    terlan_service_foundation::ContextDisposition::Detached,
+                )
+                .map(|child| Some(vec![child as i64]))
+        }
         TvmTransitionOperation::Timer => {
             let delay_ticks = u64::try_from(arguments[0]).map_err(|_| {
                 "error[pure_native_transition_arguments]: Timer delay must be positive".to_string()

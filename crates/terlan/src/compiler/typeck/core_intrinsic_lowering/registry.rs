@@ -221,6 +221,12 @@ pub(super) fn core_runtime_capability(
         ("std.system.Process", "limits", 0) => Some(CoreRuntimeCapability::SystemProcessLimits),
         ("std.system.Process", "run", 1) => Some(CoreRuntimeCapability::SystemProcessRun),
         ("std.system.Process", "run_many", 1) => Some(CoreRuntimeCapability::SystemProcessRunMany),
+        ("std.system.Process", "open_stream", 1) => {
+            Some(CoreRuntimeCapability::SystemProcessOpenStream)
+        }
+        ("std.system.Process", "stream_step", 1) => {
+            Some(CoreRuntimeCapability::SystemProcessStreamStep)
+        }
         ("std.system.Process", "run_length_framed", 1) => {
             Some(CoreRuntimeCapability::SystemProcessRunLengthFramed)
         }

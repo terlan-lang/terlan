@@ -82,28 +82,13 @@ cache's ownership, the retired generation remains alive only through explicit
 leases and becomes unreachable when the final lease drops; there is no retired
 generation registry or hidden unload owner.
 
-## AOT-5F Lifecycle Inventory
+## Native HTTP lifecycle
 
-This matrix is the closure inventory for the native HTTP lifecycle. A complete
-row has executable evidence in its named gate. The performance row requires all
-three same-machine reports to exist and pass the versioned quantitative
-comparison policy; partial report sets are invalid.
+Use `make tvm-aot-http-generation-lifetime-check` to exercise generation
+replacement and final lease retirement. The channel transport and cleanup
+tests run together through `make tvm-aot-http-cleanup-check`. They cover
+backpressure, disconnects, cancellation, and resource release.
 
-| Boundary | Runtime owner | Retained state | Terminal evidence | Status |
-| --- | --- | --- | --- | --- |
-| Generation replacement and unload | Handler cache and explicit request/channel `Arc` leases | Immutable admitted image, router plan, session runtime | `make tvm-aot-http-generation-lifetime-check` proves old/new execution and final weak-owner retirement | Complete |
-| Bounded channel pressure and drain | WebSocket/SSE protocol session and socket-owning transport pump | Accounted frames/events and one linear callback invocation | `make tvm-aot-http-channel-transport-check` proves overflow, typed wake, close, drain, and disconnect cancellation | Complete |
-| Request and channel cleanup | Request shard, actor runtime, protocol session, and VM resource tables | Parked continuation, buffers, sessions, timers, resources, and generation lease | `make tvm-aot-http-cleanup-check` proves completion, rejection, cancellation, shutdown, reload, and late-completion cleanup | Complete |
-| Runtime fallback deletion | Native handler runtime and descriptor-admitted image cache | Native entry/resume identities and managed ABI values only | `make runtime-aot-only-check` rejects evaluator, command-spawn, synchronous wake injection, and temporary inventory rows | Complete |
-| Same-machine performance comparison | Benchmark harness | Checked-CoreIR report, native-AOT report, strict comparison report, and versioned policy sharing one hardware/workload fingerprint | `make tvm-aot-http-performance-check` requires throughput, latency, memory, pressure, longevity, generation-overlap evidence, and in-budget ratios | Complete |
-
-`make tvm-aot-http-lifecycle-inventory-check` composes every lifecycle gate
-with the benchmark schema self-test and rejects a partial performance report
-set. The complete row is closed by `make tvm-aot-http-performance-check`, which
-embeds the committed policy and digest in the comparison report.
-
-This closes AOT-5E orchestration plus all AOT-5F generation isolation, channel
-transport pumping, cleanup, fallback deletion, and performance evidence.
 Immediate native callbacks
 cannot inject wake values: a suspension is cancelled under its exact actor and
 shard and rejected. Only request/channel event pumps can resume generated code

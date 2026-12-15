@@ -132,6 +132,18 @@ pub(super) fn specialize_expected_collection_new(
             let element = list_element(expected).expect("guard requires list element");
             specialize_expected_collection_new(head, element, functions, module);
             annotate_expected_structural_constructors(head, element);
+            // A record literal has no standalone native layout when its
+            // fields come from a pattern. Retain the checked element type
+            // before a recursive call lowers the head independently.
+            if matches!(head.as_ref(), CoreExpr::Map(_))
+                && matches!(element, CoreType::Map(_) | CoreType::Tuple(_))
+            {
+                let record = std::mem::replace(head.as_mut(), CoreExpr::Map(Vec::new()));
+                **head = CoreExpr::Cast {
+                    expr: Box::new(record),
+                    target_type: element.clone(),
+                };
+            }
             specialize_expected_collection_new(tail, expected, functions, module);
         }
         CoreExpr::ListComprehension {
@@ -295,8 +307,9 @@ pub(super) fn specialize_expected_collection_new(
                 annotate_expected_structural_constructors(body, return_type);
             }
         }
-        CoreExpr::Let { body, .. } => {
-            specialize_expected_collection_new(body, expected, functions, module)
+        CoreExpr::Let { bindings, body } => {
+            specialize_expected_collection_new(body, expected, functions, module);
+            seed_list_builders(bindings, body, expected, functions, module);
         }
         CoreExpr::If { clauses } => {
             for clause in clauses {
@@ -329,6 +342,87 @@ fn contextual_text_literal(expr: &CoreExpr) -> bool {
 #[path = "expected_new_test.rs"]
 mod tests;
 
+/// A call taking both A and List[A] can start with a nullary alternative
+/// and later receive a payload. Work from the consumer back to each fresh
+/// producer before forward inference selects a narrower storage layout.
+fn list_builder(signature: &FunctionSignature) -> bool {
+    let Some(element @ CoreType::Named(name)) = list_element(&signature.result) else {
+        return false;
+    };
+    signature.generic_params.len() == 1
+        && signature.generic_params.contains(name)
+        && signature.params.contains(element)
+        && signature.params.contains(&signature.result)
+}
+
+fn union_list(ty: &CoreType) -> bool {
+    match list_element(ty) {
+        Some(CoreType::Union(arms)) => arms.len() > 1,
+        Some(CoreType::Apply { constructor, args }) => {
+            matches!(
+                constructor.as_str(),
+                "Option" | "std.core.Option" | "std.core.Option.Option"
+            ) && args.len() == 1
+        }
+        _ => false,
+    }
+}
+
+fn seed_list_builders(
+    bindings: &mut [CoreLetBinding],
+    body: &CoreExpr,
+    expected: &CoreType,
+    functions: &FunctionTypes,
+    module: &str,
+) {
+    for index in (0..bindings.len()).rev() {
+        let binding = &bindings[index];
+        let CorePattern::Var(name) = &binding.pattern else {
+            continue;
+        };
+        let signature = match &binding.value {
+            CoreExpr::Call {
+                function,
+                args,
+                type_args,
+            } if type_args.is_empty() => {
+                function_signature(functions, module, function, args.len())
+            }
+            CoreExpr::RemoteCall {
+                module: owner,
+                function,
+                args,
+                type_args,
+            } if type_args.is_empty() => function_signature(functions, owner, function, args.len()),
+            _ => continue,
+        };
+        if !signature.is_some_and(list_builder) {
+            continue;
+        }
+        let context =
+            if index + 1 == bindings.len() && matches!(body, CoreExpr::Var(v) if v == name) {
+                Some(expected.clone())
+            } else {
+                empty_mutation::infer_binding_use(
+                    binding,
+                    &bindings[index + 1..],
+                    body,
+                    &HashMap::new(),
+                    functions,
+                    module,
+                )
+            };
+        if let Some(domain) = context.filter(union_list) {
+            specialize_expected_collection_new(
+                &mut bindings[index].value,
+                &domain,
+                functions,
+                module,
+            );
+        }
+    }
+}
+
 fn contextualize_call_arguments(
     args: &mut [CoreExpr],
     type_args: &mut Vec<CoreType>,
@@ -359,7 +453,8 @@ fn contextualize_call_arguments(
     });
     // Argument-inferable parameters must be solved from their argument values,
     // not from still-symbolic parameter names in an enclosing callee signature.
-    if type_args.is_empty() && return_only {
+    let shared_list_domain = union_list(expected) && list_builder(signature);
+    if type_args.is_empty() && (return_only || shared_list_domain) {
         if let Some(inferred) = signature
             .generic_params
             .iter()

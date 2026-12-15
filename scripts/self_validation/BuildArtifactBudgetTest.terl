@@ -36,7 +36,7 @@ struct LaneSet {
     coverage: Lane,
 }.
 
-schema(): String -> "terlan.build-artifact-budget.v1".
+schema(): String -> "terlan.build-artifact-budget".
 
 pub root(): String ->
     case Environment.get("TERLAN_REPOSITORY_ROOT") {
@@ -1053,8 +1053,14 @@ profile_fingerprints_match(report: Json, current: Option[Json]): Bool ->
     case {json_member(report, "profile_fingerprints"), current} {
         {Some(recorded), Some(expected)} ->
             optional_strings_equal(json_string(recorded, "debug"), json_string(expected, "debug"))
-                and optional_strings_equal(json_string(recorded, "release"), json_string(expected, "release"))
-                and optional_strings_equal(json_string(recorded, "coverage"), json_string(expected, "coverage"));
+                and optional_strings_equal(
+                    json_string(recorded, "release"),
+                    json_string(expected, "release"),
+                )
+                and optional_strings_equal(
+                    json_string(recorded, "coverage"),
+                    json_string(expected, "coverage"),
+                );
         _ -> false
     }.
 
@@ -1063,11 +1069,14 @@ toolchain_matches(report: Json, current: Json): Bool ->
         None -> false;
         Some(recorded) ->
             optional_strings_equal(json_string(recorded, "cargo"), json_string(current, "cargo"))
-                and optional_strings_equal(json_string(recorded, "rustc"), json_string(current, "rustc"))
                 and optional_strings_equal(
-    json_string(recorded, "target_triple"),
-    json_string(current, "target_triple"),
-)
+                    json_string(recorded, "rustc"),
+                    json_string(current, "rustc"),
+                )
+                and optional_strings_equal(
+                    json_string(recorded, "target_triple"),
+                    json_string(current, "target_triple"),
+                )
     }.
 
 debug_artifacts_exist(repository: String): Bool ->

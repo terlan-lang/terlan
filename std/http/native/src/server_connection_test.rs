@@ -117,6 +117,38 @@ fn connection<const KIND: u8>(
 }
 
 #[test]
+fn drain_closes_idle_keep_alive_and_flushes_blocked_response() {
+    for budget in [None, Some(1)] {
+        let state = Arc::new(Mutex::new(State {
+            incoming: b"GET /first HTTP/1.1\r\nHost: local\r\n\r\n"
+                .to_vec()
+                .into(),
+            write_budget: budget,
+            ..State::default()
+        }));
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let hub = Arc::new(WebSocketHub::default());
+        let mut future = Box::pin(connection::<0>(
+            state.clone(),
+            Handler::Reply,
+            Events::default(),
+            calls.clone(),
+            &hub,
+        ));
+        let mut cx = Context::from_waker(Waker::noop());
+        assert!(future.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(calls.borrow().len(), 1);
+        hub.begin_drain();
+        state.lock().unwrap().write_budget = None;
+        complete(future).unwrap();
+        let state = state.lock().unwrap();
+        assert!(state.outgoing.ends_with(b"answer"));
+        assert_eq!(state.shutdowns, 1);
+        assert_eq!(state.drops, 1);
+    }
+}
+
+#[test]
 fn keep_alive_dispatches_each_complete_request_once_without_transport_waiting() {
     for upgrade in ["", "Upgrade: websocket\r\n"] {
         let state = Arc::new(Mutex::new(State {

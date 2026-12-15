@@ -104,21 +104,17 @@ pub(super) fn bytes_receiver_intrinsic(
     method: &str,
     arity: usize,
 ) -> Option<CorePrimitiveIntrinsic> {
-    match (method, arity) {
-        ("to_list", 1) => Some(CorePrimitiveIntrinsic::VmBytesToList),
-        ("length", 1) => Some(CorePrimitiveIntrinsic::VmBytesLength),
-        ("starts_with", 2) => Some(CorePrimitiveIntrinsic::VmBytesStartsWith),
-        ("contains", 2) => Some(CorePrimitiveIntrinsic::VmBytesContains),
-        ("first_non_ascii_whitespace", 1) => {
-            Some(CorePrimitiveIntrinsic::VmBytesFirstNonAsciiWhitespace)
-        }
-        ("slice", 3) => Some(CorePrimitiveIntrinsic::VmBytesSlice),
-        ("read_uint_be", 3) => Some(CorePrimitiveIntrinsic::VmBytesReadUintBe),
-        ("read_int_be", 3) => Some(CorePrimitiveIntrinsic::VmBytesReadIntBe),
-        ("read_uint_le", 3) => Some(CorePrimitiveIntrinsic::VmBytesReadUintLe),
-        ("read_int_le", 3) => Some(CorePrimitiveIntrinsic::VmBytesReadIntLe),
-        _ => None,
-    }
+    crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
+        "std.vm.Bytes",
+        method,
+        arity,
+    )
+    .filter(|intrinsic| {
+        !matches!(
+            intrinsic,
+            CorePrimitiveIntrinsic::VmBytesFromList | CorePrimitiveIntrinsic::VmBytesFromUtf8
+        )
+    })
 }
 
 pub(super) fn bitstring_receiver_intrinsic(

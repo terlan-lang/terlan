@@ -137,7 +137,7 @@ pub(super) fn resolve_const_generic_arguments(
     diagnostics
 }
 
-pub(super) fn visit_declaration_exprs_mut(
+pub(crate) fn visit_declaration_exprs_mut(
     payload: &mut SyntaxDeclarationPayload,
     mut visit: impl FnMut(&mut SyntaxExprOutput),
 ) {

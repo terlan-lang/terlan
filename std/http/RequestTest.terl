@@ -85,6 +85,6 @@ pub empty_request_body_has_no_file_and_rejects_json(): Bool ->
     assert_equal("", sample_body_text(request))
         and assert_equal("", sample_body_file_path(request))
         and (case sample_body_json(request) {
-    Err(reason) -> reason.code == InvalidBody and reason.message != "";
-    Ok(_) -> false
-}).
+            Err(reason) -> reason.code == InvalidBody and reason.message != "";
+            Ok(_) -> false
+        }).

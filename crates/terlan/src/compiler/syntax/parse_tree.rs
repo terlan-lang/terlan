@@ -778,6 +778,7 @@ pub struct TraitImplDecl {
 /// Associated constant value supplied by one trait implementation.
 #[derive(Debug, Clone)]
 pub struct ImplConstDecl {
+    pub docs: Vec<String>,
     pub name: String,
     pub annotation: Option<TypeExpr>,
     pub value: Expr,

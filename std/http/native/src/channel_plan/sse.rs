@@ -20,6 +20,8 @@ pub struct SseEndpointPlan<C> {
     max_event_bytes: usize,
     keep_alive_ms: Option<u64>,
     callbacks: Option<SseCallbacks<C>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    topic: Option<crate::broadcast::Topic>,
     producer: Option<C>,
     response_headers: Vec<(String, String)>,
 }
@@ -33,6 +35,7 @@ impl<'de, C: serde::Deserialize<'de>> serde::Deserialize<'de> for SseEndpointPla
             max_event_bytes: usize,
             keep_alive_ms: Option<u64>,
             callbacks: Option<SseCallbacks<C>>,
+            topic: Option<crate::broadcast::Topic>,
             producer: Option<C>,
             response_headers: Vec<(String, String)>,
         }
@@ -50,6 +53,9 @@ impl<'de, C: serde::Deserialize<'de>> serde::Deserialize<'de> for SseEndpointPla
         // A new plan has no callbacks to conflict with the deserialized set.
         plan.callbacks = wire.callbacks;
         plan.producer = wire.producer;
+        if let Some(topic) = wire.topic {
+            plan = plan.with_topic(topic).map_err(serde::de::Error::custom)?;
+        }
         Ok(plan)
     }
 }
@@ -83,6 +89,7 @@ impl<C> SseEndpointPlan<C> {
                 drain: map(callbacks.drain),
                 cancellation: map(callbacks.cancellation),
             }),
+            topic: self.topic,
             producer: self.producer.map(map),
             response_headers: self.response_headers,
         }
@@ -98,6 +105,7 @@ impl<C> SseEndpointPlan<C> {
             max_event_bytes,
             keep_alive_ms: None,
             callbacks: None,
+            topic: None,
             producer: None,
             response_headers: Vec::new(),
         })
@@ -161,11 +169,28 @@ impl<C> SseEndpointPlan<C> {
 
     /// Retains one source producer without invoking it during route discovery.
     pub fn with_producer(mut self, producer: C) -> Result<Self, SseError> {
-        if self.producer.is_some() {
+        if self.producer.is_some() || self.topic.is_some() {
             return Err(SseError::ProducerAlreadyConfigured);
         }
         self.producer = Some(producer);
         Ok(self)
+    }
+
+    /// Use the listening server's topic as the sole source of event data.
+    pub fn with_topic(mut self, topic: crate::broadcast::Topic) -> Result<Self, SseError> {
+        if self.producer.is_some() || self.topic.is_some() {
+            return Err(SseError::ProducerAlreadyConfigured);
+        }
+        if !topic.valid() {
+            return Err(SseError::InvalidEventName);
+        }
+        self.topic = Some(topic);
+        Ok(self)
+    }
+
+    /// The receiver's server-selected broadcast topic, when configured.
+    pub fn topic(&self) -> Option<&crate::broadcast::Topic> {
+        self.topic.as_ref()
     }
 
     /// Borrows the source producer without granting execution authority.
@@ -175,6 +200,6 @@ impl<C> SseEndpointPlan<C> {
 
     /// Independent heartbeat scheduling requires a host timer adapter.
     pub fn supports_pull_transport(&self) -> bool {
-        self.producer.is_some() && self.keep_alive_ms.is_none()
+        (self.producer.is_some() || self.topic.is_some()) && self.keep_alive_ms.is_none()
     }
 }

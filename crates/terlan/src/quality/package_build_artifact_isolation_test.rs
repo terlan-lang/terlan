@@ -32,7 +32,7 @@ fn package_build_artifact_isolation_writes_report() {
             .join("target/quality/package-build-artifact-isolation-report.json"),
     )
     .expect("read package build artifact isolation report");
-    assert!(report.contains("terlan.package-build-artifact-isolation.v1"));
+    assert!(report.contains("terlan.package-build-artifact-isolation"));
     assert!(report.contains("package build artifact isolation contract"));
     assert!(report.contains("changed compiler version"));
 }

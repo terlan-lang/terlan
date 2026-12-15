@@ -303,7 +303,7 @@ fn producer_without_lifecycle_callbacks_and_invalid_internal_states_are_explicit
             .unwrap(),
     );
     assert!(live
-        .next_produced_frame()
+        .next_produced_frame(None)
         .now_or_never()
         .unwrap()
         .unwrap()
@@ -311,14 +311,14 @@ fn producer_without_lifecycle_callbacks_and_invalid_internal_states_are_explicit
     assert_eq!(live.live.inspect().emitted_events, 1);
     live.live = SseSession::open(SseEndpointPlan::new(1, 64).unwrap());
     let error = live
-        .next_produced_frame()
+        .next_produced_frame(None)
         .now_or_never()
         .unwrap()
         .unwrap_err();
     assert!(error.to_string().contains("missing source producer"));
     live.live.close();
     assert!(live
-        .next_produced_frame()
+        .next_produced_frame(None)
         .now_or_never()
         .unwrap()
         .unwrap_err()
@@ -509,7 +509,7 @@ fn producer_without_callbacks_completes_and_closed_drain_is_rejected() {
             .unwrap(),
     );
     assert!(live
-        .next_produced_frame()
+        .next_produced_frame(None)
         .now_or_never()
         .unwrap()
         .unwrap()

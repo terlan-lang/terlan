@@ -167,6 +167,19 @@ pub(super) fn syntax_pattern_subsumes_variant(
             _ => is_map_type(&ty, aliases),
         },
         (SyntaxPatternKind::MapField, ty) => is_map_type(&ty, aliases),
+        (SyntaxPatternKind::Record, Type::Named { module, name, .. }) => {
+            let identity = module.map_or(name.clone(), |module| format!("{module}.{name}"));
+            pattern.text.as_deref() == Some(identity.as_str())
+                && pattern.fields.iter().all(|field| {
+                    matches!(
+                        field.value.kind,
+                        SyntaxPatternKind::Var
+                            | SyntaxPatternKind::Wildcard
+                            | SyntaxPatternKind::Ignore
+                            | SyntaxPatternKind::Placeholder
+                    )
+                })
+        }
         (_, Type::Union(variants)) => variants
             .iter()
             .any(|v| syntax_pattern_subsumes_variant(pattern, v, aliases)),
@@ -601,9 +614,49 @@ pub(super) fn check_syntax_pattern(
         }
         SyntaxPatternKind::Record => match &expected {
             Type::Union(variants) => {
-                if variants.iter().any(|variant| {
-                    check_syntax_pattern(pattern, variant, aliases, ctx, locals, subst).is_ok()
-                }) {
+                let mut candidates = Vec::new();
+                for variant in variants {
+                    let mut candidate_locals = locals.clone();
+                    let mut candidate_subst = subst.clone();
+                    if check_syntax_pattern(
+                        pattern,
+                        variant,
+                        aliases,
+                        ctx,
+                        &mut candidate_locals,
+                        &mut candidate_subst,
+                    )
+                    .is_ok()
+                    {
+                        candidates.push((candidate_locals, candidate_subst));
+                    }
+                }
+                if candidates.len() == 1 {
+                    let (candidate_locals, candidate_subst) = candidates.pop().unwrap();
+                    *locals = candidate_locals;
+                    *subst = candidate_subst;
+                    Ok(())
+                } else if let Some((first_locals, first_subst)) = candidates.first() {
+                    // A nominal pattern can select multiple instantiations of
+                    // the same generic struct. Preserve every payload type and
+                    // commit only constraints shared by all matching variants.
+                    for name in first_locals.keys() {
+                        let types = candidates
+                            .iter()
+                            .filter_map(|(bindings, substitutions)| {
+                                bindings.get(name).map(|ty| apply_subst(ty, substitutions))
+                            })
+                            .collect();
+                        locals.insert(name.clone(), normalize_union(types));
+                    }
+                    for (variable, ty) in first_subst {
+                        if candidates
+                            .iter()
+                            .all(|(_, substitutions)| substitutions.get(variable) == Some(ty))
+                        {
+                            subst.insert(*variable, ty.clone());
+                        }
+                    }
                     Ok(())
                 } else {
                     Err(format!(
@@ -614,17 +667,56 @@ pub(super) fn check_syntax_pattern(
                 }
             }
             Type::Named {
-                module: _,
+                module,
                 name: expected_name,
-                ..
+                args,
             } => {
                 let name = pattern.text.as_deref().unwrap_or_default();
-                if expected_name == name {
+                let imported = ctx.and_then(|ctx| ctx.imported_type_names.get(name));
+                let matches = imported.map_or_else(
+                    || {
+                        expected_name == name
+                            && ctx.is_none_or(|ctx| {
+                                module
+                                    .as_deref()
+                                    .is_none_or(|module| module == ctx.current_module)
+                            })
+                    },
+                    |imported| imported.name == *expected_name && imported.module == *module,
+                );
+                if matches {
                     for field in &pattern.fields {
-                        check_record_pattern_field_visibility(expected_name, &field.key, ctx)?;
+                        check_record_pattern_field_visibility(name, &field.key, ctx)?;
+                        let (key, _) = split_private_field_spelling(&field.key);
+                        let field_type = if let Some(ctx) = ctx {
+                            if let Some(scheme) = ctx.struct_schemes.get(name) {
+                                let (_, ty) = scheme
+                                    .fields
+                                    .iter()
+                                    .find(|(candidate, _)| candidate == key)
+                                    .ok_or_else(|| {
+                                        format!("unknown field {key} on struct {name}")
+                                    })?;
+                                let mapping = scheme
+                                    .params
+                                    .iter()
+                                    .copied()
+                                    .zip(args.iter().cloned())
+                                    .collect();
+                                super::substitute_type_vars(ty, &mapping)
+                            } else if let Some(fields) = ctx.struct_fields.get(name) {
+                                fields.get(key).cloned().ok_or_else(|| {
+                                    format!("unknown field {key} on struct {name}")
+                                })?
+                            } else {
+                                Type::Dynamic
+                            }
+                        } else {
+                            Type::Dynamic
+                        };
                         check_syntax_pattern(
                             &field.value,
-                            &Type::Dynamic,
+                            &field_type,
                             aliases,
                             ctx,
                             locals,

@@ -79,6 +79,21 @@ pub sha256(text: String): String.
 pub sha256_bytes(bytes: std.vm.Bytes): String.
 
 /**
+ * Authenticate the exact UTF-8 payload with a UTF-8 secret key. Returns the
+ * full HMAC-SHA256 tag as 64 lowercase hexadecimal digits. Keep the key private.
+ */
+@compiler.native
+pub hmac_sha256(key: String, payload: String): String.
+
+/**
+ * Verify a full lowercase hexadecimal HMAC-SHA256 tag over the exact UTF-8
+ * payload. Malformed tags and mismatches return false. The provider compares
+ * decoded tags without exposing a partial match.
+ */
+@compiler.native
+pub verify_hmac_sha256(key: String, payload: String, tag: String): Bool.
+
+/**
  * Hashes ordered UTF-8 fields with unsigned 64-bit length framing.
  */
 @pure

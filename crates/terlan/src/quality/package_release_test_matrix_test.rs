@@ -30,7 +30,7 @@ fn package_release_test_matrix_writes_report() {
             .join("target/quality/package-release-test-matrix-report.json"),
     )
     .expect("read release matrix report");
-    assert!(report.contains("terlan.package-release-test-matrix.v1"));
+    assert!(report.contains("terlan.package-release-test-matrix"));
     assert!(report.contains("first-party package release test matrix contract"));
     assert!(report.contains("publish-ready packages without tests"));
 }

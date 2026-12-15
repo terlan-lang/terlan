@@ -438,36 +438,32 @@ pub(super) fn run_terlan_vm_build(args: &BuildArgs, state: &CliState) -> ExitCod
 ///   layout validation, or compilation fails.
 ///
 /// Transformation:
-/// - Finds the nearest ancestor `terlan.toml`, resolves its complete package
-///   source closure, and emits one linked application image. A direct file
-///   cannot be compiled as an isolated AOT unit when it imports project
-///   siblings. Standalone files retain the isolated build path.
+/// - Resolves the sources reachable from a module entry or direct script
+///   imports. Standard-library-only scripts stay isolated from the package.
 pub(super) fn run_terlan_vm_file_build(
     source_path: &Path,
     state: &CliState,
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
 ) -> Result<(), BuildOneError> {
-    let is_script = source_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        == Some("terls");
-    let script_needs_source_closure = is_script && script_requires_project_closure(source_path)?;
-    if is_script && !script_needs_source_closure {
-        let file_state = standalone_vm_file_state(state);
-        return vm_artifact::build_one_vm_artifact(
-            &source_path.to_string_lossy(),
-            &file_state,
-            policy,
-        );
-    }
+    let script_imports = if source_path.extension().is_some_and(|ext| ext == "terls") {
+        let Some(imports) = script_project_imports(source_path)? else {
+            return vm_artifact::build_one_vm_artifact(
+                &source_path.to_string_lossy(),
+                &standalone_vm_file_state(state),
+                policy,
+            );
+        };
+        Some(imports)
+    } else {
+        None
+    };
     let Some(project_dir) = owning_project_dir_for_source(source_path) else {
-        if script_needs_source_closure {
-            return build_standalone_script_source_closure(source_path, state, policy);
+        if let Some(imports) = script_imports {
+            return build_standalone_script_source_closure(source_path, imports, state, policy);
         }
-        let file_state = standalone_vm_file_state(state);
         return vm_artifact::build_one_vm_artifact(
             &source_path.to_string_lossy(),
-            &file_state,
+            &standalone_vm_file_state(state),
             policy,
         );
     };
@@ -484,7 +480,17 @@ pub(super) fn run_terlan_vm_file_build(
             source_path.display()
         ))
     })?;
-    let selected_entry_module = if !is_script {
+    let source_roots = roots
+        .source_roots
+        .iter()
+        .map(|root| source_roots::SourceRootBuildUnit {
+            path: root.path.clone(),
+            package_path: Some(root.package_path.clone()),
+        })
+        .collect::<Vec<_>>();
+    if let Some(imports) = script_imports {
+        build_script_source_closure(&canonical_source, &source_roots, imports, state, policy)?;
+    } else {
         let owning_root = roots
             .source_roots
             .iter()
@@ -502,50 +508,20 @@ pub(super) fn run_terlan_vm_file_build(
             &owning_root.package_path,
         )
         .map_err(BuildOneError::Message)?;
-        Some(
-            crate::commands::source_layout::expected_module_name_for_source_path(
-                &owning_root.path,
-                &canonical_source,
-            )
-            .map_err(BuildOneError::Message)?,
+        let entry_module = crate::commands::source_layout::expected_module_name_for_source_path(
+            &owning_root.path,
+            &canonical_source,
         )
-    } else {
-        None
-    };
-
-    let source_roots = roots
-        .source_roots
-        .iter()
-        .map(|root| source_roots::SourceRootBuildUnit {
-            path: root.path.clone(),
-            package_path: Some(root.package_path.clone()),
-        })
-        .collect::<Vec<_>>();
-    let (mut files, file_state) = match selected_entry_module.as_deref() {
-        Some(entry) => prepare_source_roots_build_for_entry(&source_roots, state, entry),
-        None => prepare_source_roots_build(&source_roots, state),
-    }
-    .map_err(BuildOneError::Exit)?;
-    if is_script {
-        if !files.iter().any(|path| path == &canonical_source) {
-            files.push(canonical_source);
-        }
-        let entry_module = crate::formal_pipeline::script_module_name(source_path);
+        .map_err(BuildOneError::Message)?;
+        let (files, file_state) =
+            prepare_source_roots_build_for_entry(&source_roots, state, &entry_module)
+                .map_err(BuildOneError::Exit)?;
         vm_artifact::build_vm_application_artifacts_with_entry(
             &files,
             &file_state,
             policy,
             &entry_module,
         )?;
-    } else if let Some(entry_module) = selected_entry_module {
-        vm_artifact::build_vm_application_artifacts_with_entry(
-            &files,
-            &file_state,
-            policy,
-            &entry_module,
-        )?;
-    } else {
-        vm_artifact::build_vm_application_artifacts(&files, &file_state, policy)?;
     }
     if !state.no_emit {
         let metadata = build_package_metadata_with_artifacts(
@@ -563,6 +539,7 @@ pub(super) fn run_terlan_vm_file_build(
 /// Builds a manifest-free script together with repository-local imports.
 fn build_standalone_script_source_closure(
     source_path: &Path,
+    imports: Vec<String>,
     state: &CliState,
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
 ) -> Result<(), BuildOneError> {
@@ -587,34 +564,33 @@ fn build_standalone_script_source_closure(
             source_path.display()
         ))
     })?;
-    let source = crate::support::read_file(&canonical_source.to_string_lossy())
-        .map_err(|error| BuildOneError::Message(error.to_string()))?;
-    let syntax = crate::formal_pipeline::parse_source_as_syntax_output(
-        &canonical_source.to_string_lossy(),
-        &source,
-    )
-    .map_err(|error| {
-        BuildOneError::Message(format!(
-            "terlc build cannot parse script {} for source closure: {error:?}",
-            source_path.display()
-        ))
-    })?;
-    let source_roots = vec![source_roots::SourceRootBuildUnit {
+    let source_roots = [source_roots::SourceRootBuildUnit {
         path: root.to_path_buf(),
         package_path: None,
     }];
-    let imports = crate::commands::source_layout::syntax_module_source_provider_identities(&syntax);
+    build_script_source_closure(&canonical_source, &source_roots, imports, state, policy)
+}
+
+/// Links a script with only the implementation modules its imports reach.
+fn build_script_source_closure(
+    canonical_source: &Path,
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    imports: Vec<String>,
+    state: &CliState,
+    policy: crate::compiler::native_ir::NativeCodegenPolicy,
+) -> Result<(), BuildOneError> {
     let files =
-        source_root_import_closure(&source_roots, imports).map_err(BuildOneError::Message)?;
-    let (mut files, file_state) =
-        prepare_selected_source_roots_build(&source_roots, &standalone_vm_file_state(state), files)
-            .map_err(BuildOneError::Exit)?;
-    files.push(canonical_source);
+        source_root_import_closure(source_roots, imports).map_err(BuildOneError::Message)?;
+    let (mut files, file_state) = prepare_selected_source_roots_build(source_roots, state, files)
+        .map_err(BuildOneError::Exit)?;
+    if !files.iter().any(|path| path == canonical_source) {
+        files.push(canonical_source.to_path_buf());
+    }
     vm_artifact::build_vm_application_artifacts_with_entry(
         &files,
         &file_state,
         policy,
-        &crate::formal_pipeline::script_module_name(source_path),
+        &crate::formal_pipeline::script_module_name(canonical_source),
     )
 }
 
@@ -628,23 +604,11 @@ fn standalone_vm_file_state(state: &CliState) -> CliState {
     file_state
 }
 
-/// Determines whether a direct Terlan script needs its owning package closure.
-///
-/// Inputs:
-/// - `source_path`: direct `.terls` source selected by `terlc build` or
-///   `terlc run`.
-///
-/// Output:
-/// - `false` when the script has no imports or imports only `std.*` modules.
-/// - `true` when the script imports project modules or source-backed assets.
-/// - A build error when the source cannot be read or parsed.
-///
-/// Transformation:
-/// - Parses the script through the maintained syntax pipeline and classifies
-///   canonical module import identities. This lets repository validation
-///   scripts remain manifest-adjacent without linking the package and its
-///   native dependencies merely because the script lives below that manifest.
-pub(super) fn script_requires_project_closure(source_path: &Path) -> Result<bool, BuildOneError> {
+/// Returns the script's possible project providers, or None for an isolated
+/// script. Asset imports still need package context even without providers.
+pub(super) fn script_project_imports(
+    source_path: &Path,
+) -> Result<Option<Vec<String>>, BuildOneError> {
     let path = source_path.to_string_lossy();
     let source = crate::support::read_file(&path)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
@@ -655,24 +619,20 @@ pub(super) fn script_requires_project_closure(source_path: &Path) -> Result<bool
                 source_path.display()
             ))
         })?;
-    Ok(syntax.declarations.iter().any(|declaration| {
-        let crate::terlan_syntax::SyntaxDeclarationPayload::Import {
-            import_kind,
-            module_name,
-            items,
-            is_selected,
-            ..
-        } = &declaration.payload
-        else {
-            return false;
-        };
-        if *import_kind != crate::terlan_syntax::SyntaxImportKind::Module {
-            return true;
-        }
-        let identity =
-            crate::terlan_syntax::syntax_module_import_identity(module_name, items, *is_selected);
-        identity != "std" && !identity.starts_with("std.")
-    }))
+    let mut providers =
+        crate::commands::source_layout::syntax_module_source_provider_identities(&syntax);
+    // Script desugaring imports standard test helpers even for a plain project
+    // call. Their names must never become roots in the package source graph.
+    providers.retain(|name| name != "std" && !name.starts_with("std."));
+    let needs_project = !providers.is_empty()
+        || syntax.declarations.iter().any(|declaration| {
+            matches!(
+                &declaration.payload,
+                crate::terlan_syntax::SyntaxDeclarationPayload::Import { import_kind, .. }
+                if *import_kind != crate::terlan_syntax::SyntaxImportKind::Module
+            )
+        });
+    Ok(needs_project.then_some(providers))
 }
 
 /// Finds the nearest manifest-backed project that contains a source file.
@@ -832,7 +792,7 @@ pub(super) fn run_terlan_vm_directory_build(
             };
             let vm_service = !route_sources.is_empty();
             if vm_service {
-                let mut browser_static_assets = match manifest
+                let browser_static_assets = match manifest
                     .web_assets
                     .as_ref()
                     .map(|assets| js_assets::browser_static_assets_from_manifest(dir, assets))
@@ -844,23 +804,6 @@ pub(super) fn run_terlan_vm_directory_build(
                         return ExitCode::from(1);
                     }
                 };
-                if let Some(assets) = browser_static_assets.as_mut() {
-                    assets.angular_ts = manifest.dependencies.iter().any(|dependency| {
-                        matches!(
-                            (&dependency.scope, &dependency.source),
-                            (
-                                project_manifest::ProjectDependencyScope::Target(
-                                    project_manifest::ProjectTarget::Js
-                                ),
-                                project_manifest::ProjectDependencySource::Npm {
-                                    package,
-                                    version,
-                                    ..
-                                }
-                            ) if web_toolchain::is_managed_js_dependency(package, version)
-                        )
-                    });
-                }
                 if let Err(message) = js_browser::write_vm_service_package(
                     dir,
                     &artifact_state.out_dir,
@@ -878,6 +821,7 @@ pub(super) fn run_terlan_vm_directory_build(
                 &manifest,
                 &roots,
                 vm_service,
+                project_main_module(&source_roots).is_some(),
                 &artifact_state,
                 state,
             ) {

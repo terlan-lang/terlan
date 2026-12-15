@@ -252,3 +252,28 @@ fn check_generic_execution(source: &str, entries: &[&str], explicit: bool) {
         .collect::<Vec<_>>();
     assert_managed_native_object_invocations(&core.module, &modules, &object, &invocations);
 }
+
+#[test]
+fn complementary_list_alternatives_retain_one_managed_layout() {
+    check_generic_execution(
+        r#"
+module samples.Strikes.
+import std.collections.List.{List}.
+import std.core.Option.{Option, Some, None}.
+uniform[A](n: Int, item: A, xs: List[A]): List[A] ->
+    if { n == 0 -> xs; _ -> uniform(n - 1, item, [item | xs]) }.
+matches(xs: List[Option[Float]]): Bool ->
+    case xs { [Some(x), None] -> x == 1.0; _ -> false }.
+pub inferred(): Bool ->
+    let locked = uniform(1, None, []);
+    let strikes = uniform(1, Some(1.0), locked);
+    matches(strikes).
+pub structural(): Bool ->
+    let locked = uniform(1, None, []);
+    let strikes = uniform(1, if { true -> Some(1.0); _ -> None }, locked);
+    matches(strikes).
+"#,
+        &["inferred", "structural"],
+        false,
+    );
+}

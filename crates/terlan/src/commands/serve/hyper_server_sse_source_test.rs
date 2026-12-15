@@ -23,7 +23,13 @@ pub failed_drain(): Unit ->
     let _invalid = Sse.response([Sse.data("never emitted").with_name("bad\nname")]);
     Unit.
 pub gate(request: Request): MiddlewareResult ->
+    when { Some(context) <- request.context() }
+    else { None -> Respond(Response.text("missing admission context", 500)) };
     Process.sleep(Process.timer(1));
+    when { Some(resumed) <- request.context();
+        true <- resumed.request_id == context.request_id and context.request_id != ""
+            and context.handler_id == "app.Api.router" and context.source.module_name == "app.Api" }
+    else { _ -> Respond(Response.text("lost admission context", 500)) };
     case request.param("id") {
         Some("42") -> Respond(Response.text("source denied", 403));
         Some("9") ->

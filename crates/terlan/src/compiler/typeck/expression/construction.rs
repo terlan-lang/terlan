@@ -221,6 +221,7 @@ pub(super) fn infer_syntax_field_access(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
+    call: Option<Span>,
 ) -> Type {
     if let Some(module_member) = infer_imported_module_member_function_value(expr, ctx, errors) {
         return module_member;
@@ -238,7 +239,7 @@ pub(super) fn infer_syntax_field_access(
             Type::Dynamic
         });
     }
-    infer_field_on_type(receiver, field, ctx, errors)
+    infer_field_on_type(receiver, field, ctx, errors, call)
 }
 
 /// Looks up a public, required field of a concrete record passed to a host API.
@@ -270,7 +271,7 @@ pub(super) fn public_record_field(
                     name,
                     args,
                     field,
-                    false,
+                    None,
                     ctx,
                     &mut errors,
                 )?
@@ -278,11 +279,23 @@ pub(super) fn public_record_field(
                 if !ctx.struct_schemes.contains_key(name) && !ctx.struct_fields.contains_key(name) {
                     return None;
                 }
-                infer_field_on_type(record, field, ctx, &mut errors)
+                infer_field_on_type(record, field, ctx, &mut errors, None)
             };
             errors.is_empty().then_some(result)
         }
         _ => None,
+    }
+}
+
+/// Calls reach field lookup after method resolution. A callable field
+/// remains valid, but a missing member must identify the invoking expression.
+fn missing_member(field: &str, owner: &str, call: Option<Span>) -> String {
+    if let Some(span) = call {
+        spanned_expression_error(span, format!(
+            "no receiver method `{field}` in scope or callable field on {owner}. Check the method import"
+        ))
+    } else {
+        format!("unknown field {field} on {owner}")
     }
 }
 
@@ -291,6 +304,7 @@ fn infer_field_on_type(
     field: &str,
     ctx: &ExprInferContext,
     errors: &mut Vec<String>,
+    call: Option<Span>,
 ) -> Type {
     match receiver {
         Type::Named { name, .. } if name == "Markdown" => match field {
@@ -301,7 +315,7 @@ fn infer_field_on_type(
                 args: vec![Type::Never],
             },
             _ => {
-                errors.push(format!("unknown field {} on Markdown import", field));
+                errors.push(missing_member(field, "Markdown import", call));
                 Type::Dynamic
             }
         },
@@ -312,13 +326,7 @@ fn infer_field_on_type(
                 .filter(|module| *module != ctx.current_module)
             {
                 if let Some(field_type) = infer_qualified_interface_struct_field(
-                    module,
-                    &name,
-                    &args,
-                    lookup_field,
-                    requested_private,
-                    ctx,
-                    errors,
+                    module, &name, &args, field, call, ctx, errors,
                 ) {
                     return field_type;
                 }
@@ -364,18 +372,24 @@ fn infer_field_on_type(
                     }
                     field_type.clone()
                 } else {
-                    errors.push(format!("unknown field {} on struct {}", lookup_field, name));
+                    errors.push(missing_member(
+                        lookup_field,
+                        &format!("struct {name}"),
+                        call,
+                    ));
                     Type::Dynamic
                 }
             } else {
-                errors.push(format!(
-                    "field access requires struct receiver, found {}",
-                    pretty_type(&Type::Named {
-                        module,
-                        name,
-                        args: Vec::new(),
-                    })
-                ));
+                let owner = pretty_type(&Type::Named {
+                    module,
+                    name,
+                    args: Vec::new(),
+                });
+                errors.push(if call.is_some() {
+                    missing_member(lookup_field, &owner, call)
+                } else {
+                    format!("field access requires struct receiver, found {owner}")
+                });
                 Type::Dynamic
             }
         }
@@ -384,7 +398,7 @@ fn infer_field_on_type(
             .find(|candidate| candidate.key == field)
             .map(|candidate| candidate.value)
             .unwrap_or_else(|| {
-                errors.push(format!("unknown field {} on structural value", field));
+                errors.push(missing_member(field, "structural value", call));
                 Type::Dynamic
             }),
         other => {
@@ -402,7 +416,7 @@ fn infer_field_on_type(
 /// Inputs:
 /// - `module`, `struct_name`, and `args`: nominal receiver identity and its
 ///   instantiated generic arguments.
-/// - `field` and `requested_private`: selected field and source privacy syntax.
+/// - `field` includes private spelling. `call` locates an attempted invocation.
 /// - `ctx` and `errors`: loaded interface context and diagnostic sink.
 ///
 /// Output:
@@ -419,17 +433,19 @@ fn infer_qualified_interface_struct_field(
     struct_name: &str,
     args: &[Type],
     field: &str,
-    requested_private: bool,
+    call: Option<Span>,
     ctx: &ExprInferContext<'_>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
+    let (field, requested_private) = split_private_field_spelling(field);
     let interface = ctx.interface_map.get(module)?;
     let fields = interface.struct_fields.get(struct_name)?;
     let qualified_name = format!("{}.{}", module, struct_name);
     let Some(field_signature) = fields.iter().find(|candidate| candidate.name == field) else {
-        errors.push(format!(
-            "unknown field {} on struct {}",
-            field, qualified_name
+        errors.push(missing_member(
+            field,
+            &format!("struct {qualified_name}"),
+            call,
         ));
         return Some(Type::Dynamic);
     };
@@ -593,6 +609,21 @@ fn infer_imported_module_member_function_value(
     })
 }
 
+/// Defer only overloaded module functions. Other field accesses still
+/// participate in receiver selection and generic inference immediately.
+pub(super) fn overloaded_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferContext) -> bool {
+    if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
+        return false;
+    }
+    let Some(interface) = syntax_field_access_receiver_name(expr)
+        .and_then(|alias| ctx.module_aliases.get(alias))
+        .and_then(|module| ctx.interface_map.get(module))
+    else {
+        return false;
+    };
+    unique_public_member_signatures(interface, expr.text.as_deref().unwrap_or_default()).len() > 1
+}
+
 /// Infers `Module.function` against an expected function value type.
 ///
 /// Inputs:
@@ -700,6 +731,10 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
     match selected.len() {
         1 => {
             let (candidate, trial_subst) = selected.pop().expect("selected length was checked");
+            crate::terlan_typeck::checked_receiver_calls::record_member_arity(
+                expr,
+                expected_params.len(),
+            );
             *subst = trial_subst;
             Some(candidate)
         }

@@ -758,6 +758,7 @@ pub(in crate::compiler::native_ir) fn lower_lexical_expr_as(
             expr,
             CoreExpr::Tuple(_)
                 | CoreExpr::List(_)
+                | CoreExpr::ListCons { .. }
                 | CoreExpr::Map(_)
                 | CoreExpr::RecordConstruct { .. }
                 | CoreExpr::ConstructorCall { .. }

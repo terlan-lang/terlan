@@ -205,25 +205,7 @@ fn call_type_var_floor(
         .max(ctx.fresh_type_var_floor)
 }
 
-/// Resolve callback parameter types from arguments whose types are already known.
-pub(super) fn contextual_call_parameters(
-    scheme: &FunctionScheme,
-    args: &[Type],
-    type_args: &[SyntaxTypeOutput],
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-) -> Option<Vec<Vec<Type>>> {
-    Some(
-        contextual_argument_types(scheme, args, type_args, ctx, subst)?
-            .into_iter()
-            .map(|ty| match ty {
-                Type::Function { params, .. } | Type::Callable { params, .. } => params,
-                _ => Vec::new(),
-            })
-            .collect(),
-    )
-}
-
+/// Resolve full parameter contracts from arguments whose types are already known.
 pub(super) fn contextual_argument_types(
     scheme: &FunctionScheme,
     args: &[Type],
@@ -337,9 +319,22 @@ fn infer_instantiated_function_with_bounds_from(
             .zip(args)
             .enumerate()
             .filter_map(|(index, (parameter, argument))| {
-                if deferred(index) || parameter != expected {
+                if deferred(index) {
                     return None;
                 }
+                let argument = if parameter == expected {
+                    argument
+                } else if portable_list_element(parameter) == Some(expected) {
+                    // List[A] supplies independent evidence about A. Only use
+                    // closed tagged alternatives here, never the empty tail.
+                    let element = portable_list_element(argument)?;
+                    if !is_union_alternative(element) && !matches!(element, Type::Union(_)) {
+                        return None;
+                    }
+                    element
+                } else {
+                    return None;
+                };
                 let argument = apply_subst(argument, subst);
                 max_type_var(&argument).is_none().then_some(argument)
             })
@@ -353,6 +348,8 @@ fn infer_instantiated_function_with_bounds_from(
                 .all(|argument| is_subtype_with_aliases(argument, candidate, ctx.aliases))
         }) {
             unify(expected, common, subst)?;
+        } else if let Some(domain) = declared_list_domain(scheme, expected, &candidates, ctx) {
+            unify(expected, &domain, subst)?;
         }
     }
 
@@ -405,6 +402,60 @@ fn infer_instantiated_function_with_bounds_from(
     check_function_call_bounds(scheme, function_name, args, ctx, subst)?;
 
     Ok(instantiate_type(&scheme.ret, subst))
+}
+
+/// A constructor and a prior list can carry complementary alternatives of
+/// one visible, transparent union. Require complete tag and payload agreement
+/// before binding A. Never invent an arbitrary union to make a call succeed.
+fn declared_list_domain(
+    scheme: &FunctionScheme,
+    expected: &Type,
+    candidates: &[Type],
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
+    if !candidates.iter().all(is_union_alternative)
+        || !scheme
+            .params
+            .iter()
+            .any(|p| portable_list_element(p) == Some(expected))
+    {
+        return None;
+    }
+    let domain = normalize_union(candidates.to_vec());
+    let Type::Union(actual) = &domain else {
+        return None;
+    };
+    let declared = ctx.aliases.values().any(|alias| {
+        if alias.is_opaque
+            || !matches!(&alias.body, Type::Union(arms) if arms.len() == actual.len())
+        {
+            return false;
+        }
+        let Type::Union(arms) = expand_type_aliases(&alias.body, ctx.aliases) else {
+            return false;
+        };
+        if arms.len() != actual.len() || !arms.iter().all(is_union_alternative) {
+            return false;
+        }
+        let mut trial = HashMap::new();
+        for arm in &arms {
+            let mut matches = actual.iter().filter_map(|value| {
+                let mut local = trial.clone();
+                unify(arm, value, &mut local).ok().map(|_| local)
+            });
+            let Some(next) = matches.next() else {
+                return false;
+            };
+            if matches.next().is_some() {
+                return false;
+            }
+            trial = next;
+        }
+        let instantiated = apply_subst(&Type::Union(arms), &trial);
+        is_subtype_with_aliases(&domain, &instantiated, ctx.aliases)
+            && is_subtype_with_aliases(&instantiated, &domain, ctx.aliases)
+    });
+    declared.then_some(domain)
 }
 
 fn check_argument(
@@ -468,5 +519,37 @@ fn infer_intersection_argument(
         Ok(true)
     } else {
         Ok(false)
+    }
+}
+
+#[cfg(test)]
+mod list_domain_tests {
+    use crate::terlan_typeck::test_support::check_syntax_output_with_std_interfaces;
+
+    #[test]
+    fn inferred_list_elements_require_a_declared_constructor_domain() {
+        let source = r#"
+module examples.Series.
+import std.collections.List.{List}.
+import std.core.Option.{Option, None, Some}.
+uniform[A](n: Int, item: A, xs: List[A]): List[A] ->
+    if { n == 0 -> xs; _ -> uniform(n - 1, item, [item | xs]) }.
+pub schedule(): List[Option[Float]] ->
+    let locked = uniform(1, None, []);
+    let strikes = uniform(1, Some(1.0), locked);
+    strikes.
+"#;
+        let check =
+            |input: &str| check_syntax_output_with_std_interfaces(input, "std/core/Option.terl");
+        let diagnostics = check(source);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+        for invalid in [
+            source.replace("Some(1.0)", "Some(true)"),
+            source.replace("None, []", "Some(true), []"),
+            source.replace("uniform(1, Some", "uniform[Some[Float]](1, Some"),
+            source.replace("Some(1.0)", "1.0"),
+        ] {
+            assert!(!check(&invalid).is_empty(), "unexpected success: {invalid}");
+        }
     }
 }

@@ -577,3 +577,122 @@ pub reads_value(): Bool -> Fixture().score() == 9.
     };
     assert_eq!(run(command, CliState::default()), ExitCode::SUCCESS);
 }
+
+#[test]
+fn explicit_source_coverage_counts_pruned_generic_receivers() {
+    let root = tempfile::tempdir().expect("create test project");
+    let tests = root.path().join("tests/probe");
+    let src = root.path().join("src/probe");
+    fs::create_dir_all(&tests).unwrap();
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        root.path().join("terlan.toml"),
+        "[package]\nname = \"probe\"\nversion = \"0.0.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    let fixture = src.join("Sample.terl");
+    fs::write(
+        &fixture,
+        r#"
+module probe.Sample.
+pub struct Sample[T] { data: T, count: Int }.
+pub (sample: Sample[T]) ready[T](): Bool -> sample.count > 0.
+pub (sample: Sample[T]) first[T](): Bool -> sample.count == 1.
+"#,
+    )
+    .unwrap();
+    let test = tests.join("SampleTest.terl");
+    fs::write(
+        &test,
+        r#"
+module probe.SampleTest.
+import probe.Sample.{Sample, ready, first}.
+@test
+pub checks_ready(): Bool -> Sample { data: 1, count: 2 }.ready().
+@test
+pub checks_first(): Bool -> Sample { data: "a", count: 1 }.first().
+"#,
+    )
+    .unwrap();
+    let check = |source: &std::path::Path, filter: bool| {
+        let mut args = vec![
+            test.to_string_lossy().into_owned(),
+            "--coverage-source".into(),
+            source.to_string_lossy().into_owned(),
+            "--coverage-threshold".into(),
+            "100".into(),
+        ];
+        if filter {
+            args.extend(["--name".into(), "checks_ready".into()]);
+        }
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState::default(),
+        )
+    };
+    assert_eq!(check(&fixture, false), ExitCode::SUCCESS);
+    assert_eq!(check(&fixture, true), ExitCode::FAILURE);
+    assert_eq!(check(&src, true), ExitCode::FAILURE);
+    assert_eq!(check(&src, false), ExitCode::SUCCESS);
+}
+
+#[test]
+fn generic_constructor_coverage_groups_instances_and_preserves_unused_arities() {
+    let root = tempfile::tempdir().unwrap();
+    let tests = root.path().join("tests/demo");
+    let src = root.path().join("src/demo");
+    fs::create_dir_all(&tests).unwrap();
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        root.path().join("terlan.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    let source = src.join("Box.terl");
+    let test = tests.join("BoxTest.terl");
+    fs::write(
+        &source,
+        r#"
+module demo.Box.
+pub struct Box[T] { value: T }.
+pub constructor Box[T] {
+    (value: T): Box[T] -> Box{value: value};
+    (value: T, fallback: T): Box[T] -> Box{value: fallback}
+}.
+"#,
+    )
+    .unwrap();
+    fs::write(
+        &test,
+        r#"
+module demo.BoxTest.
+import demo.Box.{Box}.
+@test
+pub read(): Bool ->
+    let first = Box(7);
+    let second = Box("text");
+    first.value == 7 and second.value == "text".
+"#,
+    )
+    .unwrap();
+    let check = |threshold: &str| {
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![
+                    test.to_string_lossy().into_owned(),
+                    "--coverage-source".into(),
+                    source.to_string_lossy().into_owned(),
+                    "--coverage-threshold".into(),
+                    threshold.into(),
+                ],
+            },
+            CliState::default(),
+        )
+    };
+    assert_eq!(check("50"), ExitCode::SUCCESS);
+    assert_ne!(check("51"), ExitCode::SUCCESS);
+}

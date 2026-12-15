@@ -20,13 +20,23 @@ type AotWebSocketCallbackState = AotChannelCallbackState;
 pub(in crate::commands::serve) type AotWebSocketCallbackSession =
     WebSocketCallbacks<AotChannelInvocation<AotWebSocketCallbackEvent>>;
 
+#[cfg(test)]
 pub(in crate::commands::serve) fn open(
     runtime: Arc<AotHandlerRuntime>,
     module: String,
     live: Session<ReplValue>,
 ) -> Result<AotWebSocketCallbackSession, String> {
+    open_with_context(runtime, module, live, None)
+}
+
+pub(in crate::commands::serve) fn open_with_context(
+    runtime: Arc<AotHandlerRuntime>,
+    module: String,
+    live: Session<ReplValue>,
+    context: Option<terlan_service_foundation::RequestContext>,
+) -> Result<AotWebSocketCallbackSession, String> {
     AotWebSocketCallbackSession::open(
-        AotChannelInvocation::new("websocket", runtime, module),
+        AotChannelInvocation::new("websocket", runtime, module).with_context(context),
         live,
     )
     .map_err(String::from)
@@ -36,9 +46,10 @@ pub(in crate::commands::serve) async fn open_suspendable(
     runtime: Arc<AotHandlerRuntime>,
     module: String,
     live: Session<ReplValue>,
+    context: Option<terlan_service_foundation::RequestContext>,
 ) -> Result<AotWebSocketCallbackSession, String> {
     AotWebSocketCallbackSession::open_suspendable(
-        AotChannelInvocation::new("websocket", runtime, module),
+        AotChannelInvocation::new("websocket", runtime, module).with_context(context),
         live,
     )
     .await

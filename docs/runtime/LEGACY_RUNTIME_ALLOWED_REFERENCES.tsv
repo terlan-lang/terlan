@@ -1,7 +1,0 @@
-# file_glob	line_regex	category	notes
-ROADMAP_0_0_7.md	^\s*\- Tokio,\ BEAM,\ OTP,\ serialized\ VMIR,\ CoreIR\ evaluation,\ and\ interpreter\ paths\ do$	removal	The release boundary rejects every retired or non-owning runtime path.
-ROADMAP_0_0_7.md	^\s*\| OTP\ test\-suite\ migration\ implied\ GenServer/Supervisor\ completion\ \| Expand\ and\ correct\ \|.*$	parity-port	The scope audit distinguishes corpus disposition from Terlan-owned service semantics.
-ROADMAP_0_0_7.md	^\s*The\ Erlang/OTP\ migration\ ledger\ must\ use\ three\ distinct\ states:$	parity-port	The ledger correction preserves imported test identity without making OTP a product runtime.
-ROADMAP_0_0_7.md	^\s*\- \[x\] Slice\ 36:\ implement\ OTP\-inspired\ service\ abstractions\ in\ Terlan\ and$	parity-port	The completed slice ports useful service behavior onto Terlan-owned primitives.
-ROADMAP_0_0_7.md	^\s*correct\ the\ OTP\ migration\ ledger\.$	parity-port	The active slice corrects historical corpus status without restoring compatibility machinery.
-ROADMAP_0_0_7.md	^\s*make\ vm\-epmd\-discovery\-check$	parity-port	EPMD discovery is retained as a Terlan VM node-discovery behavior.

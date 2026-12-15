@@ -238,6 +238,25 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
     if actual != expected_native
         && !transparent_union_accepts_native(expected, actual, constructors)
     {
+        if let Some(converted) = super::super::union_values::lower_widening(
+            actual,
+            expected,
+            expected_native,
+            params,
+            constructors,
+            || {
+                lower_expr_with_constructors(
+                    value,
+                    params,
+                    param_types,
+                    functions,
+                    function_types,
+                    constructors,
+                )
+            },
+        )? {
+            return Ok(Some(converted));
+        }
         return Err(format!(
             "error[native_ir.collection_value]: collection value type mismatch: expected {} as {expected_native:?}, found {actual:?} for {value:?}",
             expected.contract_text()

@@ -618,15 +618,17 @@ pub(super) fn lower_trait_impl(
     let member_start = if has_body { 2 } else { 1 };
     let mut methods = Vec::new();
     let mut constants = Vec::new();
-    for member in &children[member_start..] {
+    let members = &children[member_start..];
+    let member_docs = struct_field_docs(context, node, members);
+    for (member, docs) in members.iter().zip(member_docs) {
         if member.kind == Kind::FunctionDeclaration {
-            let lowered = callables::lower_function(context, member, Vec::new())?;
+            let lowered = callables::lower_function(context, member, docs)?;
             let Decl::Function(function) = lowered else {
                 return Err(context.error(member, "implementation method lowered incorrectly"));
             };
             methods.push(function);
         } else if member.kind == Kind::MethodDeclaration {
-            let lowered = callables::lower_method(context, member, Vec::new())?;
+            let lowered = callables::lower_method(context, member, docs)?;
             let Decl::Method(method) = lowered else {
                 return Err(
                     context.error(member, "implementation receiver method lowered incorrectly")
@@ -664,6 +666,7 @@ pub(super) fn lower_trait_impl(
                 _ => return Err(context.error(member, "implementation constant is malformed")),
             };
             constants.push(ImplConstDecl {
+                docs,
                 name: member.text.clone().unwrap_or_default(),
                 annotation,
                 value: context.expression(value)?,

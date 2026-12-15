@@ -11,6 +11,16 @@
       "operation": "std.crypto.hash.sha256_bytes"
     },
     {
+      "arity": 2,
+      "name": "hmac_sha256",
+      "operation": "std.crypto.hash.hmac_sha256"
+    },
+    {
+      "arity": 3,
+      "name": "verify_hmac_sha256",
+      "operation": "std.crypto.hash.verify_hmac_sha256"
+    },
+    {
       "arity": 1,
       "name": "sha256_framed",
       "operation": "std.crypto.hash.sha256_framed"

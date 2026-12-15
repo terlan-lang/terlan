@@ -19,7 +19,7 @@ impl AotHandlerRuntime {
         .admit_source_router()
     }
 
-    pub(super) fn load_with_shard_count(
+    pub(in crate::commands::serve) fn load_with_shard_count(
         module: String,
         image: &Path,
         router: Option<AotRouterPlan>,

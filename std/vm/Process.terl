@@ -121,7 +121,7 @@ pub trait ActorMessage[T] {
  * mailbox ownership, scheduling, and delivery remain VM-owned.
  */
 @target.vm {process_mailbox: true}
-pub impl ActorMessage[T] for T {
+pub impl ActorMessage for T {
     (value: T) message(): T ->
         value.
 }.
@@ -162,6 +162,17 @@ pub current[T](): Process[T].
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub (entry: Entry[T]) spawn[T](): Process[T].
+
+/**
+ * Starts local work outside the originating request lifetime.
+ * The child retains deployment identity but clears request, connection, trace
+ * and deadline metadata. Request completion does not cancel it. The process
+ * still belongs to the running VM generation; this is not durable job delivery.
+ * A cancelled or exited parent cannot start detached work.
+ */
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+pub (entry: Entry[T]) spawn_detached[T](): Process[T].
 
 /**
  * Sends one typed message to a process descriptor.
@@ -440,7 +451,9 @@ pub (kind: ResourceKind[K]) acquire[K](): Resource[K].
 pub (resource: Resource[K]) release[K](): Bool.
 
 /**
- * Requests cancellation of one live VM process.
+ * Requests cancellation of a local VM process. A handle with no remaining
+ * local work needs no further action. Identities beyond the VM process
+ * allocation watermark are rejected.
  *
  * Input: a typed process handle.
  * Output: `Unit` after the VM records the cancellation request.

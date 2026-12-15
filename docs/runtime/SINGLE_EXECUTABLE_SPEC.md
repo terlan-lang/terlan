@@ -41,14 +41,23 @@ a UTF-8 JSON descriptor, and this 64-byte footer:
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
-| 0 | 16 | `TERLAN_APP_V1` followed by three zero bytes |
+| 0 | 16 | `TERLAN_APP_V2` followed by three zero bytes |
 | 16 | 8 | Resource bytes plus descriptor length, unsigned little-endian |
 | 24 | 8 | Descriptor length, unsigned little-endian |
 | 32 | 32 | SHA-256 of resource bytes and descriptor |
 
-The descriptor selects a CLI image and zero-argument entry function, or an HTTP
-service resource root. Each resource records a canonical relative path, offset,
-length, SHA-256 digest, and executable permission. Native artifact environment
+The descriptor selects a CLI image and zero-argument entry function, an HTTP
+service resource root, or both. Each resource records a canonical relative path, offset,
+stored length, SHA-256 digest of the original bytes, and executable permission.
+An optional `zstd_decoded_length` marks a single Zstandard frame. The compiler
+uses a 2 MiB window and tries compression for resources of at least 64 KiB.
+It keeps the frame only when it saves more than 64 bytes. Compressed resources
+may expand to at most 512 MiB in total. Further resources are stored verbatim.
+The reader enforces both the window and output bounds, requires the frame to
+consume its entire stored range and verifies the decoded length and digest
+before the resource can be used. The footer digest covers the stored bytes
+and descriptor. The compiler checks format version 2 on the paired runtime
+before writing any resources. Native artifact environment
 bindings name embedded resources, replacing paths into the compiler's artifact
 cache at startup.
 
@@ -66,7 +75,15 @@ digest, and materializes resources into an exclusively created private directory
 Resource digests are checked again during copying. The ordinary native-image
 loader then inspects and seals the application image before execution.
 
-CLI arguments are passed unchanged to the compiled entrypoint. Service startup
+For a combined build, place `Main.terl` in the final application source root.
+No arguments, a leading option or a leading `serve` selects HTTP. The runtime
+consumes the optional `serve` word. Any other leading word selects the CLI.
+CLI arguments are passed unchanged to the compiled entrypoint. Returning
+`{Atom["exit_status"], code: Int}` sets the process status without printing
+the tuple. Codes outside 0 through 255 are errors. Other return values retain
+ordinary CLI output behavior.
+
+Service startup
 uses the embedded, prewarmed web root and persisted-image runtime. Existing
 `PORT`, `TERLAN_SERVE_PORT`, and trusted-host capability configuration remain
 available. Native artifact bindings are installed before application owners and

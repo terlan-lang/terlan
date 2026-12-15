@@ -98,7 +98,7 @@ bookkeeping(root: String, original: List[String]): Bool ->
             write(
                 root,
                 "target/quality/publication.pending/publication-plan.json",
-                "{\"schema\":\"terlan.publication-plan.v1\"}\n",
+                "{\"schema\":\"terlan.publication-plan\"}\n",
             );
         Ok(changed) <- CandidateEvidence.paths(root)
     } else {

@@ -161,7 +161,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.package-build-artifact-isolation.v1",
+        "schema": "terlan.package-build-artifact-isolation",
         "artifact_evidence": "package build artifact isolation contract",
         "artifact_roots": [
             "compiled modules",

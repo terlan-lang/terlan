@@ -28,44 +28,78 @@ where
     /// Retains at most one producer invocation and one bounded encoded frame.
     /// Dropping the HTTP body drops its VM continuation and cancels the session.
     pub fn into_response_body(self) -> Result<crate::response_body::ResponseBody, ServiceError> {
+        self.into_topic_body(None)
+    }
+
+    /// The live body retains membership until stream cancellation or disconnect.
+    pub(super) fn into_topic_body(
+        self,
+        topics: Option<crate::broadcast::Registry>,
+    ) -> Result<crate::response_body::ResponseBody, ServiceError> {
         if !self.plan().supports_pull_transport() {
             return Err("error[serve.sse.producer]: pull transport requires a producer without independent keep-alive scheduling".into());
         }
-        let frames = stream::try_unfold(self, |mut session| async move {
-            match session.next_produced_frame().await {
-                Ok(frame) => Ok(frame.map(|bytes| (Frame::data(Bytes::from(bytes)), session))),
-                Err(error) => {
-                    let message = error.to_string();
-                    match SseCancellation::cancel(&mut session, message.clone()) {
-                        Ok(()) => Err(error),
-                        Err(cleanup) => {
-                            Err(format!("{message}; cancellation failed: {cleanup}").into())
+        let subscription = match self.plan().topic() {
+            Some(topic) => Some(topics.ok_or("broadcast registry unavailable")?.subscribe(
+                topic,
+                self.plan().max_pending_events(),
+                self.plan().max_event_bytes(),
+            )?),
+            None => None,
+        };
+        let frames =
+            stream::try_unfold((self, subscription), |(mut session, mut sub)| async move {
+                match session.next_produced_frame(sub.as_mut()).await {
+                    Ok(frame) => {
+                        Ok(frame.map(|bytes| (Frame::data(Bytes::from(bytes)), (session, sub))))
+                    }
+                    Err(error) => {
+                        let message = error.to_string();
+                        match SseCancellation::cancel(&mut session, message.clone()) {
+                            Ok(()) => Err(error),
+                            Err(cleanup) => {
+                                Err(format!("{message}; cancellation failed: {cleanup}").into())
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
         Ok(crate::response_body::ResponseBody::Live(
             StreamBody::new(frames.fuse()).boxed_unsync(),
         ))
     }
 
-    async fn next_produced_frame(&mut self) -> Result<Option<Vec<u8>>, ServiceError> {
+    async fn next_produced_frame(
+        &mut self,
+        sub: Option<&mut crate::broadcast::Subscription>,
+    ) -> Result<Option<Vec<u8>>, ServiceError> {
         self.open_producer().await?;
         if let Some(frame) = self.flush_next_event() {
             return Ok(Some(frame));
         }
         self.require_open()?;
-        let producer = self.plan().producer().cloned().ok_or_else(|| {
-            ServiceError::from("error[serve.sse.producer]: missing source producer")
-        })?;
-        let value = self
-            .invocation
-            .invoke_suspendable(SseEvent::Produce, &producer, vec![])
-            .await?;
-        let Some((encoded, data)) = produced_event(&value)? else {
-            self.drain_producer().await?;
-            return Ok(None);
+        let (encoded, data) = if let Some(sub) = sub {
+            let data = sub
+                .next_event()
+                .await?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
+            let encoded = crate::sse::encode_event(None, None, None, &data)
+                .map_err(|error| error.to_string())?;
+            (encoded, data)
+        } else {
+            let producer = self.plan().producer().cloned().ok_or_else(|| {
+                ServiceError::from("error[serve.sse.producer]: missing source producer")
+            })?;
+            let value = self
+                .invocation
+                .invoke_suspendable(SseEvent::Produce, &producer, vec![])
+                .await?;
+            let Some((encoded, data)) = produced_event(&value)? else {
+                self.drain_producer().await?;
+                return Ok(None);
+            };
+            (encoded, data)
         };
         if encoded.len() > self.plan().max_event_bytes() {
             return Err("error[serve.sse.queue]: EventTooLarge".into());
@@ -96,17 +130,19 @@ where
 
     async fn drain_producer(&mut self) -> Result<(), ServiceError> {
         self.require_open()?;
-        if let Err(error) = self
-            .invocation
-            .cancel_pending("SSE transport began graceful drain".into())
-        {
+        if let Err(error) = crate::channel_completion::begin_terminal(
+            &mut self.invocation,
+            "SSE transport began graceful drain".into(),
+        ) {
             self.live.close();
-            return Err(error.into());
+            return Err(error);
         }
         // Keep the lease open across await so body cancellation still releases
         // the callback and dispatches cancellation. EOF follows successful drain.
-        let result = match self.plan().callback(SseEvent::Drain).cloned() {
-            Some(callback) => self
+        let callback = self.plan().callback(SseEvent::Drain).cloned();
+        let work = crate::channel_completion::TerminalWork::new(&mut self.invocation);
+        let result = match callback {
+            Some(callback) => work
                 .invocation
                 .invoke_suspendable(SseEvent::Drain, &callback, vec![])
                 .await
@@ -114,7 +150,7 @@ where
             None => Ok(()),
         };
         self.live.close();
-        result.map_err(ServiceError::from)
+        work.finish(result.map_err(ServiceError::from))
     }
 }
 

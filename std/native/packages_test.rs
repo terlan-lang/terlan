@@ -1,6 +1,46 @@
 use super::{value_binding, VALUE_BINDINGS};
 
 #[test]
+fn actor_context_catalog_is_exact_and_never_a_worker_value_binding() {
+    for name in [
+        "std.service.context.current",
+        "std.service.context.cancelled",
+    ] {
+        assert_eq!(super::actor_context_binding(name).unwrap().arity(), 0);
+        assert_eq!(super::context_operation_arity(name), Some(0));
+        assert!(value_binding(name).is_none());
+        assert!(!super::value_operation_requires_worker(name));
+    }
+    for other in [
+        "std.service.context.current_extra",
+        "std.service.context.cancelled_extra",
+        "app.service.context.current",
+        "std.service.context",
+        "",
+    ] {
+        assert!(super::actor_context_binding(other).is_none());
+    }
+}
+
+#[test]
+fn host_clock_policy_does_not_admit_other_package_operations() {
+    for binding in VALUE_BINDINGS {
+        assert_eq!(
+            super::value_operation_requires_host_clock(binding.operation),
+            binding.operation == "std.time.clock.monotonic_time_ns"
+                || binding.operation == "std.time.clock.unix_time_ns"
+        );
+        assert!(!super::value_operation_requires_host_clock(&format!(
+            "{}suffix",
+            binding.operation
+        )));
+    }
+    assert!(!super::value_operation_requires_host_clock(
+        "std.time.clock.unknown"
+    ));
+}
+
+#[test]
 fn worker_value_policy_is_exact_unique_and_names_registered_bindings() {
     let mut operations = std::collections::BTreeSet::new();
     for operation in super::WORKER_VALUE_OPERATIONS {
@@ -15,6 +55,9 @@ fn worker_value_policy_is_exact_unique_and_names_registered_bindings() {
             assert!(!super::value_operation_requires_worker(&lookalike));
         }
     }
+    assert!(super::value_operation_requires_worker(
+        "std.time.clock.sleep_ms"
+    ));
     assert!(super::value_operation_requires_worker(
         "std.crypto.entropy.bytes"
     ));

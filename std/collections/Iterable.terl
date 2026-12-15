@@ -28,7 +28,7 @@ pub trait Iterable[C, T] {
  * receiver contract so trait dispatch and direct receiver dispatch share the
  * same backend-neutral traversal shape.
  */
-pub impl Iterable[std.collections.List[T], T] for std.collections.List[T] {
+pub impl Iterable[T] for std.collections.List[T] {
     (collection: List[T]) iterator(): std.collections.Iterator[T] ->
         List.iterator(collection).
 }.
@@ -42,7 +42,7 @@ pub impl Iterable[std.collections.List[T], T] for std.collections.List[T] {
  * receiver contract so trait dispatch and direct receiver dispatch share the
  * same backend-neutral traversal shape.
  */
-pub impl Iterable[std.collections.Map[K, V], {K, V}] for std.collections.Map[K, V] {
+pub impl Iterable[{K, V}] for std.collections.Map[K, V] {
     (collection: Map[K, V]) iterator(): std.collections.Iterator[{K, V}] ->
         Map.iterator(collection).
 }.
@@ -56,7 +56,7 @@ pub impl Iterable[std.collections.Map[K, V], {K, V}] for std.collections.Map[K, 
  * receiver contract so trait dispatch and direct receiver dispatch share the
  * same backend-neutral traversal shape.
  */
-pub impl Iterable[std.collections.Set[T], T] for std.collections.Set[T] {
+pub impl Iterable[T] for std.collections.Set[T] {
     (collection: Set[T]) iterator(): std.collections.Iterator[T] ->
         Set.iterator(collection).
 }.

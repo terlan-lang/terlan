@@ -3,6 +3,7 @@
  */
 module tvm_aot_platform_matrix.AotThreadSanitizer.
 
+import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
@@ -14,7 +15,8 @@ import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.Core.{json_int, json_string, official_repository, provenance, provenance_input}.
 
-schema(): String -> "terlan.tvm-aot-thread-sanitizer.v1".
+schema(): String ->
+    ReportContract.aot_sanitizer().
 
 toolchain(): String -> "nightly-2026-07-16".
 
@@ -139,9 +141,9 @@ ci_fields_valid(value: Json): Bool ->
 pub validate_report(value: Json, require_ci: Bool): Bool ->
     report_fields_valid(value)
         and if {
-    require_ci -> ci_fields_valid(value);
-    _ -> true
-}.
+            require_ci -> ci_fields_valid(value);
+            _ -> true
+        }.
 
 attach_provenance(mut report: Json, evidence: Json): Option[Json] ->
     case json_string(evidence, "execution_environment") {

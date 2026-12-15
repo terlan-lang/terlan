@@ -32,7 +32,7 @@ fn release_gate_duration_budget_writes_report() {
             .join("target/quality/release-gate-duration-budget-report.json"),
     )
     .expect("read release gate duration-budget report");
-    assert!(report.contains("terlan.release-gate-duration-budget.v1"));
+    assert!(report.contains("terlan.release-gate-duration-budget"));
     assert!(report.contains("release gate duration-budget contract"));
     assert!(report.contains("baseline_deltas"));
 }

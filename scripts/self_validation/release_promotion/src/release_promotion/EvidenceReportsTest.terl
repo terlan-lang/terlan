@@ -46,53 +46,61 @@ matrix_rows(values: List[String], digest: String, rows: Json): Json ->
     }.
 
 matrix(values: List[String], digest: String): Json ->
-    report("terlan.vm-release-artifact-matrix-report.v1")
+    report("terlan.vm-release-artifact-matrix-report")
         .put("target_count", Json.int(6))
         .put("targets", matrix_rows(values, digest, Json.array())).
 
-outcome_cases(): Bool ->
-    let schema = "fixture.report.v1";
+@test
+pub outcome_cases(): Bool ->
+    let schema = "fixture.report";
     EvidenceReports.passes(render(report(schema)), schema)
-        and EvidenceReports.passes("{\"decision\":\"pass\",\"schema\":\"fixture.report.v1\"}", schema)
+        and EvidenceReports.passes("{\"decision\":\"pass\",\"schema\":\"fixture.report\"}", schema)
         and not EvidenceReports.passes(
-    render(report(schema).put("decision", Json.string("fail")).put("nested", report(schema))),
-    schema,
-)
+            render(
+                report(schema).put("decision", Json.string("fail")).put("nested", report(schema)),
+            ),
+            schema,
+        )
         and not EvidenceReports.passes(render(report("wrong").put("note", Json.string(schema))), schema)
         and not EvidenceReports.passes(render(report(schema).put("decision", Json.bool(true))), schema)
         and not EvidenceReports.passes(String.append("not JSON ", render(report(schema))), schema)
         and not EvidenceReports.passes(render(Json.array().push(report(schema))), schema).
 
-seal_cases(): Bool ->
-    let schema = "fixture.report.v1";
+@test
+pub seal_cases(): Bool ->
+    let schema = "fixture.report";
     EvidenceReports.seal_matches(
-    render(report(schema).put("candidate_seal", Json.string("expected"))),
-    schema,
-    "expected",
-)
+        render(report(schema).put("candidate_seal", Json.string("expected"))),
+        schema,
+        "expected",
+    )
         and not EvidenceReports.seal_matches(
-    render(
-        report(schema)
-            .put("candidate_seal", Json.string("wrong"))
-            .put("note", Json.string("expected")),
-    ),
-    schema,
-    "expected",
-)
+            render(
+                report(schema)
+                    .put("candidate_seal", Json.string("wrong"))
+                    .put("note", Json.string("expected")),
+            ),
+            schema,
+            "expected",
+        )
         and not EvidenceReports.seal_matches(
-    render(report(schema).put("candidate_seal", Json.string("expected-extra"))),
-    schema,
-    "expected",
-)
-        and not EvidenceReports.seal_matches(render(report(schema).put("candidate_seal", Json.int(1))), schema, "1")
+            render(report(schema).put("candidate_seal", Json.string("expected-extra"))),
+            schema,
+            "expected",
+        )
         and not EvidenceReports.seal_matches(
-    render(report(schema).put("candidate_seal", Json.string(""))),
-    schema,
-    "",
-).
+            render(report(schema).put("candidate_seal", Json.int(1))),
+            schema,
+            "1",
+        )
+        and not EvidenceReports.seal_matches(
+            render(report(schema).put("candidate_seal", Json.string(""))),
+            schema,
+            "",
+        ).
 
 supply(digest: String): Json ->
-    report("terlan.release-supply-chain-provenance-report.v1")
+    report("terlan.release-supply-chain-provenance-report")
         .put("checksums", Json.object().put("installed_archive", Json.string(digest))).
 
 write_reports(root: String, rows: List[{String, String}], seal: String): Bool ->
@@ -103,7 +111,12 @@ write_reports(root: String, rows: List[{String, String}], seal: String): Bool ->
                 Ok(_written) <-
                     File.write_text(
                         OwnerStorage.child(root, path),
-                        render(report(schema).put("candidate_seal", Json.string(seal))),
+                        render(
+                            report(schema)
+                                .put("source_revision", Json.string("revision"))
+                                .put("source_tree_sha256", Json.string("digest"))
+                                .put("candidate_seal", Json.string(seal)),
+                        ),
                     )
             } else {
                 _ -> false
@@ -163,8 +176,7 @@ pub prepare_reports(root: String): Bool ->
 consumers(root: String): Bool ->
     let seal = "sha256:fixture-seal";
     let archive = "dist/terlc-linux-x86_64.tar.gz";
-    let supply_path = OwnerStorage.child(root, "target/quality/release-supply-chain-provenance-report.json");
-    let matrix_path = OwnerStorage.child(root, "target/quality/vm-release-artifact-matrix-report.json");
+    let multicore_path = OwnerStorage.child(root, "target/quality/vm-multicore-release-closeout.json");
     let readiness_path = OwnerStorage.child(root, "target/quality/release-readiness-attestation-report.json");
     let metadata_path = OwnerStorage.child(root, "dist/terlan-release.json");
     let metadata = "{\"version\":\"0.0.9\",\"os\":\"linux\",\"arch\":\"x86_64\",\"release_candidate_id\":\"fixture\"}";
@@ -177,23 +189,18 @@ consumers(root: String): Bool ->
                 OwnerStorage.child(root, "docs/release/PUBLISHABLE_DOCUMENTATION.tsv"),
                 "fixture\n",
             );
-        Ok(_make) <-
-            File.write_text(
-                OwnerStorage.child(root, "Makefile"),
-                "release-preflight:\n\tverify evidence\n\n",
-            );
         Ok(_metadata) <- File.write_text(metadata_path, metadata);
         Ok(_archive) <- File.write_text(OwnerStorage.child(root, archive), "fixture archive bytes");
         Ok(digest) <- Hash.sha256_file(OwnerStorage.child(root, archive));
         true <- write_reports(root, EvidenceReports.preflight_reports(), seal);
-        Ok(_supply) <- File.write_text(supply_path, render(supply(digest)));
-        Ok(_matrix) <- File.write_text(matrix_path, render(matrix(EvidenceReports.targets(), digest)))
+        Ok(multicore) <- File.read_text(multicore_path);
+        Ok(valid_report) <- Json.parse(multicore)
     } else {
         _ -> false
     };
     let candidate =
         Json.object()
-            .put("schema", Json.string("terlan.release-candidate.v1"))
+            .put("schema", Json.string("terlan.release-candidate"))
             .put("version", Json.string("0.0.9"))
             .put(
                 "gate_reports",
@@ -215,23 +222,21 @@ consumers(root: String): Bool ->
         Ok(previous) <- File.read_text(readiness_path);
         Ok(_failed) <-
             File.write_text(
-                supply_path,
+                multicore_path,
                 render(
-                    supply(digest)
-                        .put("decision", Json.string("fail"))
-                        .put("nested", report("terlan.release-supply-chain-provenance-report.v1")),
+                    valid_report.put("decision", Json.string("fail")).put("nested", valid_report),
                 ),
             );
         false <- Readiness.attest(root, candidate);
         false <- Preflight.run(root, "0.0.9", seal);
         Ok(retained) <- File.read_text(readiness_path);
         true <- previous == retained;
-        Ok(_restore) <- File.write_text(supply_path, render(supply(digest)));
+        Ok(_restore) <- File.write_text(multicore_path, multicore);
         Ok(_stale) <-
             File.write_text(
                 readiness_path,
                 render(
-                    report("terlan.release-readiness-attestation.v1")
+                    report("terlan.release-readiness-attestation")
                         .put("candidate_seal", Json.string("wrong"))
                         .put("note", Json.string(seal)),
                 ),
@@ -246,12 +251,8 @@ consumers(root: String): Bool ->
     };
     Preflight.run(root, "0.0.9", seal).
 
-pub self_test(): Bool ->
-    when {
-        true <- outcome_cases() and seal_cases()
-    } else {
-        _ -> false
-    };
+@test
+pub readiness_and_preflight_validate_multicore_reports(): Bool ->
     when {
         Ok(root) <- Directory.create_temporary("terlan-evidence-admission-")
     } else {

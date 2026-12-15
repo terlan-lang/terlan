@@ -181,6 +181,81 @@ pub(super) fn seed(
     }
 }
 
+/// A checked literal opposite a generic call may lack the cast that a
+/// monomorphic signature supplies. Seed its constructors before rewriting
+/// their names, then infer the actual layout again. Never retag a stored value.
+pub(super) fn comparison_type(
+    value: &mut CoreExpr,
+    own: &CoreType,
+    peer: &CoreType,
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) -> Option<CoreType> {
+    match (&*value, own, peer) {
+        (
+            CoreExpr::Var(_),
+            CoreType::Apply { constructor, .. },
+            CoreType::Apply {
+                constructor: expected,
+                ..
+            },
+        ) if constructor == expected
+            && own != peer
+            && !contains_implicit_generic_type(own)
+            && !contains_implicit_generic_type(peer) =>
+        {
+            *value = stored_comparison::widen(value, own, peer, templates, module)?;
+        }
+        (CoreExpr::Tuple(items), CoreType::Tuple(_), CoreType::Union(arms)) => {
+            let CoreExpr::Atom(tag) = items.first()? else {
+                return None;
+            };
+            let mut matches = arms.iter().filter(|arm| {
+                let CoreType::Tuple(elements) = arm else {
+                    return false;
+                };
+                elements.len() == items.len()
+                    && matches!(
+                        elements.first(),
+                        Some(crate::terlan_typeck::CoreTupleTypeElem::Type(
+                            CoreType::AtomLiteral(candidate)
+                        )) if candidate == tag
+                    )
+            });
+            let variant = matches.next()?;
+            if matches.next().is_some() || contains_implicit_generic_type(variant) {
+                return None;
+            }
+            seed(value, variant, variables, templates, module);
+        }
+        (
+            CoreExpr::Call {
+                function,
+                type_args,
+                ..
+            },
+            CoreType::Apply { constructor, .. },
+            CoreType::Apply {
+                constructor: expected,
+                ..
+            },
+        ) if constructor == expected
+            && type_args.is_empty()
+            && function
+                .rsplit('.')
+                .next()?
+                .starts_with("$constructor_call_")
+            && own != peer
+            && !contains_implicit_generic_type(peer) =>
+        {
+            seed(value, peer, variables, templates, module);
+        }
+        _ => return None,
+    }
+    infer_type(value, variables, templates, module)
+}
+
 fn seed_call(
     function: &str,
     args: &mut [CoreExpr],

@@ -42,7 +42,6 @@ pub(super) fn browser_static_assets_from_manifest(
             .html_template
             .as_ref()
             .map(|template| project_dir.join(template)),
-        angular_ts: false,
         styles: assets
             .styles
             .iter()

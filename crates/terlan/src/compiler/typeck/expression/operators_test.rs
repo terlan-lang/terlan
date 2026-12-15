@@ -99,3 +99,27 @@ fn bitwise_operators_require_and_return_int() {
         );
     }
 }
+
+#[test]
+fn integer_alternatives_widen_only_at_numeric_operators() {
+    let source = r#"
+module numeric.Alternatives.
+pub liquidity(flag: Bool): Bool ->
+    let cash = 10;
+    let a = if { flag -> 0; _ -> 7 };
+    let b = if { flag -> 0; _ -> 6 };
+    a <= cash and cash >= b and a != cash and a + b > cash.
+"#;
+    let diagnostics = crate::terlan_typeck::test_support::check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    assert!(!is_numeric_comparison_operand(&Type::Union(vec![
+        Type::LiteralInt(0),
+        Type::Bool
+    ])));
+    assert!(unify(
+        &Type::Union(vec![Type::LiteralInt(0), Type::LiteralInt(7)]),
+        &Type::LiteralInt(10),
+        &mut HashMap::new()
+    )
+    .is_err());
+}

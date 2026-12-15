@@ -1,0 +1,23 @@
+{
+  "functions": [
+    {
+      "arity": 1,
+      "name": "valid_key",
+      "operation": "std.crypto.aead.valid_key"
+    },
+    {
+      "arity": 3,
+      "name": "seal",
+      "operation": "std.crypto.aead.seal"
+    },
+    {
+      "arity": 3,
+      "name": "open",
+      "operation": "std.crypto.aead.open"
+    }
+  ],
+  "module": "std_crypto_aead_native_boundary",
+  "native_policy": "native_boundary_optional",
+  "scheduler": "normal",
+  "source_module": "std.crypto.Aead"
+}

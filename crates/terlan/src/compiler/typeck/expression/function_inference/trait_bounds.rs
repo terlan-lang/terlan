@@ -7,10 +7,12 @@ mod record_field_type;
 mod record_payload;
 mod record_shape_bound;
 mod record_string_key;
+mod structural_evidence;
 mod trait_bound_refinement;
 mod trait_lookup;
 pub(super) use record_field_type::{is_projected_argument, refine as refine_record_field_types};
 pub(crate) use record_string_key::is_key_argument;
+use structural_evidence::{check_concrete_structural_shape, structural_field_type_satisfies};
 pub(crate) use trait_bound_refinement::refine_call_local_trait_bounds;
 pub(super) use trait_bound_refinement::refine_with_inputs;
 pub(crate) use trait_lookup::*;
@@ -882,108 +884,4 @@ fn structural_fields_entail(
                 .is_ok()
             })
     })
-}
-
-/// Validates a concrete closed struct or typed map against a required shape.
-fn check_concrete_structural_shape(
-    subject: &Type,
-    required_fields: &[MapFieldType],
-    context: &str,
-    ctx: &ExprInferContext<'_>,
-) -> Result<(), String> {
-    match subject {
-        Type::Named { name, .. } => {
-            let Some(available) = ctx.struct_fields.get(name) else {
-                return Err(format!(
-                    "unproven_implication: `{context}` requires closed structural evidence for {}, but the type has no visible struct shape",
-                    pretty_type(subject)
-                ));
-            };
-            for required in required_fields {
-                if !available.contains_key(&required.key) {
-                    return Err(format!(
-                        "unproven_implication: `{context}` requires field `{}` on {}",
-                        required.key,
-                        pretty_type(subject)
-                    ));
-                }
-                let is_private = ctx
-                    .struct_field_visibility
-                    .get(name)
-                    .and_then(|fields| fields.get(&required.key))
-                    .is_some_and(|visibility| visibility.is_private);
-                if is_private {
-                    return Err(format!(
-                        "unproven_implication: `{context}` cannot use private field `{}` as structural evidence for {}",
-                        required.key,
-                        pretty_type(subject)
-                    ));
-                }
-                let actual =
-                    public_record_field(subject.clone(), &required.key, ctx).ok_or_else(|| {
-                        format!(
-                            "unproven_implication: `{context}` requires public field `{}` on {}",
-                            required.key,
-                            pretty_type(subject)
-                        )
-                    })?;
-                structural_field_type_satisfies(&actual, subject, required, context, ctx)?;
-            }
-            Ok(())
-        }
-        Type::Map(available) if !available.is_empty() => {
-            for required in required_fields {
-                let Some(actual) = available.iter().find(|field| {
-                    field.key == required.key && (!required.required || field.required)
-                }) else {
-                    return Err(format!(
-                        "unproven_implication: `{context}` requires field `{}` on {}",
-                        required.key,
-                        pretty_type(subject)
-                    ));
-                };
-                structural_field_type_satisfies(&actual.value, subject, required, context, ctx)?;
-            }
-            Ok(())
-        }
-        _ => Err(format!(
-            "unproven_implication: `{context}` requires closed structural evidence, found {}",
-            pretty_type(subject)
-        )),
-    }
-}
-
-/// Checks one concrete field type, recursively validating nested shapes.
-fn structural_field_type_satisfies(
-    actual: &Type,
-    subject: &Type,
-    field: &MapFieldType,
-    context: &str,
-    ctx: &ExprInferContext<'_>,
-) -> Result<(), String> {
-    let required = &field.value;
-    if let Type::Map(required_fields) = required {
-        return check_concrete_structural_shape(actual, required_fields, context, ctx);
-    }
-
-    let actual = expand_type_aliases(actual, ctx.aliases);
-    let required = expand_type_aliases(required, ctx.aliases);
-    if is_subtype_with_aliases(&actual, &required, ctx.aliases)
-        || (required == Type::Binary && js_record_bounds::has_string_identity(&actual, ctx))
-        || (record_shape_bound::is_host_unknown(&required)
-            && record_payload::raw_value(&actual, ctx))
-        || (matches!(&required, Type::Named { module: Some(module), name, args }
-            if module == "std.js.Object" && name == "Object" && args.is_empty())
-            && has_js_shape_evidence(&actual, JsShapeBound::ObjectLike, ctx, &HashMap::new()))
-    {
-        Ok(())
-    } else {
-        Err(format!(
-            "unproven_implication: `{context}` requires field `{}` on {} to have type {}, found {}",
-            field.key,
-            pretty_type(subject),
-            pretty_type(&required),
-            pretty_type(&actual)
-        ))
-    }
 }

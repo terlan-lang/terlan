@@ -24,7 +24,7 @@ pub const fn tvm_fixed_capability_frame_words(tag: i64) -> Option<usize> {
     match tag {
         8 | 12 | 33 | 59 => Some(4),
         1 | 2 | 3 | 6 | 9 | 10 | 11 | 13 | 14 | 15 | 16 | 18 | 19 | 22 | 23 | 30 | 31 | 32 | 35
-        | 38 | 40 | 44 | 46 | 48 | 49 | 53 | 54 | 55 | 58 | 62 | 63 | 64 => Some(5),
+        | 38 | 40 | 44 | 46 | 48 | 49 | 53 | 54 | 55 | 58 | 62 | 63 | 64 | 67 | 68 => Some(5),
         4 | 5 | 17 | 20 | 34 | 43 | 45 | 47 | 50 | 51 | 52 | 56 | 61 | 65 | 66 => Some(6),
         24 | 39 | 41 | 57 => Some(7),
         21 => Some(10),
@@ -51,6 +51,7 @@ pub enum TvmTransitionOperation {
     Send,
     Receive,
     Spawn,
+    SpawnDetached,
     Timer,
     Link,
     Unlink,
@@ -363,6 +364,7 @@ fn decode_payload(kind: u16, payload: &[u8]) -> Result<TvmControlFrame, String> 
                 2 => TvmTransitionOperation::Send,
                 3 => TvmTransitionOperation::Receive,
                 4 => TvmTransitionOperation::Spawn,
+                20 => TvmTransitionOperation::SpawnDetached,
                 5 => TvmTransitionOperation::Timer,
                 6 => TvmTransitionOperation::Link,
                 7 => TvmTransitionOperation::Monitor,
@@ -425,6 +427,7 @@ fn transition_operation_tag(operation: &TvmTransitionOperation) -> u16 {
         TvmTransitionOperation::Send => 2,
         TvmTransitionOperation::Receive => 3,
         TvmTransitionOperation::Spawn => 4,
+        TvmTransitionOperation::SpawnDetached => 20,
         TvmTransitionOperation::Timer => 5,
         TvmTransitionOperation::Link => 6,
         TvmTransitionOperation::Unlink => 17,

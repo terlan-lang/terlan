@@ -62,7 +62,7 @@ pub(in crate::commands::build) fn build_one_vm_artifact(
         let mut modules = Vec::with_capacity(imported.len() + 1);
         modules.push(module);
         modules.extend(imported);
-        write_vm_application_artifacts(modules, state, policy, None)
+        write_vm_application_artifacts(modules, state, policy, None, 1)
     };
     timings.mark("vm.aot-and-artifact");
     result
@@ -330,7 +330,7 @@ fn build_vm_application_artifacts_with_optional_entry(
         );
     }
     timings.mark("vm.application-std-closure");
-    let result = write_vm_application_artifacts(modules, state, policy, entry_module);
+    let result = write_vm_application_artifacts(modules, state, policy, entry_module, paths.len());
     timings.mark("vm.application-aot-and-artifact");
     result
 }
@@ -383,6 +383,7 @@ fn write_vm_application_artifacts(
     state: &CliState,
     policy: NativeCodegenPolicy,
     entry_module: Option<&str>,
+    application_module_count: usize,
 ) -> Result<(), BuildOneError> {
     let vm_dir = state.out_dir.join("vm");
     fs::create_dir_all(&vm_dir).map_err(|error| {
@@ -401,6 +402,25 @@ fn write_vm_application_artifacts(
         modules
             .iter()
             .find(|module| module.compiled.core.module.ends_with(".Main"))
+            .or_else(|| {
+                modules
+                    .iter()
+                    .take(application_module_count)
+                    .find(|module| {
+                        module
+                            .compiled
+                            .core
+                            .functions
+                            .iter()
+                            .any(|function| function.name == "main" && function.arity == 0)
+                            || module.compiled.core.exports.iter().any(|export| {
+                                matches!(
+                                    export.kind,
+                                    crate::terlan_typeck::CoreExportKind::Function { .. }
+                                )
+                            })
+                    })
+            })
             .or_else(|| modules.first())
             .ok_or_else(|| BuildOneError::Message("VM application has no modules".to_string()))?
     };

@@ -219,8 +219,7 @@ fn focused_native_import_nested_generic_test_uses_reachable_closure() {
             "module native_probe.Frame.\n\n",
             "pub opaque type Frame.\n\n",
             "@compiler.native {native_probe.frame.dispose}\n",
-            "pub (_frame: Frame) dispose(): Unit ->\n",
-            "    native.\n",
+            "pub (_frame: Frame) dispose(): Unit.\n",
         ),
     )
     .expect("native declaration provider");

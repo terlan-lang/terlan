@@ -20,9 +20,6 @@ pub const ARTIFACT_SCHEMA_VERSION: u32 = 1;
 /// Browser adapter for a `[data-terl-docs-search]` widget.
 pub const SEARCH_CLIENT_JS: &str = include_str!("search.js");
 
-/// Angular.ts directive source used by the compiler-managed docs bundle.
-pub const SEARCH_ANGULAR_CLIENT_JS: &str = include_str!("search-angular.js");
-
 /// JavaScript ranking policy emitted from `terlan/terl_docs/Search.terl`.
 pub const SEARCH_POLICY_JS: &str = include_str!("search-policy.js");
 

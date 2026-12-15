@@ -1,5 +1,6 @@
 //! Checked collection-schema inventory for direct AOT images.
 
+use crate::compiler::native_ir::standard_abi;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -218,7 +219,17 @@ fn inventory_expr(expr: &CoreExpr, layouts: &mut BTreeSet<Vec<u8>>) -> Result<()
             inventory_expr(callee, layouts)?;
             inventory_exprs(args, layouts)
         }
-        CoreExpr::SqlQuery { parameters, .. } => inventory_exprs(parameters, layouts),
+        CoreExpr::SqlQuery {
+            parameters,
+            result_core_type,
+            ..
+        } => {
+            // sql_query_transition builds a projection list after this inventory.
+            // Admit its layout even when the application never declares List[String].
+            inventory_type(&CoreType::List(Box::new(CoreType::String)), layouts)?;
+            inventory_type(result_core_type, layouts)?;
+            inventory_exprs(parameters, layouts)
+        }
         CoreExpr::Case { scrutinee, clauses } => {
             inventory_expr(scrutinee, layouts)?;
             for clause in clauses {
@@ -313,7 +324,7 @@ fn inventory_iterator_storage(
     let CoreType::Apply { constructor, args } = iterator else {
         return Ok(());
     };
-    if constructor.rsplit('.').next() != Some("Iterator") || args.len() != 1 {
+    if !standard_abi::iterator(constructor) || args.len() != 1 {
         return Ok(());
     }
     inventory_type(&CoreType::List(Box::new(args[0].clone())), layouts)

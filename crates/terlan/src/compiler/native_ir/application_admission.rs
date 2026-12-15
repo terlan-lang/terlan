@@ -41,12 +41,13 @@ pub(super) fn reject_ambiguous_source_import_calls(cores: &[CoreModule]) -> Resu
                     .chain(clause.body.core_expr.iter())
                 {
                     let mut conflict = None;
-                    super::application::dynamic_targets::walk_calls(
+                    super::expression::free_variable_analysis::visit_free_calls(
+                        function,
+                        clause,
                         expression,
-                        &mut |name, args| {
+                        |name, arity| {
                             if conflict.is_none() {
-                                conflict =
-                                    conflicting_call_diagnostic(name, args.len(), caller, cores);
+                                conflict = conflicting_call_diagnostic(name, arity, caller, cores);
                             }
                         },
                     );

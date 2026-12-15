@@ -697,3 +697,96 @@ pub value(): Int ->
         "non-doc block comments should not receive doc-spacing diagnostics: {diagnostics:?}"
     );
 }
+
+#[test]
+fn all_declarations_covers_private_members_without_counting_calls_or_bindings() {
+    use crate::commands::lint::documentation::{audit, Visibility};
+    let path = Path::new("Span.terl");
+    let source = r#"module audit.Span.
+struct Span { low: Int }.
+constructor Span { (low: Int): Span -> Span { low: low } }.
+helper(v: Int): Int -> let n = v; n.
+(value: Span) left(): Int -> helper(value.low).
+/** Contract. */
+pub trait Inspect[T] {
+    /** Returns the left edge. */
+    (value: T) read(): Int.
+}.
+/** Provider. */
+impl Inspect for Span {
+    (value: Span) read(): Int -> value.left().
+}.
+"#;
+    let (public, _) = audit(path, source, Visibility::Public, None).unwrap();
+    assert!(public.is_empty());
+    let (all, _) = audit(path, source, Visibility::All, None).unwrap();
+    assert_eq!(
+        all.iter().map(|d| (d.line, d.column)).collect::<Vec<_>>(),
+        [(2, 1), (3, 1), (4, 1), (5, 1), (13, 5)]
+    );
+    let documented = source
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            if [2, 3, 4, 5, 13].contains(&(index + 1)) {
+                format!("/** Explanation. */\n{line}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(audit(path, &documented, Visibility::All, None)
+        .unwrap()
+        .0
+        .is_empty());
+}
+
+#[test]
+fn documentation_cache_reuses_exact_bytes_without_sharing_visibility_or_paths() {
+    use crate::commands::lint::documentation::{audit, open_cache, Visibility};
+    use terlan_source_cache::CacheStatus;
+    let root = tempfile::tempdir().unwrap();
+    let cache = open_cache(root.path()).unwrap();
+    let mut scan = cache.scan();
+    let text = "module audit.Flag.\nflag(): Bool -> true.\n";
+    let path = Path::new("First.terl");
+    let moved = Path::new("Second.terl");
+    assert_eq!(
+        audit(path, text, Visibility::Public, Some(&mut scan)).unwrap(),
+        (vec![], CacheStatus::Miss)
+    );
+    scan.finish();
+    let mut scan = cache.scan();
+    let (hits, status) = audit(moved, text, Visibility::All, Some(&mut scan)).unwrap();
+    assert_eq!(status, CacheStatus::Hit);
+    assert_eq!(hits[0].path, moved);
+    assert_eq!(hits.len(), 1);
+    let repaired = text.replace("flag()", "/** Enabled. */\nflag()");
+    assert_eq!(
+        audit(moved, &repaired, Visibility::All, Some(&mut scan)).unwrap(),
+        (vec![], CacheStatus::Miss)
+    );
+    assert!(audit(
+        moved,
+        "module audit.Broken. pub broken(",
+        Visibility::All,
+        Some(&mut scan)
+    )
+    .is_err());
+}
+
+#[test]
+fn empty_documentation_cannot_satisfy_an_impl_method_audit() {
+    use crate::commands::lint::documentation::{audit, Visibility};
+    let path = Path::new("Flag.terl");
+    let text = "module audit.Flag.\n/** Provider. */\nimpl Inspect for Flag {\n    /**\n     */\n    (value: Flag) read(): Bool -> value.valid.\n}.\n";
+    let (missing, _) = audit(path, text, Visibility::All, None).unwrap();
+    assert_eq!(
+        missing
+            .iter()
+            .map(|d| (d.line, d.column))
+            .collect::<Vec<_>>(),
+        [(6, 5)]
+    );
+}

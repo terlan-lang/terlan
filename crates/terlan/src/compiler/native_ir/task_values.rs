@@ -100,6 +100,7 @@ fn lower_modules(cores: &mut [CoreModule]) -> Option<&'static str> {
                             CoreExpr::Case {
                                 scrutinee: Box::new(operand.clone()),
                                 clauses: vec![CoreCaseClause {
+                                    binding_success: false,
                                     pattern: CorePattern::Tuple(vec![
                                         CorePattern::Atom(COMPLETED.into()),
                                         CorePattern::Var("$task_completed_value".into()),

@@ -107,3 +107,44 @@ fn spaced_qualified_type_paths_do_not_duplicate_import_providers() {
         "handler.Values.Message"
     );
 }
+
+#[test]
+fn nominal_collection_fields_keep_their_provider_across_imports() {
+    for (import, owner) in [
+        (
+            "import std.collections.Map. import std.collections.Set.",
+            "std.collections",
+        ),
+        ("import std.collections.{Map, Set}.", "std.collections"),
+        ("import sample.{Map, Set}.", "sample"),
+    ] {
+        let syntax = parse_module_as_syntax_output(&format!(
+            "module example.Flags. {import} pub struct Settings[T] {{ values: Map[String, T], keys: Set[T] }}."
+        )).unwrap();
+        let interface = syntax_module_output_to_interface(&syntax);
+        let fields = &interface.struct_fields["Settings"];
+        assert_eq!(
+            fields[0].annotation.replace(' ', ""),
+            format!("{owner}.Map[String,T]")
+        );
+        assert_eq!(fields[1].annotation, format!("{owner}.Set[T]"));
+    }
+}
+
+#[test]
+fn primitive_helper_imports_do_not_rename_trait_arguments() {
+    for (import, expected) in [
+        ("import std.core.Int.", "Int"),
+        ("import std.core.{Int, String}.", "Int"),
+        ("import custom.Int.", "custom.Int"),
+    ] {
+        let syntax = parse_module_as_syntax_output(&format!(
+            "module demo.Parameters. {import} pub type Codec. pub impl Decode[Int] for Codec {{ (codec: Codec) parse(): Int -> 1. }}."
+        )).unwrap();
+        let interface = syntax_module_output_to_interface(&syntax);
+        assert_eq!(
+            interface.trait_conformances[0].trait_ref,
+            format!("Decode[{expected}]")
+        );
+    }
+}

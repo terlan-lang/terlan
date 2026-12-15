@@ -1,0 +1,25 @@
+/**
+ * Verify exact UTF-8, empty messages, authentication and fresh nonces.
+ */
+module std.crypto.AeadTest.
+
+import std.core.Option.{None, Some}.
+import std.crypto.{Aead, Entropy}.
+import std.encoding.Base64.
+
+/**
+ * Exercise all native operations through the worker.
+ */
+@test
+pub authenticated_envelopes(): Bool ->
+    let key = Base64.encode_url_unpadded_bytes(Entropy.bytes(32));
+    let other = Base64.encode_url_unpadded_bytes(Entropy.bytes(32));
+    let sealed = Aead.seal(key, "purpose", "café");
+    Aead.valid_key(key)
+        and not Aead.valid_key(key + "=")
+        and sealed != Aead.seal(key, "purpose", "café")
+        and Aead.open(key, "purpose", sealed) == Some("café")
+        and Aead.open(key, "purpose", Aead.seal(key, "purpose", "")) == Some("")
+        and Aead.open(key, "other", sealed) == None
+        and Aead.open(other, "purpose", sealed) == None
+        and Aead.open(key, "purpose", sealed + "A") == None.

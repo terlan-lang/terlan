@@ -740,6 +740,17 @@ fn collect_function_value_candidates(
     providers: &ProviderIndex,
     calls: &mut HashSet<FunctionKey>,
 ) {
+    if let Some((owner, function)) = name.rsplit_once('.') {
+        // Checked generic templates carry provider-qualified function values.
+        // Keep their source dependency after the template moves to a consumer.
+        calls.extend(
+            providers
+                .value_candidates(function)
+                .filter(|(module, _, _)| module == owner)
+                .cloned(),
+        );
+        return;
+    }
     calls.extend(
         providers
             .value_candidates(name)

@@ -1,11 +1,35 @@
 module tvm_aot_platform_matrix.MulticoreReleaseTest.
 
-import tvm_aot_platform_matrix.MulticoreRelease.{self_test, verify}.
+import std.core.Option.{None, Some}.
+import std.data.Json.
+import tvm_aot_platform_matrix.MulticoreRelease.{build_closeout, self_test}.
 
 @test
 pub multicore_release_contract_is_self_consistent(): Bool ->
     self_test().
 
+admitted(memory_decision: String, sanitizer_decision: String, sanitizer_revision: String): Bool ->
+    let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let source = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let memory =
+        Json.object()
+            .put("schema", Json.string("terlan.vm-multicore-memory-model"))
+            .put("decision", Json.string(memory_decision));
+    let sanitizer =
+        Json.object()
+            .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer"))
+            .put("decision", Json.string(sanitizer_decision))
+            .put("source_revision", Json.string(sanitizer_revision))
+            .put("source_tree_sha256", Json.string(source));
+    case build_closeout(memory, sanitizer, revision, source, true, source, source) {
+        Some(_report) -> true;
+        None -> false
+    }.
+
 @test
-pub unsealed_checkout_is_not_publication_evidence(): Bool ->
-    not verify().
+pub multicore_release_requires_both_reports_for_the_candidate(): Bool ->
+    let revision = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    admitted("pass", "pass", revision)
+        and not admitted("fail", "pass", revision)
+        and not admitted("pass", "fail", revision)
+        and not admitted("pass", "pass", "cccccccccccccccccccccccccccccccccccccccc").

@@ -147,7 +147,7 @@ candidate_provenance(root: String, candidate: Candidate, inventory: Inventory): 
         };
     let unsafe_inventory =
         Json.object()
-            .put("schema", Json.string("terlan.release-unsafe-inventory.v1"))
+            .put("schema", Json.string("terlan.release-unsafe-inventory"))
             .put("classification", Json.string("reviewed-subsystem-boundary:path"))
             .put("paths", Support.string_array(unsafe_files));
     let unsafe_written = Support.write_report(root, "release-unsafe-inventory.json", unsafe_inventory);
@@ -155,7 +155,7 @@ candidate_provenance(root: String, candidate: Candidate, inventory: Inventory): 
     let passed = checksum_ok and unsafe_ok and sbom_written and unsafe_written and adversarial and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-supply-chain-provenance-report.v1"))
+            .put("schema", Json.string("terlan.release-supply-chain-provenance-report"))
             .put(
                 "decision",
                 Json.string(
@@ -268,7 +268,7 @@ pub security(root: String): Bool ->
         passing_report(
             root,
             "target/quality/vm-release-artifact-matrix-report.json",
-            "terlan.vm-release-artifact-matrix-report.v1",
+            "terlan.vm-release-artifact-matrix-report",
         );
     let missing_root = Support.child(root, "target/missing-security-root");
     let missing_rejected = not security_manifest_valid(missing_root);
@@ -276,7 +276,7 @@ pub security(root: String): Bool ->
     let passed = native and web and secrets and packages and artifacts and adversarial;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-security-hardening-report.v1"))
+            .put("schema", Json.string("terlan.release-security-hardening-report"))
             .put(
                 "decision",
                 Json.string(

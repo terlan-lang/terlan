@@ -78,6 +78,11 @@ fn sha256_package_framing_matches_independent_byte_assembly() {
 fn sha256_package_bindings_reject_arity_and_each_invalid_argument() {
     for (binding, args) in [
         (SHA256, vec!["abc".into()]),
+        (HMAC_SHA256, vec!["key".into(), "message".into()]),
+        (
+            VERIFY_HMAC_SHA256,
+            vec!["key".into(), "message".into(), "tag".into()],
+        ),
         (SHA256_BYTES, vec![NativeValue::Bytes(vec![])]),
         (SHA256_FRAMED, vec![fields(&[])]),
         (SHA256_DOMAIN_FRAMED, vec!["domain".into(), fields(&[])]),
@@ -109,4 +114,28 @@ fn sha256_package_bindings_reject_arity_and_each_invalid_argument() {
         .unwrap_err()
         .to_string()
         .contains("dispatch.hash_field_too_large"));
+}
+
+#[test]
+fn hmac_sha256_handles_rfc_4231_case_2_and_strict_wire_tags() {
+    let key = "Jefe";
+    let payload = "what do ya want for nothing?";
+    let tag = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+    assert_eq!(
+        (HMAC_SHA256.invoke)(&[key.into(), payload.into()]).unwrap(),
+        NativeValue::from(tag)
+    );
+    let verify = |signature: &str| {
+        (VERIFY_HMAC_SHA256.invoke)(&[key.into(), payload.into(), signature.into()]).unwrap()
+    };
+    assert_eq!(verify(tag), NativeValue::Bool(true));
+    for invalid in [
+        &tag[..62],
+        &tag.to_uppercase(),
+        &"é".repeat(32),
+        &"0".repeat(64),
+        &format!("{tag}00"),
+    ] {
+        assert_eq!(verify(invalid), NativeValue::Bool(false));
+    }
 }

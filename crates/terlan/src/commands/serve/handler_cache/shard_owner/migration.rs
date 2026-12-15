@@ -16,7 +16,10 @@ use super::owner_loop::{
     reject_duplicate_route, validate_live_route, validate_scheduler_route, RUNNABLE_QUEUE_CAPACITY,
 };
 use super::runnable_queue::{GeneratedRunnableQueues, PendingRunnableInvocation};
-use super::{AotSchedulerPublication, OwnedRunnableImportFailure, OwnedRunnableTransfer};
+use super::{
+    AotSchedulerPublication, OwnedInvocationStep, OwnedRunnableImportFailure,
+    OwnedRunnableTransfer, PureNativeActorImportOutcome,
+};
 
 /// Removes one queued continuation and publishes its destination route.
 pub(super) fn detach_runnable(
@@ -109,14 +112,19 @@ pub(super) fn detach_runnable(
 
 /// Imports one detached runnable envelope without duplicating actor authority.
 pub(super) fn import_runnable(
-    shard: &mut PureNativeExecutionShard,
-    routes: &mut BTreeMap<std::num::NonZeroU64, VmProcessId>,
-    runnable: &mut GeneratedRunnableQueues,
-    telemetry: &VmFixedSchedulerTelemetry,
-    scheduler: VmSchedulerId,
+    state: &mut super::owner_loop::ShardOwnerState<'_>,
     route: VmFixedActorRoute,
     transfer: OwnedRunnableTransfer,
 ) -> Result<(), OwnedRunnableImportFailure> {
+    let scheduler = state.scheduler;
+    let super::owner_loop::ShardOwnerState {
+        shard,
+        routes,
+        runnable,
+        control,
+        telemetry,
+        ..
+    } = state;
     let validation = validate_scheduler_route(route, &thread::current())
         .and_then(|()| reject_duplicate_route(routes, route))
         .and_then(|()| {
@@ -158,31 +166,25 @@ pub(super) fn import_runnable(
         actor,
         replay_context,
     } = transfer;
-    if let Err(failure) = shard.import_actor_state(actor) {
-        return Err(OwnedRunnableImportFailure {
-            reason: failure.reason().to_string(),
-            transfer: Some(Box::new(OwnedRunnableTransfer {
-                source,
-                destination,
-                owner,
-                class,
-                suspension,
-                enqueued_at,
-                reply,
-                actor: failure.into_transfer(),
-                replay_context,
-            })),
-        });
-    }
-    routes.insert(route.actor_id(), owner);
-    runnable.push(PendingRunnableInvocation {
-        route,
-        owner,
-        class,
-        suspension,
-        enqueued_at,
-        reply,
-    });
+    let outcome = match shard.import_actor_state(actor) {
+        Ok(outcome) => outcome,
+        Err(failure) => {
+            return Err(OwnedRunnableImportFailure {
+                reason: failure.reason().to_string(),
+                transfer: Some(Box::new(OwnedRunnableTransfer {
+                    source,
+                    destination,
+                    owner,
+                    class,
+                    suspension,
+                    enqueued_at,
+                    reply,
+                    actor: failure.into_transfer(),
+                    replay_context,
+                })),
+            })
+        }
+    };
     let destination_context = replay_context.with_peer_scheduler(source.scheduler());
     record_context_or_panic(
         telemetry,
@@ -194,6 +196,26 @@ pub(super) fn import_runnable(
         VmFixedSchedulerEventKind::StealOutcome,
         destination_context,
     );
+    if let PureNativeActorImportOutcome::Cancelled(reason) = outcome {
+        let reason = match control.acquire(route, scheduler) {
+            Ok(lease) => {
+                super::replay_events::settle_terminal::<()>(control, telemetry, lease, Err(reason))
+                    .expect_err("cancelled import settles as a failed invocation")
+            }
+            Err(error) => format!("{reason}; {error}"),
+        };
+        let _ = reply.send(Ok(OwnedInvocationStep::Cancelled { route, reason }));
+        return Ok(());
+    }
+    routes.insert(route.actor_id(), owner);
+    runnable.push(PendingRunnableInvocation {
+        route,
+        owner,
+        class,
+        suspension,
+        enqueued_at,
+        reply,
+    });
     Ok(())
 }
 

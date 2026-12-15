@@ -192,3 +192,30 @@ fn concurrent_checked_sources_keep_their_directory_owners() {
         assert!(read_interface(cache.path(), &module).is_none());
     }
 }
+
+#[test]
+fn complete_inventory_retires_only_missing_interfaces_and_their_manifests() {
+    let dir = tempdir().unwrap();
+    let cache = dir.path().join("focused");
+    let old = publication("app.Old", "old", 1);
+    let sibling = publication("app.Sibling", "live", 2);
+    let live = std::collections::BTreeSet::from([sibling.module.clone()]);
+    super::retain_inventory(&cache, &live).unwrap();
+    assert!(!cache.exists());
+    super::publish_directory(&cache, dir.path(), &[old.clone(), sibling.clone()]).unwrap();
+    super::retain_inventory(&cache, &live).unwrap();
+    assert!(read_interface(&cache, &old.module).is_none());
+    assert!(read_manifest(&cache, &old.module).is_none());
+    assert_eq!(read_manifest(&cache, &sibling.module), sibling.manifest);
+    assert_eq!(
+        read_all_interfaces(&cache),
+        vec![(sibling.module, sibling.interface)]
+    );
+    let db = super::open_read_only(&cache).unwrap();
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM directory_members", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 1);
+}

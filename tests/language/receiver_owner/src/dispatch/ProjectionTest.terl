@@ -17,7 +17,7 @@ pub trait Opening[M, S, Setup, E] {
     (node: M) open(previous: S, setup: Setup): Result[Step[S], E].
 }.
 
-pub impl Opening[Node, Int, Unit, Int] for Node {
+pub impl Opening[Int, Unit, Int] for Node {
     (node: Node) open(previous: Int, setup: Unit): Result[Step[Int], Int] ->
         Ok(Step {value: previous}).
 }.

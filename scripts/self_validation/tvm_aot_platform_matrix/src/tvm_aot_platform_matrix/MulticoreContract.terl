@@ -1,0 +1,127 @@
+/**
+ * Checks local and hosted multicore validation wiring.
+ */
+module tvm_aot_platform_matrix.MulticoreContract.
+
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+import std.io.File.{read_text}.
+import tvm_aot_platform_matrix.Core.{child, fragments_present, occurrences, release_audit_before_platform_text_valid}.
+import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
+
+release_target(): String ->
+    "vm-multicore-release-check: vm-multicore-release-contract-check\n\t$(MAKE) $(VM_MULTICORE_RELEASE_LOCAL_GATES)\n\t$(MAKE) vm-multicore-release-record\n".
+
+pub validate_makefile(makefile: String): Bool ->
+    if {
+        not makefile.contains(release_target()) -> false;
+        not makefile
+            .contains("vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check") -> false;
+        not makefile.contains("vm-multicore-publish-check:") -> false;
+        not makefile
+            .contains(
+                "publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-aot-release-closeout-contract-check",
+            ) -> false;
+        not makefile.contains("$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify") -> false;
+        not makefile.contains("publish-evidence-plan-check:") -> false;
+        _ -> fragments_present(
+            makefile,
+            [
+                "rustup toolchain list | grep -Eq '^nightly-2026-07-16-'",
+                "rustup target list --installed --toolchain 1.96.0 2>/dev/null | grep -Fqx 'x86_64-unknown-linux-gnutsan'",
+                "error[aot.tsan]: pinned nightly ThreadSanitizer toolchain is mandatory in CI",
+                "error[vm.multicore.tsan]: pinned Rust 1.96.0 ThreadSanitizer target is mandatory in CI",
+                "release-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check",
+                "$(MAKE) --no-print-directory vm-multicore-release-record",
+                "release-hosted-publication-verifier: | terlan-tvm-platform-matrix-bootstrap",
+                "target/quality/tvm-aot-platform-matrix-verifier.tvm",
+                "target/quality/tvm-aot-platform-matrix-verifier.tvm.inputs.sha256",
+                "> tvm-aot-platform-matrix-verifier.sha256",
+                "$(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-verify",
+                "target/quality/tvm-aot-platform-matrix-report.json \"$$(git rev-parse HEAD)\"",
+                "release-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check release-hosted-publication-verifier",
+            ],
+        )
+    }.
+
+count_requirements(workflow: String, requirements: List[{String, Int}]): Bool ->
+    case requirements {
+        [] -> true;
+        [{fragment, count} | rest] ->
+            occurrences(workflow, fragment) == count and count_requirements(workflow, rest)
+    }.
+
+final_check_ordered(workflow: String): Bool ->
+    case String.split_once(workflow, "run: make release-hosted-validation-check") {
+        None -> false;
+        Some({prefix, suffix}) ->
+            prefix.contains("Download hosted multicore ThreadSanitizer evidence")
+                and suffix.contains("Upload hosted release evidence")
+    }.
+
+pub validate_workflow(workflow: String): Bool ->
+    if {
+        not count_requirements(
+            workflow,
+            [
+                {"multicore-evidence:", 0},
+                {"multicore-performance:", 0},
+                {"run: make vm-multicore-performance-check", 0},
+                {"self-hosted", 0},
+                {"Install pinned Rust ThreadSanitizer toolchain", 1},
+                {
+                    "rustup toolchain install nightly-2026-07-16 --profile minimal --component rust-src",
+                    1,
+                },
+                {"context: \"release-validation/run\"", 2},
+                {"      - name: Install release utilities\n", 3},
+                {"run: make vm-multicore-thread-sanitizer-check", 1},
+                {"name: release-vm-multicore-thread-sanitizer", 2},
+                {"run: make release-hosted-validation-check", 1},
+                {"release-validation-identity:", 0},
+                {"    needs: revision", 2},
+            ],
+        ) -> false;
+        not release_audit_before_platform_text_valid(workflow) -> false;
+        not fragments_present(
+            workflow,
+            [
+                "statuses: write",
+                "name: Reuse exact Compiler CI evidence",
+                "validated_release_run_id:",
+                "name: reuse validated release evidence",
+                "validated release evidence cannot cross compiler inputs",
+                "name: Publish workflow run identity",
+                "multicore-thread-sanitizer:",
+                "release-hosted-validation-evidence",
+                "prepare-publication:",
+                "release-publication-bundle",
+                "target/quality/vm-multicore-thread-sanitizer-report.json",
+                "target/quality/vm-multicore-memory-model-tsan.json",
+                "target/quality/vm-multicore-memory-model.json",
+                "target/quality/vm-multicore-release-closeout.json",
+                "target/quality/tvm-aot-platform-matrix-verifier.tvm",
+                "target/quality/tvm-aot-platform-matrix-verifier.tvm.inputs.sha256",
+                "target/quality/tvm-aot-platform-matrix-verifier.sha256",
+                "release-validation-result:",
+                "const targetUrl =",
+                "/actions/runs/\${context.runId}",
+                "needs: prepare-publication",
+                "if: always()",
+            ],
+        ) -> false;
+        _ -> final_check_ordered(workflow)
+    }.
+
+pub validate_repository(root: String): Bool ->
+    when {
+        Some(makefile) <- repository_make_source(root);
+        Ok(workflow) <- read_text(child(root, ".github/workflows/release.yml"))
+    } else {
+        _ -> false
+    };
+    if {
+        not validate_makefile(makefile) -> false;
+        _ -> validate_workflow(workflow)
+    }.

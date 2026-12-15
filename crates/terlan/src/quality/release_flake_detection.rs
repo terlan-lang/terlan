@@ -139,7 +139,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.release-flake-detection.v1",
+        "schema": "terlan.release-flake-detection",
         "artifact_evidence": "release flake detection and quarantine policy contract",
         "repeated_run_summaries": [
             "repeat counts",

@@ -2,14 +2,19 @@
 
 #![forbid(unsafe_code)]
 
+mod aead;
 pub mod ed25519;
+pub use aead::{AEAD_OPEN, AEAD_SEAL, AEAD_VALID_KEY};
 mod entropy;
+mod password;
+pub use password::{PASSWORD_HASH, PASSWORD_VERIFY};
 pub mod hash;
 mod hash_bindings;
 
 pub use entropy::ENTROPY_BYTES;
 pub use hash_bindings::{
-    SHA256, SHA256_BYTES, SHA256_DOMAIN_FRAMED, SHA256_FRAMED, SHA256_NUL_SEPARATED,
+    HMAC_SHA256, SHA256, SHA256_BYTES, SHA256_DOMAIN_FRAMED, SHA256_FRAMED, SHA256_NUL_SEPARATED,
+    VERIFY_HMAC_SHA256,
 };
 
 #[cfg(test)]

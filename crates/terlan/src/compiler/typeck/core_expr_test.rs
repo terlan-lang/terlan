@@ -821,3 +821,36 @@ pub render(user: Other): Html[Dynamic] -> Page(user = user).
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn nested_template_calls_retain_props_under_an_ordinary_call() {
+    let module = parse_module_as_syntax_output(
+        r#"
+module pages.
+template Greeting from "./greeting.terl.html" { title: String, name: String }.
+template Layout from "./layout.terl.html" { content: Html }.
+pub page(name: String): Html ->
+    render(Layout(content = Greeting(name = name, title = "Hello"))).
+"#,
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output(&module).module;
+    let core = lower_syntax_module_output_to_core(&module, &resolved);
+    let function = core.functions.iter().find(|f| f.name == "page").unwrap();
+    let Some(CoreExpr::Call { args, .. }) = &function.clauses[0].body.core_expr else {
+        panic!("expected render call")
+    };
+    let CoreExpr::TemplateInstantiate { name, fields } = &args[0] else {
+        panic!("expected layout")
+    };
+    assert_eq!(name, "Layout");
+    assert_eq!(fields[0].key, "content");
+    let CoreExpr::TemplateInstantiate { name, fields } = &fields[0].value else {
+        panic!("expected nested greeting")
+    };
+    assert_eq!(name, "Greeting");
+    assert_eq!(fields[0].key, "name");
+    assert_eq!(fields[1].key, "title");
+    assert!(matches!(fields[0].value, CoreExpr::Var(ref value) if value == "name"));
+    assert!(matches!(fields[1].value, CoreExpr::Binary(_)));
+}

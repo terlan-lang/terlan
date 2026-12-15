@@ -27,6 +27,11 @@ import std.http.Response.{Response}.
 pub delayed(_request: Request): String ->
     Process.receive_string().
 
+pub spawn_63(): Unit -> let message = Process.receive[String](); Unit.
+pub nested_wait(): String ->
+    let child = Process.spawn[String](Process.entry[String](63));
+    Process.receive_string().
+
 pub delayed_yield(_request: Request): String ->
     let body = Process.receive_string();
     Process.yield_now();
@@ -499,6 +504,56 @@ fn generated_aot_yields_requeue_before_each_resume() {
     fs::remove_dir_all(root).expect("cleanup native handler fixture");
 }
 
+/// Host metadata crosses the scheduler command channel without leaking to peers.
+#[test]
+fn generated_actor_request_context_crosses_owner_thread_and_stays_isolated() {
+    use crate::service_foundation::{tests::context_fixture, RequestContextScope};
+    let (root, runtime) = runtime_with_shards(Some(1));
+    let mut parked = Vec::new();
+    for id in [Some("first"), Some("second"), None] {
+        let step = {
+            let _scope = RequestContextScope::enter_optional(id.map(context_fixture));
+            runtime
+                .begin_request_invocation("app.AsyncHandler", "delayed", vec![request()])
+                .unwrap()
+        };
+        let AotHandlerInvocationStep::Waiting(invocation) = step else {
+            panic!("source handler must remain parked");
+        };
+        parked.push(invocation);
+    }
+    let snapshots = runtime.generation.shards[0].process_snapshots().unwrap();
+    assert_eq!(snapshots.len(), 3);
+    let mut identities = snapshots
+        .iter()
+        .map(|row| {
+            row.request_context.as_ref().map(|context| {
+                assert_eq!(context.actor_id, Some(row.pid.as_u64().to_string()));
+                assert_eq!(context.deadline_ns, Some(12345));
+                assert!(context.trace.is_some());
+                context.request_id.as_str()
+            })
+        })
+        .collect::<Vec<_>>();
+    identities.sort();
+    assert_eq!(identities, [None, Some("first"), Some("second")]);
+    for invocation in parked {
+        let wake = invocation
+            .wait()
+            .unwrap()
+            .wake(ReplValue::String("done".into()));
+        assert!(matches!(
+            invocation.resume(wake).unwrap(),
+            AotHandlerInvocationStep::Complete(_)
+        ));
+    }
+    assert!(runtime.generation.shards[0]
+        .process_snapshots()
+        .unwrap()
+        .is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// A generated Timer parks and resumes only through its fixed scheduler event.
 #[test]
 fn generated_aot_timer_parks_until_scheduler_owned_deadline() {
@@ -632,6 +687,7 @@ fn resumed_generated_aot_actor_yields_before_replying() {
         AotHandlerInvocationStep::CapabilityWaiting(_) => {
             panic!("handler parked on an unexpected capability")
         }
+        AotHandlerInvocationStep::Yielding(_) => panic!("dedicated owner exposed a protocol yield"),
         AotHandlerInvocationStep::TimerWaiting(_) => {
             panic!("handler parked on an unexpected timer")
         }
@@ -682,6 +738,7 @@ fn generated_capability_completion_is_published_before_owner_dispatch() {
             panic!("capability handler completed early: {value:?}")
         }
         AotHandlerInvocationStep::Waiting(_) => panic!("capability handler parked on I/O"),
+        AotHandlerInvocationStep::Yielding(_) => panic!("capability handler unexpectedly yielded"),
         AotHandlerInvocationStep::TimerWaiting(_) => {
             panic!("capability handler parked on a timer")
         }
@@ -972,6 +1029,9 @@ fn stolen_generated_actor_retains_destination_route_when_it_parks() {
             AotHandlerInvocationStep::Complete(_) => panic!("stolen handler did not park"),
             AotHandlerInvocationStep::CapabilityWaiting(_) => {
                 panic!("stolen handler parked on an unexpected capability")
+            }
+            AotHandlerInvocationStep::Yielding(_) => {
+                panic!("dedicated owner exposed a protocol yield")
             }
             AotHandlerInvocationStep::TimerWaiting(_) => {
                 panic!("stolen handler parked on an unexpected timer")
@@ -1269,7 +1329,11 @@ fn generated_runnable_shutdown_reclaims_queued_class_work() {
 }
 
 /// Waits for one exact priority/normal/background generated queue shape.
-fn wait_for_runnable_counts(runtime: &AotHandlerRuntime, scheduler: usize, expected: [usize; 3]) {
+pub(super) fn wait_for_runnable_counts(
+    runtime: &AotHandlerRuntime,
+    scheduler: usize,
+    expected: [usize; 3],
+) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         let snapshot = runtime.generation.shards[scheduler]
@@ -1395,6 +1459,7 @@ pub(super) fn waiting(runtime: &AotHandlerRuntime) -> AotHandlerInvocation {
         AotHandlerInvocationStep::Complete(value) => {
             panic!("handler completed before I/O wake: {value:?}")
         }
+        AotHandlerInvocationStep::Yielding(_) => panic!("dedicated owner exposed a protocol yield"),
         AotHandlerInvocationStep::CapabilityWaiting(_) => {
             panic!("handler parked on an unexpected capability")
         }

@@ -30,6 +30,7 @@ pub(crate) struct VmProcessSnapshot {
     pub(crate) heap_bytes: usize,
     pub(crate) mailbox_messages: usize,
     pub(crate) cancellation_requested: bool,
+    pub(crate) request_context: Option<terlan_service_foundation::RequestContext>,
     pub(crate) resource_handles: Vec<String>,
     pub(crate) registered_names: Vec<String>,
     pub(crate) current_location: VmProcessLocation,

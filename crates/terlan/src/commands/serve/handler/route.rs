@@ -94,7 +94,7 @@ fn manifest_route_for_loaded_manifest(
         static_responses: &manifest.static_responses,
         file_responses: &manifest.file_responses,
     };
-    if let Some(websocket) = routes.websocket(request_path) {
+    if let Some(websocket) = routes.websocket_for_method(method, request_path) {
         return Some(MatchedWebPackageRoute::WebSocket(websocket.clone()));
     }
     if method == "GET" || method == "HEAD" {

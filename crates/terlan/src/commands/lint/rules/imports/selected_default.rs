@@ -74,34 +74,9 @@ fn qualified_call_members(
 
 /// Adds lower-case member names from qualified call sites on one source line.
 fn collect_qualified_call_members(line: &str, prefix: &str, members: &mut BTreeMap<String, ()>) {
-    let mut index = 0;
-    let bytes = line.as_bytes();
-    let mut in_string = false;
-    let mut escaped = false;
-
-    while index < bytes.len() {
-        let ch = bytes[index] as char;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            index += 1;
-            continue;
-        }
-        if ch == '/' && bytes.get(index + 1).is_some_and(|next| *next == b'/') {
-            break;
-        }
+    for index in super::super::code_offsets(line, &mut false) {
         if line[index..].starts_with(prefix) {
-            if let Some((member, end_index)) = qualified_call_member_at(line, index, prefix) {
+            if let Some(member) = qualified_call_member_at(line, index, prefix) {
                 if member
                     .chars()
                     .next()
@@ -109,20 +84,13 @@ fn collect_qualified_call_members(line: &str, prefix: &str, members: &mut BTreeM
                 {
                     members.insert(member.to_string(), ());
                 }
-                index = end_index;
-                continue;
             }
         }
-        index += 1;
     }
 }
 
 /// Returns the member name when `prefix.member(` appears at `start`.
-fn qualified_call_member_at<'a>(
-    line: &'a str,
-    start: usize,
-    prefix: &str,
-) -> Option<(&'a str, usize)> {
+fn qualified_call_member_at<'a>(line: &'a str, start: usize, prefix: &str) -> Option<&'a str> {
     let before = line[..start].chars().next_back();
     if before.is_some_and(|ch| is_identifier_char(ch) || ch == '.') {
         return None;
@@ -141,45 +109,16 @@ fn qualified_call_member_at<'a>(
         return None;
     }
 
-    Some((&line[member_start..member_end], member_end))
+    Some(&line[member_start..member_end])
 }
 
 /// Returns whether a constructor call appears outside strings/comments.
 fn has_constructor_call(line: &str, needle: &str) -> bool {
-    let mut index = 0;
-    let bytes = line.as_bytes();
-    let mut in_string = false;
-    let mut escaped = false;
-
-    while index < bytes.len() {
-        let ch = bytes[index] as char;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            index += 1;
-            continue;
-        }
-        if ch == '/' && bytes.get(index + 1).is_some_and(|next| *next == b'/') {
-            break;
-        }
-        if line[index..].starts_with(needle) {
-            let before = line[..index].chars().next_back();
-            if !before.is_some_and(|ch| is_identifier_char(ch) || ch == '.') {
-                return true;
-            }
-        }
-        index += 1;
-    }
-
-    false
+    super::super::code_offsets(line, &mut false).any(|at| {
+        line[at..].starts_with(needle)
+            && !line[..at]
+                .chars()
+                .next_back()
+                .is_some_and(|ch| is_identifier_char(ch) || ch == '.')
+    })
 }

@@ -3,8 +3,10 @@
 use super::*;
 use crate::terlan_native_boundary::handle::NativeBoundaryHandle;
 use crate::terlan_native_boundary::storage_reply::StorageFailure;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::terlan_native_boundary::term::{NativeBoundaryReplyTerm, NativeBoundaryTerm as Term};
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod completion;
 mod operations;
 mod outcomes;
@@ -77,11 +79,14 @@ pub(super) struct Adapter {
     flushed: i64,
     batch: (i64, i64, i64),
     local: Option<terlan_storage::LocalCheckpointStore>,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     identity: Option<[u8; 32]>,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     registered_resources: std::collections::BTreeMap<String, [u8; 32]>,
     resource_validation: (i64, i64),
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Closed operations that may be translated into supervisor-authorized storage RPC.
 pub(in super::super) enum Operation {
     Resources(resource_validation::Probe),
@@ -105,6 +110,7 @@ pub(in super::super) enum Operation {
     Close,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(in super::super) enum StatusProjection {
     Open,
     Atomic,
@@ -113,6 +119,7 @@ pub(in super::super) enum StatusProjection {
     Require,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Owner-retained projection authority; no source handle crosses the worker wire.
 pub(in super::super) struct Pending {
     adapter: NativeBoundaryHandle,
@@ -120,6 +127,7 @@ pub(in super::super) struct Pending {
     name: &'static str,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Fully validated request for exactly one configured backend.
 pub(in super::super) struct Request {
     pub(in super::super) backend: String,
@@ -128,6 +136,7 @@ pub(in super::super) struct Request {
     pub(in super::super) pending: Pending,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Resource checks retain one parked actor while probing authorized workers in turn.
 pub(in super::super) enum Step {
     Complete(ReplValue),
@@ -135,6 +144,7 @@ pub(in super::super) enum Step {
 }
 
 impl VmDistributedStorageRuntime {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Records bindings only after the supervisor successfully starts every worker.
     pub(in super::super) fn bind(
         &mut self,
@@ -180,10 +190,16 @@ impl VmDistributedStorageRuntime {
                 let local = if policy.available && policy.mode == "local_only" {
                     Some(terlan_storage::LocalCheckpointStore::new(super::budget::LOCAL_BYTES, super::budget::LOCAL_CHECKPOINTS).map_err(storage_error)?)
                 } else { None };
+                #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
                 let identity = if policy.mode == "durable" {
                     self.bindings.get(&policy.name).copied().flatten()
                 } else { None };
-                Resource::Adapter(Adapter { policy: policy.clone(), open: false, sequence: 0, flushed: 0, batch: (0, 0, 0), local, identity, registered_resources: Default::default(), resource_validation: (0, 0) })
+                Resource::Adapter(Adapter { policy: policy.clone(), open: false, sequence: 0, flushed: 0, batch: (0, 0, 0), local,
+                    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+                    identity,
+                    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+                    registered_resources: Default::default(),
+                    resource_validation: (0, 0) })
             }
             ("policy_name" | "policy_mode_kind" | "policy_available" | "policy_can_cluster_replicate", [policy]) => {
                 let Resource::Policy(policy) = self.resource(owner, policy, "Policy")? else { unreachable!("checked kind") };

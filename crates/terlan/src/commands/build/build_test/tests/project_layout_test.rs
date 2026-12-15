@@ -528,7 +528,9 @@ fn standard_library_script_does_not_require_project_closure() {
     )
     .expect("write standard-library script");
 
-    assert!(!script_requires_project_closure(&script).expect("classify standard script"));
+    assert!(script_project_imports(&script)
+        .expect("classify standard script")
+        .is_none());
 }
 
 /// Verifies scripts importing package modules retain package build context.
@@ -549,7 +551,60 @@ fn project_module_script_requires_project_closure() {
     fs::write(&script, "import app.Validation.\n\nValidation.check().\n")
         .expect("write project module script");
 
-    assert!(script_requires_project_closure(&script).expect("classify project script"));
+    assert_eq!(
+        script_project_imports(&script).expect("classify project script"),
+        Some(vec!["app.Validation".to_string()])
+    );
+}
+
+/// Direct scripts follow selected imports transitively without validating siblings.
+#[test]
+fn project_script_build_checks_only_reachable_modules() {
+    let project = make_temp_dir("project_script_imports");
+    let modules = project.join("src/script_host");
+    fs::create_dir_all(&modules).unwrap();
+    fs::create_dir_all(project.join("scripts")).unwrap();
+    fs::write(project.join("terlan.toml"),
+        "[package]\nname = \"script_host\"\nversion = \"0.0.1\"\n\n[build]\nsource_roots = [\"src\"]\n").unwrap();
+    let script = project.join("scripts/Smoke.terls");
+    fs::write(
+        &script,
+        "import script_host.Support.{get_answer}.\nassert_equal(get_answer(), 42).\n",
+    )
+    .unwrap();
+    fs::write(modules.join("Support.terl"),
+        "module script_host.Support.\nimport script_host.Answer.\npub get_answer(): Int -> Answer.answer().\n").unwrap();
+    let answer = modules.join("Answer.terl");
+    fs::write(
+        &answer,
+        "module script_host.Answer.\npub answer(): Int -> 42.\n",
+    )
+    .unwrap();
+    fs::write(
+        modules.join("Broken.terl"),
+        "module script_host.Broken.\npub broken(",
+    )
+    .unwrap();
+    let build = |out: &str| {
+        run(
+            CliCommand {
+                verb: Some("build".to_string()),
+                args: vec![
+                    script.display().to_string(),
+                    "--target".to_string(),
+                    "terlan-vm".to_string(),
+                ],
+            },
+            CliState {
+                out_dir: project.join(out),
+                ..CliState::default()
+            },
+        )
+    };
+    assert_eq!(build("good"), ExitCode::SUCCESS);
+    assert!(project.join("good/vm/scripts_Smoke.tvm").is_file());
+    fs::write(&answer, "module script_host.Answer.\npub answer(").unwrap();
+    assert_eq!(build("bad"), ExitCode::from(1));
 }
 
 fn native_image_export_names(path: &Path) -> Vec<String> {

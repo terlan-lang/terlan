@@ -41,7 +41,7 @@ pub trait ToArray[Source, T] {
 /**
  * Enables `to_array()` chaining on a portable list.
  */
-pub impl ToArray[List[T], T] for List[T] {
+pub impl ToArray[T] for List[T] {
     (values: List[T]) to_array(): Array[T] ->
         from_list(values).
 }.
@@ -111,7 +111,7 @@ pub (array: Array[T]) iterator(): Iterator[T].
  * generated bindings and hand-authored JS-targeted modules share one
  * traversal shape.
  */
-pub impl Iterable[Array[T], T] for Array[T] {
+pub impl Iterable[T] for Array[T] {
     (array: Array[T]) iterator(): Iterator[T] ->
         array.iterator().
 }.
@@ -124,7 +124,7 @@ pub impl Iterable[Array[T], T] for Array[T] {
  * Transformation: delegates `IndexGet.get_at` to the receiver method so
  * `array[index]` remains trait-backed and target-specific.
  */
-pub impl IndexGet[Array[T], Int, T] for Array[T] {
+pub impl IndexGet[Int, T] for Array[T] {
     (array: Array[T]) get_at(index: Int): T ->
         array.get_at(index).
 }.

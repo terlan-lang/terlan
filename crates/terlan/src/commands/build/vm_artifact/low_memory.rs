@@ -168,6 +168,15 @@ pub(super) fn build_vm_application_artifacts(
         serialized
             .iter()
             .position(|module| module.module.ends_with(".Main"))
+            .or_else(|| {
+                serialized.iter().take(paths.len()).position(|module| {
+                    module.has_main
+                        || module
+                            .exports
+                            .iter()
+                            .any(|export| matches!(export.kind, CoreExportKind::Function { .. }))
+                })
+            })
             .or_else(|| (!serialized.is_empty()).then_some(0))
             .ok_or_else(|| BuildOneError::Message("VM application has no modules".into()))?
     };

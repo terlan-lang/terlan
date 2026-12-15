@@ -427,6 +427,7 @@ fn linked_case_lambda_and_comprehension_scopes_erase_only_identity_casts() {
     let mut case = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Var("pending".into())),
         clauses: vec![crate::terlan_typeck::CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::ListCons {
                 head: Box::new(CorePattern::Var("point".into())),
                 tail: Box::new(CorePattern::Var("rest".into())),

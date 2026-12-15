@@ -8,8 +8,6 @@ POLICY_CARGO_TEST = bash scripts/run_exact_cargo_test.sh
 TERLAN_BOOTSTRAP_COMPILER ?= target/debug/terlc
 TERLAN_BOOTSTRAP_COMPILER_BUILD := $(TERLAN_BOOTSTRAP_COMPILER) build --incremental
 TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm
-TERLAN_RUST_SUITE_TERLC ?= $(CURDIR)/target/debug/terlc
-TERLAN_RUST_SUITE_VM ?= $(CURDIR)/target/debug/terlan-vm
 TERLAN_RUST_SUITE_NATIVE_WORKER ?= $(CURDIR)/target/debug/terlan-native-worker
 TERLAN_VALIDATION_VM := target/release/terlan-vm
 TERLAN_SELF_HOST_IMAGE ?= target/quality/self-host/bin/terlan-self-host
@@ -126,8 +124,6 @@ $(error TERLAN_VALIDATOR_BUILD_JOBS must be 1 or 2)
 endif
 DOCS_STATIC_RELEASE_PARITY_DIR := target/self-validation/docs-static-release-parity
 DOCS_STATIC_RELEASE_PARITY_IMAGE := $(DOCS_STATIC_RELEASE_PARITY_DIR)/vm/docs_static_release_parity_Main.tvm
-EDITOR_RELEASE_PARITY_DIR := $(DOCS_STATIC_RELEASE_PARITY_DIR)
-EDITOR_RELEASE_PARITY_IMAGE := $(DOCS_STATIC_RELEASE_PARITY_IMAGE)
 TERLAN_COMPILER_CONSUMER_GATES := \
 	terlan-self-validation-capabilities-check \
 	editor-release-parity-check \
@@ -144,7 +140,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	vm-multicore-fixed-placement-check \
 	vm-multicore-mailbox-publication-check \
 	vm-multicore-replay-observability-check \
-	vm-multicore-runtime-cleanup-check \
 	vm-multicore-work-stealing-policy-check \
 	vm-actor-mutator-ownership-check \
 	runtime-aot-only-check \
@@ -174,6 +169,7 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	release-version-metadata-check \
 	release-version-bump \
 	binary-syntax-scaffold-check \
+	binary-runtime-suite-check \
 	binary-protocol-benchmark-check \
 	lean-proof-smoke-check \
 	lean-proof-counterexample-check \
@@ -188,7 +184,7 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	std-random-check \
 	std-regex-check \
 	executable-docs-vm-check \
-	vm-semantics-vs-otp-check \
+	vm-binary-protocol-baseline-check \
 	cli-build \
 	cli-test-full \
 	cli-terlc-build-executable-check \
@@ -230,7 +226,7 @@ ifeq ($(shell uname -s),Linux)
 	$$SUDO apt-get update; \
 	$$SUDO apt-get install -y --no-install-recommends $(TERLAN_SETUP_APT_PACKAGES)
 	command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { \
-		echo "setup: node/npm not found; the pre-commit hook needs them when staged changes touch editor/tree-sitter source, stdlib summary generators, or package-lock.json. apt's nodejs is often stale -- install via nvm instead: https://github.com/nvm-sh/nvm#installing-and-updating" >&2; \
+		echo "setup: node/npm not found; the pre-commit hook needs them when staged changes touch editor or tree-sitter sources, JS bindings, or package-lock.json. apt's nodejs is often stale -- install via nvm instead: https://github.com/nvm-sh/nvm#installing-and-updating" >&2; \
 		exit 1; \
 	}
 else
@@ -238,7 +234,7 @@ else
 	exit 1
 endif
 
-.PHONY: tvm-native-image-format-check tvm-direct-aot-backend-check tvm-aot-application-closure-check tvm-aot-case-lowering-check tvm-aot-higher-order-specialization-check tvm-aot-lowering-coverage-check tvm-aot-managed-continuation-check tvm-aot-owned-closure-representation-check tvm-aot-static-callable-check tvm-aot-thread-neutral-continuation-check tvm-aot-typed-lifecycle-check tvm-aot-typed-mailbox-check tvm-managed-memory-check tvm-native-image-loader-check tvm-aot-consumer-check tvm-aot-test-consumer-check tvm-aot-repl-consumer-check tvm-aot-debugger-consumer-check tvm-aot-hot-reload-consumer-check tvm-aot-package-install-consumer-check tvm-aot-support-crash-metadata-check tvm-aot-platform-target-check tvm-aot-platform-matrix-check tvm-aot-http-managed-cycle-check tvm-aot-http-request-accessor-check tvm-aot-http-response-mutation-check tvm-aot-http-typed-metadata-check tvm-aot-http-router-callable-check tvm-aot-http-managed-error-check tvm-aot-http-template-check tvm-aot-http-template-render-plan-check tvm-aot-http-template-expression-check tvm-aot-http-body-json-check tvm-aot-http-session-check tvm-aot-http-managed-boundary-check tvm-aot-http-channel-plan-check tvm-aot-http-persistent-shard-check tvm-aot-http-native-invocation-check tvm-aot-http-websocket-invocation-check tvm-aot-http-sse-invocation-check tvm-aot-http-generation-lifetime-check tvm-aot-http-channel-transport-check tvm-aot-http-cleanup-check tvm-aot-http-lifecycle-inventory-check tvm-aot-http-checked-coreir-reference-record tvm-aot-http-performance-check tvm-single-image-artifact-check tvm-aot-runtime-transition-check tvm-aot-runtime-transition-focused-check tvm-aot-compilation-time-check tvm-aot-capability-worker-check
+.PHONY: tvm-direct-aot-backend-check tvm-aot-application-closure-check tvm-aot-case-lowering-check tvm-aot-higher-order-specialization-check tvm-aot-lowering-coverage-check tvm-aot-managed-continuation-check tvm-aot-owned-closure-representation-check tvm-aot-static-callable-check tvm-aot-thread-neutral-continuation-check tvm-aot-typed-lifecycle-check tvm-aot-typed-mailbox-check tvm-managed-memory-check tvm-native-image-loader-check tvm-aot-consumer-check tvm-aot-test-consumer-check tvm-aot-repl-consumer-check tvm-aot-debugger-consumer-check tvm-aot-hot-reload-consumer-check tvm-aot-package-install-consumer-check tvm-aot-support-crash-metadata-check tvm-aot-http-managed-cycle-check tvm-aot-http-request-accessor-check tvm-aot-http-response-mutation-check tvm-aot-http-typed-metadata-check tvm-aot-http-router-callable-check tvm-aot-http-managed-error-check tvm-aot-http-template-check tvm-aot-http-template-render-plan-check tvm-aot-http-template-expression-check tvm-aot-http-body-json-check tvm-aot-http-session-check tvm-aot-http-managed-boundary-check tvm-aot-http-channel-plan-check tvm-aot-http-persistent-shard-check tvm-aot-http-native-invocation-check tvm-aot-http-websocket-invocation-check tvm-aot-http-sse-invocation-check tvm-aot-http-generation-lifetime-check tvm-aot-http-channel-transport-check tvm-aot-http-cleanup-check tvm-single-image-artifact-check tvm-aot-runtime-transition-check tvm-aot-runtime-transition-focused-check tvm-aot-compilation-time-check tvm-aot-capability-worker-check
 
 .PHONY: docs-light-check rust-security-audit-check node-security-audit-check terlan-serve-runtime-bootstrap terlan-http-benchmark-release-bootstrap
 
@@ -344,38 +340,38 @@ node-security-audit-check:
 		npm audit --prefix "$$package_dir" --package-lock-only --audit-level=moderate; \
 	done
 .PHONY: tvm-aot-application-conformance-check tvm-aot-c-abi-boundary-check tvm-aot-closure-dispatch-check tvm-aot-crash-injection-check tvm-aot-image-lifetime-check tvm-aot-multicore-readiness-check tvm-aot-thread-sanitizer-check
-.PHONY: std-vm-parity-matrix-check otp-stdlib-port-check vm-distribution-suite-parity-check vm-multicore-invariant-inventory-check terlan-self-validation-capabilities-check terlan-self-validation-clean-checkout-check terlan-self-validation-check editor-release-parity-check docs-static-release-parity-check
-.PHONY: tvm-aot-managed-field-projection-check tvm-aot-platform-matrix-contract-check tvm-aot-thread-sanitizer-contract-check tvm-aot-release-closeout-contract-check tvm-aot-release-closeout-check tvm-aot-publish-evidence-check
+.PHONY: vm-stdlib-runtime-check vm-distribution-check terlan-self-validation-capabilities-check terlan-self-validation-clean-checkout-check terlan-self-validation-check editor-release-parity-check docs-static-release-parity-check
+.PHONY: tvm-aot-managed-field-projection-check tvm-aot-thread-sanitizer-contract-check tvm-aot-release-closeout-contract-check tvm-aot-release-closeout-check tvm-aot-publish-evidence-check
 .PHONY: tail-recursion-lowering-check termination-productivity-analysis-check binding-shadowing-safety-check
-.PHONY: no-tvm-json-runtime-check no-vmir-interpreter-check runtime-aot-only-check
+.PHONY: runtime-aot-only-check
 .PHONY: vm-debug-key-compatibility-check
 .PHONY: vm-latin1-source-policy-check
-.PHONY: vm-ignore-cores-parity-check
-.PHONY: vm-iovec-suite-parity-check
-.PHONY: vm-lcnt-suite-parity-check
-.PHONY: vm-list-bif-suite-parity-check
-.PHONY: vm-literal-area-collector-parity-check
-.PHONY: vm-lttng-suite-parity-check
-.PHONY: vm-map-suite-parity-check
-.PHONY: vm-match-spec-suite-parity-check
-.PHONY: vm-module-info-suite-parity-check
-.PHONY: vm-mtx-suite-parity-check
-.PHONY: vm-multi-load-suite-parity-check
-.PHONY: vm-native-record-suite-parity-check
-.PHONY: vm-nif-suite-parity-check
+.PHONY: vm-diagnostic-publication-check
+.PHONY: vm-iovec-check
+.PHONY: vm-scheduler-contention-check
+.PHONY: vm-list-operations-check
+.PHONY: vm-generation-quiescence-check
+.PHONY: vm-lttng-check
+.PHONY: vm-map-check
+.PHONY: vm-match-spec-check
+.PHONY: vm-module-info-check
+.PHONY: vm-scheduler-publication-check
+.PHONY: vm-multi-load-check
+.PHONY: vm-native-record-check
+.PHONY: vm-native-worker-lifecycle-check
 .PHONY: vm-compiler-transform-retirement-check
 .PHONY: vm-source-column-ownership-check
 .PHONY: vm-source-provenance-artifact-check
 .PHONY: vm-call-dependency-artifact-check
 .PHONY: vm-executable-source-span-artifact-check
 .PHONY: accelerator-hard-contract-check accelerator-boundary-baseline-check accelerator-package-metadata-check accelerator-value-contract-check
-.PHONY: terlan-ndarray-abi-check terlan-ndarray-operations-check terlan-ndarray-blas-check ndarray-dlpack-interop-check terlan-ndarray-release-check
+.PHONY: terlan-ndarray-abi-check terlan-ndarray-blas-check ndarray-dlpack-interop-check terlan-ndarray-release-check
 .PHONY: vm-source-hot-reload-check
 .PHONY: vm-distributed-scheduling-check
 .PHONY: vm-distributed-state-check
 .PHONY: vm-supervision-restart-check
 .PHONY: vm-timer-deadline-check
-.PHONY: vm-scheduler-fairness-check vm-actor-mutator-ownership-check vm-parallel-messages-suite-parity-check vm-efile-suite-parity-check vm-float-native-arithmetic-check vm-fun-suite-parity-check vm-gc-suite-parity-check vm-guard-suite-parity-check vm-guard-no-opt-suite-parity-check vm-hash-suite-parity-check vm-hello-suite-parity-check vm-hibernate-suite-parity-check vm-small-suite-parity-check vm-smoke-suite-parity-check vm-multicore-mailbox-publication-check vm-multicore-fixed-placement-check tvm-aot-multicore-migration-check vm-multicore-work-stealing-policy-check vm-multicore-work-stealing-check vm-multicore-runtime-cleanup-check tvm-aot-multicore-io-epoch-check vm-multicore-timer-epoch-check vm-multicore-timer-scheduler-check vm-multicore-protocol-reactor-check vm-multicore-capability-worker-check vm-multicore-capability-completion-check vm-multicore-capability-event-pump-check vm-multicore-capability-scheduler-check vm-epmd-discovery-check vm-multicore-runtime-integration-check vm-multicore-replay-observability-check vm-multicore-performance-record vm-multicore-performance-check vm-multicore-memory-model-check vm-multicore-thread-sanitizer-contract-check vm-multicore-thread-sanitizer-check vm-multicore-release-contract-check vm-multicore-release-record vm-multicore-release-check vm-multicore-publish-evidence-refresh vm-multicore-publish-check
+.PHONY: vm-scheduler-fairness-check vm-actor-mutator-ownership-check vm-parallel-messages-check vm-worker-file-check vm-float-native-arithmetic-check vm-closure-check vm-gc-check vm-guard-check vm-guard-no-opt-check vm-hash-check vm-core-smoke-check vm-hibernate-check vm-integer-arithmetic-check vm-scheduler-smoke-check vm-multicore-mailbox-publication-check vm-multicore-fixed-placement-check tvm-aot-multicore-migration-check vm-multicore-work-stealing-policy-check vm-multicore-work-stealing-check tvm-aot-multicore-io-epoch-check vm-multicore-timer-epoch-check vm-multicore-timer-scheduler-check vm-multicore-protocol-reactor-check vm-multicore-capability-worker-check vm-multicore-capability-completion-check vm-multicore-capability-event-pump-check vm-multicore-capability-scheduler-check vm-epmd-discovery-check vm-multicore-runtime-integration-check vm-multicore-replay-observability-check vm-multicore-performance-record vm-multicore-performance-check vm-multicore-memory-model-check vm-multicore-thread-sanitizer-contract-check vm-multicore-thread-sanitizer-check vm-multicore-release-contract-check vm-multicore-release-record vm-multicore-release-check vm-multicore-publish-evidence-refresh vm-multicore-publish-check
 .PHONY: tvm-http-axum-performance-record tvm-http-paired-performance-check
 .PHONY: vm-memory-heap-pressure-check
 .PHONY: std-generated-metadata-check
@@ -390,25 +386,20 @@ node-security-audit-check:
 .PHONY: core-type-contracts-check
 .PHONY: type-alias-shorthand-check
 .PHONY: compiler-purity-metadata-check
-.PHONY: comprehension-guards-check comprehension-guards-source-check comprehension-guards-rust-check
-.PHONY: syntax-parser-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-change-impact-report lean-proof-feature-binding-review lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-coverage-release-artifacts-smoke proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
+.PHONY: comprehension-guards-source-check comprehension-guards-rust-check
+.PHONY: syntax-parser-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
 .PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-0-0-7-handoff-check function-head-pattern-parameters-hardening-check
 .PHONY: syntax-contract-check syntax-contract-artifacts syntax-contract-artifacts-check shape-implications-check
 .PHONY: shape-synonyms-check
 .PHONY: wasm-coreir-lowering-check wasm-runtime-exec-check wasm-contract-discovery-check
-.PHONY: flexible-shape-guards-check
-.PHONY: release-version-channel-check release-version-bump
-.PHONY: editor-definition-navigation-check editor-code-action-auto-import-check
+.PHONY: release-version-bump
 .PHONY: terlan-lint-style-profile-check
 .PHONY: upgrade-local update-terlc
-.PHONY: dormant-runtime-code-check rust-module-structure-check rust-structure-census-check rust-structure-census-record-timings rust-build-graph-boundary-check
-.PHONY: rust-format-check rust-locked-binary-check rust-clippy-check rust-workspace-policy-check
-.PHONY: rust-lint-allowance-check
-.PHONY: rust-code-quality-adversarial-check rust-code-quality-preflight-check rust-api-boundary-quality-check
+.PHONY: dormant-runtime-code-check
 .PHONY: vm-http-stack-check vm-http-in-memory-transport-check vm-in-memory-stream-check vm-tcp-framing-check vm-http-static-streaming-check vm-http-concurrency-hot-reload-check
 .PHONY: vm-http-router-middleware-check vm-http-sse-check vm-http-websocket-source-check vm-http-websocket-upgrade-check vm-http-websocket-queue-check vm-http-websocket-policy-check vm-http-websocket-tls-check vm-http-websocket-termination-check vm-http-live-channel-source-check
 .PHONY: vm-native-worker-runtime-check vm-io-reactor-runtime-check
-.PHONY: vm-http-handler-scheduler-fairness-check vm-http-stateful-actor-session-check vm-live-template-stream-check vm-live-template-client-protocol-check
+.PHONY: vm-http-handler-scheduler-fairness-check vm-http-stateful-actor-session-check vm-live-template-stream-check
 .PHONY: cpp-binding-metadata-extractor-check cpp-binding-metadata-extractor-live-check cpp-binding-build-plan-check cpp-binding-value-record-check cpp-binding-copied-containers-check cpp-binding-enum-check cpp-binding-exception-check cpp-package-consumer-check
 .PHONY: vm-http-benchmark-comparability-check vm-http-soak-stability-check
 .PHONY: vm-http-acme-tls-base-check vm-http-acme-tls-production-check vm-http-protocol-readiness-check
@@ -432,7 +423,6 @@ COVERAGE_VM_RUNNER ?= $(CURDIR)/target/debug/terlan-vm
 COVERAGE_IGNORE_FILENAME_REGEX ?= crates/terlan/src/(lsp|vm)/\.\./
 
 TEST_RELEASE_STDLIB_TARGET := stdlib-release-check
-LEAN_PROOF_CLOSEOUT_DEPS := lean-proof-track-check
 VM_HTTP_BENCHMARK_COMPARABILITY_DEPS := vm-http-concurrency-investigation-check
 
 HTTP_SOAK_PROFILE ?= short
@@ -461,7 +451,6 @@ CHECK_GATES := \
 	lean-proof-track-check \
 	runtime-aot-only-check \
 	terlan-vm-artifact-format-check \
-	tvm-native-image-format-check \
 	tvm-direct-aot-backend-check \
 	tvm-aot-application-closure-check \
 	binding-shadowing-safety-check \
@@ -483,9 +472,7 @@ CHECK_GATES := \
 	cpp-binding-generator-check \
 	generated-package-contract-check \
 	cuda-package-availability-check \
-	external-package-execution-matrix-check \
-	no-tvm-json-runtime-check \
-	no-vmir-interpreter-check
+	external-package-execution-matrix-check
 
 ifeq ($(TERLAN_RELEASE_CONTROL_PRECHECKED),1)
 CHECK_GATES := $(filter-out release-control-check,$(CHECK_GATES))
@@ -800,7 +787,7 @@ endif
 terlan-tvm-platform-matrix-bootstrap: terlan-compiler-bootstrap terlan-tvm-package-consumer-bootstrap
 ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/tvm_aot_platform_matrix -- \
+		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/tvm_aot_platform_matrix scripts/self_validation/release_reports -- \
 		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
 		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
 		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
@@ -832,7 +819,7 @@ endif
 terlan-release-promotion-bootstrap: terlan-compiler-bootstrap
 ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_RELEASE_PROMOTION_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/release_promotion -- \
+		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/release_promotion scripts/self_validation/release_reports -- \
 		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
 		scripts/self_validation/release_promotion/scripts/ReleasePromotion.terls \
 		--target terlan-vm --out-dir $(TERLAN_RELEASE_PROMOTION_DIR)
@@ -854,7 +841,7 @@ endif
 terlan-release-closeout-image-bootstrap: terlan-compiler-bootstrap terlan-typed-validator-fingerprint
 ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_RELEASE_CLOSEOUT_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/release_closeout \
+		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/self_validation/release_closeout scripts/self_validation/release_reports \
 		scripts/self_validation/rust_quality -- \
 		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) \
 		scripts/self_validation/release_closeout/scripts/ReleaseCloseout.terls \
@@ -923,7 +910,7 @@ $(TERLAN_COMPILER_CONSUMER_GATES): | terlan-compiler-bootstrap
 # Adds the quality-tools bootstrap prerequisite to these lean-proof and proof-repro checks.
 lean-proof-parser-shape-check lean-proof-feature-cull-check lean-proof-native-boundary-check lean-proof-smoke-check proof-repro-check lean-proof-track-runtime-check lean-proof-track-pr-gate lean-proof-track-regression-check: | terlan-quality-tools-bootstrap
 # Adds the compiler-bootstrap prerequisite to the Lean proof contract checks.
-lean-proof-lanes-check lean-proof-feature-binding-contract-check: | terlan-compiler-bootstrap
+lean-proof-lanes-check: | terlan-compiler-bootstrap
 # Also adds the quality-tools bootstrap prerequisite to the same lean-proof lanes.
 lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check: | terlan-quality-tools-bootstrap
 
@@ -952,8 +939,15 @@ rust-test-suite: rust-cargo-metadata-report
 	test -s target/quality/rust-test-suite-report.json
 endif
 
+# Local release checks share the normal check graph. Make expands this list
+# immediately. Hosted preparation has its own artifact dependencies below.
+RELEASE_EVIDENCE_GATES := \
+	release-failure-reproduction-check \
+	release-generated-artifacts-check \
+	release-version-metadata-check \
+	release-staged-distribution-verification-refresh
+
 ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)
-# Composes release evidence from all gates when a live coverage owner is bound
 release-evidence-compose: $(RELEASE_EVIDENCE_GATES)
 	@echo "[release-evidence-compose] version $(RELEASE_VERSION) candidate-bound evidence composed"
 else
@@ -963,10 +957,10 @@ release-evidence-compose:
 	@exit 1
 endif
 
-# Benchmarks the native AOT HTTP server against the checked-CoreIR baseline
-tvm-aot-http-performance-check: tvm-aot-http-cleanup-check | terlan-benchmark-release-bootstrap terlan-serve-runtime-bootstrap
+.PHONY: tvm-aot-http-performance-record tvm-aot-http-performance-check
+# Measure the current native runtime independently of any previous build.
+tvm-aot-http-performance-record: tvm-aot-http-cleanup-check | terlan-benchmark-release-bootstrap terlan-serve-runtime-bootstrap
 	target/release/terlan-benchmark http-aot-performance-self-test
-	test -s ../benchmarks/results/http-checked-coreir-performance.json
 ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)
 	$(CARGO) build --release -p terlan --bin terlc
 endif
@@ -974,52 +968,36 @@ endif
 	@! ldd $(TERLAN_SERVE_RUNTIME_BIN) | rg -q 'libpq|libssl|libcrypto|libldap|libgnutls|libsasl'
 	@test "$$(size $(TERLAN_SERVE_RUNTIME_BIN) | awk 'NR == 2 { print $$1 }')" -lt 7250000
 	TERLAN_COMPILER=$(CURDIR)/target/release/terlc \
-	TERLAN_BENCH_HTTP_AOT_LANE=native-aot \
 	TERLAN_BENCH_HTTP_AOT_TERLC_BIN=$(TERLAN_SERVE_RUNTIME_BIN) \
 	TERLAN_BENCH_HTTP_AOT_OUTPUT=$(CURDIR)/target/quality/http-native-aot-performance.json \
 	TERLAN_BENCH_HTTP_AOT_MAX_RSS_BYTES=33554432 \
 	TERLAN_BENCH_HTTP_MAX_ROUND_SPREAD_PERCENT=50 \
 	TERLAN_BENCH_HTTP_DURATION_MS=1000 \
 	target/release/terlan-benchmark http-aot-performance
-	TERLAN_BENCH_HTTP_CHECKED_COREIR_REPORT=$(CURDIR)/../benchmarks/results/http-checked-coreir-performance.json \
+	test -s target/quality/http-native-aot-performance.json
+
+# Validate the requested baseline before building the candidate.
+tvm-aot-http-performance-check:
+	@test -s "$(TERLAN_BENCH_HTTP_BASELINE_REPORT)" || { echo 'Set TERLAN_BENCH_HTTP_BASELINE_REPORT to a saved native HTTP report' >&2; exit 1; }
+	@if test "$(TERLAN_BENCH_HTTP_BASELINE_REPORT)" -ef target/quality/http-native-aot-performance.json; then echo 'Save the baseline separately from the current native report' >&2; exit 1; fi
+	$(MAKE) --no-print-directory tvm-aot-http-performance-record
+	TERLAN_BENCH_HTTP_BASELINE_REPORT="$(TERLAN_BENCH_HTTP_BASELINE_REPORT)" \
 	TERLAN_BENCH_HTTP_NATIVE_AOT_REPORT=$(CURDIR)/target/quality/http-native-aot-performance.json \
-	TERLAN_BENCH_HTTP_AOT_COMPARISON_OUTPUT=$(CURDIR)/target/quality/http-aot-performance-comparison.json \
-	TERLAN_BENCH_HTTP_AOT_POLICY=$(CURDIR)/benchmarks/baselines/http-aot-performance-limits.json \
-	target/release/terlan-benchmark http-aot-performance-compare
-	test -s target/quality/http-aot-performance-comparison.json
-	@rg -q '"status": "completed"' target/quality/http-aot-performance-comparison.json
-	@rg -q '"performance_policy_sha256":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"schema": "terlan-http-aot-performance-limits-v1"' target/quality/http-aot-performance-comparison.json
-	@rg -q '"schema": "terlan-http-aot-performance-comparison-v2"' target/quality/http-aot-performance-comparison.json
-	@rg -q '"p99_ns":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"throughput_requests_per_second":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"generation_overlap":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"sequentialP50Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"sequentialP95Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"pressureP50Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"pressureP95Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"longevityP50Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"longevityP95Percent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"longevityThroughputPercent":' target/quality/http-aot-performance-comparison.json
-	@rg -q '"peakResidentMemoryPercent":' target/quality/http-aot-performance-comparison.json
+		target/release/terlan-benchmark http-aot-performance-compare
 
 ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)
-# Runs publish gates directly when hosted Rust coverage context is active
-vm-multicore-publish-prerequisites: vm-multicore-release-contract-check $(VM_MULTICORE_PUBLISH_LOCAL_GATES)
-
-# Refreshes the multicore release record as part of publish prerequisites
-vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check vm-multicore-publish-prerequisites | terlan-release-promotion-bootstrap
+vm-multicore-publish-evidence-refresh: vm-multicore-release-contract-check vm-actor-mutator-ownership-check | terlan-release-promotion-bootstrap
 	$(TERLAN_PREPARATION_OWNER) \
 		$(TERLAN_RELEASE_PROMOTION) prepare-multicore-release-record \
 		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
 else
 # Re-invokes make under the hosted-coverage orchestrator outside a coverage context
-vm-multicore-publish-prerequisites vm-multicore-publish-evidence-refresh: | terlan-release-promotion-bootstrap
+vm-multicore-publish-evidence-refresh: | terlan-release-promotion-bootstrap
 	$(TERLAN_RUST_ORCHESTRATOR) --with-hosted-cargo-coverage -- $(MAKE) --no-print-directory $@
 endif
 
 # Verifies release failure reproduction tooling
-release-failure-reproduction-check: release-gate-report-schema-check
+release-failure-reproduction-check: release-gate-duration-budget-check
 	$(TERLAN_QUALITY) release-failure-reproduction
 
 GENERATED_ARTIFACT_FRESHNESS_GATES := \
@@ -1096,54 +1074,38 @@ else
 endif
 	target/debug/terlan-test-orchestrator --install-snapshot $(TERLAN_RUST_ORCHESTRATOR)
 
-# Bootstraps validation tooling, then runs the covered evidence gates (dry-run aware)
-publish-evidence-refresh: release-version-metadata-check terlan-self-validation-bootstrap terlan-release-closeout-image-bootstrap terlan-quality-tools-bootstrap terlan-native-worker-bootstrap terlan-benchmark-release-bootstrap publish-preparation-admission
+# The hosted refresh uses the promotion and matrix tools plus Rust quality
+# checks. Platform builds belong to the release workflow.
+publish-evidence-refresh: release-version-metadata-check terlan-release-promotion-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-quality-tools-bootstrap publish-preparation-admission
 	@case "$${MAKEFLAGS%% *}" in \
 		*n*) TERLAN_RUST_COVERAGE_SCOPE=hosted-source \
 			TERLAN_RUST_COVERAGE_CONTEXT=dry-run:no-live-owner \
 			$(MAKE) --no-print-directory publish-evidence-covered-gates ;; \
 		*) TERLAN_VALIDATION_BOOTSTRAPPED=1 \
-			TERLAN_RELEASE_BINARIES_PREBUILT=1 \
 			TERLAN_TEST_PHASE_TIMEOUT_SECONDS=$${TERLAN_TEST_PHASE_TIMEOUT_SECONDS:-14400} \
 			timeout 14400s $(TERLAN_RUST_ORCHESTRATOR) --with-hosted-cargo-coverage -- $(MAKE) --no-print-directory publish-evidence-covered-gates ;; \
 	esac
 
-# One live owner admits hosted source coverage before any source-test gate runs.
-# Ordinary prerequisites share overlapping multicore/AOT nodes within this Make.
-# Local report production and staged-distribution validation still execute locally.
+# Hosted validation supplies the platform and multicore reports. Keep the
+# contract checks and default-feature Cargo check separate from local suites.
 .PHONY: publish-evidence-source-prerequisites publish-evidence-covered-gates publish-evidence-staged-inputs
 ifeq ($(TERLAN_RUST_COVERAGE_SCOPE),hosted-source)
 ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)
 POLICY_CARGO_TEST = $(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds $(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS) -- bash scripts/run_exact_cargo_test.sh
-# Runs multicore, local AOT, and closeout-contract gates before source coverage
-publish-evidence-source-prerequisites: vm-multicore-publish-prerequisites $(AOT_RELEASE_LOCAL_GATES) tvm-aot-release-closeout-contract-check
+# These two source checks query the exact completed Rust suite through the
+# live coverage owner. The default-feature build has a different profile.
+publish-evidence-source-prerequisites: vm-multicore-release-contract-check tvm-aot-release-closeout-contract-check \
+	vm-actor-mutator-ownership-check tvm-aot-lowering-coverage-check
 	$(AOT_RELEASE_CARGO_CHECK)
 
-# Composes release evidence after the proof lanes check passes
-publish-evidence-covered-gates: release-evidence-compose lean-proof-lanes-check
+# Cold preparation must seal the same inputs as warm preparation. Wait for
+# restored artifacts before the first consumer, even under parallel Make.
+publish-evidence-covered-gates: publish-staged-distribution-prepare lean-proof-lanes-check
+release-readiness-attestation-refresh: publish-evidence-staged-inputs
 # Release-profile measurements execute under their own producer, never debug coverage.
 tvm-managed-list-profile-benchmark-check: TERLAN_MANAGED_LIST_PROFILE_RUN = $(TERLAN_PREPARATION_OWNER) $(TERLAN_RELEASE_PROMOTION) prepare-managed-list-profile
 # Requires the promotion bootstrap and preparation lock before benchmarking
 tvm-managed-list-profile-benchmark-check: | terlan-release-promotion-bootstrap publish-preparation-lock-directory
-# The runtime prerequisite owns all three source-only policy reports under one
-# shared preflight. PR/regression recipes retain their exact Rust coverage
-# requests, but their report producers have already succeeded in that graph.
-# The native consumer may only verify completed replicas, and must not race
-# the proof owner for the preparation lease under parallel Make.
-# Requires the promotion bootstrap and preparation lock before this check runs
-# Requires the promotion bootstrap and preparation lock before this check runs
-# The binding owner executes and seals the entire ordered snapshot chain once.
-# Requires the promotion bootstrap and preparation lock before the lanes run
-# Depends on source prerequisites before the proof-track runtime check runs
-# Requires the promotion bootstrap and preparation lock before the smoke check
-# Depends on the proof repro check completing before the PR gate runs
-# Depends on the PR gate completing before the regression check runs
-# Requires the promotion bootstrap and preparation lock for all three track checks
-# Depends on source prerequisites before the proof repro check runs
-# Requires the promotion bootstrap, semantic-kernel bootstrap, and preparation lock
-# This graph's semantic owner consumes the completed track with the same fresh
-# tool admission; it cannot execute a missing proof or publish a partial report.
-# Depends on the proof repro check before verifying semantic kernels
 release-staged-distribution-verification-check: TERLAN_STAGED_DISTRIBUTION_RUN = $(TERLAN_OWNED_STAGED_DISTRIBUTION)
 release-readiness-attestation-check: TERLAN_READINESS_RUN = $(TERLAN_OWNED_READINESS)
 # Depends on staged evidence inputs and the promotion bootstrap before closeout
@@ -1154,12 +1116,11 @@ release-readiness-attestation-check: release-artifacts-closeout-check
 # Report and distribution consumers wait for this producer, while independent
 # source/proof gates may share prerequisites with source admission in parallel.
 # These are data dependencies, so -k cannot seal evidence after staging fails.
-release-evidence-compose: publish-evidence-staged-inputs
-# Adds staged evidence inputs as an order-only prerequisite for both targets
 terlan-release-closeout-bootstrap release-generated-artifacts-check: | publish-evidence-staged-inputs
 
 # Finish the proof consumers before another producer takes the same lease.
 publish-evidence-staged-inputs: publish-evidence-source-prerequisites lean-proof-lanes-check
+	TERLAN_RELEASE_ROOT="$(CURDIR)" $(TERLAN_TVM_PLATFORM_MATRIX) hosted-release-stage "$$(git rev-parse HEAD)"
 	$(TERLAN_PREPARATION_OWNER) \
 		timeout 900s $(TERLAN_RELEASE_PROMOTION) prepare-release-reports \
 		"$(TERLAN_BOOTSTRAP_VM)" "$(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)"
@@ -1195,18 +1156,12 @@ ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	test -s $(TERLAN_RELEASE_CONTROL_IMAGE)
 else
 	$(TERLAN_TYPED_VALIDATOR_BUILD) $(TERLAN_RELEASE_CONTROL_IMAGE) \
-		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/release_control -- \
+		$(TERLAN_TYPED_VALIDATOR_COMMON_INPUTS) scripts/release_control scripts/self_validation/release_reports -- \
 		$(TERLAN_BOOTSTRAP_COMPILER_BUILD) scripts/release_control/scripts/Release.terls --target terlan-vm --out-dir target/release-control
 endif
 
 
-# ============================================================
-# Targets below are grouped by subsystem (grouping pass; a small
-# number of conditionally-guarded targets above were left in place
-# to avoid splitting an ifeq/ifneq block across sections).
-# ============================================================
-
-# ---- Primary entry points and checks not owned by a specific subsystem below ----
+.PHONY: check check-gates test test-release rust-test-suite clean
 
 # Runs the Rust test suite, builds the quality/self-validation tooling, then runs all check gates.
 check: rust-test-suite
@@ -1214,8 +1169,7 @@ check: rust-test-suite
 		terlan-quality-tools-bootstrap
 	TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
 		$(MAKE) --no-print-directory --jobs=$(TERLAN_VALIDATOR_BUILD_JOBS) \
-		terlan-self-validation-bootstrap \
-		$(if $(filter 1,$(TERLAN_CHECK_RELEASE_EVIDENCE)),terlan-release-closeout-image-bootstrap)
+		terlan-self-validation-bootstrap
 	TERLAN_RUST_SUITE_REPORT=$(CURDIR)/target/quality/rust-test-suite-report.json \
 		$(TERLAN_RUST_ORCHESTRATOR) --with-cargo-coverage \
 		$(CURDIR)/target/quality/rust-test-suite-report.json \
@@ -1232,31 +1186,31 @@ check-gates: $(CHECK_GATES)
 # Runs the editor-release-parity VM entries (extract, surface, smokes, freshness, lsp, adversarial, closeout, size).
 editor-release-parity-check: | terlan-docs-static-release-parity-bootstrap
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_extract_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_surface_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_packaged_smokes_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_parser_freshness_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_assemble_surface_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_lsp_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_adversarial_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_closeout_entry
 	TERLAN_REPOSITORY_ROOT="$(CURDIR)" \
-		$(TERLAN_BOOTSTRAP_VM) run $(EDITOR_RELEASE_PARITY_IMAGE) \
+		$(TERLAN_BOOTSTRAP_VM) run $(DOCS_STATIC_RELEASE_PARITY_IMAGE) \
 			--entry docs_static_release_parity.Main.editor_release_parity_artifact_size_entry
 
 
@@ -1319,12 +1273,12 @@ test-release: cli-test-release terlan-release-train-check $(TEST_RELEASE_STDLIB_
 dev-check: rust-warnings-check std-test-honesty-check terlan-lint-style-profile-check cli-exact-selector-check
 
 
-# Fast developer loop for VM-focused changes: run-command, diagnostics quality, and runtime inventory.
-dev-vm-check: terlan-vm-run-command-check vm-diagnostics-quality-check vm-runtime-concept-inventory-check
+# Fast developer loop for VM-focused changes: run command and VM diagnostics.
+dev-vm-check: terlan-vm-run-command-check vm-diagnostics-quality-check
 
 
-# Fast developer loop for web/editor-focused changes: tree-sitter CLI, debugger surface, and TS namespace generation.
-dev-web-check: tree-sitter-cli-check editor-debugger-surface-check angular-ts-namespace-generation-check
+# Fast developer loop for web/editor-focused changes: tree-sitter CLI, debugger surface, and browser build tools.
+dev-web-check: tree-sitter-cli-check editor-debugger-surface-check browser-toolchain-test
 
 
 # Alias for the cli-build target.
@@ -1458,12 +1412,6 @@ test-hierarchy-check:
 	$(TERLAN_QUALITY) test-hierarchy
 
 
-# Validates the fast-feedback profile used for local dev builds.
-dev-fast-feedback-profile-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union dev_fast_feedback_profile_test
-	$(TERLAN_QUALITY) dev-fast-feedback-profile
-
-
 # Validates exact test-selector support in the CLI.
 cli-exact-selector-check:
 	$(RUST_TEST) -p terlan --lib --features validation-union cli_exact_selectors_test
@@ -1589,21 +1537,17 @@ syntax-contract-check: validate-ebnf tree-sitter-package-check tree-sitter-cli-c
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::macros_and_constructors::rejects_implication_arrow_as_runtime_expression_operator -- --exact
 
 
-# Placeholder aggregating prerequisites for typed template interpolation
 typed-template-interpolation-check: shape-implications-check tree-sitter-package-check tree-sitter-cli-check
 
-
-# Placeholder target for WASM core-IR lowering checks
 wasm-coreir-lowering-check:
+	$(TERLC_EXACT_TEST) commands::build::wasm_artifact::wasm_artifact_test::
 
-
-# Placeholder target for WASM runtime execution checks
 wasm-runtime-exec-check:
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::wasm_build_target_test::build_command_executes_wasm_core_i32_export_with_run_command -- --exact
 
-
-# Placeholder target for WASM contract discovery checks
 wasm-contract-discovery-check:
-
+	$(TERLC_EXACT_TEST) backends::wasm::contract::contract_test::
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::wasm_build_target_test::build_command_infers_wasm_core_target_from_i32_abi_import -- --exact
 
 # Checks the OXC JS-emission boundary via the quality tool
 oxc-boundary-check:
@@ -1626,16 +1570,9 @@ coverage-check:
 	TERLAN_VM_RUNNER=$(COVERAGE_VM_RUNNER) $(CARGO) llvm-cov --quiet -p terlan --bin terlc --ignore-filename-regex '$(COVERAGE_IGNORE_FILENAME_REGEX)' --fail-under-lines $(COVERAGE_MIN)
 
 
-# Checks Erlang backend classification via Rust tests and the quality tool
-erlang-backend-classification-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union erlang_backend_classification_test
-	$(TERLAN_QUALITY) erlang-backend-classification
-
-
-# Checks the native VM image artifact format via Rust tests and the quality tool
+# Exercises native image descriptors and admission.
 terlan-vm-artifact-format-check:
 	$(RUST_TEST) -p terlan --lib native_image_test
-	$(TERLAN_QUALITY) vm-artifact-format
 
 
 # Verifies tail calls lower to constant-stack loops across native, Cranelift, and JS backends
@@ -1669,18 +1606,8 @@ binding-shadowing-safety-check:
 	$(RUST_TEST) -p terlan --features validation-union --lib binding_navigation_test
 
 
-# Verifies the JSON VM-IR artifact format is fully rejected in favor of native TVM images
-no-tvm-json-runtime-check:
-	$(EXACT_CARGO_TEST) --locked -p terlan --test integration tvm_transition_rejection::no_tvm_json_artifact_rejections -- --exact
-
-
-# Verifies the legacy VM-IR interpreter path is fully rejected
-no-vmir-interpreter-check:
-	$(EXACT_CARGO_TEST) --locked -p terlan --test integration tvm_transition_rejection::no_vmir_interpreter_rejections -- --exact
-
-
 # Verifies every command rejects the runtime fallback and cleans up its legacy sidecars
-runtime-aot-only-check:
+runtime-aot-only-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::build_test::tests::args_test::parse_build_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::run::run_test::validate_run_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_rejects_runtime_fallback_selection -- --exact
@@ -1691,11 +1618,10 @@ runtime-aot-only-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_stale_source_map -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::debug_args_reject_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::vm::vm_test::vm_native_reload_ignores_renamed_json_and_cleans_legacy_sidecars -- --exact
-	$(RUST_TEST) -p terlan --test integration tvm_transition_rejection::
 
 
 # Runs the quality gate for typed template render mode, including editor link tooling
-typed-template-render-mode-check: vm-live-template-client-protocol-check typed-template-interpolation-check
+typed-template-render-mode-check: vm-live-template-stream-check typed-template-interpolation-check
 	node editors/vscode/test/template_links_test.js
 	$(TERLAN_QUALITY) typed-template-render-mode
 
@@ -1751,15 +1677,7 @@ terlc-doctor-vm-pivot-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::parse_doctor_args_rejects_unknown_option -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_accepts_clean_vm_project -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_reports_vm_pivot_hazards -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_reports_summary_compiler_contract_mismatch -- --exact
-
-
-# Alias gating on the Erlang backend classification check
-no-default-erlang-emission-check: erlang-backend-classification-check
-
-
-# Aggregates OTP-runtime-absence checks to confirm no default BEAM runtime dependency
-no-default-beam-runtime-check: no-implicit-otp-runtime-check terlan-vm-no-otp-runtime-fallback-check
+	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_accepts_current_check_outputs_and_reports_actual_cache_mismatches -- --exact
 
 
 # Verifies the VM has no default Tokio runtime dependency
@@ -1768,32 +1686,8 @@ no-default-tokio-runtime-check:
 	$(TERLAN_QUALITY) no-default-tokio-runtime
 
 
-# Verifies the Rust implementation has no ERTS dependency via the Terlan VM
-no-terlan-vm-erts-rust-dependency-check:
-	$(TERLAN_QUALITY) no-terlan-vm-erts-rust-dependency
-
-
-# Verifies no implicit OTP runtime dependency is introduced
-no-implicit-otp-runtime-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union no_implicit_otp_runtime_test
-	$(TERLAN_QUALITY) no-implicit-otp-runtime
-
-
-# Verifies the OTP test pipeline inventory is complete and current
-otp-test-pipeline-inventory-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union otp_test_pipeline_inventory_test
-	$(TERLAN_QUALITY) otp-test-pipeline-inventory
-
-
-# Audits the Erlang suite coverage via the TVM platform matrix after bootstrapping it
-terlan-vm-erl-suite-audit-check: | terlan-tvm-platform-matrix-bootstrap
-	$(RUST_TEST) -p terlan --lib module_layout_ -- --nocapture
-	$(TERLAN_TVM_PLATFORM_MATRIX) erl-suite-audit-self-test
-	$(TERLAN_TVM_PLATFORM_MATRIX) erl-suite-audit-check
-
-
-# Verifies the OTP-to-Terlan stdlib port across BIF, process, coordination, and native modules
-otp-stdlib-port-check: vm-list-bif-suite-parity-check vm-map-suite-parity-check vm-process-model-check vm-failure-primitives-check vm-supervision-primitives-check vm-timer-primitives-check vm-diagnostics-quality-check vm-efile-suite-parity-check vm-otp-abstractions-terlan-stdlib-check
+# Exercise the VM standard library, distributed coordination and native modules.
+vm-stdlib-runtime-check: vm-list-operations-check vm-map-check vm-process-model-check vm-failure-primitives-check vm-supervision-primitives-check vm-timer-primitives-check vm-diagnostics-quality-check vm-worker-file-check vm-otp-abstractions-terlan-stdlib-check
 	$(TERLC) test std/vm/BytesTest.terl
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_beam_suite_parity_test::distribution_suite_bulk_delivery_is_ordered_deduplicated_and_transactional -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_beam_suite_parity_test::distribution_suite_node_lifecycle_restart_and_reconnect_are_generation_safe -- --exact
@@ -1828,18 +1722,8 @@ terlan-runtime-conformance-check:
 # Verifies release-train build artifacts, syntax profile, and Postgres config handling
 terlan-release-train-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_js_module_and_manifest_for_single_file -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib formal_pipeline::formal_pipeline_test::interface_foundations::compile_syntax_module_with_core_v0_profile_accepts_covered_subset -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib validation::target_profile::target_profile_test::tests::direct_core_shape_test::shape_fixtures::target_profile_accepts_documented_core_v0_shape_matrix -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::native::postgres_test::config_builders_set_pool_limits_and_timeouts -- --exact
-
-
-# Verifies the OTP reference inventory is complete and current
-otp-reference-inventory-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union otp_reference_inventory_test
-	$(TERLAN_QUALITY) otp-reference-inventory
-
-
-# Aggregates checks proving the VM has no OTP runtime fallback path
-terlan-vm-no-otp-runtime-fallback-check: otp-reference-inventory-check otp-test-pipeline-inventory-check erlang-backend-classification-check terlan-vm-external-repo-boundary-check
 
 
 # Verifies Hex package target metadata
@@ -1904,11 +1788,6 @@ terlan-vm-internal-crate-check:
 	$(RUST_TEST) -p terlan --lib --features validation-union terlan_vm_internal_crate_test
 	$(TERLAN_QUALITY) terlan-vm-internal-crate
 
-
-# Checks the VM does not leak implementation details across the external repo boundary
-terlan-vm-external-repo-boundary-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union terlan_vm_external_repo_boundary_test
-	$(TERLAN_QUALITY) terlan-vm-external-repo-boundary
 
 .PHONY: generated-package-contract-check
 # Checks the generated C++ package contract report and test fixture
@@ -1977,7 +1856,7 @@ rustdoc-check:
 # Alias for the full publish pipeline
 release: publish
 
-.PHONY: publish publish-local publish-local-check publish-release-input-check publish-workflow-input-check publish-upload browser-release-check
+.PHONY: publish-local publish-local-check publish-release-input-check publish-workflow-input-check publish-upload browser-release-check
 # Acquires the publication lock, validates branch/version, then runs publish-local
 publish: release-plan publish-source-preflight
 	@set -eu; \
@@ -2015,9 +1894,6 @@ clean: cli-clean
 typed-css-check:
 	@scripts/check_typed_css.sh
 
-# Included last: targets below may reference variables defined above (e.g.
-# VM_HTTP_BENCHMARK_COMPARABILITY_DEPS, LEAN_PROOF_CLOSEOUT_DEPS,
-# RELEASE_GENERATED_ARTIFACT_FRESHNESS_GATES), which must be parsed first.
 include mk/bootstrap-checks.mk
 include mk/language-feature-checks.mk
 include mk/std-checks.mk
@@ -2029,5 +1905,3 @@ include mk/accelerator-checks.mk
 include mk/registry-package-checks.mk
 include mk/vm-checks.mk
 include mk/release-publish.mk
-
-

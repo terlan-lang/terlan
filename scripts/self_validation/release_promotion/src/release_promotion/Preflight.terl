@@ -4,6 +4,7 @@
 module release_promotion.Preflight.
 
 import release_promotion.{EvidenceReports, PreflightReport}.
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
@@ -75,18 +76,21 @@ validate_loaded(
             "candidate seal is missing; run `make release-readiness-attestation-check`",
         );
         not EvidenceReports.seal_matches(
-    loaded_text(files, "target/quality/release-readiness-attestation-report.json"),
-    "terlan.release-readiness-attestation.v1",
-    candidate_seal,
-) -> failure(
+            loaded_text(files, "target/quality/release-readiness-attestation-report.json"),
+            ReportContract.readiness(),
+            candidate_seal,
+        ) -> failure(
             "candidate",
             "readiness evidence belongs to another candidate; run `make release-readiness-attestation-check`",
         );
         not EvidenceReports.seal_matches(
-    loaded_text(files, "target/quality/release-staged-distribution-verification-report.json"),
-    "terlan.release-staged-distribution-verification.v1",
-    candidate_seal,
-) -> failure(
+            loaded_text(
+                files,
+                "target/quality/release-staged-distribution-verification-report.json",
+            ),
+            ReportContract.staged_distribution(),
+            candidate_seal,
+        ) -> failure(
             "candidate",
             "staged evidence belongs to another candidate; run `make release-staged-distribution-verification-check`",
         );

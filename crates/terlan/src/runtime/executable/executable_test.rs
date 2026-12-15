@@ -159,3 +159,114 @@ fn bare_runtimes_and_packaged_runtimes_are_distinguished() {
     )
     .is_err());
 }
+
+fn package_fixture(root: &Path, runtime: &str, resources: &[(String, PathBuf)]) -> PathBuf {
+    let executable = root.join(runtime);
+    fs::write(&executable, b"bare runtime").unwrap();
+    append_application(
+        &executable,
+        ApplicationEntry::Cli {
+            image: resources[0].0.clone(),
+            function: "app.Main.main".into(),
+        },
+        resources,
+        vec![],
+    )
+    .unwrap();
+    executable
+}
+
+#[test]
+fn compressed_application_restores_exact_resources_and_rewinds_incompressible_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut seed = 782345899_u32;
+    let random: Vec<_> = (0..150_000)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        })
+        .collect();
+    let mut resources = Vec::new();
+    for (name, bytes) in [
+        ("main.tvm", vec![0x8d; 3_000_001]),
+        ("random.bin", random),
+        ("empty", vec![]),
+        ("second.tvm", vec![0x7c; 200_000]),
+    ] {
+        let file = root.join(name);
+        fs::write(&file, bytes).unwrap();
+        resources.push((format!("vm/{name}"), file));
+    }
+    let executable = package_fixture(root, "app", &resources);
+    let duplicate = package_fixture(root, "rebuild", &resources);
+    assert_eq!(fs::read(&executable).unwrap(), fs::read(duplicate).unwrap());
+    assert!(fs::metadata(&executable).unwrap().len() < 155_000);
+    let mut admitted = EmbeddedApplication::open(&executable).unwrap().unwrap();
+    let stored = &admitted.manifest.files;
+    assert_eq!(stored[0].zstd_decoded_length, Some(3_000_001));
+    assert_eq!(stored[1].zstd_decoded_length, None);
+    assert_eq!(stored[2].length, 0);
+    assert_eq!(stored[3].zstd_decoded_length, Some(200_000));
+    let files = admitted.materialize().unwrap();
+    for (name, source) in resources {
+        assert_eq!(
+            fs::read(files.root().join(name)).unwrap(),
+            fs::read(source).unwrap()
+        );
+    }
+}
+
+#[test]
+fn compressed_resources_check_decoded_digest_size_frame_boundary_and_expansion_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("source");
+    fs::write(&image, vec![0x77; 200_000]).unwrap();
+    let executable = package_fixture(dir.path(), "app", &[("image.tvm".into(), image)]);
+    let mut app = EmbeddedApplication::open(&executable).unwrap().unwrap();
+    let data_len = app.manifest.files[0].length;
+    for length in [None, Some(199_999), Some(200_001)] {
+        app.manifest.files[0].zstd_decoded_length = length;
+        assert!(app.materialize().is_err(), "{length:?}");
+    }
+    for length in [data_len, data_len - 1, MAX_EXPANDED_BYTES + 1, u64::MAX] {
+        app.manifest.files[0].zstd_decoded_length = Some(length);
+        assert!(validate_manifest(&app.manifest, data_len).is_err());
+    }
+    app.manifest.files[0].zstd_decoded_length = Some(200_000);
+    app.manifest.files[0].length += 1;
+    assert!(app
+        .materialize()
+        .err()
+        .unwrap()
+        .contains("unclaimed compressed"));
+    app.manifest.files[0].length -= 2;
+    assert!(app.materialize().is_err());
+    app.manifest.files[0].length = data_len;
+    app.manifest.files[0].sha256[0] ^= 1;
+    assert!(app
+        .materialize()
+        .err()
+        .unwrap()
+        .contains("application.digest"));
+}
+
+#[test]
+fn expansion_allowance_is_shared_by_all_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("image");
+    fs::write(&image, vec![1; 70_000]).unwrap();
+    let path = package_fixture(
+        dir.path(),
+        "app",
+        &[("a".into(), image.clone()), ("b".into(), image)],
+    );
+    let mut app = EmbeddedApplication::open(&path).unwrap().unwrap();
+    let data_len = app.manifest.files.iter().map(|file| file.length).sum();
+    app.manifest.files[0].zstd_decoded_length = Some(MAX_EXPANDED_BYTES - 70_000);
+    validate_manifest(&app.manifest, data_len).unwrap();
+    app.manifest.files[0].zstd_decoded_length = Some(MAX_EXPANDED_BYTES - 69_999);
+    assert!(validate_manifest(&app.manifest, data_len).is_err());
+}

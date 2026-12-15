@@ -295,6 +295,7 @@ pub(crate) enum NativeTransitionOperation {
     Receive,
     ReceiveTyped,
     Spawn,
+    SpawnDetached,
     Timer,
     Link,
     Unlink,

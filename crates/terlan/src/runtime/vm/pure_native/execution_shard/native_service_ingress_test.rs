@@ -13,6 +13,35 @@ struct Fixture {
     directory: TestDirectory,
 }
 
+#[test]
+fn cancelled_request_scope_cannot_dispatch_or_mutate_a_native_service() {
+    use crate::service_foundation::{tests::context_fixture, RequestContextScope};
+    let mut fixture = Fixture::new();
+    let (owner, suspension, wait) = {
+        let _scope = RequestContextScope::enter(context_fixture("cancel-service"));
+        fixture.begin(1)
+    };
+    fixture
+        .shard
+        .actors
+        .processes()
+        .cancel_request_work(owner)
+        .unwrap();
+    assert!(fixture
+        .shard
+        .begin_capability_call(owner, &suspension)
+        .unwrap_err()
+        .contains("pure_native_cancelled"));
+    assert!(fixture
+        .shard
+        .resume_native_service_call(owner, suspension, wait)
+        .unwrap_err()
+        .contains("pure_native_cancelled"));
+    assert_eq!(fixture.count(), 0);
+    assert!(fixture.shard.actors.processes().get(owner).is_none());
+    assert_eq!(fixture.shard.execution.pending_continuation_count(), 0);
+}
+
 impl Fixture {
     fn new() -> Self {
         let directory = TestDirectory::new("native-context", "capability");

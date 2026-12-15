@@ -49,7 +49,7 @@ mod readability;
 mod targets;
 mod test_rules;
 
-fn parse_lint_source(
+pub(super) fn parse_lint_source(
     path: &Path,
     source: &str,
 ) -> crate::terlan_syntax::ebnf::EbnfCompileResult<crate::terlan_syntax::SyntaxModuleOutput> {
@@ -122,95 +122,159 @@ impl std::error::Error for SafeFixError {
     }
 }
 
-/// Finds lint diagnostics in one source file.
-pub(super) fn lint_source(path: &Path, source: &str) -> Vec<LintDiagnostic> {
-    let mut diagnostics = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line_index, line)| semicolon_chain_diagnostic(path, line_index, line))
-        .collect::<Vec<_>>();
-    diagnostics.extend(function_size_diagnostics(path, source));
-    diagnostics.extend(match_arm_size_diagnostics(path, source));
-    diagnostics.extend(file_size_diagnostics(path, source));
-    diagnostics.extend(actor_vm_diagnostics(path, source));
-    diagnostics.extend(debug_call_diagnostics(path, source));
-    diagnostics.extend(sql_line_width_diagnostics(path, source));
-    if let Some(diagnostic) = module_order_diagnostic(path, source) {
-        diagnostics.push(diagnostic);
+/// Run source-local rules in their established reporting order. Reserve the
+/// position of TL0607 for live provider resolution after any cache hit.
+pub(super) fn local_diagnostics(
+    path: &Path,
+    source: &str,
+    only: &[String],
+) -> (Vec<LintDiagnostic>, usize) {
+    let selected = |id: &str| only.is_empty() || only.iter().any(|rule| rule == id);
+    let mut diagnostics = Vec::new();
+    macro_rules! inspect {
+        ($id:literal, $rule:ident) => {
+            if selected($id) {
+                diagnostics.extend($rule(path, source));
+            }
+        };
     }
-    diagnostics.extend(import_order_diagnostics(path, source));
-    diagnostics.extend(single_module_diagnostics(path, source));
-    diagnostics.extend(declaration_order_diagnostics(path, source));
-    diagnostics.extend(std_module_path_diagnostics(path, source));
-    diagnostics.extend(named_atom_literal_diagnostics(path, source));
-    diagnostics.extend(receiver_capability_ownership_diagnostics(path, source));
-    diagnostics.extend(deep_expression_diagnostics(path, source));
-    diagnostics.extend(grouped_binding_diagnostics(path, source));
-    diagnostics.extend(function_reference_diagnostics(path, source));
-    diagnostics.extend(callback_name_diagnostics(path, source));
-    diagnostics.extend(unused_destructure_binding_diagnostics(path, source));
-    diagnostics.extend(redundant_comment_diagnostics(path, source));
-    diagnostics.extend(public_docs_diagnostics(path, source));
-    diagnostics.extend(doc_comment_spacing_diagnostics(path, source));
-    diagnostics.extend(boolean_heavy_branch_diagnostics(path, source));
-    diagnostics.extend(fake_test_diagnostics(path, source));
-    diagnostics.extend(duplicate_import_diagnostics(path, source));
-    diagnostics.extend(duplicate_selected_import_diagnostics(path, source));
-    diagnostics.extend(import_sort_diagnostics(path, source));
-    diagnostics.extend(selected_import_sort_diagnostics(path, source));
-    diagnostics.extend(grouped_selected_import_diagnostics(path, source));
-    diagnostics.extend(unused_selected_import_diagnostics(path, source));
-    diagnostics.extend(unused_module_import_diagnostics(path, source));
-    diagnostics.extend(redundant_selected_qualifier_diagnostics(path, source));
-    diagnostics.extend(default_import_could_be_selected_diagnostics(path, source));
-    diagnostics.extend(function_snake_case_diagnostics(path, source));
-    diagnostics.extend(type_upper_camel_diagnostics(path, source));
-    diagnostics.extend(case_underscore_collision_diagnostics(path, source));
-    diagnostics.extend(binding_snake_case_diagnostics(path, source));
-    diagnostics.extend(generated_source_manifest_diagnostics(path, source));
-    diagnostics.extend(generated_lint_suppression_diagnostics(path, source));
-    diagnostics.extend(generated_skip_manifest_diagnostics(path, source));
-    diagnostics.extend(incompatible_std_target_import_diagnostics(path, source));
-    diagnostics
-}
-
-/// Runs one selected rule without paying for unrelated lint analyses.
-pub(super) fn lint_source_only(path: &Path, source: &str, rule_id: &str) -> Vec<LintDiagnostic> {
-    if rule_id == "TL0009" {
-        return grouped_binding_diagnostics(path, source);
+    if selected(SEMICOLON_CHAIN_RULE_ID) {
+        diagnostics.extend(
+            source
+                .lines()
+                .enumerate()
+                .filter_map(|(line, text)| semicolon_chain_diagnostic(path, line, text)),
+        );
     }
-    if rule_id == "TL0010" {
-        return function_reference_diagnostics(path, source);
+    inspect!("TL0901", function_size_diagnostics);
+    inspect!("TL0903", match_arm_size_diagnostics);
+    inspect!("TL0902", file_size_diagnostics);
+    if selected("TL0905") || selected("TL0906") {
+        diagnostics.extend(
+            actor_vm_diagnostics(path, source)
+                .into_iter()
+                .filter(|d| selected(d.rule_id)),
+        );
     }
-    if rule_id == "TL0507" {
-        return receiver_capability_ownership_diagnostics(path, source);
+    inspect!("TL0904", debug_call_diagnostics);
+    inspect!("TL0907", sql_line_width_diagnostics);
+    inspect!("TL0501", module_order_diagnostic);
+    inspect!("TL0502", import_order_diagnostics);
+    inspect!("TL0503", single_module_diagnostics);
+    inspect!("TL0504", declaration_order_diagnostics);
+    inspect!("TL0505", std_module_path_diagnostics);
+    inspect!("TL0506", named_atom_literal_diagnostics);
+    inspect!("TL0507", receiver_capability_ownership_diagnostics);
+    inspect!("TL0002", deep_expression_diagnostics);
+    match (selected("TL0009"), selected("TL0010")) {
+        (true, true) => {
+            let mut both = grouped_binding_and_function_reference_diagnostics(path, source);
+            if only.is_empty() {
+                both.sort_by_key(|finding| finding.rule_id);
+            }
+            diagnostics.extend(both);
+        }
+        (true, false) => diagnostics.extend(grouped_binding_diagnostics(path, source)),
+        (false, true) => diagnostics.extend(function_reference_diagnostics(path, source)),
+        _ => {}
     }
-    lint_source(path, source)
+    inspect!("TL0003", callback_name_diagnostics);
+    inspect!("TL0004", unused_destructure_binding_diagnostics);
+    inspect!("TL0005", redundant_comment_diagnostics);
+    inspect!("TL0006", public_docs_diagnostics);
+    inspect!("TL0007", doc_comment_spacing_diagnostics);
+    inspect!("TL0008", boolean_heavy_branch_diagnostics);
+    if ["TL0401", "TL0402", "TL0403", "TL0404"]
         .into_iter()
-        .filter(|diagnostic| diagnostic.rule_id == rule_id)
-        .collect()
+        .any(selected)
+    {
+        diagnostics.extend(
+            fake_test_diagnostics(path, source)
+                .into_iter()
+                .filter(|d| selected(d.rule_id)),
+        );
+    }
+    inspect!("TL0601", duplicate_import_diagnostics);
+    inspect!("TL0602", duplicate_selected_import_diagnostics);
+    inspect!("TL0603", import_sort_diagnostics);
+    inspect!("TL0604", selected_import_sort_diagnostics);
+    inspect!("TL0605", grouped_selected_import_diagnostics);
+    inspect!("TL0606", unused_selected_import_diagnostics);
+    let receiver_index = diagnostics.len();
+    inspect!("TL0608", redundant_selected_qualifier_diagnostics);
+    inspect!("TL0609", default_import_could_be_selected_diagnostics);
+    inspect!("TL0301", function_snake_case_diagnostics);
+    inspect!("TL0302", type_upper_camel_diagnostics);
+    inspect!("TL0303", case_underscore_collision_diagnostics);
+    inspect!("TL0304", binding_snake_case_diagnostics);
+    inspect!("TL0804", generated_source_manifest_diagnostics);
+    inspect!("TL0805", generated_lint_suppression_diagnostics);
+    inspect!("TL0806", generated_skip_manifest_diagnostics);
+    inspect!("TL0702", incompatible_std_target_import_diagnostics);
+    (diagnostics, receiver_index)
 }
 
-/// Runs selected rules while sharing parser work between compatible rules.
+pub(super) fn receiver_imports(path: &Path, source: &str) -> Vec<LintDiagnostic> {
+    unused_module_import_diagnostics(path, source)
+}
+
+#[cfg(test)]
+pub(super) fn lint_source(path: &Path, source: &str) -> Vec<LintDiagnostic<String>> {
+    lint_source_only_many(path, source, &[])
+}
+
+#[cfg(test)]
+pub(super) fn lint_source_only(
+    path: &Path,
+    source: &str,
+    rule_id: &str,
+) -> Vec<LintDiagnostic<String>> {
+    lint_source_only_many(path, source, &[rule_id.into()])
+}
+
+#[cfg(test)]
 pub(super) fn lint_source_only_many(
     path: &Path,
     source: &str,
-    rule_ids: &[String],
-) -> Vec<LintDiagnostic> {
-    let grouped = rule_ids.iter().any(|rule_id| rule_id == "TL0009");
-    let function_reference = rule_ids.iter().any(|rule_id| rule_id == "TL0010");
-    let mut diagnostics = if grouped && function_reference {
-        grouped_binding_and_function_reference_diagnostics(path, source)
-    } else {
-        Vec::new()
-    };
-    for rule_id in rule_ids {
-        if grouped && function_reference && matches!(rule_id.as_str(), "TL0009" | "TL0010") {
-            continue;
+    rules: &[String],
+) -> Vec<LintDiagnostic<String>> {
+    super::incremental::analyze(path, source, rules, None)
+        .unwrap()
+        .0
+}
+
+/// Yield code offsets at UTF-8 character boundaries, skipping strings and
+/// comments. A whole-file caller carries block comments across lines.
+fn code_offsets<'a>(line: &'a str, block: &'a mut bool) -> impl Iterator<Item = usize> + 'a {
+    let mut chars = line.char_indices().peekable();
+    let mut quoted = false;
+    std::iter::from_fn(move || {
+        while let Some((at, ch)) = chars.next() {
+            if *block {
+                if ch == '*' && chars.next_if(|&(_, next)| next == '/').is_some() {
+                    *block = false;
+                }
+            } else if quoted {
+                match ch {
+                    '\\' => {
+                        chars.next();
+                    }
+                    '"' => quoted = false,
+                    _ => {}
+                }
+            } else if ch == '"' {
+                quoted = true;
+            } else if ch == '/' && chars.next_if(|&(_, next)| next == '*').is_some() {
+                *block = true;
+            } else if ch == '/' && chars.peek().is_some_and(|&(_, next)| next == '/') {
+                return None;
+            } else {
+                return Some(at);
+            }
         }
-        diagnostics.extend(lint_source_only(path, source, rule_id));
-    }
-    diagnostics
+        None
+    })
+    .fuse()
 }
 
 /// Builds a diagnostic for one dense semicolon chain line.

@@ -189,7 +189,8 @@ fn decode_checked_entry(
         return None;
     }
     let manifest = DependencyManifest::decode(&cached.dependency_manifest)?;
-    if manifest.module != cached.syntax_output.module_name
+    if script_identity(Path::new(path)).is_some_and(|name| name != manifest.module)
+        || manifest.module != cached.syntax_output.module_name
         || manifest.module != cached.core.module
         || manifest.source_hash != fingerprint(source.as_bytes())
     {
@@ -475,6 +476,14 @@ pub(super) fn publish_checked_dependency_manifest(
     Ok(dependency_manifest)
 }
 
+/// A script gets its entry module from its logical path. Ordinary modules
+/// declare their identity in the source and remain reusable across checkouts.
+fn script_identity(path: &Path) -> Option<String> {
+    path.to_str()
+        .is_some_and(|path| path.ends_with(".terls"))
+        .then(|| crate::formal_pipeline::script_module_name(path))
+}
+
 /// Returns the content identity and directory for one checked source profile.
 fn checked_cache_location(
     cache_dir: &Path,
@@ -482,14 +491,16 @@ fn checked_cache_location(
     source_sha256: &str,
     state: &CliState,
 ) -> (String, PathBuf) {
-    let identity = native_cache::sha256_hex(
-        format!(
-            "{CHECKED_CACHE_SCHEMA}\0{}\0{}\0{source_sha256}",
-            compiler_identity(),
-            compilation_policy_identity(state)
-        )
-        .as_bytes(),
+    let mut inputs = format!(
+        "{CHECKED_CACHE_SCHEMA}\0{}\0{}\0{source_sha256}",
+        compiler_identity(),
+        compilation_policy_identity(state)
     );
+    if let Some(name) = script_identity(source_path) {
+        inputs.push_str("\0script=");
+        inputs.push_str(&name);
+    }
+    let identity = native_cache::sha256_hex(inputs.as_bytes());
     let directory = retention_root(cache_dir, source_path, &identity)
         .join("entries")
         .join(&identity);

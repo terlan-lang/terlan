@@ -1,0 +1,28 @@
+module dispatch.DefaultValues.
+
+pub struct Original {
+    number: Int,
+}.
+
+pub struct Replacement {
+    number: Int,
+}.
+
+pub trait Keep[T] {
+    (item: T) keep(): T ->
+        item.
+}.
+
+pub impl Keep for Original {
+}.
+
+pub impl Keep for Replacement {
+    (item: Replacement) keep(): Replacement ->
+        Replacement(number = item.number + 1).
+}.
+
+pub echo[T: Keep](item: T): T ->
+    item.
+
+pub forward[T: Keep](item: T): T ->
+    item.keep().

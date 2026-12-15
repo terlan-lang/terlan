@@ -27,7 +27,7 @@ pub trait Add[Left, Right, Result] {
  * Transformation: delegates to Terlan source `+` for primitive integer
  * arithmetic.
  */
-pub impl Add[Int, Int, Int] for Int {
+pub impl Add[Int, Int] for Int {
     (left: Int) add(right: Int): Int ->
         left + right.
 }.
@@ -40,7 +40,7 @@ pub impl Add[Int, Int, Int] for Int {
  * Transformation: delegates to Terlan source `+` for primitive floating-point
  * arithmetic.
  */
-pub impl Add[Float, Float, Float] for Float {
+pub impl Add[Float, Float] for Float {
     (left: Float) add(right: Float): Float ->
         left + right.
 }.
@@ -53,7 +53,7 @@ pub impl Add[Float, Float, Float] for Float {
  * Transformation: delegates to the target-neutral `String.append` receiver
  * method.
  */
-pub impl Add[String, String, String] for String {
+pub impl Add[String, String] for String {
     (left: String) add(right: String): String ->
         left.append(right).
 }.

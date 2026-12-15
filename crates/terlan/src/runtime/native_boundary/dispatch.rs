@@ -22,6 +22,7 @@ mod package_registry;
 mod panic_boundary;
 mod platform_dispatch;
 mod process;
+pub use process::stream::ProcessStream;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use process::{
     capture_optional_tool_command, capture_tool_command, capture_tool_command_with_launch,

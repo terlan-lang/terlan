@@ -27,7 +27,7 @@ fn generated_js_template_runtime_renders_and_rejects_typed_slots() {
     fs::create_dir_all(&templates).expect("create template fixture directory");
     fs::write(
         templates.join("card.terl.html"),
-        "<a href={href} class={classes} disabled={disabled}>{title}:{count * 2}</a>",
+        "<br><a href={href} class={classes} disabled={disabled}>{title}:{count * 2}</a>",
     )
     .expect("write template fixture");
     let source_path = dir.join("app.terl");
@@ -106,7 +106,7 @@ process.stdout.write(JSON.stringify({ rendered, unsafeUrl, invalidToken }));
         serde_json::from_slice(&output.stdout).expect("decode Node result");
     assert_eq!(
         result["rendered"],
-        "<a href=\"/users?x=1&amp;y=2\" class=\"card active\" disabled>Ada&#32;&lt;Admin&gt;:14</a>"
+        "<br><a href=\"/users?x=1&amp;y=2\" class=\"card active\" disabled>Ada&#32;&lt;Admin&gt;:14</a>"
     );
     assert_eq!(
         result["unsafeUrl"],

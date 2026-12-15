@@ -38,6 +38,7 @@ fn close_cancels_prior_work_then_waits_and_cannot_dispatch_twice() {
             ready(&mut close).unwrap();
         }
         drop(close);
+        assert_eq!(session.executor().finished_work, 2);
         assert!(!session.is_open());
         assert!(!session.is_waiting());
         assert!(session.enqueue_inbound("late".into()).is_err());

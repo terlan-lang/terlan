@@ -12,7 +12,22 @@ mod transition;
 
 #[derive(Default)]
 pub struct WebSocketHub {
+    draining: std::sync::atomic::AtomicBool,
+    pub(crate) topics: crate::broadcast::Registry,
     state: Mutex<WebSocketHubState>,
+}
+
+impl WebSocketHub {
+    /// Stop keep-alive and new streams on the next poll of each connection.
+    /// The host must wake its connection owners after publishing this flag.
+    pub fn begin_drain(&self) {
+        self.draining
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    pub(crate) fn draining(&self) -> bool {
+        self.draining.load(std::sync::atomic::Ordering::Acquire)
+    }
 }
 
 #[derive(Default)]

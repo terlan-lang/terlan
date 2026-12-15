@@ -517,3 +517,31 @@ pub (mut map: Map) put(): Map ->\n\
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
+
+#[test]
+fn selected_singleton_calls_use_receiver_dispatch() {
+    let provider = r#"module example.Codecs.
+pub type TextCodec.
+pub trait Schema[Codec] { (codec: Codec) schema(): Int. }.
+pub impl Schema for TextCodec { (codec: TextCodec) schema(): Int -> 7. }.
+pub version(): String -> "v1".
+"#;
+    for (selected, receiver) in [("TextCodec", "TextCodec"), ("TextCodec as Plain", "Plain")] {
+        let diagnostics = check_syntax_output_with_interface(
+            &format!(
+                r#"module example.Consumer.
+import example.Codecs.{{{selected}}}.
+pub direct(): Int -> {receiver}.schema().
+pub bound(): Int -> let codec = {receiver}; codec.schema().
+pub remote(): String -> Codecs.version().
+"#
+            ),
+            provider,
+        );
+        assert!(diagnostics.is_empty(), "{selected}: {diagnostics:?}");
+    }
+    let diagnostics = check_syntax_output_with_interface(
+        "module example.Consumer. import example.Codecs.{TextCodec}. pub wrong(): String -> TextCodec.schema().",
+        provider);
+    assert!(!diagnostics.is_empty());
+}

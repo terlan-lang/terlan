@@ -106,8 +106,8 @@ fn checked_trait_receivers_retain_only_the_selected_provider() {
         "module consumer. pub check(value: Bool): String -> value.render().",
         &[
             "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
-            "module library.Selected. pub impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"selected\". }.",
-            "module library.Unused. pub impl library.Api.Render[Int] for Int { (value: Int) render(): String -> \"unused\". }.",
+            "module library.Selected. pub impl library.Api.Render for Bool { (value: Bool) render(): String -> \"selected\". }.",
+            "module library.Unused. pub impl library.Api.Render for Int { (value: Int) render(): String -> \"unused\". }.",
         ],
     );
     assert_eq!(
@@ -140,7 +140,7 @@ fn default_module_trait_import_keeps_canonical_nominal_dispatch_identity() {
             "module library.Reachable. ",
             "import library.Validate. ",
             "pub struct Reachable { value: Int }. ",
-            "pub impl Validate[Reachable] for Reachable { ",
+            "pub impl Validate for Reachable { ",
             "(value: Reachable) validate(): Bool -> value.value > 0. ",
             "}. ",
             "pub check(value: Reachable): Bool -> value.validate().",
@@ -168,10 +168,10 @@ fn default_module_trait_import_keeps_canonical_nominal_dispatch_identity() {
 fn deferred_receivers_retain_only_imported_trait_providers() {
     let providers = [
         "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
-        "module library.Visible. pub impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"visible\". }.",
-        "module library.Private. impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"private\". }.",
+        "module library.Visible. pub impl library.Api.Render for Bool { (value: Bool) render(): String -> \"visible\". }.",
+        "module library.Private. impl library.Api.Render for Bool { (value: Bool) render(): String -> \"private\". }.",
         "module library.Denied. pub impl not library.Api.Render[Bool].",
-        "module library.Unrelated. pub trait Render[T] { (value: T) render(): String. }. pub impl Render[Bool] for Bool { (value: Bool) render(): String -> \"other\". }.",
+        "module library.Unrelated. pub trait Render[T] { (value: T) render(): String. }. pub impl Render for Bool { (value: Bool) render(): String -> \"other\". }.",
     ];
     assert_eq!(
         dependencies(

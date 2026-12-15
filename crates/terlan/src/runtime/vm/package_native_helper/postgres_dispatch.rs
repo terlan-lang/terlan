@@ -61,6 +61,7 @@ impl VmPostgresDispatcher {
             return Ok(None);
         };
         let pending = completion.pending;
+        let () = pending.payload;
         let reply = helpers
             .postgres
             .complete(

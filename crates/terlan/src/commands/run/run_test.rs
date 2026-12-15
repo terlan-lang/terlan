@@ -796,3 +796,48 @@ fn run_built_executable_executes_metadata_launcher() {
         ExitCode::SUCCESS
     );
 }
+
+/// A later build may clean the published directory before either VM opens its image.
+#[test]
+fn concurrent_script_outputs_share_cache_but_own_launch_images() {
+    let root = tempfile::tempdir().unwrap();
+    let public = root.path().join("out");
+    let mut first = CliState {
+        out_dir: public.clone(),
+        ..CliState::default()
+    };
+    let mut second = first.clone();
+    let cache = root.path().join("custom-cache");
+    second.cache_dir = Some(cache.clone());
+    let left = script_output::ScriptOutput::prepare(&mut first).unwrap();
+    let right = script_output::ScriptOutput::prepare(&mut second).unwrap();
+    assert_eq!(first.cache_dir.unwrap(), public.join(".terlan"));
+    assert_eq!(second.cache_dir.unwrap(), cache);
+    assert_ne!(first.out_dir, second.out_dir);
+    for (name, state, output) in [
+        ("Alpha", &first.out_dir, &left),
+        ("Beta", &second.out_dir, &right),
+    ] {
+        let source = root.path().join(format!("{name}.terls"));
+        fs::write(&source, "Unit.\n").unwrap();
+        let image = format!(
+            "{}.tvm",
+            crate::formal_pipeline::script_module_name(&source).replace('.', "_")
+        );
+        fs::create_dir_all(state.join("vm")).unwrap();
+        fs::write(state.join("vm").join(&image), name).unwrap();
+        output.publish(&source).unwrap();
+        assert_eq!(
+            fs::read_to_string(public.join("vm").join(image)).unwrap(),
+            name
+        );
+    }
+    fs::remove_dir_all(public.join("vm")).unwrap();
+    for (name, out) in [("Alpha", &first.out_dir), ("Beta", &second.out_dir)] {
+        let source = root.path().join(format!("{name}.terls"));
+        let image = find_native_image_for_source(out, &source).unwrap();
+        assert_eq!(fs::read_to_string(image).unwrap(), name);
+    }
+    drop((left, right));
+    assert!(!first.out_dir.exists() && !second.out_dir.exists());
+}

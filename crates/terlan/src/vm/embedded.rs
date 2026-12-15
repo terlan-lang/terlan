@@ -18,18 +18,28 @@ pub(super) fn run(application: &mut EmbeddedApplication) -> Result<ExitCode, Str
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
     match entry {
         ApplicationEntry::Worker => unreachable!("worker entry handled before application startup"),
-        ApplicationEntry::Cli { image, function } => {
-            run_tvm_image(
+        ApplicationEntry::Cli { image, function } => execution_shard_process::run_application(
+            &files.root().join(image),
+            &function,
+            &arguments,
+        ),
+        ApplicationEntry::Combined {
+            image, function, ..
+        } if arguments
+            .first()
+            .is_some_and(|arg| !arg.starts_with('-') && arg != "serve") =>
+        {
+            execution_shard_process::run_application(
                 &files.root().join(image),
                 &function,
-                RunResultMode::Discard,
                 &arguments,
-                &[],
-                &mut |line| println!("{line}"),
-            )?;
-            Ok(ExitCode::SUCCESS)
+            )
         }
-        ApplicationEntry::Service { web_root } => {
+        ApplicationEntry::Service { web_root } | ApplicationEntry::Combined { web_root, .. } => {
+            let mut arguments = arguments;
+            if arguments.first().is_some_and(|arg| arg == "serve") {
+                arguments.remove(0);
+            }
             if std::env::var_os("TERLAN_SERVE_PORT").is_none() {
                 if let Some(port) = std::env::var_os("PORT") {
                     std::env::set_var("TERLAN_SERVE_PORT", port);

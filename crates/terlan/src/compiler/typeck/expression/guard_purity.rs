@@ -72,6 +72,17 @@ pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
     subst: &HashMap<TypeVarId, Type>,
     calls: &mut Vec<usize>,
 ) {
+    let _restore = crate::terlan_typeck::checked_receiver_calls::suspend_capture();
+    collect_pure_calls(expr, locals, ctx, subst, calls);
+}
+
+fn collect_pure_calls(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+    calls: &mut Vec<usize>,
+) {
     if collect_proven_pure_let_receiver_calls(expr, locals, ctx, subst, calls) {
         return;
     }
@@ -145,25 +156,25 @@ pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
 
     expr.children
         .iter()
-        .for_each(|child| collect_proven_pure_receiver_calls(child, locals, ctx, subst, calls));
-    expr.fields.iter().for_each(|field| {
-        collect_proven_pure_receiver_calls(&field.value, locals, ctx, subst, calls)
-    });
+        .for_each(|child| collect_pure_calls(child, locals, ctx, subst, calls));
+    expr.fields
+        .iter()
+        .for_each(|field| collect_pure_calls(&field.value, locals, ctx, subst, calls));
     expr.clauses.iter().for_each(|clause| {
         if let Some(guard) = clause.guard.as_deref() {
-            collect_proven_pure_receiver_calls(guard, locals, ctx, subst, calls);
+            collect_pure_calls(guard, locals, ctx, subst, calls);
         }
-        collect_proven_pure_receiver_calls(&clause.body, locals, ctx, subst, calls);
+        collect_pure_calls(&clause.body, locals, ctx, subst, calls);
     });
     expr.catch_clauses.iter().for_each(|clause| {
         if let Some(guard) = clause.guard.as_deref() {
-            collect_proven_pure_receiver_calls(guard, locals, ctx, subst, calls);
+            collect_pure_calls(guard, locals, ctx, subst, calls);
         }
-        collect_proven_pure_receiver_calls(&clause.body, locals, ctx, subst, calls);
+        collect_pure_calls(&clause.body, locals, ctx, subst, calls);
     });
     if let Some(after) = expr.try_after.as_ref() {
-        collect_proven_pure_receiver_calls(&after.trigger, locals, ctx, subst, calls);
-        collect_proven_pure_receiver_calls(&after.body, locals, ctx, subst, calls);
+        collect_pure_calls(&after.trigger, locals, ctx, subst, calls);
+        collect_pure_calls(&after.body, locals, ctx, subst, calls);
     }
 }
 
@@ -189,7 +200,7 @@ fn collect_proven_pure_let_receiver_calls(
     let mut scoped = locals.clone();
     let mut trial_subst = subst.clone();
     for (index, (pattern, value)) in expr.patterns.iter().zip(expr.children.iter()).enumerate() {
-        collect_proven_pure_receiver_calls(value, &scoped, ctx, &trial_subst, calls);
+        collect_pure_calls(value, &scoped, ctx, &trial_subst, calls);
         let mut errors = Vec::new();
         let value_type = infer_syntax_expr(value, &scoped, ctx, &mut trial_subst, &mut errors);
         let binding_type = apply_subst(&value_type, &trial_subst);
@@ -202,12 +213,12 @@ fn collect_proven_pure_let_receiver_calls(
             &mut trial_subst,
         );
         if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {
-            collect_proven_pure_receiver_calls(guard, &scoped, ctx, &trial_subst, calls);
+            collect_pure_calls(guard, &scoped, ctx, &trial_subst, calls);
             refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &mut trial_subst);
         }
     }
 
-    collect_proven_pure_receiver_calls(
+    collect_pure_calls(
         &expr.children[expr.patterns.len()],
         &scoped,
         ctx,
@@ -216,9 +227,9 @@ fn collect_proven_pure_let_receiver_calls(
     );
     for clause in &expr.clauses {
         if let Some(guard) = clause.guard.as_deref() {
-            collect_proven_pure_receiver_calls(guard, locals, ctx, subst, calls);
+            collect_pure_calls(guard, locals, ctx, subst, calls);
         }
-        collect_proven_pure_receiver_calls(&clause.body, locals, ctx, subst, calls);
+        collect_pure_calls(&clause.body, locals, ctx, subst, calls);
     }
     true
 }

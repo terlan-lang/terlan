@@ -5,6 +5,22 @@ use crate::support::test_fs::TestDirectory;
 use crate::{CliCommand, CliState};
 
 pub(crate) fn assert_source_checks(module: &str, contents: &str, entries: &[&str]) {
+    with_source_image(module, contents, |shard, helpers| {
+        for entry in entries {
+            assert_eq!(
+                execute_call(shard, helpers, entry, &[]).unwrap(),
+                ReplValue::Bool(true),
+                "{module}.{entry}"
+            );
+        }
+    });
+}
+
+pub(super) fn with_source_image(
+    module: &str,
+    contents: &str,
+    check: impl FnOnce(&mut PureNativeExecutionShard, &mut VmPackageNativeHelpers),
+) {
     let directory = TestDirectory::new("package-source", module);
     let source = directory.join(&format!("{module}.terl"));
     std::fs::write(&source, contents).unwrap();
@@ -25,13 +41,7 @@ pub(crate) fn assert_source_checks(module: &str, contents: &str, entries: &[&str
     let mut shard =
         PureNativeExecutionShard::load_image(&output.join(format!("vm/{module}.tvm"))).unwrap();
     let mut helpers = VmPackageNativeHelpers::default();
-    for entry in entries {
-        assert_eq!(
-            execute_call(&mut shard, &mut helpers, entry, &[]).unwrap(),
-            ReplValue::Bool(true),
-            "{module}.{entry}"
-        );
-    }
+    check(&mut shard, &mut helpers);
     assert!(
         helpers.helpers.is_empty(),
         "copied-value calls must not spawn native helpers"

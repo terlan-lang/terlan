@@ -661,6 +661,12 @@ fn platform_metrics_use_the_vm_capability_path_not_direct_std() {
 
 #[test]
 fn bounded_process_operations_are_vm_owned_direct_capabilities() {
+    assert!(super::direct_std::supports(
+        "std.system.process.open_stream"
+    ));
+    assert!(super::direct_std::supports(
+        "std.system.process.stream_step"
+    ));
     assert!(super::direct_std::supports("std.system.process.run"));
     assert!(super::direct_std::supports("std.system.process.run_many"));
     assert!(super::direct_std::supports(

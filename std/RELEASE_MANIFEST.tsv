@@ -31,6 +31,8 @@ module	std.collections.Map	std/collections/Map.terl	tests/std/RELEASE_API_TESTS.
 module	std.collections.Set	std/collections/Set.terl	tests/std/RELEASE_API_TESTS.tsv	std.collections.Set.html
 module	std.crypto.Hash	std/crypto/Hash.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Hash.html
 module	std.crypto.Entropy	std/crypto/Entropy.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Entropy.html
+module	std.crypto.Password	std/crypto/Password.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Password.html
+module	std.crypto.Aead	std/crypto/Aead.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Aead.html
 module	std.crypto.Ed25519	std/crypto/Ed25519.terl	tests/std/RELEASE_API_TESTS.tsv	std.crypto.Ed25519.html
 module	std.data.Json	std/data/Json.terl	tests/std/RELEASE_API_TESTS.tsv	std.data.Json.html
 module	std.data.Toml	std/data/Toml.terl	tests/std/RELEASE_API_TESTS.tsv	std.data.Toml.html

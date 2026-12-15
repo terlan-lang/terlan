@@ -26,6 +26,7 @@ pub(super) fn frame_from_status(
         8 => (TvmTransitionOperation::Send, 2),
         9 => (TvmTransitionOperation::Receive, 0),
         10 => (TvmTransitionOperation::Spawn, 1),
+        35 => (TvmTransitionOperation::SpawnDetached, 1),
         11 => (TvmTransitionOperation::Timer, 1),
         12 => (TvmTransitionOperation::Link, 1),
         13 => (TvmTransitionOperation::Monitor, 1),

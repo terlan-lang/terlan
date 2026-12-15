@@ -17,6 +17,8 @@ impl PureNativeExecutionShard {
         args: &[ReplValue],
     ) -> Result<PureNativeExecution, String> {
         self.require_routable("fixed_owner_call")?;
+        self.actors
+            .set_request_context(owner, crate::service_foundation::current_request_context())?;
         #[cfg(test)]
         self.trace
             .push(super::NativeShardDispatchEvent::Entry { owner });
@@ -95,6 +97,8 @@ impl PureNativeExecutionShard {
     ) -> Result<ReplValue, String> {
         debug_assert!(self.actors.is_alive(owner));
         debug_assert!(self.supervisor.is_routable());
+        self.actors
+            .set_request_context(owner, crate::service_foundation::current_request_context())?;
         let result = (|| {
             #[cfg(test)]
             self.trace

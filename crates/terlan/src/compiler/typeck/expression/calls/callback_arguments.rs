@@ -1,6 +1,6 @@
-//! Context for anonymous functions passed to a declared callable.
+//! Context for anonymous functions and overloaded module members passed to a declared callable.
 
-use super::super::function_inference::contextual_call_parameters;
+use super::super::function_inference::contextual_argument_types;
 use super::*;
 
 pub(super) fn needs_context(expr: &SyntaxExprOutput) -> bool {
@@ -23,7 +23,7 @@ pub(super) fn parameters(
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
-) -> Option<Vec<Vec<Type>>> {
+) -> Option<Vec<Type>> {
     if let Some(receiver) = receiver {
         let method = expr.children.first()?.text.as_deref()?;
         if let Some(call) = dependent_key_call(expr, method, receiver, arguments, ctx, subst) {
@@ -36,7 +36,7 @@ pub(super) fn parameters(
                 )
                 .collect::<Vec<_>>();
             let scheme = receiver_call_scheme(&call.projected, ctx);
-            return contextual_call_parameters(&scheme, &arguments, &[], ctx, subst)
+            return contextual_argument_types(&scheme, &arguments, &[], ctx, subst)
                 .map(|parameters| parameters.into_iter().skip(1).collect());
         }
         if let Some(parameters) =
@@ -118,7 +118,7 @@ fn projected_parameters(
     receiver: &Type,
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
-) -> Option<Vec<Vec<Type>>> {
+) -> Option<Vec<Type>> {
     let receiver = apply_subst(receiver, subst);
     if matches!(receiver, Type::Dynamic | Type::Var(_)) {
         return None;
@@ -128,7 +128,7 @@ fn projected_parameters(
     let receiver = qualify_imported_named_heads(&receiver, ctx);
     let mut selected: Option<(
         &crate::support::js_binding_registry::FixedKeyOperation,
-        Vec<Vec<Type>>,
+        Vec<Type>,
     )> = None;
     for operation in operations {
         let tail = &arguments[operation.consumed()..];
@@ -155,7 +155,7 @@ fn projected_parameters(
         }
     }
     let (operation, mut parameters) = selected?;
-    let mut keys = vec![Vec::new(); operation.consumed()];
+    let mut keys = vec![Type::Dynamic; operation.consumed()];
     keys.append(&mut parameters);
     Some(keys)
 }
@@ -168,7 +168,7 @@ fn for_signature(
     receiver: Option<Type>,
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
-) -> Option<Vec<Vec<Type>>> {
+) -> Option<Vec<Type>> {
     let receiver_count = usize::from(receiver.is_some());
     let mut known = vec![Type::Dynamic; scheme.params.len()];
     if let Some(receiver) = receiver {
@@ -184,11 +184,11 @@ fn for_signature(
         *known.get_mut(slot)? = qualify_imported_named_heads(argument, ctx);
         slots.push(slot);
     }
-    let mut parameters = contextual_call_parameters(scheme, &known, &expr.type_args, ctx, subst)?;
+    let mut parameters = contextual_argument_types(scheme, &known, &expr.type_args, ctx, subst)?;
     Some(
         slots
             .into_iter()
-            .map(|slot| std::mem::take(&mut parameters[slot]))
+            .map(|slot| std::mem::replace(&mut parameters[slot], Type::Dynamic))
             .collect(),
     )
 }

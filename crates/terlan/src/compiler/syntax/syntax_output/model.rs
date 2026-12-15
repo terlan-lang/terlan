@@ -221,6 +221,8 @@ pub struct SyntaxTraitConstOutput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 /// Data describing syntax impl const output.
 pub struct SyntaxImplConstOutput {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
     pub name: String,
     pub annotation: Option<SyntaxTypeOutput>,
     pub value: SyntaxExprOutput,
@@ -369,6 +371,8 @@ pub struct SyntaxTraitMethodOutput {
 /// Inputs: parsed impl method. Output: signature and clauses. Transformation:
 /// normalizes implementation clauses for typechecking and trait conformance.
 pub struct SyntaxImplMethodOutput {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
     pub name: String,
     #[serde(default)]
     pub has_receiver: bool,

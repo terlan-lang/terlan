@@ -26,6 +26,8 @@ pub struct WebSocketEndpointPlan<C> {
     max_frame_bytes: usize,
     binary_payload_policy: BinaryPayloadPolicy,
     callbacks: Option<WebSocketCallbacks<C>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    broadcast: Option<(crate::broadcast::Topic, C)>,
     pairing: Option<Box<WebSocketPairing<C>>>,
 }
 
@@ -40,6 +42,8 @@ impl<'de, C: serde::Deserialize<'de>> serde::Deserialize<'de> for WebSocketEndpo
             callbacks: Option<WebSocketCallbacks<C>>,
             #[serde(default)]
             pairing: Option<Box<WebSocketPairing<C>>>,
+            #[serde(default)]
+            broadcast: Option<(crate::broadcast::Topic, C)>,
         }
         let wire = Wire::deserialize(deserializer)?;
         let mut plan = Self::new(wire.max_pending_frames, wire.max_frame_bytes)
@@ -50,6 +54,11 @@ impl<'de, C: serde::Deserialize<'de>> serde::Deserialize<'de> for WebSocketEndpo
         if let Some(pairing) = wire.pairing {
             plan = plan
                 .with_pairing(*pairing)
+                .map_err(serde::de::Error::custom)?;
+        }
+        if let Some((topic, inbound)) = wire.broadcast {
+            plan = plan
+                .with_broadcast(topic, inbound)
                 .map_err(serde::de::Error::custom)?;
         }
         Ok(plan)
@@ -113,6 +122,7 @@ impl<C> WebSocketEndpointPlan<C> {
                 close: map(callbacks.close),
                 cancellation: map(callbacks.cancellation),
             }),
+            broadcast: self.broadcast.map(|(topic, inbound)| (topic, map(inbound))),
             pairing: self
                 .pairing
                 .map(|pairing| Box::new(pairing.map_callbacks(map))),
@@ -146,6 +156,7 @@ impl<C> WebSocketEndpointPlan<C> {
             binary_payload_policy: BinaryPayloadPolicy::Reject,
             callbacks: None,
             pairing: None,
+            broadcast: None,
         })
     }
 
@@ -154,7 +165,7 @@ impl<C> WebSocketEndpointPlan<C> {
         mut self,
         callbacks: WebSocketCallbacks<C>,
     ) -> Result<Self, WebSocketPlanError> {
-        if self.pairing.is_some() {
+        if self.pairing.is_some() || self.broadcast.is_some() {
             return Err(WebSocketPlanError::CallbacksConflict);
         }
         if self.callbacks.is_some() {
@@ -174,7 +185,7 @@ impl<C> WebSocketEndpointPlan<C> {
         mut self,
         pairing: WebSocketPairing<C>,
     ) -> Result<Self, WebSocketPlanError> {
-        if self.callbacks.is_some() {
+        if self.callbacks.is_some() || self.broadcast.is_some() {
             return Err(WebSocketPlanError::PairingConflict);
         }
         if self.pairing.is_some() {
@@ -187,6 +198,28 @@ impl<C> WebSocketEndpointPlan<C> {
     /// Returns the optional source-declared two-peer delivery policy.
     pub fn pairing(&self) -> Option<&WebSocketPairing<C>> {
         self.pairing.as_deref()
+    }
+
+    /// Select a bounded topic instead of ordinary or paired callbacks.
+    pub fn with_broadcast(
+        mut self,
+        topic: crate::broadcast::Topic,
+        inbound: C,
+    ) -> Result<Self, WebSocketPlanError> {
+        if self.broadcast.is_some()
+            || self.callbacks.is_some()
+            || self.pairing.is_some()
+            || !topic.valid()
+        {
+            return Err(WebSocketPlanError::InvalidBroadcast);
+        }
+        self.broadcast = Some((topic, inbound));
+        Ok(self)
+    }
+
+    /// The server-selected broadcast topic and source frame transformer.
+    pub fn broadcast(&self) -> Option<&(crate::broadcast::Topic, C)> {
+        self.broadcast.as_ref()
     }
 
     /// Returns the binary payload policy for this endpoint plan.

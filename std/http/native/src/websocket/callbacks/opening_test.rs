@@ -40,6 +40,7 @@ fn opening_waits_for_source_and_transfers_only_a_completed_session() {
     drop(opening);
     assert!(session.is_open());
     assert!(!session.is_waiting());
+    assert_eq!(session.executor().finished_work, 0);
     assert_eq!(
         session.executor().calls,
         [(WebSocketEvent::Open, Some(V::Int(1)), vec![])]
@@ -125,6 +126,7 @@ fn absent_open_callback_is_optional_but_closed_sessions_are_rejected() {
     ))
     .unwrap();
     assert!(session.is_open());
+    assert_eq!(session.executor().finished_work, 0);
     assert_eq!(
         session.executor().calls,
         [(WebSocketEvent::Open, None, vec![])]

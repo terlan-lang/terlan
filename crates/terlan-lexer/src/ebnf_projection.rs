@@ -272,11 +272,16 @@ pub fn project(
                 ProjectionError::new("missing lexical contract", token.start, end)
             })?;
             if !pattern.is_match(&source[token.start..end]) {
-                return Err(ProjectionError::new(
-                    "invalid literal or identifier",
-                    token.start,
-                    end,
-                ));
+                let message = match token.kind {
+                    TokenKind::Float if token.text.contains('_') => {
+                        "floating-point literals cannot contain underscores. Remove the digit separators"
+                    }
+                    TokenKind::Int if token.text.contains('_') => {
+                        "place a single underscore between digits in an integer literal"
+                    }
+                    _ => "invalid literal or identifier",
+                };
+                return Err(ProjectionError::new(message, token.start, end));
             }
         }
         result.push(ProjectedToken {

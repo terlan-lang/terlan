@@ -275,6 +275,19 @@ impl PureNativeBoundary {
             });
         }
         let (capability, operation) = capability_identity(arguments[0])?;
+        // Streaming calls share the actor's resource registry across suspensions.
+        // Retain the typed request for direct_std instead of using stateless dispatch.
+        if matches!(arguments[0], 67 | 68) {
+            let ty = fixed_capability_argument_type(arguments[0], 0)?;
+            let value = backend.decode_transition_value(context, &ty, arguments[4])?;
+            return Ok(PureNativeCapabilityRequest {
+                capability,
+                operation,
+                arguments: Vec::new(),
+                package_arguments: Some(vec![value]),
+                result_type,
+            });
+        }
         let boundary_arguments = arguments[4..]
             .iter()
             .enumerate()
@@ -348,7 +361,10 @@ impl PureNativeBoundary {
         if operation == TvmTransitionOperation::Supervision {
             return self.resume_supervision(actors, context, suspension);
         }
-        let spawn_export = if matches!(operation, TvmTransitionOperation::Spawn) {
+        let spawn_export = if matches!(
+            operation,
+            TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached
+        ) {
             Some(self.resolve_spawn_export(arguments[0])?)
         } else {
             None
@@ -357,10 +373,13 @@ impl PureNativeBoundary {
             (&operation, arguments.len()),
             (TvmTransitionOperation::Send, 5) | (TvmTransitionOperation::Receive, 3)
         );
-        let resident_recipient = matches!(operation, TvmTransitionOperation::Send)
-            .then(|| arguments.first().copied())
-            .flatten()
-            .and_then(|value| u64::try_from(value).ok());
+        let resident_recipient = matches!(
+            operation,
+            TvmTransitionOperation::Send | TvmTransitionOperation::Cancellation
+        )
+        .then(|| arguments.first().copied())
+        .flatten()
+        .and_then(|value| u64::try_from(value).ok());
         let mut consumed_mailbox_fragment = None;
         let transition_result = if operation == TvmTransitionOperation::FailureTyped {
             let backend = self.backend.as_deref().ok_or_else(|| {
@@ -693,6 +712,14 @@ impl PureNativeBoundary {
                 execution = match execution {
                     PureNativeExecution::Complete(_) => return Ok(true),
                     PureNativeExecution::Suspended(suspension) => {
+                        if matches!(
+                            suspension.operation(),
+                            TvmTransitionOperation::Timer | TvmTransitionOperation::Yield
+                        ) && child_context.runtime.host_schedules_spawned_work
+                        {
+                            child_context.park_resident_suspension(*suspension)?;
+                            return Ok(false);
+                        }
                         let parked_identity =
                             (suspension.request_id(), suspension.continuation_id());
                         let externally_blocked = waits_for_external_wake(&suspension.operation());
@@ -756,6 +783,9 @@ impl PureNativeBoundary {
         context: &mut PureNativeExecutionContext<'_>,
         owner_id: u64,
     ) -> Result<(), String> {
+        if context.runtime.wake_mailbox_wait(owner_id) {
+            return Ok(());
+        }
         let Some(suspension) = context.take_resident_suspension(owner_id) else {
             return Ok(());
         };
@@ -789,6 +819,14 @@ impl PureNativeBoundary {
                     return Ok(true);
                 }
                 PureNativeExecution::Suspended(suspension) => {
+                    if matches!(
+                        suspension.operation(),
+                        TvmTransitionOperation::Timer | TvmTransitionOperation::Yield
+                    ) && context.runtime.host_schedules_spawned_work
+                    {
+                        context.park_resident_suspension(*suspension)?;
+                        return Ok(false);
+                    }
                     let parked_identity = (suspension.request_id(), suspension.continuation_id());
                     let externally_blocked = waits_for_external_wake(&suspension.operation());
                     let resumed = {
@@ -853,6 +891,8 @@ fn fixed_capability_argument_type(
         (22, 0) => managed_capability_type("Named(std.system.Process.Command)"),
         (31, 0) => managed_capability_type("Named(std.system.Process.BatchRequest)"),
         (48, 0) => managed_capability_type("Named(std.system.Process.FramedRequest)"),
+        (67, 0) => managed_capability_type("Named(std.system.Process.StreamRequest)"),
+        (68, 0) => managed_capability_type("Named(std.system.Process.StreamAction)"),
         (54, 0) => managed_capability_type("List(Named(std.io.File.CopyPlan))"),
         (63, 0) => managed_capability_type("List(Named(std.io.File.TextWritePlan))"),
         (64, 0) => managed_capability_type("List(Named(std.io.File.BytesWritePlan))"),

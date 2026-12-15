@@ -5,6 +5,31 @@ use super::list_comprehension::{
 };
 
 #[test]
+fn trait_returned_local_list_reaches_native_comprehension() {
+    super::source_constructor_test::check_sources(&[
+        r#"module local_rule_list.
+import rules.{Codes, collect}.
+pub type Rule.
+pub impl Codes[Int] for Rule {
+    (rule: Rule) violations(value: Int): List[String] ->
+        if { value > 0 -> ["first", "second"]; _ -> [] }.
+}.
+pub check(): Bool -> collect(Rule, 1) == ["first", "second"] and collect(Rule, 0) == [].
+"#,
+        r#"module rules.
+import std.collections.List.
+pub trait Codes[Rule, Value] {
+    (rule: Rule) violations(value: Value): List[String].
+}.
+pub collect[Rule, Value](rule: Codes[Rule, Value], value: Value): List[String] ->
+    let codes = rule.violations(value);
+    let copied = codes;
+    [code | code <- copied].
+"#,
+    ]);
+}
+
+#[test]
 fn completed_guard_lowering_preserves_unrelated_function_identities() {
     for function in [
         "from_bool",

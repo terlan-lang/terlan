@@ -41,7 +41,7 @@ const REQUIRED_SOURCE_ANCHORS: &[&str] = &[
 ];
 
 const REQUIRED_GATE_TERMS: &[&str] = &[
-    "typed-template-render-mode-check: vm-live-template-client-protocol-check typed-template-interpolation-check",
+    "typed-template-render-mode-check: vm-live-template-stream-check typed-template-interpolation-check",
     "node editors/vscode/test/template_links_test.js",
     "typed_template_render_mode_test",
     "typed-template-render-mode",

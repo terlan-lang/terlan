@@ -229,6 +229,8 @@ fn compile_source_candidate(
         compatibility: compatibility.clone(),
     };
     let entry = HandlerCacheEntry {
+        #[cfg(unix)]
+        web_root: web_root.to_path_buf(),
         checksum,
         runtime: Arc::new(AotHandlerRuntime::load_with_aggregate_projections(
             expected_module.to_string(),
@@ -396,6 +398,8 @@ fn load_persisted_generation(
         .into());
     }
     Ok(Some(HandlerCacheEntry {
+        #[cfg(unix)]
+        web_root: web_root.to_path_buf(),
         checksum: generation.checksum.clone(),
         runtime: Arc::new(AotHandlerRuntime::load_with_aggregate_projections(
             generation.module.clone(),
@@ -642,20 +646,22 @@ fn compile_generation_helper(web_root: &Path, changed_paths: &[PathBuf]) -> Serv
         *daemon = None;
     }
     if daemon.is_none() {
-        *daemon = Some(spawn_compiler_daemon(web_root)?);
-    } else {
-        let daemon = daemon.as_mut().expect("checked compiler daemon");
-        let request = serde_json::to_vec(changed_paths).map_err(|error| {
-            format!("error[serve.aot.compiler_helper]: encode request: {error}")
-        })?;
-        daemon
-            .stdin
-            .write_all(&request)
-            .and_then(|()| daemon.stdin.write_all(b"\n"))
-            .and_then(|()| daemon.stdin.flush())
-            .map_err(|error| format!("error[serve.aot.compiler_helper]: send request: {error}"))?;
+        let mut started = spawn_compiler_daemon(web_root)?;
+        // The initial reply confirms readiness only. Even the first edit
+        // must be submitted and compiled before attempting activation.
+        read_compiler_daemon_result(&mut started)?;
+        *daemon = Some(started);
     }
-    read_compiler_daemon_result(daemon.as_mut().expect("compiler daemon is available"))
+    let daemon = daemon.as_mut().expect("compiler daemon is available");
+    let request = serde_json::to_vec(changed_paths)
+        .map_err(|error| format!("error[serve.aot.compiler_helper]: encode request: {error}"))?;
+    daemon
+        .stdin
+        .write_all(&request)
+        .and_then(|()| daemon.stdin.write_all(b"\n"))
+        .and_then(|()| daemon.stdin.flush())
+        .map_err(|error| format!("error[serve.aot.compiler_helper]: send request: {error}"))?;
+    read_compiler_daemon_result(daemon)
 }
 
 pub(in crate::commands::serve) fn stage_source_generation(

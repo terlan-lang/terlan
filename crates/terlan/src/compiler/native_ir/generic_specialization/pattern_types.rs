@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{CorePattern, CoreTupleTypeElem, CoreType};
 
 #[cfg(test)]
@@ -34,7 +35,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
 ) {
     let ty = match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Message") && args.len() == 1 =>
+            if standard_abi::message(constructor) && args.len() == 1 =>
         {
             &args[0]
         }
@@ -118,6 +119,49 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
     templates: &super::CallableTemplates,
     module: &str,
 ) {
+    if let CorePattern::Record { name, fields } = pattern {
+        let structural = templates.pattern_type(ty, module);
+        let candidates = match &structural {
+            CoreType::Union(items) => items.as_slice(),
+            other => std::slice::from_ref(other),
+        };
+        let qualify = |name: &str| {
+            if name.contains('.') {
+                name.to_owned()
+            } else {
+                format!("{module}.{name}")
+            }
+        };
+        let identity = qualify(name);
+        let candidates = candidates
+            .iter()
+            .filter(|candidate| {
+                let name = match candidate {
+                    CoreType::Named(name) | CoreType::Struct { name, .. } => name,
+                    CoreType::Apply { constructor, .. } => constructor,
+                    _ => return false,
+                };
+                qualify(name) == identity
+            })
+            .collect::<Vec<_>>();
+        for field in fields {
+            let mut types = Vec::new();
+            for candidate in &candidates {
+                if let Some(ty) = templates.field_type(candidate, &field.key, module) {
+                    if !types.contains(&ty) {
+                        types.push(ty);
+                    }
+                }
+            }
+            let ty = match types.len() {
+                0 => continue,
+                1 => types.pop().unwrap(),
+                _ => CoreType::Union(types),
+            };
+            bind_pattern_types_with_templates(&field.value, &ty, variables, templates, module);
+        }
+        return;
+    }
     let nominal = templates.nominal_inferred_type(ty.clone(), module);
     if nominal != *ty {
         bind_pattern_types(pattern, &nominal, variables);

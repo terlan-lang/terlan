@@ -16,6 +16,13 @@ pub trait AsyncHost {
         args: Vec<Self::Value>,
     ) -> impl Future<Output = Result<Self::Value, String>>;
     fn arity(&self, callable: &Self::Value) -> Option<usize>;
+    fn validate_callback(&self, callable: &Self::Value, arity: usize) -> Result<(), String> {
+        if self.arity(callable) == Some(arity) {
+            Ok(())
+        } else {
+            Err(format!("channel callback requires arity {arity}"))
+        }
+    }
     fn request(&self, params: &[(String, String)]) -> Self::Value;
     fn scalar(value: NativeValue) -> Self::Value;
     fn admit(&self, value: Self::Value) -> Result<Self::Response, String>;
@@ -33,6 +40,35 @@ pub async fn execute_suspendable<H: AsyncHost>(
     let RouterOutcome::Matched(dispatch) = router.dispatch(method, path)? else {
         return Err("error[serve_router]: source router did not match request".into());
     };
+    execute_dispatch(router, &dispatch, Some((method, declared_route)), host).await
+}
+
+/// Dispatches directly against an admitted router, without a manifest binding.
+/// Uses the same callback, recovery, and response admission pipeline as serving.
+/// An unmatched request returns `None`, leaving HTTP 404 construction to the host.
+/// HEAD selects an explicit HEAD route before falling back to GET. The host
+/// retains the original request method and owns body suppression. Dropping this future
+/// cancels the pending host call and does not start subsequent callbacks.
+pub async fn execute_request_suspendable<H: AsyncHost>(
+    router: &Router<H::Value>,
+    method: RouteMethod,
+    path: &str,
+    host: &H,
+) -> Result<Option<H::Response>, WebRouteError> {
+    let RouterOutcome::Matched(dispatch) = router.dispatch_request(method, path)? else {
+        return Ok(None);
+    };
+    execute_dispatch(router, &dispatch, None, host)
+        .await
+        .map(Some)
+}
+
+async fn execute_dispatch<H: AsyncHost>(
+    router: &Router<H::Value>,
+    dispatch: &RouteDispatch<H::Value>,
+    binding: Option<(RouteMethod, &str)>,
+    host: &H,
+) -> Result<H::Response, WebRouteError> {
     let pipeline = HandlerPipeline {
         middleware: &dispatch.middleware,
         response_middleware: &dispatch.response_middleware,
@@ -40,7 +76,9 @@ pub async fn execute_suspendable<H: AsyncHost>(
     };
     let request = host.request(&dispatch.route_params);
     let prepare_handler = || {
-        if dispatch.method != method || dispatch.route_pattern != declared_route {
+        if binding.is_some_and(|(method, declared_route)| {
+            dispatch.method != method || dispatch.route_pattern != declared_route
+        }) {
             return Err(failure(
                 "serve_router",
                 "manifest and source router routes disagree".into(),
@@ -52,7 +90,7 @@ pub async fn execute_suspendable<H: AsyncHost>(
                 "expected source HTTP handler".into(),
             ));
         };
-        let args = handler_arguments(request.clone(), &dispatch, host.arity(handler), H::scalar)
+        let args = handler_arguments(request.clone(), dispatch, host.arity(handler), H::scalar)
             .map_err(|error| failure("serve_router", error.into()))?;
         Ok((handler.clone(), args))
     };

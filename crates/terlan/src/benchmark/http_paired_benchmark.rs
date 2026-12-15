@@ -219,7 +219,7 @@ fn run() -> Result<PathBuf, String> {
             "stack": "http-adapter-and-shard-dispatch isolation lane",
             "stream": "persistent-small-body keep-alive lane",
             "socket": "maintained c1/c100/c1000 loopback lanes",
-            "note": "the removed checked-CoreIR interpreter commands are not resurrected; every live lane executes a compiled Terlan AOT image"
+            "note": "Terlan workloads execute a compiled native image"
         }),
         runtime_architecture: serde_json::json!({
             "readinessOwner": "Terlan VM reactor owners",
@@ -275,7 +275,6 @@ fn run_aot(
     let mut command = benchmark_command(benchmark);
     command
         .arg("http-aot-performance")
-        .env("TERLAN_BENCH_HTTP_AOT_LANE", "native-aot")
         .env("TERLAN_BENCH_HTTP_AOT_TERLC_BIN", server)
         .env("TERLAN_COMPILER", compiler)
         .env("TERLAN_BENCH_HTTP_AOT_OUTPUT", output);

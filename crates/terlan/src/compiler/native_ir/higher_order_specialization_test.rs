@@ -225,6 +225,7 @@ fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
     super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
         &mut core,
         &mut budget,
+        &Default::default(),
     )
     .expect("leave forwarding recursion for context specialization");
     super::higher_order_context::specialize_higher_order_contexts(&mut core, &mut budget)
@@ -272,4 +273,119 @@ fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
         };
         assert_eq!(function, &clone_name);
     }
+}
+
+#[test]
+fn private_helpers_accept_computed_callback_values() {
+    super::source_constructor_test::check_sources(&[r#"
+module private_factory_callbacks.
+import std.core.Option.{None, Some}.
+import std.core.Option.
+at_least(minimum: Int): (Int) -> Bool -> (value: Int) -> value >= minimum.
+apply(value: Int, predicate: (Int) -> Bool): Bool -> predicate(value).
+select(minimum: Option[Int]): (Int) -> Bool ->
+    case minimum { Some(value) -> at_least(value); None -> at_least(0) }.
+pub check(): Bool ->
+    apply(7, at_least(5)) and not apply(3, at_least(5))
+        and apply(7, if { true -> at_least(5); _ -> at_least(8) })
+        and apply(7, select(Some(5))) and not apply(-1, select(None)).
+"#]);
+}
+
+#[test]
+fn private_helper_binds_a_factory_once_before_repeated_invocation() {
+    let mut core = core(
+        r#"
+module factory_evaluation.
+factory(offset: Int): (Int) -> Int -> (value: Int) -> value + offset.
+twice(callback: (Int) -> Int): Int -> callback(1) + callback(2).
+pub answer(): Int -> twice(factory(10)).
+"#,
+    );
+    specialize_higher_order_helpers(&mut core).expect("computed callback argument");
+    let answer = core
+        .functions
+        .iter()
+        .find(|function| function.name == "answer")
+        .unwrap();
+    let body = answer.clauses[0].body.core_expr.as_ref().unwrap();
+    let mut factory_calls = 0;
+    super::application::dynamic_targets::walk_expressions(body, &mut |expression| {
+        if matches!(expression, crate::terlan_typeck::CoreExpr::Call { function, .. } if function == "factory")
+        {
+            factory_calls += 1;
+        }
+    });
+    assert_eq!(
+        factory_calls, 1,
+        "factory evaluation must not be copied into callback invocations"
+    );
+}
+
+#[test]
+fn returned_handlers_own_zero_argument_callback_parameters() {
+    super::source_constructor_test::check_sources(&[r#"
+module captured_provider.
+pub struct Endpoint { handle: () -> String }.
+provider(): String -> "first".
+endpoint(access: () -> String): Endpoint -> Endpoint {handle: (() -> access())}.
+pub check(): Bool ->
+    let first = endpoint(provider);
+    let second = endpoint(() -> "second");
+    let first_handler = first.handle;
+    let second_handler = second.handle;
+    first_handler() == "first" and second_handler() == "second" and first_handler() == "first".
+"#]);
+}
+
+#[test]
+fn callback_capture_analysis_respects_lambda_shadowing_and_direct_calls() {
+    use crate::terlan_typeck::{CoreExpr, CorePattern};
+    let invocation = || CoreExpr::Call {
+        type_args: Vec::new(),
+        function: "access".into(),
+        args: Vec::new(),
+    };
+    for (params, captured) in [
+        (Vec::new(), true),
+        (vec![CorePattern::Var("access".into())], false),
+    ] {
+        let mut expression = CoreExpr::Lam {
+            parameter_types: Vec::new(),
+            params,
+            body: Box::new(invocation()),
+        };
+        super::higher_order_specialization::preserve_captured_callable_uses(&mut expression, false);
+        assert_eq!(
+            super::free_variables(&expression).contains("access"),
+            captured
+        );
+    }
+    let mut immediate = CoreExpr::FunctionCall {
+        callee: Box::new(CoreExpr::Var("access".into())),
+        args: Vec::new(),
+    };
+    super::higher_order_specialization::preserve_captured_callable_uses(&mut immediate, false);
+    assert!(!super::free_variables(&immediate).contains("access"));
+}
+
+#[test]
+fn qualified_callback_helper_retains_its_owned_closure_signature() {
+    super::source_constructor_test::check_source_roots(
+        &[
+            r#"
+module callback_owner.
+pub struct Wrapper[Item] { item: Item }.
+apply(callback: (Int) -> Int): Int -> callback(3).
+pub (box: Wrapper[Item]) adjust(amount: Int): Int ->
+    apply((value: Int) -> value + amount).
+"#,
+            r#"
+module callback_client.
+import callback_owner.Wrapper.
+pub check(): Bool -> Wrapper(item = 1).adjust(2) == 5.
+"#,
+        ],
+        &[1],
+    );
 }

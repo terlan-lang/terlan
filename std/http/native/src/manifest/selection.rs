@@ -31,10 +31,42 @@ pub struct EndpointMatch<'a> {
 }
 
 impl<'a> RouteTable<'a> {
-    /// Exact WebSocket paths reserve upgrade admission before asset lookup.
-    /// Method/version/header rejection belongs to the maintained handshake.
+    /// Matching WebSocket paths reserve handshake admission before asset lookup.
+    /// Explicit method routes and more-specific HTTP routes retain precedence.
+    pub fn websocket_for_method(&self, method: &str, path: &str) -> Option<&'a WebSocketRoute> {
+        let candidates: Vec<_> = self
+            .websockets
+            .iter()
+            .map(|row| (Some(row), "GET", row.route.as_str()))
+            .chain(
+                self.handlers
+                    .iter()
+                    .map(|row| (None, row.method.as_str(), row.route.as_str())),
+            )
+            .chain(self.sse.iter().map(|row| (None, "GET", row.route.as_str())))
+            .chain(
+                self.static_responses
+                    .iter()
+                    .map(|row| (None, row.method.as_str(), row.route.as_str())),
+            )
+            .chain(
+                self.file_responses
+                    .iter()
+                    .map(|row| (None, row.method.as_str(), row.route.as_str())),
+            )
+            .collect();
+        if let Some(selected) = select_route(&candidates, method, path, |row| (row.1, row.2)) {
+            return selected.route.0;
+        }
+        // A reserved upgrade URL still rejects unsupported methods through the
+        // maintained handshake when no explicit HTTP method route handles them.
+        select_route(&candidates, "GET", path, |row| (row.1, row.2))
+            .and_then(|selected| selected.route.0)
+    }
+
+    /// Selects the GET upgrade route using the shared route-pattern grammar.
     pub fn websocket(&self, path: &str) -> Option<&'a WebSocketRoute> {
-        self.websockets.iter().find(|row| row.route == path)
+        self.websocket_for_method("GET", path)
     }
 
     /// Hosts may cache handler-only results against their manifest generation.

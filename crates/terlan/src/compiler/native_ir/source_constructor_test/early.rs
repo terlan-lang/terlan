@@ -145,11 +145,13 @@ fn typed_scalar_owner_defers_nested_case_to_control_lowering() {
         scrutinee: Box::new(crate::terlan_typeck::CoreExpr::Int(1)),
         clauses: vec![
             crate::terlan_typeck::CoreCaseClause {
+                binding_success: false,
                 pattern: crate::terlan_typeck::CorePattern::Int(1),
                 guard: None,
                 body: crate::terlan_typeck::CoreExpr::Var("true".to_string()),
             },
             crate::terlan_typeck::CoreCaseClause {
+                binding_success: false,
                 pattern: crate::terlan_typeck::CorePattern::Wildcard,
                 guard: None,
                 body: crate::terlan_typeck::CoreExpr::Var("false".to_string()),
@@ -422,7 +424,7 @@ pub trait Mapper[F[_, _]] {
     (value: F[A, E]) map[A, B, E](transform: (A) -> B): F[B, E].
     (value: F[A, E]) map_error[A, E, G](transform: (E) -> G): F[A, G].
 }.
-pub impl Mapper[Result] for Result {
+pub impl Mapper for Result {
     (value: Result[A, E]) map(transform: (A) -> B): Result[B, E] ->
         case value { Ok(x) -> Ok(transform(x)); Err(reason) -> Err(reason) }.
     (value: Result[A, E]) map_error(transform: (E) -> G): Result[A, G] ->

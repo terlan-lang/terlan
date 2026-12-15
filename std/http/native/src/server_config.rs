@@ -12,6 +12,7 @@ pub const DEFAULT_SERVE_HOST: &str = "127.0.0.1";
 pub const DEFAULT_SERVE_PORT: u16 = 3000;
 pub const DEFAULT_POLL_MS: u64 = 500;
 pub const DEFAULT_MAX_BODY_BYTES: u64 = 8 * 1024 * 1024;
+pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 30_000;
 
 pub const SERVE_CONFIG_SCHEMA: &str = "terlan-vm-serve-config-v1";
 
@@ -163,7 +164,7 @@ impl MutableConfig {
             max_request_bytes: 10 * 1024 * 1024,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             max_header_bytes: 64 * 1024,
-            request_timeout_ms: 30_000,
+            request_timeout_ms: DEFAULT_REQUEST_TIMEOUT_MS,
             idle_timeout_ms: 60_000,
             queue_capacity: 4_096,
             handler_pool_size,

@@ -49,7 +49,7 @@ pub fn sha256_nul_separated<S: AsRef<str>>(fields: &[S]) -> String {
 }
 
 /// Encodes digest bytes independently of the hash library's array wrapper.
-fn hex_digest(bytes: &[u8]) -> String {
+pub(crate) fn hex_digest(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     bytes
         .iter()

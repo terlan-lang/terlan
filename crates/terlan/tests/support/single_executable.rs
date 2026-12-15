@@ -19,6 +19,19 @@ pub main(): Unit -> Console.println(case Arguments.get(0) {
 }).
 "#;
 
+const COMBINED: &str = r#"module app.Main.
+import std.io.Console.
+import std.system.Arguments.
+import std.core.Option.{Some, None}.
+pub type ExitStatus = {Atom["exit_status"], code: Int}.
+pub main(): ExitStatus ->
+    let printed = Console.println("42");
+    case Arguments.get(0) {
+        Some("probe") -> ExitStatus(17);
+        _ -> ExitStatus(2)
+    }.
+"#;
+
 const SERVICE: &str = r#"module app.Web.
 import std.http.{Request, Response, Router}.
 import std.http.{Request, Response, Router}.
@@ -58,7 +71,10 @@ fn build_and_relocate_with_legacy(
     fs::write(project.join("terlan.toml"),
         "[package]\nname = \"app\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"terlan-vm\"\n").unwrap();
     fs::write(project.join(format!("src/app/{module}.terl")), source).unwrap();
-    if module == "Web" {
+    if source == COMBINED {
+        fs::write(project.join("src/app/Web.terl"), SERVICE).unwrap();
+    }
+    if module == "Web" || source == COMBINED {
         fs::create_dir_all(project.join("assets")).unwrap();
         fs::write(project.join("assets/site.txt"), b"embedded static asset").unwrap();
         let mut manifest = fs::OpenOptions::new()
@@ -219,17 +235,39 @@ fn compiled_application_executes_with_compiler_and_stdlib_hidden() {
 }
 
 #[test]
+fn combined_executable_keeps_command_status_separate_from_stdout_and_serves_by_default() {
+    let root = tempfile::tempdir().unwrap();
+    let executable = build_and_relocate(root.path(), "Main", COMBINED);
+    for (argument, code) in [("probe", 17), ("missing", 2)] {
+        let output = Command::new(&executable)
+            .arg(argument)
+            .current_dir(root.path())
+            .env_clear()
+            .env("PATH", root.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert_eq!(output.stdout, b"42\n");
+    }
+    assert_deployed_service(root.path(), &executable);
+}
+
+#[test]
 fn compiled_service_serves_after_only_its_executable_is_deployed() {
     let root = tempfile::tempdir().unwrap();
     let executable = build_and_relocate(root.path(), "Web", SERVICE);
+    assert_deployed_service(root.path(), &executable);
+}
+
+fn assert_deployed_service(root: &Path, executable: &Path) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
-    let log_path = root.path().join("server.log");
+    let log_path = root.join("server.log");
     let log = fs::File::create(&log_path).unwrap();
     #[cfg(target_os = "linux")]
     let mut command = {
-        let mut command = sandbox(&executable);
+        let mut command = sandbox(executable);
         command.args([
             "--setenv",
             "TERLAN_SERVE_COMPILER_DAEMON",
@@ -243,7 +281,7 @@ fn compiled_service_serves_after_only_its_executable_is_deployed() {
     };
     #[cfg(not(target_os = "linux"))]
     let mut command = {
-        let mut command = Command::new(&executable);
+        let mut command = Command::new(executable);
         command
             .env("TERLAN_SERVE_COMPILER_DAEMON", "1")
             .env("PORT", address.port().to_string())
@@ -296,4 +334,86 @@ fn compiled_service_serves_after_only_its_executable_is_deployed() {
     stream.read_to_string(&mut asset).unwrap();
     assert!(asset.starts_with("HTTP/1.1 200"), "{asset}");
     assert!(asset.contains("embedded static asset"), "{asset}");
+}
+
+/// A successful numeric return is data. Only a tagged status controls the shell.
+#[test]
+fn cli_prints_nested_arguments_without_using_integer_results_as_status() {
+    let root = tempfile::tempdir().unwrap();
+    let executable = build_and_relocate(
+        root.path(),
+        "Main",
+        r#"module app.Main.
+import std.core.Option.{Some}.
+import std.system.Arguments.
+import std.io.Console.{println}.
+pub main(): Int ->
+    let _line = println(Arguments.count().to_string());
+    let _arg = println(case Arguments.get(0) { Some(value) -> value; _ -> "none" });
+    case {Arguments.count(), Arguments.get(0)} {
+        {1, Some("valid")} -> 0;
+        {0, _} -> 2;
+        _ -> 3
+    }.
+"#,
+    );
+    for (arguments, expected) in [
+        (vec![], "0\nnone\n"),
+        (vec!["valid"], "1\nvalid\n"),
+        (vec!["other"], "1\nother\n"),
+    ] {
+        let output = ProcessControl::new(Duration::from_secs(15))
+            .capture_output_result(Command::new(&executable).args(arguments), 4096, |_| Ok(()))
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert_eq!(output.stdout, expected.as_bytes());
+        assert!(output.stderr.is_empty(), "{output:?}");
+    }
+}
+
+#[test]
+fn cli_honors_explicit_status_without_printing_it_or_truncating_it() {
+    let root = tempfile::tempdir().unwrap();
+    let executable = build_and_relocate(
+        root.path(),
+        "Main",
+        r#"module app.Main.
+import std.core.Option.{Some}.
+import std.system.Arguments.
+import std.io.Console.{println}.
+pub type ExitStatus = {Atom["exit_status"], code: Int}.
+pub main(): ExitStatus ->
+    let _line = println("42");
+    case Arguments.get(0) {
+        Some("zero") -> ExitStatus(0);
+        Some("last") -> ExitStatus(255);
+        Some("negative") -> ExitStatus(-1);
+        Some("large") -> ExitStatus(256);
+        _ -> ExitStatus(17)
+    }.
+"#,
+    );
+    for (arg, expected) in [
+        ("zero", Some(0)),
+        ("other", Some(17)),
+        ("last", Some(255)),
+        ("negative", None),
+        ("large", None),
+    ] {
+        let output = ProcessControl::new(Duration::from_secs(15))
+            .capture_output_result(Command::new(&executable).arg(arg), 4096, |_| Ok(()))
+            .unwrap();
+        if let Some(code) = expected {
+            assert_eq!(output.status.code(), Some(code), "{output:?}");
+            assert_eq!(output.stdout, b"42\n");
+            assert!(output.stderr.is_empty(), "{output:?}");
+        } else {
+            assert!(!output.status.success(), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("application exit status outside 0..255"),
+                "{output:?}"
+            );
+        }
+    }
 }

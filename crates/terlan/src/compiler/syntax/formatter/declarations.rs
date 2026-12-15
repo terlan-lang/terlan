@@ -799,6 +799,11 @@ pub(super) fn format_trait_impl_decl(trait_impl: &TraitImplDecl) -> String {
     out.push_str(&format_type_expr(&trait_impl.for_type));
     out.push_str(" {\n");
     for constant in &trait_impl.constants {
+        let docs = format_docs(&constant.docs, 1);
+        if !docs.is_empty() {
+            out.push_str(&docs);
+            out.push('\n');
+        }
         out.push_str("    const ");
         out.push_str(&constant.name);
         if let Some(annotation) = &constant.annotation {

@@ -128,7 +128,7 @@ pub trait ToSet[Source, T] {
 /**
  * Enables `to_set()` chaining on a portable list.
  */
-pub impl ToSet[List[T], T] for List[T] {
+pub impl ToSet[T] for List[T] {
     (values: List[T]) to_set(): Set[T] ->
         from_list(values).
 }.

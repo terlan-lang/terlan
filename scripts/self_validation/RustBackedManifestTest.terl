@@ -234,6 +234,8 @@ allowed_crate(value: String): Bool ->
         or value == "url"
         or value == "rand_chacha"
         or value == "getrandom"
+        or value == "argon2"
+        or value == "ring"
         or value == "regex"
         or value == "std::http"
         or value == "postgres-native"
@@ -723,6 +725,8 @@ expected_source(module_name: String): String ->
         "std.crypto.Ed25519" -> "std/crypto/Ed25519.terl";
         "std.crypto.Hash" -> "std/crypto/Hash.terl";
         "std.crypto.Entropy" -> "std/crypto/Entropy.terl";
+        "std.crypto.Password" -> "std/crypto/Password.terl";
+        "std.crypto.Aead" -> "std/crypto/Aead.terl";
         "std.encoding.Base64" -> "std/encoding/Base64.terl";
         "std.encoding.Md5" -> "std/encoding/Md5.terl";
         "std.io.Path" -> "std/io/Path.terl";

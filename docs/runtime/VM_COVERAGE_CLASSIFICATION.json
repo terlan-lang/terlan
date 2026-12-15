@@ -122,18 +122,6 @@
       "promotion_plan": "Promote the deterministic boundary validator after the VM I/O reactor integration stabilizes and all external helper plans are covered by exact runtime gates."
     },
     {
-      "path": "crates/terlan/src/runtime/vm/live_template_protocol.rs",
-      "classification": "generated-style-dispatch",
-      "reason": "Live template protocol owns generated JS/WASM binding manifests, rolling compatibility, and patch event dispatch validated by protocol gates.",
-      "gate": "make vm-live-template-client-protocol-check",
-      "summary_only_misses": [
-        "generated binding event variants",
-        "rolling compatibility branches",
-        "protocol payload rejection paths"
-      ],
-      "promotion_plan": "Separate schema hashing and event validation from generated binding emitters, then promote the deterministic protocol core first."
-    },
-    {
       "path": "crates/terlan/src/runtime/vm/http.rs",
       "classification": "source-line-only",
       "reason": "HTTP is source-line clean under the VM coverage lane but still reports LLVM summary-only function misses from protocol branch and closure-shaped dispatch paths.",
@@ -385,18 +373,6 @@
       "promotion_plan": "Promote the deterministic plan-to-session ownership paths after production transport cancellation and terminal cleanup share one fully covered lifecycle driver."
     },
     {
-      "path": "crates/terlan/src/runtime/vm/std_remote.rs",
-      "classification": "generated-style-dispatch",
-      "reason": "std_remote is a broad standard-library remote dispatch bridge whose exhaustive function summary is less useful than focused contract tests for each exported VM standard surface.",
-      "gate": "make std-vm-parity-matrix-check",
-      "summary_only_misses": [
-        "standard-library remote dispatch arms",
-        "defensive invalid-call branches",
-        "adapter fallback diagnostics"
-      ],
-      "promotion_plan": "Replace the large bridge file with smaller per-domain VM standard modules, then promote each module into the 100% line/function baseline as it becomes independently testable."
-    },
-    {
       "path": "crates/terlan/src/runtime/vm/support_bundle.rs",
       "classification": "adapter-boundary",
       "reason": "Support bundle capture records replay metadata, ordered IO steps, redaction, and mismatch diagnostics across runtime support boundaries.",
@@ -623,7 +599,7 @@
       "path": "crates/terlan/src/runtime/vm/actor_dynamic_module.rs",
       "classification": "adapter-boundary",
       "reason": "Actor dynamic-module operations coordinate actor ownership with validated module lifecycle and lease state.",
-      "gate": "make vm-dynamic-module-parity-check",
+      "gate": "make vm-multi-load-check",
       "summary_only_misses": ["actor lease lifecycle and ownership rejection branches"],
       "promotion_plan": "Separate actor ownership validation from module lifecycle mutation and promote both after complete lifecycle coverage."
     },
@@ -687,7 +663,7 @@
       "path": "crates/terlan/src/runtime/vm/driver.rs",
       "classification": "adapter-boundary",
       "reason": "The VM driver adapter owns portable byte queues, logical timers, controller transfer, callback delivery, isolated environment state, and cleanup while concrete host I/O helpers remain outside the runtime core.",
-      "gate": "make vm-driver-suite-parity-check",
+      "gate": "make vm-iovec-check",
       "summary_only_misses": [
         "adapter command and queue rejection branches",
         "callback pressure and duplicate diagnostics",
@@ -699,7 +675,7 @@
       "path": "crates/terlan/src/runtime/vm/dynamic_module.rs",
       "classification": "adapter-boundary",
       "reason": "Dynamic-module lifecycle coordinates validated loading, leases, reload generations, draining, and unload state.",
-      "gate": "make vm-dynamic-module-parity-check",
+      "gate": "make vm-multi-load-check",
       "summary_only_misses": ["lease draining and generation transition branches"],
       "promotion_plan": "Split deterministic lifecycle state from platform loading and promote the lifecycle core after exhaustive transition coverage."
     },

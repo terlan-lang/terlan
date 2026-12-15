@@ -142,6 +142,12 @@ pub root_and_prefix_contracts_are_explicit(): Bool ->
         and ChangeClassifier.is_product_file("tree-sitter-terlan/grammar.js")
         and not ChangeClassifier.is_product_file("docs/compiler.md")
         and not ChangeClassifier.is_compiler_file("scripts/release_control/Main.terl")
+        and ChangeClassifier.is_release_tooling_file(
+            "scripts/self_validation/release_reports/terlan.toml",
+        )
+        and ChangeClassifier.is_release_tooling_file(
+            "scripts/self_validation/release_closeout/terlan.toml",
+        )
         and not ChangeClassifier.is_compiler_file("std/stdlib.mk")
         and ChangeClassifier.is_compiler_file("std/core/Int.terl")
         and ChangeClassifier.is_dependency_file("Cargo.lock")
@@ -191,10 +197,12 @@ pub generated_artifact_scope_excludes_unrelated_automation(): Bool ->
         and automation.source
         and generator.generated
         and ChangeClassifier.is_generated_artifact_input(
-    "scripts/self_validation/stdlib_interfaces/src/stdlib_interfaces/Build.terl",
-)
+            "scripts/self_validation/stdlib_interfaces/src/stdlib_interfaces/Build.terl",
+        )
         and ChangeClassifier.is_generated_artifact_input("tree-sitter-terlan/grammar.js")
-        and ChangeClassifier.is_generated_artifact_input("crates/terlan/src/compiler/typeck/expression.rs")
+        and ChangeClassifier.is_generated_artifact_input(
+            "crates/terlan/src/compiler/typeck/expression.rs",
+        )
         and not ChangeClassifier.is_generated_artifact_input("crates/terlan/src/runtime/vm.rs").
 
 @test
@@ -242,7 +250,9 @@ pub preflight_domains_are_selected_by_their_own_inputs(): Bool ->
         and release.release_tooling
         and hooks.hooks
         and workflow.workflow
-        and ChangeClassifier.is_ci_contract_file(".github/actions/setup-terlan-script-runner/action.yml")
+        and ChangeClassifier.is_ci_contract_file(
+            ".github/actions/setup-terlan-script-runner/action.yml",
+        )
         and ChangeClassifier.is_editor_file("tree-sitter-terlan/grammar.js")
         and ChangeClassifier.is_release_tooling_file(".github/workflows/release.yml")
         and ChangeClassifier.is_hook_file(".githooks/pre-commit")
@@ -266,5 +276,5 @@ pub revisions_are_strict_and_indeterminate_bases_fail_closed(): Bool ->
 @test
 pub github_outputs_are_complete_and_stable(): Bool ->
     ChangeClassifier.render_outputs(
-    ChangeClassifier.classify(["crates/terlan/src/main.rs", "Cargo.lock"], false),
-) == "source=true\ncompiler=true\ndependencies=true\ngenerated=false\ngenerated-summaries=false\ngenerated-js-bindings=false\ngenerated-native-artifacts=false\ngenerated-release-manifest=false\ngenerated-tree-sitter=false\nrust-format=true\nrust-format-all=false\nterlan-style=false\nterlan-style-all=false\nci-contracts=false\neditor=false\nrelease-tooling=false\nhooks=false\nworkflow=false\nchanged-count=2\n".
+        ChangeClassifier.classify(["crates/terlan/src/main.rs", "Cargo.lock"], false),
+    ) == "source=true\ncompiler=true\ndependencies=true\ngenerated=false\ngenerated-summaries=false\ngenerated-js-bindings=false\ngenerated-native-artifacts=false\ngenerated-release-manifest=false\ngenerated-tree-sitter=false\nrust-format=true\nrust-format-all=false\nterlan-style=false\nterlan-style-all=false\nci-contracts=false\neditor=false\nrelease-tooling=false\nhooks=false\nworkflow=false\nchanged-count=2\n".

@@ -16,7 +16,7 @@ readiness(root: String, attempt: Int, decision: String): Bool ->
         root,
         "target/quality/release-readiness-attestation-report.json",
         Json.object()
-            .put("schema", Json.string("terlan.release-readiness-attestation.v1"))
+            .put("schema", Json.string("terlan.release-readiness-attestation"))
             .put("decision", Json.string(decision))
             .put("candidate_seal", Json.string("fixture-seal"))
             .put("attempt", Json.int(attempt)),

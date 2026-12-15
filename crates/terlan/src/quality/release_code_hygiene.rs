@@ -206,7 +206,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
 
 fn report_payload() -> serde_json::Value {
     json!({
-        "schema": "terlan.release-code-hygiene.v1",
+        "schema": "terlan.release-code-hygiene",
         "gate_id": GATE_TARGET,
         "sub_gates": REQUIRED_SUB_GATES,
         "warning_count": 0,

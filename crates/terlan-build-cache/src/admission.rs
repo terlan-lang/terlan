@@ -65,7 +65,7 @@ pub(crate) fn run(root: &Path, args: &[OsString]) -> io::Result<bool> {
     println!(
         "{}",
         serde_json::json!({
-            "schema": "terlan.build-resource-admission.v1",
+            "schema": "terlan.build-resource-admission",
             "decision": if passed { "pass" } else { "fail" },
             "available_bytes": free, "minimum_free_bytes": minimum,
             "reservation": false, "cache": cache,

@@ -80,7 +80,8 @@ pub(super) use macro_call::*;
 pub(crate) use receiver::qualified_constrained_methods;
 use receiver::*;
 pub(super) use remote::*;
-use template::*;
+use template::infer_syntax_template_call;
+pub(in crate::compiler::typeck) use template::materialize_template_call;
 
 /// Infers a named call expression.
 ///
@@ -101,19 +102,19 @@ pub(super) fn infer_syntax_call_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let has_lambda = expr
-        .children
-        .iter()
-        .skip(1)
-        .any(callback_arguments::needs_context);
-    let receiver_type = if has_lambda {
+    let contextual = |arg: &SyntaxExprOutput| {
+        callback_arguments::needs_context(arg)
+            || super::construction::overloaded_module_member(arg, ctx)
+    };
+    let needs_context = expr.children.iter().skip(1).any(contextual);
+    let receiver_type = if needs_context {
         syntax_call_receiver(expr)
             .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors))
     } else {
         None
     };
     let mut arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
-    if has_lambda {
+    if needs_context {
         let parameters = callback_arguments::parameters(
             expr,
             &arg_types,
@@ -123,15 +124,22 @@ pub(super) fn infer_syntax_call_expr(
             subst,
         );
         for (index, arg) in expr.children.iter().skip(1).enumerate() {
+            let expected = parameters.as_ref().and_then(|all| all.get(index));
             if callback_arguments::needs_context(arg) {
-                let expected = parameters
-                    .as_ref()
-                    .and_then(|all| all.get(index))
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                arg_types[index] = infer_syntax_fun_expr_with_parameters(
-                    arg, expected, locals, ctx, subst, errors,
-                );
+                let params = match expected {
+                    Some(Type::Function { params, .. } | Type::Callable { params, .. }) => {
+                        params.as_slice()
+                    }
+                    _ => &[],
+                };
+                arg_types[index] =
+                    infer_syntax_fun_expr_with_parameters(arg, params, locals, ctx, subst, errors);
+            } else if super::construction::overloaded_module_member(arg, ctx) {
+                arg_types[index] = expected
+                    .and_then(|ty| {
+                        infer_syntax_expr_with_expected(arg, ty, locals, ctx, subst, errors)
+                    })
+                    .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors));
             }
         }
     }
@@ -184,7 +192,9 @@ fn infer_syntax_call_arg_types(
         .skip(1)
         .enumerate()
         .map(|(index, arg)| {
-            if callback_arguments::needs_context(arg) {
+            if callback_arguments::needs_context(arg)
+                || super::construction::overloaded_module_member(arg, ctx)
+            {
                 return Type::Dynamic;
             }
             if arg.kind == SyntaxExprKind::Var {
@@ -567,10 +577,9 @@ fn infer_syntax_call_with_arg_types(
                 .children
                 .first()
                 .expect("receiver calls have a field-access callee");
-            let callee_type = apply_subst(
-                &infer_syntax_field_access(callee, locals, ctx, subst, errors),
-                subst,
-            );
+            let site = Some(expr.span.into());
+            let ty = infer_syntax_field_access(callee, locals, ctx, subst, errors, site);
+            let callee_type = apply_subst(&ty, subst);
             if let Type::Function {
                 ref params,
                 ref ret,

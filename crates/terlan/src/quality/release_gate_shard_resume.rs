@@ -73,12 +73,8 @@ const RELEASE_GATE_CHAIN: &[(&str, &str)] = &[
         "release-gate-shard-resume-check",
     ),
     (
-        "release-gate-report-schema-check",
-        "release-gate-duration-budget-check",
-    ),
-    (
         "release-failure-reproduction-check",
-        "release-gate-report-schema-check",
+        "release-gate-duration-budget-check",
     ),
 ];
 
@@ -180,9 +176,7 @@ pub fn run_release_gate_shard_resume(root: &Path) -> QualityResult<ReleaseGateSh
         )
     })?;
     let diagnostics = validate_release_gate_shard_resume_text(&text);
-    let makefile_path = root.join(MAKEFILE);
-    let makefile = fs::read_to_string(&makefile_path)
-        .map_err(|err| format!("{}: failed to read: {err}", makefile_path.display()))?;
+    let makefile = crate::quality::support::read_make_graph(root)?;
     let mut diagnostics = diagnostics;
     diagnostics.extend(validate_release_makefile(&makefile));
     if !diagnostics.is_empty() {
@@ -493,7 +487,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.release-gate-shard-resume.v1",
+        "schema": "terlan.release-gate-shard-resume",
         "artifact_evidence": "release gate shard/resume contract",
         "gate_dag": [
             "dependency gates",

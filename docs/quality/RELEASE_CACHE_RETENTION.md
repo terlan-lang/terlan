@@ -136,7 +136,7 @@ every build. It provides margin over the earlier bootstrap failure with roughly
 
 The `admit --minimum-free-bytes N` command measures the actual debug build
 filesystem with `fstatvfs`, excluding superuser-reserved blocks, and emits
-`terlan.build-resource-admission.v1`. Cache-budget failure, filesystem errors or
+`terlan.build-resource-admission`. Cache-budget failure, filesystem errors or
 insufficient headroom stop the compiler launch. A cold non-incremental cache is
 allowed; unsafe/symlinked namespaces are not. The report explicitly states that
 this is not a space reservation. Verified prebuilt consumers bypass this build

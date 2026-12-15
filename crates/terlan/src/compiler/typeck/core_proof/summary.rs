@@ -3,7 +3,6 @@ use super::*;
 pub(crate) fn core_function_clause_summary(
     clause: &crate::terlan_syntax::SyntaxFunctionClauseOutput,
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
-    template_prop_order: &HashMap<String, Vec<String>>,
     function_value_locals: &HashSet<String>,
 ) -> CoreFunctionClause {
     let patterns = clause
@@ -37,20 +36,11 @@ pub(crate) fn core_function_clause_summary(
         core_patterns,
         pattern_proof_coverage,
         pattern_checked_preservation_evidence,
-        guard: clause.guard.as_ref().map(|guard| {
-            core_expr_summary(
-                guard,
-                receiver_methods,
-                template_prop_order,
-                function_value_locals,
-            )
-        }),
-        body: core_expr_summary(
-            &clause.body,
-            receiver_methods,
-            template_prop_order,
-            function_value_locals,
-        ),
+        guard: clause
+            .guard
+            .as_ref()
+            .map(|guard| core_expr_summary(guard, receiver_methods, function_value_locals)),
+        body: core_expr_summary(&clause.body, receiver_methods, function_value_locals),
     }
 }
 
@@ -91,43 +81,30 @@ pub(crate) fn function_value_parameter_names(
 fn core_expr_summary(
     expr: &SyntaxExprOutput,
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
-    template_prop_order: &HashMap<String, Vec<String>>,
     function_value_locals: &HashSet<String>,
 ) -> CoreExprSummary {
     let mut children = expr
         .children
         .iter()
-        .map(|child| {
-            core_expr_summary(
-                child,
-                receiver_methods,
-                template_prop_order,
-                function_value_locals,
-            )
-        })
+        .map(|child| core_expr_summary(child, receiver_methods, function_value_locals))
         .collect::<Vec<_>>();
-    children.extend(expr.fields.iter().map(|field| {
-        core_expr_summary(
-            &field.value,
-            receiver_methods,
-            template_prop_order,
-            function_value_locals,
-        )
-    }));
+    children.extend(
+        expr.fields
+            .iter()
+            .map(|field| core_expr_summary(&field.value, receiver_methods, function_value_locals)),
+    );
     children.extend(expr.clauses.iter().flat_map(|clause| {
         let mut clause_children = Vec::new();
         if let Some(guard) = &clause.guard {
             clause_children.push(core_expr_summary(
                 guard,
                 receiver_methods,
-                template_prop_order,
                 function_value_locals,
             ));
         }
         clause_children.push(core_expr_summary(
             &clause.body,
             receiver_methods,
-            template_prop_order,
             function_value_locals,
         ));
         clause_children
@@ -138,14 +115,12 @@ fn core_expr_summary(
             clause_children.push(core_expr_summary(
                 guard,
                 receiver_methods,
-                template_prop_order,
                 function_value_locals,
             ));
         }
         clause_children.push(core_expr_summary(
             &clause.body,
             receiver_methods,
-            template_prop_order,
             function_value_locals,
         ));
         clause_children
@@ -154,19 +129,16 @@ fn core_expr_summary(
         children.push(core_expr_summary(
             &after.trigger,
             receiver_methods,
-            template_prop_order,
             function_value_locals,
         ));
         children.push(core_expr_summary(
             &after.body,
             receiver_methods,
-            template_prop_order,
             function_value_locals,
         ));
     }
     let core_expr = core_checked_receiver_call(expr)
         .or_else(|| core_mutable_receiver_call_expr_from_syntax(expr, receiver_methods))
-        .or_else(|| core_template_call_expr_from_syntax(expr, template_prop_order))
         .or_else(|| {
             core_function_value_parameter_call_expr_from_syntax(expr, function_value_locals)
         })
@@ -211,56 +183,5 @@ fn core_function_value_parameter_call_expr_from_syntax(
             .iter()
             .map(core_expr_from_syntax)
             .collect::<Option<Vec<_>>>()?,
-    })
-}
-
-/// Converts a direct generated template function call into CoreIR.
-///
-/// Inputs:
-/// - `expr`: syntax-output expression that may be a direct template call.
-/// - `template_prop_order`: template names mapped to declaration-order props.
-///
-/// Output:
-/// - `Some(CoreExpr::TemplateInstantiate)` when `expr` is a local direct call
-///   to a declared template and all provided argument values lower to Core.
-/// - `None` for non-template calls or unsupported argument expressions.
-///
-/// Transformation:
-/// - Maps positional call arguments to declaration-order props and named
-///   arguments to exact prop keys, preserving the same backend-neutral shape as
-///   `Page{...}` template instantiation.
-fn core_template_call_expr_from_syntax(
-    expr: &SyntaxExprOutput,
-    template_prop_order: &HashMap<String, Vec<String>>,
-) -> Option<CoreExpr> {
-    if expr.kind != SyntaxExprKind::Call || expr.remote.is_some() {
-        return None;
-    }
-    let (callee, args) = expr.children.split_first()?;
-    let name = match callee.kind {
-        SyntaxExprKind::Atom | SyntaxExprKind::Var => callee.text.as_deref()?,
-        _ => return None,
-    };
-    let prop_order = template_prop_order.get(name)?;
-    let mut fields = Vec::with_capacity(args.len());
-    let mut next_positional_index = 0;
-    for (index, arg) in args.iter().enumerate() {
-        let key = if let Some(arg_name) = expr.arg_names.get(index).and_then(Option::as_ref) {
-            arg_name.clone()
-        } else {
-            let prop_name = prop_order.get(next_positional_index)?;
-            next_positional_index += 1;
-            prop_name.clone()
-        };
-        fields.push(CoreRecordExprField {
-            key,
-            required: true,
-            value: core_expr_from_syntax(arg)?,
-        });
-    }
-
-    Some(CoreExpr::TemplateInstantiate {
-        name: name.to_string(),
-        fields,
     })
 }

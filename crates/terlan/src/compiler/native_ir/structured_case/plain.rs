@@ -37,7 +37,7 @@ pub(super) fn lower_plain(
     }
     if matches!(
         expr,
-        CoreExpr::Tuple(_) | CoreExpr::List(_) | CoreExpr::Map(_)
+        CoreExpr::Tuple(_) | CoreExpr::List(_) | CoreExpr::ListCons { .. } | CoreExpr::Map(_)
     ) {
         if let Some(core_type) = core_expr_type(expr, core_types, function_core_types) {
             if let Some(lowered) =

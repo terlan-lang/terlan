@@ -30,11 +30,13 @@ pub choose(x: Int): Int ->\n\
             scrutinee: Box::new(CoreExpr::Var("x".to_string())),
             clauses: vec![
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Int(0),
                     guard: None,
                     body: CoreExpr::Int(1),
                 },
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Wildcard,
                     guard: None,
                     body: CoreExpr::Var("x".to_string()),
@@ -90,6 +92,7 @@ pub read(value: Dynamic): Int ->\n\
         Some(CoreExpr::Case {
             scrutinee: Box::new(CoreExpr::Var("value".to_string())),
             clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Record {
                     name: "Point".to_string(),
                     fields: vec![CoreRecordPatternField {
@@ -156,6 +159,7 @@ pub choose(x: Int): Int ->\n\
         Some(CoreExpr::Case {
             scrutinee: Box::new(CoreExpr::Var("x".to_string())),
             clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Int(0),
                 guard: None,
                 body: CoreExpr::BinaryOp {
@@ -207,6 +211,7 @@ pub choose(value: Int): Int ->
             scrutinee: Box::new(CoreExpr::Var("value".to_string())),
             clauses: vec![
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Var("value".to_string()),
                     guard: Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
                         id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IsType),
@@ -221,6 +226,7 @@ pub choose(value: Int): Int ->
                     body: CoreExpr::Int(1),
                 },
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Wildcard,
                     guard: None,
                     body: CoreExpr::Int(0),
@@ -300,11 +306,13 @@ pub run(): Dynamic ->\n\
         Some(CoreExpr::Try {
             body: Box::new(CoreExpr::Int(1)),
             of_clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Var("value".to_string()),
                 guard: None,
                 body: CoreExpr::Var("value".to_string()),
             }],
             catch_clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Var("reason".to_string()),
                 guard: None,
                 body: CoreExpr::Var("reason".to_string()),

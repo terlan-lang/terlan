@@ -6,13 +6,17 @@ pub(super) fn bind_std_listener(host: &str, port: u16) -> Result<std_net::TcpLis
 }
 
 /// Serves one plain HTTP web package through VM-owned HTTP stream handling.
-pub(super) fn serve_web_package_vm_plain(args: &ServeArgs) -> Result<(), String> {
+pub(super) fn serve_web_package_vm_plain(
+    args: &ServeArgs,
+    request_timeout_ms: u64,
+) -> Result<hyper_server::RunningServer, String> {
     let listener = bind_std_listener(&args.host, args.port)?;
     serve_bound_directory_vm_plain(
         listener,
         args.web_root.clone(),
         args.poll_ms,
         args.max_body_bytes,
+        request_timeout_ms,
         "terlc serve",
     )
 }
@@ -21,9 +25,10 @@ pub(super) fn serve_web_package_vm_plain(args: &ServeArgs) -> Result<(), String>
 pub(super) fn serve_web_package_vm_tls(
     args: &ServeArgs,
     tls_config: Option<RuntimeTlsConfig>,
-) -> Result<(), String> {
+    request_timeout_ms: u64,
+) -> Result<hyper_server::RunningServer, String> {
     let Some(tls_config) = tls_config else {
-        return serve_web_package_vm_plain(args);
+        return serve_web_package_vm_plain(args, request_timeout_ms);
     };
     let listener = bind_std_listener(&args.host, args.port)?;
     serve_bound_directory_vm_stream(
@@ -31,6 +36,7 @@ pub(super) fn serve_web_package_vm_tls(
         args.web_root.clone(),
         args.poll_ms,
         args.max_body_bytes,
+        request_timeout_ms,
         "terlc serve",
         Some(tls_config),
     )
@@ -42,13 +48,15 @@ pub(super) fn serve_bound_directory_vm_plain(
     web_root: PathBuf,
     poll_ms: u64,
     max_body_bytes: u64,
+    request_timeout_ms: u64,
     log_prefix: &str,
-) -> Result<(), String> {
+) -> Result<hyper_server::RunningServer, String> {
     serve_bound_directory_vm_stream(
         listener,
         web_root,
         poll_ms,
         max_body_bytes,
+        request_timeout_ms,
         log_prefix,
         None,
     )
@@ -60,9 +68,10 @@ pub(super) fn serve_bound_directory_vm_stream(
     web_root: PathBuf,
     poll_ms: u64,
     max_body_bytes: u64,
+    request_timeout_ms: u64,
     log_prefix: &str,
     tls_config: Option<RuntimeTlsConfig>,
-) -> Result<(), String> {
+) -> Result<hyper_server::RunningServer, String> {
     let local_addr = listener
         .local_addr()
         .map(|addr| addr.to_string())
@@ -88,7 +97,8 @@ pub(super) fn serve_bound_directory_vm_stream(
             web_root,
             tls_config.server_config,
             max_body_bytes,
+            request_timeout_ms,
         );
     }
-    hyper_server::serve(listener, web_root, max_body_bytes)
+    hyper_server::serve(listener, web_root, max_body_bytes, request_timeout_ms)
 }

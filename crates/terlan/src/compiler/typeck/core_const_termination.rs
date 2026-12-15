@@ -12,7 +12,6 @@ pub(crate) fn core_const_function_termination_evidence(
     module: &SyntaxModuleOutput,
 ) -> CoreTerminationEvidence {
     let receiver_methods = HashMap::new();
-    let template_prop_order = HashMap::new();
     let functions = module
         .declarations
         .iter()
@@ -70,7 +69,6 @@ pub(crate) fn core_const_function_termination_evidence(
                 clauses: vec![core_function_clause_summary(
                     &clause,
                     &receiver_methods,
-                    &template_prop_order,
                     &function_value_locals,
                 )],
             })

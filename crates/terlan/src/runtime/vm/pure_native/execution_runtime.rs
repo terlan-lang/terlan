@@ -1,6 +1,7 @@
 //! Shard-owned mutable state for direct native actor execution.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::task::Waker;
 
 use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::native_image::managed::{ManagedExecutionRuntime, PendingManagedCaptures};
@@ -106,8 +107,13 @@ pub(crate) struct PureNativeExecutionRuntime {
     continuations: BTreeMap<u64, PendingNativeContinuation>,
     /// Scheduler-owned suspension programs for independently spawned actors.
     resident_suspensions: BTreeMap<u64, PureNativeSuspension>,
+    /// Resume after the previous owner so a polling child cannot starve its peers.
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    last_capability_owner: u64,
+    mailbox_wakers: BTreeMap<u64, Waker>,
     /// Next nonzero request identity allocated inside this shard.
     next_request_id: u64,
+    pub(super) host_schedules_spawned_work: bool,
 }
 
 impl PureNativeExecutionRuntime {
@@ -117,13 +123,19 @@ impl PureNativeExecutionRuntime {
             managed,
             continuations: BTreeMap::new(),
             resident_suspensions: BTreeMap::new(),
+            #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+            last_capability_owner: 0,
+            mailbox_wakers: BTreeMap::new(),
             next_request_id: 0,
+            host_schedules_spawned_work: false,
         }
     }
 
     /// Creates an empty shard state sharing only immutable admitted layouts.
     pub(crate) fn fork_empty(&self) -> Self {
-        Self::from_managed(self.managed.fork_empty())
+        let mut runtime = Self::from_managed(self.managed.fork_empty());
+        runtime.host_schedules_spawned_work = self.host_schedules_spawned_work;
+        runtime
     }
 
     /// Borrows actor-local managed heaps and mailbox roots mutably.
@@ -180,13 +192,36 @@ impl PureNativeExecutionRuntime {
         self.resident_suspensions.remove(&owner_id)
     }
 
-    /// Claims the lowest-owner resident capability suspension for external service.
-    pub(crate) fn take_resident_capability_suspension(&mut self) -> Option<PureNativeSuspension> {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    /// Rotate through parked capability requests in deterministic owner order.
+    /// Also reclaim cancelled children blocked on a mailbox without a future wake.
+    pub(crate) fn take_resident_capability_suspension(
+        &mut self,
+        cancelled: impl Fn(u64) -> bool,
+    ) -> Option<PureNativeSuspension> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let last = self.last_capability_owner;
+        let owner = self
+            .resident_suspensions
+            .range((Excluded(last), Unbounded))
+            .chain(self.resident_suspensions.range(..=last))
+            .find_map(|(&owner, suspension)| {
+                (suspension.operation() == TvmTransitionOperation::Capability || cancelled(owner))
+                    .then_some(owner)
+            })?;
+        self.last_capability_owner = owner;
+        self.resident_suspensions.remove(&owner)
+    }
+
+    pub(crate) fn take_resident_suspension_matching(
+        &mut self,
+        eligible: impl Fn(u64, TvmTransitionOperation) -> bool,
+    ) -> Option<PureNativeSuspension> {
         let owner_id = self
             .resident_suspensions
             .iter()
             .find_map(|(owner_id, suspension)| {
-                (suspension.operation() == TvmTransitionOperation::Capability).then_some(*owner_id)
+                eligible(*owner_id, suspension.operation()).then_some(*owner_id)
             })?;
         self.resident_suspensions.remove(&owner_id)
     }
@@ -342,6 +377,9 @@ impl PureNativeExecutionRuntime {
 
     /// Releases one actor's continuation, managed heap, and mailbox roots.
     pub(crate) fn release_owner(&mut self, owner_id: u64) {
+        if let Some(waker) = self.mailbox_wakers.remove(&owner_id) {
+            waker.wake();
+        }
         self.continuations.remove(&owner_id);
         self.resident_suspensions.remove(&owner_id);
         self.managed.release_owner(owner_id);
@@ -349,9 +387,29 @@ impl PureNativeExecutionRuntime {
 
     /// Clears request-local state without removing a live service actor's heap.
     pub(crate) fn reset_owner(&mut self, owner_id: u64) {
+        self.clear_mailbox_waker(owner_id);
         self.continuations.remove(&owner_id);
         self.resident_suspensions.remove(&owner_id);
         self.managed.reset_owner(owner_id);
+    }
+
+    pub(crate) fn register_mailbox_waker(&mut self, owner_id: u64, waker: &Waker) {
+        self.mailbox_wakers
+            .entry(owner_id)
+            .and_modify(|previous| previous.clone_from(waker))
+            .or_insert_with(|| waker.clone());
+    }
+
+    pub(crate) fn clear_mailbox_waker(&mut self, owner_id: u64) {
+        self.mailbox_wakers.remove(&owner_id);
+    }
+
+    pub(crate) fn wake_mailbox_wait(&self, owner_id: u64) -> bool {
+        if let Some(waker) = self.mailbox_wakers.get(&owner_id) {
+            waker.wake_by_ref();
+            return true;
+        }
+        false
     }
 
     /// Rejects graceful shard shutdown while any actor remains parked.

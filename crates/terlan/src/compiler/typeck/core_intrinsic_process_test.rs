@@ -179,6 +179,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
         "module core_process_lifecycle.\n\nimport std.vm.Process.\n",
         "import std.vm.Process.{Entry, ExitReason, Monitor, Process as ProcessHandle, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
         "pub spawn_child(entry: Entry[Int]): ProcessHandle[Int] -> Process.spawn[Int](entry).\n",
+        "pub spawn_detached_child(entry: Entry[Int]): ProcessHandle[Int] -> Process.spawn_detached[Int](entry).\n",
         "pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n",
         "pub link(peer: ProcessHandle[Int]): Unit -> Process.link[Int](peer).\n",
         "pub unlink(peer: ProcessHandle[Int]): Bool -> Process.unlink[Int](peer).\n",
@@ -195,6 +196,14 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
     let core = lower_syntax_module_output_to_core(&module, &resolved);
     let typed = CoreType::Int;
     let cases = [
+        (
+            "spawn_detached_child",
+            CoreIntrinsicId::VmProcessSpawnDetached(typed.clone()),
+            CoreType::Apply {
+                constructor: "std.vm.Process.Process".to_string(),
+                args: vec![typed.clone()],
+            },
+        ),
         (
             "spawn_child",
             CoreIntrinsicId::VmProcessSpawn(typed.clone()),

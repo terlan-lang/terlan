@@ -66,7 +66,7 @@ module mixed_numeric_expression_receiver.
 import std.core.Float.{exp}.
 pub calculate(rate: Int, years: Float): Bool ->
     let result = (rate * 1.0 / (1_000_000 * 1.0) * years).exp();
-    result > 2.7 and result < 2.8.
+    result > 2.7 and result < 2.8 and rate == 1000000.0 and 1000000.0 == rate and years != rate and rate != years.
 "#,
     )
     .expect("parse mixed numeric receiver source");

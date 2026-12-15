@@ -81,6 +81,24 @@ type WebSocketEntry =
 
 type MiddlewareEntry = {Atom["middleware"], callback: Middleware}.
 
+type SseFactoryEntry =
+      {
+          Atom["sse_factory"],
+          path: String,
+          factory: (Request) -> SseEndpoint,
+          middleware: RequestPipeline,
+          response_middleware: ResponsePipeline
+      }.
+
+type WebSocketFactoryEntry =
+      {
+          Atom["websocket_factory"],
+          path: String,
+          factory: (Request) -> WebSocketEndpoint,
+          middleware: RequestPipeline,
+          response_middleware: ResponsePipeline
+      }.
+
 type ResponseMiddlewareEntry = {Atom["response_middleware"], callback: ResponseMiddleware}.
 
 type FallbackEntry =
@@ -97,6 +115,8 @@ type OverloadEntry = {Atom["overload"], policy: OverloadPolicy, max_pending: Int
 
 type LifecycleEntry = {Atom["lifecycle"], callback: LifecycleMiddleware}.
 
+type ShutdownEntry = {Atom["shutdown"], callback: () -> Unit}.
+
 type GroupStartEntry.
 
 type GroupEndEntry.
@@ -105,12 +125,15 @@ type Entry =
       RouteEntry
     | SseEntry
     | WebSocketEntry
+    | SseFactoryEntry
+    | WebSocketFactoryEntry
     | MiddlewareEntry
     | ResponseMiddlewareEntry
     | FallbackEntry
     | ErrorEntry
     | OverloadEntry
     | LifecycleEntry
+    | ShutdownEntry
     | GroupStartEntry
     | GroupEndEntry.
 
@@ -128,6 +151,10 @@ route_info(entries: List[Entry]): List[RouteInfo] ->
         [SseEntry(path, _, _, _) | rest] ->
             [RouteInfo(method = "SSE", path = path) | route_info(rest)];
         [WebSocketEntry(path, _, _, _) | rest] ->
+            [RouteInfo(method = "WS", path = path) | route_info(rest)];
+        [SseFactoryEntry(path, _, _, _) | rest] ->
+            [RouteInfo(method = "SSE", path = path) | route_info(rest)];
+        [WebSocketFactoryEntry(path, _, _, _) | rest] ->
             [RouteInfo(method = "WS", path = path) | route_info(rest)];
         [_ | rest] -> route_info(rest)
     }.
@@ -339,6 +366,34 @@ pub type WebSocketEndpoint = std.http.WebSocket.Endpoint.
 pub type SseEndpoint = std.http.Sse.Endpoint.
 
 /**
+ * Builds a fresh endpoint for each admitted request; callbacks may capture it.
+ */
+pub (router: Router) sse_with(pattern: String, handler: std.http.Sse.Handler): Router ->
+    append_target(
+        router,
+        SseFactoryEntry(
+            pattern,
+            (request: Request) -> handler.endpoint(request),
+            request_pipeline([]),
+            response_pipeline([]),
+        ),
+    ).
+
+/**
+ * Builds a fresh endpoint for each admitted WebSocket upgrade request.
+ */
+pub (router: Router) websocket_with(pattern: String, handler: std.http.WebSocket.Handler): Router ->
+    append_target(
+        router,
+        WebSocketFactoryEntry(
+            pattern,
+            (request: Request) -> handler.endpoint(request),
+            request_pipeline([]),
+            response_pipeline([]),
+        ),
+    ).
+
+/**
  * ChannelEndpoint represents any VM-owned long-lived HTTP channel endpoint.
  *
  * Input: a route endpoint plan from a channel module such as
@@ -540,8 +595,12 @@ pub (router: Router) error(handler: ErrorHandler): Router ->
  * Input: one `Router`, a closed overload policy, and a positive pending-work
  * limit.
  * Output: the updated `Router`.
- * Transformation: records VM-owned admission metadata without exposing
- * scheduler internals or host-server implementation details.
+ * The served root router admits up to max_pending simultaneous requests.
+ * Reject returns 503 at capacity. Queue allows up to max_pending additional
+ * requests to wait in arrival order under their original deadline, then
+ * returns 503. Spill requires an overflow destination and is unsupported
+ * by source servers. A slot covers body ingestion through response handoff.
+ * Accepted streams use their own endpoint limits after handoff.
  */
 pub (router: Router) overload(policy: OverloadPolicy, max_pending: Int): Router ->
     append_entry(router, OverloadEntry(policy, max_pending)).
@@ -556,6 +615,15 @@ pub (router: Router) overload(policy: OverloadPolicy, max_pending: Int): Router 
  */
 pub (router: Router) lifecycle(middleware: LifecycleMiddleware): Router ->
     append_entry(router, LifecycleEntry(middleware)).
+
+/**
+ * Install one root callback for a served generation. The host invokes it once
+ * after the last generation lease is released on reload or termination.
+ * Offline route inspection never invokes it. Use finite synchronous cleanup.
+ * Timer and mailbox waits are unsupported. Host I/O requires the trusted profile.
+ */
+pub (router: Router) on_shutdown(callback: () -> Unit): Router ->
+    append_entry(router, ShutdownEntry(callback)).
 
 /**
  * Adds a nested route group.
@@ -602,6 +670,10 @@ prefix_entry(prefix: String, entry: Entry): Entry ->
             SseEntry(prefixed(prefix, path), endpoint, middleware, response_middleware);
         WebSocketEntry(path, endpoint, middleware, response_middleware) ->
             WebSocketEntry(prefixed(prefix, path), endpoint, middleware, response_middleware);
+        SseFactoryEntry(path, factory, middleware, response_middleware) ->
+            SseFactoryEntry(prefixed(prefix, path), factory, middleware, response_middleware);
+        WebSocketFactoryEntry(path, factory, middleware, response_middleware) ->
+            WebSocketFactoryEntry(prefixed(prefix, path), factory, middleware, response_middleware);
         _ -> entry
     }.
 
@@ -685,6 +757,32 @@ scope_entry(
             WebSocketEntry(
                 path,
                 endpoint,
+                request_pipeline(insert_callbacks(scoped.#callbacks, middleware_offset, middleware)),
+                response_pipeline(
+                    insert_callbacks(
+                        scoped_response.#callbacks,
+                        response_offset,
+                        response_middleware,
+                    ),
+                ),
+            );
+        SseFactoryEntry(path, factory, scoped, scoped_response) ->
+            SseFactoryEntry(
+                path,
+                factory,
+                request_pipeline(insert_callbacks(scoped.#callbacks, middleware_offset, middleware)),
+                response_pipeline(
+                    insert_callbacks(
+                        scoped_response.#callbacks,
+                        response_offset,
+                        response_middleware,
+                    ),
+                ),
+            );
+        WebSocketFactoryEntry(path, factory, scoped, scoped_response) ->
+            WebSocketFactoryEntry(
+                path,
+                factory,
                 request_pipeline(insert_callbacks(scoped.#callbacks, middleware_offset, middleware)),
                 response_pipeline(
                     insert_callbacks(

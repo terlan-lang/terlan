@@ -88,6 +88,7 @@ impl StorageFailure {
         })
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Decodes the exact closed record; malformed or unknown failure records fail closed.
     pub(crate) fn from_term(term: &Term) -> Result<Option<Self>, &'static str> {
         let Term::Record { name, fields } = term else {

@@ -29,7 +29,6 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
-    template_prop_order: &HashMap<String, Vec<String>>,
 ) -> (Vec<CoreFunction>, StructuralImplDispatch) {
     let mut candidates: HashMap<(String, String, usize), Vec<StructuralImplCandidate<'_>>> =
         HashMap::new();
@@ -118,12 +117,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             .clauses
             .iter()
             .map(|clause| {
-                core_function_clause_summary(
-                    clause,
-                    receiver_methods,
-                    template_prop_order,
-                    &function_value_locals,
-                )
+                core_function_clause_summary(clause, receiver_methods, &function_value_locals)
             })
             .collect();
         functions.push(CoreFunction {

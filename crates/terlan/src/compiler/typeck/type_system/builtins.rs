@@ -1,5 +1,6 @@
 use crate::terlan_typeck::{FunctionScheme, Type};
 
+use super::normalize_union;
 use super::parser::is_type_constructor_atom;
 
 /// Looks up an implicit compiler builtin call.
@@ -123,12 +124,37 @@ pub(crate) fn widen_list_literal_element_type(ty: Type) -> Type {
 /// - Converts integer literal singleton types into `Int` so generic calls such
 ///   as `Some(1)` and `Some(2)` can agree on `T = Int`; leaves atom literals
 ///   unchanged because atom literals carry closed-shape domain information.
-/// - Applies the same widening inside tuple payloads, so generic table rows
-///   agree on their tuple input type across different integer values.
+/// - Applies the same widening inside tuples, lists, unions, and writable record
+///   fields so generic collection arguments agree across different integer
+///   values. Readonly fields retain their declared singleton contracts.
 pub(crate) fn widen_type_var_binding(value: Type) -> Type {
     match value {
         Type::LiteralInt(_) => Type::Int,
         Type::Tuple(items) => Type::Tuple(items.into_iter().map(widen_type_var_binding).collect()),
+        Type::List(item) => Type::List(Box::new(widen_type_var_binding(*item))),
+        Type::Union(items) => {
+            let widened = items
+                .iter()
+                .cloned()
+                .map(widen_type_var_binding)
+                .collect::<Vec<_>>();
+            if widened == items {
+                Type::Union(items)
+            } else {
+                normalize_union(widened)
+            }
+        }
+        Type::Map(fields) => Type::Map(
+            fields
+                .into_iter()
+                .map(|mut field| {
+                    if !field.readonly {
+                        field.value = widen_type_var_binding(field.value);
+                    }
+                    field
+                })
+                .collect(),
+        ),
         other => other,
     }
 }

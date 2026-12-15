@@ -1,6 +1,7 @@
 module std.core.FunctionalTest.
 
-import std.collections.List.
+import std.collections.{List, Set}.
+import std.core.Functional.{Apply, Functor, Monad, ResultFunctor, ResultMonad}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.test.Test.{assert_equal}.
@@ -83,3 +84,73 @@ pub result_functor_map_error_transforms_error(): Bool ->
 @test
 pub result_monad_flat_map_chains_success(): Bool ->
     assert_equal(Ok(1).flat_map(result_positive), Ok(2)).
+
+map_functor[F[_]: Functor](value: F[Int]): F[Int] ->
+    value.map(increment).
+
+map_apply[F[_]: Apply](value: F[Int]): F[Int] ->
+    value.map(increment).
+
+map_monad[F[_]: Monad](value: F[Int]): F[Int] ->
+    value.map(increment).
+
+apply_monad[F[_]: Monad](wrapped: F[(Int) -> Int], value: F[Int]): F[Int] ->
+    wrapped.apply(value).
+
+bind_monad[F[_]: Monad](value: F[Int], f: (Int) -> F[Int]): F[Int] ->
+    value.flat_map(f).
+
+map_result[F[_, _]: ResultFunctor](value: F[Int, Problem]): F[Int, String] ->
+    value.map(increment).map_error(result_error_text).
+
+map_result_monad[F[_, _]: ResultMonad](value: F[Int, Problem]): F[Int, String] ->
+    value.map(increment).map_error(result_error_text).
+
+@test
+pub option_maps_through_each_bound(): Bool ->
+    let value = positive(1);
+    assert_equal(Some(2), map_functor[Option](value))
+        and assert_equal(None, map_apply[Option](none_int()))
+        and assert_equal(Some(2), map_monad[Option](value)).
+
+@test
+pub option_monad_applies_a_wrapped_function(): Bool ->
+    assert_equal(None, apply_monad[Option](no_increment(), positive(1))).
+
+@test
+pub set_functor_maps_elements(): Bool ->
+    let mapped = map_functor[Set](Set(1, 2));
+    mapped.contains(3) and mapped.contains(2) and not mapped.contains(1).
+
+@test
+pub list_maps_through_inherited_bounds(): Bool ->
+    let values = List(1, 2);
+    assert_equal(List(2, 3), map_apply[List](values))
+        and assert_equal(List(2, 3), map_monad[List](values)).
+
+@test
+pub list_monad_applies_and_flattens_in_order(): Bool ->
+    let values = List(1, 2);
+    let applied = apply_monad[List](List(increment, double), values);
+    let flattened = bind_monad[List](values, duplicate);
+    assert_equal(List(2, 3, 2, 4), applied) and assert_equal(List(1, 11, 2, 12), flattened).
+
+result_problem(): Result[Int, Problem] ->
+    Err(Problem).
+
+@test
+pub result_maps_both_channels_through_each_bound(): Bool ->
+    let success = result_positive(1);
+    let failure = result_problem();
+    assert_equal(Ok(3), map_result[Result](success))
+        and assert_equal(Err("problem"), map_result[Result](failure))
+        and assert_equal(Ok(3), map_result_monad[Result](success))
+        and assert_equal(Err("problem"), map_result_monad[Result](failure)).
+
+map_monad_error[F[_, _]: ResultMonad](value: F[Int, Problem]): F[Int, String] ->
+    value.map_error(result_error_text).
+
+@test
+pub result_monad_error_map_preserves_success(): Bool ->
+    assert_equal(Ok(2), map_monad_error[Result](result_positive(1)))
+        and assert_equal(Err("problem"), map_monad_error[Result](result_problem())).

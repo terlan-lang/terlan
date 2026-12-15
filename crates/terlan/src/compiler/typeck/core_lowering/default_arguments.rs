@@ -61,6 +61,33 @@ pub(super) fn materialize_default_call_arguments(
             );
         }
     }
+    // Selected type imports keep a local constructor spelling until constructor
+    // identity lowering. Materialize named/default arguments before that pass
+    // drops their source names, using the resolved provider rather than guessing
+    // from the local type's spelling.
+    for (local, imported) in &resolved.imported_types {
+        if !resolved
+            .interface_map
+            .get(&imported.source_module)
+            .is_some_and(|interface| {
+                interface.constructors.contains_key(&imported.source_name)
+                    || interface.struct_fields.contains_key(&imported.source_name)
+            })
+        {
+            continue;
+        }
+        if let Some(candidates) = signatures
+            .get(&(
+                Some(imported.source_module.clone()),
+                imported.source_name.clone(),
+            ))
+            .cloned()
+        {
+            signatures
+                .entry((None, local.clone()))
+                .or_insert(candidates);
+        }
+    }
     for declaration in &mut module.declarations {
         let active_initializer = match &declaration.payload {
             SyntaxDeclarationPayload::Function { name, .. } => constructors
@@ -83,27 +110,31 @@ pub(super) fn materialize_default_call_arguments(
             }
         }
         let signatures = scoped.as_ref().unwrap_or(&signatures);
-        let clauses = match &mut declaration.payload {
+        let callables = match &mut declaration.payload {
             SyntaxDeclarationPayload::Function {
                 params, clauses, ..
             }
             | SyntaxDeclarationPayload::Method {
                 params, clauses, ..
-            } => {
-                for param in params {
-                    if let Some(default) = &mut param.default {
-                        materialize_expression(default, signatures);
-                    }
-                }
-                clauses
-            }
+            } => vec![(params, clauses)],
+            SyntaxDeclarationPayload::TraitImpl { methods, .. } => methods
+                .iter_mut()
+                .map(|method| (&mut method.params, &mut method.clauses))
+                .collect(),
             _ => continue,
         };
-        for clause in clauses {
-            if let Some(guard) = &mut clause.guard {
-                materialize_expression(guard, signatures);
+        for (params, clauses) in callables {
+            for param in params {
+                if let Some(default) = &mut param.default {
+                    materialize_expression(default, signatures);
+                }
             }
-            materialize_expression(&mut clause.body, signatures);
+            for clause in clauses {
+                if let Some(guard) = &mut clause.guard {
+                    materialize_expression(guard, signatures);
+                }
+                materialize_expression(&mut clause.body, signatures);
+            }
         }
     }
 }
@@ -142,6 +173,26 @@ fn collect_signatures(module: &SyntaxModuleOutput, resolved: &ResolvedModule) ->
             .push(parameters);
     }
     for (module_name, interface) in &resolved.interface_map {
+        // Implicit imported constructors have field metadata but no constructor
+        // signature. Use the provider's layout before dropping argument labels.
+        // Explicit constructors replace this entry in the caller above.
+        for (name, fields) in &interface.struct_fields {
+            if !interface.public_types.contains(name) || fields.iter().any(|field| field.is_private)
+            {
+                continue;
+            }
+            signatures.insert(
+                (Some(module_name.clone()), name.clone()),
+                vec![fields
+                    .iter()
+                    .map(|field| DefaultParameter {
+                        name: field.name.clone(),
+                        default: None,
+                        variadic: false,
+                    })
+                    .collect()],
+            );
+        }
         for signature in interface
             .functions
             .values()

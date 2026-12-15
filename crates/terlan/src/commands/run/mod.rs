@@ -12,6 +12,8 @@ use crate::validation::target_profile::{
 };
 use crate::{CliCommand, CliState};
 
+mod script_output;
+
 const BUILD_PACKAGE_METADATA_FILE: &str = "terlan-package-build.json";
 
 /// Runtime target selected by `terlc run`.
@@ -171,11 +173,30 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
     let source_path = run_source_path(&cmd.args);
     let source_is_directory = source_path.is_dir();
     let build_cmd = build_command_for_run(cmd, run_target);
-    let build_status = crate::commands::build::run(build_cmd, incremental_run_state(&state));
+    let mut state = incremental_run_state(&state);
+    let script =
+        if !source_is_directory && source_path.extension().is_some_and(|ext| ext == "terls") {
+            match script_output::ScriptOutput::prepare(&mut state) {
+                Ok(output) => Some(output),
+                Err(error) => {
+                    eprintln!("failed to prepare script output: {error}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else {
+            None
+        };
+    let build_status = crate::commands::build::run(build_cmd, state.clone());
     if build_status != ExitCode::SUCCESS {
         return build_status;
     }
 
+    if let Some(output) = &script {
+        if let Err(error) = output.publish(&source_path) {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    }
     let result = match run_target {
         RunTarget::TerlanVm if source_is_directory => {
             run_built_executable(&state, &program_arguments)

@@ -69,6 +69,50 @@ fn framed_digest(value: Option<String>, operation: &str) -> Result<String, Bound
     ))
 }
 
+/// Authenticate the exact UTF-8 payload and render the complete tag in lowercase hex.
+pub const HMAC_SHA256: NativeBinding = NativeBinding {
+    operation: "std.crypto.hash.hmac_sha256",
+    arity: 2,
+    invoke: |args| {
+        HMAC_SHA256.validate_arity(args.len())?;
+        let key = <&str>::from_native(&args[0])?;
+        let payload = <&str>::from_native(&args[1])?;
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key.as_bytes());
+        let tag = ring::hmac::sign(&key, payload.as_bytes());
+        Ok(hash::hex_digest(tag.as_ref()).into())
+    },
+};
+
+/// Reject noncanonical encodings before delegating tag comparison to ring.
+pub const VERIFY_HMAC_SHA256: NativeBinding = NativeBinding {
+    operation: "std.crypto.hash.verify_hmac_sha256",
+    arity: 3,
+    invoke: |args| {
+        VERIFY_HMAC_SHA256.validate_arity(args.len())?;
+        let key = <&str>::from_native(&args[0])?;
+        let payload = <&str>::from_native(&args[1])?;
+        let encoded = <&str>::from_native(&args[2])?;
+        let mut tag = [0u8; 32];
+        if encoded.len() != 64
+            || !encoded
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return Ok(false.into());
+        }
+        for (i, byte) in tag.iter_mut().enumerate() {
+            let Ok(value) = u8::from_str_radix(&encoded[i * 2..i * 2 + 2], 16) else {
+                return Ok(false.into());
+            };
+            *byte = value;
+        }
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, key.as_bytes());
+        Ok(ring::hmac::verify(&key, payload.as_bytes(), &tag)
+            .is_ok()
+            .into())
+    },
+};
+
 #[cfg(test)]
 #[path = "hash_bindings_test.rs"]
 mod tests;

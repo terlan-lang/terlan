@@ -485,10 +485,7 @@ fn are_broadly_ordered(left: &Type, right: &Type) -> bool {
 }
 
 fn is_numeric_comparison_operand(ty: &Type) -> bool {
-    matches!(
-        ty,
-        Type::Int | Type::Float | Type::Number | Type::LiteralInt(_)
-    )
+    matches!(ty, Type::Float | Type::Number) || is_int_like(ty)
 }
 
 fn is_atom_comparison_operand(ty: &Type) -> bool {
@@ -504,9 +501,14 @@ fn is_atom_comparison_operand(ty: &Type) -> bool {
 /// - `true` for `Int` and integer literals.
 ///
 /// Transformation:
-/// - Performs a small structural match without alias expansion.
+/// - Branches can infer a finite set of integers. Only numeric operators
+///   widen that set, leaving the assignment and pattern domains intact.
 fn is_int_like(ty: &Type) -> bool {
-    matches!(ty, Type::Int | Type::LiteralInt(_))
+    match ty {
+        Type::Int | Type::LiteralInt(_) => true,
+        Type::Union(arms) => !arms.is_empty() && arms.iter().all(is_int_like),
+        _ => false,
+    }
 }
 
 /// Returns the public source type for an inclusive integer range.

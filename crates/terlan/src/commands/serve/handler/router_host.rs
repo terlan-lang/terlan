@@ -12,6 +12,10 @@ impl native_http::router_execution::Host for RouterHost<'_, '_> {
     type Response = HandlerResponse;
 
     fn invoke(&mut self, callable: &ReplValue, args: Vec<ReplValue>) -> Result<ReplValue, String> {
+        let _scope = crate::service_foundation::RequestContextScope::enter_with_work(
+            self.runtime.request.context().cloned(),
+            Some(self.runtime.lifetime.begin_callback()),
+        );
         self.runtime
             .vm
             .execute_callable(self.runtime.module, callable, args, self.output)
@@ -20,6 +24,14 @@ impl native_http::router_execution::Host for RouterHost<'_, '_> {
 
     fn arity(&self, callable: &ReplValue) -> Option<usize> {
         self.runtime.vm.callable_arity(callable)
+    }
+
+    fn validate_callback(&self, callable: &ReplValue, arity: usize) -> Result<(), String> {
+        self.runtime
+            .vm
+            .validate_callable(self.runtime.module, callable, arity)
+            .map(|_| ())
+            .map_err(String::from)
     }
 
     fn request(&self, params: &[(String, String)]) -> ReplValue {

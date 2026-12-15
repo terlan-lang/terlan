@@ -1,19 +1,24 @@
 //! Supervisor-pinned database resources, checked asynchronously without granting name authority.
 
 use super::*;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use std::collections::BTreeSet;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 const MAX_RESOURCES: usize = 16;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 const MAX_NAME_BYTES: usize = 67;
 /// Reserves bounded registration keys, identities, index metadata, and an in-flight probe set.
 pub(super) const RESERVED_BYTES: usize = 8192;
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 struct Binding {
     name: String,
     backend: String,
     identity: [u8; 32],
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Immutable expectations remain in the VM; workers receive only ordinary identity queries.
 pub(in super::super::super) struct Probe {
     adapter: NativeBoundaryHandle,
@@ -26,6 +31,7 @@ pub(in super::super::super) struct Probe {
 
 enum Plan {
     Local(Resource),
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     Probe(Probe),
 }
 
@@ -39,6 +45,7 @@ pub(super) fn is_operation(operation: &str) -> bool {
     )
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl Probe {
     fn request(self) -> Request {
         Request {
@@ -55,6 +62,7 @@ impl Probe {
 }
 
 impl VmDistributedStorageRuntime {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(super) fn prepare_resources(
         &self,
         owner: u64,
@@ -88,6 +96,7 @@ impl VmDistributedStorageRuntime {
                 }
                 Ok(Some(value))
             }
+            #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
             Plan::Probe(_) => Err("error[vm.distributed_storage.dispatch]: resource validation requires the asynchronous owner dispatcher".into()),
         }
     }
@@ -111,7 +120,6 @@ impl VmDistributedStorageRuntime {
                 "error[vm.distributed_storage.arguments]: invalid resource validation arity".into(),
             );
         }
-        let handle = self.handle(owner, &args[0], "Adapter")?;
         let Resource::Adapter(adapter) = self.resource(owner, &args[0], "Adapter")? else {
             unreachable!("checked kind")
         };
@@ -143,6 +151,23 @@ impl VmDistributedStorageRuntime {
             }
             _ => {}
         }
+        #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+        {
+            let handle = self.handle(owner, &args[0], "Adapter")?;
+            self.bound_resource_plan(handle, adapter, operation, args)
+        }
+        #[cfg(all(not(test), feature = "serve-runtime-bin", not(feature = "native-codegen")))]
+        Err("error[vm.distributed_storage.dispatch]: resource validation requires the asynchronous owner dispatcher".into())
+    }
+
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    fn bound_resource_plan(
+        &self,
+        handle: NativeBoundaryHandle,
+        adapter: &Adapter,
+        operation: &str,
+        args: &[ReplValue],
+    ) -> VmRuntimeResult<Plan> {
         let register = operation == "register_resource_handle";
         let values = if register {
             std::slice::from_ref(&args[1])
@@ -212,6 +237,7 @@ impl VmDistributedStorageRuntime {
         }))
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Completes one observation or requests the next probe without resuming generated code.
     pub(in super::super::super) fn complete_step(
         &mut self,
@@ -308,6 +334,7 @@ fn resource_outcome(kind: &'static str, adapter: &Adapter) -> Outcome {
     )
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn missing_resource(mode: &'static str, sequence: i64, name: &str) -> Outcome {
     let mut outcome = Outcome::new(
         "resource_handle_validation_failed",

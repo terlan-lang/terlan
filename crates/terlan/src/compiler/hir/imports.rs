@@ -27,14 +27,12 @@ pub(crate) fn resolve_syntax_import(
     if let (Some(iface), Some(item), Some(owner_name)) =
         (iface, items.first(), module_name.rsplit('.').next())
     {
-        // An explicit rename of the owner must not also bind its original
-        // spelling (which may shadow a builtin, such as fixed-size Array).
-        let owner_renamed = items
+        // A wildcard or explicit owner already handles this binding, including
+        // renames. Other selections implicitly expose the module's owner.
+        let selects_owner = items
             .iter()
-            .any(|item| item.name == owner_name && item.as_alias.is_some());
-        if !owner_renamed
-            && (iface.public_types.contains(owner_name) || iface.opaque_types.contains(owner_name))
-        {
+            .any(|item| item.name == "*" || item.name == owner_name);
+        if !selects_owner && type_names_contains(iface, owner_name) {
             let owner = ImportedItem {
                 local_name: owner_name.to_string(),
                 source_module: module_name.to_string(),
@@ -55,14 +53,15 @@ pub(crate) fn resolve_syntax_import(
             continue;
         }
 
-        if let Some(default_import) =
-            resolve_default_type_import(module_name, item, interfaces, tables.types)
-        {
+        if let Some(default_import) = resolve_default_type_import(module_name, item, interfaces) {
             let provider_module = default_import.source_module.clone();
-            if let Err(diagnostic) =
-                insert_imported_type(default_import, item.span.into(), tables.types)
-            {
-                tables.diagnostics.push(diagnostic);
+            // Wildcard expansion already binds the unaliased primary type.
+            if default_import.local_name != default_import.source_name {
+                if let Err(diagnostic) =
+                    insert_imported_type(default_import, item.span.into(), tables.types)
+                {
+                    tables.diagnostics.push(diagnostic);
+                }
             }
             if let Some(provider) = interfaces.get(&provider_module) {
                 resolve_wildcard_import(&provider_module, item, provider, tables);
@@ -299,7 +298,6 @@ fn type_names_contains(iface: &ModuleInterface, name: &str) -> bool {
 /// - `module_name`: parser module prefix, such as `std.core`.
 /// - `item`: parser import item, such as `Task`.
 /// - `interfaces`: loaded provider interfaces keyed by full module name.
-/// - `imported_types`: already imported type names for duplicate checks.
 ///
 /// Output:
 /// - `Some(ImportedItem)` when `module_name.item.name` is an interface module
@@ -316,7 +314,6 @@ fn resolve_default_type_import(
     module_name: &str,
     item: &SyntaxImportItem,
     interfaces: &HashMap<String, ModuleInterface>,
-    imported_types: &HashMap<String, ImportedItem>,
 ) -> Option<ImportedItem> {
     let default_module = default_type_import_module_name(module_name, &item.name)?;
     let iface = interfaces.get(&default_module)?;
@@ -328,18 +325,6 @@ fn resolve_default_type_import(
     }
 
     let local_name = item.as_alias.clone().unwrap_or_else(|| item.name.clone());
-    if imported_types.get(&local_name).is_some_and(|existing| {
-        existing.source_module == default_module && existing.source_name == item.name
-    }) {
-        return Some(ImportedItem {
-            local_name,
-            source_module: default_module,
-            source_name: item.name.clone(),
-            visibility: TypeVisibility::Public,
-            span: item.span.into(),
-        });
-    }
-
     Some(ImportedItem {
         local_name,
         source_module: default_module,
@@ -431,8 +416,12 @@ fn insert_imported_type(
         return Err(Diagnostic {
             span,
             message: format!(
-                "duplicate imported type name '{}', already imported from {}",
-                imported.local_name, existing.source_module
+                "duplicate imported type name '{}': {}.{} conflicts with {}.{}",
+                imported.local_name,
+                existing.source_module,
+                existing.source_name,
+                imported.source_module,
+                imported.source_name
             ),
         });
     }

@@ -45,6 +45,7 @@ fn nominal_field_projection_substitutes_generic_arguments() {
     templates.nominal_types.insert(
         "app.Batch".into(),
         NominalTypeTemplate {
+            module: "app".into(),
             params: vec!["State".into()],
             transparent: true,
             body: CoreType::Struct {
@@ -81,6 +82,7 @@ fn nominal_field_projection_handles_concrete_and_invalid_types() {
     templates.nominal_types.insert(
         "app.Execution".into(),
         NominalTypeTemplate {
+            module: "app".into(),
             params: vec![],
             transparent: true,
             body: CoreType::Struct {
@@ -92,6 +94,7 @@ fn nominal_field_projection_handles_concrete_and_invalid_types() {
     templates.nominal_types.insert(
         "app.Cycle".into(),
         NominalTypeTemplate {
+            module: "app".into(),
             params: vec![],
             transparent: true,
             body: CoreType::Named("Cycle".into()),
@@ -152,6 +155,7 @@ fn whole_record_bindings_keep_unrepresented_generic_arguments() {
     templates.nominal_types.insert(
         "fixture.Token".into(),
         NominalTypeTemplate {
+            module: "fixture".into(),
             params: vec!["State".into()],
             transparent: true,
             body: CoreType::Struct {
@@ -227,6 +231,7 @@ fn specialization_keys_share_only_exact_declared_record_views() {
     templates.nominal_types.insert(
         name.into(),
         NominalTypeTemplate {
+            module: "app".into(),
             params: vec![],
             body: record(CoreType::Int),
             transparent: true,
@@ -331,10 +336,10 @@ pub struct Reader { }.
 pub trait Source[P, A, F] {
     (reader: P) read(input: A): F.
 }.
-pub impl Source[Reader, Input[Int], String] for Reader {
+pub impl Source[Input[Int], String] for Reader {
     (reader: Reader) read(input: Input[Int]): String -> "ok".
 }.
-pub forward[P: Source[P, A, F], A, F](reader: P, input: A): F -> reader.read(input).
+pub forward[P: Source[A, F], A, F](reader: P, input: A): F -> reader.read(input).
 "#,
     )
     .unwrap();
@@ -369,4 +374,32 @@ pub forward[P: Source[P, A, F], A, F](reader: P, input: A): F -> reader.read(inp
             assert_eq!(values["A"], input);
         }
     }
+}
+
+#[test]
+fn imported_alias_expands_its_body_in_its_defining_module() {
+    let mut templates = CallableTemplates::default();
+    for (module, name, body) in [
+        ("app", "Tag", CoreType::Int),
+        ("provider", "Tag", CoreType::String),
+        ("provider", "Public", CoreType::Named("Tag".into())),
+    ] {
+        templates.nominal_types.insert(
+            format!("{module}.{name}"),
+            NominalTypeTemplate {
+                module: module.into(),
+                params: vec![],
+                body,
+                transparent: true,
+            },
+        );
+    }
+    assert_eq!(
+        templates.pattern_type(&CoreType::Named("provider.Public".into()), "app"),
+        CoreType::String
+    );
+    assert_eq!(
+        templates.pattern_type(&CoreType::Named("Tag".into()), "app"),
+        CoreType::Int
+    );
 }

@@ -139,10 +139,8 @@ Important invariants:
 
 ## Native-Only Gate
 
-`make tvm-aot-test-consumer-check` executes passing, failing, managed/mixed,
-and manifest-producing test selections, verifies one application-image build
-and admitted shard load, and rejects evaluator or serialized-runtime symbols
-from production test-command sources.
+`make tvm-aot-test-consumer-check` runs passing and failing Boolean tests
+through the VM and checks the generated runtime manifests.
 
 ## File Layout
 
@@ -166,8 +164,10 @@ from production test-command sources.
   source roots. Generated specializations and continuations are grouped under
   their owning declaration; `--coverage-threshold` makes the percentage a
   command gate. Repeated `--coverage-source <file|dir>` options restrict the
-  denominator to explicitly owned production sources while retaining their
-  complete transitive compilation closure.
+  denominator to explicitly owned production sources. Their executable
+  declarations count even if a test filter excludes every caller. The
+  compiler preserves receiver projections in coverage images. Ordinary
+  builds and tests retain their usual optimizations.
 - `TERLAN_CALLABLE_COVERAGE_FILE` enables append-only callable hit collection
   across server and test processes so integration traffic can contribute to
   the same declaration report.

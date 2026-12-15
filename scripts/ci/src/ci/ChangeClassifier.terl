@@ -44,39 +44,42 @@ starts_with_any(path: String, prefixes: List[String]): Bool ->
 pub is_product_file(path: String): Bool ->
     not String.starts_with(path, "compiler/self_host/")
         and (contains(
-    [
-        "Cargo.toml",
-        "Cargo.lock",
-        "Makefile",
-        "rust-toolchain.toml",
-        "rustfmt.toml",
-        "install.sh",
-        "install.ps1",
-    ],
-    path,
-)
-    or starts_with_any(
-    path,
-    [
-        "benchmarks/",
-        "build/",
-        "compiler/",
-        "crates/",
-        "mk/",
-        "proofs/",
-        "std/",
-        "tests/",
-        "tools/",
-        "scripts/",
-        "tree-sitter-terlan/",
-    ],
-)).
+            [
+                "Cargo.toml",
+                "Cargo.lock",
+                "Makefile",
+                "rust-toolchain.toml",
+                "rustfmt.toml",
+                "install.sh",
+                "install.ps1",
+            ],
+            path,
+        )
+            or starts_with_any(
+                path,
+                [
+                    "benchmarks/",
+                    "build/",
+                    "compiler/",
+                    "crates/",
+                    "mk/",
+                    "proofs/",
+                    "std/",
+                    "tests/",
+                    "tools/",
+                    "scripts/",
+                    "tree-sitter-terlan/",
+                ],
+            )).
 
 pub is_compiler_file(path: String): Bool ->
     not String.starts_with(path, "compiler/self_host/")
         and (contains(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml"], path)
-    or starts_with_any(path, ["build/", "compiler/", "crates/", "tests/", "tree-sitter-terlan/"])
-    or String.starts_with(path, "std/") and not String.ends_with(path, ".mk")).
+            or starts_with_any(
+                path,
+                ["build/", "compiler/", "crates/", "tests/", "tree-sitter-terlan/"],
+            )
+            or String.starts_with(path, "std/") and not String.ends_with(path, ".mk")).
 
 pub is_dependency_file(path: String): Bool ->
     path == "Cargo.lock"
@@ -100,7 +103,10 @@ stdlib_source(path: String): Bool ->
 pub is_generated_summaries_input(path: String): Bool ->
     generated_registry(path)
         or std_non_js(path)
-        or starts_with_any(path, ["crates/terlan/src/compiler/", "scripts/self_validation/stdlib_interfaces/"]).
+        or starts_with_any(
+            path,
+            ["crates/terlan/src/compiler/", "scripts/self_validation/stdlib_interfaces/"],
+        ).
 
 pub is_generated_js_bindings_input(path: String): Bool ->
     generated_registry(path)
@@ -136,15 +142,15 @@ pub is_generated_artifact_input(path: String): Bool ->
 pub is_ci_contract_file(path: String): Bool ->
     starts_with_any(path, ["scripts/ci/", ".github/actions/setup-terlan-script-runner/"])
         or contains(
-    [
-        "Makefile",
-        "std/stdlib.mk",
-        "editors/editor.mk",
-        ".github/workflows/ci.yml",
-        ".github/workflows/source-preflight.yml",
-    ],
-    path,
-).
+            [
+                "Makefile",
+                "std/stdlib.mk",
+                "editors/editor.mk",
+                ".github/workflows/ci.yml",
+                ".github/workflows/source-preflight.yml",
+            ],
+            path,
+        ).
 
 pub is_editor_file(path: String): Bool ->
     starts_with_any(path, ["editors/", "tree-sitter-terlan/"]).
@@ -152,26 +158,28 @@ pub is_editor_file(path: String): Bool ->
 pub is_release_tooling_file(path: String): Bool ->
     contains(["Makefile", ".github/workflows/release.yml", ".github/workflows/publish.yml"], path)
         or starts_with_any(
-    path,
-    [
-        "mk/",
-        "scripts/release_control/",
-        "scripts/self_validation/release_promotion/",
-        "scripts/self_validation/tvm_aot_platform_matrix/",
-        "crates/terlan-test-orchestrator/",
-    ],
-).
+            path,
+            [
+                "mk/",
+                "scripts/release_control/",
+                "scripts/self_validation/release_promotion/",
+                "scripts/self_validation/release_closeout/",
+                "scripts/self_validation/release_reports/",
+                "scripts/self_validation/tvm_aot_platform_matrix/",
+                "crates/terlan-test-orchestrator/",
+            ],
+        ).
 
 pub is_hook_file(path: String): Bool ->
     starts_with_any(path, [".githooks/", "scripts/git_hooks"])
         or contains(
-    [
-        "scripts/build_artifact_bootstrap_test.sh",
-        "scripts/publish_command_test.sh",
-        "scripts/download_publication_bundle_test.sh",
-    ],
-    path,
-).
+            [
+                "scripts/build_artifact_bootstrap_test.sh",
+                "scripts/publish_command_test.sh",
+                "scripts/download_publication_bundle_test.sh",
+            ],
+            path,
+        ).
 
 pub is_workflow_file(path: String): Bool ->
     starts_with_any(path, [".github/workflows/", ".github/actions/"]).
@@ -281,9 +289,9 @@ hex_characters(characters: List[String]): Bool ->
         [] -> true;
         [character | rest] ->
             contains(
-    ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"],
-    character,
-)
+                ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"],
+                character,
+            )
                 and hex_characters(rest)
     }.
 

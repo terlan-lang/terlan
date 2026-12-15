@@ -32,16 +32,24 @@ thread_local! {
     static LOCAL_WEB_ROOT: RefCell<Option<Rc<PathBuf>>> = const { RefCell::new(None) };
 }
 
+/// One listener's shared HTTP state and its fixed VM owners.
+pub(super) struct RunningServer {
+    pub(super) owners: crate::runtime::vm::protocol_task_executor::VmProtocolTaskServer,
+    pub(super) hub: Arc<WebSocketHub>,
+}
+
 /// Runs Hyper connection futures on the protocol-agnostic VM task executor.
 pub(super) fn serve(
     listener: std_net::TcpListener,
     web_root: PathBuf,
     max_body_bytes: u64,
-) -> Result<(), String> {
+    request_timeout_ms: u64,
+) -> Result<RunningServer, String> {
     let maintenance =
         super::handler_cache::http_session_maintenance_for(&web_root).map_err(String::from)?;
     let web_root = Arc::new(web_root);
     let websocket_hub = Arc::new(WebSocketHub::default());
+    let hub = Arc::clone(&websocket_hub);
     let factory: VmProtocolTaskFactory = Arc::new(move |stream, route| {
         let web_root = owner_local_web_root(&web_root);
         let websocket_hub = Arc::clone(&websocket_hub);
@@ -50,6 +58,7 @@ pub(super) fn serve(
                 HyperVmIo::new(stream),
                 web_root,
                 max_body_bytes,
+                request_timeout_ms,
                 websocket_hub,
                 |error| {
                     format!(
@@ -64,7 +73,8 @@ pub(super) fn serve(
     });
     let incoming = terlan_net_native::tcp::TcpIncoming::new(listener)
         .map_err(|error| format!("error[serve.tcp]: {error}"))?;
-    serve_protocol_tasks(Box::new(incoming), factory, maintenance)
+    let owners = serve_protocol_tasks(Box::new(incoming), factory, maintenance)?;
+    Ok(RunningServer { owners, hub })
 }
 
 /// Runs rustls and ALPN-selected Hyper protocol futures on VM protocol owners.
@@ -73,24 +83,50 @@ pub(super) fn serve_tls(
     web_root: PathBuf,
     server_config: Arc<rustls::ServerConfig>,
     max_body_bytes: u64,
-) -> Result<(), String> {
+    request_timeout_ms: u64,
+) -> Result<RunningServer, String> {
     let maintenance =
         super::handler_cache::http_session_maintenance_for(&web_root).map_err(String::from)?;
     let websocket_hub = Arc::new(WebSocketHub::default());
     let incoming = terlan_net_native::tcp::TcpIncoming::new(listener)
         .map_err(|error| format!("error[serve.tcp]: {error}"))?;
-    serve_protocol_tasks(
+    let hub = Arc::clone(&websocket_hub);
+    let owners = serve_protocol_tasks(
         Box::new(incoming),
-        tls_factory(web_root, server_config, max_body_bytes, websocket_hub),
+        tls_factory_with_timeout(
+            web_root,
+            server_config,
+            max_body_bytes,
+            websocket_hub,
+            request_timeout_ms,
+        ),
         maintenance,
-    )
+    )?;
+    Ok(RunningServer { owners, hub })
 }
 
+#[cfg(test)]
 fn tls_factory(
     web_root: PathBuf,
     server_config: Arc<rustls::ServerConfig>,
     max_body_bytes: u64,
     websocket_hub: Arc<WebSocketHub>,
+) -> VmProtocolTaskFactory {
+    tls_factory_with_timeout(
+        web_root,
+        server_config,
+        max_body_bytes,
+        websocket_hub,
+        terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
+    )
+}
+
+fn tls_factory_with_timeout(
+    web_root: PathBuf,
+    server_config: Arc<rustls::ServerConfig>,
+    max_body_bytes: u64,
+    websocket_hub: Arc<WebSocketHub>,
+    request_timeout_ms: u64,
 ) -> VmProtocolTaskFactory {
     let web_root = Arc::new(web_root);
     Arc::new(move |stream, route| {
@@ -116,11 +152,12 @@ fn tls_factory(
                     move |request, slot| {
                         let web_root = Rc::clone(&web_root);
                         async move {
-                            handle_request(
+                            handle_request_with_timeout(
                                 request,
                                 web_root.as_path(),
                                 max_body_bytes,
                                 slot.as_deref(),
+                                request_timeout_ms,
                             )
                             .await
                         }
@@ -144,6 +181,7 @@ async fn serve_http1<I>(
     io: I,
     web_root: Rc<PathBuf>,
     max_body_bytes: u64,
+    request_timeout_ms: u64,
     websocket_hub: Arc<WebSocketHub>,
     failure_context: impl FnOnce(hyper::Error) -> String,
 ) -> Result<(), String>
@@ -155,11 +193,12 @@ where
         move |request, pending_upgrade| {
             let web_root = Rc::clone(&web_root);
             async move {
-                handle_request(
+                handle_request_with_timeout(
                     request,
                     web_root.as_path(),
                     max_body_bytes,
                     Some(&pending_upgrade),
+                    request_timeout_ms,
                 )
                 .await
             }
@@ -198,6 +237,32 @@ impl Application for CompiledApplication<'_> {
     type WebSocket = super::handler::AotWebSocketCallbackSession;
     type Sse = super::handler::AotSseCallbackSession;
 
+    fn admission(
+        &self,
+        method: &str,
+        path: &str,
+    ) -> Result<Option<terlan_http_native::routing::Admission>, String> {
+        use super::handler::{self, MatchedWebPackageRoute as Route};
+        let lookup = |owner: &handler::WebPackageHandler| {
+            let runtime =
+                super::handler_cache::cached_vm_handler_runtime_for_request(self.0, owner)?;
+            Ok(runtime
+                .vm()
+                .initialize_router()?
+                .and_then(|router| router.admission()))
+        };
+        let owner = match handler::manifest_route_for_request(self.0, method, path) {
+            Some(Route::Handler(matched)) => return lookup(&matched.handler),
+            Some(Route::StaticResponse(response)) => {
+                handler::static_response_router_handler(&response)
+            }
+            Some(Route::Sse(endpoint)) => Some(handler::sse_router_handler(&endpoint)),
+            Some(Route::WebSocket(endpoint)) => handler::websocket_router_handler(&endpoint),
+            _ => None,
+        };
+        owner.as_ref().map_or(Ok(None), lookup)
+    }
+
     fn requires_file_body(&self, method: &str, path: &str) -> Result<bool, String> {
         request_requires_file_body(self.0, method, path)
     }
@@ -226,6 +291,7 @@ impl Application for CompiledApplication<'_> {
     }
 }
 
+#[cfg(test)]
 pub(super) async fn handle_request<B>(
     request: Request<B>,
     web_root: &Path,
@@ -236,15 +302,48 @@ where
     B: hyper::body::Body<Data = Bytes> + Unpin,
     B::Error: std::fmt::Display,
 {
+    handle_request_with_timeout(
+        request,
+        web_root,
+        max_body_bytes,
+        upgrade_slot,
+        terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
+    )
+    .await
+}
+
+async fn handle_request_with_timeout<B>(
+    mut request: Request<B>,
+    web_root: &Path,
+    max_body_bytes: u64,
+    upgrade_slot: Option<&PendingHyperUpgradeSlot>,
+    request_timeout_ms: u64,
+) -> Response<ResponseBody>
+where
+    B: hyper::body::Body<Data = Bytes> + Unpin,
+    B::Error: std::fmt::Display,
+{
+    let Ok((deadline, monotonic_ns)) =
+        terlan_std_native::time::deadline_after(Duration::from_millis(request_timeout_ms))
+    else {
+        return terlan_http_native::request_pipeline::error_response(
+            http::StatusCode::INTERNAL_SERVER_ERROR,
+            "Request deadline overflow".into(),
+        );
+    };
+    request
+        .extensions_mut()
+        .insert(request_pipeline::RequestDeadline(monotonic_ns));
     let upload_root = std::env::var("TERLAN_SERVE_UPLOAD_ROOT")
         .ok()
         .map(PathBuf::from);
-    request_pipeline::handle(
+    request_pipeline::handle_until(
         &CompiledApplication(web_root),
         request,
         max_body_bytes,
         upload_root.as_deref(),
         upgrade_slot,
+        protocol_sleep_until(deadline),
     )
     .await
 }

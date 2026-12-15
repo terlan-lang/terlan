@@ -1,0 +1,98 @@
+//! Physical representations belong to specific standard declarations.
+//! Bare constructors also occur in compiler-generated intrinsic signatures.
+
+pub(super) fn process_handle(name: &str) -> bool {
+    matches!(
+        name,
+        "Process"
+            | "Entry"
+            | "Monitor"
+            | "ResourceKind"
+            | "Resource"
+            | "std.vm.Process"
+            | "std.vm.Process.Process"
+            | "std.vm.Process.Entry"
+            | "std.vm.Process.Monitor"
+            | "std.vm.Process.ResourceKind"
+            | "std.vm.Process.Resource"
+    )
+}
+
+pub(super) fn message(name: &str) -> bool {
+    matches!(
+        name,
+        "Message" | "std.vm.Message" | "std.vm.Message.Message"
+    )
+}
+
+pub(super) fn iterator(name: &str) -> bool {
+    matches!(
+        name,
+        "Iterator" | "std.collections.Iterator" | "std.collections.Iterator.Iterator"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::compiler::native_ir::{
+        native_type, source_constructor_test::check_sources, NativeType,
+    };
+    use crate::terlan_typeck::CoreType;
+
+    #[test]
+    fn user_records_keep_fields_when_named_like_standard_handles() {
+        check_sources(&[r#"
+module user_records.
+pub struct Entry[T] { number: Int, item: T }.
+pub struct Message[T] { item: T }.
+pub struct Iterator[T] { item: T }.
+
+choose[T](items: List[Entry[T]], fallback: T): T ->
+    case items { [] -> fallback; [first | _] -> first.item }.
+read[T](items: List[Message[T]], fallback: T): T ->
+    case items { [] -> fallback; [first | _] -> first.item }.
+current[T](items: List[Iterator[T]], fallback: T): T ->
+    case items { [] -> fallback; [first | _] -> first.item }.
+
+pub check(): Bool ->
+    choose([Entry {number: 0, item: 12}], 42) == 12
+        and read([Message {item: 23}], 42) == 23
+        and current([Iterator {item: 34}], 42) == 34.
+"#]);
+    }
+
+    #[test]
+    fn standard_handles_and_collections_keep_their_physical_types() {
+        let applied = |name: &str| {
+            let ty = CoreType::Apply {
+                constructor: name.to_owned(),
+                args: vec![CoreType::String],
+            };
+            native_type(Some(&ty), &ty.contract_text())
+        };
+        for handle in ["Process", "Entry", "Monitor", "ResourceKind", "Resource"] {
+            assert_eq!(applied(handle), Some(NativeType::Int));
+            assert_eq!(
+                applied(&format!("std.vm.Process.{handle}")),
+                Some(NativeType::Int)
+            );
+            assert!(matches!(
+                applied(&format!("user.Process.{handle}")),
+                Some(NativeType::ManagedRef(_))
+            ));
+        }
+        assert_eq!(
+            applied("std.vm.Message.Message"),
+            Some(NativeType::StringRef)
+        );
+        assert!(matches!(
+            applied("user.Message.Message"),
+            Some(NativeType::ManagedRef(_))
+        ));
+        let list = CoreType::List(Box::new(CoreType::String));
+        let storage = native_type(Some(&list), &list.contract_text());
+        assert!(matches!(storage, Some(NativeType::ManagedRef(_))));
+        assert_eq!(applied("std.collections.Iterator.Iterator"), storage);
+        assert_ne!(applied("user.Iterator.Iterator"), storage);
+    }
+}

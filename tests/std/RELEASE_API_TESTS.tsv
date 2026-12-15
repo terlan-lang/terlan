@@ -495,8 +495,15 @@ std.core.String.split_once.true	std/core/StringTest.terl	split_once_returns_firs
 std.core.String.split_once.false	std/core/StringTest.terl	split_once_rejects_missing_separator
 std.crypto.Hash.sha256.empty	std/crypto/HashTest.terl	sha256_matches_empty_vector
 std.crypto.Hash.sha256.ascii	std/crypto/HashTest.terl	sha256_matches_ascii_vector
+std.crypto.Hash.hmac_sha256	std/crypto/HashTest.terl	hmac_sha256_authenticates_exact_payload
+std.crypto.Hash.verify_hmac_sha256	std/crypto/HashTest.terl	hmac_sha256_authenticates_exact_payload
 std.crypto.Ed25519.invalid_material	std/crypto/Ed25519Test.terl	invalid_material_fails_closed
 std.crypto.Entropy.bytes	std/crypto/EntropyTest.terl	entropy_returns_exact_requested_byte_counts
+std.crypto.Password.hash	std/crypto/PasswordTest.terl	password_round_trip
+std.crypto.Password.verify	std/crypto/PasswordTest.terl	password_round_trip
+std.crypto.Aead.valid_key	std/crypto/AeadTest.terl	authenticated_envelopes
+std.crypto.Aead.seal	std/crypto/AeadTest.terl	authenticated_envelopes
+std.crypto.Aead.open	std/crypto/AeadTest.terl	authenticated_envelopes
 std.crypto.Hash.sha256_domain_framed	std/crypto/HashTest.terl	domain_framed_hash_preserves_the_unframed_domain
 std.crypto.Hash.sha256_labeled_file_digests	std/crypto/HashTest.terl	labeled_file_hash_preserves_ordered_path_digest_rows
 std.crypto.Hash.sha256_labeled_file_contents	std/crypto/HashTest.terl	labeled_file_content_hash_preserves_binary_length_framing
@@ -735,6 +742,7 @@ std.http.Sse.with_name	std/http/SseTest.terl	sse_event_metadata_builders_record_
 std.http.Sse.with_retry_ms	std/http/SseTest.terl	sse_event_metadata_builders_record_typed_descriptor
 std.http.Sse.response	std/http/LiveChannelTest.terl	live_channel_sse_handler_records_queued_events
 std.http.Sse.endpoint	std/http/SseTest.terl	sse_endpoint_records_stream_limits
+std.http.Sse.subscribe	std/http/SseTest.terl	subscribe_records_topic_and_limits
 std.http.Sse.endpoint_with_keep_alive	std/http/LiveChannelTest.terl	live_channel_sse_route_changes_the_router
 std.http.WebSocket.Frame	std/http/WebSocketTest.terl	websocket_text_records_typed_descriptor
 std.http.WebSocket.Endpoint	std/http/WebSocketTest.terl	websocket_endpoint_records_channel_limits
@@ -743,6 +751,7 @@ std.http.WebSocket.ping	std/http/WebSocketTest.terl	websocket_control_records_pi
 std.http.WebSocket.pong	std/http/WebSocketTest.terl	websocket_control_records_ping_and_pong_descriptors
 std.http.WebSocket.close	std/http/WebSocketTest.terl	websocket_control_records_close_descriptor
 std.http.WebSocket.endpoint	std/http/LiveChannelTest.terl	live_channel_websocket_route_changes_the_router
+std.http.WebSocket.broadcast	std/http/WebSocketTest.terl	broadcast_records_topic_and_limits
 std.http.WebSocketIdentity.resolve	std/http/WebSocketIdentityTest.terl	fresh_or_restored_identity_follows_source_policy
 std.http.Tls.Auto	std/http/TlsTest.terl	tls_auto_config_records_acme_defaults
 std.http.Tls.Manual	std/http/TlsTest.terl	tls_manual_and_internal_configs_record_mode_specific_fields

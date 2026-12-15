@@ -152,7 +152,7 @@ impl TestSelections {
             "selection_identity_sha256":selected.identity()})
             })
             .collect::<Vec<_>>();
-        let document = json!({"schema":"terlan.rust-test-selections.v2", "suite_run_id":run_id,
+        let document = json!({"schema":"terlan.rust-test-selections", "suite_run_id":run_id,
             "scope":"admitted-main-harness-selections-v1", "reusable":false,
             "package":"terlan", "target":"lib", "features":crate::VALIDATION_FEATURES,
             "harness":harness, "compiled": {"all":plan.all, "ignored":plan.ignored}, "phases":rows});

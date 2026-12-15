@@ -123,7 +123,11 @@ fn none_record() -> NativeBoundaryValue {
     }
 }
 
-fn result_record(name: &str, field: &str, value: NativeBoundaryValue) -> NativeBoundaryValue {
+pub(super) fn result_record(
+    name: &str,
+    field: &str,
+    value: NativeBoundaryValue,
+) -> NativeBoundaryValue {
     NativeBoundaryValue::Record {
         name: name.to_string(),
         fields: vec![(field.to_string(), value)],

@@ -7,6 +7,14 @@ import std.vm.BitString.{from_uint_be}.
 import std.vm.Cluster.
 import std.vm.Cluster.{AcceptResult, Accepted, AcknowledgeResult, Active, AlreadyConnected, AtMostOnce, Connected, Degraded, Delivery, DisconnectEvent, DisconnectReason, DisconnectResult, Disconnected, Duplicate, Fenced, Frame, Healthy, HeartbeatTimeout, InboundOutcome, Left, LocalClose, Membership, Missing, NeedsAck, Node, OutOfOrder, Profile, ReconnectOutcome, ReconnectResult, Reconnected, RemoteClose, SendAcrossNode, SendResult, Session, SessionFenced, SessionState, TransportFailure, Unreachable}.
 
+transfer_value[T](message: SendAcrossNode[T]): T ->
+    message.transfer().
+
+@test
+pub transfer_preserves_the_message_payload(): Bool ->
+    let message = {"order-100", 42};
+    transfer_value(message) == message.
+
 pub local_profile(): Profile ->
     Cluster.profile("demo", "vm-a", "node-a", "cluster-a", "0.0.7", "message").
 
@@ -170,9 +178,10 @@ pub membership_restart_uses_a_new_epoch_and_preserves_roles(): Bool ->
         and assert_equal(Unreachable, unreachable.state("node-b"))
         and assert_equal(Active, restarted.state("node-b"))
         and (case restarted.view() {
-    [_, Node {node_id: "node-b", state: Active, last_seen_tick: 8, roles: ["worker"]}] -> true;
-    _ -> false
-}).
+            [_, Node {node_id: "node-b", state: Active, last_seen_tick: 8, roles: ["worker"]}] ->
+                true;
+            _ -> false
+        }).
 
 @test
 pub partition_heal_moves_leadership_hint_deterministically(): Bool ->

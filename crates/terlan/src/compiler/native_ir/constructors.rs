@@ -23,6 +23,7 @@ pub(super) use metadata::{canonical_structural_field_name, result_core_type_for_
 mod structural_registry;
 pub(super) use structural_registry::{
     install_named_structural_type_layouts, install_structural_type_layouts,
+    structural_union_variant_name,
 };
 mod records;
 pub(super) use records::{install_struct_layouts, lower_structural_record_construct};
@@ -243,7 +244,7 @@ pub(super) fn native_constructor_layouts(
 
 /// Builds qualified layouts once, then installs only consumer-local aliases.
 pub(super) fn native_application_constructor_layouts(
-    cores: &[CoreModule],
+    cores: &mut [CoreModule],
 ) -> Result<HashMap<String, NativeConstructorLayouts>, String> {
     let constructor_modules = cores
         .iter()
@@ -284,10 +285,11 @@ pub(super) fn native_application_constructor_layouts(
         }),
         &mut base,
     )?;
-    Ok(cores
-        .iter()
+    cores
+        .iter_mut()
         .map(|core| {
             let mut layouts = base.clone();
+            records::install_local_record_layouts(core, &mut layouts)?;
             for declaration in &core.constructors {
                 let qualified = (
                     format!("{}.{}", core.module, declaration.name),
@@ -311,9 +313,9 @@ pub(super) fn native_application_constructor_layouts(
                     layouts.insert((declaration.name.clone(), fields.len()), layout.clone());
                 }
             }
-            (core.module.clone(), layouts)
+            Ok((core.module.clone(), layouts))
         })
-        .collect())
+        .collect()
 }
 
 /// Resolves and lowers one checked fixed-constructor call.

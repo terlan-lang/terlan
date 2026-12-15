@@ -6,6 +6,7 @@ pub mod acme;
 pub mod admitted_response;
 
 mod bindings;
+pub mod broadcast;
 #[cfg(test)]
 #[path = "tests/callbacks.rs"]
 mod callback_test_support;
@@ -84,7 +85,7 @@ pub use error::HttpError;
 pub use request::{Request, RequestMetadata, RequestParts};
 pub use request_metadata::{request_cookie_headers, request_header_pairs};
 pub use request_projection::RequestFieldProjection;
-pub use request_value::{request_descriptor, source_request_tuple};
+pub use request_value::{request_descriptor, request_from_descriptor, source_request_tuple};
 pub use response_builder::{build_http_response, build_server_response, server_default_headers};
 pub use response_chunks::{HttpResponseChunks, InvalidHttpStreamLimits};
 pub use response_headers::validate_response_header;

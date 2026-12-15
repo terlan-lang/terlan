@@ -512,10 +512,10 @@ pub(super) fn lower_expr_with_constructors(
                 constructors,
             )?;
             if matches!(operator.as_str(), "==" | "!=") {
-                if left_type.is_none() && is_empty_list(left) {
+                if is_empty_list(left) && matches!(right_type, Some(NativeType::ManagedRef(_))) {
                     left_type = right_type;
                 }
-                if right_type.is_none() && is_empty_list(right) {
+                if is_empty_list(right) && matches!(left_type, Some(NativeType::ManagedRef(_))) {
                     right_type = left_type;
                 }
                 if left_type.is_none()
@@ -560,7 +560,7 @@ pub(super) fn lower_expr_with_constructors(
             } else if numeric
                 && matches!(
                     operator.as_str(),
-                    "+" | "-" | "*" | "/" | "<" | "<=" | ">" | ">="
+                    "+" | "-" | "*" | "/" | "==" | "!=" | "<" | "<=" | ">" | ">="
                 )
             {
                 NativeType::Float
@@ -589,28 +589,32 @@ pub(super) fn lower_expr_with_constructors(
                         "error[native_ir.operator]: managed operator `{operator}` is unsupported"
                     ));
                 }
-                let equality = NativeExpr::ManagedOperation {
-                    encoded: encode_managed_value_equal_operation(semantic).into(),
-                    args: vec![
-                        lower_equality_operand(
-                            left,
-                            operand_type,
-                            params,
-                            param_types,
-                            functions,
-                            function_types,
-                            constructors,
-                        )?,
-                        lower_equality_operand(
-                            right,
-                            operand_type,
-                            params,
-                            param_types,
-                            functions,
-                            function_types,
-                            constructors,
-                        )?,
-                    ],
+                let lower = |value| {
+                    lower_equality_operand(
+                        value,
+                        operand_type,
+                        params,
+                        param_types,
+                        functions,
+                        function_types,
+                        constructors,
+                    )
+                };
+                let left = lower(left)?;
+                let right = lower(right)?;
+                let equality = if operand_type == NativeType::StringRef
+                    && equality::is_empty_string_literal(&left)
+                {
+                    equality::string_is_empty(right)
+                } else if operand_type == NativeType::StringRef
+                    && equality::is_empty_string_literal(&right)
+                {
+                    equality::string_is_empty(left)
+                } else {
+                    NativeExpr::ManagedOperation {
+                        encoded: encode_managed_value_equal_operation(semantic).into(),
+                        args: vec![left, right],
+                    }
                 };
                 return if operator == "==" {
                     Ok(equality)

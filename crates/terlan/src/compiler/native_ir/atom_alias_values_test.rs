@@ -151,6 +151,25 @@ pub managed_bool(present: Bool): Bool ->
     case bool_option(present) { Some(value) -> value; None -> false }.
 pub other_union(present: Bool): Int ->
     case answer(present) { Missing -> 0; Payload(value) -> value }.
+pub type Conflict.
+pub type Invalid.
+pub struct Failure { message: String }.
+pub type Problem = Missing | Conflict | Invalid | Failure.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+classify(value: Result[Int, Problem]): Int -> case value {
+    Ok(_) -> 200;
+    Err(Missing) -> 404;
+    Err(Conflict) -> 409;
+    Err(Invalid) -> 422;
+    Err(_) -> 503
+}.
+pub nested_missing(): Int -> classify(Err(Missing)).
+pub nested_conflict(): Int -> classify(Err(Conflict)).
+pub nested_invalid(): Int -> classify(Err(Invalid)).
+pub nested_failure(): Int -> classify(Err(Failure {message: "private"})).
+pub nested_success(): Int -> classify(Ok(7)).
 "#;
     let syntax = parse_module_as_syntax_output(source).expect("parse atom union patterns");
     let resolved = resolve_syntax_module_output(&syntax).module;
@@ -168,6 +187,11 @@ pub other_union(present: Bool): Int ->
         ("managed_bool", vec![0], 0),
         ("other_union", vec![1], 7),
         ("other_union", vec![0], 0),
+        ("nested_missing", vec![], 404),
+        ("nested_conflict", vec![], 409),
+        ("nested_invalid", vec![], 422),
+        ("nested_failure", vec![], 503),
+        ("nested_success", vec![], 200),
     ]
     .into_iter()
     .map(|(name, arguments, expected)| NativeObjectInvocation {

@@ -3,6 +3,7 @@
  */
 module release_closeout.ReleaseEvidence.
 
+import release_closeout.MulticoreEvidence.{matches_reports}.
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
@@ -130,7 +131,7 @@ true);
             and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-support-bundle-report.v1"))
+            .put("schema", Json.string("terlan.release-support-bundle-report"))
             .put(
                 "decision",
                 Json.string(
@@ -410,7 +411,7 @@ true);
     let passed = valid and copied and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-performance-baseline-report.v1"))
+            .put("schema", Json.string("terlan.release-performance-baseline-report"))
             .put(
                 "decision",
                 Json.string(
@@ -607,18 +608,18 @@ adversarial_commands(candidate: Candidate): List[CommandResult] ->
 corpus_valid(source: String): Bool ->
     List.length(String.split(source, "\n")) == 8
         and has_terms(
-    source,
-    [
-        "id\tarea\trisk\texpected\towner\tminimized",
-        "parser-invalid-branch",
-        "type-missing-import",
-        "image-invalid-header",
-        "worker-invalid-option",
-        "http-invalid-config",
-        "native-invalid-descriptor",
-        "\tyes",
-    ],
-).
+            source,
+            [
+                "id\tarea\trisk\texpected\towner\tminimized",
+                "parser-invalid-branch",
+                "type-missing-import",
+                "image-invalid-header",
+                "worker-invalid-option",
+                "http-invalid-config",
+                "native-invalid-descriptor",
+                "\tyes",
+            ],
+        ).
 
 read_text_or_empty(path: String): String ->
     case File.read_text(path) {
@@ -642,16 +643,16 @@ pub adversarial(root: String): Bool ->
     let valid = corpus_valid(corpus);
     let duplicate_rejected =
         not corpus_valid(
-    String.append(
-        corpus,
-        "parser-invalid-branch\tparser\tsyntax-ambiguity\tparse_error\tcompiler\tyes\n",
-    ),
-);
+            String.append(
+                corpus,
+                "parser-invalid-branch\tparser\tsyntax-ambiguity\tparse_error\tcompiler\tyes\n",
+            ),
+        );
     let cleaned = Support.cleanup(candidate, true);
     let passed = fixture_ready and all_rejected(commands) and valid and duplicate_rejected and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-adversarial-corpus-report.v1"))
+            .put("schema", Json.string("terlan.release-adversarial-corpus-report"))
             .put(
                 "decision",
                 Json.string(
@@ -689,21 +690,21 @@ pub adversarial(root: String): Bool ->
 mutation_manifest_valid(source: String): Bool ->
     List.length(String.split(source, "\n")) == 12
         and has_terms(
-    source,
-    [
-        "id\tarea\tresponsible_gate\towner",
-        "parser-token\tparser\trelease-adversarial-corpus-check\tcompiler",
-        "type-annotation\ttypechecker\trelease-adversarial-corpus-check\tcompiler",
-        "formatter-whitespace\tformatter\tterlan-fmt-check\ttooling",
-        "diagnostic-id\tdiagnostics\trelease-diagnostic-catalog-check\tcompiler",
-        "vm-image-magic\tvm\trelease-adversarial-corpus-check\tvm",
-        "http-route-method\thttp\tvm-web-security-policy-check\thttp",
-        "package-checksum\tpackage\tpackage-cache-integrity-check\tpackages",
-        "candidate-hash\trelease\trelease-supply-chain-provenance-check\trelease",
-        "generated-freshness\tgenerated-artifact\tgenerated-artifacts-check\tcompiler",
-        "installed-version\tinstaller\tvm-release-artifact-matrix-check\trelease",
-    ],
-).
+            source,
+            [
+                "id\tarea\tresponsible_gate\towner",
+                "parser-token\tparser\trelease-adversarial-corpus-check\tcompiler",
+                "type-annotation\ttypechecker\trelease-adversarial-corpus-check\tcompiler",
+                "formatter-whitespace\tformatter\tterlan-fmt-check\ttooling",
+                "diagnostic-id\tdiagnostics\trelease-diagnostic-catalog-check\tcompiler",
+                "vm-image-magic\tvm\trelease-adversarial-corpus-check\tvm",
+                "http-route-method\thttp\tvm-web-security-policy-check\thttp",
+                "package-checksum\tpackage\tpackage-cache-integrity-check\tpackages",
+                "candidate-hash\trelease\trelease-supply-chain-provenance-check\trelease",
+                "generated-freshness\tgenerated-artifact\tgenerated-artifacts-check\tcompiler",
+                "installed-version\tinstaller\tvm-release-artifact-matrix-check\trelease",
+            ],
+        ).
 
 /**
  * Proves deterministic critical-path mutants are owned and killed.
@@ -745,7 +746,7 @@ pub mutation(root: String): Bool ->
             and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-mutation-check-report.v1"))
+            .put("schema", Json.string("terlan.release-mutation-check-report"))
             .put(
                 "decision",
                 Json.string(
@@ -785,22 +786,22 @@ pub mutation(root: String): Bool ->
 fault_manifest_valid(source: String): Bool ->
     List.length(String.split(source, "\n")) == 13
         and has_terms(
-    source,
-    [
-        "id\tfault\texpected\tdiagnostic\tclassification\tcleanup\towner",
-        "vm-process-failure\tinvalid-image\treject\ttvm-image-error\tterminal\ttemporary-removed\tvm",
-        "supervisor-restart\tshard-owner-exit\trestart\tvm-supervisor-restart\tretryable\tactor-resources-reclaimed\tvm",
-        "timer-timeout\tbounded-operation-timeout\ttimeout\tvm-timeout\tterminal\ttimer-removed\tvm",
-        "worker-failure\tinvalid-worker-option\treject\tcapability-worker-args\tterminal\tworker-exited\tnative-boundary",
-        "stale-handle\tinvalid-resource-generation\treject\tstale-handle\tterminal\thandle-closed\tnative-boundary",
-        "http-disconnect\tclient-closes-early\trecover\thttp-client-disconnect\tretryable\tsocket-closed\thttp",
-        "http-slow-client\tread-deadline\ttimeout\thttp-read-timeout\tterminal\tsocket-closed\thttp",
-        "http-malformed\tinvalid-request-head\treject\thttp-parse-error\tterminal\tsocket-closed\thttp",
-        "package-resolution\tmissing-package\treject\tpackage-resolution-error\tterminal\ttemporary-removed\tpackages",
-        "database-unavailable\tconnection-refused\treject\tdatabase-unavailable\tretryable\thandle-closed\tdatabase",
-        "partial-mirror\tmissing-artifact\treject\tstaged-artifact-missing\tterminal\tmirror-unchanged\trelease",
-    ],
-).
+            source,
+            [
+                "id\tfault\texpected\tdiagnostic\tclassification\tcleanup\towner",
+                "vm-process-failure\tinvalid-image\treject\ttvm-image-error\tterminal\ttemporary-removed\tvm",
+                "supervisor-restart\tshard-owner-exit\trestart\tvm-supervisor-restart\tretryable\tactor-resources-reclaimed\tvm",
+                "timer-timeout\tbounded-operation-timeout\ttimeout\tvm-timeout\tterminal\ttimer-removed\tvm",
+                "worker-failure\tinvalid-worker-option\treject\tcapability-worker-args\tterminal\tworker-exited\tnative-boundary",
+                "stale-handle\tinvalid-resource-generation\treject\tstale-handle\tterminal\thandle-closed\tnative-boundary",
+                "http-disconnect\tclient-closes-early\trecover\thttp-client-disconnect\tretryable\tsocket-closed\thttp",
+                "http-slow-client\tread-deadline\ttimeout\thttp-read-timeout\tterminal\tsocket-closed\thttp",
+                "http-malformed\tinvalid-request-head\treject\thttp-parse-error\tterminal\tsocket-closed\thttp",
+                "package-resolution\tmissing-package\treject\tpackage-resolution-error\tterminal\ttemporary-removed\tpackages",
+                "database-unavailable\tconnection-refused\treject\tdatabase-unavailable\tretryable\thandle-closed\tdatabase",
+                "partial-mirror\tmissing-artifact\treject\tstaged-artifact-missing\tterminal\tmirror-unchanged\trelease",
+            ],
+        ).
 
 /**
  * Aggregates installed-candidate faults with VM-owned recovery evidence.
@@ -816,21 +817,20 @@ pub fault(root: String): Bool ->
     let manifest = read_text_or_empty(Support.child(root, "tests/release/FAULT_SCENARIOS.tsv"));
     let manifest_ok = fault_manifest_valid(manifest);
     let linked =
-        file_has(
-    root,
-    "target/quality/vm-multicore-release-closeout.json",
-    ["\"decision\": \"pass\"", "runtime_invariants", "local_gate_graph"],
-)
+        matches_reports(
+            read_text_or_empty(
+                Support.child(root, "target/quality/vm-multicore-release-closeout.json"),
+            ),
+            read_text_or_empty(Support.child(root, "target/quality/vm-multicore-memory-model.json")),
+            read_text_or_empty(
+                Support.child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"),
+            ),
+        )
             and file_has(
-    root,
-    "target/quality/vm-multicore-memory-model.json",
-    ["terlan.vm-multicore-memory-model.v1", "\"decision\": \"pass\""],
-)
-            and file_has(
-    root,
-    "target/quality/vm-web-lifecycle-health-report.json",
-    ["terlan-vm-web-lifecycle-health-report-v1", "drainTraces"],
-);
+                root,
+                "target/quality/vm-web-lifecycle-health-report.json",
+                ["terlan-vm-web-lifecycle-health-report-v1", "drainTraces"],
+            );
     let support =
         file_has(
             root,
@@ -841,7 +841,7 @@ pub fault(root: String): Bool ->
     let passed = fixture_ready and all_rejected(commands) and manifest_ok and linked and support and cleaned;
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-fault-injection-report.v1"))
+            .put("schema", Json.string("terlan.release-fault-injection-report"))
             .put(
                 "decision",
                 Json.string(
@@ -885,6 +885,7 @@ pub fault(root: String): Bool ->
                     [
                         "target/quality/vm-multicore-release-closeout.json",
                         "target/quality/vm-multicore-memory-model.json",
+                        "target/quality/vm-multicore-thread-sanitizer-report.json",
                         "target/quality/vm-web-lifecycle-health-report.json",
                     ],
                 ),

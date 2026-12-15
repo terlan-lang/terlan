@@ -46,6 +46,9 @@ impl<C> WebSocketEndpointPlan<C> {
                 | PairPeerLeft => None,
             };
         }
+        if let Some((_, inbound)) = self.broadcast() {
+            return (event == Inbound).then_some(inbound);
+        }
         let pairing = self.pairing()?;
         let restoration = pairing.restoration.as_ref();
         match event {

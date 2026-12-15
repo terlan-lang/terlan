@@ -88,15 +88,9 @@ select the Terlan replacements, and those replaced Python sources are deleted.
   symbols and executable test owners. The migration exposed and repaired two
   missing JSON projection rows; accepted and missing-row diagnostics match the
   deleted Python checker.
-- `scripts.self_validation.AllTerlanTestsVmInventoryTest` now owns the complete
-  direct-AOT VM test-lane inventory through bounded tree pages. Its repository
-  counts and exact forbidden OTP/BEAM diagnostics match the deleted Python
-  checker without retaining the repository tree in one actor heap.
-- `scripts.benchmarks.protocol.ProtocolBenchmarkTest` now owns workload-manifest
-  validation, raw benchmark orchestration, nearest-rank statistics, baseline
-  comparison and blessing, legacy Axum anchors, and deterministic JSON/TSV
-  publication. All 72 normalized rows, legacy comparisons, metadata, and TSV
-  output match the superseded Python implementation exactly.
+- `scripts.benchmarks.protocol.ProtocolBenchmarkTest` validates workloads,
+  collects timing statistics, compares baselines, and writes JSON and TSV
+  reports.
 - `scripts.self_validation.ReleaseVersionChannelTest` now owns canonical
   workspace/editor/installer/runtime version checks, release channel and tag
   admission, compiler-version probing, deterministic release reports, and the
@@ -118,11 +112,8 @@ select the Terlan replacements, and those replaced Python sources are deleted.
   immediately reclaim their isolated coverage tree, and the retention boundary
   also removes escaped test-owned `target/terlan-*` files or directories before
   the next validation lane while preserving shared debug and release outputs.
-- `scripts.self_validation.VmBenchmarkFamilyPlanTest` now owns benchmark-family
-  manifest, clue-table source references, VM-vs-OTP port-area mappings, and
-  executable Make-target evidence. The headerless executable
-  `MakeRecipeThinness.terls` prevents a typed Terlan gate from accumulating
-  Python or shell control flow in its recipe.
+- `MakeRecipeThinness.terls` checks that validation logic stays in Terlan
+  scripts and Make recipes invoke those scripts directly.
 - `docs_static_release_parity.Main` now extracts and verifies the installed
   release once, generates two deterministic documentation sites, validates
   3,101 module pages, 22,639 search entries, links, source-path isolation,

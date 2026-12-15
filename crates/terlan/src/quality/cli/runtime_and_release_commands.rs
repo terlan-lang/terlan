@@ -24,10 +24,8 @@ pub(super) fn run_runtime_and_release_command(
         Some("abi1-pre-freeze") => match run_abi1_pre_freeze(Path::new(".")) {
             Ok(summary) => {
                 println!(
-                    "[abi1-pre-freeze] {} owners, {} required markers, and {} forbidden shortcuts checked.",
-                    summary.file_count,
-                    summary.required_marker_count,
-                    summary.forbidden_fragment_count
+                    "[abi1-pre-freeze] {} boundary files and {} forbidden shortcuts checked.",
+                    summary.file_count, summary.forbidden_fragment_count
                 );
                 ExitCode::SUCCESS
             }
@@ -209,39 +207,6 @@ pub(super) fn run_runtime_and_release_command(
             }
             Err(message) => failure(message),
         },
-        Some("vm-ownership-classification") => {
-            match run_vm_ownership_classification(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[vm-ownership-classification] {} entries classified: compiler-owned={}, vm-owned={}, boundary-owned={}, reference-only={}, out-of-contract={}.",
-                        summary.inventory_count,
-                        summary.compiler_owned_count,
-                        summary.vm_owned_count,
-                        summary.boundary_owned_count,
-                        summary.reference_only_count,
-                        summary.out_of_contract_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
-        Some("vm-runtime-concept-inventory") => {
-            match run_vm_runtime_concept_inventory(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[vm-runtime-concept-inventory] {} concepts classified: required-vm-semantics={}, library-abstraction={}, distribution-machinery={}, unsupported-otp-compatibility={}.",
-                        summary.concept_count,
-                        summary.required_vm_semantics_count,
-                        summary.library_abstraction_count,
-                        summary.distribution_machinery_count,
-                        summary.unsupported_otp_compatibility_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         Some("vm-sql-macro-validation") => match run_vm_sql_macro_validation(Path::new(".")) {
             Ok(summary) => {
                 println!(
@@ -293,16 +258,6 @@ pub(super) fn run_runtime_and_release_command(
             }
             Err(message) => failure(message),
         },
-        Some("no-implicit-otp-runtime") => match run_no_implicit_otp_runtime(Path::new(".")) {
-            Ok(summary) => {
-                println!(
-                    "[no-implicit-otp-runtime] {} runtime selection markers and {} forbidden fragments enforced.",
-                    summary.rule_count, summary.forbidden_fragment_count
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => failure(message),
-        },
         Some("no-default-tokio-runtime") => match run_no_default_tokio_runtime(Path::new(".")) {
             Ok(summary) => {
                 let direct_dependencies = if summary.direct_tokio_dependencies.is_empty() {
@@ -330,49 +285,6 @@ pub(super) fn run_runtime_and_release_command(
                         summary.policy_doc_count,
                         summary.pending_framework_intrinsic_count,
                         summary.runtime_magic_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
-        Some("otp-reference-inventory") => match run_otp_reference_inventory(Path::new(".")) {
-            Ok(summary) => {
-                println!(
-                    "[otp-reference-inventory] {} entries: mined={}, pending={}, rejected={}.",
-                    summary.entry_count,
-                    summary.mined_count,
-                    summary.pending_count,
-                    summary.rejected_count
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => failure(message),
-        },
-        Some("vm-multicore-invariant-inventory") => {
-            match run_multicore_invariant_inventory(Path::new(".")) {
-                Ok(summary) => {
-                    let classifications = summary
-                        .classification_counts
-                        .iter()
-                        .map(|(name, count)| format!("{name}={count}"))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    println!(
-                        "[vm-multicore-invariant-inventory] {} entries cover {} domains ({classifications}).",
-                        summary.entry_count, summary.domain_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
-        Some("otp-test-pipeline-inventory") => {
-            match run_otp_test_pipeline_inventory(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[otp-test-pipeline-inventory] {} inventory rows cover {} selected surfaces.",
-                        summary.inventory_row_count, summary.scanned_surface_count
                     );
                     ExitCode::SUCCESS
                 }
@@ -644,20 +556,6 @@ pub(super) fn run_runtime_and_release_command(
                 Err(message) => failure(message),
             }
         }
-        Some("release-gate-report-schema") => {
-            match run_release_gate_report_schema(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[release-gate-report-schema] {} required terms and {} forbidden claims enforced; report written to {}.",
-                        summary.required_term_count,
-                        summary.forbidden_claim_count,
-                        summary.report_path
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         Some("release-failure-reproduction") => {
             match run_release_failure_reproduction(Path::new(".")) {
                 Ok(summary) => {
@@ -702,32 +600,6 @@ pub(super) fn run_runtime_and_release_command(
             }
             Err(message) => failure(message),
         },
-        Some("terlan-vm-external-repo-boundary") => {
-            match run_terlan_vm_external_repo_boundary(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[terlan-vm-external-repo-boundary] {} files checked; {} files contain allowed external VM references.",
-                        summary.checked_file_count, summary.reference_file_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
-        Some("no-terlan-vm-erts-rust-dependency") => {
-            match run_no_terlan_vm_erts_rust_dependency(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[no-terlan-vm-erts-rust-dependency] {} retired gates quarantined across {} default targets; {} retained inventory rows checked.",
-                        summary.retired_gate_count,
-                        summary.checked_default_target_count,
-                        summary.retained_inventory_count
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         _ => return None,
     };
     Some(result)

@@ -353,6 +353,8 @@ jobs:
 
   rust-suite-prepare:
     name: Prepare compiler Rust suite
+    outputs:
+      inventory-sha256: ${{ steps.library.outputs.inventory-sha256 }}
     runs-on: ubuntu-24.04
     needs: [changes]
     if: ${{ needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
@@ -396,12 +398,16 @@ jobs:
           cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
 
       - name: Prepare the union-feature library harness
+        id: library
         run: |
           cargo build --locked -p terlan-test-orchestrator
           test -x target/debug/terlan-test-orchestrator
+          inventory=target/validation-tools/terlan-library-tests.txt
           target/debug/terlan-test-orchestrator --prepare-library-harness \
-            target/validation-tools/terlan-library-harness.json
+            target/validation-tools/terlan-library-harness.json --inventory "$inventory"
           test -s target/validation-tools/terlan-library-harness.json
+          test -s "$inventory"
+          echo "inventory-sha256=$(sha256sum "$inventory" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Install the immutable compiler suite owner
         run: |
@@ -535,6 +541,9 @@ jobs:
 
       - name: Validate the disjoint compiler owner
         run: |
+          if [[ "${{ matrix.scope }}" == workspace-integration-terlan ]]; then
+            export CARGO_LOG=cargo::core::compiler::fingerprint=info
+          fi
           TERLAN_VALIDATION_BOOTSTRAPPED=1 \
             make --no-print-directory "${{ matrix.target }}"
 
@@ -893,6 +902,7 @@ jobs:
           # Distributed jobs below own the complete Rust suite without making
           # this support job replay it.
           TERLAN_HOSTED_AFFECTED_RUST_LANES: skip
+          TERLAN_HOSTED_UNION_INVENTORY_SHA256: ${{ needs.rust-suite-prepare.outputs.inventory-sha256 }}
           TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip
           TERLAN_HOSTED_TERLAN_SCOPE: ${{ matrix.scope }}
           # Full phase tracing emits hundreds of thousands of hosted log lines.

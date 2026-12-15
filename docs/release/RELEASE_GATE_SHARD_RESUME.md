@@ -24,6 +24,20 @@ caller-supplied "suite already ran" flag is not evidence. Release refresh export
 its release scope into that same graph; composition uses shared prerequisites
 instead of a second recursive Make traversal.
 
+The local refresh checks failure reproduction, generated artifacts and version
+metadata. It refreshes readiness and verifies the staged distribution using the
+existing candidate inputs. The full multicore and AOT diagnostic suites remain
+available through `make vm-multicore-release-check` and
+`make tvm-aot-release-prerequisites`.
+
+Hosted preparation reuses the platform matrix and multicore reports from
+Release validation. When a refresh is necessary, the coverage owner checks
+actor ownership and native lowering against the completed Rust suite. The
+default-feature Cargo check runs separately. The platform tool validates the
+matrix against the candidate revision before extracting the host report.
+Preparation restores the verified artifacts before readiness and installation
+checks. A tag upload consumes the sealed publication bundle.
+
 `make release-check` is the version-neutral end-to-end entry point and resolves
 the candidate version from workspace metadata.
 

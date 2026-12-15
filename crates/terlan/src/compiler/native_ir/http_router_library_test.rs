@@ -211,6 +211,10 @@ pub check(): Bool ->
         .replace("{4, 4}", "{0, 4}")
         .replace("{5, 5}", "{0, 5}");
     check_router(body, "std.http.Router");
+    // Both relocated providers share the singleton declarations. Importing
+    // std.http.Router here also brings its constructor into the fixture,
+    // which must construct each relocated provider's own child router.
+    let markers = "module app.RouteMarkers. pub type Continue. pub type LifecycleAllow.";
     let provider = |source: &str, body: &str, owner: &str| {
         let mut source = format!("{source}\nimport std.http.{{Response, Sse, WebSocket}}.\n{body}")
             .replace("std.http.Router", owner);
@@ -221,7 +225,7 @@ pub check(): Bool ->
                 .replacen(
                     &format!("module {owner}."),
                     &format!(
-                        "module {owner}.\n\nimport std.http.Router.{{Continue, LifecycleAllow}}."
+                        "module {owner}.\n\nimport app.RouteMarkers.{{Continue, LifecycleAllow}}."
                     ),
                     1,
                 );
@@ -234,6 +238,7 @@ pub check(): Bool ->
         &[
             &relocated,
             &mutated,
+            markers,
             include_str!("../../../../../std/http/Response.terl"),
             include_str!("../../../../../std/http/Request.terl"),
             include_str!("../../../../../std/http/Sse.terl"),

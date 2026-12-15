@@ -94,7 +94,7 @@ pub(super) fn read(
     let (make, make_digest) = read_document(&directory.join(MAKE), 1024 * 1024, control)?;
     let evidence = validate(&suite, &suite_digest, &make, context)?;
     requests(evidence, &inventory, &native)?;
-    let summary = json!({"schema":"terlan.hosted-coverage-records.v1","decision":"records-consistent",
+    let summary = json!({"schema":"terlan.hosted-coverage-records","decision":"records-consistent",
         "authentication_required":true,"current_inputs_verified":false,"reusable":false,
         "producer_context":evidence["producer_context"],"suite_run_id":suite["run_id"],
         "native_target_count":native.len(),"requester_process_count":evidence["requester_process_count"],
@@ -119,7 +119,7 @@ fn validate<'a>(
         .iter()
         .filter(|phase| phase["executor"] == "make-covered-gates")
         .collect::<Vec<_>>();
-    if make["schema"] != "terlan.rust-test-suite.v4"
+    if make["schema"] != "terlan.rust-test-suite"
         || make["decision"] != "gates-covered"
         || make["direct_cargo_launch_count"] != 0
         || suite["direct_cargo_launch_count"] != crate::MAX_CARGO_PHASES

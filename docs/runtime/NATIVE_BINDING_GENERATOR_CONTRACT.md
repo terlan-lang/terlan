@@ -128,8 +128,160 @@ Terlan declarations omit `pub` for those members.
 Families are compression, not inference. They cannot guess overloads, argument
 types, defaults, output ownership, or native symbols from a C++ library.
 
+## C++ selector catalogs
+
+For a native API that takes operation and parameter names as strings,
+`terlc bind cpp` accepts a top-level `selector_catalogs` array. Each entry
+identifies a manifest-relative JSON file, a generated provider module, a
+module prefix, a factory and the provider function for each member kind.
+
+```json
+{
+  "path": "operations.json",
+  "provider": "example.Request",
+  "module_prefix": "example.ops",
+  "factory": "open",
+  "members": {
+    "integer": { "function": "set_integer", "prefix": "set_" }
+  }
+}
+```
+
+The catalog contains an array of operation records. For example,
+
+```json
+[
+  {
+    "name": "sample_op",
+    "members": [
+      { "name": "count", "kind": "integer", "documentation": "Number of samples." }
+    ]
+  }
+]
+```
+
+This generates `example.ops.SampleOp.new` and `set_count`. Each wrapper
+binds the provider's `selector: String` argument to the operation or member
+name. Other arguments, defaults and return types come from the reviewed
+public native declaration. Expansion adds the provider and its referenced
+opaque types to the imports and produces ordinary Terlan compositions.
+The catalog cannot supply function bodies or C++ symbols. Missing mappings,
+colliding module names and invalid selectors fail generation.
+
+## C++ constructor test data
+
+An argument of a constructor may supply a typed JSON `sample` for generated
+lifecycle tests. For example, `{"name":"labels","ty":"List[Int]","sample":[0,1]}`
+passes two labels when the default one-element test input would be invalid.
+Samples support `Bool`, `Int`, finite `Float`, restricted ASCII `String`
+(letters, digits, spaces and `_.-/`), `List[Int]` and `List[Float]`. They
+have no effect on public defaults or on the native ABI.
+
 ## Non-Goals
 
 The generator is not a C++ reflection system, a raw FFI escape hatch, or a way
 to smuggle unchecked pointers into Terlan. Native code remains behind
 NativeBoundary capability checks and typed resource handles.
+
+## Concrete C++ type families
+
+An optional `template_families` array pairs concrete C++ types with names
+in Terlan. A family reuses a reviewed provider function with a
+`selector: String` argument. Its `functions` object maps each provider
+function to a public name prefix. For example,
+
+```json
+{
+  "dispatch": "transform",
+  "provider": "example.Native",
+  "module": "example.Transforms",
+  "functions": { "apply": "", "differentiate": "gradient_" },
+  "owned_base": { "name": "lib::Transform", "args": ["double"] },
+  "types": {
+    "linear": { "name": "lib::Linear", "args": ["double"] },
+    "normalized": { "name": "lib::Normalize", "args": [
+      { "name": "lib::Policy", "args": [] }, 2
+    ] }
+  }
+}
+```
+
+This generates `linear`, `gradient_linear`, `normalized` and
+`gradient_normalized`. Type names must be C++ identifier paths. An empty
+argument array requests the template defaults. Nested types and unsigned
+integer arguments are supported. The declaration must be visible before
+including the generated `terlan_template_families.hpp`. Its
+`terlan_templates::visit_transform(key, visitor)` calls the visitor with
+a tag whose `type` is the selected concrete type. All alternatives must
+have compatible return types. Unknown keys throw `std::invalid_argument`
+inside C++ and must be covered by the adapter's exception policy.
+
+When `owned_base` is supplied, `make_transform(key, args...)` forwards
+constructor arguments to the selected type and returns a
+`std::unique_ptr` to the specified base. The C++ compiler verifies the
+conversion and virtual destructor. The public interface retains the
+provider's resource and scheduling conventions. Packages without type
+families receive no additional header.
+
+### Accessor families
+
+A family may declare `accessors` in place of `types` to expose C++ methods
+that return values on const objects and mutable references on writable
+objects. The compiler emits the Terlan wrappers and a single C++ visitor
+for the reviewed method names. For example,
+
+```json
+{
+  "dispatch": "coordinate",
+  "provider": "example.Native",
+  "module": "example.Coordinates",
+  "functions": { "read": "", "write": "set_" },
+  "accessors": {
+    "position": { "method": "Position" },
+    "second_angle": {
+      "method": "Angle", "index": 2,
+      "receivers": ["lib::DoublePole::State"]
+    }
+  }
+}
+```
+
+The C++ adapter calls
+`terlan_templates::visit_coordinate<Result>(key, object, visitor)`.
+Pass a const object to read a value or a mutable object to let the
+visitor assign through a reference. The visitor must return a result
+compatible with `Result`. Raw pointers and references are disallowed as
+results. Omitting `index` invokes a zero-argument method. The optional
+index is an unsigned integer literal. A receiver list limits the call
+to those concrete types at compile time. An absent receiver list makes
+the method available on every instantiated type. An unknown key or a
+key unavailable for that receiver throws `std::invalid_argument`.
+The adapter owns input validation and exception handling. Accessor
+families cannot specify `owned_base`.
+
+For runtime arguments, set `arguments` to a positive integer on the
+accessor family. The compiler checks the argument count in C++ and forwards
+the adapter's arguments to the selected method. For instance, a family with
+`"dispatch": "distance"`, `"arguments": 1` and
+`"accessors": {"minimum": {"method": "MinDistance"}}` allows the adapter
+to call
+
+```cpp
+auto distance = terlan_templates::visit_distance<double>(
+    key, node, [](double value) { return value; }, query);
+```
+
+C++ resolves the overload using the type of `query`. A point and another
+tree node can share the same family. A visitor that writes into an owned
+output buffer can use `void` as the result type. The provider still
+controls the public argument types and any checked conversions. A fixed
+`index` and runtime arguments cannot be combined.
+
+### Generated declaration names
+
+The generator checks Terlan function and argument names after expanding
+the families and before writing output. The lexer recognizes ordinary
+identifiers. For keyword tokens the parser checks the declaration
+position so contextual names remain usable. If a C++ method name is
+reserved in Terlan, choose a public name such as `is_after` and retain
+the original C++ symbol and native operation in the manifest.

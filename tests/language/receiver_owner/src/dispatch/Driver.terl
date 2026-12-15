@@ -9,7 +9,7 @@ import std.core.Result.{Err, Ok, Result}.
 /**
  * Combines a trait result and a same-named provider result.
  */
-pub run[Worker: Finish[Worker, State, Failure], State, Failure](
+pub run[Worker: Finish[State, Failure], State, Failure](
     worker: Worker,
     previous: State,
 ): Result[{State, Int}, Failure] ->

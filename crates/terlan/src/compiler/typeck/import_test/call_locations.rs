@@ -114,3 +114,82 @@ pub unscaled(other: Unscaled): Int -> hourly(card = other, hours = 40).
         }
     }
 }
+
+/// Calling an absent method and reading an absent field are distinct errors.
+#[test]
+fn missing_method_on_a_local_record_points_to_the_invocation() {
+    let source = "module example. pub struct Reading { value: Int }.\n\
+        pub measure(reading: Reading): Int -> 1 + reading.missing().";
+    let diagnostics = check_syntax_output_with_interface(source, "module fixtures.Empty.");
+    let error = diagnostics
+        .iter()
+        .find(|d| d.message.contains("no receiver method `missing`"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"));
+    assert_eq!(
+        &source[error.span.start..error.span.end],
+        "reading.missing()"
+    );
+    assert!(!diagnostics
+        .iter()
+        .any(|d| d.message.contains("unknown field")));
+    let read = source.replace("missing()", "missing");
+    let diagnostics = check_syntax_output_with_interface(&read, "module fixtures.Empty.");
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("unknown field missing")),
+        "{diagnostics:?}"
+    );
+    assert!(!diagnostics
+        .iter()
+        .any(|d| d.message.contains("no receiver method")));
+}
+
+/// A nominal result can be visible even though the provider's methods are not.
+#[test]
+fn missing_method_on_a_provider_result_preserves_the_qualified_owner() {
+    let provider = "module fixtures.Sensor. pub struct Sensor[T] { value: T }.\n\
+        pub (sensor: Sensor[Int]) count(): Int -> sensor.value.";
+    let gateway = "module fixtures.Feed. import fixtures.Sensor.{Sensor}.\n\
+        pub latest(): Sensor[Int] -> Sensor { value: 1 }.";
+    let source = "module example. import fixtures.Feed.{latest}.\n\
+        pub read(): Int -> 1 + latest().absent().";
+    let diagnostics = check_syntax_output_with_interfaces(source, &[provider, gateway]);
+    let error = diagnostics
+        .iter()
+        .find(|d| d.message.contains("no receiver method `absent`"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"));
+    assert_eq!(
+        &source[error.span.start..error.span.end],
+        "latest().absent()"
+    );
+    assert!(error.message.contains("fixtures.Sensor"), "{error:?}");
+    let imported = source
+        .replace("absent()", "count()")
+        .replace("pub read", "import fixtures.Sensor.{count}.\npub read");
+    let diagnostics = check_syntax_output_with_interfaces(&imported, &[provider, gateway]);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// Missing calls on opaque entries should point to the call even without a field table.
+#[test]
+fn missing_method_on_opaque_result_points_to_the_call() {
+    let provider = "module fixtures.Job. pub opaque type Entry[T]. pub entry(): Entry[Int].";
+    let source = "module example. import fixtures.Job.\n\
+        pub start(): Int -> Job.entry().launch().";
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    let error = diagnostics
+        .iter()
+        .find(|d| d.message.contains("no receiver method `launch`"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"));
+    assert_eq!(
+        &source[error.span.start..error.span.end],
+        "Job.entry().launch()"
+    );
+    assert!(error.message.contains("Entry"), "{error:?}");
+    let read = source.replace("launch()", "launch");
+    let diagnostics = check_syntax_output_with_interface(&read, provider);
+    assert!(diagnostics
+        .iter()
+        .any(|d| d.message.contains("field access requires struct receiver")));
+}

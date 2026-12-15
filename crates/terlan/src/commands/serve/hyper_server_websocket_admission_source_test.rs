@@ -31,7 +31,13 @@ pub closed(): Unit -> Process.sleep(Process.timer(1)).
 pub waiting(): String -> Process.sleep(Process.timer(1)); "source waiting".
 pub peer_left(): String -> Process.sleep(Process.timer(1)); "source left".
 pub gate(request: Request): MiddlewareResult ->
+    when { Some(context) <- request.context() }
+    else { None -> Respond(Response.text("missing admission context", 500)) };
     Process.sleep(Process.timer(1));
+    when { Some(resumed) <- request.context();
+        true <- resumed.request_id == context.request_id and context.request_id != ""
+            and context.handler_id == "app.Api.router" and context.source.module_name == "app.Api" }
+    else { _ -> Respond(Response.text("lost admission context", 500)) };
     case request.query("mode") {
         Some("deny") -> Respond(Response.text("source denied", 403));
         Some("fail") ->

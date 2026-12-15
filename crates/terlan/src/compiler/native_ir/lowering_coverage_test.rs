@@ -210,6 +210,7 @@ fn intrinsic_families_have_explicit_lowering_dispositions() {
     );
     for intrinsic in [
         CoreIntrinsicId::VmProcessSpawn(CoreType::Int),
+        CoreIntrinsicId::VmProcessSpawnDetached(CoreType::Int),
         CoreIntrinsicId::VmProcessLink(CoreType::Int),
         CoreIntrinsicId::VmProcessMonitor(CoreType::Int),
         CoreIntrinsicId::VmProcessAcquireResource(CoreType::Int),

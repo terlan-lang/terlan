@@ -242,6 +242,8 @@ fn source_channel_wildcards_override_get_fallback_without_losing_other_methods()
     for target in [
         RouteTarget::Sse(SseEndpointPlan::new(1, 64).unwrap()),
         RouteTarget::WebSocket(WebSocketEndpointPlan::new(1, 64).unwrap()),
+        RouteTarget::SseFactory(NativeValue::String("factory".into())),
+        RouteTarget::WebSocketFactory(NativeValue::String("factory".into())),
     ] {
         let router = Router {
             routes: vec![route("/*", target.clone())],

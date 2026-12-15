@@ -33,6 +33,10 @@ http-runtime-stack-check:
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::observability_and_packages::package_validation_test::run_serve_check_rejects_dynamic_handlers_with_removed_beam_runtime -- --exact
 
 
+.PHONY: browser-toolchain-test
+browser-toolchain-test:
+	$(RUST_TEST) -p terlan --lib commands::build::web_toolchain::tests
+
 # Checks Angular TypeScript integration with the Terlan app
 angular-ts-terlan-integration-check: angular-ts-namespace-generation-check angular-ts-terlan-app-ownership-check
 	TERLAN_ANGULAR_TS_ROOT="$(CURDIR)" \

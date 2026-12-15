@@ -32,44 +32,33 @@ evidence(root: String): Bool ->
         _ -> false
     };
     OwnerStorage.atomic_json(
-    root,
-    "target/quality/hosted-candidate-validation.json",
-    Json.object().put("schema", Json.string("fixture.hosted.v1")),
-)
+        root,
+        "target/quality/hosted-candidate-validation.json",
+        Json.object().put("schema", Json.string("fixture.hosted.v1")),
+    )
         and OwnerStorage.atomic_json(
-    root,
-    "target/quality/vm-multicore-memory-model.json",
-    Json.object()
-        .put("schema", Json.string("terlan.vm-multicore-memory-model.v1"))
-        .put("decision", Json.string("pass")),
-)
+            root,
+            "target/quality/vm-multicore-memory-model.json",
+            Json.object()
+                .put("schema", Json.string("terlan.vm-multicore-memory-model"))
+                .put("decision", Json.string("pass")),
+        )
         and OwnerStorage.atomic_json(
-    root,
-    "target/quality/vm-multicore-thread-sanitizer-report.json",
-    Json.object()
-        .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer.v1"))
-        .put("decision", Json.string("pass"))
-        .put("source_revision", Json.string(identity.revision))
-        .put("source_tree_sha256", Json.string(identity.sha256)),
-).
+            root,
+            "target/quality/vm-multicore-thread-sanitizer-report.json",
+            Json.object()
+                .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer"))
+                .put("decision", Json.string("pass"))
+                .put("source_revision", Json.string(identity.revision))
+                .put("source_tree_sha256", Json.string(identity.sha256)),
+        ).
 
 pub fixture(root: String, origin: String, vm: String, image: String): Bool ->
     when {
         Ok(_quality) <- Directory.create_all(OwnerStorage.child(root, "target/quality"));
         Ok(_tools) <- Directory.create_all(OwnerStorage.child(root, "target/tools"));
-        Ok(_docs) <- Directory.create_all(OwnerStorage.child(root, "docs/runtime"));
         Ok(_ignore) <- File.write_text(OwnerStorage.child(root, ".gitignore"), "/target/\n");
         Ok(_source) <- File.write_text(OwnerStorage.child(root, "source.txt"), "fixture source\n");
-        Ok(_inventory) <-
-            File.copy(
-                OwnerStorage.child(origin, "docs/runtime/TVM_MULTICORE_INVARIANT_INVENTORY.json"),
-                OwnerStorage.child(root, "docs/runtime/TVM_MULTICORE_INVARIANT_INVENTORY.json"),
-            );
-        Ok(_contract) <-
-            File.copy(
-                OwnerStorage.child(origin, "docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md"),
-                OwnerStorage.child(root, "docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md"),
-            );
         true <-
             OwnerStorage.command(
                 root,
@@ -112,7 +101,7 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
                 root,
                 "target/quality/vm-multicore-memory-model.json",
                 Json.object()
-                    .put("schema", Json.string("terlan.vm-multicore-memory-model.v1"))
+                    .put("schema", Json.string("terlan.vm-multicore-memory-model"))
                     .put("decision", Json.string("pass"))
                     .put("generation", Json.int(2)),
             );
@@ -125,7 +114,7 @@ exercise(root: String, origin: String, vm: String, image: String): Bool ->
                 root,
                 "target/quality/vm-multicore-thread-sanitizer-report.json",
                 Json.object()
-                    .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer.v1"))
+                    .put("schema", Json.string("terlan.vm-multicore-thread-sanitizer"))
                     .put("decision", Json.string("fail")),
             );
         Ok(failed) <- stage(root, "[multicore rehearsal] failed evidence (expected rejection)");

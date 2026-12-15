@@ -150,7 +150,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.package-release-test-matrix.v1",
+        "schema": "terlan.package-release-test-matrix",
         "matrix_evidence": "first-party package release test matrix contract",
         "workspace_requirements": [
             "clean temporary workspaces",

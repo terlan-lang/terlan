@@ -131,7 +131,7 @@ impl GeneratedCapabilityDispatcher {
                 Err(error) => return Err((error.into(), Box::new(pending))),
             }
         }
-        if trusted
+        if (trusted || super::super::protocol_capability::host_clock_capability(&pending.wait))
             && !crate::std_native_packages::value_operation_requires_worker(
                 &pending.wait.request().operation,
             )

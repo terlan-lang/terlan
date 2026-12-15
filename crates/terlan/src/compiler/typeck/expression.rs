@@ -1,5 +1,6 @@
 mod binary_layout;
 mod calls;
+pub(super) use calls::materialize_template_call;
 mod casts;
 mod construction;
 mod control_flow;
@@ -78,6 +79,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) fresh_type_var_floor: TypeVarId,
     pub(super) next_inference_var: &'a std::cell::Cell<TypeVarId>,
     pub(super) current_module: &'a str,
+    pub(super) local_valued_unions: &'a HashMap<String, Vec<String>>,
     pub(super) sql_verifier: Option<&'a dyn super::sql_forms::SqlVerifier>,
     pub(super) database_schema: Option<&'a crate::database_schema::DatabaseSchemaSnapshot>,
     pub(super) local_fns: &'a HashMap<(String, usize), FunctionSymbol>,
@@ -173,6 +175,7 @@ where
         fresh_type_var_floor: ctx.fresh_type_var_floor,
         next_inference_var: ctx.next_inference_var,
         current_module: ctx.current_module,
+        local_valued_unions: ctx.local_valued_unions,
         sql_verifier: ctx.sql_verifier,
         database_schema: ctx.database_schema,
         local_fns: ctx.local_fns,
@@ -228,6 +231,7 @@ where
         fresh_type_var_floor: ctx.fresh_type_var_floor,
         next_inference_var: ctx.next_inference_var,
         current_module: ctx.current_module,
+        local_valued_unions: ctx.local_valued_unions,
         sql_verifier: ctx.sql_verifier,
         database_schema: ctx.database_schema,
         local_fns: ctx.local_fns,
@@ -552,7 +556,9 @@ pub(super) fn infer_syntax_expr(
         SyntaxExprKind::RecordConstruct => {
             infer_syntax_record_construct(expr, locals, ctx, subst, errors)
         }
-        SyntaxExprKind::FieldAccess => infer_syntax_field_access(expr, locals, ctx, subst, errors),
+        SyntaxExprKind::FieldAccess => {
+            infer_syntax_field_access(expr, locals, ctx, subst, errors, None)
+        }
         SyntaxExprKind::TemplateInstantiate => {
             infer_syntax_template_instantiation(expr, locals, ctx, subst, errors)
         }

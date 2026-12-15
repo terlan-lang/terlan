@@ -1,7 +1,6 @@
 # Std DB Internals
 
-This directory owns portable database capability contracts. 0.0.5 starts with
-Postgres only; there is no generic database abstraction and no ORM.
+This directory owns portable database capability contracts for Postgres.
 
 ## Responsibilities
 
@@ -27,13 +26,8 @@ Postgres is a standard capability, not a core primitive. Terlan source owns
 business logic and transaction boundaries. A runtime adapter owns socket I/O,
 TLS, pooling, protocol/client library calls, row decoding, and backpressure.
 
-The default BEAM path must use a NativeBoundary supervised worker bridge rather
-than NIFs.
+## Verification
 
-## Pending Runtime Work
-
-- NativeBoundary worker metadata.
-- Rust Postgres NativeBoundary adapter.
-- BEAM bridge lifecycle and stale-handle handling.
-- Target-profile rejection for unsupported targets.
-- Live database validation and integration tests.
+Run `make native-boundary-postgres-check` for typed queries, row access,
+error handling and resource disposal. Use `make native-boundary-postgres-docker-check`
+for live database integration.

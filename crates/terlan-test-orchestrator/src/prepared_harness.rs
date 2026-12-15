@@ -22,14 +22,31 @@ pub(super) fn main(mut arguments: impl Iterator<Item = OsString>) -> ExitCode {
         let destination = arguments
             .next()
             .ok_or("missing prepared harness destination")?;
-        if arguments.next().is_some() {
-            return Err("unexpected prepared harness arguments".into());
-        }
+        let inventory = match arguments.next().as_deref() {
+            None => None,
+            Some(flag) if flag == "--inventory" => {
+                let path = arguments.next().ok_or("missing inventory destination")?;
+                if path == destination || arguments.next().is_some() {
+                    return Err("invalid prepared inventory arguments".into());
+                }
+                Some(path)
+            }
+            _ => return Err("unexpected prepared harness arguments".into()),
+        };
         let environment = ExecutionEnvironment::capture_direct().map_err(detail)?;
         let control = ProcessControl::new(Duration::from_secs(PREPARATION_SECONDS));
         let declaration =
             prepare_terlan_harness(Path::new("cargo"), &environment, control, &mut |_| Ok(()))
                 .map_err(detail)?;
+        if let Some(path) = inventory {
+            crate::test_inventory::publish_for_owners(
+                &declaration.executable,
+                Path::new(&path),
+                &environment,
+                control,
+            )
+            .map_err(detail)?;
+        }
         publish(Path::new(&destination), &declaration)
     })();
     match result {

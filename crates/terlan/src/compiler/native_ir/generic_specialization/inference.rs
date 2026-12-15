@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::compiler::native_ir::standard_abi;
 use crate::support::js_binding_registry::{self, RecordFieldBound};
 use crate::terlan_typeck::{
     CoreExpr, CoreFunction, CoreIntrinsicId, CoreMapTypeField, CorePrimitiveIntrinsic,
@@ -118,6 +119,18 @@ pub(in crate::compiler::native_ir) fn infer_type(
         }
         CoreExpr::List(items) => super::super::expression::homogeneous_list_type(items, |item| {
             infer_type(item, variables, templates, module)
+        })
+        .or_else(|| {
+            let mut types = Vec::new();
+            for item in items {
+                match infer_type(item, variables, templates, module)? {
+                    CoreType::Union(arms) => types.extend(arms),
+                    ty => types.push(ty),
+                }
+            }
+            let mut distinct = HashSet::new();
+            types.retain(|ty| distinct.insert(ty.contract_text()));
+            (types.len() > 1).then(|| CoreType::List(Box::new(CoreType::Union(types))))
         }),
         CoreExpr::Tuple(items) => items
             .iter()
@@ -312,7 +325,7 @@ pub(in crate::compiler::native_ir) fn infer_type(
         {
             match infer_type(&args[0], variables, templates, module)? {
                 CoreType::Apply { constructor, args }
-                    if constructor.rsplit('.').next() == Some("Message") && args.len() == 1 =>
+                    if standard_abi::message(&constructor) && args.len() == 1 =>
                 {
                     args.into_iter().next()
                 }
@@ -384,7 +397,9 @@ fn infer_call_type(
         return Some(result);
     }
     let mut matched_return = None;
-    for template in candidates {
+    for candidate in candidates {
+        let instantiated = templates.instantiate_constructors(candidate, type_args, module);
+        let template = instantiated.as_ref();
         let Ok(mut values) = explicit_type_bindings(template, type_args) else {
             continue;
         };
@@ -555,6 +570,7 @@ fn infer_generic_argument_type(
             super::super::expression::homogeneous_list_type(items, |item| {
                 infer_generic_argument_type(item, generic_params, variables, templates, module)
             })
+            .or_else(|| infer_type(argument, variables, templates, module))
         }
         CoreExpr::Tuple(items) => items
             .iter()
@@ -684,6 +700,10 @@ pub(super) fn infer_generic_argument_types(
         else {
             continue;
         };
+        // The argument pass below restores applied record types inside union
+        // arms. Bind the same witnesses here, before the first substitution
+        // can pin a generic parameter to an expanded record layout.
+        let inferred = templates.nominal_inferred_type(inferred, module);
         let inferred = if matches!(expected, CoreType::Named(_) | CoreType::Union(_)) {
             contextual_union_argument(
                 substitute(expected, &template.generic_params, &substitution),

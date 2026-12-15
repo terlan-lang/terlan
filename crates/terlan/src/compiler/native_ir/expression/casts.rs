@@ -123,6 +123,7 @@ pub(super) fn lower_cast(
                 clauses: clauses
                     .iter()
                     .map(|clause| CoreCaseClause {
+                        binding_success: clause.binding_success,
                         pattern: clause.pattern.clone(),
                         guard: clause.guard.clone(),
                         body: CoreExpr::Cast {

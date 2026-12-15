@@ -257,7 +257,7 @@ jq -n \
   --arg revision "$revision" \
   --argjson run_id "$candidate_run_id" \
   --arg mode "$candidate_validation_mode" \
-  '{schema:"terlan.hosted-candidate-validation.v1",decision:"pass",source_revision:$revision,workflow:".github/workflows/ci.yml",run_id:$run_id,validation_mode:$mode}' \
+  '{schema:"terlan.hosted-candidate-validation",decision:"pass",source_revision:$revision,workflow:".github/workflows/ci.yml",run_id:$run_id,validation_mode:$mode}' \
   >"$hosted_evidence_dir/hosted-candidate-validation.json"
 # Cache identity includes both successful producers, their attempts, and the
 # verification implementation. Live workflow checks above are never cached.
@@ -310,7 +310,7 @@ else
   else
     jq -n --arg revision "$revision" --argjson run "$candidate_run_id" \
       --argjson job "$candidate_job_id" --argjson attempt "$candidate_attempt" \
-      '{schema:"terlan.incremental-compiler-validation.v1",decision:"pass",source_revision:$revision,run_id:$run,job_id:$job,run_attempt:$attempt}' \
+      '{schema:"terlan.incremental-compiler-validation",decision:"pass",source_revision:$revision,run_id:$run,job_id:$job,run_attempt:$attempt}' \
       >"$coverage_dir/incremental-reuse.json"
   fi
 fi
@@ -378,7 +378,7 @@ if [[ "$candidate_validation_mode" == full ]]; then
 else
   jq --arg cache_key "$cache_key" --argjson job "$candidate_job_json" \
     '. + {coverage:{cache_key:$cache_key,producer_job_id:$job.id,producer_attempt:$job.run_attempt,
-      authentication:"github-job",records:{schema:"terlan.incremental-compiler-validation.v1",decision:"pass"}}}' \
+      authentication:"github-job",records:{schema:"terlan.incremental-compiler-validation",decision:"pass"}}}' \
     "$hosted_evidence_dir/hosted-candidate-validation.json" > "$hosted_evidence_dir/candidate.pending"
 fi
 mv -f "$hosted_evidence_dir/candidate.pending" "$hosted_evidence_dir/hosted-candidate-validation.json"

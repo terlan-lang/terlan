@@ -9,6 +9,7 @@ pub(crate) struct VmActorSpawnOptions {
     pub(crate) scheduler_class: VmSchedulerClass,
     pub(crate) link_parent: bool,
     pub(crate) monitor_child: bool,
+    pub(crate) context: terlan_service_foundation::ContextDisposition,
 }
 
 impl Default for VmActorSpawnOptions {
@@ -17,6 +18,7 @@ impl Default for VmActorSpawnOptions {
             scheduler_class: VmSchedulerClass::Normal,
             link_parent: false,
             monitor_child: false,
+            context: terlan_service_foundation::ContextDisposition::Nested,
         }
     }
 }
@@ -61,7 +63,15 @@ impl VmActorRuntime {
     ) -> Result<VmActorSpawnResult, String> {
         self.ensure_live_process(parent, "spawn child from")?;
 
-        let pid = self.processes.spawn_child(parent, source)?;
+        let pid = match options.context {
+            terlan_service_foundation::ContextDisposition::Nested => {
+                self.processes.spawn_child(parent, source)?
+            }
+            disposition => {
+                self.processes
+                    .spawn_child_with_disposition(parent, source, disposition)?
+            }
+        };
         self.scheduler
             .enqueue_runnable_with_class(&self.processes, pid, options.scheduler_class)
             .expect("fresh child process must be runnable");

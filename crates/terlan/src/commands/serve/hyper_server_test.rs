@@ -31,6 +31,9 @@ mod json_body;
 #[path = "hyper_server_sse_source_test.rs"]
 mod sse_source;
 
+#[path = "hyper_server_pressure_test.rs"]
+mod pressure;
+
 #[path = "hyper_server_request_abi_test.rs"]
 mod request_abi;
 
@@ -38,6 +41,12 @@ mod request_abi;
 mod paired_source;
 #[path = "hyper_server_websocket_admission_source_test.rs"]
 mod websocket_admission_source;
+
+#[path = "hyper_server_deadline_test.rs"]
+mod deadline;
+
+#[path = "hyper_server_channel_factory_test.rs"]
+mod channel_factory;
 
 #[path = "hyper_server_source_protocol_test_support.rs"]
 mod source_protocol;
@@ -136,6 +145,7 @@ fn web_root_is_copied_once_per_permanent_protocol_owner() {
 fn vm_owned_tls_serves_http2_selected_by_rustls_alpn() {
     let root = temp_web_root();
     std::fs::write(root.join("index.html"), "terlan-http2-ok").expect("write HTTP/2 fixture");
+    let hub = Arc::new(WebSocketHub::default());
     let (server_config, client_config) = tls_pair();
     let listener =
         crate::runtime::vm::protocol_task_executor::bind_protocol_listener("127.0.0.1", 0)
@@ -146,7 +156,7 @@ fn vm_owned_tls_serves_http2_selected_by_rustls_alpn() {
             root.clone(),
             server_config,
             crate::commands::serve::args::DEFAULT_MAX_BODY_BYTES,
-            Arc::new(WebSocketHub::default()),
+            Arc::clone(&hub),
         ),
         VmSchedulerTopology::new(1).expect("single test scheduler"),
     )
@@ -187,6 +197,18 @@ fn vm_owned_tls_serves_http2_selected_by_rustls_alpn() {
     let second = block_on(sender.send_request(second)).expect("second HTTP/2 response");
     assert_eq!(second.version(), http::Version::HTTP_2);
     assert_eq!(second.status(), http::StatusCode::OK);
+    hub.begin_drain();
+    server.begin_drain();
+    let body = block_on(second.into_body().collect()).expect("finish response during drain");
+    assert!(body.to_bytes().starts_with(b"terlan-http2-ok"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !server.drained() {
+        assert!(
+            Instant::now() < deadline,
+            "HTTP/2 must drain with the client still open"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
     drop(sender);
     server.stop().expect("stop VM TLS protocol server");
     let _ = connection_thread.join();

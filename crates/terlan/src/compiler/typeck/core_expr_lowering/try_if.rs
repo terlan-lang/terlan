@@ -132,6 +132,7 @@ pub(super) fn core_case_clause_from_syntax(
         .as_ref()
         .and_then(|guard| core_expr_from_syntax(guard.as_ref()));
     Some(CoreCaseClause {
+        binding_success: false,
         pattern: core_pattern_from_syntax(&clause.patterns[0])?,
         guard,
         body: core_expr_from_syntax(&clause.body)?,

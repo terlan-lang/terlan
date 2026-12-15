@@ -269,9 +269,10 @@ fn lower_boundary_collection_value_with_recursive_element(
         let Some((discriminant, elements)) = tagged_union_variant(variants, tag) else {
             return Ok(None);
         };
-        let variant_name = tagged_variant_name(tag).ok_or_else(|| {
-            "error[native_ir.union_value]: tagged tuple has an empty atom".to_string()
-        })?;
+        let variant_name =
+            super::constructors::structural_union_variant_name(variants, discriminant).ok_or_else(
+                || "error[native_ir.union_value]: tagged tuple has an empty atom".to_string(),
+            )?;
         let canonical = super::expression::managed_semantic_contract(expected);
         let fields = elements
             .iter()
@@ -658,7 +659,9 @@ pub(super) fn projected_tuple<'a>(
         } => (expr.as_ref(), Some(ty)),
         _ => (body, None),
     };
-    if !matches!(producer, CoreExpr::Var(_) | CoreExpr::Call { .. }) {
+    if !matches!(producer, CoreExpr::Var(_) | CoreExpr::Call { .. })
+        && !matches!(producer, CoreExpr::FieldAccess { base, .. } if matches!(base.as_ref(), CoreExpr::Var(_)))
+    {
         return None;
     }
     let actual = infer(producer);
@@ -718,7 +721,7 @@ fn tagged_union_variant<'a>(
     })
 }
 
-fn tagged_variant_name(tag: &str) -> Option<String> {
+pub(super) fn tagged_variant_name(tag: &str) -> Option<String> {
     if tag == "error" {
         return Some("Err".to_string());
     }

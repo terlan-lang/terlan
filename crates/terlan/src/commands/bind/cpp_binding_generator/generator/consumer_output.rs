@@ -334,6 +334,9 @@ fn render_constructor_sample_args_with(
         .args
         .iter()
         .map(|argument| match argument.ty.as_str() {
+            ty if argument.sample.is_some() => {
+                render_sample_literal(ty, argument.sample.as_ref().unwrap())
+            }
             "Int" => Ok(integer.to_owned()),
             "List[Int]" => Ok(integer_list.to_owned()),
             ty => sample_constructor_value_for_type(module, modules, ty).ok_or_else(|| {
@@ -342,6 +345,38 @@ fn render_constructor_sample_args_with(
         })
         .collect::<Result<Vec<_>, String>>()
         .map(|arguments| arguments.join(", "))?)
+}
+
+/// Only render data literals. A sample must never introduce source expressions.
+pub(super) fn render_sample_literal(ty: &str, value: &serde_json::Value) -> Result<String, String> {
+    let invalid = || format!("invalid lifecycle sample for `{ty}`");
+    match ty {
+        "Int" => value.as_i64().map(|n| n.to_string()).ok_or_else(invalid),
+        "Float" => value
+            .as_f64()
+            .filter(|x| x.is_finite())
+            .map(|n| format!("{n:?}"))
+            .ok_or_else(invalid),
+        "Bool" => value.as_bool().map(|b| b.to_string()).ok_or_else(invalid),
+        "String" => value
+            .as_str()
+            .filter(|s| {
+                s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || " _.-/".contains(c))
+            })
+            .map(|s| format!("{s:?}"))
+            .ok_or_else(invalid),
+        "List[Int]" | "List[Float]" => {
+            let elements = value
+                .as_array()
+                .ok_or_else(invalid)?
+                .iter()
+                .map(|v| render_sample_literal(&ty[5..ty.len() - 1], v))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(format!("[{}]", elements.join(", ")))
+        }
+        _ => Err(invalid()),
+    }
 }
 
 /// Returns a deterministic constructor value, resolving qualified enum types

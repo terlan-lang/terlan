@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
 
 use crate::commands::artifacts::SyntaxMarkdownInput;
 use crate::terlan_html::HtmlNode;
@@ -11,79 +9,6 @@ use crate::validation::static_output::validate_static_html_output;
 
 use super::render_markdown::render_syntax_static_html_layout;
 use super::{static_route_output_path, StaticMarkdownRoute, StaticSyntaxRenderError};
-
-static DOCS_BUILD_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
-/// Browser adapter selected from the owning project's JS dependencies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum DocsBrowserRuntime {
-    /// Portable dependency-free ES module emitted for standalone docs sites.
-    Standard,
-    /// Angular.ts directive bundled through Terlan's pinned web toolchain.
-    ManagedAngularTs,
-}
-
-/// Selects the docs browser runtime for one static source file.
-///
-/// Inputs:
-/// - Static entrypoint path, absolute or relative to the current directory.
-///
-/// Output:
-/// - Managed Angular.ts when the nearest `terlan.toml` declares the exact
-///   compiler-supported JS dependency; otherwise the standard adapter.
-///
-/// Transformation:
-/// - Walks source ancestors, parses only the owning project manifest, and
-///   treats the pinned target dependency as an explicit bundling opt-in.
-pub(super) fn resolve_docs_browser_runtime(
-    source_path: &Path,
-) -> Result<DocsBrowserRuntime, String> {
-    let absolute = if source_path.is_absolute() {
-        source_path.to_path_buf()
-    } else {
-        std::env::current_dir()
-            .map_err(|error| format!("cannot resolve current directory: {error}"))?
-            .join(source_path)
-    };
-    let Some(project_dir) = absolute.parent().and_then(|parent| {
-        parent
-            .ancestors()
-            .find(|candidate| candidate.join("terlan.toml").is_file())
-    }) else {
-        return Ok(DocsBrowserRuntime::Standard);
-    };
-    let manifest_path = project_dir.join("terlan.toml");
-    let manifest = crate::commands::build::project_manifest::read_project_manifest(&manifest_path)?;
-    for dependency in &manifest.dependencies {
-        if !matches!(
-            dependency.scope,
-            crate::commands::build::project_manifest::ProjectDependencyScope::Target(
-                crate::commands::build::project_manifest::ProjectTarget::Js
-            )
-        ) {
-            continue;
-        }
-        let crate::commands::build::project_manifest::ProjectDependencySource::Npm {
-            package,
-            version,
-            ..
-        } = &dependency.source
-        else {
-            continue;
-        };
-        if package == crate::commands::build::web_toolchain::ANGULAR_TS_PACKAGE {
-            if !crate::commands::build::web_toolchain::is_managed_js_dependency(package, version) {
-                return Err(format!(
-                    "error[web_toolchain_drift]: docs Angular.ts dependency must be `{}`, found `{version}` in {}",
-                    crate::commands::build::web_toolchain::ANGULAR_TS_VERSION,
-                    manifest_path.display()
-                ));
-            }
-            return Ok(DocsBrowserRuntime::ManagedAngularTs);
-        }
-    }
-    Ok(DocsBrowserRuntime::Standard)
-}
 
 /// Fully encoded documentation artifacts, prepared before output is mutated.
 #[derive(Debug)]
@@ -258,7 +183,6 @@ impl DocsArtifacts {
 pub(super) fn write_docs_artifacts(
     out_dir: &Path,
     artifacts: &DocsArtifacts,
-    browser_runtime: DocsBrowserRuntime,
 ) -> Result<(), String> {
     write_artifact(
         &out_dir.join("search-index.json"),
@@ -272,13 +196,10 @@ pub(super) fn write_docs_artifacts(
         &out_dir.join("assets/terl-docs/search-policy.js"),
         terl_docs::SEARCH_POLICY_JS.as_bytes(),
     )?;
-    match browser_runtime {
-        DocsBrowserRuntime::Standard => write_artifact(
-            &out_dir.join("assets/terl-docs/search.js"),
-            terl_docs::SEARCH_CLIENT_JS.as_bytes(),
-        )?,
-        DocsBrowserRuntime::ManagedAngularTs => write_managed_angular_search(out_dir)?,
-    }
+    write_artifact(
+        &out_dir.join("assets/terl-docs/search.js"),
+        terl_docs::SEARCH_CLIENT_JS.as_bytes(),
+    )?;
 
     let blog_path = out_dir.join("blog-index.json");
     if let Some(blog_index) = &artifacts.blog_index {
@@ -411,55 +332,6 @@ fn remove_stale_blog_collection_pages(
     Ok(())
 }
 
-/// Emits the Angular.ts search directive as one compiler-managed browser file.
-fn write_managed_angular_search(out_dir: &Path) -> Result<(), String> {
-    let staging = create_docs_build_staging_dir()?;
-    let result = (|| {
-        let entry = staging.join("search.js");
-        write_artifact(&entry, terl_docs::SEARCH_ANGULAR_CLIENT_JS.as_bytes())?;
-        write_artifact(
-            &staging.join("search-policy.js"),
-            terl_docs::SEARCH_POLICY_JS.as_bytes(),
-        )?;
-        crate::commands::build::web_toolchain::bundle_managed_angular_entry(
-            &entry,
-            &out_dir.join("assets/terl-docs"),
-            "search.js",
-        )
-    })();
-    let cleanup = fs::remove_dir_all(&staging).map_err(|error| {
-        format!(
-            "failed to remove compiler docs staging directory `{}`: {error}",
-            staging.display()
-        )
-    });
-    match (result, cleanup) {
-        (Err(error), _) => Err(error),
-        (Ok(()), Err(error)) => Err(error),
-        (Ok(()), Ok(())) => Ok(()),
-    }
-}
-
-/// Creates a collision-resistant compiler-owned temporary staging directory.
-fn create_docs_build_staging_dir() -> Result<PathBuf, String> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| format!("cannot timestamp docs browser build: {error}"))?
-        .as_nanos();
-    let sequence = DOCS_BUILD_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let staging = std::env::temp_dir().join(format!(
-        "terlan-docs-browser-{}-{nanos}-{sequence}",
-        std::process::id()
-    ));
-    fs::create_dir(&staging).map_err(|error| {
-        format!(
-            "cannot create compiler docs staging directory `{}`: {error}",
-            staging.display()
-        )
-    })?;
-    Ok(staging)
-}
-
 fn write_artifact(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| {
@@ -497,10 +369,6 @@ fn fallback_page_title(route: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-
-#[cfg(test)]
-#[path = "docs_artifacts_inline_test.rs"]
-mod tests;
 
 fn markdown_document_text(nodes: &[HtmlNode]) -> String {
     let mut text = String::new();

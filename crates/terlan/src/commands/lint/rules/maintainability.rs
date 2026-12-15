@@ -15,8 +15,9 @@ pub(super) fn debug_call_diagnostics(path: &Path, source: &str) -> Vec<LintDiagn
     }
 
     let mut diagnostics = Vec::new();
+    let mut block = false;
     for (line_index, line) in source.lines().enumerate() {
-        let Some(column) = first_unstructured_debug_call_column(line) else {
+        let Some(column) = first_unstructured_debug_call_column(line, &mut block) else {
             continue;
         };
         diagnostics.push(LintDiagnostic {
@@ -74,57 +75,23 @@ fn is_test_source_path(path: &Path) -> bool {
         .is_some_and(|name| name.ends_with("Test.terl"))
 }
 
-fn first_unstructured_debug_call_column(line: &str) -> Option<usize> {
-    let mut index = 0;
-    let bytes = line.as_bytes();
-    let mut in_string = false;
-    let mut escaped = false;
-
-    while index < bytes.len() {
-        let ch = bytes[index] as char;
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if ch == '\\' {
-                escaped = true;
-            } else if ch == '"' {
-                in_string = false;
-            }
-            index += 1;
+fn first_unstructured_debug_call_column(line: &str, block: &mut bool) -> Option<usize> {
+    let mut first = None;
+    // Continue scanning after the first finding so that a trailing block
+    // comment carries over to the next line.
+    for index in super::code_offsets(line, block) {
+        if first.is_some() || line.as_bytes()[index] != b'(' {
             continue;
         }
-        if ch == '"' {
-            in_string = true;
-            index += 1;
-            continue;
+        let prefix = line[..index].trim_end();
+        let start = prefix
+            .trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_' || ch == '.')
+            .len();
+        if is_unstructured_debug_call(&prefix[start..]) {
+            first = Some(start + 1);
         }
-        if ch == '/' && bytes.get(index + 1).is_some_and(|next| *next == b'/') {
-            break;
-        }
-        if ch == '(' {
-            if let Some(start) = call_name_start(line, index) {
-                let call_name = line[start..index].trim();
-                if is_unstructured_debug_call(call_name) {
-                    return Some(start + 1);
-                }
-            }
-        }
-        index += 1;
     }
-
-    None
-}
-
-fn call_name_start(line: &str, open_paren_index: usize) -> Option<usize> {
-    let prefix = line[..open_paren_index].trim_end();
-    if prefix.is_empty() {
-        return None;
-    }
-    let end = prefix.len();
-    let start = prefix[..end]
-        .rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'))
-        .map_or(0, |index| index + 1);
-    (start < end).then_some(start)
+    first
 }
 
 fn is_unstructured_debug_call(call_name: &str) -> bool {

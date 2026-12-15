@@ -20,4 +20,5 @@ terlan-http-native = { path = "http/native" }
 terlan-encoding-native = { path = "encoding/native" }
 terlan-crypto-native = { path = "crypto/native" }
 terlan-time-native = { path = "time/native" }
+terlan-service-native = { path = "service/native" }
 terlan-data-native = { path = "data/native" }

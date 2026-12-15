@@ -37,13 +37,13 @@ fn http_adapter_preserves_verified_fields_and_suspension() {
 
 #[test]
 fn out_of_contract_fields_cannot_enable_a_scalar_ingress() {
-    for fields in [vec![8], vec![9], vec![10], vec![11], vec![usize::MAX]] {
+    for fields in [vec![9], vec![10], vec![11], vec![usize::MAX]] {
         let output = admit_projection(&projection(&fields)).unwrap();
         assert_eq!(output.fields, RequestFieldProjection::Complete);
         assert!(output.scalar_field.is_none());
         assert!(output.scalar_entry.is_none());
     }
-    for fields in [vec![], vec![2], vec![3, 4]] {
+    for fields in [vec![], vec![2], vec![8], vec![3, 4]] {
         let output = admit_projection(&projection(&fields)).unwrap();
         assert!(output.scalar_field.is_none());
         assert!(output.scalar_entry.is_none());

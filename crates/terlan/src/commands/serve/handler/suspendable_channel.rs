@@ -11,10 +11,11 @@ pub(in crate::commands::serve) async fn execute_suspendable_sse(
     package_root: &Path,
 ) -> Result<VmSseRouterAdmission, String> {
     let router = vm.execute_http_router(&endpoint.module, "router", &mut |_| {})?;
-    let host = RouterResponseRuntime::new(&vm, &endpoint.module, request, package_root);
-    match channel_admission::sse_suspendable(&router, &endpoint.route, request.path(), &host)
-        .await?
-    {
+    let admission = {
+        let host = RouterResponseRuntime::new(&vm, &endpoint.module, request, package_root);
+        channel_admission::sse_suspendable(&router, &endpoint.route, request.path(), &host).await?
+    };
+    match admission {
         SourceAdmission::Respond(response) => Ok(VmSseRouterAdmission::Respond(response)),
         SourceAdmission::Open(plan) => {
             if let Some(response) =
@@ -23,8 +24,13 @@ pub(in crate::commands::serve) async fn execute_suspendable_sse(
                 return Ok(VmSseRouterAdmission::Respond(response));
             }
             let session = native_http::sse_session::SseSession::open(plan);
-            sse_invocation::open(vm, endpoint.module.clone(), session)
-                .map(|session| VmSseRouterAdmission::Stream(Box::new(session)))
+            sse_invocation::open_with_context(
+                vm,
+                endpoint.module.clone(),
+                session,
+                request.context().cloned(),
+            )
+            .map(|session| VmSseRouterAdmission::Stream(Box::new(session)))
         }
     }
 }
@@ -39,18 +45,25 @@ pub(in crate::commands::serve) async fn execute_suspendable_websocket(
         return Ok(None);
     }
     let router = vm.execute_http_router(&endpoint.module, "router", &mut |_| {})?;
-    let host = RouterResponseRuntime::new(&vm, &endpoint.module, request, package_root);
-    match channel_admission::websocket_suspendable(&router, &endpoint.route, request.path(), &host)
-        .await?
-    {
+    let admission = {
+        let host = RouterResponseRuntime::new(&vm, &endpoint.module, request, package_root);
+        channel_admission::websocket_suspendable(&router, &endpoint.route, request.path(), &host)
+            .await?
+    };
+    match admission {
         SourceAdmission::Respond(response) => {
             Ok(Some(VmWebSocketRouterAdmission::Respond(response)))
         }
         SourceAdmission::Open(plan) => {
             let session = native_http::websocket::session::Session::open(plan);
-            websocket_invocation::open_suspendable(vm, endpoint.module.clone(), session)
-                .await
-                .map(|session| Some(VmWebSocketRouterAdmission::Upgrade(Box::new(session))))
+            websocket_invocation::open_suspendable(
+                vm,
+                endpoint.module.clone(),
+                session,
+                request.context().cloned(),
+            )
+            .await
+            .map(|session| Some(VmWebSocketRouterAdmission::Upgrade(Box::new(session))))
         }
     }
 }

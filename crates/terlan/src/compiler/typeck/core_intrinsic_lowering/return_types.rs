@@ -124,6 +124,20 @@ pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapabi
                 CoreType::Named("std.system.Process.ProcessError".to_string()),
             ],
         },
+        CoreRuntimeCapability::SystemProcessOpenStream => CoreType::Apply {
+            constructor: "Result".to_string(),
+            args: vec![
+                CoreType::Named("std.system.Process.Stream".into()),
+                CoreType::Named("std.system.Process.ProcessError".into()),
+            ],
+        },
+        CoreRuntimeCapability::SystemProcessStreamStep => CoreType::Apply {
+            constructor: "Result".to_string(),
+            args: vec![
+                CoreType::Named("std.system.Process.Chunk".into()),
+                CoreType::Named("std.system.Process.ProcessError".into()),
+            ],
+        },
         CoreRuntimeCapability::SystemProcessRunLengthFramed => CoreType::Apply {
             constructor: "Result".to_string(),
             args: vec![

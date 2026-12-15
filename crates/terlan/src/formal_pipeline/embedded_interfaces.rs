@@ -78,6 +78,8 @@ pub(super) const EMBEDDED_STD_INTERFACES: &[EmbeddedStdInterface] = &[
     embedded!("std.crypto.Hash", "crypto/Hash.terl"),
     embedded!("std.crypto.Ed25519", "crypto/Ed25519.terl"),
     embedded!("std.crypto.Entropy", "crypto/Entropy.terl"),
+    embedded!("std.crypto.Password", "crypto/Password.terl"),
+    embedded!("std.crypto.Aead", "crypto/Aead.terl"),
     embedded!("std.encoding.Base64", "encoding/Base64.terl"),
     embedded!("std.encoding.Md5", "encoding/Md5.terl"),
     namespace!("std.http"),

@@ -1,7 +1,14 @@
 //! Type recovery and validation shared by structured-pattern lowering.
 
+#[path = "control_join.rs"]
+mod control_join;
+use control_join::{
+    complete_control_result, is_nullary_none, option_control_variant_tree, tagged_some_tuple,
+};
+
 use std::collections::HashMap;
 
+use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{
     CoreExpr, CoreIntrinsicId, CoreMapTypeField, CorePattern, CorePrimitiveIntrinsic,
     CoreTupleTypeElem, CoreType,
@@ -102,6 +109,12 @@ fn core_expr_type_impl(
             })
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Map),
+        // A checked prepend keeps the tail's list schema. Preserve its
+        // element type across a continuation, including tuple fields.
+        CoreExpr::ListCons { tail, .. } => {
+            let list = core_expr_type_impl(tail, types, functions, constructors)?;
+            list_variant_type(Some(&list)).ok().cloned()
+        }
         CoreExpr::List(items) => super::super::expression::homogeneous_list_type(items, |item| {
             core_expr_type_impl(item, types, functions, constructors)
         }),
@@ -421,6 +434,15 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     if found == CoreType::Never {
         return Some(expected);
     }
+    // A constructor can retain the nominal spelling of a payload while
+    // a completed call carries its expanded layout. Joining the same owner
+    // must keep the concrete layout and a single constructor discriminant.
+    if expands_nominal(&expected, &found) {
+        return Some(expected);
+    }
+    if expands_nominal(&found, &expected) {
+        return Some(found);
+    }
     if let Some(application) = applied_identity::merge_application(&expected, &found) {
         return Some(application);
     }
@@ -451,9 +473,19 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
                 .iter()
                 .cloned()
                 .zip(right.iter().cloned())
-                .map(|(left, right)| merge_control_tuple_elements(left, right))
+                .map(|(left, right)| control_join::merge_control_tuple_elements(left, right))
                 .collect::<Option<Vec<_>>>()?;
             return Some(CoreType::Tuple(elements));
+        }
+    }
+    if matches!(found, CoreType::AtomLiteral(_) | CoreType::Union(_)) {
+        if let Some(expanded) = super::widen::expand_result(&expected) {
+            return merge_control_types(expanded, found);
+        }
+    }
+    if matches!(expected, CoreType::AtomLiteral(_) | CoreType::Union(_)) {
+        if let Some(expanded) = super::widen::expand_result(&found) {
+            return merge_control_types(expected, expanded);
         }
     }
     // Constructor expressions recover positional payloads, while checked
@@ -478,9 +510,7 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
         _ => return None,
     };
     for variant in additions {
-        if !variants.contains(&variant) {
-            variants.push(variant);
-        }
+        control_join::add_variant(&mut variants, variant);
     }
     Some(CoreType::Union(canonical_atom_union(variants)))
 }
@@ -558,6 +588,15 @@ fn canonical_control_type_at_boundary(
                 } else {
                     unique.push(variant);
                 }
+            }
+            // Branch order can put Some first when the other branch
+            // itself returns an Option. Both the matcher and the native
+            // Option ABI reserve discriminant zero for None. Keep every
+            // other tagged union in its own declaration order.
+            if matches!(unique.as_slice(), [some @ CoreType::Tuple(fields), CoreType::AtomLiteral(none)]
+                if fields.len() == 2 && tagged_some_tuple(some) && none == "none")
+            {
+                unique.swap(0, 1);
             }
             CoreType::Union(canonical_atom_union(unique))
         }
@@ -684,35 +723,33 @@ pub(in crate::compiler::native_ir) fn control_types_equivalent(
     }
 }
 
-fn merge_control_tuple_elements(
-    expected: CoreTupleTypeElem,
-    found: CoreTupleTypeElem,
-) -> Option<CoreTupleTypeElem> {
-    match (expected, found) {
-        (CoreTupleTypeElem::Type(expected), CoreTupleTypeElem::Type(found)) => {
-            merge_control_types(expected, found).map(CoreTupleTypeElem::Type)
-        }
-        (
-            CoreTupleTypeElem::Field {
-                name: expected_name,
-                ty: expected,
-            },
-            CoreTupleTypeElem::Field {
-                name: found_name,
-                ty: found,
-            },
-        ) if expected_name == found_name => {
-            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field {
-                name: expected_name,
-                ty,
-            })
-        }
-        (CoreTupleTypeElem::Field { name, ty: expected }, CoreTupleTypeElem::Type(found))
-        | (CoreTupleTypeElem::Type(found), CoreTupleTypeElem::Field { name, ty: expected }) => {
-            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field { name, ty })
-        }
-        _ => None,
+/// A transparent alias contributes its tagged and nominal alternatives directly.
+/// Keep tuple payloads and primitive boxed members at their original boundary.
+pub(in crate::compiler::native_ir) fn canonical_alias_union(
+    variants: Vec<CoreType>,
+) -> Vec<CoreType> {
+    let alternative =
+        |ty: &CoreType| is_tagged_variant(ty) || matches!(ty, CoreType::Struct { .. });
+    if !variants.iter().any(|ty| matches!(ty, CoreType::Union(_)))
+        || !variants.iter().all(|ty| match ty {
+            CoreType::Union(inner) => inner.iter().all(alternative),
+            ty => alternative(ty),
+        })
+    {
+        return canonical_atom_union(variants);
     }
+
+    let mut flattened = Vec::with_capacity(variants.len());
+    for ty in variants {
+        match ty {
+            CoreType::Union(inner) => flattened.extend(inner),
+            other => flattened.push(other),
+        }
+    }
+    // Keep first occurrence order for the constructor discriminants.
+    let mut seen = std::collections::HashSet::new();
+    flattened.retain(|member| seen.insert(member.contract_text()));
+    canonical_atom_union(flattened)
 }
 
 /// Gives equivalent closed atom domains one order, without reordering payload layouts.
@@ -729,6 +766,10 @@ pub(in crate::compiler::native_ir) fn canonical_atom_union(
     variants
 }
 
+fn expands_nominal(layout: &CoreType, nominal: &CoreType) -> bool {
+    matches!((layout, nominal), (CoreType::Struct { name, .. }, CoreType::Named(owner)) if name == owner)
+}
+
 fn union_covers(cover: &CoreType, candidate: &CoreType) -> bool {
     let CoreType::Union(variants) = cover else {
         return false;
@@ -740,10 +781,10 @@ fn union_covers(cover: &CoreType, candidate: &CoreType) -> bool {
         variants.iter().any(|variant| match (variant, candidate) {
             (CoreType::Tuple(left), CoreType::Tuple(right)) => {
                 left.len() == right.len()
-                    && left
-                        .iter()
-                        .zip(right)
-                        .all(|(left, right)| tuple_element_type(left) == tuple_element_type(right))
+                    && left.iter().zip(right).all(|(left, right)| {
+                        let (layout, value) = (tuple_element_type(left), tuple_element_type(right));
+                        layout == value || expands_nominal(layout, value)
+                    })
             }
             _ => variant == candidate,
         })
@@ -766,7 +807,7 @@ fn payload_labels(ty: &CoreType) -> usize {
 }
 
 /// Reports whether a type is one transparent constructor variant.
-fn is_tagged_variant(ty: &CoreType) -> bool {
+pub(super) fn is_tagged_variant(ty: &CoreType) -> bool {
     match ty {
         CoreType::AtomLiteral(_) => true,
         CoreType::Tuple(elements) => matches!(
@@ -777,73 +818,12 @@ fn is_tagged_variant(ty: &CoreType) -> bool {
     }
 }
 
-/// Restores the transparent `None | Some[T]` union after branch inference.
-fn complete_control_result(result: CoreType, inherited_none: bool) -> Option<CoreType> {
-    if !inherited_none || option_like_type(&result) {
-        return Some(result);
-    }
-    tagged_some_tuple(&result)
-        .then(|| CoreType::Union(vec![CoreType::AtomLiteral("none".to_string()), result]))
-}
-
-fn is_nullary_none(expr: &CoreExpr) -> bool {
-    match expr {
-        CoreExpr::Atom(name) | CoreExpr::Var(name) => name.eq_ignore_ascii_case("none"),
-        CoreExpr::ConstructorCall {
-            constructor, args, ..
-        } => args.is_empty() && constructor.rsplit('.').next() == Some("None"),
-        CoreExpr::Cast { expr, .. } => is_nullary_none(expr),
-        CoreExpr::Let { body, .. } => is_nullary_none(body),
-        CoreExpr::If { clauses } => {
-            !clauses.is_empty() && clauses.iter().all(|clause| is_nullary_none(&clause.body))
-        }
-        CoreExpr::Case { clauses, .. } => {
-            !clauses.is_empty() && clauses.iter().all(|clause| is_nullary_none(&clause.body))
-        }
-        _ => false,
-    }
-}
-
-fn option_like_type(ty: &CoreType) -> bool {
-    match ty {
-        CoreType::Apply { constructor, args } => {
-            constructor.rsplit('.').next() == Some("Option") && args.len() == 1
-        }
-        CoreType::Union(variants) => variants
-            .iter()
-            .any(|variant| matches!(variant, CoreType::AtomLiteral(name) if name == "none")),
-        _ => false,
-    }
-}
-
-fn option_control_variant_tree(ty: &CoreType) -> bool {
-    match ty {
-        CoreType::AtomLiteral(name) => name == "none",
-        CoreType::Tuple(_) => tagged_some_tuple(ty),
-        CoreType::Union(variants) => {
-            !variants.is_empty() && variants.iter().all(option_control_variant_tree)
-        }
-        _ => false,
-    }
-}
-
-/// Reports whether a structural tuple is the payload-carrying `Some` variant.
-fn tagged_some_tuple(ty: &CoreType) -> bool {
-    let CoreType::Tuple(elements) = ty else {
-        return false;
-    };
-    matches!(
-        elements.first().map(tuple_element_type),
-        Some(CoreType::AtomLiteral(tag)) if tag == "some"
-    )
-}
-
 fn normalize_inferred_type(ty: CoreType) -> CoreType {
     let ty = match ty {
         CoreType::Apply {
             constructor,
             mut args,
-        } if constructor.rsplit('.').next() == Some("Message") && args.len() == 1 => args.remove(0),
+        } if standard_abi::message(&constructor) && args.len() == 1 => args.remove(0),
         other => other,
     };
     // Source Unit expressions retain their native sentinel spelling, while

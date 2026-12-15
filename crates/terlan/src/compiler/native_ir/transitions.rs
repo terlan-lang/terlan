@@ -97,6 +97,11 @@ pub(super) fn process_transition(
             call.args.clone(),
             Some(NativeType::Int),
         )),
+        CoreIntrinsicId::VmProcessSpawnDetached(_) if call.args.len() == 1 => Some((
+            NativeTransitionOperation::SpawnDetached,
+            call.args.clone(),
+            Some(NativeType::Int),
+        )),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessSleep)
             if call.args.len() == 1 =>
         {
@@ -331,6 +336,8 @@ fn capability_transition(
         CoreRuntimeCapability::SystemProcessRun => (22, 1),
         CoreRuntimeCapability::SystemProcessRunMany => (31, 1),
         CoreRuntimeCapability::SystemProcessRunLengthFramed => (48, 1),
+        CoreRuntimeCapability::SystemProcessOpenStream => (67, 1),
+        CoreRuntimeCapability::SystemProcessStreamStep => (68, 1),
         CoreRuntimeCapability::DirectoryEntries => (13, 1),
         CoreRuntimeCapability::DirectoryFilesRecursive => (14, 1),
         CoreRuntimeCapability::DirectoryFilesRecursiveExcluding => (17, 2),

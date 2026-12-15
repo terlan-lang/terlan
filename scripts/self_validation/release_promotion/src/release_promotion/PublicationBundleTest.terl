@@ -18,14 +18,14 @@ artifact(path: String, contents: String): Json ->
 
 plan(contents: String): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.publication-plan.v1"))
+        .put("schema", Json.string("terlan.publication-plan"))
         .put("version", Json.string("0.0.10"))
         .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
         .put("candidate_seal", Json.string("sha256:fixture"))
         .put("artifacts", Json.array().push(artifact("dist/archive.tar.gz", contents))).
 
 candidate_plan(version: String, revision: String): String ->
-    "{\"schema\":\"terlan.release-candidate-plan.v1\",\"version\":\"" + version + "\",\"revision\":\"" + revision + "\"}\n".
+    "{\"schema\":\"terlan.release-candidate-plan\",\"version\":\"" + version + "\",\"revision\":\"" + revision + "\"}\n".
 
 @test
 pub publication_is_complete_immutable_and_content_addressed(): Bool ->
@@ -58,11 +58,11 @@ pub publication_is_complete_immutable_and_content_addressed(): Bool ->
         {Ok(paths), Ok(checksums)} ->
             first
                 and paths == [
-    output + "/bundle.sha256",
-    output + "/candidate-plan.json",
-    output + "/dist/archive.tar.gz",
-    output + "/publication-plan.json",
-]
+                    output + "/bundle.sha256",
+                    output + "/candidate-plan.json",
+                    output + "/dist/archive.tar.gz",
+                    output + "/publication-plan.json",
+                ]
                 and checksums.contains(Hash.sha256(contents) + "  ./dist/archive.tar.gz")
                 and checksums.contains("  ./candidate-plan.json")
                 and checksums.contains("  ./publication-plan.json")
@@ -134,9 +134,9 @@ pub candidate_fixture_contains_its_plan_identity(): Bool ->
     let cleaned = Directory.remove_all(root) == Ok(Unit);
     created
         and (case plan_source {
-    Ok(source) ->
-        source.contains("\"version\":\"0.0.7\"")
-            and source.contains("\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"");
-    _ -> false
-})
+            Ok(source) ->
+                source.contains("\"version\":\"0.0.7\"")
+                    and source.contains("\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"");
+            _ -> false
+        })
         and cleaned.

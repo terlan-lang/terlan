@@ -27,8 +27,10 @@ pub fn task_capacity_error() -> crate::ServiceError {
     "error[vm.http2.stream_pressure]: owner-local HTTP/2 task limit exceeded".into()
 }
 
+/// Forward Hyper stream tasks to the caller's bounded connection owner.
+/// The returned connection exposes Hyper's graceful shutdown operation.
 #[derive(Clone)]
-struct HostExecutor<E>(E);
+pub struct HostExecutor<E>(E);
 
 impl<F, E> Executor<F> for HostExecutor<E>
 where
@@ -46,7 +48,7 @@ pub fn serve_connection<I, S, B, E>(
     io: I,
     service: S,
     execute: E,
-) -> impl Future<Output = Result<(), hyper::Error>>
+) -> http2::Connection<I, S, HostExecutor<E>>
 where
     I: Read + Write + Unpin + 'static,
     S: Service<Request<Incoming>, Response = Response<B>> + 'static,

@@ -164,7 +164,7 @@ pub trait ToMap[Source, K, V] {
 /**
  * Enables `to_map()` chaining on a portable list.
  */
-pub impl ToMap[List[{K, V}], K, V] for List[{K, V}] {
+pub impl ToMap[K, V] for List[{K, V}] {
     (values: List[{K, V}]) to_map(): Map[K, V] ->
         from_entries(values).
 }.

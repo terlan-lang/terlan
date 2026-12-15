@@ -459,6 +459,7 @@ fn list_pattern_element_receiver_keeps_its_intrinsic_identity() {
             let mut expression = CoreExpr::Case {
                 scrutinee: Box::new(CoreExpr::Var("values".to_string())),
                 clauses: vec![crate::terlan_typeck::CoreCaseClause {
+                    binding_success: false,
                     pattern,
                     guard: None,
                     body: CoreExpr::RemoteCall {

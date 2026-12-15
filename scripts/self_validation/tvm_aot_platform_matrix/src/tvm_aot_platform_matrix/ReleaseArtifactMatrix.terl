@@ -292,7 +292,7 @@ report_value(
                 ),
             );
     Json.object()
-        .put("schema", Json.string("terlan.vm-release-artifact-matrix-report.v1"))
+        .put("schema", Json.string("terlan.vm-release-artifact-matrix-report"))
         .put("decision", Json.string("pass"))
         .put("version", Json.string(version))
         .put("source_revision", Json.string(ReleasePlatform.source_revision(root)))

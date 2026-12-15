@@ -12,6 +12,51 @@ use super::yield_regions::{
 };
 use super::NativeTransitionOperation;
 
+#[test]
+fn nested_intrinsic_transition_preserves_earlier_argument_and_outer_metadata() {
+    use crate::terlan_typeck::CorePrimitiveIntrinsic;
+    let identity = CoreExpr::Intrinsic(CoreIntrinsicCall {
+        id: CoreIntrinsicId::VmProcessCurrent(CoreType::Int),
+        args: vec![],
+        return_type: CoreType::Int,
+        effects: CoreEffectSet {
+            effects: vec!["process".into()],
+        },
+        span: Span::new(20, 30),
+    });
+    let earlier = CoreExpr::Call {
+        type_args: vec![],
+        function: "fixture.recipient".into(),
+        args: vec![],
+    };
+    let call = CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessSendInt),
+        args: vec![earlier.clone(), identity],
+        return_type: CoreType::AtomLiteral("Unit".into()),
+        effects: CoreEffectSet {
+            effects: vec!["process".into()],
+        },
+        span: Span::new(1, 35),
+    };
+    let region = condition_yield_region(&CoreExpr::Intrinsic(call.clone())).unwrap();
+    assert_eq!(region.operation, NativeTransitionOperation::Identity);
+    assert_eq!(region.source_span, Some(Span::new(20, 30)));
+    assert_eq!(region.prefix.len(), 1);
+    assert_eq!(region.prefix[0].value, earlier);
+    let CorePattern::Var(prefix) = &region.prefix[0].pattern else {
+        panic!("captured recipient")
+    };
+    let mut resumed = call;
+    resumed.args = vec![
+        CoreExpr::Var(prefix.clone()),
+        CoreExpr::Var(region.result.as_ref().unwrap().0.clone()),
+    ];
+    assert_eq!(region.resume, CoreExpr::Intrinsic(resumed));
+    let send = condition_yield_region(&region.resume).unwrap();
+    assert_eq!(send.operation, NativeTransitionOperation::Send);
+    assert_eq!(send.source_span, Some(Span::new(1, 35)));
+}
+
 /// Discarding a result never authorizes removing the call that produced it.
 #[test]
 fn unused_prefix_call_executes_without_becoming_a_continuation_capture() {
@@ -112,6 +157,7 @@ fn source_native_operation_retains_nonempty_span() {
 #[test]
 fn case_scrutinee_transition_becomes_one_ordered_yield_region() {
     let clauses = vec![CoreCaseClause {
+        binding_success: false,
         pattern: CorePattern::Wildcard,
         guard: None,
         body: CoreExpr::Atom("true".to_string()),
@@ -394,5 +440,116 @@ fn projected_capability_argument_preserves_eager_order_and_result_contract() {
                 ],
             }
         );
+    }
+}
+
+/// A capability inside a scalar conversion must finish before the outer
+/// capability is evaluated. Both operations keep their own source spans.
+#[test]
+fn nested_intrinsics_resume_the_conversion_before_printing() {
+    use crate::terlan_typeck::{CorePrimitiveIntrinsic, CoreRuntimeCapability};
+
+    let count = CoreExpr::Intrinsic(CoreIntrinsicCall {
+        id: CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemArgumentsCount),
+        args: vec![],
+        return_type: CoreType::Int,
+        effects: CoreEffectSet {
+            effects: vec!["io".into()],
+        },
+        span: Span::new(20, 37),
+    });
+    let print = |value| {
+        CoreExpr::Intrinsic(CoreIntrinsicCall {
+            id: CoreIntrinsicId::Runtime(CoreRuntimeCapability::ConsolePrintln),
+            args: vec![CoreExpr::Intrinsic(CoreIntrinsicCall {
+                id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IntToString),
+                args: vec![value],
+                return_type: CoreType::String,
+                effects: CoreEffectSet { effects: vec![] },
+                span: Span::new(20, 49),
+            })],
+            return_type: CoreType::Named("Unit".into()),
+            effects: CoreEffectSet {
+                effects: vec!["io".into()],
+            },
+            span: Span::new(12, 50),
+        })
+    };
+    let inner = condition_yield_region(&print(count.clone())).expect("count first");
+    let direct = condition_yield_region(&count).expect("count transition");
+    assert_eq!(inner.operation, direct.operation);
+    assert_eq!(inner.arguments, direct.arguments);
+    assert_eq!(inner.source_span, Some(Span::new(20, 37)));
+    assert_eq!(inner.result_core_type, Some(CoreType::Int));
+    assert_eq!(inner.resume, print(direct.resume));
+    let outer = condition_yield_region(&inner.resume).expect("print second");
+    assert_eq!(outer.source_span, Some(Span::new(12, 50)));
+    assert!(outer
+        .arguments
+        .iter()
+        .all(|arg| !super::contains_process_yield(arg)));
+    assert!(condition_yield_region(&outer.resume).is_none());
+}
+
+#[test]
+fn record_fields_keep_order_and_identity_across_a_transition() {
+    use crate::terlan_typeck::{CoreMapExprField, CoreRecordExprField};
+    let values = [
+        CoreExpr::Call {
+            function: "fixture.first".into(),
+            type_args: vec![],
+            args: vec![],
+        },
+        native_operation(Span::new(10, 12)),
+        native_operation(Span::new(20, 22)),
+    ];
+    for record in [
+        CoreExpr::RecordConstruct {
+            name: "fixture.Envelope".into(),
+            fields: values
+                .iter()
+                .enumerate()
+                .map(|(i, value)| CoreRecordExprField {
+                    key: format!("f{i}"),
+                    required: true,
+                    value: value.clone(),
+                })
+                .collect(),
+        },
+        CoreExpr::Map(
+            values
+                .iter()
+                .enumerate()
+                .map(|(i, value)| CoreMapExprField {
+                    key: format!("f{i}"),
+                    required: true,
+                    value: value.clone(),
+                })
+                .collect(),
+        ),
+    ] {
+        let region = condition_yield_region(&record).unwrap();
+        assert_eq!(region.source_span, Some(Span::new(10, 12)));
+        assert_eq!(region.prefix.len(), 1);
+        assert_eq!(region.prefix[0].value, values[0]);
+        let CorePattern::Var(first) = &region.prefix[0].pattern else {
+            panic!("missing first field")
+        };
+        let received = &region.result.as_ref().unwrap().0;
+        let mut expected = record.clone();
+        match &mut expected {
+            CoreExpr::RecordConstruct { fields, .. } => {
+                fields[0].value = CoreExpr::Var(first.clone());
+                fields[1].value = CoreExpr::Var(received.clone());
+            }
+            CoreExpr::Map(fields) => {
+                fields[0].value = CoreExpr::Var(first.clone());
+                fields[1].value = CoreExpr::Var(received.clone());
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(region.resume, expected);
+        let second = condition_yield_region(&region.resume).unwrap();
+        assert_eq!(second.source_span, Some(Span::new(20, 22)));
     }
 }

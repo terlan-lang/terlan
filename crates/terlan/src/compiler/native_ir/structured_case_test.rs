@@ -12,6 +12,29 @@ use crate::{
 use super::{NativeExpr, NativeModule};
 
 #[test]
+fn recursive_list_prepend_retains_named_record_after_guard() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.Activity.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+type Activity = {event_id: Int, kind: String}.
+read(id: Int): Result[Int, String] -> Ok(id).
+group_rows(rows: List[Int], current: List[Activity]): Result[List[Activity], String] ->
+    case rows {
+        [] -> Ok(current);
+        [row | rest] -> when { Ok(id) <- read(row) } else { Err(error) -> Err(error) };
+            group_rows(rest, [{event_id: id, kind: "created"} | current])
+    }.
+pub check(): Bool ->
+    case group_rows([2, 1], []) {
+        Ok([first, second]) -> first.event_id == 1 and second.event_id == 2 and second.kind == "created";
+        _ -> false
+    }.
+"#]);
+}
+
+#[test]
 fn list_patterns_preserve_named_tuple_field_types() {
     super::source_constructor_test::check_sources(&[r#"
 module patterns.PageFields.
@@ -511,6 +534,7 @@ fn structured_pattern_depth_budget_has_stable_prelink_rejection() {
     function.clauses[0].body.core_expr = Some(CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Var("value".to_string())),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern,
             guard: None,
             body: CoreExpr::Var("found".to_string()),
@@ -537,5 +561,74 @@ read(): Result[Page[Int], String] -> Ok({items: [1, 2], total: 2}).
 pub check(): Bool ->
     when { Ok(page) <- read(); [first, second] <- page.items } else { _ -> false };
     page.total == 2 and first == 1 and second == 2.
+"#]);
+}
+
+/// A recursive branch must return its payload to the enclosing pattern once.
+#[test]
+fn nested_case_joins_recursive_lookup_before_matching_the_payload() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.Selection.
+
+pub type None = Atom["none"].
+pub type Some[T] = {Atom["some"], value: T}.
+pub type Option[T] = None | Some[T].
+
+pub struct Path { values: List[Int] }.
+pub struct Choice { direct: Path, paths: List[{Int, Path}] }.
+
+find(id: Int, paths: List[{Int, Path}]): Option[Path] ->
+    case paths {
+        [] -> None;
+        [{key, path} | rest] -> if {
+            id == key -> Some(path);
+            true -> find(id, rest)
+        }
+    }.
+
+(choice: Choice) matches(ids: List[Option[Int]], expected: Int): Bool ->
+    case ids {
+        [] -> true;
+        [id | rest] ->
+            when {
+                Some(path) <- case id {
+                    None -> Some(choice.direct);
+                    Some(key) -> find(key, choice.paths)
+                };
+                [first | _tail] <- path.values;
+                true <- first == expected
+            } else {
+                _ -> false
+            };
+            choice.matches(rest, expected)
+    }.
+
+pub check(): Bool ->
+    let choice = Choice { direct: Path { values: [7] }, paths: [{1, Path { values: [8] }}, {2, Path { values: [7] }}] };
+    choice.matches([None, Some(2)], 7) and not choice.matches([Some(3)], 7) and not choice.matches([Some(1)], 7).
+"#]);
+}
+
+#[test]
+fn guarded_recursive_call_keeps_none_distinct_from_both_result_variants() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.Guarded.
+import std.core.Option.{None, Some, Option}.
+import std.core.Result.{Ok, Err, Result}.
+
+lookup(n: Int): Result[Int, Int] ->
+    if { n < 0 -> Err(n); n == 0 -> Ok(9); _ -> lookup(n - 1) }.
+
+select(value: Option[Int]): Int ->
+    case value {
+        None -> 0;
+        Some(x) ->
+            let status = when { true <- x != 3 } else { _ -> None };
+                lookup(x);
+            case status { Ok(n) -> n; Err(code) -> code; None -> 33 }
+    }.
+
+pub check(): Bool ->
+    select(None) == 0 and select(Some(2)) == 9 and select(Some(-1)) == -1 and select(Some(3)) == 33.
 "#]);
 }

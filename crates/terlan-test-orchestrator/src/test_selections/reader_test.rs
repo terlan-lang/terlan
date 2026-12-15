@@ -47,7 +47,7 @@ fn evidence(path: &Path) -> (Value, Value) {
             control,
         )
         .unwrap();
-    let report = json!({"schema":"terlan.rust-test-suite.v4","decision":"pass","run_id":"completed-suite",
+    let report = json!({"schema":"terlan.rust-test-suite","decision":"pass","run_id":"completed-suite",
         "test_selection_binding":inventory.json(), "executable_binding":{"before":[harness.clone()],"after":[harness],"verified":true},
         "phases":[{"name":"normal","outcome":"passed","executor":"direct-terlan-harness","child_pid":17,"reused":false,"test_execution":completion}]});
     let document = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
@@ -142,12 +142,12 @@ fn historical_reader_bounds_phases_by_compiled_tests_not_a_magic_number() {
             "passed":0, "uncovered":0, "covered":false, "reusable":false}
     });
     let digest = "b".repeat(64);
-    let document = json!({"schema":"terlan.rust-test-selections.v2",
+    let document = json!({"schema":"terlan.rust-test-selections",
         "suite_run_id":"completed-suite", "scope":"admitted-main-harness-selections-v1",
         "reusable":false, "package":"terlan", "target":"lib",
         "features":crate::VALIDATION_FEATURES, "harness":harness,
         "compiled":{"all":names, "ignored":[]}, "phases":phases});
-    let report = json!({"schema":"terlan.rust-test-suite.v4", "decision":"pass",
+    let report = json!({"schema":"terlan.rust-test-suite", "decision":"pass",
         "run_id":"completed-suite", "executable_binding":{"before":[harness.clone()],
             "after":[harness], "verified":true}, "phases":completions,
         "test_selection_binding":{"suite_run_id":"completed-suite",
@@ -170,7 +170,7 @@ fn historical_reader_rejects_failed_incomplete_cross_run_and_forged_completions(
     let fixture = temporary_fixture("coverage-reader-report-rejection");
     let (valid, document) = evidence(&fixture.0.join("names.json"));
     for (pointer, value) in [
-        ("/schema", json!("terlan.rust-test-suite.v3")),
+        ("/schema", json!("terlan.rust-test-selections")),
         ("/decision", json!("running")),
         ("/run_id", json!("another-run")),
         ("/test_selection_binding/verified", json!(false)),
@@ -216,7 +216,7 @@ fn historical_reader_rejects_corrupt_inventory_even_with_matching_document_diges
     let fixture = temporary_fixture("coverage-reader-inventory-rejection");
     let (report, valid) = evidence(&fixture.0.join("names.json"));
     for (pointer, value) in [
-        ("/schema", json!("terlan.rust-test-selections.v1")),
+        ("/schema", json!("terlan.rust-test-suite")),
         ("/features", json!("quality-tools")),
         ("/target", json!("bin")),
         ("/harness/identity_sha256", json!("b".repeat(64))),

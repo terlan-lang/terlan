@@ -221,7 +221,7 @@ fn trait_and_impl_receiver_methods_are_explicit() {
                 (value: F[A]) map[A, B](f: (A) -> B): F[B].
             }.
 
-            pub impl Functor[Option] for Option {
+            pub impl Functor for Option {
                 (value: Option[A]) map(f: (A) -> B): Option[B] -> None.
             }.
         "#,

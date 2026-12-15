@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn imported_standard_string_and_primitive_share_generic_substitution() {
+    let variable = CoreType::Named("Value".into());
+    let parameters = vec!["Value".into()];
+    for name in ["std.core.String", "std.core.String.String"] {
+        for reversed in [false, true] {
+            let named = CoreType::Named(name.into());
+            let pair = if reversed {
+                [CoreType::String, named]
+            } else {
+                [named, CoreType::String]
+            };
+            let mut substitution = HashMap::new();
+            for concrete in pair {
+                unify(&variable, &concrete, &parameters, &mut substitution).unwrap();
+            }
+            assert_eq!(substitution.get("Value"), Some(&CoreType::String));
+            assert!(unify(&variable, &CoreType::Int, &parameters, &mut substitution).is_err());
+            assert!(unify(
+                &variable,
+                &CoreType::Named("app.String".into()),
+                &parameters,
+                &mut substitution
+            )
+            .is_err());
+        }
+    }
+}
+
+#[test]
 fn intersection_arguments_infer_a_consistent_specialization() {
     let application = |name: &str, args| CoreType::Apply {
         constructor: name.into(),
@@ -371,4 +400,71 @@ fn option_argument_checks_variant_payload_and_owner() {
         tuple("some", CoreType::Int)
     ));
     assert!(!accepts(&apply("Some", CoreType::Int), option.clone()));
+}
+
+#[test]
+fn default_export_paths_preserve_the_trait_output_witness() {
+    let bound = |name: &str, error| CoreType::Apply {
+        constructor: "api.Read".into(),
+        args: vec![CoreType::Named(name.into()), error],
+    };
+    let required = bound("input.Event", CoreType::Named("Failure".into()));
+    let params = vec!["Failure".into()];
+    let mut values = HashMap::new();
+    assert!(unify(
+        &required,
+        &bound("other.Event.Event", CoreType::Int),
+        &params,
+        &mut values
+    )
+    .is_err());
+    assert!(values.is_empty());
+    unify(
+        &required,
+        &bound("input.Event.Event", CoreType::Int),
+        &params,
+        &mut values,
+    )
+    .unwrap();
+    assert_eq!(values.get("Failure"), Some(&CoreType::Int));
+
+    let record = |name: &str| CoreType::Struct {
+        name: name.into(),
+        fields: vec![],
+    };
+    assert!(equivalent_concrete_types(
+        &record("input.Event.Event"),
+        &record("input.Event")
+    ));
+    assert!(!equivalent_concrete_types(
+        &record("input.Event.Event"),
+        &record("other.Event")
+    ));
+}
+
+#[test]
+fn applied_parameter_substitutes_constructor_and_payload_only_when_bound() {
+    let applied = CoreType::Apply {
+        constructor: "F".into(),
+        args: vec![CoreType::Named("Value".into())],
+    };
+    let bindings = HashMap::from([
+        ("F".into(), CoreType::Named("example.Box".into())),
+        ("Value".into(), CoreType::Int),
+    ]);
+    assert!(contains_generic_parameter(&applied, &["F".into()]));
+    assert_eq!(
+        substitute(&applied, &["F".into(), "Value".into()], &bindings),
+        CoreType::Apply {
+            constructor: "example.Box".into(),
+            args: vec![CoreType::Int],
+        }
+    );
+    assert_eq!(
+        substitute(&applied, &["Value".into()], &bindings),
+        CoreType::Apply {
+            constructor: "F".into(),
+            args: vec![CoreType::Int],
+        }
+    );
 }

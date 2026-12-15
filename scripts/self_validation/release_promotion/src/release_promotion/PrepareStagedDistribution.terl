@@ -6,6 +6,7 @@ module release_promotion.PrepareStagedDistribution.
 
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{EvidenceReports, OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
+import release_reports.ReportContract.
 import std.core.Option.Some.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
@@ -42,7 +43,7 @@ binding_holds(root: String): Bool ->
     } else {
         _ -> false
     };
-    EvidenceReports.seal_matches(readiness, "terlan.release-readiness-attestation.v1", digest).
+    EvidenceReports.seal_matches(readiness, ReportContract.readiness(), digest).
 
 pub declare(root: String, vm: String, image: String): Result[Owner, String] ->
     when {
@@ -94,7 +95,7 @@ pub declare(root: String, vm: String, image: String): Result[Owner, String] ->
             private_environment(context.environment, scratch),
             output(),
             "TERLAN_STAGED_DISTRIBUTION_OUTPUT",
-            "terlan.release-staged-distribution-verification.v1",
+            ReportContract.staged_distribution(),
             "Staged distribution verification passed",
             1_800_000,
         ),

@@ -1,5 +1,6 @@
 //! Checked CoreIR to fixed NativeIR value-kind mapping.
 
+use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::{ManagedClosureDescriptor, SemanticTypeId};
 use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 
@@ -30,14 +31,6 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
             Some(NativeType::Atom)
         }
         Some(CoreType::String) => Some(NativeType::StringRef),
-        Some(core @ CoreType::Union(_)) if structural_option_payload(core).is_some() => {
-            managed_reference_type(&CoreType::Apply {
-                constructor: "Option".to_string(),
-                args: vec![normalize_recursive_managed_type(structural_option_payload(
-                    core,
-                )?)],
-            })
-        }
         Some(CoreType::Binary) => Some(NativeType::BinaryRef),
         // Never has no value constructor or aggregate layout. Its reference
         // carrier lets empty collections retain a distinct checked schema;
@@ -71,25 +64,17 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
             Some(NativeType::BinaryRef)
         }
         Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("Process") && args.len() == 1 =>
+            if standard_abi::process_handle(constructor) && args.len() == 1 =>
         {
             Some(NativeType::Int)
         }
         Some(CoreType::Apply { constructor, args })
-            if matches!(
-                constructor.rsplit('.').next(),
-                Some("Entry" | "Monitor" | "ResourceKind" | "Resource")
-            ) && args.len() == 1 =>
-        {
-            Some(NativeType::Int)
-        }
-        Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("Message") && args.len() == 1 =>
+            if standard_abi::message(constructor) && args.len() == 1 =>
         {
             native_type(Some(&args[0]), &args[0].contract_text())
         }
         Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("Iterator") && args.len() == 1 =>
+            if standard_abi::iterator(constructor) && args.len() == 1 =>
         {
             let physical = CoreType::List(Box::new(args[0].clone()));
             managed_reference_type(&physical)
@@ -175,10 +160,8 @@ fn closed_managed_type(core: &CoreType) -> bool {
         CoreType::Apply { constructor, args } => {
             (constructor.contains('.')
                 || scalar_types::managed_aggregate_constructor(constructor)
-                || matches!(
-                    constructor.rsplit('.').next(),
-                    Some("Process" | "Message" | "Entry" | "Monitor" | "ResourceKind" | "Resource")
-                ))
+                || standard_abi::process_handle(constructor)
+                || standard_abi::message(constructor))
                 && args.iter().all(closed_managed_type)
         }
         CoreType::List(element) => closed_managed_type(element),
@@ -262,13 +245,6 @@ pub(in crate::compiler::native_ir) fn managed_semantic_contract(core: &CoreType)
         // carry their complete application contract as the internal name.
         CoreType::Struct { name, .. } if name.starts_with("Apply(") => name.clone(),
         CoreType::Struct { name, .. } => CoreType::Named(name.clone()).contract_text(),
-        core @ CoreType::Union(_) if structural_option_payload(core).is_some() => CoreType::Apply {
-            constructor: "Option".to_string(),
-            args: vec![normalize_recursive_managed_type(
-                structural_option_payload(core).expect("matched structural Option"),
-            )],
-        }
-        .contract_text(),
         _ => normalize_recursive_managed_type(core).contract_text(),
     };
     if canonical.len() <= 4 * 1024 {
@@ -285,10 +261,40 @@ pub(in crate::compiler::native_ir) fn managed_semantic_contract(core: &CoreType)
 pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
     core: &CoreType,
 ) -> CoreType {
+    // Use the same identity at any nesting depth. Generic calls can expose
+    // a structural union in a list even if the consumer retained Option[T].
+    if let Some(payload) = structural_option_payload(core) {
+        return CoreType::Apply {
+            constructor: "Option".to_owned(),
+            args: vec![normalize_recursive_managed_type(payload)],
+        };
+    }
     match core {
         CoreType::Struct { name, .. } => CoreType::Named(name.clone()),
         CoreType::List(element) => {
             CoreType::List(Box::new(normalize_recursive_managed_type(element)))
+        }
+        // Inferred trait outputs can retain the qualified standard List
+        // constructor inside Result even when the impl returns a Core list.
+        CoreType::Apply { constructor, args }
+            if matches!(
+                constructor.as_str(),
+                "std.collections.List" | "std.collections.List.List"
+            ) && args.len() == 1 =>
+        {
+            CoreType::List(Box::new(normalize_recursive_managed_type(&args[0])))
+        }
+        // Standard Set intrinsics use the short constructor in their managed ABI.
+        CoreType::Apply { constructor, args }
+            if matches!(
+                constructor.as_str(),
+                "std.collections.Set" | "std.collections.Set.Set"
+            ) && args.len() == 1 =>
+        {
+            CoreType::Apply {
+                constructor: "Set".into(),
+                args: vec![normalize_recursive_managed_type(&args[0])],
+            }
         }
         CoreType::Apply { constructor, args } => CoreType::Apply {
             constructor: constructor.clone(),
@@ -437,5 +443,121 @@ fn literal_value_type(expr: &CoreExpr) -> Option<CoreType> {
 }
 
 pub(super) fn is_empty_list(expr: &CoreExpr) -> bool {
-    matches!(expr, CoreExpr::List(items) if items.is_empty())
+    // A generic empty literal may already have a checked bottom-element
+    // cast. Only that placeholder is polymorphic at comparison sites.
+    match expr {
+        CoreExpr::List(items) => items.is_empty(),
+        CoreExpr::Cast {
+            expr,
+            target_type: CoreType::List(element),
+        } if **element == CoreType::Never => is_empty_list(expr),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod list_identity_test {
+    use super::{
+        managed_semantic_contract, normalize_recursive_managed_type, CoreTupleTypeElem, CoreType,
+    };
+
+    #[test]
+    fn optional_list_identity_ignores_alternative_order_and_inferred_labels() {
+        let list = |inner| CoreType::List(Box::new(inner));
+        let named = |element| CoreType::Apply {
+            constructor: "Option".into(),
+            args: vec![element],
+        };
+        let none = CoreType::AtomLiteral("none".into());
+        let some = |field| {
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                field,
+            ])
+        };
+        let checked = CoreType::Union(vec![
+            none.clone(),
+            some(CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty: CoreType::Float,
+            }),
+        ]);
+        let inferred = CoreType::Union(vec![some(CoreTupleTypeElem::Type(CoreType::Float)), none]);
+        let expected = managed_semantic_contract(&list(named(CoreType::Float)));
+        assert_eq!(expected, managed_semantic_contract(&list(checked)));
+        assert_eq!(expected, managed_semantic_contract(&list(inferred)));
+        assert_ne!(
+            expected,
+            managed_semantic_contract(&list(named(CoreType::Int)))
+        );
+    }
+
+    #[test]
+    fn only_standard_lists_share_the_builtin_nested_layout() {
+        let apply = |name: &str, args: Vec<CoreType>| CoreType::Apply {
+            constructor: name.to_owned(),
+            args,
+        };
+        let element = CoreType::Named("Row".to_owned());
+        for name in ["std.collections.List", "std.collections.List.List"] {
+            let list = apply(name, vec![element.clone()]);
+            assert_eq!(
+                normalize_recursive_managed_type(&apply("Envelope", vec![list])),
+                apply("Envelope", vec![CoreType::List(Box::new(element.clone()))])
+            );
+        }
+        for unrelated in [
+            apply("app.List", vec![element.clone()]),
+            apply("std.collections.List", vec![]),
+            apply("std.collections.List.List", vec![element.clone(), element]),
+        ] {
+            assert_eq!(normalize_recursive_managed_type(&unrelated), unrelated);
+        }
+    }
+}
+
+#[cfg(test)]
+mod empty_literal_test {
+    use super::super::{infer_native_type, lower_expr_with_constructors};
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn checked_empty_list_uses_its_peer_layout_in_either_order() {
+        let records = CoreType::List(Box::new(CoreType::Named("Stamp".into())));
+        let inputs = HashMap::from([("xs".into(), native_type(Some(&records), "").unwrap())]);
+        let params = HashMap::from([("xs".into(), 0)]);
+        let cast = |ty| CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(vec![])),
+            target_type: CoreType::List(Box::new(ty)),
+        };
+        assert!(!is_empty_list(&cast(CoreType::Int)));
+        for operator in ["==", "!="] {
+            for flipped in [false, true] {
+                let mut left = CoreExpr::Var("xs".into());
+                let mut right = cast(CoreType::Never);
+                if flipped {
+                    std::mem::swap(&mut left, &mut right);
+                }
+                let expr = CoreExpr::BinaryOp {
+                    operator: operator.into(),
+                    left: Box::new(left),
+                    right: Box::new(right),
+                };
+                assert_eq!(
+                    infer_native_type(&expr, &inputs, &HashMap::new()),
+                    Some(NativeType::Bool)
+                );
+                lower_expr_with_constructors(
+                    &expr,
+                    &params,
+                    &inputs,
+                    &HashMap::new(),
+                    &HashMap::new(),
+                    &Default::default(),
+                )
+                .expect("lower typed empty record list");
+            }
+        }
+    }
 }

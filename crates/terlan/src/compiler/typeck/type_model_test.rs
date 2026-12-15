@@ -9,6 +9,28 @@ use crate::terlan_hir::{
 use crate::terlan_syntax::{parse_module_as_syntax_output, Span};
 
 #[test]
+fn bare_builtin_struct_conflict_is_reported_once_at_the_declaration() {
+    for name in ["Term", "Int"] {
+        let source = format!(
+            "module tests.Collision. struct {name} {{ amount: Int }}. pub value(t: {name}): Int -> t.amount + t.amount."
+        );
+        let module = parse_module_as_syntax_output(&source).expect("parse struct");
+        let diagnostics = check_syntax_output(&source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        let error = &diagnostics[0];
+        assert!(matches!(error.severity, DiagSeverity::Error));
+        assert!(error
+            .message
+            .contains(&format!("conflicts with the built-in type `{name}`")));
+        assert_eq!(error.span, Span::from(module.declarations[0].span));
+    }
+    let diagnostics = check_syntax_output(
+        "module tests.Valid. struct Payment { amount: Int }. pub value(t: Payment): Int -> t.amount.",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn javascript_strings_do_not_export_identity_conversions() {
     for expression in [
         "String.from_core(value)",
@@ -107,6 +129,7 @@ fn imported_struct_field_generic_ids_follow_declared_order() {
             module: "consumer.Main".into(),
             ..Default::default()
         },
+        invalid_trait_headers: Vec::new(),
         diagnostics: Vec::new(),
     };
     let visible = HashSet::from(["State".into(), "Observation".into()]);

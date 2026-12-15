@@ -3,6 +3,22 @@ use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::{parse_expr_as_syntax_output, parse_module_as_syntax_output};
 
 #[test]
+fn comprehension_accepts_standard_list_returned_by_trait_method() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"module trait_list_comprehension.
+import std.collections.List.
+pub trait Codes[Rule, Value] {
+    (rule: Rule) violations(value: Value): List[String].
+}.
+pub collect[Rule, Value](rule: Codes[Rule, Value], value: Value): List[String] ->
+    [code | code <- rule.violations(value)].
+"#,
+        "std/collections/List.terl",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn syntax_output_accepts_pure_helper_list_comprehension_filter_on_formal_path() {
     let diagnostics = check_syntax_output(
         "\

@@ -177,6 +177,21 @@ impl VmActorRuntime {
         &self.processes
     }
 
+    pub(crate) fn set_request_context(
+        &mut self,
+        owner: VmProcessId,
+        context: Option<terlan_service_foundation::RequestContext>,
+    ) -> Result<(), String> {
+        self.ensure_live_process(owner, "set request context on")?;
+        self.processes.set_request_context(owner, context)
+    }
+
+    /// Ends the current request binding on a reusable service actor.
+    pub(crate) fn clear_request_context(&mut self, owner: VmProcessId) -> Result<(), String> {
+        self.ensure_live_process(owner, "clear completed request context on")?;
+        self.processes.clear_request_context(owner)
+    }
+
     /// Updates one stopped actor's compiler-owned debugger location.
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(crate) fn set_debugger_location(
@@ -383,6 +398,7 @@ impl VmActorRuntime {
         self.resources.snapshots()
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Registers one package-returned accelerator resource under a live actor.
     pub(crate) fn register_accelerator_resource(
         &mut self,

@@ -11,7 +11,14 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Option, Result}.
-import std.http.WebSocketIdentity.
+import std.http.{Request, WebSocketIdentity}.
+
+/**
+ * Builds one request's endpoint after route middleware admits it.
+ */
+pub trait Handler[Source] {
+    (handler: Source) endpoint(request: Request): Endpoint.
+}.
 
 /**
  * TextFrame carries one outbound WebSocket text payload.
@@ -153,7 +160,23 @@ type RestorablePairing =
           cancellation: (String) -> Unit
       }.
 
-type Policy = Callbacks | StatefulPairing | RestorablePairing.
+/**
+ * One connection to a server-local broadcast topic.
+ */
+type TopicBroadcast = {Atom["topic_broadcast"], topic: String, capacity: Int, inbound: (String) -> String}.
+
+type Policy = Callbacks | StatefulPairing | RestorablePairing | TopicBroadcast.
+
+/**
+ * Join a bounded server-local topic after HTTP admission. Authorize the request before
+ * selecting the topic. Names must be nonblank and at most 256 UTF-8 bytes. All endpoints
+ * sharing a topic must agree on positive member capacity. For each inbound frame,
+ * return a nonempty payload to publish it to all members including the sender, or an
+ * empty string to suppress it. A full outbound queue removes the slow member.
+ * Disconnect releases membership. Reconnecting subscribes to future messages only.
+ */
+pub (endpoint: Endpoint) broadcast(topic: String, capacity: Int, inbound: (String) -> String): Endpoint ->
+    append_policy(endpoint, TopicBroadcast(topic, capacity, inbound)).
 
 append_policy(endpoint: Endpoint, policy: Policy): Endpoint ->
     Endpoint {

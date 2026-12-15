@@ -1,0 +1,105 @@
+module tests.language.LocalResultChoiceTest.
+
+import std.collections.List.{List}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+read(x: Int): Result[Int, Int] ->
+    if {
+        x > 0 -> Ok(x);
+        _ -> Err(x)
+    }.
+
+empty_first(items: List[Int]): Result[Int, Int] ->
+    let choice =
+        case items {
+            [] -> Ok(None);
+            [head | _rest] ->
+                case read(head) {
+                    Err(reason) -> Err(reason);
+                    Ok(value) -> Ok(Some(value))
+                }
+        };
+    case choice {
+        Err(reason) -> Err(reason);
+        Ok(selection) ->
+            case selection {
+                None -> Ok(0);
+                Some(value) -> Ok(value)
+            }
+    }.
+
+@test
+pub empty_first_preserves_both_success_payloads(): Bool ->
+    empty_first([]) == Ok(0) and empty_first([2]) == Ok(2) and empty_first([-1]) == Err(-1).
+
+empty_last(items: List[Int]): Result[Int, Int] ->
+    let choice =
+        case items {
+            [head | _rest] ->
+                case read(head) {
+                    Err(reason) -> Err(reason);
+                    Ok(value) -> Ok(Some(value))
+                };
+            [] -> Ok(None)
+        };
+    case choice {
+        Err(reason) -> Err(reason);
+        Ok(selection) ->
+            case selection {
+                None -> Ok(0);
+                Some(value) -> Ok(value)
+            }
+    }.
+
+@test
+pub empty_last_preserves_both_success_payloads(): Bool ->
+    empty_last([]) == Ok(0) and empty_last([2]) == Ok(2) and empty_last([-1]) == Err(-1).
+
+success_first(items: List[Int]): Result[Int, Int] ->
+    let choice =
+        case items {
+            [] -> Ok(None);
+            [head | _rest] ->
+                case read(head) {
+                    Ok(value) -> Ok(Some(value));
+                    Err(reason) -> Err(reason)
+                }
+        };
+    case choice {
+        Err(reason) -> Err(reason);
+        Ok(selection) ->
+            case selection {
+                None -> Ok(0);
+                Some(value) -> Ok(value)
+            }
+    }.
+
+@test
+pub success_first_preserves_both_success_payloads(): Bool ->
+    success_first([]) == Ok(0) and success_first([2]) == Ok(2) and success_first([-1]) == Err(-1).
+
+success_then_empty(items: List[Int]): Result[Int, Int] ->
+    let choice =
+        case items {
+            [head | _rest] ->
+                case read(head) {
+                    Ok(value) -> Ok(Some(value));
+                    Err(reason) -> Err(reason)
+                };
+            [] -> Ok(None)
+        };
+    case choice {
+        Err(reason) -> Err(reason);
+        Ok(selection) ->
+            case selection {
+                None -> Ok(0);
+                Some(value) -> Ok(value)
+            }
+    }.
+
+@test
+pub success_then_empty_preserves_both_success_payloads(): Bool ->
+    success_then_empty([]) == Ok(0)
+        and success_then_empty([2]) == Ok(2)
+        and success_then_empty([-1]) == Err(-1).

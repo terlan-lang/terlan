@@ -37,9 +37,64 @@ impl CallSite {
     }
 }
 
+#[derive(Eq, Hash, PartialEq)]
+struct MemberSite {
+    start: usize,
+    end: usize,
+    alias: String,
+    member: String,
+}
+
+impl MemberSite {
+    fn new(expr: &SyntaxExprOutput) -> Option<Self> {
+        if expr.kind != SyntaxExprKind::FieldAccess || expr.span.start >= expr.span.end {
+            return None;
+        }
+        Some(Self {
+            start: expr.span.start,
+            end: expr.span.end,
+            alias: expr.children.first()?.text.clone()?,
+            member: expr.text.clone()?,
+        })
+    }
+}
+
+/// Keep the overload selected for a module function used as a value. A
+/// speculative check that disagrees cannot supply evidence for lowering.
+pub(super) fn record_member_arity(expr: &SyntaxExprOutput, arity: usize) {
+    ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        let (Some(calls), Some(site)) = (active.as_mut(), MemberSite::new(expr)) else {
+            return;
+        };
+        calls
+            .member_arities
+            .entry(site)
+            .and_modify(|previous| {
+                if *previous != Some(arity) {
+                    *previous = None;
+                }
+            })
+            .or_insert(Some(arity));
+    });
+}
+
+pub(super) fn member_arity(expr: &SyntaxExprOutput) -> Option<usize> {
+    ACTIVE.with(|active| {
+        active
+            .borrow()
+            .as_ref()?
+            .member_arities
+            .get(&MemberSite::new(expr)?)
+            .copied()
+            .flatten()
+    })
+}
+
 #[derive(Default)]
 pub(crate) struct ReceiverCalls {
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
+    member_arities: HashMap<MemberSite, Option<usize>>,
     trait_providers: HashMap<CallSite, Option<String>>,
     host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
     lowered_host_arrays: Vec<HostArrayArgument>,
@@ -181,7 +236,42 @@ impl ReceiverCall {
 }
 
 thread_local! {
+    static IMPORTS: RefCell<Option<std::collections::BTreeSet<String>>> = const { RefCell::new(None) };
     static ACTIVE: RefCell<Option<ReceiverCalls>> = const { RefCell::new(None) };
+}
+
+/// Observe dispatch for lint without retaining lowering plans in ordinary checks.
+pub(crate) fn used_receiver_imports(action: impl FnOnce()) -> std::collections::BTreeSet<String> {
+    let previous = IMPORTS.with(|slot| slot.replace(Some(Default::default())));
+    let _restore = ObservationGuard::new(move || {
+        IMPORTS.with(|slot| slot.replace(previous));
+    });
+    action();
+    IMPORTS.with(|slot| slot.take().unwrap_or_default())
+}
+
+pub(super) fn used_provider(module: &str) {
+    IMPORTS.with(|slot| {
+        if let Some(providers) = slot.borrow_mut().as_mut() {
+            if !providers.contains(module) {
+                providers.insert(module.to_owned());
+            }
+        }
+    });
+}
+
+/// Effect inference can visit a branch before its patterns bind the receiver.
+/// Those provisional calls must not become lowering plans or import uses.
+pub(super) fn suspend_capture() -> Option<ObservationGuard> {
+    let calls = ACTIVE.with(RefCell::take);
+    let imports = IMPORTS.with(RefCell::take);
+    if calls.is_none() && imports.is_none() {
+        return None;
+    }
+    Some(ObservationGuard::new(move || {
+        ACTIVE.with(|slot| slot.replace(calls));
+        IMPORTS.with(|slot| slot.replace(imports));
+    }))
 }
 
 fn activate(calls: ReceiverCalls) -> ObservationGuard {

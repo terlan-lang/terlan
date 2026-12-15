@@ -13,7 +13,7 @@ import applied_union.MessageHandler.
 import std.core.Result.{Ok}.
 import applied_union.MessageHandler.{MessageHandler}.
 import std.core.Result.{Result}.
-handle_with[Handler: MessageHandler[Handler, Message, Output, Failure], Message, Output, Failure](
+handle_with[Handler: MessageHandler[Message, Output, Failure], Message, Output, Failure](
     handler: Handler,
     message: Message,
 ): Result[Output, Failure] ->
@@ -75,7 +75,7 @@ import chained_handler.MessageHandler.
 import std.core.Result.{Ok}.
 import chained_handler.MessageHandler.{MessageHandler}.
 import std.core.Result.{Result}.
-handle_with[Handler: MessageHandler[Handler, Message, Output, Failure], Message, Output, Failure](
+handle_with[Handler: MessageHandler[Message, Output, Failure], Message, Output, Failure](
     handler: Handler,
     message: Message,
 ): Result[Output, Failure] ->

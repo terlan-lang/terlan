@@ -7,6 +7,7 @@ module release_promotion.PrepareMulticoreRelease.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
+import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
@@ -76,7 +77,7 @@ pub declare_with_version(
             context.environment,
             "target/quality/vm-multicore-release-closeout.json",
             "TERLAN_MULTICORE_RELEASE_OUTPUT",
-            "terlan.vm-multicore-release-closeout.v4",
+            ReportContract.multicore_closeout(),
             "VM multicore release closeout passed:",
             300_000,
         ),

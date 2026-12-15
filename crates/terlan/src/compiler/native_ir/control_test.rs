@@ -51,6 +51,7 @@ fn mixed_result_constructors_preserve_checked_union_identity_in_both_orders() {
             clauses: branches
                 .into_iter()
                 .map(|body| CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Wildcard,
                     guard: None,
                     body,
@@ -70,6 +71,7 @@ fn mixed_result_constructors_preserve_checked_union_identity_in_both_orders() {
         ]
         .into_iter()
         .map(|body| CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Wildcard,
             guard: None,
             body,
@@ -181,6 +183,7 @@ fn nested_result_case_recovers_tagged_union_result_type() {
         scrutinee: Box::new(CoreExpr::Var("result".to_string())),
         clauses: vec![
             CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Tuple(vec![
                     CorePattern::Atom("ok".to_string()),
                     CorePattern::Var("value".to_string()),
@@ -192,6 +195,7 @@ fn nested_result_case_recovers_tagged_union_result_type() {
                 ]),
             },
             CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Tuple(vec![
                     CorePattern::Atom("error".to_string()),
                     CorePattern::Var("reason".to_string()),
@@ -235,6 +239,7 @@ fn native_list_inference_recovers_case_pattern_binding_types() {
             scrutinee: Box::new(CoreExpr::Var("mode".to_string())),
             clauses: vec![
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Tuple(vec![
                         CorePattern::Atom("some".to_string()),
                         CorePattern::Var("value".to_string()),
@@ -243,6 +248,7 @@ fn native_list_inference_recovers_case_pattern_binding_types() {
                     body: CoreExpr::Var("value".to_string()),
                 },
                 CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Atom("none".to_string()),
                     guard: None,
                     body: CoreExpr::Binary("\"\"".to_string()),

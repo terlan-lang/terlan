@@ -42,12 +42,12 @@ async fn sse(
     )? {
         return Ok(response);
     }
-    let runtime =
-        cached_vm_handler_runtime_for_request(web_root, &handler::sse_router_handler(endpoint))?;
+    let owner = handler::sse_router_handler(endpoint);
+    let runtime = cached_vm_handler_runtime_for_request(web_root, &owner)?;
     let response = match handler::execute_suspendable_sse(
         runtime.into_runtime(),
         endpoint,
-        &project_request(request),
+        &project_request(web_root, &owner, request),
         web_root,
     )
     .await?
@@ -81,7 +81,7 @@ async fn websocket(
     match handler::execute_suspendable_websocket(
         runtime.into_runtime(),
         endpoint,
-        &project_request(request),
+        &project_request(web_root, &owner, request),
         web_root,
     )
     .await?
@@ -97,10 +97,20 @@ async fn websocket(
     }
 }
 
-fn project_request(request: &Request<String>) -> terlan_http_native::Request {
+fn project_request(
+    web_root: &Path,
+    owner: &handler::WebPackageHandler,
+    request: &Request<String>,
+) -> terlan_http_native::Request {
     terlan_http_native::Request::from_http(
         request,
         &[],
         terlan_http_native::RequestFieldProjection::Complete,
     )
+    .with_context(super::super::request_dispatch::source_request_context(
+        web_root,
+        owner,
+        request.headers(),
+        request.extensions(),
+    ))
 }

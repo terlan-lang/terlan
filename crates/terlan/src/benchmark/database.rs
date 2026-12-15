@@ -1,58 +1,6 @@
 use super::*;
 pub(super) use crate::benchmark_statistics::percentile;
 
-pub(super) fn assert_vm_wins_large_map_reference_lane(
-    measurements: &[Measurement],
-) -> Result<(), String> {
-    let vm = measurement_mean_ns(
-        measurements,
-        vm_map_measurement_name(LARGE_MAP_REFERENCE_SIZE),
-    )?;
-    let otp = measurement_mean_ns(
-        measurements,
-        otp_map_measurement_name(LARGE_MAP_REFERENCE_SIZE),
-    )?;
-    if vm < otp {
-        return Ok(());
-    }
-    Err(format!(
-        "Terlan VM map benchmark must beat OTP for {LARGE_MAP_REFERENCE_SIZE} entries; Terlan VM mean_ns={vm}, OTP mean_ns={otp}"
-    ))
-}
-
-pub(super) fn measurement_mean_ns(
-    measurements: &[Measurement],
-    name: &str,
-) -> Result<u128, String> {
-    measurements
-        .iter()
-        .find(|measurement| measurement.name == name)
-        .map(|measurement| measurement.mean_ns)
-        .ok_or_else(|| format!("missing benchmark measurement `{name}`"))
-}
-
-/// Returns the correctness assertion name for one map comparison size.
-///
-/// Inputs:
-/// - `size`: map cardinality.
-///
-/// Output:
-/// - Stable assertion name paired with both VM and OTP map rows.
-///
-/// Transformation:
-/// - Makes the benchmark report show that the two map lanes ran equivalent
-///   insert, lookup, and update semantics.
-pub(super) fn map_assertion_name(size: usize) -> &'static str {
-    match size {
-        16 => "map_workload_matches_otp_size_16",
-        32 => "map_workload_matches_otp_size_32",
-        33 => "map_workload_matches_otp_size_33",
-        128 => "map_workload_matches_otp_size_128",
-        5_000 => "map_workload_matches_otp_size_5000",
-        _ => "map_workload_matches_otp_size_custom",
-    }
-}
-
 /// Measures VM-owned actor send/receive primitives directly.
 ///
 /// Inputs:

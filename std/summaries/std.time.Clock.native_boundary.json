@@ -9,6 +9,11 @@
       "arity": 0,
       "name": "monotonic_time_ns",
       "operation": "std.time.clock.monotonic_time_ns"
+    },
+    {
+      "arity": 1,
+      "name": "sleep_ms",
+      "operation": "std.time.clock.sleep_ms"
     }
   ],
   "module": "std_time_clock_native_boundary",

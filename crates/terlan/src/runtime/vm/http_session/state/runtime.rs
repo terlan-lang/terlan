@@ -30,22 +30,12 @@ impl VmHttpSessionRuntime {
             return Err(terlan_http_native::session_registry::SessionError::ZeroTtl.to_string());
         }
         let sessions = SessionRegistry::new(recovery_policy);
-        #[cfg(test)]
-        let live_template_protocol =
-            crate::runtime::vm::live_template_protocol::generate_vm_live_template_protocol_manifest(
-            );
-        #[cfg(test)]
-        crate::runtime::vm::live_template_protocol::validate_vm_live_template_protocol_manifest(
-            &live_template_protocol,
-        )?;
         Ok(Self {
             actors: VmActorRuntime::default(),
             tables: VmTableStore::default(),
             sessions,
             node_id,
             ttl_ticks,
-            #[cfg(test)]
-            live_template_protocol,
         })
     }
 

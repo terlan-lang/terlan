@@ -33,7 +33,7 @@ pub build(root: String, candidate: Json): Result[Json, String] ->
     };
     Ok(
         Json.object()
-            .put("schema", Json.string("terlan.publication-plan.v1"))
+            .put("schema", Json.string("terlan.publication-plan"))
             .put("version", version)
             .put("source_revision", source_revision)
             .put("candidate_seal", digest)

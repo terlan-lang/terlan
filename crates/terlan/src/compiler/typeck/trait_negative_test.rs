@@ -80,11 +80,11 @@ fn syntax_output_rejects_generic_trait_fallback_for_denied_local_target() {
         "module denied_local_generic_fallback.\n\
 pub opaque type SecretKey.\n\
 pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
-pub impl JsonEncode[T] for T {\n\
+pub impl JsonEncode for T {\n\
     (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T: JsonEncode[T]](value: T): String -> value.encode().\n\
+pub encode_any[T: JsonEncode](value: T): String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
     );
 
@@ -106,11 +106,11 @@ fn syntax_output_accepts_generic_trait_fallback_for_non_denied_target() {
 pub opaque type SecretKey.\n\
 pub opaque type PublicValue.\n\
 pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
-pub impl JsonEncode[T] for T {\n\
+pub impl JsonEncode for T {\n\
     (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T: JsonEncode[T]](value: T): String -> value.encode().\n\
+pub encode_any[T: JsonEncode](value: T): String -> value.encode().\n\
 pub expose(value: PublicValue): String -> encode_any(value).\n",
     );
 
@@ -123,12 +123,12 @@ fn syntax_output_rejects_imported_generic_trait_fallback_for_denied_target() {
     let diagnostics = check_syntax_output_with_interface(
         "module denied_imported_generic_fallback.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub encode_any[T: JsonEncode[T]](value: T): String -> value.encode().\n\
+pub encode_any[T: JsonEncode](value: T): String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
 pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
-pub impl JsonEncode[T] for T { (value: T) encode(): String. }.\n\
+pub impl JsonEncode for T { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
 
@@ -147,7 +147,7 @@ fn syntax_output_rejects_std_show_fallback_for_secret() {
         "module denied_std_show_fallback.\n\
 import std.core.Secret.{Secret}.\n\
 import std.core.String.{Show}.\n\
-pub render[T: Show[T]](value: T): String -> value.to_string().\n\
+pub render[T: Show](value: T): String -> value.to_string().\n\
 pub leak(value: Secret): String -> render(value).\n",
         "std/core/Secret.terl",
     );
@@ -198,7 +198,7 @@ fn syntax_output_accepts_std_show_for_int() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "module allowed_std_show.\n\
 import std.core.String.{Show}.\n\
-pub render[T: Show[T]](value: T): String -> value.to_string().\n\
+pub render[T: Show](value: T): String -> value.to_string().\n\
 pub expose(value: Int): String -> render(value).\n",
         "std/core/String.terl",
     );
@@ -532,7 +532,7 @@ fn snapshot_checks_foreign_record_storage() {
     let contracts = [
         r#"module std.vm.PersistentActor.
 pub trait Persistable[T] { (value: T) persist(): T. }.
-pub impl Persistable[T] for T { (value: T) persist(): T -> value. }.
+pub impl Persistable for T { (value: T) persist(): T -> value. }.
 pub save[T: Persistable](value: T): Int -> 1."#,
         "module std.vm.Process. pub opaque type Process[T].",
         "module account.Data. import std.vm.Process.{Process as Child}. pub struct Data { child: Child[Int] }.",
@@ -555,7 +555,7 @@ fn snapshot_checks_opaque_provider_identity() {
     let providers = [
         r#"module std.vm.PersistentActor.
 pub trait Persistable[T] { (value: T) persist(): T. }.
-pub impl Persistable[T] for T { (value: T) persist(): T -> value. }.
+pub impl Persistable for T { (value: T) persist(): T -> value. }.
 pub save[T: Persistable](value: T): Int -> 1."#,
         r#"module data.Stream.
 pub opaque type Cursor.

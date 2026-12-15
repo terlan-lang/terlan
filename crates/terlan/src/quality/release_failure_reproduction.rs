@@ -443,7 +443,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.release-failure-reproduction.v1",
+        "schema": "terlan.release-failure-reproduction",
         "artifact_evidence": "release failure reproduction contract",
         "failure_samples": [
             "release gate failure",

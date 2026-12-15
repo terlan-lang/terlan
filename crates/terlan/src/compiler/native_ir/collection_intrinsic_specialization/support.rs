@@ -1,4 +1,5 @@
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 
 /// Functionalizes one mutable collection receiver call for the persistent AOT
 /// heap while retaining the source-level `Unit` result.
@@ -221,11 +222,27 @@ pub(super) fn specialize_elements(
     module: &str,
 ) -> Option<CoreType> {
     let mut witness = Some(CoreType::Never);
+    let mut members = Some(Vec::new());
     for item in items {
         let inferred = specialize_expr(item, variables, functions, module);
+        match (&mut members, &inferred) {
+            (Some(members), Some(CoreType::Union(variants))) => members.extend(variants.clone()),
+            (Some(members), Some(ty)) => members.push(ty.clone()),
+            (_, None) => members = None,
+            _ => {}
+        }
         merge_witness(&mut witness, inferred);
     }
-    witness
+    witness.or_else(|| {
+        let members = members?;
+        let mut distinct = Vec::new();
+        for member in members {
+            if member != CoreType::Never && !distinct.contains(&member) {
+                distinct.push(member);
+            }
+        }
+        (distinct.len() > 1).then_some(CoreType::Union(distinct))
+    })
 }
 
 /// Missing evidence invalidates the whole join; later siblings cannot restore it.
@@ -495,7 +512,7 @@ pub(in crate::compiler::native_ir) fn list_element(ty: &CoreType) -> Option<&Cor
 pub(super) fn iterator_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Iterator") && args.len() == 1 =>
+            if standard_abi::iterator(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }
@@ -643,14 +660,7 @@ pub(super) fn specialize_declared_effect_result(
 }
 
 pub(super) fn is_bytes(ty: &CoreType) -> bool {
-    matches!(
-        ty,
-        CoreType::Named(name)
-            if matches!(
-                name.rsplit('.').next(),
-                Some("Bytes")
-            )
-    )
+    matches!(ty, CoreType::Named(name) if matches!(name.as_str(), "Bytes" | "std.vm.Bytes" | "std.vm.Bytes.Bytes"))
 }
 
 pub(super) fn is_bitstring(ty: &CoreType) -> bool {

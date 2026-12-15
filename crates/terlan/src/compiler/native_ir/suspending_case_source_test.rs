@@ -1039,3 +1039,15 @@ pub evaluate(options: Options, enabled: Bool): Bool ->
     emit_native_application_object("gated_managed_capture_source", &modules)
         .expect("emit gated managed-capture object");
 }
+
+#[test]
+fn discarded_control_flow_needs_no_common_payload_type() {
+    super::source_constructor_test::check_sources(&[r#"
+module discarded_control.
+run(n: Int): Int ->
+    (if { n > 0 -> n == 1; _ -> Unit };
+     case n { 0 -> "zero"; _ -> if { n > 1 -> 2; _ -> false } };
+     if { n > 1 -> 3; _ -> 4 }).
+pub check(): Bool -> run(0) == 4 and run(1) == 4 and run(2) == 3.
+"#]);
+}

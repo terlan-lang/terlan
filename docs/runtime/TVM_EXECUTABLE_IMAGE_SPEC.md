@@ -1,33 +1,11 @@
 # TVM Executable Image Specification
 
-Status: normative format-1 contract; later runtime slices remain incomplete.
+This specification defines the format 1 executable image and loader contract
+for the Terlan VM. The compiler emits native objects directly from checked
+Terlan IR. The VM loads the linked image and runs the application.
 
-Version: TVM executable image format 1, frozen for the 0.0.7 implementation.
-
-This document defines the target executable format and loading model for the
-Terlan VM. It is authoritative for new VM image, compiler AOT, loader, package,
-and NativeBoundary work. Transitional JSON build metadata, where it still
-exists for compiler-side migration tests, is not executable and must not be
-renamed to `.tvm`.
-
-The primary 0.0.7 architectural decision is that Terlan is a direct AOT native
-compiler written in Rust. It emits native objects from checked Terlan compiler
-IR without generating ordinary application Rust and invoking `rustc` as a
-secondary compiler. The TVM executable image and runtime-kernel model are
-consequences of that compiler architecture.
-
-This is an execution-mechanics pivot, not a language-semantics reset. Every
-already-ported Erlang-derived Terlan test retains its source fixture, assertions,
-expected result, and public identity while its runner migrates to the AOT-native
-TVM path. An implementation-specific BEAM, ERTS, opcode, or interpreter test may
-change only after explicit classification; it may not be silently weakened to
-make the new backend pass.
-
-The JavaScript target is independent of this pivot. Existing JavaScript
-lowering, emitted behavior, golden files, source maps, declarations, and
-browser/server tests remain unchanged. Direct-AOT work touching shared compiler
-IR must prove JavaScript byte stability where promised and behavioral
-equivalence elsewhere; it may not regenerate expectations to hide a regression.
+Changes to shared compiler IR must preserve JavaScript behavior and any
+guaranteed byte stability for emitted modules, declarations, and source maps.
 
 `TVM_NATIVE_DATA_ABI_SPEC.md` is normative for the value layouts, ownership,
 call convention, actor identities, continuation identities, runtime safepoints,
@@ -433,11 +411,8 @@ compiler cache. A validated `.tvm` can be moved without rewriting it.
 AOT compilation increases cold-build work. That cost must not be multiplied by
 an artifact-per-function or compiler-process-per-module design.
 
-The development-build objective is Go-class compilation speed: direct,
-predictable, package-parallel AOT compilation with inexpensive dependency
-interfaces and aggressive reuse of unchanged native objects. This objective is
-architectural. It cannot be satisfied by hiding a slow secondary-language build
-behind a warm benchmark.
+The compiler should compile packages in parallel, reuse unchanged native
+objects, and keep dependency interfaces inexpensive to load.
 
 Ordinary Terlan functions MUST be emitted through a compiler-owned native-object
 backend. Generated Rust, C, or C++ plus a general-purpose secondary compiler MAY
@@ -445,7 +420,7 @@ be used for bootstrap experiments, binding adapters, or explicit external native
 packages, but MUST NOT be the final product code-generation path for Terlan
 application functions.
 
-Cranelift is the sole 0.0.7 application code-generation backend. The compiler
+Cranelift is the sole application code-generation backend. The compiler
 lowers checked CoreIR through Terlan-owned NativeIR and ABI classification into
 Cranelift IR, then uses `cranelift-object` in-process to produce relocatable
 ELF, Mach-O, or PE/COFF objects. Cranelift is an emission implementation detail:
@@ -502,7 +477,7 @@ Required performance baselines are:
 - package-level relink;
 - first REPL declaration and unchanged REPL reuse.
 
-For the 0.0.7 reference development profile, the warm one-function incremental
+For the reference development profile, the warm one-function incremental
 build, true no-op build, changed REPL declaration-to-registered-generation loop,
 and unchanged REPL reuse loop MUST each complete in less than one second at the
 95th percentile. The release gate must record the reference hardware, operating
@@ -510,12 +485,8 @@ system, toolchain, cache state, sample count, median, and 95th percentile. Cold
 compiler-service startup and cold release compilation are measured separately
 and do not weaken the warm-loop requirement.
 
-The release benchmark suite MUST include equivalent Terlan and Go reference
-projects covering a small command, a multi-package application, a one-package
-edit, and a no-op build. It must publish cold and warm ratios on the same
-machine. The first conforming backend establishes the explicit permitted ratios;
-0.0.7 cannot close with only Terlan-internal timing numbers or with a backend
-known to require one `rustc`, C/C++ compiler, or linker process per module.
+Measure a small command, a multi-package application, a one-package edit,
+and a no-op build. Compare cold and warm builds on the same machine.
 
 No format or loader slice is complete if it improves runtime execution by
 silently introducing unbounded compiler subprocess or file fan-out.
@@ -530,7 +501,7 @@ A detached debug artifact and required platform signature files are the only
 format-1 exceptions. A distribution package containing several targets is a
 separate packaging layer.
 
-## 11. Current Migration
+## 11. Native Execution
 
 The current implementation directly emits Cranelift objects for the supported
 scalar-pure CoreIR region across all modules in a package, performs one link,
@@ -743,28 +714,9 @@ supervisor remains usable. A separate repeated-abort gate proves that process
 exit is fed into restart/backoff/quarantine policy rather than merely rendered
 as a diagnostic.
 
-The standalone runtime never falls back to serialized JSON or VMIR, and it
-never executes CoreIR at runtime. Source commands whose managed-AOT path is incomplete fail
-loudly with a stable `error[vm.aot_required]` diagnostic. The retired
-checked-CoreIR runtime was valuable preliminary implementation and benchmark
-evidence—including the HTTP-handler baseline—but it is no longer an executable
-compatibility path.
-
-Migration proceeds in this order:
-
-1. Extend package-wide bounded compilation from the scalar-pure region to all
-   reachable functions while preserving one link and one `.tvm` per target.
-2. Complete execution-shard lifecycle supervision, crash attribution,
-   cancellation, backpressure, and scheduler-credit frames.
-3. Compile effectful control flow into native continuation entry points and
-   same-shard runtime calls, reserving transport transitions for real isolation
-   boundaries.
-4. Move source and compiler metadata to compiler interfaces or detached debug
-   artifacts.
-5. Delete the `.tvm.json` execution loader and serialized-VMIR interpreter.
-
-The transitional artifact MUST NOT gain new architecture that assumes
-serialized VMIR is the final execution format.
+The VM rejects JSON, serialized VMIR, and compiler-internal CoreIR as
+execution inputs. Source commands that require unavailable native lowering
+fail with `error[vm.aot_required]`.
 
 ## 12. Conformance
 

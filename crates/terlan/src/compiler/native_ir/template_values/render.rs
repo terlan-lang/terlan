@@ -208,6 +208,9 @@ fn render_node(
                 }
             }
             static_text.push('>');
+            if crate::terlan_html::is_html_void_element(&element.name) {
+                return Ok(());
+            }
             render_nodes(
                 &element.children,
                 &mut RenderTraversal {

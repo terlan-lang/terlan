@@ -1,4 +1,5 @@
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 
 #[derive(Clone)]
 pub(in crate::compiler::native_ir) struct YieldRegion {
@@ -97,10 +98,21 @@ pub(in crate::compiler::native_ir) fn condition_yield_region_at_depth(
     expr: &CoreExpr,
     depth: usize,
 ) -> Option<YieldRegion> {
-    if let Some(region) = yield_region(expr) {
+    if let Some(region) =
+        yield_region(expr).filter(|region| !region.arguments.iter().any(contains_process_yield))
+    {
         return Some(region);
     }
     match expr {
+        CoreExpr::Intrinsic(call) if !call.args.is_empty() => {
+            let (region, args) = eager_argument_yield(&call.args, depth)?;
+            let mut resumed = call.clone();
+            resumed.args = args;
+            Some(YieldRegion {
+                resume: CoreExpr::Intrinsic(resumed),
+                ..region
+            })
+        }
         CoreExpr::Call { function, args, .. } if !args.is_empty() => {
             let (region, args) = eager_argument_yield(args, depth)?;
             Some(YieldRegion {
@@ -137,6 +149,43 @@ pub(in crate::compiler::native_ir) fn condition_yield_region_at_depth(
                 CoreExpr::List(resumed)
             };
             Some(YieldRegion { resume, ..region })
+        }
+        CoreExpr::RecordConstruct { name, fields } => {
+            let (region, resumed) =
+                eager_argument_yield(fields.iter().map(|field| &field.value), depth)?;
+            let fields = fields
+                .iter()
+                .zip(resumed)
+                .map(|(field, value)| crate::terlan_typeck::CoreRecordExprField {
+                    key: field.key.clone(),
+                    required: field.required,
+                    value,
+                })
+                .collect();
+            Some(YieldRegion {
+                resume: CoreExpr::RecordConstruct {
+                    name: name.clone(),
+                    fields,
+                },
+                ..region
+            })
+        }
+        CoreExpr::Map(fields) => {
+            let (region, resumed) =
+                eager_argument_yield(fields.iter().map(|field| &field.value), depth)?;
+            let fields = fields
+                .iter()
+                .zip(resumed)
+                .map(|(field, value)| crate::terlan_typeck::CoreMapExprField {
+                    key: field.key.clone(),
+                    required: field.required,
+                    value,
+                })
+                .collect();
+            Some(YieldRegion {
+                resume: CoreExpr::Map(fields),
+                ..region
+            })
         }
         CoreExpr::FieldAccess { base, field } => {
             condition_yield_region_at_depth(base, depth.saturating_add(1)).map(|region| {
@@ -602,7 +651,7 @@ fn transition_result_core_type(expr: &CoreExpr) -> Option<CoreType> {
     };
     match &call.return_type {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Message") && args.len() == 1 =>
+            if standard_abi::message(constructor) && args.len() == 1 =>
         {
             args.first().cloned()
         }

@@ -374,7 +374,7 @@ fn broad_coverage_cannot_hide_externally_owned_or_unexecuted_ignored_tests() {
     }
     assert!(inventory.inspect_coverage(&["--unknown-option"]).is_err());
     let document: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["schema"], "terlan.rust-test-selections.v2");
+    assert_eq!(document["schema"], "terlan.rust-test-selections");
     assert_eq!(document["compiled"]["all"].as_array().unwrap().len(), 4);
     assert_eq!(document["phases"].as_array().unwrap().len(), 2);
 }

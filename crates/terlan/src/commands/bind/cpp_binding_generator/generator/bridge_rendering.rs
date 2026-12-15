@@ -379,10 +379,13 @@ pub(super) fn render_module_source(module: &NativeBindingModule) -> String {
         };
         source.push_str(&format!("import {namespace}.{name}.\n"));
     }
-    for imported in &module.type_imports {
+    for imported in module.module_imports.iter().chain(&module.type_imports) {
         source.push_str(&format!("import {imported}.\n"));
     }
-    if !module.type_imports.is_empty() || !core_imports.is_empty() {
+    if !module.module_imports.is_empty()
+        || !module.type_imports.is_empty()
+        || !core_imports.is_empty()
+    {
         source.push('\n');
     }
     for ty in &module.types {

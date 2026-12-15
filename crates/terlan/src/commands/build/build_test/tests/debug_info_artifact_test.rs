@@ -65,8 +65,8 @@ fn debug_info_artifact_covers_concrete_trait_implementations() {
     let out_dir = dir.join("build");
     let source = r#"module concrete_trait_debug.
 pub trait Value[T] { (input: T) value(): Int. }.
-impl Value[Int] for Int { (input: Int) value(): Int -> input + 1. }.
-impl Value[Bool] for Bool { (input: Bool) value(): Int -> if { input -> 1; true -> 0 }. }.
+impl Value for Int { (input: Int) value(): Int -> input + 1. }.
+impl Value for Bool { (input: Bool) value(): Int -> if { input -> 1; true -> 0 }. }.
 pub main(): Int -> 40.value() + true.value().
 "#;
     fs::write(&source_path, source).expect("write trait debug fixture");

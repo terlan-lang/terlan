@@ -6,6 +6,7 @@ pub(super) use comprehension::{infer_syntax_let_expr, infer_syntax_list_comprehe
 
 mod function;
 mod let_else;
+mod valued_coverage;
 pub(super) use function::{infer_syntax_fun_expr, infer_syntax_fun_expr_with_parameters};
 use let_else::infer_syntax_let_else;
 
@@ -248,7 +249,7 @@ fn check_clauses_exhaustiveness(
     expr: &SyntaxExprOutput,
     binding_index: Option<usize>,
 ) {
-    let patterns = clauses
+    let mut patterns = clauses
         .iter()
         .filter_map(|clause| {
             clause.patterns.first().map(|pattern| {
@@ -258,7 +259,12 @@ fn check_clauses_exhaustiveness(
             })
         })
         .collect::<Vec<_>>();
-    let analysis = coverage_observations::analyze_case(match_type, &patterns, ctx.aliases);
+    let finite = valued_coverage::domain(match_type, &mut patterns, ctx);
+    let analysis = coverage_observations::analyze_case(
+        finite.as_ref().unwrap_or(match_type),
+        &patterns,
+        ctx.aliases,
+    );
     coverage_observations::record(
         if binding_index.is_some() {
             "let_else"

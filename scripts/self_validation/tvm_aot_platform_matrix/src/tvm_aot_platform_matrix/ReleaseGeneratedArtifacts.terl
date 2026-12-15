@@ -31,9 +31,9 @@ struct Snapshot {
     inventory_sha256: String,
 }.
 
-schema(): String -> "terlan.release-generated-artifacts.v1".
+inventory_schema(): String -> "terlan.release-generated-artifacts.v1".
 
-snapshot_schema(): String -> "terlan.release-generated-artifacts-snapshot.v2".
+snapshot_schema(): String -> "terlan.release-generated-artifacts-snapshot".
 
 inventory_relative(): String -> "docs/release/GENERATED_ARTIFACTS.json".
 
@@ -123,7 +123,7 @@ parse_inventory(source: String): Option[List[Artifact]] ->
         _ -> None
     };
     if {
-        actual_schema != schema() or count == 0 -> None;
+        actual_schema != inventory_schema() or count == 0 -> None;
         _ -> artifacts_at(artifacts, 0, count, [])
     }.
 
@@ -405,7 +405,7 @@ report_json(artifacts: List[Artifact], before: Snapshot, after_snapshot: Snapsho
             .put("after_snapshot_digest", Json.string(after_snapshot.digest))
             .put("identical", Json.bool(before.digest == after_snapshot.digest));
     Json.object()
-        .put("schema", Json.string(schema()))
+        .put("schema", Json.string("terlan.release-generated-artifacts"))
         .put("gate_id", Json.string("release-generated-artifacts-check"))
         .put(
             "input_digests",
@@ -464,6 +464,10 @@ self_test_snapshots(root: String, fixture: String, inventory: String): Bool ->
     when {
         true <- record(root);
         true <- finalize(root);
+        Ok(source) <- File.read_text(child(root, report_relative()));
+        Ok(report) <- Json.parse(source);
+        Ok(result) <- report.get("decision");
+        Ok("pass") <- result.as_string();
         Ok(Unit) <- File.write_text(fixture, "changed generated artifact\n")
     } else {
         _ -> failure("cannot establish generated-artifact comparison fixture")

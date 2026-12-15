@@ -17,8 +17,9 @@ use crate::runtime::vm::ReplValue;
 
 use super::{NativeShardDispatchEvent, PureNativeExecutionShard};
 use crate::runtime::vm::pure_native::{
-    NativeImageBackend, PureNativeBoundary, PureNativeExecution, PureNativeExecutionRuntime,
-    PureNativeExportSpec, ResolvedPureArtifact, VmNativeGenerationReferenceClass,
+    NativeImageBackend, PureNativeActorImportOutcome, PureNativeBoundary, PureNativeExecution,
+    PureNativeExecutionRuntime, PureNativeExportSpec, ResolvedPureArtifact,
+    VmNativeGenerationReferenceClass,
 };
 
 impl PureNativeExecutionShard {
@@ -83,8 +84,10 @@ impl PureNativeExecutionShard {
 
 /// In-process backend that exercises send, receive, yield, and resume without
 /// any worker protocol.
-#[derive(Debug, Default)]
-struct LocalTransitionBackend;
+#[derive(Debug, Default, Clone)]
+struct LocalTransitionBackend {
+    immediate: bool,
+}
 
 impl NativeImageBackend for LocalTransitionBackend {
     fn call_frame(
@@ -95,6 +98,13 @@ impl NativeImageBackend for LocalTransitionBackend {
         _args: &[ReplValue],
     ) -> Result<TvmControlFrame, String> {
         let owner_id = context.owner_id();
+        if self.immediate {
+            return Ok(TvmControlFrame::Success {
+                request_id,
+                owner_id,
+                value: 1,
+            });
+        }
         Ok(TvmControlFrame::Transition {
             request_id,
             owner_id,
@@ -147,13 +157,12 @@ impl NativeImageBackend for LocalTransitionBackend {
         &mut self,
         context: &mut crate::runtime::vm::pure_native::PureNativeExecutionContext<'_>,
     ) -> Result<(), String> {
-        let owner_id = context.owner_id();
-        context.managed().release_owner(owner_id);
+        context.release_owner();
         Ok(())
     }
 
     fn fork_box(&self) -> Result<Box<dyn NativeImageBackend>, String> {
-        Ok(Box::<Self>::default())
+        Ok(Box::new(self.clone()))
     }
 }
 
@@ -332,6 +341,58 @@ fn spawned_actor_parks_then_runs_when_parent_sends() {
     );
     assert_eq!(shard.execution.pending_continuation_count(), 0);
     assert_eq!(shard.managed_actor_count(), 0);
+}
+
+#[test]
+fn cancelled_request_call_releases_nested_work_after_intermediate_parent_exit() {
+    use crate::service_foundation::{tests::context_fixture, RequestContextScope};
+    let mut shard = PureNativeExecutionShard::with_boundary(local_boundary());
+    let (owner, _) = {
+        let _scope = RequestContextScope::enter(context_fixture("cancelled-request"));
+        shard.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    let child = shard
+        .actors_mut()
+        .spawn_child(owner, VmProcessSource::new("app", "child", 0))
+        .unwrap();
+    let grandchild = shard
+        .actors_mut()
+        .spawn_child(child, VmProcessSource::new("app", "grandchild", 0))
+        .unwrap();
+    shard
+        .actors_mut()
+        .send_after(grandchild, grandchild, ReplValue::Int(1), 0, 100)
+        .unwrap();
+    shard.finish_completed_call(child).unwrap();
+    let (peer, _) = {
+        // Even identical metadata cannot confer another invocation's lifetime.
+        let _scope = RequestContextScope::enter(context_fixture("cancelled-request"));
+        shard.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    shard.cancel_call(owner, "request timed out").unwrap();
+    assert!(shard.actors().processes().get(owner).is_none());
+    assert!(
+        shard.actors().processes().get(grandchild).is_none(),
+        "nested request work must be released"
+    );
+    assert!(shard.actors().timer_snapshots().is_empty());
+    assert!(shard.actors().is_alive(peer));
+    shard.cancel_call(peer, "test cleanup").unwrap();
+    assert_eq!(shard.execution.pending_continuation_count(), 0);
+    assert_eq!(shard.managed_actor_count(), 0);
+}
+
+#[test]
+fn cancelled_non_request_call_preserves_independent_child_lifetime() {
+    let mut shard = PureNativeExecutionShard::with_boundary(local_boundary());
+    let (owner, _) = shard.begin_call("local.Shard.round_trip", &[]).unwrap();
+    let child = shard
+        .actors_mut()
+        .spawn_child(owner, VmProcessSource::new("app", "child", 0))
+        .unwrap();
+    shard.cancel_call(owner, "cancel ordinary actor").unwrap();
+    assert!(shard.actors().is_alive(child));
+    shard.finish_completed_call(child).unwrap();
 }
 
 /// Typed external-I/O backend used to test generation-fenced completions.
@@ -593,6 +654,45 @@ fn repeated_completed_calls_reap_actor_and_operation_state() {
     assert_eq!(shard.supervisor.operation_count(), 0);
 }
 
+#[test]
+fn parked_capability_completion_advances_progress_after_newer_callbacks() {
+    use crate::runtime::vm::execution_shard_epoch::{VmShardOperationKind, VmShardReplayPolicy};
+    let mut shard = PureNativeExecutionShard::with_boundary(local_boundary());
+    let parked = shard
+        .begin_epoch_operation(
+            "parked",
+            VmShardOperationKind::CapabilityCompletion,
+            VmShardReplayPolicy::AtMostOnce,
+        )
+        .unwrap();
+    let newer = shard
+        .begin_epoch_operation(
+            "newer",
+            VmShardOperationKind::CapabilityCompletion,
+            VmShardReplayPolicy::AtMostOnce,
+        )
+        .unwrap();
+    let callback = shard
+        .begin_internal_epoch_operation(
+            "callback",
+            VmShardOperationKind::ActorRoute,
+            VmShardReplayPolicy::AtMostOnce,
+        )
+        .unwrap();
+    shard.commit_internal_epoch_operation(callback).unwrap();
+    let callback_progress = shard.supervisor.signals().work;
+    shard.commit_epoch_operation(newer).unwrap();
+    let newer_progress = shard.supervisor.signals().work;
+    assert!(newer_progress > callback_progress);
+    shard.commit_epoch_operation(parked).unwrap();
+    assert!(shard.supervisor.signals().work > newer_progress);
+    assert_eq!(shard.supervisor.operation_count(), 0);
+    assert!(
+        shard.commit_epoch_operation(parked).is_err(),
+        "completion cannot replay"
+    );
+}
+
 /// Verifies a shard-local service actor can reuse its process identity while
 /// every completed call still releases request-owned heap and operation state.
 #[test]
@@ -630,6 +730,58 @@ fn repeated_fixed_owner_calls_reuse_actor_and_release_request_state() {
         .expect("retire fixed owner actor");
     assert_eq!(shard.actors().processes().metrics().total_processes, 0);
     assert!(shard.generation_references().is_quiescent());
+}
+
+#[test]
+fn reused_service_actor_replaces_and_clears_request_context() {
+    use crate::service_foundation::{
+        tests::context_fixture, RequestContextScope, RequestWorkScope,
+    };
+    let mut boundary = local_boundary();
+    boundary.backend = Some(Box::new(LocalTransitionBackend { immediate: true }));
+    let mut shard = PureNativeExecutionShard::with_boundary(boundary);
+    let owner = shard
+        .spawn_fixed_owner_actor("local.Shard.round_trip", 0)
+        .unwrap();
+    for (index, id) in [Some("first"), Some("second"), None]
+        .into_iter()
+        .enumerate()
+    {
+        let work = RequestWorkScope::default();
+        let _scope =
+            RequestContextScope::enter_with_work(id.map(context_fixture), Some(work.clone()));
+        shard
+            .begin_fixed_owner_call(owner, "local.Shard.round_trip", &[])
+            .unwrap();
+        let context = &shard
+            .actors()
+            .processes()
+            .get(owner)
+            .unwrap()
+            .request_context;
+        assert_eq!(
+            context.as_ref().map(|context| context.request_id.as_str()),
+            id
+        );
+        if let Some(context) = context {
+            assert_eq!(context.actor_id, Some(owner.as_u64().to_string()));
+        }
+        shard.reset_owner_heap(owner).unwrap();
+        if index % 2 == 0 {
+            shard
+                .call_on_fixed_owner(owner, "local.Shard.round_trip", &[])
+                .unwrap();
+        } else {
+            shard
+                .call_on_admitted_fixed_owner(owner, "local.Shard.round_trip", &[])
+                .unwrap();
+        }
+        let process = shard.actors().processes().get(owner).unwrap();
+        assert!(process.request_context.is_none());
+        work.cancel();
+        shard.cleanup_cancelled_work().unwrap();
+        assert!(shard.actors().is_alive(owner));
+    }
 }
 
 /// Replaces the BEAM literal-area collector's polling helper with one
@@ -854,9 +1006,21 @@ fn generated_actor_state_migrates_repeatedly_and_resumes_exactly_once() {
     let template = PureNativeExecutionShard::with_boundary(local_boundary());
     let mut first = template.fork_empty().expect("first shard");
     let mut second = template.fork_empty().expect("second shard");
-    let (owner, execution) = first
-        .begin_call("local.Shard.round_trip", &[])
-        .expect("begin generated actor");
+    let (owner, execution) = {
+        let _scope = crate::service_foundation::RequestContextScope::enter(
+            crate::service_foundation::tests::context_fixture("migrating"),
+        );
+        first
+            .begin_call("local.Shard.round_trip", &[])
+            .expect("begin generated actor")
+    };
+    let expected_context = first
+        .actors()
+        .processes()
+        .snapshot(owner)
+        .unwrap()
+        .request_context;
+    assert_eq!(expected_context.as_ref().unwrap().request_id, "migrating");
     let PureNativeExecution::Suspended(suspension) = execution else {
         panic!("generated actor must publish a safepoint");
     };
@@ -875,10 +1039,36 @@ fn generated_actor_state_migrates_repeatedly_and_resumes_exactly_once() {
         if sequence % 2 == 0 {
             let transfer = first.detach_actor_state(owner).expect("detach first");
             assert_eq!(transfer.owner(), owner);
-            second.import_actor_state(transfer).expect("import second");
+            second
+                .import_actor_state(transfer)
+                .expect("import second")
+                .require_ready()
+                .unwrap();
+            assert_eq!(
+                second
+                    .actors()
+                    .processes()
+                    .snapshot(owner)
+                    .unwrap()
+                    .request_context,
+                expected_context
+            );
         } else {
             let transfer = second.detach_actor_state(owner).expect("detach second");
-            first.import_actor_state(transfer).expect("import first");
+            first
+                .import_actor_state(transfer)
+                .expect("import first")
+                .require_ready()
+                .unwrap();
+            assert_eq!(
+                first
+                    .actors()
+                    .processes()
+                    .snapshot(owner)
+                    .unwrap()
+                    .request_context,
+                expected_context
+            );
         }
     }
 
@@ -957,7 +1147,9 @@ fn detached_actor_generation_blocks_source_reload_and_rejects_replaced_destinati
     );
     source
         .import_actor_state(failure.into_transfer())
-        .expect("still-pinned source accepts exact generation");
+        .expect("still-pinned source accepts exact generation")
+        .require_ready()
+        .unwrap();
     assert_eq!(
         source
             .generation_references()
@@ -1005,7 +1197,9 @@ fn failed_generated_actor_import_rolls_back_every_runtime_layer() {
     assert!(failure.reason().contains("already contains"));
     source
         .import_actor_state(failure.into_transfer())
-        .expect("restore source actor");
+        .expect("restore source actor")
+        .require_ready()
+        .unwrap();
     assert!(source.actors().is_alive(owner));
     assert_eq!(source.actors().pending_native_continuation_count(), 1);
     source
@@ -1463,5 +1657,143 @@ fn resume_failure_propagates_and_releases_all_direct_path_ownership() {
             .expect("watcher process")
             .mailbox_len(),
         1
+    );
+}
+
+#[test]
+fn cancellation_sweep_releases_marked_work_but_preserves_terminal_cleanup() {
+    use crate::service_foundation::{
+        tests::context_fixture, RequestContextScope, RequestWorkScope,
+    };
+    let mut shard = PureNativeExecutionShard::with_boundary(local_boundary());
+    let work = RequestWorkScope::default();
+    let (parent, _) = {
+        let _scope = RequestContextScope::enter_with_work(
+            Some(context_fixture("same-id")),
+            Some(work.clone()),
+        );
+        shard.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    let child = shard
+        .actors_mut()
+        .spawn_child(parent, VmProcessSource::new("app", "child", 0))
+        .unwrap();
+    let cleanup = work.cleanup_scope();
+    let (terminal, _) = {
+        let _scope = RequestContextScope::enter_with_work(
+            Some(context_fixture("same-id")),
+            Some(cleanup.clone()),
+        );
+        shard.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    let (unrelated, _) = {
+        let _scope = RequestContextScope::enter_optional(None);
+        shard.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    work.cancel();
+    shard.cleanup_cancelled_work().unwrap();
+    assert!(shard.actors().processes().get(parent).is_none());
+    assert!(shard.actors().processes().get(child).is_none());
+    assert!(shard.actors().is_alive(terminal));
+    assert!(shard.actors().is_alive(unrelated));
+    assert!(cleanup.lifecycle_cancelled());
+    cleanup.cancel();
+    shard.cleanup_cancelled_work().unwrap();
+    assert!(shard.actors().processes().get(terminal).is_none());
+    assert!(shard.actors().is_alive(unrelated));
+    shard.cancel_call(unrelated, "done").unwrap();
+}
+
+#[test]
+fn cancelled_actor_arriving_after_destination_sweep_is_released_on_import() {
+    use crate::service_foundation::{
+        tests::context_fixture, RequestContextScope, RequestWorkScope,
+    };
+    let template = PureNativeExecutionShard::with_boundary(local_boundary());
+    let mut source = template.fork_empty().unwrap();
+    let mut destination = template.fork_empty().unwrap();
+    let work = RequestWorkScope::default();
+    let (owner, execution) = {
+        let _scope = RequestContextScope::enter_with_work(
+            Some(context_fixture("in-transit")),
+            Some(work.clone()),
+        );
+        source.begin_call("local.Shard.round_trip", &[]).unwrap()
+    };
+    let PureNativeExecution::Suspended(suspension) = execution else {
+        panic!("expected safepoint");
+    };
+    source
+        .execution
+        .park_continuation(
+            owner.as_u64(),
+            suspension.request_id(),
+            suspension.continuation_id(),
+            None,
+            None,
+        )
+        .unwrap();
+    let transfer = source.detach_actor_state(owner).unwrap();
+    work.cancel();
+    source.cleanup_cancelled_work().unwrap();
+    destination.cleanup_cancelled_work().unwrap();
+    assert!(
+        matches!(destination.import_actor_state(transfer).unwrap(), PureNativeActorImportOutcome::Cancelled(reason) if reason.contains("pure_native_cancelled"))
+    );
+    assert!(
+        destination.actors().processes().get(owner).is_none(),
+        "import must not retain work cancelled while between owners"
+    );
+    assert_eq!(destination.execution.pending_continuation_count(), 0);
+    assert_eq!(destination.managed_actor_count(), 0);
+    assert_eq!(source.execution.pending_continuation_count(), 0);
+    assert!(source.generation_references().is_quiescent());
+    assert!(destination.generation_references().is_quiescent());
+    assert_eq!(
+        destination.call("local.Shard.round_trip", &[]).unwrap(),
+        ReplValue::Bool(true)
+    );
+}
+
+#[test]
+fn host_mailbox_wait_stays_on_its_owner_and_is_woken_and_released_by_cancellation() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::task::{Wake, Waker};
+    struct CountWake(AtomicUsize);
+    impl Wake for CountWake {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let mut shard = PureNativeExecutionShard::with_boundary(local_boundary());
+    let (owner, execution) = shard.begin_call("local.Shard.round_trip", &[]).unwrap();
+    let PureNativeExecution::Suspended(suspension) = execution else {
+        panic!("expected a parked actor");
+    };
+    shard
+        .execution
+        .park_continuation(
+            owner.as_u64(),
+            suspension.request_id(),
+            suspension.continuation_id(),
+            None,
+            None,
+        )
+        .unwrap();
+    let wakes = Arc::new(CountWake(AtomicUsize::new(0)));
+    let waker = Waker::from(Arc::clone(&wakes));
+    shard.register_mailbox_waker(owner, &waker).unwrap();
+    let error = shard.detach_actor_state(owner).unwrap_err();
+    assert!(error.contains("transfer_mailbox_owner"), "{error}");
+    assert!(shard.actors().is_alive(owner));
+    assert_eq!(shard.execution.pending_continuation_count(), 1);
+    shard.cancel_call(owner, "cancel mailbox wait").unwrap();
+    assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
+    assert!(!shard.execution.wake_mailbox_wait(owner.as_u64()));
+    assert_eq!(shard.execution.pending_continuation_count(), 0);
+    assert_eq!(
+        Arc::strong_count(&wakes),
+        2,
+        "runtime must release the waker"
     );
 }

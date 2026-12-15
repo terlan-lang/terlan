@@ -38,7 +38,7 @@ pub trait Equal[T] {
  * Transformation: delegates to exact Terlan equality for the closed boolean
  * domain.
  */
-pub impl Equal[Bool] for Bool {
+pub impl Equal for Bool {
     (left: Bool) equal(right: Bool): Bool ->
         left == right.
 }.
@@ -51,7 +51,7 @@ pub impl Equal[Bool] for Bool {
  * Transformation: delegates to exact Terlan equality for the primitive integer
  * domain.
  */
-pub impl Equal[Int] for Int {
+pub impl Equal for Int {
     (left: Int) equal(right: Int): Bool ->
         left == right.
 }.
@@ -65,7 +65,7 @@ pub impl Equal[Int] for Int {
  * Transformation: delegates to exact Terlan equality for the finite float
  * domain selected by the source contract.
  */
-pub impl Equal[Float] for Float {
+pub impl Equal for Float {
     (left: Float) equal(right: Float): Bool ->
         left == right.
 }.
@@ -78,7 +78,7 @@ pub impl Equal[Float] for Float {
  * Transformation: delegates to exact Terlan equality for the primitive string
  * domain.
  */
-pub impl Equal[String] for String {
+pub impl Equal for String {
     (left: String) equal(right: String): Bool ->
         left == right.
 }.
@@ -91,7 +91,7 @@ pub impl Equal[String] for String {
  * Transformation: maps the singleton `Unit` domain to equality without
  * inspecting either value.
  */
-pub impl Equal[Unit] for Unit {
+pub impl Equal for Unit {
     (_left: Unit) equal(_right: Unit): Bool -> true.
 }.
 
@@ -103,7 +103,7 @@ pub impl Equal[Unit] for Unit {
  * Transformation: delegates to exact Terlan equality for the closed comparison
  * domain.
  */
-pub impl Equal[Comparison] for Comparison {
+pub impl Equal for Comparison {
     (left: Comparison) equal(right: Comparison): Bool ->
         left == right.
 }.

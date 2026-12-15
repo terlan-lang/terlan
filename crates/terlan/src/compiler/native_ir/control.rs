@@ -134,6 +134,12 @@ pub(super) fn lower_owned_expr_with_yields(
             );
         }
     }
+    let structured_environment = super::structured_case::StructuredCaseEnvironment {
+        functions,
+        function_types,
+        function_core_types,
+        constructors,
+    };
     let lower_current_lexical = |value: &CoreExpr| {
         require_eager_expression(value, suspending_functions, "lexical expression")?;
         super::structured_case::lower_lexical_expr(
@@ -141,12 +147,7 @@ pub(super) fn lower_owned_expr_with_yields(
             params,
             param_types,
             param_core_types,
-            super::structured_case::StructuredCaseEnvironment {
-                functions,
-                function_types,
-                function_core_types,
-                constructors,
-            },
+            structured_environment,
         )
     };
     let tail_call = match expr {
@@ -320,19 +321,10 @@ pub(super) fn lower_owned_expr_with_yields(
 
     if matches!(expr, CoreExpr::Case { .. }) {
         return super::structured_case::lower_suspending_case(
-            expr,
-            YieldLoweringScope {
-                param_names,
-                params,
-                param_types,
-                param_core_types,
-                completion,
-            },
+            owned_expr,
+            scope,
             environment,
-            &mut YieldLoweringState {
-                ordinal,
-                stable_ids,
-            },
+            state,
         );
     }
 
@@ -384,12 +376,6 @@ pub(super) fn lower_owned_expr_with_yields(
                 .map(|core_type| {
                     super::structured_case::canonical_control_type(core_type, constructors)
                 });
-                let structured_environment = super::structured_case::StructuredCaseEnvironment {
-                    functions,
-                    function_types,
-                    function_core_types,
-                    constructors,
-                };
                 let value = if let Some(value_core_type) = value_core_type.as_ref() {
                     super::structured_case::lower_lexical_expr_as(
                         &binding.value,
@@ -905,6 +891,21 @@ pub(super) fn lower_owned_expr_with_yields(
         Some(target) => target.result_core_type.as_ref(),
         None => declared_return.map(Arc::as_ref),
     };
+    if let Some(expected @ CoreType::Union(_)) = expected_core {
+        if let Some(widened) =
+            type_inference::widen_completed_value(expr, expected, scope, environment)
+        {
+            let value = super::structured_case::lower_lexical_expr_as(
+                &widened,
+                expected,
+                params,
+                param_types,
+                param_core_types,
+                structured_environment,
+            )?;
+            return Ok((complete(value, completion, params)?, Vec::new()));
+        }
+    }
     let typed_value = expected_core
         .map(|expected_core| {
             super::collection_values::try_lower_typed_value(
@@ -950,12 +951,7 @@ pub(super) fn lower_owned_expr_with_yields(
                 params,
                 param_types,
                 param_core_types,
-                super::structured_case::StructuredCaseEnvironment {
-                    functions,
-                    function_types,
-                    function_core_types,
-                    constructors,
-                },
+                structured_environment,
             )?,
         }
     };

@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
 use super::actor::VmActorRuntime;
-#[cfg(test)]
-use super::live_template_protocol::VmLiveTemplateProtocolManifest;
 use super::process::{VmExitReason, VmProcessId, VmProcessSource, VmProcessState};
 use super::table::{VmTableAccess, VmTableEvent, VmTableId, VmTableStore};
 use super::ReplValue;

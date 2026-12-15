@@ -667,8 +667,7 @@ pub(super) fn run_check_single_file_accepts_native_vector_selection_sort_for_vm_
 /// the named A0.20 VM successor target profile.
 ///
 /// Inputs:
-/// - Temporary source file with lowercase module-path and uppercase
-///   scoped-call expressions.
+/// - Temporary source file calling a public function through its full module path.
 ///
 /// Output:
 /// - Test assertion only; the temporary source file is deleted by the OS
@@ -681,10 +680,9 @@ pub(super) fn run_check_single_file_accepts_native_vector_selection_sort_for_vm_
 pub(super) fn run_check_single_file_accepts_qualified_calls_for_a0_20_vm_target_profile() {
     let dir = make_temp_dir("check_single_file_a0_20_vm_accepts_qualified_calls");
     let path = fixture(
-            &dir,
-            "\
-module a0_20_vm_accepts_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub qualified(): Dynamic ->\n    a0_20_vm_accepts_qualified_calls.value().\n",
-        );
+        &dir,
+        "module profile.Qualified.\n\npub qualified(): Int -> std.core.Int.max(1, 2).\n",
+    );
 
     let exit = commands::check::run(
         CliCommand {
@@ -704,8 +702,7 @@ module a0_20_vm_accepts_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub q
 /// qualified and scoped calls are introduced.
 ///
 /// Inputs:
-/// - Temporary source file with lowercase module-path and uppercase
-///   scoped-call expressions.
+/// - Temporary source file calling a public function through its full module path.
 ///
 /// Output:
 /// - Test assertion only; the temporary source file is deleted by the OS
@@ -719,10 +716,9 @@ module a0_20_vm_accepts_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub q
 pub(super) fn run_check_single_file_keeps_qualified_calls_out_of_a0_19_vm_target_profile() {
     let dir = make_temp_dir("check_single_file_a0_19_vm_rejects_qualified_calls");
     let path = fixture(
-            &dir,
-            "\
-module a0_19_vm_rejects_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub qualified(): Dynamic ->\n    a0_19_vm_rejects_qualified_calls.value().\n",
-        );
+        &dir,
+        "module profile.Qualified.\n\npub qualified(): Int -> std.core.Int.max(1, 2).\n",
+    );
 
     let exit = commands::check::run(
         CliCommand {

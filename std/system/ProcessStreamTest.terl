@@ -1,0 +1,44 @@
+/**
+ * A stream handle is usable only by its owning VM actor.
+ */
+module std.system.ProcessStreamTest.
+
+import std.core.Result.{Err, Ok}.
+import std.system.Process.{InvalidRequest, Stream, command}.
+import std.vm.Process.Process.
+import std.vm.{Message, Process}.
+
+struct Attempt {
+    stream: Stream,
+    reply: Process[Bool],
+}.
+
+/**
+ * Attempt both operations from another actor. Neither may consume the owner's child.
+ */
+pub spawn_721(): Unit ->
+    let request = Message.unwrap[Attempt](Process.receive[Attempt]());
+    let read = request.stream.next_chunk();
+    let closed = request.stream.close();
+    let denied =
+        case {read, closed} {
+            {Err(first), Err(second)} ->
+                first.code == InvalidRequest and second.code == InvalidRequest;
+            _ -> false
+        };
+    Process.send[Bool](request.reply, Message.wrap[Bool](denied)).
+
+@test
+pub foreign_actor_cannot_read_or_close_stream(): Bool ->
+    when {
+        Ok(stream) <- command("/bin/true").stream(8)
+    } else {
+        _ -> false
+    };
+    let peer = Process.entry[Attempt](721).spawn();
+    let owner = Process.current[Bool]();
+    let request = Attempt(stream = stream, reply = owner);
+    _ <- Process.send[Attempt](peer, Message.wrap[Attempt](request));
+    let denied = Message.unwrap[Bool](Process.receive[Bool]());
+    let closed = stream.close();
+    denied and closed == Ok(Unit).

@@ -36,7 +36,7 @@ mod policy_test;
 #[path = "multicore_performance_test/workloads.rs"]
 mod workloads;
 
-const REPORT_SCHEMA: &str = "terlan.vm-multicore-performance.v1";
+const REPORT_SCHEMA: &str = "terlan.vm-multicore-performance";
 const REPORT_OUTPUT_ENV: &str = "TERLAN_VM_MULTICORE_PERFORMANCE_OUTPUT";
 const DEFAULT_REPORT_OUTPUT: &str = "target/quality/vm-multicore-performance.json";
 const OFFICIAL_REPOSITORY: &str = "terlan-lang/terlan";

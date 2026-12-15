@@ -19,28 +19,42 @@ pub fn select_route<'a, T>(
     path: &str,
     describe: impl Fn(&'a T) -> (&'a str, &'a str),
 ) -> Option<SelectedRoute<'a, T>> {
-    let best = |method: &str| {
-        routes
-            .iter()
-            .filter_map(|route| {
-                let (candidate_method, pattern) = describe(route);
-                if candidate_method != method {
-                    return None;
-                }
-                match_route_pattern(pattern, path).map(|matched| {
-                    (
-                        matched.score,
-                        SelectedRoute {
-                            route,
-                            params: matched.params,
-                        },
-                    )
-                })
+    select_route_exact(routes, method, path, &describe).or_else(|| {
+        if method == "HEAD" {
+            select_route_exact(routes, "GET", path, describe)
+        } else {
+            None
+        }
+    })
+}
+
+/// Selects only the declared method, for callers that already resolved HTTP
+/// method fallback and must retain an exact manifest binding.
+pub(crate) fn select_route_exact<'a, T>(
+    routes: &'a [T],
+    method: &str,
+    path: &str,
+    describe: impl Fn(&'a T) -> (&'a str, &'a str),
+) -> Option<SelectedRoute<'a, T>> {
+    routes
+        .iter()
+        .filter_map(|route| {
+            let (candidate_method, pattern) = describe(route);
+            if candidate_method != method {
+                return None;
+            }
+            match_route_pattern(pattern, path).map(|matched| {
+                (
+                    matched.score,
+                    SelectedRoute {
+                        route,
+                        params: matched.params,
+                    },
+                )
             })
-            .max_by_key(|(score, _)| *score)
-            .map(|(_, route)| route)
-    };
-    best(method).or_else(|| if method == "HEAD" { best("GET") } else { None })
+        })
+        .max_by_key(|(score, _)| *score)
+        .map(|(_, route)| route)
 }
 
 /// Materializes one positional route capture according to its manifest type.

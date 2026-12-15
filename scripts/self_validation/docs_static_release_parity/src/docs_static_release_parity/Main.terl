@@ -473,7 +473,7 @@ build_report(
     adversarial: Json,
 ): Json ->
     let report = Json.object();
-    let _schema = report.put("schema", Json.string("terlan.docs-static-release-parity-report.v1"));
+    let _schema = report.put("schema", Json.string("terlan.docs-static-release-parity-report"));
     let _decision = report.put("decision", Json.string("pass"));
     let _artifact = report.put("artifact", Json.string(artifact_relative));
     let _artifact_hash = report.put("artifact_sha256", Json.string(artifact_hash));
@@ -673,7 +673,7 @@ validate_artifact_size(): Bool ->
             let maximum = artifact_size_maximum_bytes();
             let passed = bytes <= maximum;
             let report = Json.object();
-            let _schema = report.put("schema", Json.string("terlan.aot-artifact-size.v1"));
+            let _schema = report.put("schema", Json.string("terlan.aot-artifact-size"));
             let _artifact = report.put("artifact", Json.string(artifact_image_relative_path()));
             let _bytes = report.put("emitted_bytes", Json.int(bytes));
             let _maximum = report.put("maximum_bytes", Json.int(maximum));

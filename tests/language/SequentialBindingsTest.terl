@@ -1,0 +1,92 @@
+module tests.language.SequentialBindingsTest.
+
+import std.core.Result.{Err, Ok, Result}.
+
+step(value: Int, stop: Int): Result[Int, Int] ->
+    if {
+        value == stop -> Err(value);
+        stop == 0 or value < stop -> Ok(value + 1)
+    }.
+
+chain(stop: Int): Int ->
+    let x0 = 1;
+    when {
+        Ok(x1) <- step(x0, stop);
+        Ok(x2) <- step(x1, stop);
+        Ok(x3) <- step(x2, stop);
+        Ok(x4) <- step(x3, stop);
+        Ok(x5) <- step(x4, stop);
+        Ok(x6) <- step(x5, stop);
+        Ok(x7) <- step(x6, stop);
+        Ok(x8) <- step(x7, stop);
+        Ok(x9) <- step(x8, stop);
+        Ok(x10) <- step(x9, stop);
+        Ok(x11) <- step(x10, stop);
+        Ok(x12) <- step(x11, stop);
+        Ok(x13) <- step(x12, stop);
+        Ok(x14) <- step(x13, stop);
+        Ok(x15) <- step(x14, stop);
+        Ok(x16) <- step(x15, stop);
+        Ok(x17) <- step(x16, stop);
+        Ok(x18) <- step(x17, stop);
+        Ok(x19) <- step(x18, stop);
+        Ok(x20) <- step(x19, stop);
+        Ok(x21) <- step(x20, stop);
+        Ok(x22) <- step(x21, stop);
+        Ok(x23) <- step(x22, stop);
+        Ok(x24) <- step(x23, stop);
+        Ok(x25) <- step(x24, stop);
+        Ok(x26) <- step(x25, stop);
+        Ok(x27) <- step(x26, stop);
+        Ok(x28) <- step(x27, stop);
+        Ok(x29) <- step(x28, stop);
+        Ok(x30) <- step(x29, stop);
+        Ok(x31) <- step(x30, stop);
+        Ok(x32) <- step(x31, stop);
+        Ok(x33) <- step(x32, stop);
+        Ok(x34) <- step(x33, stop);
+        Ok(x35) <- step(x34, stop);
+        Ok(x36) <- step(x35, stop);
+        Ok(x37) <- step(x36, stop);
+        Ok(x38) <- step(x37, stop);
+        Ok(x39) <- step(x38, stop);
+        Ok(x40) <- step(x39, stop);
+        Ok(x41) <- step(x40, stop);
+        Ok(x42) <- step(x41, stop);
+        Ok(x43) <- step(x42, stop);
+        Ok(x44) <- step(x43, stop);
+        Ok(x45) <- step(x44, stop);
+        Ok(x46) <- step(x45, stop);
+        Ok(x47) <- step(x46, stop);
+        Ok(x48) <- step(x47, stop);
+        Ok(x49) <- step(x48, stop);
+        Ok(x50) <- step(x49, stop);
+        Ok(x51) <- step(x50, stop);
+        Ok(x52) <- step(x51, stop);
+        Ok(x53) <- step(x52, stop);
+        Ok(x54) <- step(x53, stop);
+        Ok(x55) <- step(x54, stop);
+        Ok(x56) <- step(x55, stop);
+        Ok(x57) <- step(x56, stop);
+        Ok(x58) <- step(x57, stop);
+        Ok(x59) <- step(x58, stop);
+        Ok(x60) <- step(x59, stop);
+        Ok(x61) <- step(x60, stop);
+        Ok(x62) <- step(x61, stop);
+        Ok(x63) <- step(x62, stop);
+        Ok(x64) <- step(x63, stop);
+        Ok(x65) <- step(x64, stop);
+        Ok(x66) <- step(x65, stop);
+        Ok(x67) <- step(x66, stop)
+    } else {
+        Err(reason) -> 0 - reason
+    };
+    x67.
+
+@test
+pub carries_final_payload(): Bool ->
+    chain(0) == 68.
+
+@test
+pub preserves_first_failure(): Bool ->
+    chain(1) == -1 and chain(33) == -33 and chain(67) == -67.

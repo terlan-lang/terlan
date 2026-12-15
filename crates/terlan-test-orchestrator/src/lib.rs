@@ -807,7 +807,7 @@ fn write_report(
     let report = format!(
         concat!(
             "{{\n",
-            "  \"schema\": \"terlan.rust-test-suite.v4\",\n",
+            "  \"schema\": \"terlan.rust-test-suite\",\n",
             "  \"run_id\": \"{}\",\n",
             "  \"decision\": \"{}\",\n",
             "  \"launch_accounting_scope\": \"orchestrator-direct-children\",\n",

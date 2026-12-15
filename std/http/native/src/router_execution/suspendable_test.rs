@@ -63,8 +63,33 @@ impl AsyncHost for AsyncScript {
 }
 
 fn run(router: &Router<V>, host: &AsyncScript) -> Result<AdmittedResponse, WebRouteError> {
+    let direct = AsyncScript::new(host.script.borrow().replies.clone());
+    direct.script.borrow_mut().arity = host.script.borrow().arity;
+    let result = complete(execute_suspendable(
+        router,
+        RouteMethod::Get,
+        "/item/{id:Int}",
+        "/item/42",
+        host,
+    ));
+    let direct_result = complete(execute_request_suspendable(
+        router,
+        RouteMethod::Get,
+        "/item/42",
+        &direct,
+    ));
+    assert_eq!(direct_result, result.clone().map(Some));
+    assert_eq!(direct.script.borrow().calls, host.script.borrow().calls);
+    assert_eq!(
+        direct.script.borrow().admitted,
+        host.script.borrow().admitted
+    );
+    assert_eq!(*direct.events.borrow(), *host.events.borrow());
+    result
+}
+
+fn complete<T>(future: impl Future<Output = T>) -> T {
     // Every invocation suspends once; bounded manual polling detects replay loops.
-    let future = execute_suspendable(router, RouteMethod::Get, "/item/{id:Int}", "/item/42", host);
     let mut future = std::pin::pin!(future);
     let mut context = Context::from_waker(futures_util::task::noop_waker_ref());
     for _ in 0..32 {
@@ -73,6 +98,92 @@ fn run(router: &Router<V>, host: &AsyncScript) -> Result<AdmittedResponse, WebRo
         }
     }
     panic!("pipeline did not complete within its callback budget");
+}
+
+#[test]
+fn direct_head_dispatch_executes_get_pipeline_before_fallback() {
+    let table = router(&["before"], &["after"], false).fallback(V::from("fallback"));
+    let host = AsyncScript::new([
+        ("before", Ok(V::Atom("continue".into()))),
+        ("handler", Ok(response("get"))),
+        ("after", Ok(response("decorated"))),
+    ]);
+    host.script.borrow_mut().arity = Some(2);
+    let result = complete(execute_request_suspendable(
+        &table,
+        RouteMethod::Head,
+        "/item/42",
+        &host,
+    ))
+    .unwrap()
+    .unwrap();
+    // This layer admits the response; HTTP body suppression is the host's job.
+    assert_eq!(result.body.as_bytes(), Some(b"decorated".as_slice()));
+    let captures: V = vec![("id".to_owned(), "42".to_owned())].into();
+    assert_eq!(host.script.borrow().calls[1].1, vec![captures, V::Int(42)]);
+    assert!(host.script.borrow().replies.is_empty());
+}
+
+#[test]
+fn direct_dispatch_selects_routes_and_fallback_without_manifest_metadata() {
+    let table = router(&[], &[], false)
+        .get("/item/current", V::from("specific"))
+        .unwrap()
+        .fallback(V::from("fallback"));
+    for (path, callback) in [("/item/current", "specific"), ("/other", "fallback")] {
+        let host = AsyncScript::new([(callback, Ok(response(callback)))]);
+        let result = complete(execute_request_suspendable(
+            &table,
+            RouteMethod::Get,
+            path,
+            &host,
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.body.as_bytes(), Some(callback.as_bytes()));
+        assert_eq!(host.script.borrow().calls.len(), 1);
+    }
+    let empty: Router<V> = Router::new();
+    let host = AsyncScript::new([]);
+    assert_eq!(
+        complete(execute_request_suspendable(
+            &empty,
+            RouteMethod::Get,
+            "/missing",
+            &host
+        ))
+        .unwrap(),
+        None
+    );
+    assert!(complete(execute_request_suspendable(
+        &empty,
+        RouteMethod::Get,
+        "/../unsafe",
+        &host
+    ))
+    .is_err());
+    assert!(host.events.borrow().is_empty());
+    assert_eq!(host.script.borrow().admitted, 0);
+}
+
+#[test]
+fn direct_dispatch_short_circuit_skips_handler_and_unwinds_response() {
+    let response = response("denied");
+    let host = AsyncScript::new([
+        ("auth", Ok(native_record!(Respond, { response }))),
+        ("after", Ok(self::response("decorated"))),
+    ]);
+    host.script.borrow_mut().arity = None;
+    let result = complete(execute_request_suspendable(
+        &router(&["auth", "unreachable"], &["after"], true),
+        RouteMethod::Get,
+        "/item/42",
+        &host,
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.body.as_bytes(), Some(b"decorated".as_slice()));
+    assert!(host.script.borrow().replies.is_empty());
 }
 
 #[test]
@@ -230,38 +341,49 @@ fn callback_failure_uses_source_recovery_and_preserves_original_error() {
 
 #[test]
 fn cancellation_at_each_stage_drops_host_call_and_never_recovers() {
-    for cancelled in 0..4 {
-        let host = AsyncScript::new([
-            ("before", Ok(V::Atom("continue".into()))),
-            ("handler", Err("handler failed".into())),
-            ("recover", Ok(response("recovered"))),
-            ("after", Ok(response("after"))),
-        ]);
-        let router = router(&["before"], &["after"], true);
-        let mut future = Box::pin(execute_suspendable(
-            &router,
-            RouteMethod::Get,
-            "/item/{id:Int}",
-            "/item/42",
-            &host,
-        ));
-        let mut cx = Context::from_waker(futures_util::task::noop_waker_ref());
-        for _ in 0..=cancelled {
-            assert!(future.as_mut().poll(&mut cx).is_pending());
+    for direct in [false, true] {
+        for cancelled in 0..4 {
+            let host = AsyncScript::new([
+                ("before", Ok(V::Atom("continue".into()))),
+                ("handler", Err("handler failed".into())),
+                ("recover", Ok(response("recovered"))),
+                ("after", Ok(response("after"))),
+            ]);
+            let router = router(&["before"], &["after"], true);
+            let mut future = Box::pin(async {
+                if direct {
+                    execute_request_suspendable(&router, RouteMethod::Get, "/item/42", &host)
+                        .await
+                        .map(|response| response.expect("matched route"))
+                } else {
+                    execute_suspendable(
+                        &router,
+                        RouteMethod::Get,
+                        "/item/{id:Int}",
+                        "/item/42",
+                        &host,
+                    )
+                    .await
+                }
+            });
+            let mut cx = Context::from_waker(futures_util::task::noop_waker_ref());
+            for _ in 0..=cancelled {
+                assert!(future.as_mut().poll(&mut cx).is_pending());
+            }
+            drop(future);
+            let events = host.events.borrow();
+            assert_eq!(events.len(), 2 * (cancelled + 1));
+            for (event, name) in events
+                .chunks_exact(2)
+                .zip(["before", "handler", "recover", "after"])
+            {
+                assert_eq!(
+                    event,
+                    [(V::from(name), "started"), (V::from(name), "dropped")]
+                );
+            }
+            assert_eq!(host.script.borrow().calls.len(), cancelled);
+            assert_eq!(host.script.borrow().admitted, 0);
         }
-        drop(future);
-        let events = host.events.borrow();
-        assert_eq!(events.len(), 2 * (cancelled + 1));
-        for (event, name) in events
-            .chunks_exact(2)
-            .zip(["before", "handler", "recover", "after"])
-        {
-            assert_eq!(
-                event,
-                [(V::from(name), "started"), (V::from(name), "dropped")]
-            );
-        }
-        assert_eq!(host.script.borrow().calls.len(), cancelled);
-        assert_eq!(host.script.borrow().admitted, 0);
     }
 }

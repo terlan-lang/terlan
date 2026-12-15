@@ -1,5 +1,32 @@
 use super::*;
 
+// A valid C++ operation or selector can be a keyword in Terlan. Only
+// check names emitted into a declaration, after specialization and renaming.
+fn validate_terlan_name(kind: &str, name: &str) -> Result<(), CppBindingError> {
+    validate_lower_identifier(kind, name)?;
+    if terlan_lexer::lex(name).is_ok_and(|tokens| {
+        tokens
+            .first()
+            .is_some_and(|t| t.kind == terlan_lexer::token::TokenKind::Atom)
+    }) {
+        return Ok(());
+    }
+    // Some keyword tokens are contextual. Let the Terlan parser decide
+    // whether the token is legal at this position.
+    let signature = match kind {
+        "function" => format!("{name}()"),
+        _ => format!("probe({name}: Int)"),
+    };
+    if crate::terlan_syntax::parse_module_as_syntax_output(&format!(
+        "module binding_probe.\npub {signature}: Int -> 0."
+    ))
+    .is_err()
+    {
+        return Err(format!("invalid Terlan {kind} name `{name}` in generated declaration").into());
+    }
+    Ok(())
+}
+
 pub(super) fn validate_manifest<'a>(
     manifest: &'a NativeBindingManifest,
     input_dir: &Path,
@@ -233,7 +260,7 @@ pub(super) fn validate_manifest<'a>(
             }
         }
         for function in &module.functions {
-            validate_lower_identifier("function", &function.name)?;
+            validate_terlan_name("function", &function.name)?;
             validate_identifier_path("native operation", &function.operation)?;
             validate_argument_defaults(function)?;
             if !operations.insert(function.operation.as_str()) {
@@ -249,7 +276,7 @@ pub(super) fn validate_manifest<'a>(
                 .into());
             }
             for arg in &function.args {
-                validate_lower_identifier("argument", &arg.name)?;
+                validate_terlan_name("argument", &arg.name)?;
                 reject_terlan_pointer_or_reference(&function.name, &arg.ty)?;
             }
             reject_terlan_pointer_or_reference(&function.name, &function.returns)?;
@@ -667,6 +694,22 @@ fn validate_type_imports(
     modules: &[NativeBindingModule],
 ) -> Result<(), CppBindingError> {
     let mut imports = BTreeSet::new();
+    for imported in &module.module_imports {
+        let resolves = modules.iter().any(|other| {
+            other.module != module.module
+                && (other.module == *imported
+                    || imported.rsplit_once('.').is_some_and(|(owner, name)| {
+                        owner == other.module
+                            && other
+                                .functions
+                                .iter()
+                                .any(|f| f.name == name && f.visibility.is_public())
+                    }))
+        });
+        if !resolves || !imports.insert(imported.as_str()) {
+            return Err(format!("invalid generated module import `{imported}`").into());
+        }
+    }
     for imported in &module.type_imports {
         validate_identifier_path("generated type import", imported)?;
         if !imports.insert(imported.as_str()) {
@@ -702,6 +745,12 @@ fn validate_type_imports(
 fn validate_argument_defaults(function: &NativeBindingFunction) -> Result<(), CppBindingError> {
     let mut saw_default = false;
     for argument in &function.args {
+        if let Some(sample) = &argument.sample {
+            if function.role != NativeFunctionRole::Constructor {
+                return Err("only constructor arguments can have lifecycle samples".into());
+            }
+            render_sample_literal(&argument.ty, sample)?;
+        }
         let Some(default) = &argument.default else {
             if saw_default {
                 return Err((format!(

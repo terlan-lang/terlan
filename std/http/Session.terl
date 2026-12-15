@@ -31,6 +31,30 @@ pub struct Session {
 }.
 
 /**
+ * Keep the same lifetime when creating, resuming or rotating a session.
+ */
+default_lifetime_seconds(): Int -> 86_400.
+
+/**
+ * Resume a live cookie without allocating a session for a rejected request.
+ */
+pub existing(request: Request): Option[Session] ->
+    when {
+        Some(value) <- request.cookie("terlan_session");
+        true <- value.trim() != "";
+        Some(identity) <- lookup(value.trim())
+    } else {
+        _ -> None
+    };
+    Some(
+        Session {
+            #identity: identity,
+            #pending_identity: "",
+            #ttl_seconds: default_lifetime_seconds(),
+        },
+    ).
+
+/**
  * Returns the current request session.
  *
  * Input: one HTTP `Request`.
@@ -40,7 +64,7 @@ pub struct Session {
  * fresh allocation only on absence. Storage errors propagate without replacement.
  */
 pub current(request: Request): Session ->
-    let ttl_seconds = 86_400;
+    let ttl_seconds = default_lifetime_seconds();
     let requested =
         case request.cookie("terlan_session") {
             Some(value) -> value.trim();

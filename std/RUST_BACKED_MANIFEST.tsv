@@ -18,6 +18,7 @@
 module	source	crate	operation	function	arity
 std.time.Clock	std/time/Clock.terl	std::time	std.time.clock.unix_time_ns	unix_time_ns	0
 std.time.Clock	std/time/Clock.terl	std::time	std.time.clock.monotonic_time_ns	monotonic_time_ns	0
+std.time.Clock	std/time/Clock.terl	std::time	std.time.clock.sleep_ms	sleep_ms	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.encode	encode	1
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.null	null	0
 std.data.Json	std/data/Json.terl	serde_json	std.data.json.bool	bool	1
@@ -56,11 +57,18 @@ std.data.Toml	std/data/Toml.terl	toml	std.data.toml.parse	parse	1
 std.package.Registry	std/package/Registry.terl	terlan	std.package.registry.parse_publish_request	parse_publish_request	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256	sha256	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256_bytes	sha256_bytes	1
+std.crypto.Hash	std/crypto/Hash.terl	ring	std.crypto.hash.hmac_sha256	hmac_sha256	2
+std.crypto.Hash	std/crypto/Hash.terl	ring	std.crypto.hash.verify_hmac_sha256	verify_hmac_sha256	3
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256_framed	sha256_framed	1
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256_domain_framed	sha256_domain_framed	2
 std.crypto.Hash	std/crypto/Hash.terl	sha2	std.crypto.hash.sha256_nul_separated	sha256_nul_separated	1
 std.crypto.Ed25519	std/crypto/Ed25519.terl	rustls	std.crypto.ed25519.verify	verify	3
 std.crypto.Entropy	std/crypto/Entropy.terl	getrandom	std.crypto.entropy.bytes	bytes	1
+std.crypto.Password	std/crypto/Password.terl	argon2	std.crypto.password.hash	hash	1
+std.crypto.Password	std/crypto/Password.terl	argon2	std.crypto.password.verify	verify	2
+std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.valid_key	valid_key	1
+std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.seal	seal	3
+std.crypto.Aead	std/crypto/Aead.terl	ring	std.crypto.aead.open	open	3
 std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode	encode	1
 std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.decode_text	decode_text	1
 std.encoding.Base64	std/encoding/Base64.terl	base64	std.encoding.base64.encode_url	encode_url	1
@@ -125,7 +133,6 @@ std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.string	stri
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.int	int	2
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.bool	bool	2
 std.db.Postgres	std/db/Postgres.terl	postgres-native	std.db.postgres.json	json	2
-std.native.collections.Vector	std/native/collections/Vector.terl	std::vec	std.native.collections.vector.new	new	0
 std.native.collections.Vector	std/native/collections/Vector.terl	std::vec	std.native.collections.vector.from_list	from_list	1
 std.native.collections.Vector	std/native/collections/Vector.terl	std::vec	std.native.collections.vector.length	len	1
 std.native.collections.Vector	std/native/collections/Vector.terl	std::vec	std.native.collections.vector.get	get_optional_values	2

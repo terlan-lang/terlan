@@ -33,5 +33,7 @@ mod publish_preflight;
 mod publish_prepare_make;
 #[path = "refresh_plan_make.rs"]
 mod refresh_plan_make;
+#[path = "release_graph.rs"]
+mod release_graph;
 #[path = "typed_validator_owner.rs"]
 mod typed_validator_owner;

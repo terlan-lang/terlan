@@ -1,6 +1,72 @@
 use super::super::source_constructor_test::{check_sources, checked_source_cores};
 use super::super::NativeModule;
 
+#[test]
+fn inferred_relationship_list_matches_concrete_provider_result() {
+    check_sources(&[
+        r#"
+module relation.Check.
+import std.collections.List.
+import relation.Records.{Loaded, Relationship, Result, Ok, Err}.
+type Events.
+impl Relationship[Int, List[Int]] for Events {
+    (provider: Events) load_related(key: Int): Result[List[Int], String] -> Ok([key, key + 1]).
+}.
+pub check(): Bool ->
+    let record = Loaded(key = 3);
+    case record.related(Events) { Ok([3, 4]) -> true; _ -> false }.
+"#,
+        r#"
+module relation.Records.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+pub struct Loaded[Key] { key: Key }.
+pub trait Relationship[Provider, Key, Related] {
+    (provider: Provider) load_related(key: Key): Result[Related, String].
+}.
+pub (record: Loaded[Key]) related[Provider, Related](
+    provider: Relationship[Provider, Key, Related],
+): Result[Related, String] -> provider.load_related(record.key).
+"#,
+    ]);
+}
+
+/// A checked trait call must not inherit a same-named free function's result.
+#[test]
+fn trait_call_result_ignores_unrelated_same_named_helper() {
+    check_sources(&[
+        r#"
+module trait_name.Check.
+import trait_name.Resource.{Resource, Result, Ok, Err, Failure, apply}.
+import trait_name.Storage.anchor.
+pub type Fake.
+pub impl Resource for Fake {
+    (provider: Fake) rename(key: Int, revision: Int, title: Int): Result[Int, Failure] -> Ok(key + revision + title).
+}.
+pub check(): Bool -> apply(Fake) == 7 and anchor().
+"#,
+        r#"
+module trait_name.Resource.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+pub type Failure.
+pub trait Resource[Provider] {
+    (provider: Provider) rename(key: Int, revision: Int, title: Int): Result[Int, Failure].
+}.
+pub apply[Provider](provider: Resource[Provider]): Int ->
+    case provider.rename(1, 2, 3) { Ok(updated) -> updated + 1; Err(_) -> 0 }.
+"#,
+        r#"
+module trait_name.Storage.
+import trait_name.Resource.{Result, Ok, Err, Failure}.
+rename(connection: Int, key: Int, revision: Int, title: Int): Result[Result[Int, Failure], Failure] -> Ok(Ok(1)).
+pub anchor(): Bool -> case rename(0, 0, 0, 0) { Ok(Ok(1)) -> true; _ -> false }.
+"#,
+    ]);
+}
+
 /// A projected generic field must retain its concrete receiver arguments.
 #[test]
 fn generic_field_receiver_chain_specializes_and_executes() {
@@ -62,7 +128,7 @@ import receiver_result.Observation.{Observation}.
 import receiver_result.State.{State}.
 import receiver_result.Timestamp.{Timestamp, value}.
 
-pub start[ObservationValue: ObservationContract[ObservationValue], StrategyState, ExecutionState](
+pub start[ObservationValue: ObservationContract, StrategyState, ExecutionState](
     first: ObservationValue,
     strategy_state: StrategyState,
     execution_state: ExecutionState,
@@ -153,7 +219,7 @@ pub opaque type Process[T].
 pub trait ActorMessage[T] {
     (value: T) message(): T.
 }.
-pub impl ActorMessage[T] for T {
+pub impl ActorMessage for T {
     (value: T) message(): T -> value.
 }.
 @target.vm {process_mailbox: true}

@@ -8,8 +8,7 @@ console output, file helpers, and path helpers.
 - Provide stable source-level IO APIs.
 - Keep host filesystem and console details behind target-owned operations.
 - Preserve explicit error handling for file and path operations.
-- Avoid leaking Erlang, Rust, or JavaScript IO module names into portable
-  source.
+- Keep host runtime module names out of portable source.
 
 ## Public Surface
 
@@ -38,8 +37,7 @@ Important invariants:
 
 ## Integration Points
 
-- BEAM backend: may lower console output to Erlang IO operations.
-- Native backend: may lower file/path work to Rust libraries.
+- The VM provides console, file and path operations through native adapters.
 - `terlc test`: uses IO behavior in release API smoke tests.
 
 ## Edge Cases

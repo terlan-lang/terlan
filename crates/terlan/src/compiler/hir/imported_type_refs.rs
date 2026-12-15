@@ -17,7 +17,18 @@ use crate::terlan_syntax::{SyntaxDeclarationPayload, SyntaxImportKind, SyntaxMod
 pub(super) fn collect_syntax_imported_type_refs(
     module: &SyntaxModuleOutput,
 ) -> HashMap<String, String> {
-    collect_syntax_type_refs(module, true)
+    let mut refs = collect_syntax_type_refs(module, true);
+    // Importing an operation module does not introduce a second nominal
+    // representation of the corresponding primitive in a trait signature.
+    for target in refs.values_mut() {
+        if let Some(
+            name @ ("Int" | "Float" | "Number" | "String" | "Text" | "Binary" | "Bool" | "Atom"),
+        ) = target.strip_prefix("std.core.")
+        {
+            *target = name.to_owned();
+        }
+    }
+    refs
 }
 
 fn collect_syntax_type_refs(
@@ -48,11 +59,7 @@ fn collect_syntax_type_refs(
             if !item.name.starts_with(char::is_uppercase) {
                 continue;
             }
-            let selected_from_provider = *is_selected
-                && module_name
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|name| name.starts_with(char::is_uppercase));
+            let selected_from_provider = selects_provider_symbols(module_name, *is_selected);
             if !include_default_imports && !selected_from_provider && is_prelude_type(&item.name) {
                 continue;
             }
@@ -87,6 +94,27 @@ pub(crate) fn collect_syntax_callable_type_refs(
     module: &SyntaxModuleOutput,
 ) -> HashMap<String, String> {
     let mut refs = collect_syntax_type_refs(module, false);
+    for_each_module_alias(module, |alias, canonical| {
+        refs.insert(format!("{alias}."), canonical);
+    });
+    refs
+}
+
+// Grouped imports can name modules in a namespace (http.{Sse}) or
+// individual exports of a module (http.Sse.{Handler}).
+fn selects_provider_symbols(module_name: &str, is_selected: bool) -> bool {
+    is_selected
+        && module_name
+            .rsplit('.')
+            .next()
+            .is_some_and(|name| name.starts_with(char::is_uppercase))
+}
+
+/// Selected symbols do not bring their provider's namespace into scope.
+pub(super) fn for_each_module_alias(
+    module: &SyntaxModuleOutput,
+    mut visit: impl FnMut(&str, String),
+) {
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Import {
             import_kind: SyntaxImportKind::Module,
@@ -100,21 +128,17 @@ pub(crate) fn collect_syntax_callable_type_refs(
         };
         if items.is_empty() {
             if let Some(local_name) = module_name.rsplit('.').next() {
-                refs.insert(format!("{local_name}."), module_name.clone());
+                visit(local_name, module_name.clone());
             }
             continue;
         }
-        if !*is_selected {
+        if !selects_provider_symbols(module_name, *is_selected) {
             for item in items {
                 let local_name = item.as_alias.as_deref().unwrap_or(&item.name);
-                refs.insert(
-                    format!("{local_name}."),
-                    format!("{module_name}.{}", item.name),
-                );
+                visit(local_name, format!("{module_name}.{}", item.name));
             }
         }
     }
-    refs
 }
 
 /// Qualifies imported type heads inside one conformance type expression.
@@ -323,12 +347,7 @@ fn imported_type_ref_target(
     item_name: &str,
     is_selected: bool,
 ) -> Option<String> {
-    let provider_is_module = is_selected
-        && module_name
-            .rsplit('.')
-            .next()?
-            .starts_with(char::is_uppercase);
-    Some(if provider_is_module {
+    Some(if selects_provider_symbols(module_name, is_selected) {
         super::naming::public_type_path(module_name, item_name)
     } else {
         format!("{module_name}.{item_name}")
@@ -350,8 +369,6 @@ fn is_prelude_type(name: &str) -> bool {
             | "Term"
             | "Unit"
             | "List"
-            | "Map"
-            | "Set"
             | "Option"
             | "Result"
     )

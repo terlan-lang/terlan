@@ -1,0 +1,14 @@
+/**
+ * VM-owned, in-process HTTP dispatch for application tests.
+ */
+module std.http.Testing.
+
+import std.core.Option.
+import std.http.{Request, Response, Router}.
+
+/**
+ * Executes a router's callbacks in request-owned scopes without opening a socket.
+ * An unmatched request returns None. The caller constructs its 404 response.
+ */
+@compiler.native
+pub dispatch(router: Router, request: Request): Option[Response].

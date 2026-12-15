@@ -17,14 +17,7 @@ pub(super) fn callable_profile(
 ) -> Option<ComposedCallProfile> {
     ComposedCallProfile::with_dynamic_targets(body, continuations, profiles, dynamic)
         .or_else(|| forwarded_dynamic_profile(body, dynamic))
-        .or_else(|| match body {
-            NativeExpr::TailCall {
-                function,
-                yield_continuation_id: None,
-                ..
-            } => profiles.get(function).cloned(),
-            _ => None,
-        })
+        .or_else(|| forwarded_named_profile(body, profiles, suspending))
         .or_else(|| {
             super::super::super::call_composition::is_non_suspending_with_profiles(
                 body, suspending, profiles,
@@ -33,10 +26,36 @@ pub(super) fn callable_profile(
         })
 }
 
+/// A lexical prefix may construct callbacks before forwarding a tail call.
+/// Preserve the target's completion-only profile only when evaluating that
+/// prefix and the call arguments cannot itself suspend.
+fn forwarded_named_profile(
+    body: &NativeExpr,
+    profiles: &HashMap<usize, ComposedCallProfile>,
+    suspending: &std::collections::HashSet<usize>,
+) -> Option<ComposedCallProfile> {
+    let pure = |value: &NativeExpr| {
+        super::super::super::call_composition::is_non_suspending_with_profiles(
+            value, suspending, profiles,
+        )
+    };
+    match body {
+        NativeExpr::TailCall {
+            function,
+            args,
+            yield_continuation_id: None,
+        } if args.iter().all(pure) => profiles.get(function).cloned(),
+        NativeExpr::Let { bindings, body } if bindings.iter().all(pure) => {
+            forwarded_named_profile(body, profiles, suspending)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn trace_native_aot(started: Instant, phase: &str, detail: impl std::fmt::Display) {
     let verbose = std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some();
     let profile = std::env::var_os("TERLAN_NATIVE_AOT_PROFILE_TRACE").is_some();
-    if verbose || (profile && phase != "profile-gap-uncomposed") {
+    if verbose || (profile && !matches!(phase, "profile-gap-uncomposed" | "profile-gap")) {
         eprintln!(
             "terlc native-aot: {phase}: elapsed={}ms {detail}",
             started.elapsed().as_millis()

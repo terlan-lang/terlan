@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::{
     encode_set_add_operation, encode_set_clear_operation, encode_set_contains_operation,
     encode_set_empty_operation, encode_set_from_list_operation, encode_set_is_empty_operation,
@@ -159,7 +160,7 @@ fn set_semantic(
 fn iterator_element(ty: &CoreType) -> super::super::NativeIrResult<&CoreType> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Iterator") && args.len() == 1 =>
+            if standard_abi::iterator(constructor) && args.len() == 1 =>
         {
             Ok(&args[0])
         }

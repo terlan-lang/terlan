@@ -380,8 +380,11 @@ fn comprehension_element_type(
     ctx: &ExprInferContext,
     errors: &mut Vec<String>,
 ) -> Type {
-    match expand_type_aliases(source_type, ctx.aliases) {
-        Type::List(elem) => *elem,
+    let expanded = expand_type_aliases(source_type, ctx.aliases);
+    if let Some(element) = crate::compiler::typeck::type_system::portable_list_element(&expanded) {
+        return element.clone();
+    }
+    match expanded {
         Type::Named { module, name, args }
             if module.as_deref() == Some("std.range.Range")
                 && name == "Range"

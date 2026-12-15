@@ -13,8 +13,8 @@ use method_rendering::render_syntax_method_decl_docs_markdown;
 use signatures::{
     render_constructor_signature, render_function_signature, render_method_signature,
     render_purity_marked_signature, render_raw_shape_signature, render_struct_signature,
-    render_syntax_param_signature, render_syntax_trait_method_signature,
-    render_trait_impl_signature, render_trait_signature, render_type_signature,
+    render_syntax_trait_method_signature, render_trait_impl_signature, render_trait_signature,
+    render_type_signature,
 };
 use support::declaration_is_compiler_pure;
 use union_alternatives::{
@@ -625,7 +625,38 @@ fn render_syntax_declaration_doc_json(
             rendered["alternatives"] = Value::Array(alternatives);
         }
     }
+    if let SyntaxDeclarationPayload::TraitImpl { methods, .. } = &declaration.payload {
+        if !methods.is_empty() {
+            rendered["methods"] = Value::Array(
+                methods
+                    .iter()
+                    .map(|method| {
+                        json!({
+                            "name": method.name,
+                            "signature": impl_method_signature(method),
+                            "docs": method.docs,
+                        })
+                    })
+                    .collect(),
+            );
+        }
+    }
     Some(rendered)
+}
+
+/// Render the receiver in its declared position for every documentation format.
+fn impl_method_signature(method: &SyntaxImplMethodOutput) -> String {
+    let name = if method.generic_params.is_empty() {
+        method.name.clone()
+    } else {
+        format!("{}[{}]", method.name, method.generic_params.join(", "))
+    };
+    if method.has_receiver {
+        if let Some((receiver, params)) = method.params.split_first() {
+            return render_method_signature(receiver, &name, params, &method.return_type, false);
+        }
+    }
+    render_function_signature(&name, &method.params, &method.return_type, false, false)
 }
 
 /// Renders Markdown documentation for a shape declaration.
@@ -873,20 +904,14 @@ fn render_syntax_trait_impl_docs_markdown(
     out.push_str(&for_type.text);
     out.push_str(" {\n");
     for method in methods {
+        for line in &method.docs {
+            out.push_str("    /// ");
+            out.push_str(line);
+            out.push('\n');
+        }
         out.push_str("    ");
-        out.push_str(&method.name);
-        out.push('(');
-        out.push_str(
-            &method
-                .params
-                .iter()
-                .map(render_syntax_param_signature)
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        out.push_str("): ");
-        out.push_str(&method.return_type.text);
-        out.push_str(".\n");
+        out.push_str(&impl_method_signature(method));
+        out.push('\n');
     }
     out.push_str("}.\n```\n\n");
 }

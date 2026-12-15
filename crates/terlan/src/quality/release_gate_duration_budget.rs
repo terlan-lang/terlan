@@ -150,7 +150,7 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
         })?;
     }
     let report = json!({
-        "schema": "terlan.release-gate-duration-budget.v1",
+        "schema": "terlan.release-gate-duration-budget",
         "artifact_evidence": "release gate duration-budget contract",
         "gate_timings": [
             "per-gate",

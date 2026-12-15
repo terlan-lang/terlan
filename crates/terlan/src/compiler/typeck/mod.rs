@@ -1,5 +1,6 @@
 mod constant_preparation;
-use constant_preparation::prepare_syntax_constants_with_interfaces;
+mod singleton_receivers;
+use constant_preparation::{local_valued_unions, prepare_syntax_constants_with_interfaces};
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -343,6 +344,31 @@ fn type_check_syntax_module_with_inputs<'a>(
         })
         .collect::<Vec<_>>();
 
+    // A bare annotation cannot refer to a struct with a built-in name.
+    // Diagnose its declaration before inferring field reads against the
+    // unrelated primitive. Applied generic types use a separate lookup.
+    let mut conflicts = Vec::new();
+    for declaration in &inputs.syntax_function_module.declarations {
+        if let SyntaxDeclarationPayload::Struct {
+            name,
+            generic_params,
+            ..
+        } = &declaration.payload
+        {
+            if generic_params.is_empty() && type_system::parser::bare_builtin(name).is_some() {
+                conflicts.push(Diagnostic {
+                    span: declaration.span.into(),
+                    message: format!("struct name `{name}` conflicts with the built-in type `{name}`. Choose a different struct name."),
+                    severity: DiagSeverity::Error,
+                });
+            }
+        }
+    }
+    if !conflicts.is_empty() {
+        diagnostics.extend(conflicts);
+        return diagnostics;
+    }
+
     let TypeResolutionEnvironment {
         local_aliases,
         imported_type_names,
@@ -391,6 +417,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         fresh_type_var_floor,
         next_inference_var: &next_inference_var,
         current_module: &resolved.name,
+        local_valued_unions: &local_valued_unions(inputs.syntax_function_module),
         sql_verifier: inputs.sql_verifier,
         database_schema: inputs.database_schema,
         local_fns: &resolved.function_symbols,
@@ -480,8 +507,16 @@ pub(crate) fn type_check_with_sql_verifier(
     let (binding_module, _) =
         expand_syntax_macros_with_interfaces(module.clone(), &resolved.interface_map);
     timings.mark("macro-copy");
-    let (prepared, mut diagnostics) =
+    let (mut prepared, mut diagnostics) =
         prepare_syntax_constants_with_interfaces(module, &resolved.interface_map);
+    let imported_aliases = imported_type_aliases(resolved);
+    let import_maps = collect_syntax_import_maps(&prepared, &resolved.interface_map);
+    singleton_receivers::resolve(
+        &mut prepared,
+        resolved,
+        &imported_aliases,
+        &import_maps.module_aliases,
+    );
     timings.mark("constant-preparation");
     let mut binding_diagnostics = analyze_syntax_bindings(&binding_module).diagnostics();
     timings.mark("binding-analysis");
@@ -492,6 +527,8 @@ pub(crate) fn type_check_with_sql_verifier(
     diagnostics.extend(type_check_prepared_syntax_module_output(
         &prepared,
         resolved,
+        imported_aliases,
+        import_maps,
         database_schema,
         sql_verifier,
     ));
@@ -512,11 +549,12 @@ pub fn prepare_syntax_constants(
 fn type_check_prepared_syntax_module_output(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
+    imported_aliases: HashMap<String, TypeAlias>,
+    import_maps: TypeCheckImportMaps,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
     let mut timings = phase_timings::TypeCheckTimings::new();
-    let imported_aliases = imported_type_aliases(resolved);
     let imported_names = imported_type_names_for_module(module, resolved);
     let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
     let mut aliases = imported_aliases.clone();
@@ -540,6 +578,7 @@ fn type_check_prepared_syntax_module_output(
         check_syntax_trait_impl_coherence(module, &imported_names);
     let trait_impl_signature_diagnostics = check_syntax_trait_impl_signatures(
         module,
+        resolved,
         &trait_signatures,
         &imported_names,
         &alias_names,
@@ -581,7 +620,7 @@ fn type_check_prepared_syntax_module_output(
     let inputs = TypeCheckInputs {
         sql_verifier,
         database_schema,
-        import_maps: collect_syntax_import_maps(module, &resolved.interface_map),
+        import_maps,
         environment: struct_environment,
         local_type_names,
         kind_diagnostics: collect_syntax_kind_diagnostics(
@@ -790,6 +829,7 @@ pub fn infer_syntax_expression_type(
         fresh_type_var_floor,
         next_inference_var: &next_inference_var,
         current_module: &resolved.name,
+        local_valued_unions: &local_valued_unions(module),
         sql_verifier: None,
         database_schema: None,
         local_fns: &resolved.function_symbols,

@@ -18,6 +18,17 @@ mod tests;
 pub trait SseCancellation {
     fn cancel(&mut self, reason: String) -> Result<(), ServiceError>;
 
+    /// Transfer a stream to its serving connection. Ordinary producers need no topic registry.
+    fn into_server_body(
+        self,
+        _topics: Option<crate::broadcast::Registry>,
+    ) -> Result<crate::response_body::ResponseBody, ServiceError>
+    where
+        Self: Sized,
+    {
+        self.into_body()
+    }
+
     /// Transfers a producer-backed stream to Hyper without creating an executor.
     fn into_body(mut self) -> Result<crate::response_body::ResponseBody, ServiceError>
     where
@@ -41,6 +52,13 @@ where
             return Ok(());
         }
         SseCallbacks::cancel(self, reason).map(|_| ())
+    }
+
+    fn into_server_body(
+        self,
+        topics: Option<crate::broadcast::Registry>,
+    ) -> Result<crate::response_body::ResponseBody, ServiceError> {
+        self.into_topic_body(topics)
     }
 
     fn into_body(self) -> Result<crate::response_body::ResponseBody, ServiceError> {
@@ -148,13 +166,15 @@ impl<I: CallbackInvocation<SseEvent>> SseCallbacks<I> {
     pub fn drain(&mut self) -> Result<CallbackState<I::Value, I::Wait>, ServiceError> {
         self.require_ready()?;
         self.live.close();
-        self.invocation
-            .cancel_pending("SSE transport began graceful drain".to_string())?;
+        crate::channel_completion::begin_terminal(
+            &mut self.invocation,
+            "SSE transport began graceful drain".into(),
+        )?;
         let state = self.invoke(SseEvent::Drain, Vec::new());
-        crate::channel_completion::finish_terminal(
+        crate::channel_completion::finish_terminal_result(
             &mut self.invocation,
             SseEvent::Drain,
-            state?,
+            state,
             "sse",
         )
     }
@@ -166,12 +186,12 @@ impl<I: CallbackInvocation<SseEvent>> SseCallbacks<I> {
     ) -> Result<CallbackState<I::Value, I::Wait>, ServiceError> {
         self.require_open()?;
         self.live.close();
-        self.invocation.cancel_pending(reason.clone())?;
+        crate::channel_completion::begin_terminal(&mut self.invocation, reason.clone())?;
         let state = self.invoke(SseEvent::Cancellation, vec![NativeValue::String(reason)]);
-        crate::channel_completion::finish_terminal(
+        crate::channel_completion::finish_terminal_result(
             &mut self.invocation,
             SseEvent::Cancellation,
-            state?,
+            state,
             "sse",
         )
     }

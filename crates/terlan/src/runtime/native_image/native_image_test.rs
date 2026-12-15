@@ -100,6 +100,7 @@ fn control_protocol_round_trips_and_rejects_malformed_frames() {
         TvmTransitionOperation::Send,
         TvmTransitionOperation::Receive,
         TvmTransitionOperation::Spawn,
+        TvmTransitionOperation::SpawnDetached,
         TvmTransitionOperation::Timer,
         TvmTransitionOperation::Link,
         TvmTransitionOperation::Unlink,

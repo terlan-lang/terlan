@@ -4,6 +4,7 @@
  */
 module release_promotion.EvidenceReports.
 
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
@@ -12,24 +13,15 @@ import std.data.Json.
 @pure
 pub readiness_reports(): List[{String, String}] ->
     [
-        {"target/quality/tvm-aot-platform-matrix-report.json", "terlan.tvm-aot-platform-matrix.v3"},
-        {
-            "target/quality/tvm-aot-thread-sanitizer-report.json",
-            "terlan.tvm-aot-thread-sanitizer.v1",
-        },
+        {"target/quality/tvm-aot-platform-matrix-report.json", ReportContract.platform_matrix()},
+        {"target/quality/tvm-aot-thread-sanitizer-report.json", ReportContract.aot_sanitizer()},
         {
             "target/quality/vm-multicore-thread-sanitizer-report.json",
-            "terlan.vm-multicore-thread-sanitizer.v1",
+            ReportContract.multicore_sanitizer(),
         },
-        {
-            "target/quality/vm-multicore-memory-model-tsan.json",
-            "terlan.vm-multicore-memory-model.v1",
-        },
-        {"target/quality/vm-multicore-memory-model.json", "terlan.vm-multicore-memory-model.v1"},
-        {
-            "target/quality/vm-multicore-release-closeout.json",
-            "terlan.vm-multicore-release-closeout.v4",
-        },
+        {"target/quality/vm-multicore-memory-model-tsan.json", ReportContract.memory_model()},
+        {"target/quality/vm-multicore-memory-model.json", ReportContract.memory_model()},
+        {"target/quality/vm-multicore-release-closeout.json", ReportContract.multicore_closeout()},
     ].
 
 @pure
@@ -37,32 +29,21 @@ pub preflight_reports(): List[{String, String}] ->
     List.concat(
         readiness_reports(),
         [
-            {
-                "target/quality/release-readiness-attestation-report.json",
-                "terlan.release-readiness-attestation.v1",
-            },
+            {"target/quality/release-readiness-attestation-report.json", ReportContract.readiness()},
             {
                 "target/quality/release-staged-distribution-verification-report.json",
-                "terlan.release-staged-distribution-verification.v1",
+                ReportContract.staged_distribution(),
             },
         ],
     ).
 
 pub string_field(document: Json, key: String): Option[String] ->
-    when {
-        Ok(value) <- document.get(key);
-        Ok(text) <- value.as_string()
-    } else {
-        _ -> None
-    };
-    Some(text).
+    ReportContract.text(document, key).
 
 pub admitted(source: String, schema: String): Option[Json] ->
     when {
         Ok(document) <- Json.parse(source);
-        Some(actual) <- string_field(document, "schema");
-        true <- actual == schema;
-        Some("pass") <- string_field(document, "decision")
+        true <- ReportContract.passed(document, schema)
     } else {
         _ -> None
     };

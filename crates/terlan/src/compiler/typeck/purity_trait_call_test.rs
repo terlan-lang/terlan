@@ -22,7 +22,7 @@ pub struct User {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[User] for User {\n\
+pub impl Show for User {\n\
     (value: User) show(): String ->\n\
         value.name.\n\
 }.\n\
@@ -52,7 +52,7 @@ pub struct User {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[User] for User {\n\
+pub impl Show for User {\n\
     (value: User) show(): String ->\n\
         value.name.\n\
 }.\n\
@@ -164,7 +164,7 @@ pub trait Show[T] {\n\
     @pure\n\
     (value: T) show(): String.\n\
 }.\n\n\
-pub impl Show[Dynamic] for Dynamic {\n\
+pub impl Show for Dynamic {\n\
     (value: Dynamic) show(): String.\n\
 }.\n",
     );

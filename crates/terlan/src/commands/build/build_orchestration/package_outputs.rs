@@ -49,6 +49,7 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
     manifest: &project_manifest::ProjectManifest,
     roots: &ProjectBuildRoots,
     vm_service: bool,
+    has_main: bool,
     artifact_state: &CliState,
     state: &CliState,
 ) -> Result<(), String> {
@@ -63,7 +64,7 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
         &manifest.package.name,
         &artifact_relative_path,
     );
-    if !vm_service && !artifact_path.is_file() {
+    if (!vm_service || has_main) && !artifact_path.is_file() {
         return Err(format!(
             "terlc build executable package `{}` requires entry artifact `{}`; define `{}.Main.main/0` or set [build] artifact = \"library\"",
             manifest.package.name,
@@ -72,7 +73,7 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
         ));
     }
     let entry_module = format!("{}.Main", source_package_path(&manifest.package).join("."));
-    if !vm_service && !vm_image_has_main_entrypoint(&artifact_path, &entry_module)? {
+    if (!vm_service || has_main) && !vm_image_has_main_entrypoint(&artifact_path, &entry_module)? {
         return Err(format!(
             "terlc build executable package `{}` requires public `main/0` in `{}`; define `{}.Main.main/0` or set [build] artifact = \"library\"",
             manifest.package.name,
@@ -80,7 +81,13 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
             source_package_path(&manifest.package).join(".")
         ));
     }
-    let entry = if vm_service {
+    let entry = if vm_service && has_main {
+        crate::runtime::executable::ApplicationEntry::Combined {
+            web_root: "web".into(),
+            image: path_to_manifest_string(&artifact_relative_path),
+            function: format!("{entry_module}.main"),
+        }
+    } else if vm_service {
         crate::runtime::executable::ApplicationEntry::Service {
             web_root: "web".into(),
         }

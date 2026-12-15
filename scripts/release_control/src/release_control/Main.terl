@@ -254,21 +254,11 @@ wait(
             }
     }.
 
-verified_candidate_target(
-    revision: String,
-    version: String,
-    plan_stage: String,
-    path: String,
-): Result[String, String] ->
-    when {
-        Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
-        Ok(_verified) <- CandidatePlan.verify(".", path, revision, tree, version);
-        Ok(document) <- CandidatePlan.build(".", revision, tree, version);
-        Ok(target) <- CandidatePlan.target(document, plan_stage)
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    Ok(target).
+verified_candidate_plan(revision: String, version: String, path: String): Result[Json, String] ->
+    case Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000) {
+        Err(reason) -> Err(reason);
+        Ok(tree) -> CandidatePlan.verify(".", path, revision, tree, version)
+    }.
 
 stage(
     document: Json,
@@ -281,13 +271,8 @@ stage(
     let current = document.put("state", Json.string(name)).put("next_action", Json.string(next));
     when {
         Ok(_guarded) <- guard(revision);
-        Ok(target) <-
-            verified_candidate_target(
-                revision,
-                version,
-                plan_stage,
-                "target/quality/release-candidate-plan.json",
-            );
+        Ok(plan) <- verified_candidate_plan(revision, version, "target/quality/release-candidate-plan.json");
+        Ok(target) <- CandidatePlan.target(plan, plan_stage);
         Ok(_announced) <- announce(current)
     } else {
         Err(reason) -> Err(reason)
@@ -362,8 +347,7 @@ candidate_plan(revision: String, version: String): Result[Unit, String] ->
 verify_candidate_plan(revision: String, version: String, path: String): Result[Unit, String] ->
     when {
         Ok(_guarded) <- guard_candidate(revision);
-        Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
-        Ok(_verified) <- CandidatePlan.verify(".", path, revision, tree, version)
+        Ok(_verified) <- verified_candidate_plan(revision, version, path)
     } else {
         Err(reason) -> Err(reason)
     };
@@ -377,7 +361,8 @@ execute_candidate_plan(
 ): Result[Unit, String] ->
     when {
         Ok(_guarded) <- guard_candidate(revision);
-        Ok(target) <- verified_candidate_target(revision, version, plan_stage, path);
+        Ok(plan) <- verified_candidate_plan(revision, version, path);
+        Ok(target) <- CandidatePlan.preparation_target(plan, plan_stage);
         Ok(output) <-
             Support.run(
                 "make",

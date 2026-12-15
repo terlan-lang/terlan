@@ -59,6 +59,8 @@ pub(super) fn supports(operation: &str) -> bool {
         || operation == "std.system.process.run"
         || operation == "std.system.process.run_many"
         || operation == "std.system.process.run_length_framed"
+        || operation == "std.system.process.open_stream"
+        || operation == "std.system.process.stream_step"
         || operation == "std.system.platform.current"
 }
 

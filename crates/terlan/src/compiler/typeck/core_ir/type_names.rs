@@ -1,5 +1,53 @@
 use super::{CoreTupleTypeElem, CoreType};
 
+/// Trait instance keys must agree between source declarations and checked calls.
+/// Both String spellings lower to the checker's Binary type; other nominal
+/// identities, field names and atom literals remain distinct.
+pub(super) fn trait_dispatch_argument(ty: &CoreType) -> String {
+    let mut ty = ty.clone();
+    normalize_dispatch_strings(&mut ty);
+    ty.contract_text()
+}
+
+fn normalize_dispatch_strings(ty: &mut CoreType) {
+    if matches!(ty, CoreType::String)
+        || matches!(ty, CoreType::Named(name) if matches!(name.as_str(), "std.core.String" | "std.core.String.String"))
+    {
+        *ty = CoreType::Binary;
+        return;
+    }
+    match ty {
+        CoreType::Apply { args, .. } | CoreType::Union(args) => {
+            args.iter_mut().for_each(normalize_dispatch_strings);
+        }
+        CoreType::List(item) => normalize_dispatch_strings(item),
+        CoreType::Tuple(items) => {
+            for item in items {
+                let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = item;
+                normalize_dispatch_strings(ty);
+            }
+        }
+        CoreType::Struct { fields, .. } => {
+            for field in fields {
+                normalize_dispatch_strings(&mut field.ty);
+            }
+        }
+        CoreType::Map(fields) => {
+            for field in fields {
+                normalize_dispatch_strings(&mut field.value);
+            }
+        }
+        CoreType::Arrow {
+            params,
+            return_type,
+        } => {
+            params.iter_mut().for_each(normalize_dispatch_strings);
+            normalize_dispatch_strings(return_type);
+        }
+        _ => {}
+    }
+}
+
 impl CoreType {
     /// Visits nominal heads without rewriting field names or atom literals.
     pub(crate) fn visit_names_mut(&mut self, visit: &mut impl FnMut(&mut String)) {

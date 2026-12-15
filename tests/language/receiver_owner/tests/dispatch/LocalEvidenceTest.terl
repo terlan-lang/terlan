@@ -11,7 +11,7 @@ pub type Failure: Int = STOPPED = 1.
 pub struct LocalWorker {
 }.
 
-pub impl Finish[LocalWorker, State, Failure] for LocalWorker {
+pub impl Finish[State, Failure] for LocalWorker {
     (worker: LocalWorker) finish(previous: State, count: Int): Result[Snapshot[State], Failure] ->
         Ok(Snapshot(state = State.DONE)).
 }.

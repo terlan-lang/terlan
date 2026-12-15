@@ -23,6 +23,7 @@ pub(super) fn encode_request(request: &Request) -> Result<Vec<u8>, String> {
                 RunResultMode::Discard => 0,
                 RunResultMode::Test => 1,
                 RunResultMode::Script => 2,
+                RunResultMode::Application => 3,
             });
             output.strings(program_arguments)?;
             output.count(storage_bindings.len())?;
@@ -86,6 +87,7 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
                 0 => RunResultMode::Discard,
                 1 => RunResultMode::Test,
                 2 => RunResultMode::Script,
+                3 => RunResultMode::Application,
                 value => {
                     return Err(format!(
                         "error[execution_shard.protocol]: invalid result mode {value}"

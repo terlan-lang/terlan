@@ -48,6 +48,7 @@ pub(crate) mod failure;
 pub(crate) mod fatal_diagnostics;
 pub(crate) mod fixed_scheduler_control;
 pub(crate) mod fixed_scheduler_telemetry;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod framing;
 #[cfg(test)]
 pub(crate) mod http;
@@ -63,8 +64,6 @@ pub(crate) mod io_diagnostics;
 pub(crate) mod io_reactor;
 pub(crate) mod io_runtime_boundary;
 pub(crate) mod iovec;
-#[cfg(test)]
-pub(crate) mod live_template_protocol;
 pub(crate) mod local_trace;
 pub(crate) mod protocol_task_executor;
 #[cfg(any(test, feature = "benchmark-tools"))]
@@ -74,6 +73,7 @@ pub(crate) mod actor_directory;
 pub(crate) mod map_value;
 pub(crate) mod memory;
 pub(crate) mod meta_trace;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod model_sync;
 pub(crate) mod multicore_replay;
 pub(crate) mod native_boundary;
@@ -92,6 +92,7 @@ pub(crate) mod persistent_actor_adapter;
 pub(crate) mod persistent_actor_compaction;
 pub(crate) mod persistent_actor_performance;
 pub(crate) mod persistent_actor_policy;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod persistent_actor_restore;
 #[cfg(any(test, feature = "benchmark-tools"))]
 pub(crate) mod persistent_actor_schema;
@@ -122,13 +123,16 @@ pub(crate) mod sse;
 #[cfg(test)]
 mod statistics;
 pub mod supervision;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod support_bundle;
 #[cfg(test)]
 mod system_information;
 #[cfg(test)]
 mod system_profile;
 pub(crate) mod table;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod tcp;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod tcp_scheduler;
 pub(crate) mod term_format;
 pub(crate) mod time;

@@ -51,7 +51,7 @@ make_stub(): String ->
     "#!/usr/bin/env bash\nset -eu\ncase \"$*\" in *release-artifact-set-check*) ;; *) exit 94;; esac\ncase \"$*\" in *RELEASE_ARTIFACT_SET_LOCAL_PAYLOAD=1*) if [ \"$DOWNLOAD_MODE\" = late-failure ]; then exit 17; fi;; esac\n".
 
 reader_stub(): String ->
-    "#!/usr/bin/env bash\nset -eu\necho inspect >> \"$DOWNLOAD_FIXTURE/calls\"\ntest \"$1\" = --check-hosted-coverage-records\ntest -s \"$3\"\nif [ \"$DOWNLOAD_MODE\" = bad-records ]; then exit 18; fi\nprintf '%s\\n' '{\"schema\":\"terlan.hosted-coverage-records.v1\",\"decision\":\"records-consistent\",\"authentication_required\":true,\"current_inputs_verified\":false,\"reusable\":false}'\n".
+    "#!/usr/bin/env bash\nset -eu\necho inspect >> \"$DOWNLOAD_FIXTURE/calls\"\ntest \"$1\" = --check-hosted-coverage-records\ntest -s \"$3\"\nif [ \"$DOWNLOAD_MODE\" = bad-records ]; then exit 18; fi\nprintf '%s\\n' '{\"schema\":\"terlan.hosted-coverage-records\",\"decision\":\"records-consistent\",\"authentication_required\":true,\"current_inputs_verified\":false,\"reusable\":false}'\n".
 
 prepare(root: String): Bool ->
     let names =

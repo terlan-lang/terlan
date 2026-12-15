@@ -362,15 +362,45 @@ impl VmActorRuntime {
         continuation_id: u64,
         entry_id: u64,
     ) -> Result<u64, String> {
+        self.service_native_spawn_with_disposition(
+            owner_id,
+            request_id,
+            continuation_id,
+            entry_id,
+            terlan_service_foundation::ContextDisposition::Nested,
+        )
+    }
+
+    pub(crate) fn service_native_spawn_with_disposition(
+        &mut self,
+        owner_id: u64,
+        request_id: u64,
+        continuation_id: u64,
+        entry_id: u64,
+        disposition: terlan_service_foundation::ContextDisposition,
+    ) -> Result<u64, String> {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
         if entry_id == 0 {
             return Err("native spawn entry identity must be nonzero".to_string());
         }
-        let child = self.spawn_child(
-            owner,
-            VmProcessSource::new("native.Image", format!("entry_{entry_id}"), 0),
-        )?;
+        let source = VmProcessSource::new("native.Image", format!("entry_{entry_id}"), 0);
+        let child = match disposition {
+            terlan_service_foundation::ContextDisposition::Nested => {
+                self.spawn_child(owner, source)?
+            }
+            context => {
+                self.spawn_child_with_options(
+                    owner,
+                    source,
+                    super::VmActorSpawnOptions {
+                        context,
+                        ..Default::default()
+                    },
+                )?
+                .pid
+            }
+        };
         self.consume_native_continuation(owner, (request_id, continuation_id))?;
         Ok(child.as_u64())
     }
@@ -664,8 +694,13 @@ impl VmActorRuntime {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
         let target = VmProcessId::from_native_recipient(target_id)?;
-        self.scheduler
-            .request_cancellation(&mut self.processes, target)?;
+        // A concurrent child can finish after its sibling reports failure
+        // but before the parent cancels the remaining work. An exited actor
+        // already satisfies the request even after its tombstone is reaped.
+        if !self.processes.cancellation_satisfied(target) {
+            self.scheduler
+                .request_cancellation(&mut self.processes, target)?;
+        }
         self.consume_native_continuation(owner, (request_id, continuation_id))
     }
 
@@ -679,7 +714,7 @@ impl VmActorRuntime {
             .processes
             .get(owner)
             .ok_or_else(|| format!("missing native process {owner_id}"))?;
-        if !process.cancellation_requested {
+        if !process.is_cancellation_requested() {
             return Ok(false);
         }
         if !matches!(process.state, VmProcessState::Exited(_)) {

@@ -3,14 +3,11 @@ use std::sync::Arc;
 
 use crate::commands::serve::handler_cache::AotHandlerRuntime;
 use terlan_http_native as native_http;
-use terlan_http_native::channel_admission::{self, Admission};
+use terlan_http_native::channel_admission::{self, SourceAdmission};
 
 use super::websocket_invocation::AotWebSocketCallbackSession;
 
-use super::{
-    finish_router_response, vm_request_descriptor, HandlerResponse, RouterResponseRuntime,
-    WebPackageHandler, WebPackageWebSocket,
-};
+use super::{HandlerResponse, RouterResponseRuntime, WebPackageHandler, WebPackageWebSocket};
 
 /// Result of source-router admission for one WebSocket upgrade.
 #[derive(Debug)]
@@ -35,36 +32,26 @@ pub(in crate::commands::serve) fn execute_vm_router_websocket_admission_with_pac
     }
 
     let router = vm.execute_http_router(&websocket.module, ROUTER_FUNCTION, output)?;
-    let outcome = channel_admission::websocket(
+    let outcome = channel_admission::websocket_with_host(
         &router,
         &websocket.route,
         request.path(),
-        |middleware, next| {
-            vm.execute_callable(
-                &websocket.module,
-                middleware,
-                vec![vm_request_descriptor(request, next.route_params())],
-                output,
-            )
-            .map_err(String::from)
+        &mut super::router_host::RouterHost {
+            runtime: RouterResponseRuntime::new(&vm, &websocket.module, request, package_root),
+            output,
         },
     )?;
     match outcome {
-        Admission::Respond(short) => finish_router_response(
-            RouterResponseRuntime::new(&vm, &websocket.module, request, package_root),
-            output,
-            short.response,
-            short.route_params,
-            short.response_middleware,
-        )
-        .map(VmWebSocketRouterAdmission::Respond)
-        .map(Some),
-        Admission::Open(plan) => {
+        SourceAdmission::Respond(response) => {
+            Ok(Some(VmWebSocketRouterAdmission::Respond(response)))
+        }
+        SourceAdmission::Open(plan) => {
             let live = terlan_http_native::websocket::session::Session::open(plan);
-            crate::commands::serve::handler::websocket_invocation::open(
+            crate::commands::serve::handler::websocket_invocation::open_with_context(
                 vm,
                 websocket.module.clone(),
                 live,
+                request.context().cloned(),
             )
             .map(|session| VmWebSocketRouterAdmission::Upgrade(Box::new(session)))
             .map(Some)

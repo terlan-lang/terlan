@@ -98,6 +98,48 @@ fn actor_spawn_default_creates_and_schedules_plain_child() {
 }
 
 #[test]
+fn cancelled_parent_cannot_admit_plain_or_linked_monitored_children() {
+    let mut runtime = VmActorRuntime::default();
+    let parent = runtime.spawn_root(source("cancelled"));
+    runtime
+        .scheduler
+        .request_cancellation(&mut runtime.processes, parent)
+        .unwrap();
+    let reductions = runtime.scheduler.metrics().total_reductions;
+    let options = VmActorSpawnOptions::default()
+        .with_scheduler_class(VmSchedulerClass::Priority)
+        .linked()
+        .monitored();
+    assert_eq!(
+        runtime.spawn_child(parent, source("plain")).unwrap_err(),
+        "parent process 1 has cancellation requested"
+    );
+    assert_eq!(
+        runtime
+            .spawn_child_with_options(parent, source("linked"), options)
+            .unwrap_err(),
+        "parent process 1 has cancellation requested"
+    );
+    assert_eq!(runtime.live_process_ids(), vec![parent]);
+    assert_eq!(runtime.scheduler.metrics().total_reductions, reductions);
+    let relationships = runtime.failure_snapshot(parent).unwrap();
+    assert!(relationships.links.is_empty());
+    assert!(relationships.monitoring.is_empty());
+
+    let live = runtime.spawn_root(source("independent"));
+    let child = runtime
+        .spawn_child_with_options(live, source("valid"), options)
+        .unwrap();
+    assert_eq!(live.as_u64(), 2);
+    assert_eq!(child.pid.as_u64(), 3);
+    assert_eq!(child.monitor_ref.unwrap().as_u64(), 1);
+    let run = runtime
+        .run_next(|_, _| VmSchedulerDecision::Yield { reductions: 1 })
+        .unwrap();
+    assert_eq!(run.pid, Some(child.pid));
+}
+
+#[test]
 fn actor_spawn_applies_priority_link_and_monitor_as_one_typed_plan() {
     let mut runtime = VmActorRuntime::with_runtime_identity(
         VmMemoryLimits::new(1024, 4096).expect("memory limits"),

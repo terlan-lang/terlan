@@ -548,6 +548,26 @@ fn structured_refutable_bindings_preserve_patterns_and_continuations() {
 }
 
 #[test]
+fn clause_binding_continuations_preserve_nested_callback_lambdas() {
+    for binding in [
+        "let value = input;",
+        "let value = let next = input; next;",
+        "let value = when { Ok(next) <- read(input) } else { _ -> None }; next;",
+        "Ok(value) <- read(input);",
+        "when { Ok(value) <- read(input) } else { _ -> None };",
+    ] {
+        for owner in ["case input", "try read(input)", "if"] {
+            let source = format!("module sample.Main. factory(): Value -> (input) -> {owner} {{ (true) -> {binding} apply[Int](value, (item) -> item); (false) -> None }}.");
+            let tree = terlan_source_parser::parse_source(&source)
+                .unwrap_or_else(|error| panic!("{source}: {error:?}"));
+            let expression = find(&tree, "Expr").unwrap();
+            terlan_syntax_lowering::lower_expression(&source, expression)
+                .unwrap_or_else(|error| panic!("{source}: {error:?}"));
+        }
+    }
+}
+
+#[test]
 fn refutable_islands_fail_closed_and_keep_utf8_byte_spans() {
     let source = "module sample.Main. value(): Int -> Atom[\"é\"] <- input; 1.";
     let tree = terlan_source_parser::parse_source(source).unwrap();

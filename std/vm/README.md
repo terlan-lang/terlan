@@ -5,10 +5,6 @@ runtime APIs expose reliability, supervision, process, and native bridge
 concepts for targets that provide a VM process runtime. Ordinary source values
 such as `Timeout` do not themselves require runtime services.
 
-Terlan VM owns this surface. `std.vm.*` is the public Terlan namespace for
-process-oriented runtime APIs and must not be described as a Beam-named
-standard-library surface.
-
 ## Responsibilities
 
 - Define typed wrappers for VM process-oriented abstractions.
@@ -78,6 +74,15 @@ This value model does not schedule timers or make the still-unlowered `Tcp`
 and `Port` operations executable. Those operations need separate resource and
 cancellation integration; production HTTP currently uses package-owned native
 transport adapters instead.
+
+For bounded one-shot child commands with live output, use
+[`std.system.Process`](../system/Process.terl) on Linux or macOS.
+`command.stream(4096)` starts a child with the configured stdin, deadline
+and combined byte limit. Read `next_chunk()` until the source is `exit`,
+checking for cancellation on `pending`. Handle `stdout` and `stderr` as
+separate byte sequences. Call `close()` on every path, including after exit.
+The [process tests](../system/ProcessTest.terl) exercise partial reads and
+the [ownership test](../system/ProcessStreamTest.terl) checks actor isolation.
 
 Run `terlc test std/vm/TimeoutTest.terl` for the source deadline checks.
 The Rust `timeout_source_test` integration tests additionally verify explicit

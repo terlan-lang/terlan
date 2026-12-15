@@ -2,9 +2,7 @@
 
 Status: frozen MC-1 implementation contract.
 
-This document owns Terlan's actor concurrency semantics. Erlang/OTP is mined
-for invariants and failure cases, but its process structures, locks, queues,
-and scheduler implementation are not part of the Terlan runtime contract.
+This contract defines actor lifecycle, scheduling and ownership in the Terlan VM.
 
 ## MC-C01 Actor Lifecycle
 
@@ -100,11 +98,3 @@ by generation, retires actors, waits for proven reclamation, and only then
 releases shard resources. EPMD and node readiness describe one logical node,
 not scheduler threads. Shutdown cannot depend on queue polling eventually
 finding no work while publication remains possible.
-
-## Source Policy
-
-The machine-readable inventory is
-[`TVM_MULTICORE_INVARIANT_INVENTORY.json`](TVM_MULTICORE_INVARIANT_INVENTORY.json).
-Its pinned Erlang/OTP paths are reference citations only. Product source,
-Cargo metadata, release artifacts, and runtime loading must not depend on that
-checkout.

@@ -52,13 +52,14 @@ struct HigherOrderSpecializer<'a> {
 #[cfg(test)]
 pub(super) fn specialize_higher_order_helpers(core: &mut CoreModule) -> Result<(), String> {
     let mut budget = super::specialization_budget::SpecializationBudget::default();
-    specialize_higher_order_helpers_with_budget(core, &mut budget)
+    specialize_higher_order_helpers_with_budget(core, &mut budget, &Default::default())
 }
 
 /// Specializes private higher-order helpers under one application-wide budget.
 pub(super) fn specialize_higher_order_helpers_with_budget(
     core: &mut CoreModule,
     budget: &mut super::specialization_budget::SpecializationBudget,
+    qualified: &super::application::dynamic_targets::QualifiedReferences,
 ) -> Result<(), String> {
     let helpers = core
         .functions
@@ -68,6 +69,10 @@ pub(super) fn specialize_higher_order_helpers_with_budget(
                 && !function.name.starts_with("$aot_generic_")
                 && !function.name.starts_with("$aot_comprehension_")
                 && has_function_parameter(function)
+                && !qualified.contains(
+                    &format!("{}.{}", core.module, function.name),
+                    function.arity,
+                )
                 && !forwards_recursive_callbacks(function)
         })
         .map(higher_order_helper)
@@ -395,6 +400,19 @@ impl HigherOrderSpecializer<'_> {
                 arity,
             }),
             CoreExpr::Var(ref name) if self.locals.contains(name) => Ok(argument),
+            // Checked computed callbacks remain values. The caller binds this
+            // expression to one temporary before expanding the helper, so a
+            // factory is evaluated once in argument order, not per invocation.
+            CoreExpr::Call { .. }
+            | CoreExpr::RemoteCall { .. }
+            | CoreExpr::FunctionCall { .. }
+            | CoreExpr::Let { .. }
+            | CoreExpr::If { .. }
+            | CoreExpr::Case { .. }
+            | CoreExpr::Cast { .. }
+            | CoreExpr::FieldAccess { .. }
+            | CoreExpr::RecordAccess { .. }
+            | CoreExpr::Intrinsic(_) => Ok(argument),
             CoreExpr::Var(function) if self.functions.contains(&(function.clone(), expected_arity)) => {
                 let params = (0..expected_arity)
                     .map(|index| format!("$native_hofn_{specialization}_callback_{argument_index}_{index}"))
@@ -452,13 +470,7 @@ fn higher_order_helper(
     // A callback forwarded to another function must retain an owned value;
     // a callback used only as a callee remains eligible for static inlining.
     let mut value_uses = body.clone();
-    crate::terlan_typeck::visit_core_expr_mut(&mut value_uses, &mut |expr| {
-        if let CoreExpr::FunctionCall { callee, .. } = expr {
-            if matches!(callee.as_ref(), CoreExpr::Var(_)) {
-                **callee = CoreExpr::Atom("Unit".into());
-            }
-        }
-    });
+    preserve_captured_callable_uses(&mut value_uses, false);
     let value_parameters = super::free_variables(&value_uses);
     Ok((
         identity.clone(),
@@ -469,6 +481,28 @@ fn higher_order_helper(
             value_parameters,
         },
     ))
+}
+
+/// Keeps invocation uses inside closures visible to lexical capture analysis.
+/// Checked local calls can use either call representation. This analysis-only
+/// copy exposes their callee as a variable so shadowing is handled normally.
+pub(super) fn preserve_captured_callable_uses(expr: &mut CoreExpr, inside_closure: bool) {
+    let inside_closure = inside_closure || matches!(expr, CoreExpr::Lam { .. });
+    if inside_closure {
+        if let CoreExpr::Call { function, args, .. } = expr {
+            *expr = CoreExpr::FunctionCall {
+                callee: Box::new(CoreExpr::Var(function.clone())),
+                args: std::mem::take(args),
+            };
+        }
+    } else if let CoreExpr::FunctionCall { callee, .. } = expr {
+        if matches!(callee.as_ref(), CoreExpr::Var(_)) {
+            **callee = CoreExpr::Atom("Unit".into());
+        }
+    }
+    crate::terlan_typeck::visit_core_expr_children_mut(expr, &mut |child| {
+        preserve_captured_callable_uses(child, inside_closure);
+    });
 }
 
 /// Produces the stable unsupported-helper-shape diagnostic.

@@ -126,6 +126,22 @@ pub adapter(module_name: String): Adapter ->
                 implementation_paths = ["std/crypto/native/src/entropy.rs"],
                 test_paths = ["std/crypto/native/src/entropy_test.rs"],
             );
+        "std.crypto.Aead" ->
+            Adapter(
+                known = true,
+                source = "std/crypto/Aead.terl",
+                expected_crate = "ring",
+                implementation_paths = ["std/crypto/native/src/aead.rs"],
+                test_paths = ["std/crypto/native/src/aead_test.rs"],
+            );
+        "std.crypto.Password" ->
+            Adapter(
+                known = true,
+                source = "std/crypto/Password.terl",
+                expected_crate = "argon2",
+                implementation_paths = ["std/crypto/native/src/password.rs"],
+                test_paths = ["std/crypto/native/src/password_test.rs"],
+            );
         "std.crypto.Hash" ->
             Adapter(
                 known = true,
@@ -144,6 +160,7 @@ pub adapter(module_name: String): Adapter ->
                 expected_crate = "serde_json",
                 implementation_paths = [
                     "std/data/native/src/value.rs",
+                    "std/data/native/src/encode.rs",
                     "std/data/native/src/projection.rs",
                     "std/data/native/src/scalar.rs",
                 ],
@@ -236,7 +253,11 @@ pub adapter(module_name: String): Adapter ->
                 source = "std/db/Postgres.terl",
                 expected_crate = "postgres-native",
                 implementation_paths = [native_path("postgres.rs"), vm_path("postgres_command.rs")],
-                test_paths = [native_path("postgres_test.rs"), vm_path("postgres_test.rs")],
+                test_paths = [
+                    native_path("postgres_test.rs"),
+                    vm_path("postgres_test.rs"),
+                    vm_path("postgres_command_test.rs"),
+                ],
             );
         "std.native.collections.Vector" ->
             single_native("std/native/collections/Vector.terl", "std::vec", "vector");
@@ -272,11 +293,16 @@ all_paths_at(
         [] -> paths;
         [row | rest] ->
             if {
-                contains_string(seen, row.module_name) -> all_paths_at(root, rest, seen, paths);
-                _ -> let selected = adapter(row.module_name);
+                contains_string(seen, row.module_name + ":" + row.crate_name) -> all_paths_at(root, rest, seen, paths);
+                _ -> let selected = adapter_for(row);
                 let added_impl = prepend_paths(root, selected.implementation_paths, paths);
                 let added_tests = prepend_paths(root, selected.test_paths, added_impl);
-                all_paths_at(root, rest, [row.module_name | seen], added_tests)
+                all_paths_at(
+                    root,
+                    rest,
+                    [row.module_name + ":" + row.crate_name | seen],
+                    added_tests,
+                )
             }
     }.
 
@@ -377,8 +403,8 @@ remove_raw_prefix(value: String): String ->
 test_references(source: String, function_name: String): Bool ->
     String.contains(source, "#[test]")
         and (String.contains(source, String.append(function_name, "("))
-    or String.contains(source, String.append("r#", String.append(function_name, "(")))
-    or String.contains(source, String.append(function_name, ".invoke)"))).
+            or String.contains(source, String.append("r#", String.append(function_name, "(")))
+            or String.contains(source, String.append(function_name, ".invoke)"))).
 
 @pure
 adapter_function_present(
@@ -434,7 +460,7 @@ adapter_rows_hold(root: String, rows: List[AdapterRow], files: List[TextFile]): 
     case rows {
         [] -> true;
         [row | rest] ->
-            let selected = adapter(row.module_name);
+            let selected = adapter_for(row);
             if {
                 adapter_row_holds(root, row, selected, files) -> adapter_rows_hold(root, rest, files);
                 _ -> let _reported =
@@ -451,7 +477,16 @@ adapter_rows_hold(root: String, rows: List[AdapterRow], files: List[TextFile]): 
 @pure
 implementation_function(operation: String, function_name: String): String ->
     case operation {
+        "std.data.json.encode" -> "encode_value";
+        "std.time.clock.sleep_ms" -> "SLEEP_MS";
         "std.crypto.entropy.bytes" -> "ENTROPY_BYTES";
+        "std.crypto.aead.open" -> "AEAD_OPEN";
+        "std.crypto.aead.seal" -> "AEAD_SEAL";
+        "std.crypto.aead.valid_key" -> "AEAD_VALID_KEY";
+        "std.crypto.hash.hmac_sha256" -> "HMAC_SHA256";
+        "std.crypto.hash.verify_hmac_sha256" -> "VERIFY_HMAC_SHA256";
+        "std.crypto.password.hash" -> "PASSWORD_HASH";
+        "std.crypto.password.verify" -> "PASSWORD_VERIFY";
         "std.crypto.hash.sha256" -> "sha256_bytes";
         "std.http.sse.encode_event" -> "encode_event";
         "std.http.cookies.encode" -> "set_header_with_options";
@@ -500,15 +535,24 @@ pub adapter_inventory_accepts_typed_binding_constants_and_rejects_lookalikes(): 
         and not public_function_declared("pub const ENTROPY_BYTES_EXTRA: NativeBinding =", "ENTROPY_BYTES")
         and not public_function_declared("// pub const ENTROPY_BYTES: NativeBinding =", "ENTROPY_BYTES")
         and test_references("#[test] fn check() { (ENTROPY_BYTES.invoke)(&[]); }", "ENTROPY_BYTES")
-        and not test_references("#[test] fn check() { (ENTROPY_BYTES_EXTRA.invoke)(&[]); }", "ENTROPY_BYTES")
+        and not test_references(
+            "#[test] fn check() { (ENTROPY_BYTES_EXTRA.invoke)(&[]); }",
+            "ENTROPY_BYTES",
+        )
         and not test_references("fn check() { (ENTROPY_BYTES.invoke)(&[]); }", "ENTROPY_BYTES").
 
 @test
 pub crate_visible_transaction_symbols_are_resolved_without_accepting_lookalikes(): Bool ->
     let source = "pub(crate) fn begin(&mut self) {}\npub(crate) fn finish_transaction(&mut self) {}\nfn hidden() {}\n// pub(crate) fn fake() {}";
     public_function_declared(source, "begin")
-        and public_function_declared(source, implementation_function("std.db.postgres.commit", "commit"))
-        and public_function_declared(source, implementation_function("std.db.postgres.rollback", "rollback"))
+        and public_function_declared(
+            source,
+            implementation_function("std.db.postgres.commit", "commit"),
+        )
+        and public_function_declared(
+            source,
+            implementation_function("std.db.postgres.rollback", "rollback"),
+        )
         and not public_function_declared(source, "hidden")
         and not public_function_declared(source, "fake")
         and not public_function_declared(source, "beg")
@@ -546,4 +590,19 @@ pub main(): Unit ->
     if {
         repository_adapters_and_tests_cover_manifest() -> Unit;
         _ -> println("[rust-backed-std-manifest] adapter validation failed")
+    }.
+
+@pure
+adapter_for(row: AdapterRow): Adapter ->
+    if {
+        row.module_name == "std.crypto.Hash"
+            and (row.operation == "std.crypto.hash.hmac_sha256"
+                or row.operation == "std.crypto.hash.verify_hmac_sha256") -> Adapter(
+            known = true,
+            source = "std/crypto/Hash.terl",
+            expected_crate = "ring",
+            implementation_paths = ["std/crypto/native/src/hash_bindings.rs"],
+            test_paths = ["std/crypto/native/src/hash_bindings_test.rs"],
+        );
+        _ -> adapter(row.module_name)
     }.

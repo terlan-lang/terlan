@@ -1,0 +1,95 @@
+/**
+ * Internal report kinds are stable. The producer and its readers ship together.
+ * A kind distinguishes outcomes even when their JSON fields happen to overlap.
+ */
+module release_reports.ReportContract.
+
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok}.
+import std.data.Json.
+
+@pure
+pub memory_model(): String -> "terlan.vm-multicore-memory-model".
+
+@pure
+pub multicore_sanitizer(): String -> "terlan.vm-multicore-thread-sanitizer".
+
+@pure
+pub multicore_closeout(): String -> "terlan.vm-multicore-release-closeout".
+
+@pure
+pub aot_sanitizer(): String -> "terlan.tvm-aot-thread-sanitizer".
+
+@pure
+pub platform_matrix(): String -> "terlan.tvm-aot-platform-matrix".
+
+@pure
+pub aot_closeout(): String -> "terlan.tvm-aot-local-closeout".
+
+@pure
+pub managed_list(): String -> "terlan.tvm.managed-list-profile".
+
+@pure
+pub receipt(): String -> "terlan.validator-contract-receipt".
+
+@pure
+pub candidate(): String -> "terlan.release-candidate".
+
+@pure
+pub readiness(): String -> "terlan.release-readiness-attestation".
+
+@pure
+pub staged_distribution(): String -> "terlan.release-staged-distribution-verification".
+
+@pure
+pub candidate_plan(): String -> "terlan.release-candidate-plan".
+
+pub text(document: Json, key: String): Option[String] ->
+    when {
+        Ok(value) <- document.get(key);
+        Ok(value_text) <- value.as_string()
+    } else {
+        _ -> None
+    };
+    Some(value_text).
+
+pub passed(document: Json, expected: String): Bool ->
+    valid_output(document, expected) and text(document, "decision") == Some("pass").
+
+nonempty(document: Json, key: String): Bool ->
+    case text(document, key) {
+        Some(value) -> value != "";
+        None -> false
+    }.
+
+/**
+ * Check both newly staged and reusable outputs before admitting them.
+ * A candidate is sealed before readiness, and a profile records correctness directly.
+ */
+pub valid_output(document: Json, expected: String): Bool ->
+    if {
+        text(document, "schema") != Some(expected) -> false;
+        expected == managed_list() -> when {
+            Ok(verified) <- document.get("correctness_verified");
+            Ok(true) <- verified.as_bool()
+        } else {
+            _ -> false
+        };
+        true;
+        expected == candidate() -> when {
+            Ok(seal) <- document.get("seal")
+        } else {
+            _ -> false
+        };
+        nonempty(document, "version") and nonempty(seal, "digest");
+        expected == readiness() or expected == staged_distribution() -> nonempty(document, "candidate_seal") and text(document, "decision") == Some("pass");
+        expected == multicore_closeout() or expected == aot_closeout() -> nonempty(document, "source_revision")
+            and nonempty(document, "source_tree_sha256")
+            and text(document, "decision") == Some("pass");
+        expected == receipt() -> nonempty(document, "command") and text(document, "decision") == Some("pass");
+        expected == platform_matrix()
+            or expected == aot_sanitizer()
+            or expected == multicore_sanitizer()
+            or expected == memory_model() -> text(document, "decision") == Some("pass");
+        _ -> true
+    }.

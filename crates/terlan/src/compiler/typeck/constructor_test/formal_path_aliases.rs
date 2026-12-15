@@ -340,3 +340,24 @@ pub demo(id: Int, name: Binary): Dynamic ->\n\
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
+
+#[test]
+fn owner_can_project_an_opaque_optional_without_changing_its_payload() {
+    for (payload, accepted) in [("Int", true), ("String", false)] {
+        let source = format!(
+            r#"
+module wrappers.Owner.
+import std.core.Option.{{Option, Some}}.
+pub opaque type Slot = Option[Int].
+pub fill(n: Int): Slot -> Slot(Some(n)).
+pub contents(s: Slot): Option[{payload}] -> s.
+"#
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert_eq!(
+            diagnostics.is_empty(),
+            accepted,
+            "{source}: {diagnostics:?}"
+        );
+    }
+}

@@ -63,6 +63,16 @@ pub fn sse_endpoint<V: DescriptorValue, C>(
             .map_err(error)?;
     }
     for value in list(producers)? {
+        if let DescriptorView::Record("Subscription", _) = value.descriptor_view() {
+            let [name, capacity] = record(value, "Subscription", ["topic", "capacity"])?;
+            plan = plan
+                .with_topic(crate::broadcast::Topic {
+                    name: text(name)?,
+                    capacity: positive(capacity)?,
+                })
+                .map_err(error)?;
+            continue;
+        }
         let [next] = record(value, "Producer", ["next"])?;
         plan = plan.with_producer(callback(next, 0)?).map_err(error)?;
     }
@@ -91,6 +101,7 @@ pub fn websocket_endpoint<V: DescriptorValue, C>(
     let (tag, fields) = variant(
         policy,
         &[
+            ("Topic_broadcast", &["topic", "capacity", "inbound"]),
             (
                 "Callbacks",
                 &["open", "inbound", "writable", "close", "cancellation"],
@@ -124,6 +135,15 @@ pub fn websocket_endpoint<V: DescriptorValue, C>(
         ],
     )?;
     match (tag, fields.as_slice()) {
+        ("Topic_broadcast", [topic, capacity, inbound]) => plan
+            .with_broadcast(
+                crate::broadcast::Topic {
+                    name: text(*topic)?,
+                    capacity: positive(*capacity)?,
+                },
+                callback(inbound, 1)?,
+            )
+            .map_err(error),
         ("Callbacks", [open, inbound, writable, close, cancellation]) => plan
             .with_callbacks(WebSocketCallbacks {
                 open: callback(open, 0)?,

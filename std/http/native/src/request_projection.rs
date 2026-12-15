@@ -22,6 +22,7 @@ impl RequestFieldProjection {
     pub const HEADERS: usize = 6;
     pub const COOKIES: usize = 7;
     pub const BODY_FILE_PATH: usize = 8;
+    pub const CONTEXT: usize = 9;
 
     pub const fn empty() -> Self {
         Self::Fields(0)
@@ -40,7 +41,7 @@ impl RequestFieldProjection {
     pub fn from_observed_fields(fields: impl IntoIterator<Item = usize>) -> Self {
         let mut projection = Self::empty();
         for field in fields {
-            if field >= Self::BODY_FILE_PATH {
+            if field >= Self::CONTEXT {
                 return Self::Complete;
             }
             projection.include(field + 1);

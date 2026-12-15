@@ -241,6 +241,12 @@ pub(super) fn intrinsic_coverage(intrinsic: &CoreIntrinsicId) -> LoweringCoverag
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessRunMany) => {
             LoweringCoverage::native("Intrinsic.runtime.system.process.run_many")
         }
+        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessOpenStream) => {
+            LoweringCoverage::native("Intrinsic.runtime.system.process.open_stream")
+        }
+        CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessStreamStep) => {
+            LoweringCoverage::native("Intrinsic.runtime.system.process.stream_step")
+        }
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::SystemProcessRunLengthFramed) => {
             LoweringCoverage::native("Intrinsic.runtime.system.process.run_length_framed")
         }
@@ -329,6 +335,9 @@ pub(super) fn intrinsic_coverage(intrinsic: &CoreIntrinsicId) -> LoweringCoverag
         }
         CoreIntrinsicId::VmProcessSpawn(_) => {
             LoweringCoverage::native("Intrinsic.vm.process.spawn")
+        }
+        CoreIntrinsicId::VmProcessSpawnDetached(_) => {
+            LoweringCoverage::native("Intrinsic.vm.process.spawn_detached")
         }
         CoreIntrinsicId::VmProcessEntry(_) => {
             LoweringCoverage::native("Intrinsic.vm.process.entry")

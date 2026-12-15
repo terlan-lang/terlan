@@ -11,6 +11,9 @@ use crate::routing::{
 
 mod suspendable;
 pub use suspendable::{sse_suspendable, websocket_suspendable, SourceAdmission};
+mod factories;
+mod source_host;
+pub use source_host::{sse_with_host, websocket_with_host};
 
 #[derive(Debug, PartialEq)]
 pub enum Admission<C, P> {

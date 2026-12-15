@@ -60,6 +60,25 @@ fn wall_clock_reads_host_time_in_nanoseconds() {
 }
 
 #[test]
+fn deadline_and_source_clock_share_one_origin() {
+    let (deadline, timestamp) = deadline_after(Duration::from_millis(100)).unwrap();
+    let before = monotonic_time_ns().unwrap();
+    let remaining = i64::try_from(
+        deadline
+            .saturating_duration_since(Instant::now())
+            .as_nanos(),
+    )
+    .unwrap();
+    let after = monotonic_time_ns().unwrap();
+    assert!(remaining <= (timestamp - before).max(0));
+    assert!(remaining >= (timestamp - after).max(0));
+    let (expired, timestamp) = deadline_after(Duration::ZERO).unwrap();
+    assert!(expired <= Instant::now());
+    assert!(timestamp <= monotonic_time_ns().unwrap());
+    assert!(deadline_after(Duration::MAX).is_err());
+}
+
+#[test]
 fn monotonic_origin_is_shared_across_threads_and_observations_are_not_cached() {
     let before = monotonic_time_ns().unwrap();
     std::thread::sleep(Duration::from_millis(2));
@@ -84,5 +103,17 @@ fn monotonic_origin_is_shared_across_threads_and_observations_are_not_cached() {
     assert!(after > before);
     for sample in samples {
         assert!(sample > before && sample <= after);
+    }
+}
+
+#[test]
+fn sleep_uses_elapsed_milliseconds_and_validates_input() {
+    assert!((SLEEP_MS.invoke)(&[]).is_err());
+    assert!((SLEEP_MS.invoke)(&[NativeValue::Bool(true)]).is_err());
+    for (ms, expected) in [(-1, false), (0, true), (12, true)] {
+        let start = Instant::now();
+        let value = (SLEEP_MS.invoke)(&[NativeValue::Int(ms)]).unwrap();
+        assert_eq!(value, NativeValue::Bool(expected));
+        assert!(start.elapsed() >= Duration::from_millis(ms.max(0) as u64));
     }
 }

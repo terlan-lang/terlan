@@ -46,7 +46,7 @@ pub trait NativeTransfer[T] {
  * owns encoding, resource validation, and native worker dispatch.
  */
 @target.vm {process_mailbox: true}
-pub impl NativeTransfer[T] for T {
+pub impl NativeTransfer for T {
     (value: T) transfer(): T ->
         value.
 }.

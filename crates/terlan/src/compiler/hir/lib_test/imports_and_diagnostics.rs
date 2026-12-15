@@ -293,13 +293,15 @@ pub identity(user: User): User ->\n\
 
     let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
 
-    assert!(
-        resolved.diagnostics.iter().any(|diagnostic| diagnostic
-            .message
-            .contains("duplicate imported type name 'User'")),
-        "expected duplicate imported type diagnostic, got {:?}",
-        resolved.diagnostics
-    );
+    assert_eq!(resolved.diagnostics.len(), 1, "{:?}", resolved.diagnostics);
+    let message = &resolved.diagnostics[0].message;
+    for detail in [
+        "duplicate imported type name 'User'",
+        "provider.Primary.User",
+        "provider.Secondary.User",
+    ] {
+        assert!(message.contains(detail), "{message}");
+    }
 }
 
 /// Adjacent test sources load project interfaces from the transactional bundle,

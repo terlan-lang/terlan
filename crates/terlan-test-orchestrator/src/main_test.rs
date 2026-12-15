@@ -554,7 +554,7 @@ fn orchestrator_report_is_atomic_and_machine_readable() {
     .expect("replace report");
 
     let report = fs::read_to_string(&path).expect("read report");
-    assert!(report.contains("\"schema\": \"terlan.rust-test-suite.v4\""));
+    assert!(report.contains("\"schema\": \"terlan.rust-test-suite\""));
     assert!(report.contains("\"closed_stdin\": true"));
     assert!(report.contains("\"tier\":\"fast-unit\""));
     assert!(report.contains("\"executor\":\"cargo-build\""));

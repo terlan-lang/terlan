@@ -8,9 +8,10 @@ import std.core.Result.{Ok}.
 import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
+import std.io.Directory.
 import std.io.File.{read_text}.
 import std.system.Environment.
-import tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target, build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_matrix_valid, json_string, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, string_array, targets, workflow_contract, workflow_text_valid}.
+import tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target, build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, host_target, hosted_matrix_valid, json_equals, json_string, load_json, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, stage_hosted_target, string_array, targets, workflow_contract, workflow_text_valid, write_json}.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_platform_matrix.self_test]: ", message));
@@ -55,6 +56,41 @@ fixture_reports_at(values: List[Target], reversed: List[Report]): List[Report] -
 
 fixture_reports(values: List[Target]): List[Report] ->
     fixture_reports_at(values, []).
+
+host_row_round_trip(root: String): Bool ->
+    let quality = root + "/target/quality";
+    let path = quality + "/tvm-aot-platform-matrix-report.json";
+    let revision = "self-test-revision-full-sha";
+    when {
+        Some(host) <- host_target();
+        Some(matrix) <- build_matrix(fixture_reports(targets()));
+        Ok(_) <- Directory.create_all(quality);
+        true <- write_json(path, matrix);
+        true <- stage_hosted_target(root, revision);
+        false <- stage_hosted_target(root, "another-revision");
+        true <- write_json(path, matrix.put("decision", Json.string("failure")));
+        false <- stage_hosted_target(root, revision);
+        Some(saved) <- load_json(quality + "/tvm-aot-platform/" + host.id + ".json")
+    } else {
+        _ -> false
+    };
+    json_equals(saved, fixture_report(host)).
+
+/**
+ * Only the matching validated target may populate the host closeout input.
+ */
+@test
+pub hosted_target_retains_validated_execution_evidence(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-matrix-host")
+    } else {
+        _ -> false
+    };
+    let passed = host_row_round_trip(root);
+    case Directory.remove_all(root) {
+        Ok(_) -> passed;
+        _ -> false
+    }.
 
 replace_last_with(field: String, value: Json): Option[List[Report]] ->
     case targets() {
@@ -110,11 +146,11 @@ provenance_self_test(): Bool ->
     if {
         not json_option_present(local) -> false;
         not json_option_present(
-    provenance(
-        "self-test-revision",
-        github_input(official_repository(), "100", "self-test-revision-full-sha"),
-    ),
-) -> false;
+            provenance(
+                "self-test-revision",
+                github_input(official_repository(), "100", "self-test-revision-full-sha"),
+            ),
+        ) -> false;
         json_option_present(
             provenance(
                 "self-test-revision",
@@ -128,8 +164,11 @@ provenance_self_test(): Bool ->
             ),
         ) -> false;
         _ -> not json_option_present(
-    provenance("self-test-revision", github_input(official_repository(), "100", "unrelated-commit")),
-)
+            provenance(
+                "self-test-revision",
+                github_input(official_repository(), "100", "unrelated-commit"),
+            ),
+        )
     }.
 
 self_test_assertions(

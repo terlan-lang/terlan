@@ -1,5 +1,237 @@
+use super::branches::common_branch_type;
 use super::*;
 use crate::terlan_typeck::{CoreLetBinding, CorePattern};
+
+#[test]
+fn generic_record_inside_result_keeps_its_nominal_arguments() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module record_result.
+pub struct Loaded[Key, Value] { key: Key, value: Value, revision: Int }.
+pub type Saved[T] = {Atom["saved"], value: T}.
+pub type Missing.
+pub type Failed.
+pub type Outcome[T] = Saved[T] | Missing | Failed.
+change[K, V](key: K, value: V): Outcome[Loaded[K, V]] ->
+    Saved(Loaded(key = key, value = value, revision = 2)).
+wrap[T](result: Outcome[T]): Outcome[Outcome[T]] -> Saved(result).
+pub check(): Bool ->
+    let saved = change("key", "title");
+    wrap(saved) == Saved(saved) and wrap[Loaded[String, String]](saved) == Saved(saved).
+"#]);
+}
+
+#[test]
+fn nested_callback_after_when_captures_success_values_and_preserves_failures() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module nested_callback.
+pub type Accepted[T] = {Atom["accepted"], value: T}.
+pub type Rejected.
+pub type Answer[T] = Accepted[T] | Rejected.
+apply[T](value: Int, callback: (Int) -> Answer[T]): Answer[T] -> callback(value).
+get(value: Int): Answer[Int] -> if { value < 0 -> Rejected; _ -> Accepted(value) }.
+reader(): (Int) -> Answer[Int] ->
+    (project: Int) -> case project {
+        0 -> Rejected;
+        value -> when {
+            Accepted(pool) <- get(value)
+        } else { Rejected -> Rejected };
+        apply[Int](pool, (connection) -> Accepted(connection + project))
+    }.
+pub check(): Bool ->
+    let read = reader();
+    read(3) == Accepted(6) and read(-1) == Rejected and read(0) == Rejected.
+"#]);
+}
+
+#[test]
+fn heterogeneous_lists_infer_all_members_recursively() {
+    let variables = HashMap::from([(
+        "scalar".into(),
+        CoreType::Union(vec![CoreType::Int, CoreType::String]),
+    )]);
+    let infer = |items| {
+        infer_type(
+            &CoreExpr::List(items),
+            &variables,
+            &Default::default(),
+            "scope",
+        )
+    };
+    assert_eq!(
+        infer(vec![
+            CoreExpr::Var("scalar".into()),
+            CoreExpr::Int(1),
+            CoreExpr::Var("true".into()),
+        ]),
+        Some(CoreType::List(Box::new(CoreType::Union(vec![
+            CoreType::Int,
+            CoreType::String,
+            CoreType::Bool,
+        ]))))
+    );
+    assert_eq!(
+        infer(vec![CoreExpr::Int(1), CoreExpr::Var("unknown".into())]),
+        None
+    );
+    assert_eq!(
+        infer(vec![CoreExpr::List(vec![
+            CoreExpr::Int(1),
+            CoreExpr::Binary("two".into()),
+        ])]),
+        Some(CoreType::List(Box::new(CoreType::List(Box::new(
+            CoreType::Union(vec![CoreType::Int, CoreType::String])
+        )))))
+    );
+}
+
+#[test]
+fn record_union_field_specializes_generic_consumer_and_executes() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module record_generic_argument.
+pub struct InvalidPage { field: String }.
+pub type Unavailable.
+pub type Failure = InvalidPage | Unavailable.
+identity[T](value: T): T -> value.
+message(value: Failure): String -> case value {
+    InvalidPage { field: field } -> identity(field);
+    Unavailable -> "unavailable"
+}.
+pub check(): Bool -> message(InvalidPage(field = "page")) == "page"
+    and message(Unavailable) == "unavailable".
+"#]);
+}
+
+#[test]
+fn branch_join_preserves_optional_payload_and_rejects_mismatches() {
+    let some = |payload| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+            CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty: payload,
+            },
+        ])
+    };
+    let option = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".into()),
+        some(CoreType::String),
+    ]);
+    for branches in [
+        vec![some(CoreType::String), option.clone()],
+        vec![option.clone(), some(CoreType::String)],
+    ] {
+        assert_eq!(common_branch_type(branches), Some(option.clone()));
+    }
+    assert_eq!(common_branch_type(vec![some(CoreType::Int), option]), None);
+}
+
+#[test]
+fn optional_case_payload_reaches_generic_consumer() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module optional_capture.
+import std.core.Option.{None, Some}.
+import std.core.Option.
+identity[T](value: T): T -> value.
+select(primary: Option[String], fallback: Option[String]): String ->
+    let captured = case primary {
+        Some(value) -> Some(value);
+        None -> fallback
+    };
+    case captured { Some(value) -> identity(value); None -> "absent" }.
+pub check(): Bool ->
+    select(Some("report"), Some("fallback")) == "report"
+        and select(None, Some("fallback")) == "fallback"
+        and select(None, None) == "absent".
+"#,
+        r#"
+module std.core.Option.
+pub type None.
+pub type Some[T] = {Atom["some"], value: T}.
+pub type Option[T] = None | Some[T].
+"#,
+    ]);
+}
+
+#[test]
+fn case_result_local_specializes_generic_calls_and_executes_both_branches() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module case_generic_argument.
+identity[T](value: T): T -> value.
+select(flag: Bool): String ->
+    let value = case flag {
+        true -> "present";
+        false -> "absent"
+    };
+    identity(value).
+pub check(): Bool -> select(true) == "present" and select(false) == "absent".
+"#]);
+}
+
+#[test]
+fn case_inference_binds_payloads_without_leaking_shadowed_types() {
+    use crate::terlan_typeck::CoreCaseClause;
+    let outer = HashMap::from([("value".to_string(), CoreType::String)]);
+    let mut expression = CoreExpr::Case {
+        scrutinee: Box::new(CoreExpr::Tuple(vec![CoreExpr::Int(42)])),
+        clauses: vec![CoreCaseClause {
+            binding_success: false,
+            pattern: CorePattern::Tuple(vec![CorePattern::Var("value".into())]),
+            guard: None,
+            body: CoreExpr::Var("value".into()),
+        }],
+    };
+    assert_eq!(
+        infer_type(&expression, &outer, &Default::default(), "scope"),
+        Some(CoreType::Int)
+    );
+    let CoreExpr::Case { scrutinee, .. } = &mut expression else {
+        unreachable!()
+    };
+    *scrutinee = Box::new(CoreExpr::Var("unknown".into()));
+    assert_eq!(
+        infer_type(&expression, &outer, &Default::default(), "scope"),
+        None
+    );
+    assert_eq!(outer["value"], CoreType::String);
+}
+
+#[test]
+fn case_inference_requires_agreement_between_branch_results() {
+    use crate::terlan_typeck::CoreCaseClause;
+    for (second, expected) in [
+        (CoreExpr::Int(2), Some(CoreType::Int)),
+        (CoreExpr::Binary("different".into()), None),
+        (CoreExpr::Var("unknown".into()), None),
+    ] {
+        let expression = CoreExpr::Case {
+            scrutinee: Box::new(CoreExpr::Atom("true".into())),
+            clauses: vec![
+                CoreCaseClause {
+                    binding_success: false,
+                    pattern: CorePattern::Atom("true".into()),
+                    guard: None,
+                    body: CoreExpr::Int(1),
+                },
+                CoreCaseClause {
+                    binding_success: false,
+                    pattern: CorePattern::Atom("false".into()),
+                    guard: None,
+                    body: second,
+                },
+            ],
+        };
+        assert_eq!(
+            infer_type(
+                &expression,
+                &Default::default(),
+                &Default::default(),
+                "scope"
+            ),
+            expected
+        );
+    }
+}
 
 #[test]
 fn record_updates_preserve_the_receivers_concrete_generic_type() {

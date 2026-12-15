@@ -39,21 +39,26 @@ pub total(price: Int, tax: Int): Int ->
 /// Verifies migration does not bless comma-grouped local declarations.
 #[test]
 fn fmt_rejects_comma_grouped_let_bindings() {
-    let error = parse_source(
-        "sample.terl",
-        r#"
+    let source = r#"
 module sample.
 
 pub total(price: Int, tax: Int): Int ->
     let subtotal = price, total = subtotal + tax; total.
-"#,
-    )
-    .expect_err("comma-grouped lets must remain invalid");
-
-    assert_eq!(
-        error,
-        "local bindings must be separated by `; let`, not commas"
+"#;
+    let directory = tempfile::tempdir().expect("formatter fixture");
+    let file = directory.path().join("sample.terl");
+    fs::write(&file, source).expect("write sample");
+    let path = file.to_string_lossy();
+    let error = parse_source(&path, source).expect_err("comma-grouped lets must remain invalid");
+    let expected = crate::support::render_text_diagnostic(
+        "parse_error",
+        "local bindings must be separated by `; let`, not commas",
+        &path,
+        source.find("    let subtotal").expect("binding location"),
+        source.trim_end().len(),
+        crate::ColorChoice::Auto,
     );
+    assert_eq!(error, expected);
 }
 
 /// Verifies the mechanical migration preserves comments and source layout.

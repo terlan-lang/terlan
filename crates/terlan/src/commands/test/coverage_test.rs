@@ -27,6 +27,34 @@ fn explicit_intrinsic_only_coverage_is_complete() {
 }
 
 #[test]
+fn explicit_coverage_separates_registered_primitives_from_source_bodies() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Float.terl");
+    std::fs::write(
+        &file,
+        r#"module std.core.Float.
+@compiler.intrinsic
+pub (value: Float) floor(): Float -> 0.0.
+@compiler.intrinsic
+pub from_string(value: String): Float -> 0.0.
+@compiler.intrinsic
+pub (value: Float) custom(): Float -> value.
+pub (value: Float) source(): Float -> value.
+"#,
+    )
+    .unwrap();
+    let mut coverage = DeclarationCoverage::default();
+    coverage.include_explicit_sources(&[file]).unwrap();
+    let names = coverage
+        .declarations
+        .values()
+        .map(|d| d.function.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["custom", "source"]);
+    assert_eq!(coverage.finish(Some(100), true), Ok(false));
+}
+
+#[test]
 fn inferred_empty_coverage_remains_an_error() {
     let error = DeclarationCoverage::default()
         .finish(Some(100), false)

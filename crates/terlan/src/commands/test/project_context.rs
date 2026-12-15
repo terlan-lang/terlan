@@ -136,11 +136,8 @@ pub(super) fn prepare_test_project_context_with_support(
     profile: TargetProfile,
     exhaustive_project: bool,
 ) -> Result<(Option<TestProjectContext>, CliState), String> {
-    let Some(context) = discover_test_project_context_with_support(
-        Path::new(path),
-        support_paths,
-        state.cache_dir.as_ref(),
-    )?
+    let Some(context) =
+        discover_test_project_context_with_support(Path::new(path), support_paths, &state)?
     else {
         return Ok((None, state));
     };
@@ -180,7 +177,7 @@ pub(super) fn prepare_test_project_context_with_support(
 ///
 /// Inputs:
 /// - `test_path`: source path passed to `terlc test`.
-/// - `explicit_cache_dir`: optional global cache directory.
+/// - `state`: caller cache and diagnostic options.
 ///
 /// Output:
 /// - Project context when an ancestor `terlan.toml` exists.
@@ -191,16 +188,16 @@ pub(super) fn prepare_test_project_context_with_support(
 ///   resolves manifest source roots against the project root.
 pub(super) fn discover_test_project_context(
     test_path: &Path,
-    explicit_cache_dir: Option<&PathBuf>,
+    state: &CliState,
 ) -> Result<Option<TestProjectContext>, String> {
-    discover_test_project_context_with_support(test_path, &[], explicit_cache_dir)
+    discover_test_project_context_with_support(test_path, &[], state)
 }
 
 /// Discovers a test project and adds source roots owning explicit support files.
 pub(super) fn discover_test_project_context_with_support(
     test_path: &Path,
     support_paths: &[PathBuf],
-    explicit_cache_dir: Option<&PathBuf>,
+    state: &CliState,
 ) -> Result<Option<TestProjectContext>, String> {
     let Some(root) = discover_test_project_root(test_path) else {
         return Ok(None);
@@ -209,14 +206,15 @@ pub(super) fn discover_test_project_context_with_support(
     let manifest_path = root.join("terlan.toml");
     let manifest = read_vm_test_project_manifest(&manifest_path)
         .map_err(|err| format!("failed to read test project manifest: {err}"))?;
-    let cache_dir = explicit_cache_dir
-        .cloned()
+    let cache_dir = state
+        .cache_dir
+        .clone()
         .unwrap_or_else(|| root.join(".terlan"));
     let dependencies = crate::commands::build::resolve_project_test_dependencies(&root, &manifest)
         .map_err(|error| format!("failed to resolve test project dependencies: {error}"))?;
 
     let mut compilation_source_roots = dependencies.source_roots;
-    let test_source_root = infer_test_source_root(test_path, &root)?;
+    let test_source_root = infer_test_source_root(test_path, &root, state.diagnostic_format)?;
     let already_present = compilation_source_roots
         .iter()
         .any(|candidate| candidate == &test_source_root);
@@ -241,7 +239,7 @@ pub(super) fn discover_test_project_context_with_support(
                 root.display()
             ));
         }
-        let support_root = infer_test_source_root(support_path, &root)?;
+        let support_root = infer_test_source_root(support_path, &root, state.diagnostic_format)?;
         let already_present = compilation_source_roots
             .iter()
             .any(|candidate| candidate == &support_root);
@@ -273,7 +271,11 @@ pub(super) fn discover_test_project_context_with_support(
 /// The root participates in compilation closure discovery only. Test suffix
 /// discovery still decides which modules execute, while coverage remains
 /// limited to the package's declared production roots.
-fn infer_test_source_root(test_path: &Path, project_root: &Path) -> Result<PathBuf, String> {
+fn infer_test_source_root(
+    test_path: &Path,
+    project_root: &Path,
+    format: crate::DiagnosticFormat,
+) -> Result<PathBuf, String> {
     let canonical = test_path.canonicalize().map_err(|error| {
         format!(
             "cannot resolve test source `{}`: {error}",
@@ -286,7 +288,13 @@ fn infer_test_source_root(test_path: &Path, project_root: &Path) -> Result<PathB
         &canonical.to_string_lossy(),
         &source,
     )
-    .map_err(|error| format!("cannot parse test module layout: {error:?}"))?;
+    .map_err(|error| {
+        crate::formal_pipeline::render_source_parse_error(
+            &canonical.to_string_lossy(),
+            &error,
+            format,
+        )
+    })?;
     let mut source_root = canonical
         .parent()
         .ok_or_else(|| format!("test source `{}` has no parent", canonical.display()))?;

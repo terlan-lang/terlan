@@ -20,12 +20,22 @@ type AotSseCallbackState = AotChannelCallbackState;
 pub(in crate::commands::serve) type AotSseCallbackSession =
     SseCallbacks<AotChannelInvocation<AotSseCallbackEvent>>;
 
+#[cfg(test)]
 pub(in crate::commands::serve) fn open(
     runtime: Arc<AotHandlerRuntime>,
     module: String,
     live: SseSession<ReplValue>,
 ) -> Result<AotSseCallbackSession, String> {
-    let invocation = AotChannelInvocation::new("sse", runtime, module);
+    open_with_context(runtime, module, live, None)
+}
+
+pub(in crate::commands::serve) fn open_with_context(
+    runtime: Arc<AotHandlerRuntime>,
+    module: String,
+    live: SseSession<ReplValue>,
+    context: Option<terlan_service_foundation::RequestContext>,
+) -> Result<AotSseCallbackSession, String> {
+    let invocation = AotChannelInvocation::new("sse", runtime, module).with_context(context);
     if live.plan().supports_pull_transport() {
         AotSseCallbackSession::prepare_pull(invocation, live)
     } else {

@@ -7,6 +7,7 @@ use crate::terlan_typeck::{
     CoreTupleTypeElem, CoreType,
 };
 
+type DeclaredTypes = HashMap<String, (Vec<String>, CoreType)>;
 type Signatures = HashMap<(String, usize), (Vec<CoreType>, CoreType)>;
 
 #[cfg(test)]
@@ -17,7 +18,8 @@ mod tests;
 #[derive(Clone, Copy)]
 struct ClosureLiftEnvironment<'a> {
     signatures: &'a Signatures,
-    types: &'a HashMap<String, (Vec<String>, CoreType)>,
+    local_arities: &'a HashMap<String, Option<usize>>,
+    types: &'a DeclaredTypes,
     module: &'a str,
     owner: &'a CoreFunction,
 }
@@ -73,6 +75,13 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
 
     for core in cores {
         let module = core.module.clone();
+        let mut local_arities = HashMap::new();
+        for function in &core.functions {
+            local_arities
+                .entry(function.name.clone())
+                .and_modify(|arity| *arity = None)
+                .or_insert(Some(function.arity));
+        }
         let mut cursor = 0;
         let mut ordinal = 0_u64;
         while cursor < core.functions.len() {
@@ -111,7 +120,7 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                         CoreExpr::Lam { params, body, .. },
                         Some(CoreType::Arrow {
                             params: parameter_types,
-                            ..
+                            return_type,
                         }),
                     ) = (&mut *body, owner.core_return_type.as_ref())
                     {
@@ -121,12 +130,27 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                                 lambda_variables.insert(name.clone(), ty.clone());
                             }
                         }
+                        // An escaping lambda has no separate function-result
+                        // annotation pass. Preserve its checked record layout
+                        // when it constructs the result directly.
+                        if matches!(
+                            (&**body, &**return_type),
+                            (CoreExpr::Map(_), CoreType::Map(_))
+                        ) {
+                            let record =
+                                std::mem::replace(body.as_mut(), CoreExpr::Map(Vec::new()));
+                            **body = CoreExpr::Cast {
+                                expr: Box::new(record),
+                                target_type: (**return_type).clone(),
+                            };
+                        }
                         rewrite(
                             body,
-                            None,
+                            Some(return_type),
                             &lambda_variables,
                             ClosureLiftEnvironment {
                                 signatures: &signatures,
+                                local_arities: &local_arities,
                                 types: &types,
                                 module: &module,
                                 owner: &owner,
@@ -141,6 +165,7 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                             &variables,
                             ClosureLiftEnvironment {
                                 signatures: &signatures,
+                                local_arities: &local_arities,
                                 types: &types,
                                 module: &module,
                                 owner: &owner,
@@ -167,6 +192,7 @@ fn rewrite(
 ) -> Result<(), String> {
     let ClosureLiftEnvironment {
         signatures,
+        local_arities,
         types,
         module,
         owner,
@@ -273,7 +299,23 @@ fn rewrite(
                 }
             }
             for binding in bindings {
-                let binding_type = infer(&binding.value, &variables, signatures, module);
+                // Keep a callee-only alias on the static path. Resolve a
+                // unique local declaration, never a lexical binding or an
+                // overload selected by guessing its arity.
+                if let (CorePattern::Var(alias), CoreExpr::Var(source)) =
+                    (&binding.pattern, &binding.value)
+                {
+                    if !value_uses.contains(alias) && !variables.contains_key(source) {
+                        if let Some(Some(arity)) = local_arities.get(source) {
+                            binding.value = CoreExpr::RemoteFunRef {
+                                module: module.to_string(),
+                                function: source.clone(),
+                                arity: *arity,
+                            };
+                        }
+                    }
+                }
+                let binding_type = infer_projected(&binding.value, &variables, environment);
                 // A lambda used only as a callee stays eligible for static
                 // beta reduction; stored or passed values need an owned factory.
                 let expected_binding = if matches!(binding.value, CoreExpr::Lam { .. })
@@ -291,8 +333,8 @@ fn rewrite(
                     generated,
                     ordinal,
                 )?;
-                let ty =
-                    binding_type.or_else(|| infer(&binding.value, &variables, signatures, module));
+                let ty = binding_type
+                    .or_else(|| infer_projected(&binding.value, &variables, environment));
                 for name in
                     super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
                 {
@@ -304,17 +346,23 @@ fn rewrite(
             }
             rewrite(body, expected, &variables, environment, generated, ordinal)?;
         }
-        CoreExpr::Lam { params, body, .. } => {
-            let mut variables = variables.clone();
+        CoreExpr::Lam {
+            params,
+            parameter_types,
+            body,
+        } => {
+            let mut variables = super::generic_specialization::lambda_type_scope(
+                params,
+                parameter_types,
+                variables,
+            );
             if let Some(CoreType::Arrow {
                 params: parameter_types,
                 ..
             }) = expected
             {
                 for (pattern, ty) in params.iter().zip(parameter_types) {
-                    if let CorePattern::Var(name) = pattern {
-                        variables.insert(name.clone(), ty.clone());
-                    }
+                    bind_pattern_variables(pattern, ty, &mut variables);
                 }
             }
             rewrite(body, None, &variables, environment, generated, ordinal)?;
@@ -341,8 +389,13 @@ fn rewrite(
                 rewrite(item, element, variables, environment, generated, ordinal)?;
             }
         }
-        CoreExpr::ListCons { head, tail }
-        | CoreExpr::Index {
+        CoreExpr::ListCons { head, tail } => {
+            let element =
+                expected.and_then(super::collection_intrinsic_specialization::list_element);
+            rewrite(head, element, variables, environment, generated, ordinal)?;
+            rewrite(tail, expected, variables, environment, generated, ordinal)?;
+        }
+        CoreExpr::Index {
             base: head,
             index: tail,
         }
@@ -359,6 +412,7 @@ fn rewrite(
                 call.id,
                 crate::terlan_typeck::CoreIntrinsicId::Primitive(
                     crate::terlan_typeck::CorePrimitiveIntrinsic::ListNew
+                        | crate::terlan_typeck::CorePrimitiveIntrinsic::ListConcat
                 )
             )
             .then_some(&call.return_type);
@@ -366,7 +420,38 @@ fn rewrite(
                 rewrite(arg, expected, variables, environment, generated, ordinal)?;
             }
         }
-        CoreExpr::RemoteCall { args, .. } | CoreExpr::ConstructorCall { args, .. } => {
+        CoreExpr::ConstructorCall {
+            constructor,
+            constructor_identity,
+            type_args,
+            args,
+        } => {
+            // Named constructor fields have already been ordered by the
+            // checker. Preserve each field's contract for closure lifting,
+            // including constructors nested in another argument.
+            let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            let declared = constructor_record(identity, type_args, environment.types, module);
+            let fields = match declared.as_ref().or(expected) {
+                Some(CoreType::Struct { name, fields })
+                    if fields.len() == args.len()
+                        && (name == identity || name == &format!("{module}.{identity}")) =>
+                {
+                    Some(fields)
+                }
+                _ => None,
+            };
+            for (index, arg) in args.iter_mut().enumerate() {
+                rewrite(
+                    arg,
+                    fields.map(|fields| &fields[index].ty),
+                    variables,
+                    environment,
+                    generated,
+                    ordinal,
+                )?;
+            }
+        }
+        CoreExpr::RemoteCall { args, .. } => {
             for arg in args {
                 rewrite(arg, None, variables, environment, generated, ordinal)?;
             }
@@ -397,10 +482,15 @@ fn rewrite(
             }
         }
         CoreExpr::Map(fields) => {
+            // Structural fields may be reordered. Select each contract by
+            // its checked key, including callbacks inside lists and unions.
             for field in fields {
+                let field_type = expected.and_then(|ty| {
+                    super::collection_intrinsic_specialization::named_field_type(ty, &field.key)
+                });
                 rewrite(
                     &mut field.value,
-                    None,
+                    field_type,
                     variables,
                     environment,
                     generated,
@@ -470,13 +560,11 @@ fn rewrite(
             ordinal,
         )?,
         CoreExpr::Case { scrutinee, clauses } => {
-            let scrutinee_type = infer(scrutinee, variables, signatures, module);
+            let scrutinee_type = infer_projected(scrutinee, variables, environment);
             rewrite(scrutinee, None, variables, environment, generated, ordinal)?;
             for clause in clauses {
-                let mut clause_variables = variables.clone();
-                if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-                    bind_pattern_variables(&clause.pattern, scrutinee_type, &mut clause_variables);
-                }
+                let clause_variables =
+                    branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
                 if let Some(guard) = &mut clause.guard {
                     rewrite(
                         guard,
@@ -555,44 +643,59 @@ fn rewrite(
     Ok(())
 }
 
+fn constructor_record(
+    name: &str,
+    args: &[CoreType],
+    declarations: &DeclaredTypes,
+    module: &str,
+) -> Option<CoreType> {
+    let (parameters, body) = declarations
+        .get(name)
+        .or_else(|| declarations.get(&format!("{}.{name}", module)))?;
+    if !matches!(body, CoreType::Struct { .. }) || parameters.len() != args.len() {
+        return None;
+    }
+    if args.is_empty() {
+        return Some(body.clone());
+    }
+    let values = parameters
+        .iter()
+        .cloned()
+        .zip(args.iter().cloned())
+        .collect();
+    Some(super::generic_specialization::substitute(
+        body, parameters, &values,
+    ))
+}
+
 /// Recovers callback signatures from concrete generic record projections.
 fn infer_projected(
     expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
     environment: ClosureLiftEnvironment<'_>,
 ) -> Option<CoreType> {
-    match expr {
-        CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
-            let base = infer_projected(base, variables, environment)?;
-            let base = match base {
-                CoreType::Apply { constructor, args } => {
-                    let (parameters, body) = environment.types.get(&constructor).or_else(|| {
-                        environment
-                            .types
-                            .get(&format!("{}.{constructor}", environment.module))
-                    })?;
-                    if parameters.len() != args.len() {
-                        return None;
-                    }
-                    let values = parameters.iter().cloned().zip(args).collect();
-                    super::generic_specialization::substitute(body, parameters, &values)
-                }
-                CoreType::Named(name) => environment
-                    .types
-                    .get(&name)
-                    .or_else(|| {
-                        environment
-                            .types
-                            .get(&format!("{}.{name}", environment.module))
-                    })?
-                    .1
-                    .clone(),
-                ty => ty,
-            };
-            super::collection_intrinsic_specialization::named_field_type(&base, field).cloned()
-        }
-        _ => infer(expr, variables, environment.signatures, environment.module),
+    infer(
+        expr,
+        variables,
+        environment.signatures,
+        environment.types,
+        environment.module,
+    )
+}
+
+fn branch_scope(
+    variables: &HashMap<String, CoreType>,
+    pattern: &CorePattern,
+    scrutinee: Option<&CoreType>,
+) -> HashMap<String, CoreType> {
+    let mut scope = variables.clone();
+    for name in super::expression::free_variable_analysis::pattern_bound_names(pattern) {
+        scope.remove(&name);
     }
+    if let Some(ty) = scrutinee {
+        bind_pattern_variables(pattern, ty, &mut scope);
+    }
+    scope
 }
 
 fn named_function_reference(expr: &CoreExpr, variables: &HashMap<String, CoreType>) -> bool {
@@ -702,13 +805,50 @@ fn signature<'a>(
         })
 }
 
+/// Retain declaration lookup through nested expressions. A case may
+/// destructure a projected generic field before a lambda captures its result.
 fn infer(
     expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
     signatures: &Signatures,
+    declarations: &DeclaredTypes,
     module: &str,
 ) -> Option<CoreType> {
     match expr {
+        CoreExpr::ConstructorCall {
+            constructor,
+            constructor_identity,
+            type_args,
+            ..
+        } => constructor_record(
+            constructor_identity.as_deref().unwrap_or(constructor),
+            type_args,
+            declarations,
+            module,
+        ),
+
+        CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
+            let base = infer(base, variables, signatures, declarations, module)?;
+            let base = match base {
+                CoreType::Apply { constructor, args } => {
+                    let (parameters, body) = declarations
+                        .get(&constructor)
+                        .or_else(|| declarations.get(&format!("{}.{constructor}", module)))?;
+                    if parameters.len() != args.len() {
+                        return None;
+                    }
+                    let values = parameters.iter().cloned().zip(args).collect();
+                    super::generic_specialization::substitute(body, parameters, &values)
+                }
+                CoreType::Named(name) => declarations
+                    .get(&name)
+                    .or_else(|| declarations.get(&format!("{}.{name}", module)))?
+                    .1
+                    .clone(),
+                ty => ty,
+            };
+            super::collection_intrinsic_specialization::named_field_type(&base, field).cloned()
+        }
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
@@ -738,22 +878,14 @@ fn infer(
             }
             Some(CoreType::Arrow {
                 params: parameter_types,
-                return_type: Box::new(infer(body, &variables, signatures, module)?),
+                return_type: Box::new(infer(body, &variables, signatures, declarations, module)?),
             })
         }
         CoreExpr::Case { scrutinee, clauses } => {
-            let scrutinee_type = infer(scrutinee, variables, signatures, module);
+            let scrutinee_type = infer(scrutinee, variables, signatures, declarations, module);
             let mut types = clauses.iter().map(|clause| {
-                let mut scope = variables.clone();
-                for name in
-                    super::expression::free_variable_analysis::pattern_bound_names(&clause.pattern)
-                {
-                    scope.remove(&name);
-                }
-                if let Some(ty) = &scrutinee_type {
-                    bind_pattern_variables(&clause.pattern, ty, &mut scope);
-                }
-                infer(&clause.body, &scope, signatures, module)
+                let scope = branch_scope(variables, &clause.pattern, scrutinee_type.as_ref());
+                infer(&clause.body, &scope, signatures, declarations, module)
             });
             let first = types.next()??;
             types.all(|ty| ty.as_ref() == Some(&first)).then_some(first)
@@ -761,12 +893,12 @@ fn infer(
         CoreExpr::If { clauses } => {
             let mut types = clauses
                 .iter()
-                .map(|clause| infer(&clause.body, variables, signatures, module));
+                .map(|clause| infer(&clause.body, variables, signatures, declarations, module));
             let first = types.next()??;
             types.all(|ty| ty.as_ref() == Some(&first)).then_some(first)
         }
         CoreExpr::FunctionCall { callee, .. } => {
-            match infer(callee, variables, signatures, module)? {
+            match infer(callee, variables, signatures, declarations, module)? {
                 CoreType::Arrow { return_type, .. } => Some(*return_type),
                 _ => None,
             }
@@ -774,28 +906,34 @@ fn infer(
         CoreExpr::Let { bindings, body } => {
             let mut variables = variables.clone();
             for binding in bindings {
-                let ty = infer(&binding.value, &variables, signatures, module)?;
+                let ty = infer(&binding.value, &variables, signatures, declarations, module)?;
                 bind_pattern_variables(&binding.pattern, &ty, &mut variables);
             }
-            infer(body, &variables, signatures, module)
+            infer(body, &variables, signatures, declarations, module)
         }
         CoreExpr::List(items) if !items.is_empty() => {
-            infer(&items[0], variables, signatures, module).map(|ty| CoreType::List(Box::new(ty)))
+            infer(&items[0], variables, signatures, declarations, module)
+                .map(|ty| CoreType::List(Box::new(ty)))
         }
         CoreExpr::Tuple(items) => items
             .iter()
-            .map(|item| infer(item, variables, signatures, module).map(CoreTupleTypeElem::Type))
+            .map(|item| {
+                infer(item, variables, signatures, declarations, module)
+                    .map(CoreTupleTypeElem::Type)
+            })
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
-        CoreExpr::UnaryOp { operand, .. } => infer(operand, variables, signatures, module),
+        CoreExpr::UnaryOp { operand, .. } => {
+            infer(operand, variables, signatures, declarations, module)
+        }
         CoreExpr::BinaryOp {
             operator,
             left,
             right,
         } => super::expression::infer_core_binary_type(
             operator,
-            infer(left, variables, signatures, module),
-            infer(right, variables, signatures, module),
+            infer(left, variables, signatures, declarations, module),
+            infer(right, variables, signatures, declarations, module),
         ),
         _ => None,
     }

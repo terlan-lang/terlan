@@ -341,7 +341,7 @@ fn write_report() {
     fs::create_dir_all(path.parent().expect("stress report parent"))
         .expect("create stress report directory");
     let report = MulticoreStressReport {
-        schema: "terlan.vm-multicore-memory-model.v1",
+        schema: "terlan.vm-multicore-memory-model",
         decision: "pass",
         platform: format!("{}-{}", env::consts::OS, env::consts::ARCH),
         seeds: STRESS_SEEDS

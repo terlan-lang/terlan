@@ -586,6 +586,23 @@ pub(crate) fn is_union_type(input: &str) -> bool {
     split_top_level_union(input).len() > 1
 }
 
+/// Bare annotations resolve these names before consulting local declarations.
+pub(crate) fn bare_builtin(text: &str) -> Option<Type> {
+    Some(match text {
+        "Int" => Type::Int,
+        "Float" => Type::Float,
+        "Number" => Type::Number,
+        "Binary" => Type::Binary,
+        "String" | "Text" => Type::Binary,
+        "Atom" => Type::Atom,
+        "Bool" => Type::Bool,
+        "Term" => Type::Term,
+        "Dynamic" => Type::Dynamic,
+        "Never" => Type::Never,
+        _ => return None,
+    })
+}
+
 /// Maps a bare type token to a primitive, named type, literal, or type variable.
 ///
 /// Inputs:
@@ -606,17 +623,10 @@ pub(crate) fn map_named_or_var(
     vars: &mut HashMap<String, TypeVarId>,
     next_var: &mut TypeVarId,
 ) -> Type {
+    if let Some(ty) = bare_builtin(text) {
+        return ty;
+    }
     match text {
-        "Int" => Type::Int,
-        "Float" => Type::Float,
-        "Number" => Type::Number,
-        "Binary" => Type::Binary,
-        "String" | "Text" => Type::Binary,
-        "Atom" => Type::Atom,
-        "Bool" => Type::Bool,
-        "Term" => Type::Term,
-        "Dynamic" => Type::Dynamic,
-        "Never" => Type::Never,
         _ if crate::terlan_syntax::integer_literals::normalize_integer(text).is_some() => {
             if let Some(value) = crate::terlan_syntax::integer_literals::parse_integer(text) {
                 Type::LiteralInt(value)

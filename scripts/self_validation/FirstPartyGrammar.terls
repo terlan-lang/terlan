@@ -1,0 +1,129 @@
+#!/usr/bin/env -S terlc run
+/**
+ * Checks pinned plugin sources and regenerated bindings with the release compiler.
+ * Run from the compiler repository. Git archives isolate local edits and caches.
+ */
+import std.collections.List.
+import std.core.Option.Some.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, String, Unit}.
+import std.io.Console.{eprintln, println}.
+import std.io.Directory.
+import std.system.{Arguments, Environment, Process}.
+
+failure(message: String): Bool ->
+    let _printed = eprintln("error[first_party_grammar]: ".append(message));
+    false.
+
+execute(directory: String, program: String, arguments: List[String]): Bool ->
+    let request = Process.command(program).with_arguments(arguments).with_working_directory(directory);
+    let command = request.with_timeout_ms(600_000).with_output_limit_bytes(16_777_216);
+    case command.run() {
+        Err(reason) -> failure(reason.message);
+        Ok(output) ->
+            if {
+                output.status == 0 -> true;
+                _ -> failure(
+                    String.concat(
+                        [
+                            directory,
+                            " ",
+                            program,
+                            " ",
+                            String.join(arguments, " "),
+                            "\n",
+                            output.stdout,
+                            output.stderr,
+                        ],
+                    ),
+                )
+            }
+    }.
+
+export_package(workspace: String, name: String, revision: String): Bool ->
+    let archive = String.concat([workspace, "/", name, ".tar"]);
+    let checkout = Environment.current_directory().append("/../").append(name);
+    let _printed = println(String.concat([name, " ", revision]));
+    let prefix = String.concat(["--prefix=", name, "/"]);
+    let arguments = ["--no-replace-objects", "archive", "--format=tar", "--output", archive, prefix, revision];
+    execute(checkout, "git", arguments) and execute(workspace, "tar", ["-xf", archive]).
+
+/**
+ * Single-file fmt parses modules and scripts without writing or demanding
+ * canonical formatting. ndarray extensions are compiled in generated modules.
+ */
+parse_files(compiler: String, root: String, files: List[String], count: Int): Bool ->
+    case files {
+        [] ->
+            let _printed = println(String.concat(["Parsed ", count.to_string(), " standalone files"]));
+            count > 0;
+        [path | rest] ->
+            if {
+                not (path.ends_with(".terl") or path.ends_with(".terls")) -> parse_files(compiler, root, rest, count);
+                path.contains("/terlan-ndarray/bindings/") and path.ends_with("_extension.terl") -> parse_files(compiler, root, rest, count);
+                execute(root, compiler, ["fmt", path]) -> parse_files(compiler, root, rest, count + 1);
+                _ -> false
+            }
+    }.
+
+check_sources(compiler: String, root: String, name: String): Bool ->
+    let binding_compiler = "TERLC=".append(compiler);
+    if {
+        name == "terlan-opencv" -> execute(root, "make", [binding_compiler, "opencv-generate"])
+            and execute(root.append("/generated"), compiler, ["check", "src"]);
+        name == "terlan-ndarray" -> execute(root, compiler, ["check", "src"])
+            and execute(root, "make", [binding_compiler, "generate"]);
+        _ -> execute(root, compiler, ["check", "src"])
+    }.
+
+check_package(compiler: String, workspace: String, name: String, revision: String): Bool ->
+    let root = workspace.append("/").append(name);
+    if {
+        not export_package(workspace, name, revision) -> false;
+        _ -> case Directory.files_recursive(root) {
+            Err(reason) -> failure(reason.message);
+            Ok(paths) ->
+                check_sources(compiler, root, name) and parse_files(compiler, root, paths, 0)
+        }
+    }.
+
+check_packages(compiler: String, workspace: String): Bool ->
+    check_package(compiler, workspace, "terlan-ndarray", "da714c6ccf048ed83731ca283e194f71145347be")
+        and check_package(
+            compiler,
+            workspace,
+            "terlan-opencv",
+            "d9ae8362c58cd77448abc0d0c30935413c5a04ef",
+        )
+        and check_package(
+            compiler,
+            workspace,
+            "terlan-polars",
+            "166cde6280d6cc3ccd7f6750a16daf0f10f86035",
+        )
+        and check_package(
+            compiler,
+            workspace,
+            "terlan-pytorch",
+            "ddcfb8cf0d607e994cd01237e1de2b6e4d3e3bdd",
+        ).
+
+run(compiler: String): Bool ->
+    case Directory.create_temporary("terlan-plugin-grammar-") {
+        Err(reason) -> failure(reason.message);
+        Ok(workspace) ->
+            let passed = check_packages(compiler, workspace);
+            case Directory.remove_all(workspace) {
+                Err(reason) -> failure(reason.message);
+                Ok(Unit) -> passed
+            }
+    }.
+
+entry(): Bool ->
+    case {Arguments.count(), Arguments.get(0)} {
+        {1, Some(compiler)} -> run(compiler);
+        _ -> failure("expected absolute path to candidate terlc")
+    }.
+
+assert(entry());
+Unit.

@@ -27,7 +27,6 @@
   ],
   "legacy_lanes": [
     {"lane": "axum-tokio", "workload": "http-crud-host-socket-reference", "status": "comparable-cached", "scales": [100, 1000], "artifact": "benchmarks/results/http-vm-vs-rust.latest.json"},
-    {"lane": "erlang-otp", "workload": "binary-and-framing", "status": "unsupported", "reason": "The removed OTP lane has no identical VM-owned codec or in-memory framing fixture."},
     {"lane": "axum-tokio", "workload": "adversarial-protocol", "status": "unsupported", "reason": "The cached HTTP framework report does not expose the same typed protocol failure taxonomy."}
   ]
 }

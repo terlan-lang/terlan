@@ -292,7 +292,7 @@ report(
     passed: Bool,
 ): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.release-example-projects-report.v1"))
+        .put("schema", Json.string("terlan.release-example-projects-report"))
         .put(
             "decision",
             Json.string(

@@ -18,6 +18,7 @@ fn free_variables_cover_structured_control_and_pattern_scopes() {
     let expression = CoreExpr::Try {
         body: Box::new(CoreExpr::Tuple(vec![CoreExpr::Var("protected".into())])),
         of_clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Tuple(vec![CorePattern::Var("bound".into())]),
             guard: Some(CoreExpr::BinaryOp {
                 operator: ">".into(),

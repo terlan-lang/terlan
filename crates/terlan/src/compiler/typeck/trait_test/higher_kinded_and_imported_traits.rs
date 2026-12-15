@@ -86,7 +86,7 @@ pub trait SecondMap[F[_, _]] {\n\
     (value: F[K, V]) map[K, V, U](f: (V) -> U): F[K, U].\n\
 }.\n\
 \n\
-pub impl SecondMap[Map] for Map {\n\
+pub impl SecondMap for Map {\n\
     (value: Map[K, V]) map(f: (V) -> U): Map[K, U] ->\n\
         new().\n\
 }.\n\
@@ -144,7 +144,7 @@ pub trait Monad[F[_]] extends Apply[F] {\n\
     (value: F[A]) flat_map[A, B](f: (A) -> F[B]): F[B].\n\
 }.\n\
 \n\
-pub impl Monad[Option] for Option {\n\
+pub impl Monad for Option {\n\
     (value: Option[A]) map(f: (A) -> B): Option[B] ->\n\
         case value {\n\
             None -> None;\n\
@@ -252,7 +252,7 @@ pub trait Visit[C, T] {\n\
     (collection: C) visit(callback: (T) -> Box[T]): Box[T].\n\
 }.\n\
 \n\
-pub impl Visit[provider_box.Box[T], T] for provider_box.Box[T] {\n\
+pub impl Visit[T] for provider_box.Box[T] {\n\
     (collection: Box[T]) visit(callback: (T) -> Box[T]): Box[T] ->\n\
         collection.\n\
 }.\n\
@@ -355,7 +355,7 @@ pub(super) fn syntax_output_rejects_positive_impl_conflicting_with_imported_nega
     let diagnostics = check_syntax_output_with_interface(
         "module imported_negative_conflict.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub impl JsonEncode[SecretKey] for SecretKey {\n\
+pub impl JsonEncode for SecretKey {\n\
     (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n",
         "module negative_provider.\n\
@@ -378,7 +378,7 @@ pub(super) fn syntax_output_accepts_positive_impl_when_imported_negative_impl_is
     let diagnostics = check_syntax_output_with_interface(
         "module private_negative_isolation.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub impl JsonEncode[SecretKey] for SecretKey {\n\
+pub impl JsonEncode for SecretKey {\n\
     (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n",
         "module negative_provider.\n\
@@ -400,7 +400,7 @@ pub impl not JsonEncode[SecretKey].\n",
         "module positive_provider.\n\
 pub opaque type SecretKey.\n\
 pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
-pub impl JsonEncode[SecretKey] for SecretKey {\n\
+pub impl JsonEncode for SecretKey {\n\
     (value: SecretKey) encode(): String.\n\
 }.\n",
     );
@@ -479,7 +479,7 @@ pub(super) fn syntax_output_rejects_positive_negative_trait_impl_conflict() {
         "module conflicting_negative_trait.\n\
 pub opaque type SecretKey.\n\
 pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
-pub impl JsonEncode[SecretKey] for SecretKey {\n\
+pub impl JsonEncode for SecretKey {\n\
     (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n",
@@ -509,7 +509,7 @@ pub opaque type Table[K, V].
 pub trait ToTable[Source, K, V] {
     (values: Source) to_table(): Table[K, V].
 }.
-pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
+pub impl ToTable[K, V] for List[{K, V}] {}.
 "#,
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");

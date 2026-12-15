@@ -36,7 +36,7 @@ fn release_failure_reproduction_writes_report() {
             .join("target/quality/release-failure-reproduction-report.json"),
     )
     .expect("read release failure reproduction report");
-    assert!(report.contains("terlan.release-failure-reproduction.v1"));
+    assert!(report.contains("terlan.release-failure-reproduction"));
     assert!(report.contains("release failure reproduction contract"));
     assert!(report.contains("reproduction_commands"));
     assert!(report.contains("adversarial_reproduction_fixtures"));

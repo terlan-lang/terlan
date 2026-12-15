@@ -27,8 +27,8 @@ use crate::runtime::vm::process::VmProcessId;
 #[cfg(test)]
 use crate::runtime::vm::pure_native::{PureNativeActorImportFailure, PureNativeIoWake};
 use crate::runtime::vm::pure_native::{
-    PureNativeActorTransfer, PureNativeCapabilityWait, PureNativeExecutionShard, PureNativeIoWait,
-    PureNativeSuspension, PureNativeTimerWait,
+    PureNativeActorImportOutcome, PureNativeActorTransfer, PureNativeCapabilityWait,
+    PureNativeExecutionShard, PureNativeIoWait, PureNativeSuspension, PureNativeTimerWait,
 };
 use crate::runtime::vm::scheduler::VmSchedulerClass;
 use crate::runtime::vm::scheduler_topology::{VmFixedActorRoute, VmSchedulerId};
@@ -56,6 +56,15 @@ const MAX_SCHEDULER_PANIC_DETAIL_BYTES: usize = 512;
 
 /// Result of one owner-thread entry or resume command.
 pub(super) enum OwnedInvocationStep {
+    Yielding {
+        route: VmFixedActorRoute,
+        owner: VmProcessId,
+        suspension: PureNativeSuspension,
+    },
+    Cancelled {
+        route: VmFixedActorRoute,
+        reason: String,
+    },
     Complete {
         route: VmFixedActorRoute,
         value: ReplValue,
@@ -151,12 +160,18 @@ impl OwnedMigrationImportFailure {
 enum ShardCommand {
     Begin {
         route: VmFixedActorRoute,
+        context: Option<Box<terlan_service_foundation::RequestContext>>,
+        work: Option<crate::service_foundation::RequestWorkScope>,
         target: crate::runtime::vm::pure_native::NativeCallTarget<'static>,
         args: Vec<ReplValue>,
         reply: SyncSender<Result<OwnedInvocationStep, String>>,
     },
     Drain {
         route: VmFixedActorRoute,
+    },
+    CancelWork {
+        work: crate::service_foundation::RequestWorkScope,
+        reply: Option<SyncSender<Result<(), String>>>,
     },
     #[cfg(test)]
     DetachMigration {
@@ -168,7 +183,7 @@ enum ShardCommand {
     ImportMigration {
         route: VmFixedActorRoute,
         transfer: PureNativeActorTransfer,
-        reply: SyncSender<Result<(), PureNativeActorImportFailure>>,
+        reply: SyncSender<Result<PureNativeActorImportOutcome, PureNativeActorImportFailure>>,
     },
     DetachRunnable {
         destination: VmSchedulerId,
@@ -191,6 +206,10 @@ enum ShardCommand {
     #[cfg(test)]
     CompletedCount {
         reply: SyncSender<u64>,
+    },
+    #[cfg(test)]
+    ProcessSnapshots {
+        reply: SyncSender<Vec<crate::runtime::vm::process::VmProcessSnapshot>>,
     },
     #[cfg(test)]
     PanicWhileOwning {
@@ -373,6 +392,8 @@ impl AotHandlerShardOwner {
         let (reply, response) = mpsc::sync_channel(1);
         if let Err(error) = self.send(ShardCommand::Begin {
             route,
+            context: crate::service_foundation::current_request_context().map(Box::new),
+            work: crate::service_foundation::current_request_work(),
             target: target.into(),
             args,
             reply,
@@ -459,6 +480,30 @@ impl AotHandlerShardOwner {
         receive(response, "cancel")?
     }
 
+    pub(super) fn cancel_work(
+        &self,
+        work: crate::service_foundation::RequestWorkScope,
+    ) -> Result<(), String> {
+        let (reply, response) = mpsc::sync_channel(1);
+        self.send(ShardCommand::CancelWork {
+            work,
+            reply: Some(reply),
+        })?;
+        receive(response, "cancel work")?
+    }
+
+    pub(super) fn cancel_work_detached(&self, work: crate::service_foundation::RequestWorkScope) {
+        let command = ShardCommand::CancelWork { work, reply: None };
+        if let Err(mpsc::TrySendError::Full(command)) = self.inbox.try_send(command) {
+            let inbox = self.inbox.clone();
+            let _ = thread::Builder::new()
+                .name("terlan-channel-cleanup".into())
+                .spawn(move || {
+                    let _ = inbox.send(command);
+                });
+        }
+    }
+
     /// Drop-time cancellation is asynchronous and cannot block the shard owner.
     pub(super) fn cancel_detached(
         &self,
@@ -516,7 +561,7 @@ impl AotHandlerShardOwner {
         &self,
         route: VmFixedActorRoute,
         transfer: PureNativeActorTransfer,
-    ) -> Result<(), OwnedMigrationImportFailure> {
+    ) -> Result<PureNativeActorImportOutcome, OwnedMigrationImportFailure> {
         let (reply, response) = mpsc::sync_channel(1);
         let command = ShardCommand::ImportMigration {
             route,
@@ -536,7 +581,7 @@ impl AotHandlerShardOwner {
             });
         }
         match receive(response, "import migration") {
-            Ok(Ok(())) => Ok(()),
+            Ok(Ok(outcome)) => Ok(outcome),
             Ok(Err(failure)) => Err(OwnedMigrationImportFailure {
                 reason: failure.reason().to_string(),
                 transfer: Some(Box::new(failure.into_transfer())),
@@ -633,6 +678,15 @@ impl AotHandlerShardOwner {
         let (reply, response) = mpsc::sync_channel(1);
         self.send(ShardCommand::CompletedCount { reply })?;
         receive(response, "completed count")
+    }
+
+    #[cfg(test)]
+    pub(super) fn process_snapshots(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::process::VmProcessSnapshot>, String> {
+        let (reply, response) = mpsc::sync_channel(1);
+        self.send(ShardCommand::ProcessSnapshots { reply })?;
+        receive(response, "process snapshots")
     }
 
     /// Injects one panic after acquiring a real actor mutator lease.

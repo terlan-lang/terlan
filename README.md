@@ -7,10 +7,9 @@ predictable software.
 
 It is designed for industrial systems across VM-hosted, web, native, and future
 embedded targets.
-The 0.0.8 release line uses the compiler-owned Rust `terlan-vm` as the default
-runtime direction. Terlan keeps the supervision, actor, mailbox,
-hot-reload, and fault-tolerance goals that made BEAM attractive, but the product
-runtime is no longer the old OTP/BEAM execution path.
+The default runtime, `terlan-vm`, runs native images and manages actor
+scheduling, mailboxes, supervision, and hot reload.
+
 Terlan favors explicit types, immutable data, pattern matching, readable
 functional pipelines, and target-specific standard libraries. Advanced features
 are being added where they make production code clearer: table-driven tests,
@@ -30,8 +29,7 @@ Current direction:
 
 - `terlc` is the compiler and project tool.
 - `terlan-vm` is the default runtime target under active hardening.
-- OTP/BEAM references are legacy inventory, semantics comparison material, or
-  migration checkpoints.
+- VM tests cover actor behavior, message delivery, and failure recovery.
 - JavaScript, Wasm, HTTP, native packages, editor tooling, and debugger support
   are active experimental surfaces.
 - Standard-library APIs must have executable coverage, adversarial tests where
@@ -331,39 +329,26 @@ inputs.
 
 ### Publication
 
-From a clean `main` checkout, run:
+Run this command from a clean `main` checkout.
 
 ```sh
-make publish VERSION=0.0.10
+make publish
 ```
 
-The command rejects uncommitted changes, runs local release validation, native
-platform checks, available sanitizers, and publication-controller regressions,
-then rechecks the source. It atomically pushes the validated commit and its
-annotated tag and waits for the public release. Local failures stop before any
-push. It never commits, stashes, or discards working files. `make publish-local-check`
-runs the local checks alone.
+Make reads the version from `workspace.package.version`. Run
+`make publish-local-check` for the release input tests, CI script checks,
+dependency audits and workflow lint alone. Submission requires an authenticated
+GitHub CLI.
 
-The tag version must match `workspace.package.version`. GitHub Actions runs
-`publish.yml`, waits for Compiler CI and Release validation on that exact commit,
-prepares the verified artifacts, and publishes them. Failed checks, changed tags,
-or mismatched evidence stop publication. Retry the workflow on the existing tag
-after an infrastructure failure; it reuses verified preparation and upload
-checkpoints. The tagged commit stays fixed even if `main` advances.
+`make publish` runs those checks and waits for Compiler CI and Release validation
+for the candidate revision. Release validation owns the platform builds,
+sanitizers and preparation of the sealed publication bundle. Inspect progress
+with `make release-status`.
 
-Local validation requires the repository's build/test tools, Go for workflow
-lint, and authenticated GitHub CLI for submission. The publication job supplies
-an Ubuntu 24.04 runner with Rust, Lean, Node 24/npm, and JDK 21 for artifact
-preparation and upload. `make release-status` remains available for inspecting
-validation from a clean `main` checkout.
-
-Preparation retains the verified hosted archives while refreshing stale local
-evidence, then restores those exact bytes before sealing the candidate.
-Retries reuse a checksummed download checkpoint for the same successful workflow
-runs and attempts; they still check live CI status and validate local bytes.
-The workflow's `publish-tag` step only verifies and uploads the prepared
-candidate; it never creates or pushes tags. Matching assets are reused after an
-interruption, and mismatches keep the release unpublished.
+After rechecking the source, the controller atomically pushes the commit and
+annotated version tag and waits for publication. The tag workflow verifies the
+tag, restores the sealed bundle and uploads its assets. Retry an interrupted
+upload on the existing tag. A mismatched asset stops publication.
 
 ## Documentation
 
@@ -379,7 +364,6 @@ Important design documents:
 - `docs/runtime/TVM_NATIVE_DATA_ABI_SPEC.md`
 - `docs/runtime/TERLAN_VM_OWNERSHIP.md`
 - `docs/runtime/TERLAN_VM_RUNTIME_CONCEPTS.md`
-- `docs/runtime/OTP_RUNTIME_EXIT.md`
 - `docs/runtime/EDITOR_DEBUGGER_SURFACE.md`
 
 Lean and formal-spec work are part of the long-term quality track. They are not

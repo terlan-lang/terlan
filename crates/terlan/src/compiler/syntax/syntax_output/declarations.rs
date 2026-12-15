@@ -167,6 +167,7 @@ pub(super) fn declaration_payload(
                 .constants
                 .iter()
                 .map(|constant| SyntaxImplConstOutput {
+                    docs: constant.docs.clone(),
                     name: constant.name.clone(),
                     annotation: constant.annotation.as_ref().map(type_output),
                     value: expr_output_with_span(&constant.value, constant.span.into()),
@@ -488,6 +489,7 @@ fn trait_method_output(method: &TraitMethodDecl) -> SyntaxTraitMethodOutput {
 ///   as normal declarations until trait conformance lowering resolves them.
 fn impl_method_output(method: &FunctionDecl) -> SyntaxImplMethodOutput {
     SyntaxImplMethodOutput {
+        docs: method.docs.clone(),
         name: method.name.clone(),
         has_receiver: method.has_receiver,
         generic_params: method.generic_params.clone(),

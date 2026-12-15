@@ -5,6 +5,7 @@ pub(super) struct TraitImplSignatureContext<'a> {
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) aliases: &'a HashMap<String, TypeAlias>,
     pub(super) type_refs: &'a HashMap<String, String>,
+    pub(super) local_types: &'a HashMap<String, QualifiedTypeName>,
     pub(super) require_implementation: bool,
 }
 
@@ -34,6 +35,7 @@ pub(super) fn check_parsed_trait_impl_signature(
         alias_names,
         aliases,
         type_refs,
+        local_types,
         require_implementation,
     } = context;
     let Some(trait_signature) = trait_map.get(&impl_decl.target.name) else {
@@ -192,7 +194,13 @@ pub(super) fn check_parsed_trait_impl_signature(
                 });
             }
             if !found_type.trim().is_empty()
-                && !trait_impl_type_equal(expected_type, found_type, alias_names, aliases)
+                && !trait_impl_type_equal(
+                    expected_type,
+                    found_type,
+                    alias_names,
+                    aliases,
+                    local_types,
+                )
             {
                 diagnostics.push(Diagnostic {
                     span: method.span,
@@ -215,6 +223,7 @@ pub(super) fn check_parsed_trait_impl_signature(
                 &method.return_type,
                 alias_names,
                 aliases,
+                local_types,
             )
         {
             diagnostics.push(Diagnostic {
@@ -256,6 +265,7 @@ fn trait_impl_type_equal(
     found: &str,
     alias_names: &HashSet<String>,
     aliases: &HashMap<String, TypeAlias>,
+    local_types: &HashMap<String, QualifiedTypeName>,
 ) -> bool {
     if trait_type_text_equal(expected, found) {
         return true;
@@ -270,5 +280,8 @@ fn trait_impl_type_equal(
         return false;
     };
 
-    expand_type_aliases(&expected, aliases) == expand_type_aliases(&found, aliases)
+    // Local alias bodies can reintroduce unqualified struct arguments after
+    // the two method signatures have already been qualified.
+    let canonical = |ty| qualify_type_names(&expand_type_aliases(ty, aliases), local_types);
+    canonical(&expected) == canonical(&found)
 }

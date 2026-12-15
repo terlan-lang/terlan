@@ -176,6 +176,12 @@ mod commands;
     feature = "editor-lsp"
 ))]
 mod compiler_timings;
+#[cfg(any(
+    test,
+    feature = "editor-lsp",
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen"
+))]
 mod compiler_workers;
 
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

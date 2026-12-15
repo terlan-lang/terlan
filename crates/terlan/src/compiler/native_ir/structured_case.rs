@@ -31,6 +31,8 @@ mod string;
 mod suspending;
 mod tagged_union;
 mod type_disjoint;
+mod widen;
+pub(super) use widen::widen_control_value;
 #[path = "structured_case/type_support.rs"]
 mod type_support;
 #[cfg(test)]
@@ -48,7 +50,7 @@ use tagged_union::{
     TaggedUnionPattern,
 };
 pub(super) use type_support::{
-    canonical_atom_union, canonical_control_type, canonical_scrutinee_type, control_type_covers,
+    canonical_alias_union, canonical_control_type, canonical_scrutinee_type, control_type_covers,
     control_types_equivalent, merge_control_types,
 };
 use type_support::{

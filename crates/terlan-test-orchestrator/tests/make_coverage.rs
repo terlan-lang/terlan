@@ -467,11 +467,6 @@ fn release_refresh_keeps_shared_gate_nodes_inside_one_live_make_graph() {
         ".PHONY: publish-evidence-source-prerequisites",
         "\n.PHONY: release release-plan",
     );
-    let multicore = make_block(
-        &source,
-        ".PHONY: vm-multicore-publish-prerequisites",
-        "\nvm-multicore-publish-check:",
-    );
     let suite = make_block(
         &source,
         "ifneq ($(strip $(TERLAN_RUST_COVERAGE_CONTEXT)),)",
@@ -494,25 +489,22 @@ fn release_refresh_keeps_shared_gate_nodes_inside_one_live_make_graph() {
             r#"{gates}
 CARGO := cargo --locked
 {graph_timeout}
-VM_MULTICORE_PUBLISH_LOCAL_GATES := normal native
-AOT_RELEASE_LOCAL_GATES := normal ignored
 AOT_RELEASE_CARGO_CHECK := test ! -s target/publication-source-failure && $(CARGO) check -p terlan
 vm-multicore-release-contract-check:
 tvm-aot-release-closeout-contract-check:
+vm-actor-mutator-ownership-check: normal native
+tvm-aot-lowering-coverage-check: normal ignored
 terlan-release-promotion-bootstrap:
 {publication}
-{multicore}
 TERLAN_VALIDATOR_BUILD_JOBS := 1
 RELEASE_VERSION := fixture
 RELEASE_EVIDENCE_GATES := normal release-only release-generated-artifacts-check rust-test-suite
-.PHONY: check-gates release-only check release-evidence-refresh release-evidence-compose rust-test-suite terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-self-validation-bootstrap terlan-release-closeout-image-bootstrap
+.PHONY: check-gates release-only check release-evidence-refresh release-evidence-compose rust-test-suite terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-self-validation-bootstrap
 terlan-compiler-bootstrap:
 terlan-quality-tools-bootstrap:
 	@echo quality >> target/bootstraps
 terlan-self-validation-bootstrap:
 	@echo validators >> target/bootstraps
-terlan-release-closeout-image-bootstrap:
-	@echo release >> target/bootstraps
 terlan-release-closeout-bootstrap:
 release-generated-artifacts-check:
 check-gates: gates
@@ -595,7 +587,7 @@ hosted-change-source: normal
         .map(String::from)
         .collect::<Vec<_>>();
     bootstraps.sort();
-    assert_eq!(bootstraps, ["quality", "release", "validators"]);
+    assert_eq!(bootstraps, ["quality", "validators"]);
     let suite: Value = serde_json::from_slice(
         &fs::read(root.join("target/quality/rust-test-suite-report.json")).unwrap(),
     )

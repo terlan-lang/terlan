@@ -168,6 +168,7 @@ fn unreachable_result() -> CoreExpr {
 
 fn variant(name: &str, fields: &[&str], body: CoreExpr) -> CoreCaseClause {
     CoreCaseClause {
+        binding_success: false,
         pattern: CorePattern::Constructor {
             name: name.into(),
             constructor_identity: Some(format!("{MODULE}.{name}")),

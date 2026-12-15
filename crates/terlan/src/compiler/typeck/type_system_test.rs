@@ -6,6 +6,36 @@ use super::super::test_support::check_syntax_output;
 use super::*;
 
 #[test]
+fn generic_record_widening_preserves_readonly_singletons() {
+    let record = |id, readonly| {
+        Type::Map(vec![MapFieldType {
+            key: "id".into(),
+            value: Type::LiteralInt(id),
+            required: true,
+            readonly,
+        }])
+    };
+    let inferred = Type::List(Box::new(Type::Union(vec![
+        record(1, false),
+        record(100, false),
+    ])));
+    assert_eq!(
+        widen_type_var_binding(inferred),
+        Type::List(Box::new(Type::Map(vec![MapFieldType {
+            key: "id".into(),
+            value: Type::Int,
+            required: true,
+            readonly: false,
+        }])))
+    );
+    assert_eq!(widen_type_var_binding(record(1, true)), record(1, true));
+    assert_eq!(
+        widen_type_var_binding(Type::LiteralAtom("tag".into())),
+        Type::LiteralAtom("tag".into())
+    );
+}
+
+#[test]
 fn structural_record_is_assignable_to_the_javascript_object_type() {
     let record = Type::Map(vec![MapFieldType {
         key: "title".into(),

@@ -5,8 +5,9 @@ module std.system.Process.
 
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Option, Result}.
+import std.vm.Bytes.
 
 /**
  * One environment variable overlaid on the child process environment.
@@ -416,3 +417,81 @@ pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessEr
             program = "",
         ),
     ).
+
+/**
+ * A live command bound to the actor that opened it. Close after exit or failure.
+ * The actor also releases outstanding streams when it terminates.
+ */
+pub struct Stream {
+    #id: Int,
+    #generation: Int,
+}.
+
+/**
+ * A single stdout or stderr data block, an empty pending notification, or exit with status.
+ * Each pipe preserves its own byte order. Status is meaningful only for source "exit".
+ */
+pub struct Chunk {
+    source: String,
+    data: Bytes,
+    status: Int,
+}.
+
+/**
+ * Internal process capability request including the caller's maximum chunk size.
+ */
+struct StreamRequest {
+    command: Command,
+    chunk_bytes: Int,
+}.
+
+/**
+ * Internal actor-owned read or close request.
+ */
+struct StreamAction {
+    id: Int,
+    generation: Int,
+    close: Bool,
+}.
+
+/**
+ * Register the child with the VM before returning its owner-checked handle.
+ */
+@compiler.intrinsic
+open_stream(request: StreamRequest): Result[Stream, ProcessError] ->
+    Err(
+        ProcessError(
+            code = InvalidRequest,
+            message = "Streaming unavailable",
+            program = request.command.program,
+        ),
+    ).
+
+/**
+ * Read one event or release a handle through the same resource registry.
+ */
+@compiler.intrinsic
+stream_step(action: StreamAction): Result[Chunk, ProcessError] ->
+    Err(ProcessError(code = InvalidRequest, message = "Streaming unavailable", program = "")).
+
+/**
+ * Start a streaming command on Linux or macOS. Choose 1 through 65536 bytes per read.
+ * The combined output limit and wall-clock deadline apply throughout the child lifetime.
+ */
+pub (command: Command) stream(chunk_bytes: Int): Result[Stream, ProcessError] ->
+    open_stream(StreamRequest(command = command, chunk_bytes = chunk_bytes)).
+
+/**
+ * Read one chunk. A pending result gives the caller a cancellation check while the child is idle.
+ */
+pub (stream: Stream) next_chunk(): Result[Chunk, ProcessError] ->
+    stream_step(StreamAction(id = stream.#id, generation = stream.#generation, close = false)).
+
+/**
+ * Terminate any remaining child, join its reader and invalidate the handle.
+ */
+pub (stream: Stream) close(): Result[Unit, ProcessError] ->
+    case stream_step(StreamAction(id = stream.#id, generation = stream.#generation, close = true)) {
+        Ok(_) -> Ok(Unit);
+        Err(reason) -> Err(reason)
+    }.

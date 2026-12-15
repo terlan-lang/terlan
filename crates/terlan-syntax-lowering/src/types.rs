@@ -11,7 +11,7 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
             .collect::<Result<Vec<_>>>()
     };
     match rule(node) {
-        Some("TypeExpr" | "ReceiverType" | "TypeLiteral" | "Constraint" | "TraitRef") => {
+        Some("TypeExpr" | "ReceiverType" | "TypeLiteral" | "TraitRef") => {
             let child = children
                 .first()
                 .ok_or_else(|| error(node, "missing type"))?;

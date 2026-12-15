@@ -1,0 +1,31 @@
+/**
+ * Verify the measured reports used by the multicore release composer.
+ */
+module release_closeout.MulticoreEvidence.
+
+import release_reports.ReportContract.
+import std.core.Result.{Ok}.
+import std.crypto.Hash.
+import std.data.Json.
+
+matches(evidence: Json, key: String, source: String, schema: String): Bool ->
+    when {
+        Ok(entry) <- evidence.get(key);
+        Ok(digest) <- entry.get("sha256");
+        Ok(expected) <- digest.as_string();
+        Ok(report) <- Json.parse(source)
+    } else {
+        _ -> false
+    };
+    ReportContract.passed(report, schema) and Hash.sha256(source) == expected.
+
+pub matches_reports(closeout: String, memory: String, sanitizer: String): Bool ->
+    when {
+        Ok(report) <- Json.parse(closeout);
+        Ok(evidence) <- report.get("evidence")
+    } else {
+        _ -> false
+    };
+    ReportContract.passed(report, ReportContract.multicore_closeout())
+        and matches(evidence, "memory_model", memory, ReportContract.memory_model())
+        and matches(evidence, "thread_sanitizer", sanitizer, ReportContract.multicore_sanitizer()).

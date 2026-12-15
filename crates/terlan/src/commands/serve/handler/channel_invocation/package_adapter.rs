@@ -57,6 +57,10 @@ impl<Event: Copy + Debug + Send> CallbackInvocation<Event> for AotChannelInvocat
         self.cancel_pending(reason)
     }
 
+    fn finish_work(&mut self) -> Result<(), String> {
+        self.finish_work()
+    }
+
     async fn invoke_streaming(
         &mut self,
         event: Event,
@@ -64,21 +68,29 @@ impl<Event: Copy + Debug + Send> CallbackInvocation<Event> for AotChannelInvocat
         args: Vec<NativeValue>,
     ) -> Result<AotChannelCallbackState, String> {
         self.require_idle(event)?;
+        self.prepare_work()?;
         let Some(callback) = callback else {
             return self.invoke(event, None, Vec::new());
         };
-        let step = self
-            .runtime
-            .begin_callable_invocation(
-                &self.router_module,
-                callback,
-                args.into_iter().map(from_native).collect(),
-            )
-            .map_err(|error| self.callback_error(event, error))?;
-        let step = AotHandlerRuntime::advance_suspendable_step(step)
-            .await
-            .map_err(|error| self.callback_error(event, error))?;
-        self.finish_step(event, step)
+        crate::service_foundation::with_request_context_and_work(
+            self.context.clone(),
+            Some(self.work.clone()),
+            async {
+                let step = self
+                    .runtime
+                    .begin_callable_invocation(
+                        &self.router_module,
+                        callback,
+                        args.into_iter().map(from_native).collect(),
+                    )
+                    .map_err(|error| self.callback_error(event, error))?;
+                let step = AotHandlerRuntime::advance_suspendable_step(step)
+                    .await
+                    .map_err(|error| self.callback_error(event, error))?;
+                self.finish_step(event, step)
+            },
+        )
+        .await
     }
 
     async fn resume_streaming(
@@ -86,9 +98,16 @@ impl<Event: Copy + Debug + Send> CallbackInvocation<Event> for AotChannelInvocat
         wake: Self::Wake,
     ) -> Result<AotChannelCallbackState, String> {
         let (event, invocation) = self.take_pending()?;
-        let step = AotHandlerRuntime::advance_suspendable_step(invocation.resume(wake)?)
-            .await
-            .map_err(|error| self.callback_error(event, error))?;
-        self.finish_step(event, step)
+        crate::service_foundation::with_request_context_and_work(
+            self.context.clone(),
+            Some(self.work.clone()),
+            async {
+                let step = AotHandlerRuntime::advance_suspendable_step(invocation.resume(wake)?)
+                    .await
+                    .map_err(|error| self.callback_error(event, error))?;
+                self.finish_step(event, step)
+            },
+        )
+        .await
     }
 }

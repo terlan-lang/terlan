@@ -300,6 +300,9 @@ pub(super) fn infer_syntax_receiver_method_call(
             &mut trial_subst,
         ) {
             Ok(ty) => {
+                if let Some(provider) = &candidate.imported_from {
+                    crate::terlan_typeck::checked_receiver_calls::used_provider(provider);
+                }
                 let adapters = adapted.map_or_else(Default::default, |adapted| adapted.adapters);
                 let primitive_provider = candidate.imported_from.as_deref().is_some_and(|module| {
                     crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
@@ -619,10 +622,25 @@ fn visible_receiver_trait_names<'a>(method: &str, ctx: &'a ExprInferContext<'_>)
                     ) == *trait_name
                 });
             (!canonical_is_imported_under_alias
-                && signature
+                && (signature
                     .methods
                     .get(method)
-                    .is_some_and(|signature| signature.has_receiver))
+                    .is_some_and(|signature| signature.has_receiver)
+                    || ctx
+                        .current_bounds
+                        .iter()
+                        .any(|bound| bound.trait_name == *trait_name)
+                        && collect_trait_methods_with_inheritance(
+                            ctx.trait_signatures,
+                            trait_name,
+                            &mut HashMap::new(),
+                            &mut HashSet::new(),
+                        )
+                        .is_some_and(|methods| {
+                            methods
+                                .get(method)
+                                .is_some_and(|method| method.has_receiver)
+                        })))
             .then_some(trait_name.as_str())
         })
         .collect::<Vec<_>>();
@@ -760,6 +778,7 @@ fn infer_trait_receiver_method_call(
             success
         {
             if let Some(expr) = expr {
+                crate::terlan_typeck::checked_receiver_calls::used_provider(&provider_module);
                 crate::terlan_typeck::checked_receiver_calls::record_trait_provider(
                     expr,
                     &provider_module,
@@ -895,6 +914,7 @@ pub(super) fn infer_syntax_primitive_receiver_method_call(
                 Type::Binary => "std.core.String",
                 _ => return Some(ty),
             };
+            crate::terlan_typeck::checked_receiver_calls::used_provider(module);
             let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
                 module,
                 method,

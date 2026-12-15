@@ -5,3 +5,6 @@ version = "0.0.9"
 [build]
 source_roots = ["src"]
 artifact = "library"
+
+[dependencies]
+release_reports = { path = "../self_validation/release_reports" }

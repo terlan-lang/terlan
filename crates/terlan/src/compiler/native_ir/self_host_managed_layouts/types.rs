@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use super::*;
+use crate::compiler::native_ir::standard_abi;
 
 pub(super) fn inventory_tuple_layouts(
     ty: &AbiType,
@@ -152,11 +153,9 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
             _ => None,
         });
     }
-    match (short, ty.arguments.as_slice()) {
-        ("Process" | "Entry" | "Monitor" | "ResourceKind" | "Resource", [_]) => {
-            Ok(Some(NativeType::Int))
-        }
-        ("Message", [payload]) => native_type_of(payload),
+    match ty.arguments.as_slice() {
+        [_] if standard_abi::process_handle(&ty.constructor) => Ok(Some(NativeType::Int)),
+        [payload] if standard_abi::message(&ty.constructor) => native_type_of(payload),
         _ if !context_free_closed(ty) => Ok(None),
         _ => Ok(Some(NativeType::ManagedRef(
             SemanticTypeId::from_canonical(&type_contract(ty, "")?)
@@ -631,11 +630,11 @@ pub(super) fn managed_field_type_of(
             _ => reference(&type_contract(ty, module_name)?)?,
         });
     }
-    match (short, ty.arguments.as_slice()) {
-        ("Process" | "Entry" | "Monitor" | "ResourceKind" | "Resource", [_]) => {
-            Ok(ManagedFieldType::Int)
+    match ty.arguments.as_slice() {
+        [_] if standard_abi::process_handle(&ty.constructor) => Ok(ManagedFieldType::Int),
+        [payload] if standard_abi::message(&ty.constructor) => {
+            managed_field_type_of(payload, module_name)
         }
-        ("Message", [payload]) => managed_field_type_of(payload, module_name),
         _ => reference(&type_contract(ty, module_name)?),
     }
 }
@@ -765,4 +764,39 @@ pub(super) fn is_nominal_identity(identity: &str) -> bool {
                 .is_some_and(|character| character == '_' || character.is_ascii_alphabetic())
                 && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
         })
+}
+
+#[cfg(test)]
+#[test]
+fn qualified_user_handles_keep_their_reference_in_values_and_fields() {
+    for name in [
+        "Process",
+        "Entry",
+        "ResourceKind",
+        "Resource",
+        "Monitor",
+        "Message",
+    ] {
+        let ty = parse_type(&format!("user.{name}[Int]")).unwrap();
+        let expected = SemanticTypeId::from_canonical(&format!("Apply(user.{name};Int)")).unwrap();
+        assert_eq!(
+            native_type_of(&ty).unwrap(),
+            Some(NativeType::ManagedRef(expected))
+        );
+        assert_eq!(
+            managed_field_type_of(&ty, "user").unwrap(),
+            ManagedFieldType::Reference(expected)
+        );
+        let module = if name == "Message" {
+            "std.vm.Message"
+        } else {
+            "std.vm.Process"
+        };
+        let standard = parse_type(&format!("{module}.{name}[Int]")).unwrap();
+        assert_eq!(native_type_of(&standard).unwrap(), Some(NativeType::Int));
+        assert_eq!(
+            managed_field_type_of(&standard, "user").unwrap(),
+            ManagedFieldType::Int
+        );
+    }
 }

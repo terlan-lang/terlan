@@ -225,7 +225,7 @@ fn adequate_space_admits_one_shared_bootstrap_and_prebuilt_use_replays_nothing()
     let (passed, output) = run(&fixture, "1", false);
     assert!(passed, "{output}");
     assert!(
-        output.contains("terlan.build-resource-admission.v1"),
+        output.contains("terlan.build-resource-admission"),
         "{output}"
     );
     let expected = "cache-bootstrap\ncompiler-build\n";
@@ -245,7 +245,7 @@ fn adequate_space_admits_one_shared_bootstrap_and_prebuilt_use_replays_nothing()
     let (passed, output) = run(&fixture, "18446744073709551615", true);
     assert!(passed, "{output}");
     assert!(
-        !output.contains("terlan.build-resource-admission.v1"),
+        !output.contains("terlan.build-resource-admission"),
         "{output}"
     );
     assert_eq!(

@@ -53,33 +53,33 @@ fixture_metadata(): Json ->
 
 write_fixture_files(root: String): Bool ->
     write_texts(
-    root,
-    [
-        {"README.md", "fixture\n"},
-        {"CHANGELOG.md", "## 0.0.7\n\nfixture\n"},
-        {"std/core.terl", "std/core.terl\n"},
-        {"docs/index.md", "docs/index.md\n"},
-        {"docs/release/PUBLISHABLE_DOCUMENTATION.tsv", "path\ndocs/index.md\n"},
-        {"editors/editor.json", "editors/editor.json\n"},
-        {"tree-sitter-terlan/grammar.js", "tree-sitter-terlan/grammar.js\n"},
-        {"benchmarks/http.baseline.json", "{}\n"},
-        {
-            "target/quality/self-test-report.json",
-            "{\"schema\":\"terlan.release-self-test.v1\",\"decision\":\"pass\"}\n",
-        },
-        {
-            "target/quality/release-candidate-plan.json",
-            "{\"schema\":\"terlan.release-candidate-plan.v1\",\"version\":\"0.0.7\",\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n",
-        },
-        {"dist/terlc-linux-x86_64.tar.gz", "archive"},
-        {
-            "dist/terlc-linux-x86_64.tar.gz.sha256",
-            "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3  terlc-linux-x86_64.tar.gz\n",
-        },
-        {"dist/terlan-vm", "vm"},
-        {"dist/terlan-native-worker", "native-worker"},
-    ],
-)
+        root,
+        [
+            {"README.md", "fixture\n"},
+            {"CHANGELOG.md", "## 0.0.7\n\nfixture\n"},
+            {"std/core.terl", "std/core.terl\n"},
+            {"docs/index.md", "docs/index.md\n"},
+            {"docs/release/PUBLISHABLE_DOCUMENTATION.tsv", "path\ndocs/index.md\n"},
+            {"editors/editor.json", "editors/editor.json\n"},
+            {"tree-sitter-terlan/grammar.js", "tree-sitter-terlan/grammar.js\n"},
+            {"benchmarks/http.baseline.json", "{}\n"},
+            {
+                "target/quality/self-test-report.json",
+                "{\"schema\":\"terlan.release-self-test\",\"decision\":\"pass\"}\n",
+            },
+            {
+                "target/quality/release-candidate-plan.json",
+                "{\"schema\":\"terlan.release-candidate-plan\",\"version\":\"0.0.7\",\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n",
+            },
+            {"dist/terlc-linux-x86_64.tar.gz", "archive"},
+            {
+                "dist/terlc-linux-x86_64.tar.gz.sha256",
+                "0eb3e36bfb24dcd9bb1d1bece1531216b59539a8fde17ee80224af0653c92aa3  terlc-linux-x86_64.tar.gz\n",
+            },
+            {"dist/terlan-vm", "vm"},
+            {"dist/terlan-native-worker", "native-worker"},
+        ],
+    )
         and atomic_json(root, "dist/terlan-release.json", fixture_metadata()).
 
 write_texts(root: String, values: List[{String, String}]): Bool ->

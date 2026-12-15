@@ -8,7 +8,7 @@ pub struct Worker {
     enabled: Bool,
 }.
 
-pub impl Finish[Worker, Bool, Int] for Worker {
+pub impl Finish[Bool, Int] for Worker {
     (worker: Worker) finish(previous: Bool, count: Int): Result[Snapshot[Bool], Int] ->
         Ok(Snapshot(state = worker.enabled and previous)).
 }.

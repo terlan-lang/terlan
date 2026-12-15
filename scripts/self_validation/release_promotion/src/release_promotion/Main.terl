@@ -6,6 +6,7 @@ module release_promotion.Main.
 import release_promotion.CandidateFiles.{basename}.
 import release_promotion.CandidateInputs.Inputs.
 import release_promotion.{CandidateEvidenceTest, CandidateFixture, CandidateInputs, Preflight, PreparationCommands, PreparationGraphTest, PreparationOwnerTest, ProcessActivityTest, PublicationBundle, PublicationCacheTest, PublicationChecks, PublicationPlan, Readiness}.
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -176,7 +177,7 @@ build_payload(root: String, inputs: Inputs): DocumentResult ->
                     _ -> DocumentResult(
                         valid = true,
                         document = Json.object()
-                            .put("schema", Json.string("terlan.release-candidate.v1"))
+                            .put("schema", Json.string(ReportContract.candidate()))
                             .put("version", Json.string(version))
                             .put("source_revision", Json.string(revision))
                             .put("target_triples", Json.array().push(Json.string(target)))
@@ -351,7 +352,7 @@ write_report(root: String, candidate: Json, synthetic: Bool): Bool ->
                 );
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.release-promotion-pipeline.v1"))
+                    .put("schema", Json.string("terlan.release-promotion-pipeline"))
                     .put("decision", Json.string("pass"))
                     .put("synthetic_fixture", Json.bool(synthetic))
                     .put("sealed_manifest", Json.string("dist/release-candidate.json"))
@@ -490,7 +491,7 @@ self_test(root: String, report: Bool): Bool ->
             let stale_report =
                 case File.write_text(
                     child(fixture, "target/quality/self-test-report.json"),
-                    "{\"schema\":\"terlan.release-self-test.v1\",\"decision\":\"fail\"}\n",
+                    "{\"schema\":\"terlan.release-self-test\",\"decision\":\"fail\"}\n",
                 ) {
                     Err(_reason) -> false;
                     Ok(_written) ->
@@ -500,7 +501,7 @@ self_test(root: String, report: Bool): Bool ->
             let report_restored =
                 case File.write_text(
                     child(fixture, "target/quality/self-test-report.json"),
-                    "{\"schema\":\"terlan.release-self-test.v1\",\"decision\":\"pass\"}\n",
+                    "{\"schema\":\"terlan.release-self-test\",\"decision\":\"pass\"}\n",
                 ) {
                     Ok(_written) -> true;
                     Err(_reason) -> false

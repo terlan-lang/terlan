@@ -25,6 +25,7 @@ pub(super) fn transition_status(operation: NativeTransitionOperation) -> i32 {
         NativeTransitionOperation::Receive => status::RECEIVE,
         NativeTransitionOperation::ReceiveTyped => status::RECEIVE_TYPED,
         NativeTransitionOperation::Spawn => status::SPAWN,
+        NativeTransitionOperation::SpawnDetached => status::SPAWN_DETACHED,
         NativeTransitionOperation::Timer => status::TIMER,
         NativeTransitionOperation::Link => status::LINK,
         NativeTransitionOperation::Unlink => status::UNLINK,
@@ -53,6 +54,8 @@ pub(super) fn transition_flags(
     let received = status_flag(builder, call_status, status::RECEIVE);
     let typed_received = status_flag(builder, call_status, status::RECEIVE_TYPED);
     let spawned = status_flag(builder, call_status, status::SPAWN);
+    let detached = status_flag(builder, call_status, status::SPAWN_DETACHED);
+    let spawned = builder.ins().bor(spawned, detached);
     let timed = status_flag(builder, call_status, status::TIMER);
     let linked = status_flag(builder, call_status, status::LINK);
     let unlinked = status_flag(builder, call_status, status::UNLINK);

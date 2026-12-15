@@ -22,6 +22,8 @@ pub struct Executor<E> {
     pub pending: Option<Wait>,
     pub cancellations: Vec<String>,
     pub cancel_error: bool,
+    pub finished_work: usize,
+    pub finish_work_error: bool,
     pub wait_error: bool,
     pub resume_error: bool,
     pub resume_wait: Option<Wait>,
@@ -50,6 +52,8 @@ impl<E> Default for Executor<E> {
             pending: None,
             cancellations: Vec::new(),
             cancel_error: false,
+            finished_work: 0,
+            finish_work_error: false,
             wait_error: false,
             resume_error: false,
             resume_wait: None,
@@ -159,6 +163,15 @@ impl<E: Copy + Debug + Send> CallbackInvocation<E> for Executor<E> {
         self.cancellations.push(reason);
         if self.cancel_error {
             Err("cancel failed".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn finish_work(&mut self) -> Result<(), String> {
+        self.finished_work += 1;
+        if self.finish_work_error {
+            Err("work cleanup failed".into())
         } else {
             Ok(())
         }

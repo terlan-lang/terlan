@@ -3,6 +3,76 @@
 use super::*;
 
 #[test]
+fn bare_atom_and_same_tagged_tuple_preserve_distinct_union_variants() {
+    for union in ["MissingField | FieldDetail", "FieldDetail | MissingField"] {
+        let provider = format!(
+            r#"module tagged_union.Provider.
+pub type MissingField.
+pub type FieldDetail = {{MissingField, field: String}}.
+pub type Problem = {union}.
+"#
+        );
+        let modules = crate::compiler::native_ir::source_constructor_test::check_sources(&[
+            r#"module tagged_union.Consumer.
+import tagged_union.Provider.{MissingField, FieldDetail, Problem}.
+struct Holder { problem: Problem }.
+describe(value: Problem): String -> case value {
+    MissingField -> "bare";
+    {MissingField, name} -> name
+}.
+reverse(value: Problem): String -> case value {
+    {MissingField, name} -> name;
+    MissingField -> "bare"
+}.
+wrapped(value: Problem): String ->
+    let holder = Holder { problem: value };
+    describe(holder.problem).
+pub check(): Bool ->
+    describe(MissingField) == "bare" and describe(FieldDetail("title")) == "title" and
+    reverse(MissingField) == "bare" and reverse(FieldDetail("title")) == "title" and
+    wrapped(MissingField) == "bare" and wrapped(FieldDetail("title")) == "title".
+"#,
+            &provider,
+        ]);
+        let mut names = HashMap::new();
+        for encoded in modules.iter().flat_map(|module| &module.managed_layouts) {
+            let descriptor =
+                crate::runtime::native_image::managed::decode_aggregate_layout(encoded)
+                    .expect("valid managed layout");
+            if let Some(name) = descriptor.variant_name() {
+                let key = (descriptor.canonical_type().to_owned(), name.to_owned());
+                if let Some(previous) = names.insert(key, descriptor.discriminant()) {
+                    assert_eq!(
+                        previous,
+                        descriptor.discriminant(),
+                        "variant ABI names must be unique"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn named_atom_tagged_tuple_patterns_execute_like_structural_patterns() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"module tagged_pattern.Consumer.
+import tagged_pattern.Provider.{MissingField, FieldDetail}.
+named(value: FieldDetail): String -> case value { FieldDetail(name) -> name }.
+structural(value: FieldDetail): String -> case value { {MissingField, name} -> name }.
+pub check(): Bool ->
+    named(FieldDetail("title")) == "title" and
+    structural(FieldDetail("title")) == "title".
+"#,
+        r#"module tagged_pattern.Provider.
+pub type MissingField.
+pub type FieldDetail = {MissingField, field: String}.
+pub type Problem = MissingField | FieldDetail.
+"#,
+    ]);
+}
+
+#[test]
 fn only_the_qualified_standard_list_uses_builtin_storage() {
     let inventory = HashMap::new();
     let scope = AliasScope {
@@ -18,24 +88,36 @@ fn only_the_qualified_standard_list_uses_builtin_storage() {
         };
         assert_eq!(resolve_type(&user_type), user_type);
     }
-    let standard = CoreType::Apply {
-        constructor: "std.collections.List.List".into(),
-        args: vec![CoreType::Int],
-    };
-    assert_eq!(
-        resolve_type(&standard),
-        CoreType::List(Box::new(CoreType::Int))
-    );
-    let nested = CoreType::Apply {
-        constructor: "std.collections.List.List".into(),
-        args: vec![standard],
-    };
-    let resolved = resolve_type(&nested);
-    assert_eq!(
-        resolved,
-        CoreType::List(Box::new(CoreType::List(Box::new(CoreType::Int))))
-    );
-    assert_eq!(resolve_type(&resolved), resolved);
+    let names = ["std.collections.List", "std.collections.List.List"];
+    for constructor in names {
+        let standard = CoreType::Apply {
+            constructor: constructor.into(),
+            args: vec![CoreType::Int],
+        };
+        assert_eq!(
+            resolve_type(&standard),
+            CoreType::List(Box::new(CoreType::Int))
+        );
+        for args in [vec![], vec![CoreType::Int, CoreType::Int]] {
+            let malformed = CoreType::Apply {
+                constructor: constructor.into(),
+                args,
+            };
+            assert_eq!(resolve_type(&malformed), malformed);
+        }
+        for outer in names {
+            let nested = CoreType::Apply {
+                constructor: outer.into(),
+                args: vec![standard.clone()],
+            };
+            let resolved = resolve_type(&nested);
+            assert_eq!(
+                resolved,
+                CoreType::List(Box::new(CoreType::List(Box::new(CoreType::Int))))
+            );
+            assert_eq!(resolve_type(&resolved), resolved);
+        }
+    }
 }
 
 #[test]
@@ -48,6 +130,7 @@ fn generic_parameters_shadow_aliases_without_hiding_qualified_references() {
             params: Vec::new(),
             body: CoreType::Int,
             recursive: false,
+            record_pattern_keys: None,
         },
     )]);
     let parameters = vec!["Events".into()];
@@ -95,6 +178,7 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
             .concat(),
         ),
         recursive: false,
+        record_pattern_keys: None,
     };
     let inventory = HashMap::from([
         (
@@ -108,6 +192,7 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
                     CoreType::AtomLiteral("cancel".into()),
                 ]),
                 recursive: false,
+                record_pattern_keys: None,
             },
         ),
         (
@@ -188,6 +273,7 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
                     },
                 ]),
                 recursive: false,
+                record_pattern_keys: None,
             },
         ),
     ]);
@@ -376,6 +462,7 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
                     CoreType::List(Box::new(CoreType::Named("app.Branch".to_string()))),
                 ]),
                 recursive: false,
+                record_pattern_keys: None,
             },
         ),
         (
@@ -388,6 +475,7 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
                     "app.Tree".to_string(),
                 ))]),
                 recursive: false,
+                record_pattern_keys: None,
             },
         ),
     ]);
@@ -518,4 +606,51 @@ pub generic[T](plan: Effect[T]): T -> Effect.run(plan).
         };
         assert_eq!(call.return_type, CoreType::Dynamic);
     }
+}
+
+#[test]
+fn nested_tagged_error_aliases_construct_and_match_at_both_boundaries() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module route_error.
+import std.core.Result.{Err, Result}.
+type InvalidPattern = {Atom["invalid_pattern"], value: String}.
+type Absent.
+type InvalidKey.
+type UrlError = InvalidPattern | Absent.
+type LinkError = UrlError | InvalidKey.
+inner(): UrlError -> InvalidPattern("path").
+target(): Result[String, LinkError] -> Err(InvalidPattern("oops")).
+check_inner(): Bool -> case inner() { InvalidPattern(text) -> text == "path"; _ -> false }.
+check_outer(): Bool -> case target() { Err(InvalidPattern(text)) -> text == "oops"; _ -> false }.
+forward(): Result[String, LinkError] -> Err(inner()).
+check_forward(): Bool -> case forward() { Err(InvalidPattern(text)) -> text == "path"; _ -> false }.
+pub check(): Bool -> check_inner() and check_outer() and check_forward().
+"#,
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
+#[test]
+fn nested_nominal_error_aliases_keep_record_identity() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module nominal_error.
+import std.core.Result.{Err, Result}.
+struct InvalidPattern { value: String }.
+struct Absent { message: String }.
+type InvalidKey.
+type UrlError = InvalidPattern | Absent.
+type LinkError = UrlError | InvalidKey.
+target(): Result[String, LinkError] -> Err(InvalidPattern(value = "oops")).
+inner(): UrlError -> Absent(message = "missing").
+forward(): Result[String, LinkError] -> Err(inner()).
+check_forward(): Bool -> case forward() { Err(Absent {message: text}) -> text == "missing"; _ -> false }.
+pub check(): Bool -> check_forward() and case target() {
+    Err(InvalidPattern {value: value}) -> value == "oops";
+    _ -> false
+}.
+"#,
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
 }

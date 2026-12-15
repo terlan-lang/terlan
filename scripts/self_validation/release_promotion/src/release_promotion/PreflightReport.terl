@@ -26,7 +26,7 @@ text(root: String, relative: String): String ->
 
 support_identity(candidate_seal: String): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.release-support-matrix.v1"))
+        .put("schema", Json.string("terlan.release-support-matrix"))
         .put("decision", Json.string("pass"))
         .put("candidate_seal", Json.string(candidate_seal))
         .put("supported_host", Json.string("linux-x86_64-installed"))
@@ -56,7 +56,7 @@ support_document(version: String, candidate_seal: String): Json ->
 
 final_identity(version: String, candidate_seal: String, metadata_bound: Bool): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.release-preflight.v1"))
+        .put("schema", Json.string("terlan.release-preflight"))
         .put("decision", Json.string("pass"))
         .put("release_version", Json.string(version))
         .put("candidate_seal", Json.string(candidate_seal))

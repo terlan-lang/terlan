@@ -290,17 +290,21 @@ domains = ["example.test"]
 email = "admin@example.test""#,
     );
 
-    let message = serve_web_package(&ServeArgs {
-        web_root,
-        host: DEFAULT_SERVE_HOST.to_string(),
-        port: 0,
-        poll_ms: DEFAULT_POLL_MS,
-        max_body_bytes: crate::commands::serve::args::DEFAULT_MAX_BODY_BYTES,
-        handler_runtime: ServeHandlerRuntime::Static,
-        check_only: false,
-        overrides: super::super::args::ServeCliOverrides::default(),
-    })
-    .expect_err("auto TLS should fail before listener binding without a certificate cache");
+    let message = serve_web_package(
+        &ServeArgs {
+            web_root,
+            host: DEFAULT_SERVE_HOST.to_string(),
+            port: 0,
+            poll_ms: DEFAULT_POLL_MS,
+            max_body_bytes: crate::commands::serve::args::DEFAULT_MAX_BODY_BYTES,
+            handler_runtime: ServeHandlerRuntime::Static,
+            check_only: false,
+            overrides: super::super::args::ServeCliOverrides::default(),
+        },
+        terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
+    )
+    .err()
+    .expect("auto TLS should fail before listener binding without a certificate cache");
 
     assert!(message.starts_with(
         "error[serve_tls]: live ACME issuance requires a compiler build with the `acme-live` feature"

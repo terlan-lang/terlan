@@ -216,7 +216,6 @@ fn checked_cache_revalidates_target_validation_options() {
 #[test]
 fn checked_cache_reuses_dependencies_across_workspace_packages() {
     let fixture = CheckedCacheFixture::new("workspace_dependency_reuse");
-    fs::create_dir_all(fixture.root.join(".git")).expect("workspace marker");
     fixture.prepare_interfaces();
     assert!(!fixture.compile_dependency().checked_cache_reused);
 
@@ -240,7 +239,6 @@ fn checked_cache_reuses_dependencies_across_workspace_packages() {
 #[test]
 fn checked_cache_reuses_dependency_across_repository_boundaries() {
     let fixture = CheckedCacheFixture::new("repository_dependency_reuse");
-    fs::create_dir_all(fixture.root.join(".git")).expect("provider repository marker");
     fixture.prepare_interfaces();
     assert!(!fixture.compile_dependency().checked_cache_reused);
 
@@ -437,7 +435,9 @@ impl CheckedCacheFixture {
         let module_dir = source_root.join("app");
         let dependency = module_dir.join("Dependency.terl");
         let main = module_dir.join("Main.terl");
-        let cache = root.join("cache");
+        // Anchor implementation reuse here even when TMPDIR is in a checkout.
+        fs::create_dir(root.join(".git")).expect("fixture repository");
+        let cache = root.join(".terlan/compiler-cache");
         fs::create_dir_all(&module_dir).expect("create module fixture directory");
         fs::write(
             &dependency,
@@ -490,4 +490,37 @@ impl CheckedCacheFixture {
     fn remove(self) {
         fs::remove_dir_all(self.root).expect("remove checked cache fixture");
     }
+}
+
+#[test]
+fn identical_script_bytes_preserve_the_selected_entry_on_rename() {
+    let fixture = CheckedCacheFixture::new("script_rename");
+    let source = "assert(7 == 7);\nUnit.\n";
+    let first = fixture.source_root.join("Before.terls");
+    let second = fixture.source_root.join("After.terls");
+    fs::write(&first, source).unwrap();
+    for (path, name, reuse) in [
+        (&first, "script.Before", false),
+        (&second, "script.After", false),
+        (&first, "script.Before", true),
+    ] {
+        if !path.exists() {
+            let old = if path == &first { &second } else { &first };
+            fs::rename(old, path).unwrap();
+        }
+        let compiled = compile_fixture_module(path, &fixture.state).unwrap();
+        assert_eq!(compiled.compiled.core.module, name);
+        assert_eq!(compiled.checked_cache_reused, reuse);
+    }
+    let entry = |path: &str| {
+        checked_cache_file_for_test(&fixture.source_root.join(path), source, &fixture.state)
+            .unwrap()
+    };
+    assert_ne!(entry("Before.terls"), entry("Before.terl"));
+    assert_ne!(entry("scripts/a/Main.terls"), entry("scripts/b/Main.terls"));
+    assert_eq!(
+        entry("one/scripts/a/Main.terls"),
+        entry("two/scripts/a/Main.terls")
+    );
+    fixture.remove();
 }

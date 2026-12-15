@@ -80,6 +80,7 @@ pub(super) fn validate_transition_continuation(
         TvmTransitionOperation::Identity
             | TvmTransitionOperation::Receive
             | TvmTransitionOperation::Spawn
+            | TvmTransitionOperation::SpawnDetached
             | TvmTransitionOperation::Monitor
             | TvmTransitionOperation::Resource
             | TvmTransitionOperation::Unlink
@@ -136,6 +137,7 @@ pub(super) fn transition_capture_types(
         }
         TvmTransitionOperation::Receive
         | TvmTransitionOperation::Spawn
+        | TvmTransitionOperation::SpawnDetached
         | TvmTransitionOperation::Monitor
         | TvmTransitionOperation::Resource => Some(TvmBoundaryType::Int),
         TvmTransitionOperation::Unlink
@@ -434,6 +436,14 @@ pub(super) fn capability_identity(tag: i64) -> VmRuntimeResult<(String, String)>
         47 => Ok((
             "filesystem".to_string(),
             "std.crypto.hash.sha256_selected_files".to_string(),
+        )),
+        67 => Ok((
+            "process".to_string(),
+            "std.system.process.open_stream".to_string(),
+        )),
+        68 => Ok((
+            "process".to_string(),
+            "std.system.process.stream_step".to_string(),
         )),
         48 => Ok((
             "process".to_string(),

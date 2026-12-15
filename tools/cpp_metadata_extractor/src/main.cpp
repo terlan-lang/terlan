@@ -21,6 +21,7 @@
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/Version.h"
 #include "clang/Lex/Lexer.h"
+#include "clang/Index/USRGeneration.h"
 #include "clang/Tooling/CommonOptionsParser.h"
 #include "clang/Tooling/CompilationDatabase.h"
 #include "clang/Tooling/Tooling.h"
@@ -70,6 +71,9 @@ llvm::cl::opt<std::string> Namespace(
     "namespace", llvm::cl::desc("C++ namespace selected by package policy"),
     llvm::cl::value_desc("qualified-name"), llvm::cl::Required,
     llvm::cl::cat(ToolCategory));
+llvm::cl::opt<bool> Inventory(
+    "inventory", llvm::cl::desc("Inventory public declarations beneath --header-root"),
+    llvm::cl::init(false), llvm::cl::cat(ToolCategory));
 llvm::cl::opt<bool> PublicOnly(
     "public-only",
     llvm::cl::desc("Emit only declarations with public or namespace access"),
@@ -144,6 +148,8 @@ std::string canonical_path(llvm::StringRef path) {
   std::replace(normalized.begin(), normalized.end(), '\\', '/');
   return normalized;
 }
+
+#include "inventory.hpp"
 
 /// Returns the selected source path or an empty string for an unselected file.
 std::string selected_source_path(const Decl& declaration,
@@ -796,6 +802,20 @@ int main(int argc, const char** argv) {
   if (!command) {
     llvm::errs() << llvm::toString(command.takeError()) << '\n';
     return 1;
+  }
+
+  if (Inventory) {
+    if (HeaderRoot.empty()) {
+      llvm::errs() << "--inventory requires --header-root\n";
+      return 1;
+    }
+    PublicInventory inventory;
+    MatchFinder finder;
+    finder.addMatcher(clang::ast_matchers::traverse(clang::TK_IgnoreUnlessSpelledInSource,
+        clang::ast_matchers::namedDecl(unless(isImplicit())).bind("api")), &inventory);
+    ClangTool tool(options.getCompilations(), options.getSourcePathList());
+    int status = tool.run(clang::tooling::newFrontendActionFactory(&finder).get());
+    return status == 0 ? inventory.write() : status;
   }
 
   DeclarationCollector collector;

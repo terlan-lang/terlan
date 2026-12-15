@@ -103,17 +103,19 @@ impl Routes {
                     arity: 1,
                     source: Some(source.clone()),
                 }),
-                RouteTarget::Sse(_) => rows.sse.push(SseRoute {
+                RouteTarget::Sse(_) | RouteTarget::SseFactory(_) => rows.sse.push(SseRoute {
                     module: module.into(),
                     route: route.path,
                     source: source.clone(),
                 }),
-                RouteTarget::WebSocket(_) => rows.websockets.push(WebSocketRoute {
-                    module: module.into(),
-                    route: route.path,
-                    protocol: String::new(),
-                    source: Some(source.clone()),
-                }),
+                RouteTarget::WebSocket(_) | RouteTarget::WebSocketFactory(_) => {
+                    rows.websockets.push(WebSocketRoute {
+                        module: module.into(),
+                        route: route.path,
+                        protocol: String::new(),
+                        source: Some(source.clone()),
+                    })
+                }
             }
         }
         if let Some(fallback) = router.fallback {

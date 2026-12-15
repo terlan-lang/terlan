@@ -11,6 +11,64 @@ use super::{CallIdentity, Candidate};
 #[path = "dynamic_targets_test.rs"]
 mod tests;
 
+/// Specialization can leave qualified calls in a different module from
+/// the private helper they reference. Module-local inlining cannot rewrite
+/// those calls, so it must preserve the referenced entry point.
+#[derive(Default)]
+pub(in crate::compiler::native_ir) struct QualifiedReferences {
+    calls: HashMap<String, HashSet<usize>>,
+    values: HashSet<String>,
+}
+
+impl QualifiedReferences {
+    pub(in crate::compiler::native_ir) fn collect(
+        cores: &[crate::terlan_typeck::CoreModule],
+    ) -> Self {
+        let mut refs = Self::default();
+        for core in cores {
+            for clause in core.functions.iter().flat_map(|function| &function.clauses) {
+                let guard = clause
+                    .guard
+                    .as_ref()
+                    .and_then(|guard| guard.core_expr.as_ref());
+                for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+                    walk_expressions(expr, &mut |expr| match expr {
+                        CoreExpr::Call { function, args, .. } if function.contains('.') => {
+                            refs.calls
+                                .entry(function.clone())
+                                .or_default()
+                                .insert(args.len());
+                        }
+                        CoreExpr::RemoteFunRef {
+                            module,
+                            function,
+                            arity,
+                        } => {
+                            refs.calls
+                                .entry(format!("{module}.{function}"))
+                                .or_default()
+                                .insert(*arity);
+                        }
+                        CoreExpr::Var(name) if name.contains('.') => {
+                            refs.values.insert(name.clone());
+                        }
+                        _ => {}
+                    });
+                }
+            }
+        }
+        refs
+    }
+
+    pub(in crate::compiler::native_ir) fn contains(&self, name: &str, arity: usize) -> bool {
+        self.values.contains(name)
+            || self
+                .calls
+                .get(name)
+                .is_some_and(|arities| arities.contains(&arity))
+    }
+}
+
 type Parameter = (usize, usize);
 
 /// Registers concrete ABI-visible callables before lifted callbacks converge.
@@ -139,15 +197,23 @@ pub(super) fn validate_profiles(
     .into())
 }
 
-pub(super) fn candidate_parameter_targets(
+pub(super) struct CallbackTargets {
+    pub(super) by_candidate: HashMap<usize, HashSet<u64>>,
+    pub(super) referenced: HashSet<u64>,
+}
+
+pub(super) fn callback_targets(
     candidates: &[Candidate<'_>],
     selected: &[bool],
     resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
-) -> HashMap<usize, HashSet<u64>> {
+) -> CallbackTargets {
     let closure_results = candidates
         .iter()
         .enumerate()
         .filter_map(|(index, candidate)| {
+            if !selected[index] {
+                return None;
+            }
             let body = candidate
                 .function
                 .clauses
@@ -272,7 +338,19 @@ pub(super) fn candidate_parameter_targets(
     for ((candidate, _), values) in targets {
         by_candidate.entry(candidate).or_default().extend(values);
     }
-    by_candidate
+    // Factories can put a named function in a record without ever
+    // passing it through an arrow parameter. Its suspension profile still
+    // contributes to indirect dispatch, independently of parameter flow.
+    let referenced = by_candidate
+        .values()
+        .flatten()
+        .chain(closure_results.values())
+        .copied()
+        .collect();
+    CallbackTargets {
+        by_candidate,
+        referenced,
+    }
 }
 
 fn returned_local_function(expr: &CoreExpr) -> Option<&str> {

@@ -7,6 +7,7 @@ module release_promotion.PrepareContracts.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationOwner}.
+import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
@@ -56,7 +57,7 @@ pub declare(
             context.environment,
             String.concat(["target/quality/", context.revision, "-", name, ".receipt.json"]),
             "TERLAN_TVM_CONTRACT_OUTPUT",
-            "terlan.validator-contract-receipt.v1",
+            ReportContract.receipt(),
             expected,
             300_000,
         ),

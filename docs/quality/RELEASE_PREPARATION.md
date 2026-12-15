@@ -8,6 +8,22 @@ remote ancestry and tag consistency are isolated in `publish-remote-preflight`,
 so an offline `publish-prepare` remains deterministic while `publish` still
 requires the full remote promotion policy.
 
+After the Linux candidate is available in `dist/`, preparation runs
+`make release-first-party-grammar-check` before choosing the warm or cold
+path. Keep sibling Git repositories named `terlan-ndarray`, `terlan-opencv`,
+`terlan-polars` and `terlan-pytorch` beside this checkout. Each must contain
+the commit pinned in [FirstPartyGrammar.terls](../../scripts/self_validation/FirstPartyGrammar.terls).
+Update those pins when adopting a new package revision. The check exports
+each revision to a temporary directory, so local edits and existing generated
+files cannot change the result. It needs Git, tar, Make and Python 3 for
+ndarray's receiver conversion.
+
+The candidate type-checks the libraries and regenerates ndarray and OpenCV
+bindings. It parses standalone sources, scripts, tests and examples without
+enforcing formatting. The ndarray generator compiles its extension fragments
+inside their modules. Run the separate native and interoperability suites
+before signing off on package compatibility.
+
 Publication's local-report graph joins the Linux managed-list producer and
 multicore/AOT report composers under one flock and declaration-time source/tool
 preflight. AOT depends on the managed-list output and retained receipt/log;
@@ -391,7 +407,20 @@ this is not evidence of a public release or upload-recovery closeout.
 
 ## Structural outcome admission
 
-Readiness and offline preflight now share one schema/path inventory and parse
+Internal build and release reports are disposable. The JSON `schema` field
+identifies the report kind without a version suffix. A producer and its readers
+ship together. [ReportContract](../../scripts/self_validation/release_reports/src/release_reports/ReportContract.terl)
+defines the shared release kinds and checks the values that permit reuse.
+Preparation runs the affected producer again when an output is incompatible.
+It checks the staged replacement before publishing it. A failed run preserves
+the previous output. Offline preflight and publication only verify the prepared
+candidate. They cannot generate a new passing result.
+
+Keep product versions, source identities, candidate seals and artifact digests.
+Published artifact metadata, persistent recovery ledgers and external protocols
+have independent compatibility requirements.
+
+Readiness and offline preflight share one report/path inventory and parse
 the required JSON fields. Previously they searched report text for passing
 decisions, schemas, candidate seals, platform names and archive hashes. A failing
 top-level decision with a nested passing decision, or a stale seal/hash copied
@@ -1232,7 +1261,7 @@ commands: `self-test`, `tsan-self-test`, `release-self-test`, and
 the platform matrix or instrumented ThreadSanitizer suite. `PrepareContracts`
 declares one owner per command, binding tracked source, the actual VM/image
 bytes, explicit environment, and runtime-tool identity. A successful validator
-writes a staged `terlan.validator-contract-receipt.v1` only after its assertions
+writes a staged `terlan.validator-contract-receipt` only after its assertions
 pass. The ordinary owner protocol validates stdout, exit status, unchanged
 inputs, and receipt schema before publishing it.
 
@@ -1802,7 +1831,7 @@ nested launch accounting are not established by these focused process tests.
 
 ### Observed Rust launches and compiled test selections
 
-The orchestrator's `terlan.rust-test-suite.v4` report records attempted phases,
+The orchestrator's `terlan.rust-test-suite` report records attempted phases,
 confirmed child PIDs, running snapshots, and terminal outcomes. Its
 `direct_cargo_launch_count` and `direct_process_launch_count` count successful OS
 spawns, including children that subsequently fail. A failed spawn counts zero.
@@ -2253,7 +2282,7 @@ environment lookup and digest implementation. Values and parser excerpts are
 not serialized. The environment table is bounded to 4,096 entries and 1 MiB of
 resolved key/value bytes.
 
-The live v4 suite report adds `cargo_tool_binding`, explicitly scoped as
+The suite report includes `cargo_tool_binding`, explicitly scoped as
 `explicit-cargo-tool-entrypoints-v1`. Closeout compares executable bytes and
 re-resolves the frozen effective PATH: inserting a different executable earlier
 in PATH cannot pass merely because the previous file is unchanged. No explicit
@@ -3027,7 +3056,7 @@ success/failure metadata and executed-body records are retained in
 `target/v9-workspace-owner-evidence`. The 99 MiB disposable fixture build is
 removed after byte comparison; the real workspace's completed build is retained.
 
-The current companion schema is `terlan.rust-test-selections.v2`. It retains
+The current companion schema is `terlan.rust-test-selections`. It retains
 the complete compiled-name inventory and original ignored classification from
 the two existing discovery queries, including tests delegated to another owner.
 Only locally executed phases appear in its completion selections. The same
@@ -3358,9 +3387,9 @@ must set `TERLAN_CHECK_RELEASE_EVIDENCE=1` before Make parses the graph or use t
 public `release-generated-artifacts-check` entry point; unowned composition fails
 instead of accepting a snapshot taken after already-completed producers.
 
-The typed validator's internal snapshot v2 binds exact inventory bytes as well
+The typed validator's internal snapshot binds exact inventory bytes as well
 as labeled artifact hashes and file counts. Finalization rejects changes to any
-of them; the public report schema remains v1. Its actual AOT self-test exercises
+of them. The committed inventory keeps its own format. The AOT self-test exercises
 unchanged finalization, output mutation and valid-but-changed inventory content.
 The inventory also includes both generated JavaScript manifests, previously
 checked by the JS drift gate but omitted from before/after artifact snapshots.
@@ -4212,13 +4241,10 @@ bytes are explicit dependencies.
 
 ## Multicore report composition
 
-`vm-multicore-publish-evidence-refresh` still runs its complete preceding local
-gate graph. Publication invokes the same `vm-multicore-publish-prerequisites`
-before the shared local-report graph; standalone multicore refresh retains its
-single report owner. Publication's four contract self-tests now have separate
-owners as described above; the other local gates still execute through Make.
-A successful report checkpoint must never be used to skip those gates without
-separately checkpointing their producers.
+Multicore report refresh checks the release contract and verifies actor
+ownership against the completed Rust suite. Hosted preparation shares those
+checks and verifies native lowering before composing reports. Use
+`make vm-multicore-release-check` for the complete local multicore suite.
 
 The owner fingerprints all tracked source files, the hosted candidate record,
 memory-model and ThreadSanitizer reports, and the prebuilt VM/image. It rejects

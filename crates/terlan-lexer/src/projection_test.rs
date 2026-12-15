@@ -77,6 +77,51 @@ fn grouped_case_patterns_leave_body_lambdas_intact() {
 }
 
 #[test]
+fn binding_continuations_do_not_turn_callbacks_into_clause_patterns() {
+    for binding in [
+        "let value = input;",
+        "let first = input; let value = first;",
+        "let value = let next = input; next;",
+        "let value = when { Ok(next) <- read(input) } else { _ -> None }; next;",
+        "Ok(value) <- read(input);",
+        "when { Ok(value) <- read(input) } else { _ -> None };",
+        "when { Ok(first) <- read(input) } else { _ -> None }; let value = first;",
+    ] {
+        for owner in ["case input", "try read(input)", "if"] {
+            let source = format!("{owner} {{ (true) -> {binding} apply[Int](value, (item) -> item); (false) -> None }}");
+            let tokens = lex(&source).unwrap();
+            let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &[]);
+            assert_eq!(openings.len(), 1, "{source}");
+            assert_eq!(
+                tokens[openings[0]].start,
+                source.find("(item)").unwrap(),
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn previous_declaration_clause_does_not_hide_impl_body_lambdas() {
+    for body in [
+        "if { true -> Unit }",
+        "case value { _ -> Unit }",
+        "try read() { _ -> Unit }",
+    ] {
+        let source = format!("check(): Unit -> {body}.\npub impl Handler[Feed] for Feed {{ (source: Feed) endpoint(): Endpoint -> producer(() -> None). }}.");
+        let tokens = lex(&source).unwrap();
+        let arrows = function_body_arrow_indices(&tokens);
+        let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &arrows);
+        assert_eq!(openings.len(), 1, "{source}");
+        assert_eq!(
+            tokens[openings[0]].start,
+            source.find("() -> None").unwrap(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn previous_declaration_clause_does_not_hide_sequenced_impl_lambdas() {
     for body in [
         "if { true -> Unit }",
@@ -93,5 +138,44 @@ fn previous_declaration_clause_does_not_hide_sequenced_impl_lambdas() {
             source.find("() -> None").unwrap(),
             "{source}"
         );
+    }
+}
+
+#[test]
+fn nullary_callback_after_refutable_binding_stays_in_the_if_body() {
+    let source = r#"collect[A](items: List[A]): Unit ->
+    if {
+        not items.is_empty() ->
+            when { [item | rest] <- items } else { _ -> Unit };
+            let actor = fork[A](item, () -> apply_one[A](item));
+            finish(actor, rest);
+        (fallback) -> Unit
+    }."#;
+    let tokens = lex(source).unwrap();
+    let arrows = function_body_arrow_indices(&tokens);
+    let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &arrows);
+    assert_eq!(openings.len(), 1);
+    assert_eq!(
+        tokens[openings[0]].start,
+        source.find("() -> apply_one").unwrap()
+    );
+}
+
+#[test]
+fn returned_record_fields_cannot_introduce_declaration_arrows() {
+    for body in [
+        "{read: (x: Int) -> x + amount}",
+        "{name: label(), read: (x: Int) -> x + amount}",
+        "{name: label(), read: () -> amount}",
+        "Wrapper { read: (x: Int) -> x + amount }",
+    ] {
+        let source = format!("make(amount: Int) /* signature */ : Callback -> {body}.");
+        let tokens = lex(&source).unwrap();
+        let arrows = function_body_arrow_indices(&tokens);
+        assert_eq!(arrows.len(), 1, "{source}");
+        assert_eq!(tokens[arrows[0]].start, source.find("->").unwrap());
+        let openings = crate::lalrpop_projection::lambda_opening_indices(&tokens, &arrows);
+        assert_eq!(openings.len(), 1, "{source}");
+        assert_eq!(tokens[openings[0]].start, source.rfind('(').unwrap());
     }
 }

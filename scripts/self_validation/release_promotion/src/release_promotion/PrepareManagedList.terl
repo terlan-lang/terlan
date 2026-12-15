@@ -8,6 +8,7 @@ import release_promotion.OwnerTools.BuildIdentity.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{OwnerTools, PreparationContext, PreparationOwner}.
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
@@ -91,7 +92,7 @@ pub declare_with_tools(context: Context, tools: BuildIdentity): Result[Owner, St
             env,
             "target/quality/tvm-managed-list-profile.json",
             "TERLAN_MANAGED_LIST_PROFILE_OUTPUT",
-            "terlan.tvm.managed-list-profile.v1",
+            ReportContract.managed_list(),
             "running 1 test",
             1_800_000,
         ),

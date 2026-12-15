@@ -27,10 +27,7 @@ mod routes;
 use asset_copy::copy_syntax_static_asset_imports;
 pub(crate) use command::run;
 use directory_fingerprint::{canonicalize_optional, directory_fingerprint};
-use docs_artifacts::{
-    build_docs_artifacts, resolve_docs_browser_runtime, write_blog_collection_pages,
-    write_docs_artifacts, DocsBrowserRuntime,
-};
+use docs_artifacts::{build_docs_artifacts, write_blog_collection_pages, write_docs_artifacts};
 pub(crate) use filters::AssetFilters;
 pub(crate) use render::{render_syntax_static_entrypoint, StaticSyntaxRenderError};
 pub(crate) use render_markdown::render_syntax_static_markdown_layout;
@@ -363,17 +360,6 @@ pub(crate) fn run_emit_static(cmd: CliCommand, state: CliState) -> ExitCode {
     } else {
         None
     };
-    let docs_browser_runtime = if args.docs {
-        match resolve_docs_browser_runtime(Path::new(path)) {
-            Ok(runtime) => runtime,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        }
-    } else {
-        DocsBrowserRuntime::Standard
-    };
     if let Some(artifacts) = &docs_artifacts {
         let generated_routes = artifacts
             .blog_collection_pages()
@@ -648,9 +634,7 @@ pub(crate) fn run_emit_static(cmd: CliCommand, state: CliState) -> ExitCode {
             eprintln!("{message}");
             return ExitCode::from(1);
         }
-        if let Err(message) =
-            write_docs_artifacts(&state.out_dir, docs_artifacts, docs_browser_runtime)
-        {
+        if let Err(message) = write_docs_artifacts(&state.out_dir, docs_artifacts) {
             eprintln!("{message}");
             return ExitCode::from(1);
         }

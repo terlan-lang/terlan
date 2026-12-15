@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use crate::runtime::vm::process::VmProcessId;
 use crate::runtime::vm::protocol_task_executor::{
-    current_protocol_task_route, protocol_sleep_until, with_current_protocol_resource,
-    with_existing_current_protocol_resource, VmProtocolTaskRoute,
+    current_protocol_task_route, protocol_sleep_until, with_existing_current_protocol_resource,
+    VmProtocolTaskRoute,
 };
 use crate::runtime::vm::pure_native::NativeCallTarget;
 use crate::runtime::vm::pure_native::PureNativeIoWake;
@@ -18,9 +18,11 @@ use crate::runtime::vm::scheduler_topology::VmFixedActorRoute;
 use crate::runtime::vm::ReplValue;
 use crate::terlan_native_boundary::term::NativeBoundaryReplyTerm;
 
+use super::immediate::{with_current_handler_resource, with_existing_handler_resource};
 use super::protocol_capability::ProtocolCapabilityCompletion;
 use super::shard_owner::OwnedInvocationStep;
 use super::{AotHandlerGeneration, AotHandlerRuntime, LocalImmediateShard};
+use crate::service_foundation::{RequestContextScope, RequestWorkScope};
 
 /// Mutable execution authority retained by a parked actor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,6 +32,14 @@ enum InvocationOwner {
     /// Non-protocol callers use the lazily started compatibility owner.
     Dedicated,
 }
+
+#[cfg(test)]
+#[path = "invocation_transfer_test.rs"]
+mod transfer_test;
+
+#[cfg(test)]
+#[path = "invocation_detached_generation_test.rs"]
+mod detached_generation_test;
 
 /// One observable step from a request-owned native handler invocation.
 #[derive(Debug)]
@@ -42,12 +52,112 @@ pub(in crate::commands::serve) enum AotHandlerInvocationStep {
     CapabilityWaiting(AotHandlerCapabilityInvocation),
     /// Generated handler is parked on a VM protocol-owner deadline.
     TimerWaiting(AotHandlerTimerInvocation),
+    /// Generated handler returns control to its protocol scheduler for one turn.
+    Yielding(AotHandlerYieldInvocation),
+}
+
+/// Owns runnable work while the protocol scheduler services its peers.
+#[derive(Debug)]
+pub(in crate::commands::serve) struct AotHandlerYieldInvocation {
+    generation: Arc<AotHandlerGeneration>,
+    work: Option<RequestWorkScope>,
+    route: VmFixedActorRoute,
+    owner: VmProcessId,
+    suspension: Option<PureNativeSuspension>,
+    execution_owner: InvocationOwner,
+    active_route: bool,
+}
+
+impl AotHandlerYieldInvocation {
+    pub(in crate::commands::serve) async fn resume_after_yield(
+        self,
+    ) -> Result<AotHandlerInvocationStep, String> {
+        let mut yielded = false;
+        std::future::poll_fn(|cx| {
+            if yielded {
+                std::task::Poll::Ready(())
+            } else {
+                yielded = true;
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            }
+        })
+        .await;
+        self.resume_now()
+    }
+
+    /// Synchronous callers retain their existing run-to-completion contract.
+    pub(in crate::commands::serve) fn resume_now(
+        mut self,
+    ) -> Result<AotHandlerInvocationStep, String> {
+        let InvocationOwner::Protocol(expected) = self.execution_owner else {
+            return Err("error[serve.aot.yield]: missing protocol owner".into());
+        };
+        expected.validate_completion_origin()?;
+        if current_protocol_task_route() != Some(expected) {
+            return Err(
+                "error[vm.protocol_completion_owner]: yield resumed on a foreign task".into(),
+            );
+        }
+        let generation = Arc::clone(&self.generation);
+        let suspension = self
+            .suspension
+            .take()
+            .ok_or_else(|| "error[serve.aot.yield]: invocation is no longer active".to_string())?;
+        self.active_route = false;
+        let result = with_existing_handler_resource(&generation, |shard| {
+            shard.resume_yield(self.route, self.owner, suspension)
+        });
+        match result {
+            Ok(step) => materialize_step(generation, step, self.execution_owner, self.work.clone()),
+            Err(error) => {
+                let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                    generation.identity,
+                    |shard| shard.cancel(self.owner, error.clone()),
+                );
+                release_invocation_route(&generation, self.route, self.execution_owner);
+                if let Some(work) = &self.work {
+                    generation.cancel_work_detached(work);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    pub(in crate::commands::serve) fn cancel(mut self, reason: String) -> Result<(), String> {
+        self.suspension.take();
+        self.active_route = false;
+        let result = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+            self.generation.identity,
+            |shard| shard.cancel(self.owner, reason),
+        );
+        release_invocation_route(&self.generation, self.route, self.execution_owner);
+        cancel_invocation_work(&self.generation, self.work.as_ref(), result)
+    }
+}
+
+impl Drop for AotHandlerYieldInvocation {
+    fn drop(&mut self) {
+        if self.suspension.take().is_some() {
+            let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                self.generation.identity,
+                |shard| shard.cancel(self.owner, "yielded invocation dropped".into()),
+            );
+            if let Some(work) = &self.work {
+                self.generation.cancel_work_detached(work);
+            }
+        }
+        if self.active_route {
+            release_invocation_route(&self.generation, self.route, self.execution_owner);
+        }
+    }
 }
 
 /// Linear ownership of one generated handler parked on its protocol deadline.
 #[derive(Debug)]
 pub(in crate::commands::serve) struct AotHandlerTimerInvocation {
     generation: Arc<AotHandlerGeneration>,
+    work: Option<RequestWorkScope>,
     route: VmFixedActorRoute,
     owner: VmProcessId,
     suspension: Option<PureNativeSuspension>,
@@ -84,21 +194,23 @@ impl AotHandlerTimerInvocation {
             "error[serve.aot.protocol_timer]: timer wait is no longer active".to_string()
         })?;
         self.active_route = false;
-        let result = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
-            generation.identity,
-            |shard| shard.resume_timer(self.route, self.owner, suspension, wait),
-        );
+        let result = with_existing_handler_resource(&generation, |shard| {
+            shard.resume_timer(self.route, self.owner, suspension, wait)
+        });
         let step = match result {
             Ok(step) => step,
             Err(error) => {
                 release_invocation_route(&generation, self.route, self.execution_owner);
+                if let Some(work) = &self.work {
+                    generation.cancel_work_detached(work);
+                }
                 return Err(error);
             }
         };
-        materialize_step(generation, step, self.execution_owner)
+        materialize_step(generation, step, self.execution_owner, self.work.clone())
     }
 
-    /// Cancels the deadline and releases only its actor-owned state.
+    /// Cancels the deadline and notifies owners of its nested host work.
     pub(in crate::commands::serve) fn cancel(mut self, reason: String) -> Result<(), String> {
         self.suspension.take();
         self.wait.take();
@@ -116,7 +228,7 @@ impl AotHandlerTimerInvocation {
                 .and_then(|shard| shard.cancel(self.route, self.owner, reason)),
         };
         release_invocation_route(&self.generation, self.route, self.execution_owner);
-        result
+        cancel_invocation_work(&self.generation, self.work.as_ref(), result)
     }
 }
 
@@ -138,6 +250,9 @@ impl Drop for AotHandlerTimerInvocation {
                     }
                 }
             }
+            if let Some(work) = &self.work {
+                self.generation.cancel_work_detached(work);
+            }
         }
         if self.active_route {
             release_invocation_route(&self.generation, self.route, self.execution_owner);
@@ -150,6 +265,7 @@ impl Drop for AotHandlerTimerInvocation {
 #[derive(Debug)]
 pub(in crate::commands::serve) struct AotHandlerCapabilityInvocation {
     generation: Arc<AotHandlerGeneration>,
+    work: Option<RequestWorkScope>,
     route: VmFixedActorRoute,
     owner: VmProcessId,
     suspension: Option<PureNativeSuspension>,
@@ -241,10 +357,7 @@ impl AotHandlerCapabilityInvocation {
         })?;
         self.active_route = false;
         let result = match self.execution_owner {
-            InvocationOwner::Protocol(_) => with_existing_current_protocol_resource::<
-                LocalImmediateShard,
-                _,
-            >(generation.identity, |shard| {
+            InvocationOwner::Protocol(_) => with_existing_handler_resource(&generation, |shard| {
                 shard.resume_capability(self.route, self.owner, suspension, wait, outcome)
             }),
             InvocationOwner::Dedicated => generation
@@ -257,10 +370,13 @@ impl AotHandlerCapabilityInvocation {
             Ok(step) => step,
             Err(error) => {
                 release_invocation_route(&generation, self.route, self.execution_owner);
+                if let Some(work) = &self.work {
+                    generation.cancel_work_detached(work);
+                }
                 return Err(error);
             }
         };
-        materialize_step(generation, step, self.execution_owner)
+        materialize_step(generation, step, self.execution_owner, self.work.clone())
     }
 }
 
@@ -282,6 +398,9 @@ impl Drop for AotHandlerCapabilityInvocation {
                     }
                 }
             }
+            if let Some(work) = &self.work {
+                self.generation.cancel_work_detached(work);
+            }
         }
         if self.active_route {
             release_invocation_route(&self.generation, self.route, self.execution_owner);
@@ -295,6 +414,7 @@ impl Drop for AotHandlerCapabilityInvocation {
 pub(in crate::commands::serve) struct AotHandlerInvocation {
     /// Exact admitted generation and persistent shard executing this actor.
     generation: Arc<AotHandlerGeneration>,
+    work: Option<RequestWorkScope>,
     /// Stable shard routing identity; live actors never migrate.
     route: VmFixedActorRoute,
     /// Exact VM actor executing the generated handler.
@@ -367,9 +487,13 @@ impl AotHandlerRuntime {
         let execution_owner = protocol_origin
             .map(InvocationOwner::Protocol)
             .unwrap_or(InvocationOwner::Dedicated);
+        let context = crate::service_foundation::current_request_context();
+        let work = crate::service_foundation::current_request_work()
+            .or_else(|| context.as_ref().map(|_| RequestWorkScope::default()));
+        let _scope = RequestContextScope::enter_with_work(context, work.clone());
         let result = match execution_owner {
-            InvocationOwner::Protocol(_) => with_current_protocol_resource(
-                generation.identity,
+            InvocationOwner::Protocol(_) => with_current_handler_resource(
+                &generation,
                 |scheduler| {
                     LocalImmediateShard::new(
                         generation.image.spawn_shard_on_scheduler(scheduler)?,
@@ -395,14 +519,58 @@ impl AotHandlerRuntime {
             Ok(step) => step,
             Err(error) => {
                 generation.release_actor_route(shard_index);
+                if let Some(work) = &work {
+                    generation.cancel_work_detached(work);
+                }
                 return Err(error.into());
             }
         };
-        materialize_step(generation, step, execution_owner).map_err(Into::into)
+        materialize_step(generation, step, execution_owner, work).map_err(Into::into)
     }
 }
 
 impl AotHandlerInvocation {
+    pub(super) fn has_protocol_owner(&self) -> bool {
+        matches!(self.execution_owner, InvocationOwner::Protocol(_))
+    }
+
+    /// Keeps independent actor ownership while awaiting native mailbox delivery.
+    pub(super) async fn resume_from_mailbox(mut self) -> Result<AotHandlerInvocationStep, String> {
+        self.validate_protocol_origin()?;
+        let generation = Arc::clone(&self.generation);
+        let result = std::future::poll_fn(|context| {
+            if let Err(error) = self.validate_protocol_origin() {
+                return std::task::Poll::Ready(Err(error));
+            }
+            match with_existing_handler_resource(&generation, |shard| {
+                shard.poll_mailbox(
+                    self.route,
+                    self.owner,
+                    &mut self.suspension,
+                    context.waker(),
+                )
+            }) {
+                Ok(std::task::Poll::Pending) => std::task::Poll::Pending,
+                Ok(std::task::Poll::Ready(step)) => std::task::Poll::Ready(Ok(step)),
+                Err(error) => std::task::Poll::Ready(Err(error)),
+            }
+        })
+        .await;
+        self.active_route = false;
+        match result {
+            Ok(step) => materialize_step(generation, step, self.execution_owner, self.work.clone()),
+            Err(error) => {
+                self.suspension.take();
+                let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                    generation.identity,
+                    |shard| shard.cancel(self.owner, error.clone()),
+                );
+                release_invocation_route(&generation, self.route, self.execution_owner);
+                Err(error)
+            }
+        }
+    }
+
     /// Returns the exact typed VM I/O wait currently owned by this request.
     pub(in crate::commands::serve) fn wait(&self) -> Result<PureNativeIoWait, String> {
         self.suspension.as_ref().ok_or_else(|| {
@@ -450,12 +618,9 @@ impl AotHandlerInvocation {
         })?;
         self.active_route = false;
         let result = match self.execution_owner {
-            InvocationOwner::Protocol(_) => {
-                with_existing_current_protocol_resource::<LocalImmediateShard, _>(
-                    generation.identity,
-                    |shard| shard.resume(self.route, self.owner, suspension, wake),
-                )
-            }
+            InvocationOwner::Protocol(_) => with_existing_handler_resource(&generation, |shard| {
+                shard.resume(self.route, self.owner, suspension, wake)
+            }),
             InvocationOwner::Dedicated => {
                 #[cfg(test)]
                 {
@@ -476,10 +641,13 @@ impl AotHandlerInvocation {
             Ok(step) => step,
             Err(error) => {
                 release_invocation_route(&generation, self.route, self.execution_owner);
+                if let Some(work) = &self.work {
+                    generation.cancel_work_detached(work);
+                }
                 return Err(error);
             }
         };
-        materialize_step(generation, step, self.execution_owner)
+        materialize_step(generation, step, self.execution_owner, self.work.clone())
     }
 
     /// Rejects completion publication outside the connection that parked it.
@@ -501,7 +669,7 @@ impl AotHandlerInvocation {
         Ok(())
     }
 
-    /// Cancels a parked request and releases only its actor-owned state.
+    /// Cancels a parked request and notifies owners of its nested host work.
     pub(in crate::commands::serve) fn cancel(mut self, reason: String) -> Result<(), String> {
         self.suspension.take();
         self.active_route = false;
@@ -518,7 +686,7 @@ impl AotHandlerInvocation {
                 .and_then(|shard| shard.cancel(self.route, self.owner, reason)),
         };
         release_invocation_route(&self.generation, self.route, self.execution_owner);
-        result
+        cancel_invocation_work(&self.generation, self.work.as_ref(), result)
     }
 }
 
@@ -539,6 +707,9 @@ impl Drop for AotHandlerInvocation {
                     }
                 }
             }
+            if let Some(work) = &self.work {
+                self.generation.cancel_work_detached(work);
+            }
         }
         if self.active_route {
             release_invocation_route(&self.generation, self.route, self.execution_owner);
@@ -547,13 +718,48 @@ impl Drop for AotHandlerInvocation {
     }
 }
 
+fn cancel_invocation_work(
+    generation: &AotHandlerGeneration,
+    work: Option<&RequestWorkScope>,
+    result: Result<(), String>,
+) -> Result<(), String> {
+    let remote = work.map_or(Ok(()), |work| generation.cancel_work(work));
+    match (result, remote) {
+        (Ok(()), result) | (result, Ok(())) => result,
+        (Err(error), Err(cleanup)) => Err(format!("{error}; work cleanup failed: {cleanup}")),
+    }
+}
+
 /// Converts a shard execution result into the request-owned invocation state.
 fn materialize_step(
     generation: Arc<AotHandlerGeneration>,
     step: OwnedInvocationStep,
     execution_owner: InvocationOwner,
+    work: Option<RequestWorkScope>,
 ) -> Result<AotHandlerInvocationStep, String> {
     match step {
+        OwnedInvocationStep::Yielding {
+            route,
+            owner,
+            suspension,
+        } => Ok(AotHandlerInvocationStep::Yielding(
+            AotHandlerYieldInvocation {
+                generation,
+                work,
+                route,
+                owner,
+                suspension: Some(suspension),
+                execution_owner,
+                active_route: true,
+            },
+        )),
+        OwnedInvocationStep::Cancelled { route, reason } => {
+            release_invocation_route(&generation, route, execution_owner);
+            if let Some(work) = &work {
+                generation.cancel_work_detached(work);
+            }
+            Err(reason)
+        }
         OwnedInvocationStep::Complete { route, value } => {
             release_invocation_route(&generation, route, execution_owner);
             Ok(AotHandlerInvocationStep::Complete(value))
@@ -565,6 +771,7 @@ fn materialize_step(
             wait,
         } => Ok(AotHandlerInvocationStep::Waiting(AotHandlerInvocation {
             generation,
+            work,
             route,
             owner,
             suspension: Some(suspension),
@@ -581,6 +788,7 @@ fn materialize_step(
         } => Ok(AotHandlerInvocationStep::CapabilityWaiting(
             AotHandlerCapabilityInvocation {
                 generation,
+                work,
                 route,
                 owner,
                 suspension: Some(suspension),
@@ -598,6 +806,7 @@ fn materialize_step(
         } => Ok(AotHandlerInvocationStep::TimerWaiting(
             AotHandlerTimerInvocation {
                 generation,
+                work,
                 route,
                 owner,
                 suspension: Some(suspension),
@@ -610,6 +819,135 @@ fn materialize_step(
     }
 }
 
+/// Gives spawned actors bounded protocol tasks while retaining VM request ownership.
+pub(super) fn schedule_spawned_work(generation: &Arc<AotHandlerGeneration>) {
+    if !crate::runtime::vm::protocol_task_executor::protocol_owner_task_admission_active() {
+        return;
+    }
+    let Some(origin) = current_protocol_task_route() else {
+        return;
+    };
+    loop {
+        let suspension = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+            generation.identity,
+            |shard| Ok(shard.take_spawned_host_wait()),
+        );
+        let mut suspension = match suspension {
+            Ok(Some(suspension)) => Some(suspension),
+            Ok(None) => return,
+            Err(error) => {
+                eprintln!("{error}");
+                return;
+            }
+        };
+        let route = match generation.route_new_actor_on(origin.scheduler()) {
+            Ok(route) => route,
+            Err(error) => {
+                let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                    generation.identity,
+                    |shard| shard.park_resident(suspension.take().unwrap()),
+                );
+                eprintln!("{error}");
+                return;
+            }
+        };
+        let result =
+            crate::runtime::vm::protocol_task_executor::spawn_protocol_owner_task(|task| {
+                let generation = Arc::clone(generation);
+                let task_generation = Arc::clone(&generation);
+                let owner = VmProcessId::from_native_owner(suspension.as_ref().unwrap().owner_id());
+                let step = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                    generation.identity,
+                    |shard| shard.adopt_resident(route, suspension.take().unwrap()),
+                );
+                // Materialize now so dropping an unpolled task still cancels its actor.
+                let invocation = match step {
+                    Ok(step) => {
+                        materialize_step(generation, step, InvocationOwner::Protocol(task), None)
+                    }
+                    Err(error) => {
+                        release_invocation_route(
+                            &generation,
+                            route,
+                            InvocationOwner::Protocol(task),
+                        );
+                        Err(error)
+                    }
+                };
+                Box::pin(async move {
+                    let owner = owner?;
+                    let initial_step = invocation?;
+                    let mut drive = Box::pin(async move {
+                        let mut step = initial_step;
+                        loop {
+                            step = match AotHandlerRuntime::advance_suspendable_step(step)
+                                .await
+                                .map_err(String::from)?
+                            {
+                                AotHandlerInvocationStep::Complete(_) => return Ok(()),
+                                AotHandlerInvocationStep::Waiting(invocation) => {
+                                    invocation.resume_from_mailbox().await?
+                                }
+                                _ => unreachable!(
+                                    "host driver settles timers, yields and capabilities"
+                                ),
+                            };
+                        }
+                    });
+                    let result = std::future::poll_fn(|cx| {
+                        let waker = cx.waker().clone();
+                        let register = || {
+                            with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                                task_generation.identity,
+                                |shard| shard.register_resident_waker(owner, &waker),
+                            )
+                        };
+                        match register() {
+                            Ok(true) => {}
+                            Ok(false) => return std::task::Poll::Ready(Ok(())),
+                            Err(error) => return std::task::Poll::Ready(Err(error)),
+                        }
+                        let result = std::future::Future::poll(drive.as_mut(), cx);
+                        // Mailbox completion can clear its waiter before entering
+                        // a timer/capability wait in this same poll. Re-arm cleanup
+                        // notification so request cancellation releases that task.
+                        if result.is_pending() {
+                            match register() {
+                                Ok(true) => {}
+                                Ok(false) => return std::task::Poll::Ready(Ok(())),
+                                Err(error) => return std::task::Poll::Ready(Err(error)),
+                            }
+                        }
+                        result
+                    })
+                    .await;
+                    drop(drive);
+                    if let Err(error) = &result {
+                        let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                            task_generation.identity,
+                            |shard| shard.cancel(owner, error.clone()),
+                        );
+                    }
+                    result
+                })
+            });
+        if let Err(error) = result {
+            generation.release_actor_route(route.scheduler().index());
+            if let Some(suspension) = suspension {
+                let owner = VmProcessId::from_native_owner(suspension.owner_id());
+                if let Ok(owner) = owner {
+                    let _ = with_existing_current_protocol_resource::<LocalImmediateShard, _>(
+                        generation.identity,
+                        |shard| shard.cancel(owner, error.clone()),
+                    );
+                }
+            }
+            eprintln!("{error}");
+            return;
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "invocation_test.rs"]
 #[cfg(test)]
@@ -619,6 +957,10 @@ mod invocation_test;
 #[path = "invocation_protocol_test.rs"]
 #[cfg(test)]
 mod invocation_protocol_test;
+
+#[cfg(test)]
+#[path = "invocation_cancellation_test.rs"]
+mod invocation_cancellation_test;
 
 /// Releases helper resources together with the terminal invocation's route.
 fn release_invocation_route(

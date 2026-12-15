@@ -111,6 +111,13 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     };
+    if !super::dependencies::valid_receivers(
+        inputs.iter().map(|(_, _, syntax)| syntax),
+        &dependencies,
+        &state,
+    ) {
+        return ExitCode::from(1);
+    }
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
             .iter()
@@ -311,6 +318,15 @@ pub(super) fn run_selected(
         }
     };
     mark("source-inputs");
+    if !super::dependencies::valid_provider_headers(
+        inputs
+            .iter()
+            .filter(|(path, _, _)| !selected.contains(path))
+            .map(|(path, _, syntax)| (path.as_path(), syntax)),
+        &state,
+    ) {
+        return ExitCode::from(1);
+    }
     let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
     let source_graph = crate::formal_pipeline::interface_graph::SourceInterfaceGraph::collect(
         inputs
@@ -354,80 +370,106 @@ pub(super) fn run_selected(
             (*path).clone(),
         )
     });
-    let worker_count = crate::compiler_workers::limit(selected_inputs.len(), 4);
-    let compiled = std::thread::scope(|scope| -> Result<_, String> {
-        let mut workers = Vec::new();
-        for worker in 0..worker_count {
-            let selected_inputs = &selected_inputs;
-            let source_graph = &source_graph;
-            let cache_dir = &cache_dir;
-            let state = &state;
-            workers.push(crate::compiler_workers::spawn_scoped(
+    let count = selected_inputs.len();
+    let mut progress = std::time::Instant::now();
+    let outcome = check_in_order(
+        count,
+        crate::compiler_workers::limit(count, 4),
+        |index| {
+            compile_syntax_module_with_interfaces(
+                ModuleSource::Prepared(selected_inputs[index]),
+                state.diagnostic_format,
+                crate::formal_pipeline::InterfaceInputs::new(Some(&cache_dir), Some(&source_graph)),
+                state.native_policy,
+                target,
+                TargetProfileCheckOptions::default(),
+            )
+        },
+        |index, result| {
+            let (file, source, syntax) = selected_inputs[index];
+            let manifest = manifests.map(|root| {
+                let name = if file
+                    .extension()
+                    .is_some_and(|extension| extension == "terls")
+                {
+                    file.file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .unwrap_or("script")
+                        .to_string()
+                } else if syntax.source_kind == SyntaxSourceKind::Interface {
+                    format!("{}.interface", syntax.module_name)
+                } else {
+                    syntax.module_name.clone()
+                };
+                super::directory::check_dir_phase_manifest_path(root, &name)
+            });
+            let status = finish_check(
+                &file.to_string_lossy(),
+                fingerprint(source.as_bytes()),
+                &state,
+                manifest.as_deref(),
+                result,
+            );
+            if timings && (progress.elapsed().as_secs() >= 5 || index + 1 == count) {
+                eprintln!(
+                    "terlc timing: check.selected: complete={} remaining={} {}",
+                    index + 1,
+                    count - index - 1,
+                    crate::compiler_timings::memory_fields(),
+                );
+                progress = std::time::Instant::now();
+            }
+            status == ExitCode::SUCCESS
+        },
+    );
+    match outcome {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(1),
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Transfer each checked module to the manifest writer in source order.
+/// One rendezvous per worker bounds live outputs to the workers plus the
+/// current result. Dropping the receivers on failure releases blocked sends.
+pub(super) fn check_in_order<T: Send>(
+    count: usize,
+    workers: usize,
+    compile: impl Fn(usize) -> T + Sync,
+    mut finish: impl FnMut(usize, T) -> bool,
+) -> Result<bool, String> {
+    if workers <= 1 {
+        return Ok((0..count).all(|index| finish(index, compile(index))));
+    }
+    std::thread::scope(|scope| {
+        let mut streams = Vec::with_capacity(workers);
+        for worker in 0..workers {
+            let (sender, receiver) = std::sync::mpsc::sync_channel(0);
+            let compile = &compile;
+            crate::compiler_workers::spawn_scoped(
                 scope,
                 format!("terlc-check-{worker}"),
                 move || {
-                    let mut compiled = Vec::new();
-                    for index in (worker..selected_inputs.len()).step_by(worker_count) {
-                        compiled.push((
-                            index,
-                            compile_syntax_module_with_interfaces(
-                                ModuleSource::Prepared(selected_inputs[index]),
-                                state.diagnostic_format,
-                                crate::formal_pipeline::InterfaceInputs::new(
-                                    Some(cache_dir),
-                                    Some(source_graph),
-                                ),
-                                state.native_policy,
-                                target,
-                                TargetProfileCheckOptions::default(),
-                            ),
-                        ));
+                    for index in (worker..count).step_by(workers) {
+                        if sender.send(compile(index)).is_err() {
+                            break;
+                        }
                     }
-                    compiled
                 },
-            )?);
+            )?;
+            streams.push(receiver);
         }
-        let mut compiled = Vec::with_capacity(selected_inputs.len());
-        for worker in workers {
-            compiled.extend(worker.join().expect("selected check worker"));
+        for index in 0..count {
+            let result = streams[index % workers]
+                .recv()
+                .map_err(|_| format!("selected check worker stopped before input {index}"))?;
+            if !finish(index, result) {
+                return Ok(false);
+            }
         }
-        compiled.sort_by_key(|(index, _)| *index);
-        Ok(compiled)
-    });
-    let compiled = match compiled {
-        Ok(compiled) => compiled,
-        Err(error) => {
-            eprintln!("cannot start selected check worker: {error}");
-            return ExitCode::from(1);
-        }
-    };
-    for ((file, source, syntax), (_, result)) in selected_inputs.into_iter().zip(compiled) {
-        let manifest = manifests.map(|root| {
-            let name = if file
-                .extension()
-                .is_some_and(|extension| extension == "terls")
-            {
-                file.file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .unwrap_or("script")
-                    .to_string()
-            } else if syntax.source_kind == SyntaxSourceKind::Interface {
-                format!("{}.interface", syntax.module_name)
-            } else {
-                syntax.module_name.clone()
-            };
-            super::directory::check_dir_phase_manifest_path(root, &name)
-        });
-        if finish_check(
-            &file.to_string_lossy(),
-            fingerprint(source.as_bytes()),
-            &state,
-            manifest.as_deref(),
-            result,
-        ) != ExitCode::SUCCESS
-        {
-            return ExitCode::from(1);
-        }
-    }
-    ExitCode::SUCCESS
+        Ok(true)
+    })
 }

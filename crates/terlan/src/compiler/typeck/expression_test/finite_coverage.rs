@@ -213,3 +213,67 @@ pub read(value: {ty}): Int -> case value {{ {arms} }}.
         }
     }
 }
+
+#[test]
+fn nested_valued_union_coverage_uses_declared_arms_and_respects_guards() {
+    for (branches, complete) in [
+        ("Some(Side.CALL) -> 1; Some(Side.PUT) -> 2; None -> 0", true),
+        ("Some(Side.PUT) -> 1; None -> 0; Some(Side.CALL) -> 2", true),
+        ("Some(Side.CALL) -> 1; None -> 0", false),
+        ("Some(Side.CALL) -> 1; Some(Side.PUT) -> 2", false),
+        (
+            "Some(Side.CALL) -> 1; Some(Side.PUT) where false -> 2; None -> 0",
+            false,
+        ),
+        ("Some(Side.PUT) -> 1; Some(Side.PUT) -> 2; None -> 0", false),
+    ] {
+        let diagnostics = check_syntax_output_with_std_interfaces(&format!(
+            "module fixture.SideCoverage.\nimport std.core.Option.{{None, Option, Some}}.\ntype Side: Int = CALL = 1 | PUT = 2.\npub value(x: Option[Side]): Int -> case x {{ {branches} }}.\n"
+        ), "std/core/Option.terl");
+        if branches == "Some(Side.CALL) -> 1; None -> 0" {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|error| error.message.contains("Side.PUT")
+                        && !error.message.contains("$const:")),
+                "{diagnostics:?}"
+            );
+        }
+        if complete {
+            assert!(diagnostics.is_empty(), "{branches}: {diagnostics:?}");
+        } else {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|error| error.message.contains("non-exhaustive case")),
+                "{branches}: {diagnostics:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn imported_valued_union_coverage_uses_qualified_member_identity() {
+    for (branches, complete) in [
+        ("Some(Side.CALL) -> 1; Some(Side.PUT) -> 2; None -> 0", true),
+        ("Some(Side.CALL) -> 1; None -> 0", false),
+        ("Some(Side.CALL) -> 1; Some(Side.PUT) -> 2", false),
+    ] {
+        let diagnostics = check_syntax_output_with_interfaces(&format!(
+            "module fixture.ImportedSide.\nimport std.core.Option.{{None, Option, Some}}.\nimport fixture.Model.{{Side}}.\npub value(x: Option[Side]): Int -> case x {{ {branches} }}.\n"
+        ), &[
+            include_str!("../../../../../../std/core/Option.terl"),
+            "module fixture.Model.\npub type Side: Int = CALL = 1 | PUT = 2.\n",
+        ]);
+        if complete {
+            assert!(diagnostics.is_empty(), "{branches}: {diagnostics:?}");
+        } else {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|error| error.message.contains("non-exhaustive case")),
+                "{branches}: {diagnostics:?}"
+            );
+        }
+    }
+}

@@ -9,7 +9,9 @@ use crate::routing::{
 };
 
 mod suspendable;
-pub use suspendable::{execute_suspendable, finish_suspendable, AsyncHost};
+pub use suspendable::{
+    execute_request_suspendable, execute_suspendable, finish_suspendable, AsyncHost,
+};
 
 /// The host executes code and supplies authorized response resources, not routing policy.
 pub trait Host {
@@ -22,6 +24,13 @@ pub trait Host {
         args: Vec<Self::Value>,
     ) -> Result<Self::Value, String>;
     fn arity(&self, callable: &Self::Value) -> Option<usize>;
+    fn validate_callback(&self, callable: &Self::Value, arity: usize) -> Result<(), String> {
+        if self.arity(callable) == Some(arity) {
+            Ok(())
+        } else {
+            Err(format!("channel callback requires arity {arity}"))
+        }
+    }
     fn request(&self, params: &[(String, String)]) -> Self::Value;
     fn scalar(value: NativeValue) -> Self::Value;
     fn admit(&mut self, value: Self::Value) -> Result<Self::Response, String>;

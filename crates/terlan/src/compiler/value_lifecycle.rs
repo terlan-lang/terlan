@@ -15,6 +15,8 @@ const STEP_LIMIT: usize = 10_000;
 const VALUE_SIZE_LIMIT: usize = 1_048_576;
 
 mod imports;
+mod nominal;
+use nominal::validate_nominal_valued_union_uses;
 
 #[derive(Clone, Debug, PartialEq)]
 enum ConstValue {
@@ -711,9 +713,10 @@ pub(crate) fn evaluate_and_substitute_module_constants_with_interfaces(
         .diagnostics
         .extend(validate_trait_constants(module, &mut evaluator));
     lower_checked_valued_union_parsing(module, &evaluator.values, &mut report.diagnostics);
-    report
-        .diagnostics
-        .extend(validate_nominal_valued_union_uses(module));
+    // Inspect nominal arguments before lowering arms to their representation.
+    // A bad use does not invalidate the definitions. Keep substituting valid
+    // arms for the body checker so it can diagnose independent errors.
+    let nominal_errors = validate_nominal_valued_union_uses(module);
     report
         .diagnostics
         .extend(validate_runtime_constant_reflection(module));
@@ -729,6 +732,7 @@ pub(crate) fn evaluate_and_substitute_module_constants_with_interfaces(
         materialize_trait_constant_defaults(module, &evaluator.values);
         substitute_module(module, &mut evaluator, &mut report.diagnostics);
     }
+    report.diagnostics.extend(nominal_errors);
     report
 }
 
@@ -773,6 +777,7 @@ fn materialize_trait_constant_defaults(
                 continue;
             };
             constants.push(SyntaxImplConstOutput {
+                docs: required.docs.clone(),
                 name: required.name.clone(),
                 annotation: Some(required.annotation.clone()),
                 value: value_to_expr(value, required.span),
@@ -792,12 +797,13 @@ mod substitution;
 mod validation;
 
 use checked_conversion::*;
+pub(crate) use const_generics::visit_declaration_exprs_mut;
 use const_generics::*;
 use substitution::*;
 use validation::{
     associated_constant_owner, validate_constant_namespaces, validate_forbidden_constant_contexts,
-    validate_nominal_valued_union_uses, validate_runtime_constant_reflection,
-    validate_trait_constants, validate_valued_union_case_exhaustiveness, validate_valued_unions,
+    validate_runtime_constant_reflection, validate_trait_constants,
+    validate_valued_union_case_exhaustiveness, validate_valued_unions,
 };
 pub(crate) use validation::{
     evaluate_and_substitute_module_constants, expression_is_const_safe,

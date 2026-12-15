@@ -496,3 +496,31 @@ pub check(): Bool -> identity({inner: {message: "nested", count: 7}}).inner.mess
     and identity({inner: {message: "nested", count: 7}}).inner.count == 7.
 "#]);
 }
+
+#[test]
+fn direct_record_literal_projection_keeps_the_checked_layout() {
+    super::source_constructor_test::check_sources(&[r#"
+module literal_projection.
+pub check(): Bool -> ({flag: true}).flag
+    and ({count: 3, name: "three"}).name == "three"
+    and ({inner: {flag: true, id: 42}}).inner.id == 42.
+"#]);
+}
+
+#[test]
+fn transparent_record_constructor_patterns_follow_forwarded_parameters() {
+    super::source_constructor_test::check_sources(&[r#"
+module record_alias_pattern.
+type Wrapped = {value: Int}.
+constructor Wrapped { (value: Int = 0): Wrapped -> {value: value} }.
+type Pair = {left: Int, right: Int}.
+constructor Pair { (a: Int, b: Int): Pair -> {left: b, right: a} }.
+defaulted(): Bool -> case Wrapped() { Wrapped(0) -> true; _ -> false }.
+reordered(): Bool -> case Pair(7, 9) {
+    Pair(9, 7) -> false;
+    Pair(7, n) -> n == 9;
+    _ -> false
+}.
+pub check(): Bool -> defaulted() and reordered().
+"#]);
+}

@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::super::diagnostic::{LintDiagnostic, Severity};
 
+mod receivers;
 mod redundant;
 mod selected_default;
 
@@ -200,6 +201,7 @@ pub(super) fn unused_selected_import_diagnostics(path: &Path, source: &str) -> V
 /// Builds diagnostics for ordinary module imports absent from source use sites.
 pub(super) fn unused_module_import_diagnostics(path: &Path, source: &str) -> Vec<LintDiagnostic> {
     let searchable_source = source_without_imports_and_comments(source);
+    let receiver_providers = std::cell::OnceCell::new();
     let mut diagnostics = Vec::new();
 
     for ImportLine { line_index, line } in import_lines(source) {
@@ -209,6 +211,9 @@ pub(super) fn unused_module_import_diagnostics(path: &Path, source: &str) -> Vec
         };
         if contains_identifier(&searchable_source, import.visible_name)
             || searchable_source.contains(import.module_name)
+            || receiver_providers
+                .get_or_init(|| receivers::providers(path, source))
+                .contains(import.module_name)
         {
             continue;
         }

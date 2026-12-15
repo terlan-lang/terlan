@@ -18,19 +18,30 @@ pub async fn sse_suspendable<H: AsyncHost>(
     path: &str,
     host: &H,
 ) -> Result<SourceAdmission<SseEndpointPlan<H::Value>, H::Response>, WebRouteError> {
-    admit_suspendable(
+    match admit_suspendable(
         router,
         declared_route,
         path,
         host,
         "SSE",
         "an SSE",
-        |target| match target {
-            RouteTarget::SseEndpoint(plan) => Some(plan),
-            _ => None,
-        },
+        factories::sse,
     )
-    .await
+    .await?
+    {
+        SourceAdmission::Respond(response) => Ok(SourceAdmission::Respond(response)),
+        SourceAdmission::Open((factories::Endpoint::Ready(plan), _)) => {
+            Ok(SourceAdmission::Open(plan))
+        }
+        SourceAdmission::Open((factories::Endpoint::Factory(factory), request)) => {
+            let value = host.invoke(factory, vec![request]).await?;
+            let plan = crate::source_descriptor::sse_endpoint(&value, |value, arity| {
+                factories::callback(value, host.validate_callback(value, arity))
+            })
+            .map_err(factories::diagnostic)?;
+            Ok(SourceAdmission::Open(plan))
+        }
+    }
 }
 
 /// Runs WebSocket authorization before allocating a live callback session.
@@ -41,19 +52,30 @@ pub async fn websocket_suspendable<H: AsyncHost>(
     path: &str,
     host: &H,
 ) -> Result<SourceAdmission<WebSocketEndpointPlan<H::Value>, H::Response>, WebRouteError> {
-    admit_suspendable(
+    match admit_suspendable(
         router,
         declared_route,
         path,
         host,
         "websocket",
         "a WebSocket",
-        |target| match target {
-            RouteTarget::WebSocketEndpoint(plan) => Some(plan),
-            _ => None,
-        },
+        factories::websocket,
     )
-    .await
+    .await?
+    {
+        SourceAdmission::Respond(response) => Ok(SourceAdmission::Respond(response)),
+        SourceAdmission::Open((factories::Endpoint::Ready(plan), _)) => {
+            Ok(SourceAdmission::Open(plan))
+        }
+        SourceAdmission::Open((factories::Endpoint::Factory(factory), request)) => {
+            let value = host.invoke(factory, vec![request]).await?;
+            let plan = crate::source_descriptor::websocket_endpoint(&value, |value, arity| {
+                factories::callback(value, host.validate_callback(value, arity))
+            })
+            .map_err(factories::diagnostic)?;
+            Ok(SourceAdmission::Open(plan))
+        }
+    }
 }
 
 async fn admit_suspendable<H: AsyncHost, P>(
@@ -64,7 +86,7 @@ async fn admit_suspendable<H: AsyncHost, P>(
     label: &str,
     description: &str,
     extract: impl FnOnce(RouteTarget<H::Value>) -> Option<P>,
-) -> Result<SourceAdmission<P, H::Response>, WebRouteError> {
+) -> Result<SourceAdmission<(P, H::Value), H::Response>, WebRouteError> {
     let RouterOutcome::Matched(dispatch) = router.dispatch(RouteMethod::Get, path)? else {
         return Err((format!(
             "error[serve_router]: materialized router did not match {label} GET {path}"
@@ -86,7 +108,7 @@ async fn admit_suspendable<H: AsyncHost, P>(
         }
     }
     validate_endpoint(*dispatch, declared_route, label, description, extract)
-        .map(SourceAdmission::Open)
+        .map(|plan| SourceAdmission::Open((plan, request)))
 }
 
 #[cfg(test)]

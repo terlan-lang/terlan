@@ -92,7 +92,7 @@ pub(super) fn main(mut arguments: impl Iterator<Item = OsString>) -> ExitCode {
             control,
             shutdown.flag(),
         )?;
-        let result = json!({"schema":"terlan.cargo-test-coverage.v1","scope":"current-canonical-test-request-coverage-v1",
+        let result = json!({"schema":"terlan.cargo-test-coverage","scope":"current-canonical-test-request-coverage-v1",
             "decision":"pass","current_inputs_verified":true,"reusable":false,"suite_run_id":report["run_id"],
             "suite_sha256":digest,"requests_sha256":crate::file_identity::hex(Sha256::new_with_prefix(&bytes)),
             "native_targets_verified":native_inputs.len(),"requests":results});

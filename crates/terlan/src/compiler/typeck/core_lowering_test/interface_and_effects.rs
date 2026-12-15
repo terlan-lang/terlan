@@ -1093,3 +1093,18 @@ pub(super) fn syntax_output_lowering_to_core_pattern_coverage_includes_string_ca
         .as_ref()
         .is_some_and(|pattern| pattern.contract_text().contains("Capture(id:Int)")));
 }
+
+#[test]
+fn generic_receiver_keeps_renamed_binders_and_excludes_concrete_arguments() {
+    let module = parse_module_as_syntax_output(
+        "module path_types. pub struct Key { id: Int }. pub struct Path[Root, Value] { start: Root, end: Value }. pub (path: Path[Key, Via]) then[Value](f: (Via) -> Value): Value -> f(path.end).",
+    ).unwrap();
+    let resolved = resolve_syntax_module_output(&module).module;
+    let core = lower_syntax_module_output_to_core(&module, &resolved);
+    let method = core
+        .functions
+        .iter()
+        .find(|function| function.name == "then")
+        .unwrap();
+    assert_eq!(method.generic_params, ["Value", "Via"]);
+}

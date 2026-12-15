@@ -258,3 +258,36 @@ fn script_equality_guard_retains_operands_and_the_original_tail() {
     assert!(matches!(failure.last(), Some(Expr::Call { callee, .. })
         if matches!(callee.as_ref(), Expr::Var(name) if name == "__script_fail")));
 }
+
+#[test]
+fn script_helpers_guard_discarded_branches_and_preserve_boolean_values() {
+    let source = r#"predicate(x: Bool): Bool -> assert(x).
+check(x: Bool): Int ->
+    let flag = assert(false);
+    (if { x -> assert_true(x); _ -> Unit };
+     case x { true -> Unit; false -> assert_false(x) };
+     if { assert(flag) -> 1; _ -> 2 }).
+check(false).
+"#;
+    use super::super::lalrpop_syntax::{LalrpopSyntaxNode as Node, LalrpopSyntaxNodeKind as Kind};
+    let mut script =
+        super::super::lalrpop_boundary::parse_script_syntax(source, "script.Branches").unwrap();
+    script_assertions::guard(source, &mut script);
+    fn diagnostics<'a>(node: &'a Node, messages: &mut Vec<&'a str>) {
+        if node.kind == Kind::String {
+            messages.push(node.text.as_deref().unwrap());
+        }
+        for child in &node.children {
+            diagnostics(child, messages);
+        }
+    }
+    let mut messages = vec![];
+    diagnostics(&script.root, &mut messages);
+    assert_eq!(
+        messages,
+        [
+            "\"script.Branches:4:16: assertion failed: assert_true\"",
+            "\"script.Branches:5:38: assertion failed: assert_false\"",
+        ]
+    );
+}

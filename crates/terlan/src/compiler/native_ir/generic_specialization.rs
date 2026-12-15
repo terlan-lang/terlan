@@ -35,6 +35,7 @@ mod pattern_types;
 #[path = "generic_specialization/primitive_receivers.rs"]
 mod primitive_receivers;
 mod propagation;
+mod stored_comparison;
 mod templates;
 mod type_relation;
 #[path = "generic_specialization/type_substitution.rs"]
@@ -110,9 +111,20 @@ pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTe
             .iter()
             .map(|function| (function.name.clone(), function.arity))
             .collect::<HashSet<_>>();
+        let constructors = core
+            .constructors
+            .iter()
+            .map(|value| value.name.clone())
+            .chain(
+                core.types
+                    .iter()
+                    .filter(|value| matches!(value.core_body, Some(CoreType::Struct { .. })))
+                    .map(|value| value.name.clone()),
+            )
+            .collect::<HashSet<_>>();
         for function in &core.functions {
             let mut template = function.clone();
-            qualify_local_calls(&mut template, &core.module, &local);
+            qualify_local_calls(&mut template, &core.module, &local, &constructors);
             template.name = format!("{}.{}", core.module, function.name);
             templates
                 .functions
@@ -214,18 +226,10 @@ fn rewrite_expr(
     }
     if let CoreExpr::Call { function, args, .. } = expr {
         if matches!(variables.get(function), Some(CoreType::Arrow { .. })) {
-            let callee = function.clone();
-            for argument in args.iter_mut() {
-                rewrite_expr(
-                    argument, variables, templates, cache, generated, module, budget,
-                )?;
-            }
-            let arguments = std::mem::take(args);
             *expr = CoreExpr::FunctionCall {
-                callee: Box::new(CoreExpr::Var(callee)),
-                args: arguments,
+                callee: Box::new(CoreExpr::Var(function.clone())),
+                args: std::mem::take(args),
             };
-            return Ok(());
         }
     }
     match expr {
@@ -242,7 +246,29 @@ fn rewrite_expr(
             if let Some(resolved) = inference::qualified_trait_callable(
                 function, args, type_args, variables, templates, module,
             ) {
-                *function = resolved;
+                // A checked trait witness can belong to the caller of an
+                // imported generic, not to the module holding its clone.
+                // Specialize that exact private body locally. Ordinary calls
+                // must still pass the normal module visibility checks.
+                if let Some(witness) =
+                    private_trait_witness(templates, module, function, &resolved, args.len())
+                {
+                    let key = (resolved.clone(), vec![format!("arity:{}", args.len())]);
+                    let local = if let Some(local) = cache.entries.get(&key) {
+                        local.clone()
+                    } else {
+                        let local = cache.admit(module, key, budget)?;
+                        let mut body = witness.clone();
+                        body.name = local.clone();
+                        // The clone is executable code, not another impl.
+                        body.trait_method = None;
+                        generated.push(body);
+                        local
+                    };
+                    *function = local;
+                } else {
+                    *function = resolved;
+                }
             } else if let Some(method) = function.rsplit_once('.').and_then(|(owner, method)| {
                 crate::terlan_typeck::bound_trait_dispatch_name(owner).map(|_| method.to_string())
             }) {
@@ -273,7 +299,9 @@ fn rewrite_expr(
                     });
                 }
             }
-            let template = generic_template(templates, module, function, args.len());
+            let selected = generic_template(templates, module, function, args.len())
+                .map(|template| templates.instantiate_constructors(template, type_args, module));
+            let template = selected.as_deref();
             let mut argument_types = template
                 .map(|template| {
                     infer_generic_argument_types(
@@ -392,6 +420,20 @@ fn rewrite_expr(
             // used to build the specialization; argument inference maintains
             // its own temporary substitution and cannot transfer them here.
             templates.refine_generic_bounds(template, &mut substitution);
+            // An empty list supplies no value for a nested parameter. Resolve
+            // explicit arguments, other inputs and trait evidence first.
+            for (parameter, actual) in template.params.iter().zip(&argument_types) {
+                if super::empty_list_values::is_bottom_list(actual) {
+                    super::empty_list_values::bind_missing_element_parameters(
+                        parameter
+                            .core_ty
+                            .as_ref()
+                            .expect("validated generic signature"),
+                        &template.generic_params,
+                        &mut substitution,
+                    );
+                }
+            }
             // A zero-argument source constructor can have return-only type
             // parameters. Checked consumer contexts have already supplied any
             // witnesses; the remaining uninhabited slots use Never.
@@ -495,11 +537,29 @@ fn rewrite_expr(
                 rewrite_expr(arg, variables, templates, cache, generated, module, budget)?;
             }
         }
-        CoreExpr::MutableReceiverCall { receiver, args, .. }
-        | CoreExpr::FunctionCall {
-            callee: receiver,
-            args,
-        } => {
+        CoreExpr::FunctionCall { callee, args } => {
+            // Static normalization may turn an alias into a direct call.
+            // Preserve the checked argument layout before that loses the
+            // arrow type, including calls followed by a continuation.
+            if let Some(CoreType::Arrow { params, .. }) =
+                infer_type(callee, variables, templates, module)
+            {
+                if params.len() == args.len() {
+                    for (argument, expected) in args.iter_mut().zip(&params) {
+                        apply_call_argument_type(argument, expected, |arg| {
+                            infer_type(arg, variables, templates, module)
+                        });
+                    }
+                }
+            }
+            rewrite_expr(
+                callee, variables, templates, cache, generated, module, budget,
+            )?;
+            for arg in args {
+                rewrite_expr(arg, variables, templates, cache, generated, module, budget)?;
+            }
+        }
+        CoreExpr::MutableReceiverCall { receiver, args, .. } => {
             rewrite_expr(
                 receiver, variables, templates, cache, generated, module, budget,
             )?;
@@ -540,6 +600,12 @@ fn rewrite_expr(
                 (left, left_type.as_ref(), right_type.as_ref()),
                 (right, right_type.as_ref(), left_type.as_ref()),
             ] {
+                let refined = ty.zip(other).and_then(|(own, peer)| {
+                    contextual_result::comparison_type(
+                        operand, own, peer, variables, templates, module,
+                    )
+                });
+                let ty = refined.as_ref().or(ty);
                 // Preserve aggregate operand schemas before calls receive
                 // specialized names. Equality returns Bool, so its enclosing
                 // result cannot supply the literals' managed layouts later.
@@ -718,14 +784,17 @@ fn rewrite_expr(
     Ok(())
 }
 
-/// Converts a receiver-resolved generic VM process operation into its typed
+/// Converts a receiver-resolved generic VM operation into its typed
 /// intrinsic before the source `native` placeholder can be specialized.
 fn specialized_vm_process_intrinsic(
     template: &CoreFunction,
     args: &[CoreExpr],
     substitution: &HashMap<String, CoreType>,
 ) -> Option<CoreExpr> {
-    let function = template.name.strip_prefix("std.vm.Process.")?;
+    let (module, function) = template.name.rsplit_once('.')?;
+    if !matches!(module, "std.vm.Process" | "std.vm.Message") {
+        return None;
+    }
     let parameter = template.generic_params.first()?;
     let value_type = substitute(
         &CoreType::Named(parameter.clone()),
@@ -734,6 +803,11 @@ fn specialized_vm_process_intrinsic(
     );
     if contains_generic_parameter(&value_type, &template.generic_params) {
         return None;
+    }
+    // Message wrappers erase after type checking, including when receiver
+    // resolution supplies the payload type instead of explicit syntax.
+    if module == "std.vm.Message" {
+        return (matches!(function, "wrap" | "unwrap") && args.len() == 1).then(|| args[0].clone());
     }
     crate::terlan_typeck::core_intrinsic_lowering::core_typed_process_intrinsic_expr_from_core_parts(
         "std.vm.Process",
@@ -746,6 +820,32 @@ fn specialized_vm_process_intrinsic(
 
 fn function_is_generic(function: &CoreFunction) -> bool {
     !function.generic_params.is_empty()
+}
+
+/// Only a resolved, compiler-checked trait operation carries this evidence.
+/// A qualified free function with the same spelling grants no access.
+fn private_trait_witness<'a>(
+    templates: &'a CallableTemplates,
+    module: &str,
+    operation: &str,
+    resolved: &str,
+    arity: usize,
+) -> Option<&'a CoreFunction> {
+    let (owner, method) = operation.rsplit_once('.')?;
+    let bound = crate::terlan_typeck::bound_trait_dispatch_name(owner);
+    let [candidate] = callable_templates(templates, module, resolved, arity)? else {
+        return None;
+    };
+    let identity = candidate.trait_method.as_ref()?;
+    (!candidate.public
+        && !function_is_generic(candidate)
+        && candidate
+            .source
+            .as_ref()
+            .is_some_and(|source| source.module != module)
+        && identity.method == method
+        && (bound == Some(identity.trait_name.as_str()) || owner == identity.dispatch_owner()))
+    .then_some(candidate)
 }
 
 fn generic_template<'a>(
@@ -835,4 +935,34 @@ fn specialization_contract(mut ty: CoreType, templates: &CallableTemplates) -> S
     }
     normalize(&mut ty, templates);
     ty.contract_text()
+}
+
+#[test]
+fn private_trait_witness_requires_exact_checked_dispatch() {
+    use crate::terlan_typeck::{bound_trait_dispatch_owner, lower_syntax_module_output_to_core};
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+        "module app.Owner. pub trait Label[T] { (value: T) label(): Int. }. impl Label for Int { (value: Int) label(): Int -> value. }.",
+    ).unwrap();
+    let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+    let owner = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let method = owner
+        .functions
+        .iter()
+        .find(|f| f.trait_method.is_some())
+        .unwrap();
+    let target = format!("{}.{}", owner.module, method.name);
+    let identity = method.trait_method.as_ref().unwrap();
+    let checked = format!("{}.label", bound_trait_dispatch_owner(&identity.trait_name));
+    let specific = format!("{}.label", identity.dispatch_owner());
+    let templates = application_callable_templates(&[owner]);
+    for (operation, visible) in [
+        (checked.as_str(), true),
+        (specific.as_str(), true),
+        ("other.Label.label", false),
+        ("app.Owner.label", false),
+        (&target, false),
+    ] {
+        let witness = private_trait_witness(&templates, "app.Consumer", operation, &target, 1);
+        assert_eq!(witness.is_some(), visible, "{operation}");
+    }
 }

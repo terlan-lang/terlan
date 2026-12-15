@@ -3,6 +3,7 @@
  */
 module tvm_aot_platform_matrix.MulticoreThreadSanitizer.
 
+import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Option, String}.
@@ -17,9 +18,11 @@ import std.vcs.Git.{source_tree_identity}.
 import tvm_aot_platform_matrix.Core.{child, current_provenance_input, is_sha256, json_bool, json_int, json_string, json_value, load_json, official_repository, provenance, write_json}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
 
-pub schema(): String -> "terlan.vm-multicore-thread-sanitizer.v1".
+pub schema(): String ->
+    ReportContract.multicore_sanitizer().
 
-stress_schema(): String -> "terlan.vm-multicore-memory-model.v1".
+stress_schema(): String ->
+    ReportContract.memory_model().
 
 pub toolchain(): String -> "1.96.0".
 
@@ -366,7 +369,10 @@ finish_run(root: String, stress_path: String, rustc: String): Bool ->
             Err(_reason) -> failure("cannot create quality report directory");
             Ok(_unit) ->
                 if {
-                    not write_json(child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"), report) -> false;
+                    not write_json(
+                        child(root, "target/quality/vm-multicore-thread-sanitizer-report.json"),
+                        report,
+                    ) -> false;
                     _ -> let _printed =
                         println(
                             String.concat(

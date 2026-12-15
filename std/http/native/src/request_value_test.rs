@@ -1,5 +1,68 @@
 use super::*;
 
+#[test]
+fn source_request_round_trip_retains_metadata_without_actor_impersonation() {
+    for supplied in [false, true] {
+        let mut original = request();
+        if !supplied {
+            original.context = None;
+        }
+        let descriptor = request_descriptor(original, Projection::Complete);
+        let admitted = request_from_descriptor(descriptor.clone(), "test").unwrap();
+        assert_eq!(
+            request_descriptor(admitted, Projection::Complete),
+            descriptor
+        );
+    }
+    let mut original = request();
+    original.context.as_mut().unwrap().actor_id = Some("fixture-actor".into());
+    let admitted = request_from_descriptor(
+        request_descriptor(original, Projection::Complete),
+        "test-host",
+    )
+    .unwrap();
+    let context = admitted.context.unwrap();
+    assert_eq!(context.service, "test-host");
+    assert!(context.actor_id.is_none());
+}
+
+#[test]
+fn source_request_rejects_malformed_pairs_context_and_duplicate_fields() {
+    let mut bad = request();
+    bad.context.as_mut().unwrap().deadline_ns = Some(-1);
+    assert!(
+        request_from_descriptor(request_descriptor(bad, Projection::Complete), "test").is_err()
+    );
+    let mut bad = request();
+    bad.context
+        .as_mut()
+        .unwrap()
+        .trace
+        .as_mut()
+        .unwrap()
+        .trace_id = "invalid".into();
+    assert!(
+        request_from_descriptor(request_descriptor(bad, Projection::Complete), "test").is_err()
+    );
+    for duplicate in [false, true] {
+        let NativeValue::Record { name, mut fields } =
+            request_descriptor(request(), Projection::Complete)
+        else {
+            panic!("record");
+        };
+        if duplicate {
+            fields[1] = fields[0].clone();
+        } else {
+            fields
+                .iter_mut()
+                .find(|(name, _)| name == "params")
+                .unwrap()
+                .1 = NativeValue::List(vec![NativeValue::Tuple(vec!["one".into()])]);
+        }
+        assert!(request_from_descriptor(NativeValue::Record { name, fields }, "test").is_err());
+    }
+}
+
 fn request() -> RequestParts {
     RequestParts {
         method: "POST".into(),
@@ -10,7 +73,76 @@ fn request() -> RequestParts {
         params: vec![("id".into(), "42".into())],
         headers: vec![("x-test".into(), "header".into())],
         cookies: vec!["session=cookie".into()],
+        context: Some(context("request-1")),
     }
+}
+
+fn context(id: &str) -> terlan_service_foundation::RequestContext {
+    terlan_service_foundation::RequestContext {
+        deadline_ns: Some(123_000_000),
+        service: "test".into(),
+        request_id: id.into(),
+        connection_id: "connection-1".into(),
+        route_id: "/items/:id".into(),
+        handler_id: "items.show".into(),
+        release_id: "release-1".into(),
+        actor_id: None,
+        source: terlan_service_foundation::SourceIdentity {
+            module: "items".into(),
+            function: "show".into(),
+            file: "items.terl".into(),
+            line: 42,
+        },
+        trace: Some(terlan_service_foundation::TraceContext {
+            version: 0,
+            trace_id: "11111111111111111111111111111111".into(),
+            parent_span_id: "2222222222222222".into(),
+            sampled: true,
+        }),
+    }
+}
+
+#[test]
+fn request_context_is_an_owned_projected_snapshot() {
+    let first = crate::Request::new("").with_context(context("first"));
+    let second = crate::Request::new("").with_context(context("second"));
+    assert_eq!(
+        first.clone().into_parts().context.unwrap().request_id,
+        "first"
+    );
+    assert_eq!(
+        second.clone().into_parts().context.unwrap().request_id,
+        "second"
+    );
+    assert!(crate::Request::new("").into_parts().context.is_none());
+    let NativeValue::Record {
+        fields: context_fields,
+        ..
+    } = context_descriptor(context("deadline"))
+    else {
+        panic!("context")
+    };
+    assert_eq!(context_fields[8].0, "deadline");
+    let monotonic_ns = 123_000_000_i64;
+    assert_eq!(
+        context_fields[8].1,
+        NativeValue::from(Some(native_record!(Deadline, { monotonic_ns })))
+    );
+    let NativeValue::Record { fields, .. } =
+        request_descriptor(first.into_parts(), Projection::Complete)
+    else {
+        panic!("request")
+    };
+    assert_eq!(
+        fields[8].1,
+        NativeValue::from(Some(context_descriptor(context("first"))))
+    );
+    let NativeValue::Record { fields, .. } =
+        request_descriptor(second.into_parts(), Projection::empty())
+    else {
+        panic!("request")
+    };
+    assert_eq!(fields[8].1, NativeValue::from(None::<NativeValue>));
 }
 
 #[test]
@@ -39,17 +171,18 @@ fn every_projection_selects_only_its_field_and_preserves_record_shape() {
             "query_string",
             "headers",
             "cookies",
-            "body_file_path"
+            "body_file_path",
+            "context"
         ]
     );
-    for mask in 0..256_u16 {
+    for mask in 0..512_u16 {
         let NativeValue::Record { name, fields } =
             request_descriptor(request(), Projection::Fields(mask << 1))
         else {
             panic!()
         };
         assert_eq!(name, "Request");
-        for index in 0..8 {
+        for index in 0..9 {
             let expected = if mask & (1 << index) != 0 {
                 &complete[index]
             } else {

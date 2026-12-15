@@ -8,6 +8,101 @@ use super::invocation::AotHandlerInvocationStep;
 use super::{finish_immediate_step, AotHandlerRuntime};
 
 impl AotHandlerRuntime {
+    #[cfg(test)]
+    pub(in crate::commands::serve) fn active_invocation_count(&self) -> usize {
+        self.generation
+            .active_actors
+            .iter()
+            .map(|count| count.load(std::sync::atomic::Ordering::Acquire))
+            .sum()
+    }
+
+    pub(in crate::commands::serve) fn cancel_work_detached(
+        &self,
+        work: &crate::service_foundation::RequestWorkScope,
+    ) {
+        self.generation.cancel_work_detached(work);
+    }
+
+    #[cfg(test)]
+    pub(in crate::commands::serve) fn request_process_count(&self, request_id: &str) -> usize {
+        self.generation.request_process_count(request_id)
+    }
+
+    pub(in crate::commands::serve) fn cancel_work(
+        &self,
+        work: &crate::service_foundation::RequestWorkScope,
+    ) -> Result<(), String> {
+        self.generation.cancel_work(work)
+    }
+}
+
+impl super::AotHandlerGeneration {
+    pub(super) fn cancel_work_detached(&self, work: &crate::service_foundation::RequestWorkScope) {
+        work.cancel();
+        let _ = crate::runtime::vm::protocol_task_executor::request_protocol_resource_cleanup();
+        for owner in self.shards.iter().filter_map(|shard| shard.initialized()) {
+            owner.cancel_work_detached(work.clone());
+        }
+    }
+
+    #[cfg(test)]
+    pub(in crate::commands::serve) fn request_process_count(&self, request_id: &str) -> usize {
+        let matches = |process: &crate::runtime::vm::process::VmProcessSnapshot| {
+            process
+                .request_context
+                .as_ref()
+                .is_some_and(|context| context.request_id == request_id)
+        };
+        let local =
+            if crate::runtime::vm::protocol_task_executor::current_protocol_scheduler().is_some() {
+                crate::runtime::vm::protocol_task_executor::with_existing_current_protocol_resource(
+                    self.identity,
+                    |shard: &mut super::LocalImmediateShard| {
+                        Ok(shard
+                            .process_snapshots()
+                            .iter()
+                            .filter(|process| matches(process))
+                            .count())
+                    },
+                )
+                .unwrap_or(0)
+            } else {
+                0
+            };
+        local
+            + self
+                .shards
+                .iter()
+                .filter_map(|shard| shard.initialized())
+                .map(|shard| {
+                    shard
+                        .process_snapshots()
+                        .unwrap()
+                        .iter()
+                        .filter(|process| matches(process))
+                        .count()
+                })
+                .sum::<usize>()
+    }
+
+    pub(in crate::commands::serve) fn cancel_work(
+        &self,
+        work: &crate::service_foundation::RequestWorkScope,
+    ) -> Result<(), String> {
+        work.cancel();
+        let mut result =
+            crate::runtime::vm::protocol_task_executor::request_protocol_resource_cleanup();
+        for owner in self.shards.iter().filter_map(|shard| shard.initialized()) {
+            if let Err(error) = owner.cancel_work(work.clone()) {
+                result = Err(error);
+            }
+        }
+        result
+    }
+}
+
+impl AotHandlerRuntime {
     pub(in crate::commands::serve) fn begin_callable_invocation(
         &self,
         module: &str,
@@ -43,7 +138,7 @@ impl AotHandlerRuntime {
             })
     }
 
-    pub(super) fn validate_callable(
+    pub(in crate::commands::serve) fn validate_callable(
         &self,
         module: &str,
         callable: &ReplValue,
@@ -90,7 +185,7 @@ impl AotHandlerRuntime {
             )
             .into());
         }
-        self.initialize_router()?.ok_or_else(|| {
+        self.initialize_router()?.cloned().ok_or_else(|| {
             format!("error[serve.aot.router]: module `{module}` has no admitted source router")
                 .into()
         })

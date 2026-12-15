@@ -132,6 +132,75 @@ require migration.
 
 ## Core Model
 
+`Request(method = "GET", path = "/", headers = [], params = [], query_string = "", body = "")`
+constructs an in-memory request for direct handler and middleware execution.
+It normalizes header names and retains ordered duplicate headers and raw Cookie
+headers. Parameters and query text are explicit; construction does not parse an
+HTTP message, match routes, or allocate a temporary body file.
+
+`request.context()` returns an optional `std.service.Context.RequestContext`
+snapshot supplied by the HTTP host. Its request, route, handler, release, source,
+and validated trace identities travel with the owned request through native actor
+execution. In-memory requests default to `None`; tests can use
+`Request().with_context(identity)`. Context is a ninth projected record field;
+unobserved context materializes as `None`. Hosted contexts include an optional
+monotonic `Deadline`, with `remaining_ns()` and `expired()` receiver methods.
+Clock reads execute on the host so they share its timer origin. The deadline
+survives suspension, while its remaining budget decreases; test-created contexts
+default to no deadline. Context carries metadata without domain service
+dependencies or a live cancellation handle.
+
+`std.service.Context.current()` reads the calling VM actor's snapshot, including
+its actor ID. HTTP handlers, SSE/WebSocket admission and accepted channel callbacks retain it
+across suspension; nested VM children inherit request, trace and deadline
+metadata with their own actor ID. Actors outside a host request scope return
+`None`. Reads use actor-owned state even when a scheduler thread is servicing
+another request. Accepted channel callbacks inherit the original admission
+snapshot with their own actor ID. Its deadline may expire while the separately
+admitted channel remains active; expiry does not imply channel cancellation.
+`Context.cancelled()` reads the calling actor's live host lifecycle at the native
+call boundary. It is false outside host work and for active accepted channels,
+even after the admission deadline expires. Terminal cleanup observes true for
+both graceful closure and cancellation, while its fresh execution scope permits
+cleanup to run. The query does not bypass cancellation barriers for ordinary
+work and does not accept a caller-selected identity. Detached-work lifecycle
+support remains open.
+Cancellation of a parked request invocation releases nested actor work,
+including descendants of already completed children. Request invocations retain
+their host work identity across waits and notify existing execution owners on
+cancellation or abandonment. A migrated parent can therefore release an idle
+child left on its original owner without waiting for child activity. Ordinary
+actors outside request scopes retain independent lifetimes; equal request
+metadata does not merge separate lifetimes. Transferred nested actors retain
+cancellation state and reject new child admission. Protocol owners coalesce
+cleanup notifications outside the bounded control queue, so queue saturation
+does not discard cancellation cleanup. Cancellation racing an in-flight
+transfer still needs verification.
+
+Accepted SSE/WebSocket callbacks share one channel work scope. Drain, close and
+cancellation release earlier callback children, run terminal cleanup in a fresh
+scope, then release cleanup children even on failure or an abandoned future.
+Channel-owner destruction also releases retained work. Another channel's work
+is unaffected. Cleanup that must finish should be awaited inside the terminal
+callback rather than left to a child after that callback returns.
+
+`Router.sse_with(pattern, handler)` and `Router.websocket_with(pattern, handler)`
+accept implementations of `Sse.Handler` and `WebSocket.Handler`. Their
+`endpoint(request: Request)` receivers construct a per-request endpoint after
+middleware admission. Callbacks can retain the request context, captures and
+explicit application dependencies through ordinary closures. Discovery does
+not execute these factories. Immediate and suspendable admission validate the
+returned policy and callbacks before allocating a channel; suspended factories
+remain inside the request timeout. Accepted channels retain their separate
+lifetime, so a captured context deadline continues to describe admission even
+after it expires. Existing `sse` and `websocket` receiver methods still accept
+prebuilt endpoint values.
+
+Responses support read-only inspection with `status_code()`, `content_type()`,
+`header_values(name)`, and `body_text()`. Header inspection includes stored defaults
+and explicit values, not transport-generated headers. Buffered text, HTML, and
+JSON bodies return `Some(text)`; files and streams return `None` without I/O.
+
 `std.http.Error` owns its constructor and accessor implementations in Terlan.
 `HttpError includes Error` uses ordinary struct inclusion and field access;
 the compiler does not replace these functions or supply a private error layout.
@@ -339,6 +408,14 @@ recursion, unknown targets, or exhausted analysis budgets. This allows ordinary
 `Request.body_file_path()` source calls to select file-backed ingress without
 special compiler knowledge of Request methods.
 
+With `TERLAN_SERVE_UPLOAD_ROOT` set, the HTTP request pipeline also spools
+`multipart/form-data` to a temporary file for routed handlers, including
+those whose middleware needs the full request. Matching ignores media type
+case and parameters. The handler reads `body_file_path()` during dispatch
+and receives an empty `body_text()`. Without an upload root, the usual
+text or file projection policy still applies. Set `--max-body-bytes` to
+bound the whole request before application parsing.
+
 The buffered HTTP/1 request decoder also lives in `native/`. Both incremental
 and one-shot stream decoding use the same `httparse`-based head validation.
 The incremental API returns the consumed byte count so callers retain pipelined
@@ -374,6 +451,22 @@ SSE endpoints hand a pull-driven body to Hyper; callback-only and independent
 heartbeat policies return 501 before opening a session. Hyper, upload
 leases, finite response streams, and the existing WebSocket upgrade owner are
 reused; no protocol parser or executor is introduced.
+
+`WebSocket.endpoint().broadcast(topic, capacity, inbound)` and
+`Sse.endpoint().subscribe(topic, capacity)` use the same server-local registry.
+Choose the topic after authorization and scope names to the application, tenant
+and protocol version. Each nonempty text result from the inbound callback is
+published to current members, including the sender. SSE encodes it as one
+data event. Allow for framing overhead when selecting the SSE byte limit.
+
+Membership is reserved before transport handoff. A full topic or inconsistent
+capacity returns 503. Each endpoint sets its own pending and byte limits.
+On overflow the slow member is evicted and cannot publish through its old
+lease. Queued frames may still drain before the transport closes. Cancellation,
+abandoned upgrades and disconnects release the lease. The final departure
+removes the topic. Reconnects require fresh authorization and receive only
+future events. Durable replay and cross-server replication require an
+application provider.
 
 HTTP/1 response framing and finite body-chunk storage also live in `native/`.
 The response writer accepts validated `http::Response` metadata, preserves
@@ -482,6 +575,16 @@ protocols fail before application dispatch. The command no longer branches on
 HTTP protocol selection or constructs a separate HTTP/2 service. Package tests
 exercise real rustls negotiation, HTTP/1 keep-alive, concurrent HTTP/2 requests,
 malformed input, parked-handler cancellation, and transport release.
+
+The foreground Unix server handles SIGTERM and SIGINT through its existing
+VM owners. The first signal requests listener closure and wakes every
+connection, including idle keep-alive connections. On the next poll,
+`server_connection` requests Hyper's graceful shutdown once. HTTP/1 stops
+keep-alive and HTTP/2 initiates GOAWAY. Admitted responses can still flush.
+Existing channel work and unfinished VM tasks share the grace period
+(`shutdown_grace_ms`, default 10,000). Expiry or a second signal stops the
+owners and cancels remaining futures. The host can only regain control at
+a poll boundary. Embedded listeners retain their caller's signal policy.
 
 `native/src/upgrade_io` owns the transfer of Hyper read-ahead into the
 maintained WebSocket codec. The host declares the accepted plain/TLS transport

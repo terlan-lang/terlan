@@ -4,6 +4,7 @@
 module release_control.CandidatePlan.
 
 import release_control.Support.
+import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String}.
 import std.crypto.Hash.
@@ -11,13 +12,25 @@ import std.data.Json.
 import std.io.{Directory, File}.
 import std.time.Clock.
 
-input_paths(): List[String] ->
+/**
+ * Names the release inputs whose digests accompany the full source tree.
+ */
+pub input_paths(): List[String] ->
     [
         "Cargo.toml",
         "Cargo.lock",
         "rust-toolchain.toml",
+        ".cargo/config.toml",
+        "crates/terlan/Cargo.toml",
+        "crates/terlan-test-orchestrator/Cargo.toml",
+        "scripts/release_control/terlan.toml",
+        "scripts/publish_release_from_dist.sh",
         "Makefile",
         "mk/release-publish.mk",
+        "mk/rust-quality-checks.mk",
+        ".github/actions/setup-rust/action.yml",
+        ".github/actions/setup-native-dependencies/action.yml",
+        ".github/actions/setup-terlan-script-runner/action.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
         ".github/workflows/publish.yml",
@@ -86,7 +99,7 @@ pub build(root: String, revision: String, tree: String, version: String): Result
         Ok(inputs) ->
             Ok(
                 Json.object()
-                    .put("schema", Json.string("terlan.release-candidate-plan.v1"))
+                    .put("schema", Json.string(ReportContract.candidate_plan()))
                     .put("revision", Json.string(revision))
                     .put("source_tree", Json.string(tree))
                     .put("version", Json.string(version))
@@ -112,6 +125,17 @@ pub target(document: Json, stage: String): Result[String, String] ->
                 selected == "" -> Err(String.concat(["unknown release candidate stage: ", stage]));
                 _ -> Ok(selected)
             }
+    }.
+
+/**
+ * Direct plan execution stops at preparation. Publication must pass the
+ * status, remote revision and artifact checks in the publication command.
+ */
+pub preparation_target(document: Json, stage: String): Result[String, String] ->
+    if {
+        stage == "local_validation" or stage == "prediction" or stage == "preparation" -> target(document, stage);
+        stage == "publication" or stage == "tag_publication" -> Err("publication requires the guarded publish or publish-tag command");
+        _ -> Err(String.concat(["unknown release candidate stage: ", stage]))
     }.
 
 /**
@@ -152,7 +176,7 @@ pub write(root: String, document: Json): Result[Unit, String] ->
     }.
 
 /**
- * Verifies that a transported plan is exactly the plan for the checked-out candidate.
+ * Returns the exact document that matched the transported plan for this checkout.
  */
 pub verify(
     root: String,
@@ -160,7 +184,7 @@ pub verify(
     revision: String,
     tree: String,
     version: String,
-): Result[Unit, String] ->
+): Result[Json, String] ->
     when {
         Ok(expected) <- build(root, revision, tree, version);
         Ok(expected_source) <- Support.render(expected)
@@ -171,7 +195,7 @@ pub verify(
         Err(reason) -> Err(reason.message);
         Ok(source) ->
             if {
-                String.trim(source) == expected_source -> Ok(Unit);
+                source.trim() == expected_source -> Ok(expected);
                 _ -> Err("release candidate plan differs from the checked-out inputs")
             }
     }.

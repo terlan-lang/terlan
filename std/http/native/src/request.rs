@@ -13,6 +13,7 @@ pub struct Request {
     query_string: String,
     headers: Vec<(String, String)>,
     cookies: Vec<String>,
+    context: Option<terlan_service_foundation::RequestContext>,
 }
 
 /// Route, query, header, and cookie metadata attached to one HTTP request.
@@ -29,6 +30,7 @@ pub struct RequestMetadata {
 }
 
 /// Owned request metadata transferred to a consuming server or language boundary.
+#[derive(Clone)]
 pub struct RequestParts {
     /// HTTP method text.
     pub method: String,
@@ -46,6 +48,8 @@ pub struct RequestParts {
     pub headers: Vec<(String, String)>,
     /// Raw Cookie headers in wire order, including empty or malformed headers.
     pub cookies: Vec<String>,
+    /// Host-owned identity; never inferred from ordinary request headers.
+    pub context: Option<terlan_service_foundation::RequestContext>,
 }
 
 impl Request {
@@ -60,6 +64,7 @@ impl Request {
             query_string: self.query_string,
             headers: self.headers,
             cookies: self.cookies,
+            context: self.context,
         }
     }
 
@@ -214,7 +219,19 @@ impl Request {
             query_string,
             headers,
             cookies,
+            context: None,
         }
+    }
+
+    /// Attaches an immutable host snapshot before the request enters an actor.
+    pub fn with_context(mut self, context: terlan_service_foundation::RequestContext) -> Self {
+        self.context = Some(context);
+        self
+    }
+
+    /// Borrows the admitted host identity without copying the request body.
+    pub fn context(&self) -> Option<&terlan_service_foundation::RequestContext> {
+        self.context.as_ref()
     }
 
     /// Returns the request method.

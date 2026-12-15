@@ -1,11 +1,7 @@
-# Terlan VM Runtime Concept Inventory
+# Terlan VM runtime concepts
 
-Status: 0.0.7 executable inventory.
-
-Terlan VM is not an OTP compatibility project. This inventory names the
-BEAM-style runtime concepts that Terlan still needs, classifies each concept by
-Terlan ownership, and rejects concepts that would turn the VM back into a BEAM
-clone.
+This guide describes the boundary between VM primitives, standard library
+policy and distributed services.
 
 ## Classifications
 
@@ -17,9 +13,6 @@ public convenience API belongs in standard library modules or packages.
 
 `distribution-machinery` means the concept is needed for multi-VM coordination
 or remote actors, but local runtime execution must not pay for it by default.
-
-`unsupported-otp-compatibility` means the behavior is intentionally outside the
-Terlan VM contract.
 
 ## Runtime Mechanics Versus Runtime Policy
 
@@ -38,11 +31,7 @@ expose a VM primitive, but it must not hide framework policy such as call/reply
 matching, stale reply handling, timeout behavior, lifecycle callbacks, state
 transition ordering, or restart policy behind opaque Rust-only behavior.
 
-This keeps runtime policy readable, testable, portable across future VM
-execution modes, and available to formal proof work. It also prevents Terlan
-from rebuilding OTP as hidden compiler and runtime special cases.
-
-## Inventory
+## Runtime responsibilities
 
 | Concept | Classification | Terlan Direction |
 | --- | --- | --- |
@@ -63,7 +52,7 @@ from rebuilding OTP as hidden compiler and runtime special cases.
 | heap pressure | required-vm-semantics | Process-visible accounting used by inspection and scheduler policy. |
 | hot reload generations | required-vm-semantics | Module generations, generation drain rules, and active process continuation. |
 | VM inspection | required-vm-semantics | Live process, supervisor, timer, resource, mailbox, and source identity snapshots. |
-| VM-owned table storage | library-abstraction | Key-value primitives suitable for ETS-like local behavior without importing ETS semantics. |
+| VM-owned table storage | library-abstraction | Local key-value storage with explicit ownership. |
 | task abstraction | library-abstraction | Standard-library API over spawn, monitor, timeout, and result delivery. |
 | agent abstraction | library-abstraction | Standard-library API over a stateful process with typed get/update calls. |
 | gen-server abstraction | library-abstraction | Standard-library API over process state, calls, casts, and lifecycle callbacks. |
@@ -71,67 +60,13 @@ from rebuilding OTP as hidden compiler and runtime special cases.
 | distributed envelopes | distribution-machinery | TETF-backed message envelopes with sender, recipient, epoch, trace id, and capability metadata. |
 | cluster capability checks | distribution-machinery | Remote routing only after cluster, runtime, and capability validation. |
 | network partition simulation | distribution-machinery | Docker-driven validation for latency, drop, reconnect, and stale epoch cases. |
-| BEAM opcode parity | unsupported-otp-compatibility | Not a Terlan goal. |
-| arbitrary OTP application boot | unsupported-otp-compatibility | Not a Terlan runtime contract. |
-| ERTS packaging compatibility | unsupported-otp-compatibility | Not a Terlan release contract. |
-| dynamic atom creation | unsupported-otp-compatibility | Compiler-verified atoms use exact immutable Unicode text identity; dynamic creation and a mutable BEAM-style global atom table are not exposed. |
 
-## Rules
+The compiler resolves atoms to immutable Unicode identities. The VM uses
+typed calls for local operations and explicit transitions across isolation,
+persistence and network boundaries.
 
-Required VM semantics must have executable tests before release closure.
-Library abstractions must compile down to VM primitives instead of introducing a
-second runtime. Distribution machinery must stay explicit and capability
-checked. Unsupported OTP compatibility must fail through stable diagnostics when
-encountered in active product paths.
+## Verification
 
-## Runtime Mechanics Vs Runtime Policy
-
-Terlan VM owns runtime mechanics. Terlan source owns runtime policy.
-
-Runtime mechanics are the operations that cannot be implemented safely as
-ordinary source code because they require scheduler, memory, resource, or
-failure ownership:
-
-- process identity and process lifecycle;
-- local spawn and process registration;
-- mailbox storage, send, receive, and selective receive;
-- scheduler reductions, fairness, preemption, and parked-process wakeups;
-- timers, deadlines, cancellation, and owner-exit cleanup;
-- links, monitors, trapped exits, and failure propagation;
-- supervisor mechanics such as child identity, restart accounting, and terminal
-  failure state;
-- VM-owned resources, NativeBoundary parking/resume, and actor-exit cleanup.
-
-Runtime policy is the user-facing protocol built from those mechanics. Policy
-belongs in Terlan standard-library modules whenever it can be expressed in
-Terlan:
-
-- GenServer-style call/cast/state loops;
-- Agent-style typed state cells;
-- Task orchestration and result collection;
-- Supervisor convenience APIs and child-spec builders;
-- persistent actor protocols;
-- typed service loops and package-provided actor frameworks.
-
-The compiler AOT-compiles these Terlan implementations into TVM executable
-images, but it must not replace them with opaque framework-specific magic
-lowering unless the lowered operation is only a thin call into a required VM
-primitive. For example, `std.vm.GenServer` should be ordinary Terlan stdlib code
-over process, mailbox, timer, link/monitor, and supervision primitives. Compiled
-native code invokes send, receive, spawn, timer, link, monitor, and exit through
-typed same-shard runtime fast paths. Canonical transitions are reserved for
-actual shard, process, persistence, migration, inspection, or network
-boundaries; the VM does not need a serialized instruction or bespoke
-`gen_server` opcode to define GenServer behavior.
-
-This boundary keeps reliability policy inspectable, testable, and evolvable in
-Terlan source while preserving VM ownership of the hard concurrency and resource
-semantics.
-
-## Gate
-
-The inventory is guarded by:
-
-```bash
-make vm-runtime-concept-inventory-check
-```
+Run `make dev-vm-check` for VM execution and diagnostics.
+Run `make vm-otp-abstractions-terlan-stdlib-check` for service behavior and
+the boundary between VM primitives and library policy.

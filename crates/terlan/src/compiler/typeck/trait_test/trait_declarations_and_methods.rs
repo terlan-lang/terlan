@@ -3,6 +3,55 @@ use super::*;
 use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
+#[test]
+pub(super) fn provider_parameter_accepts_alias_of_imported_generic_with_local_arguments() {
+    let queries = r#"
+module alias_probe.Queries.
+pub struct Query[Scope, Predicate, Order] { scope: Scope, predicates: List[Predicate], order: Order }.
+pub trait QueryProvider[Provider, Scope, Predicate, Order, Output] {
+    (provider: Provider) fetch_page(selection: Query[Scope, Predicate, Order]): Output.
+}.
+"#;
+    let store = r#"
+module alias_probe.Store.
+import alias_probe.Queries.{Query, QueryProvider}.
+pub type Oldest.
+pub type Newest.
+pub type TaskOrder = Oldest | Newest.
+pub struct TitleContains { text: String }.
+pub type TaskQuery = Query[String, TitleContains, TaskOrder].
+pub struct TaskReader { url: String }.
+pub impl QueryProvider[String, TitleContains, TaskOrder, String] for TaskReader {
+    (reader: TaskReader) fetch_page(selection: TaskQuery): String -> selection.scope.
+}.
+"#;
+    let diagnostics = check_syntax_output_with_interfaces(store, &[queries]);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let primary = store.replace(
+        "module alias_probe.Store.",
+        "module alias_probe.TitleContains.",
+    );
+    let diagnostics = check_syntax_output_with_interfaces(&primary, &[queries]);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let other = "module alias_probe.Other. pub struct TitleContains { text: String }.";
+    let wrong = store
+        .replace(
+            "import alias_probe.Queries",
+            "import alias_probe.Other.\nimport alias_probe.Queries",
+        )
+        .replace(
+            "Query[String, TitleContains, TaskOrder]",
+            "Query[String, alias_probe.Other.TitleContains, TaskOrder]",
+        );
+    let diagnostics = check_syntax_output_with_interfaces(&wrong, &[queries, other]);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("parameter 2 in trait")),
+        "{diagnostics:#?}"
+    );
+}
+
 /// Verifies trait text qualification preserves compiler-owned primitive names.
 #[test]
 pub(super) fn imported_trait_type_refs_qualify_nominal_types_but_preserve_primitives() {
@@ -58,7 +107,7 @@ pub trait Show[T] {\n\
 pub unit_to_string(value: Unit): String ->\n\
     \"unit\".\n\
 \n\
-pub impl Show[Unit] for Unit {\n\
+pub impl Show for Unit {\n\
     (value: Unit) to_string(): String ->\n\
         unit_to_string(value).\n\
 }.\n\
@@ -383,7 +432,7 @@ pub trait Eq[A] {\n\
     (left: A) equal(right: A): Bool.\n\
 }.\n\
 \n\
-pub is_same[A: Eq[A]](left: A, right: A): Bool ->\n\
+pub is_same[A: Eq](left: A, right: A): Bool ->\n\
     left.equal(right).\n\
 ",
     );
@@ -428,7 +477,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[ExternalUser] for ExternalUser {\n\
+pub impl Show for ExternalUser {\n\
     (value: ExternalUser) to_string(): String ->\n\
         value.name.\n\
 }.\n\
@@ -455,7 +504,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[ExternalUser] for ExternalUser {\n\
+pub impl Show for ExternalUser {\n\
 }.\n\
 ",
     );
@@ -482,7 +531,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[ExternalUser] for ExternalUser {\n\
+pub impl Show for ExternalUser {\n\
 }.\n\
 ",
     );
@@ -553,8 +602,8 @@ pub (value: Value) second(increment: Int): Int -> value.number + increment.\n";
 module multi.Consumer.\n\
 import multi.Contract.{First, Second}.\n\
 import multi.Value.{Value}.\n\
-call_first[T: First[T]](value: T): Int -> value.first().\n\
-call_second[T: Second[T]](value: T, increment: Int): Int ->\n\
+call_first[T: First](value: T): Int -> value.first().\n\
+call_second[T: Second](value: T, increment: Int): Int ->\n\
     value.second(increment).\n\
 pub verify(): Bool ->\n\
     let value = Value(4);\n\
@@ -614,7 +663,7 @@ import generic.Streaming.{Streaming}.
 import generic.Model.{Failure, Input, Model, Observation, State}.
 import generic.Outcome.{Outcome}.
 import generic.Transition.{Transition}.
-observe_with[M: Streaming[M, S, I, O, F], S, I, O, F](
+observe_with[M: Streaming[S, I, O, F], S, I, O, F](
     model: M,
     state: S,
     input: I,
@@ -646,7 +695,7 @@ pub (batch: Batch) make[Provider, Value](provider: Factory[Provider, Value]): Va
 module factory.Consumer.
 import factory.Batch.{Batch, Factory}.
 struct Names { prefix: String }.
-impl Factory[Names, String] for Names {
+impl Factory[String] for Names {
     (provider: Names) build(sequence: Int): String -> provider.prefix.
 }.
 pub check(): String -> let batch = Batch; batch.make(Names(prefix = "Task")).
@@ -659,10 +708,10 @@ pub check(): String -> let batch = Batch; batch.make(Names(prefix = "Task")).
 module factory.Ambiguous.
 import factory.Batch.{Batch, Factory}.
 type Names.
-impl Factory[Names, String] for Names {
+impl Factory[String] for Names {
     (provider: Names) build(sequence: Int): String -> "Task".
 }.
-impl Factory[Names, Int] for Names {
+impl Factory[Int] for Names {
     (provider: Names) build(sequence: Int): Int -> sequence.
 }.
 pub check(): String -> let batch = Batch; batch.make(Names).
@@ -699,7 +748,7 @@ import message.Envelope.{Envelope}.
 import message.Handler.{Handler}.
 pub struct Inbox implements Handler[Inbox, Envelope, Int, Bool] {}.
 pub (inbox: Inbox) handle(message: Envelope): Int -> message.value.
-handle_with[Owner: Handler[Owner, Message, Output, Failure], Message, Output, Failure](
+handle_with[Owner: Handler[Message, Output, Failure], Message, Output, Failure](
     owner: Owner,
     message: Message,
 ): Output ->
@@ -749,7 +798,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[ExternalUser] for ExternalUser {\n\
+pub impl Show for ExternalUser {\n\
     (value: ExternalUser) to_string(): Int ->\n\
         1.\n\
 }.\n\
@@ -796,7 +845,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[ExternalUser] for ExternalUser {\n\
+pub impl Show for ExternalUser {\n\
     (value: ExternalUser) to_string(): String ->\n\
         1.\n\
 }.\n\
@@ -828,7 +877,7 @@ pub struct User implements Show[User] {\n\
 pub (user: User) to_string(): String ->\n\
     user.name.\n\
 \n\
-pub impl Show[User] for User {\n\
+pub impl Show for User {\n\
     (value: User) to_string(): String ->\n\
         value.name.\n\
 }.\n\
@@ -857,7 +906,7 @@ pub struct ExternalUser {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Identity[ExternalUser] for ExternalUser {\n\
+pub impl Identity for ExternalUser {\n\
     (value: ExternalUser) id(): ExternalUser ->\n\
         value.\n\
 }.\n\
@@ -901,7 +950,7 @@ pub struct User {\n\
     name: String\n\
 }.\n\
 \n\
-pub impl Show[User] for User {\n\
+pub impl Show for User {\n\
     (value: User) show(): String ->\n\
         value.name.\n\
 }.\n\
@@ -960,7 +1009,7 @@ pub trait Show[T] {\n\
     (value: T) show(): String.\n\
 }.\n\
 pub struct User { name: String }.\n\
-pub impl Show[User] for User {\n\
+pub impl Show for User {\n\
     (value: User) show(): String -> value.name.\n\
 }.\n\
 pub describe(value: User): String -> Show.show(value).\n\
@@ -985,7 +1034,7 @@ pub struct Box { value: String }.\n\
 pub trait Label[T] {\n\
     (value: T) label(): String.\n\
 }.\n\
-pub impl Label[Box] for Box {\n\
+pub impl Label for Box {\n\
     (value: Box) label(): String -> value.value.\n\
 }.\n\
 pub sample(): Box.\n\
@@ -1030,7 +1079,7 @@ pub trait Functor[F[_]] {\n\
     (value: F[A]) map[A, B](f: (A) -> B): F[B].\n\
 }.\n\
 \n\
-pub impl Functor[Option] for Option {\n\
+pub impl Functor for Option {\n\
     (value: Option[A]) map(f: (A) -> B): Option[B] ->\n\
         case value {\n\
             None -> None;\n\
@@ -1082,7 +1131,7 @@ pub trait Functor[F[_]] {\n\
     (value: F[A]) map[A, B](f: (A) -> B): F[B].\n\
 }.\n\
 \n\
-pub impl Functor[Option] for Option {\n\
+pub impl Functor for Option {\n\
     (value: Option[A]) map(f: (A) -> B): Option[B].\n\
 }.\n\
 \n\

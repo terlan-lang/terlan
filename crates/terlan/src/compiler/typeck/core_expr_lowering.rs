@@ -262,7 +262,10 @@ fn core_sequence_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let value = core_expr_from_syntax(item)?;
+            let mut value = core_expr_from_syntax(item)?;
+            if matches!(value, CoreExpr::If { .. } | CoreExpr::Case { .. }) {
+                discard_branch_result(&mut value);
+            }
             let pattern = match &value {
                 CoreExpr::MutableReceiverCall { receiver, .. } => match receiver.as_ref() {
                     CoreExpr::Var(name) => CorePattern::Var(name.clone()),
@@ -277,6 +280,36 @@ fn core_sequence_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
         bindings,
         body: Box::new(core_expr_from_syntax(last)?),
     })
+}
+
+/// A statement has no result to transport through the branch join. Keep
+/// the selected expression (including its effects) and join on Unit, even
+/// if its siblings return unrelated types. Value positions are untouched.
+fn discard_branch_result(expr: &mut CoreExpr) {
+    match expr {
+        CoreExpr::If { clauses } => {
+            for clause in clauses {
+                discard_branch_result(&mut clause.body);
+            }
+        }
+        CoreExpr::Case { clauses, .. } => {
+            for clause in clauses {
+                discard_branch_result(&mut clause.body);
+            }
+        }
+        CoreExpr::Let { body, .. } => discard_branch_result(body),
+        CoreExpr::Var(name) | CoreExpr::Atom(name) if name == "Unit" => {}
+        _ => {
+            let value = std::mem::replace(expr, CoreExpr::Var("Unit".into()));
+            *expr = CoreExpr::Let {
+                bindings: vec![CoreLetBinding {
+                    pattern: CorePattern::Var("$discard".into()),
+                    value,
+                }],
+                body: Box::new(CoreExpr::Var("Unit".into())),
+            };
+        }
+    }
 }
 
 pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {

@@ -101,7 +101,8 @@ runs:
             git ls-files -s -z -- \
               Cargo.toml Cargo.lock rust-toolchain.toml .cargo \
               crates std tools/rust_boundary_audit tests proofs docs benchmarks \
-              install.sh install.ps1
+              install.sh install.ps1 scripts/download_validated_release_artifacts.sh \
+              tree-sitter-terlan/src/sql_identifier_ranges.h tree-sitter-terlan/test/corpus/syntax_contract.txt
           } | git hash-object --stdin
         )
         if [[ ! "$identity" =~ ^[0-9a-f]{40}$ ]]; then
@@ -155,6 +156,7 @@ runs:
           echo 'value<<TERLAN_COMPILED_CACHE_PATHS'
           cat <<'TERLAN_COMPILED_CACHE_PATHS'
         target/debug/.fingerprint
+        target/.terlan-workspace-source-root
         target/debug/build
         target/debug/deps
         target/debug/terlc
@@ -190,6 +192,7 @@ runs:
         target/*/release/deps
         target/validation-tools/terlan-test-orchestrator
         target/validation-tools/terlan-library-harness.json
+        target/validation-tools/terlan-library-tests.txt
         TERLAN_COMPILED_CACHE_PATHS
           echo 'TERLAN_COMPILED_CACHE_PATHS'
         } >> "$GITHUB_OUTPUT"
@@ -254,3 +257,12 @@ runs:
           arguments+=(--component "$TERLAN_RUST_COMPONENTS")
         fi
         rustup "${arguments[@]}"
+
+    - name: Check workspace inputs before reusing partial Cargo caches
+      if: inputs.cache-build == 'true' && steps.compiled-rust-cache.outputs.cache-hit != 'true' && steps.compiled-rust-restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        metadata=$(mktemp)
+        trap 'rm -f "$metadata"' EXIT
+        cargo metadata --locked --no-deps --format-version 1 > "$metadata"
+        node scripts/git_hooks/invalidate_workspace_cache.cjs "$metadata" "$PWD/target" "$PWD"

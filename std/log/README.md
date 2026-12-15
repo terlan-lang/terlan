@@ -2,8 +2,7 @@
 
 This directory owns portable source-level logging helpers. `std.log.Log` is the
 handler-facing logging surface used by application code instead of depending on
-console output, BEAM logger calls, Rust tracing APIs, or JavaScript logging
-objects directly.
+host logging APIs directly.
 
 ## Responsibilities
 

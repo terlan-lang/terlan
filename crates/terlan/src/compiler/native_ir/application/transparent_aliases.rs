@@ -1,5 +1,9 @@
 //! Resolves transparent source aliases to concrete CoreIR storage types.
 
+#[path = "transparent_aliases/constructors.rs"]
+mod constructors;
+use constructors::{explicit_struct_constructor, transparent_alias_constructor_tag};
+
 #[path = "transparent_aliases/types.rs"]
 mod types;
 use types::*;
@@ -22,6 +26,7 @@ struct Alias {
     params: Vec<String>,
     body: CoreType,
     recursive: bool,
+    record_pattern_keys: Option<Vec<String>>,
 }
 
 struct AliasScope<'a> {
@@ -83,6 +88,7 @@ fn expand_aliases(
                         module: core.module.clone(),
                         imports: imports.clone(),
                         params: declaration.parameter_names(),
+                        record_pattern_keys: record_pattern_keys(core, &declaration.name, &body),
                         body,
                         recursive: false,
                     },
@@ -282,7 +288,11 @@ fn resolve(
             // The standard opaque List owns the builtin list representation.
             // Qualification must not introduce a second managed identity, and
             // unrelated nominal types named List must remain distinct.
-            if constructor == "std.collections.List.List" && args.len() == 1 {
+            if matches!(
+                constructor.as_str(),
+                "std.collections.List" | "std.collections.List.List"
+            ) && args.len() == 1
+            {
                 return CoreType::List(Box::new(args[0].clone()));
             }
             if let Some((key, alias)) = find_alias(constructor, module, imports, aliases) {
@@ -425,7 +435,7 @@ fn resolve(
             )),
         },
         CoreType::Union(types) => {
-            CoreType::Union(super::super::structured_case::canonical_atom_union(
+            CoreType::Union(super::super::structured_case::canonical_alias_union(
                 types
                     .iter()
                     .map(|ty| resolve(ty, module, imports, aliases, visiting, expand_recursive))
@@ -502,6 +512,7 @@ fn resolve_expr(
                 CoreIntrinsicId::VmProcessSendMessage(ty)
                 | CoreIntrinsicId::VmProcessReceiveMessage(ty)
                 | CoreIntrinsicId::VmProcessSpawn(ty)
+                | CoreIntrinsicId::VmProcessSpawnDetached(ty)
                 | CoreIntrinsicId::VmProcessEntry(ty)
                 | CoreIntrinsicId::VmProcessCurrent(ty)
                 | CoreIntrinsicId::VmProcessLink(ty)
@@ -823,86 +834,49 @@ fn resolve_expr(
     }
 }
 
-/// Materializes a generic struct with its nominal application and checked
-/// field witnesses, rather than the declaration's unresolved layout template.
-fn explicit_struct_constructor(
-    identity: &str,
-    type_args: &[CoreType],
-    args: &[CoreExpr],
-    module: &str,
-    imports: &[String],
-    aliases: &AliasScope<'_>,
-    expand_recursive: bool,
-) -> Option<CoreExpr> {
-    if type_args.is_empty() {
-        return None;
-    }
-    let (canonical, alias) = find_alias(identity, module, imports, aliases)?;
-    let CoreType::Struct { fields, .. } = &alias.body else {
+/// Only an unambiguous, one-to-one forwarding constructor is invertible.
+/// Follow its parameter order even when the literal or the alias lists fields
+/// in a different order. Defaults apply to construction, never to patterns.
+fn record_pattern_keys(core: &CoreModule, name: &str, body: &CoreType) -> Option<Vec<String>> {
+    let CoreType::Map(fields) = body else {
         return None;
     };
-    if fields.len() != args.len() || alias.params.len() != type_args.len() {
+    let mut matches = core.constructors.iter().filter(|ctor| ctor.name == name);
+    let constructor = matches.next()?;
+    if matches.next().is_some()
+        || constructor.vararg.is_some()
+        || fields.len() != constructor.params.len()
+    {
         return None;
     }
-    let values = alias
+    let mut body = constructor.physical_body.as_ref()?;
+    if let CoreExpr::Cast { expr, .. } = body {
+        body = expr;
+    }
+    let CoreExpr::Map(values) = body else {
+        return None;
+    };
+    if fields.len() != values.len() {
+        return None;
+    }
+    let mut keys = HashMap::new();
+    for field in values {
+        let CoreExpr::Var(parameter) = &field.value else {
+            return None;
+        };
+        if !fields
+            .iter()
+            .any(|ty| ty.key == field.key && ty.operator == ":")
+            || keys.insert(parameter, &field.key).is_some()
+        {
+            return None;
+        }
+    }
+    constructor
         .params
         .iter()
-        .cloned()
-        .zip(type_args.iter().cloned())
-        .collect();
-    let fields = fields
-        .iter()
-        .zip(args)
-        .map(|(field, value)| CoreRecordExprField {
-            key: field.name.clone(),
-            required: true,
-            value: CoreExpr::Cast {
-                expr: Box::new(value.clone()),
-                target_type: resolve(
-                    &substitute(&field.ty, &values),
-                    &alias.module,
-                    &alias.imports,
-                    aliases,
-                    &mut HashSet::new(),
-                    expand_recursive,
-                ),
-            },
-        })
-        .collect();
-    Some(CoreExpr::Cast {
-        expr: Box::new(CoreExpr::RecordConstruct {
-            name: canonical.clone(),
-            fields,
-        }),
-        target_type: CoreType::Apply {
-            constructor: canonical,
-            args: type_args.to_vec(),
-        },
-    })
-}
-
-fn transparent_alias_constructor_tag(
-    identity: &str,
-    arity: usize,
-    module: &str,
-    imports: &[String],
-    aliases: &AliasScope<'_>,
-) -> Option<String> {
-    let (_, alias) = find_alias(identity, module, imports, aliases)?;
-    let CoreType::Tuple(elements) = &alias.body else {
-        return None;
-    };
-    if elements.len() != arity.saturating_add(1) {
-        return None;
-    }
-    match elements.first()? {
-        CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))
-        | CoreTupleTypeElem::Field {
-            ty: CoreType::AtomLiteral(tag),
-            ..
-        } => Some(tag.clone()),
-        _ => None,
-    }
+        .map(|param| keys.get(&param.name).map(|key| (*key).clone()))
+        .collect()
 }
 
 fn resolve_pattern(
@@ -928,6 +902,21 @@ fn resolve_pattern(
                 items.push(CorePattern::Atom(tag));
                 items.append(args);
                 *pattern = CorePattern::Tuple(items);
+            } else if let Some(keys) = find_alias(identity, module, imports, aliases)
+                .and_then(|(_, alias)| alias.record_pattern_keys.as_ref())
+                .filter(|keys| keys.len() == args.len())
+            {
+                *pattern = CorePattern::Map(
+                    keys.iter()
+                        .cloned()
+                        .zip(std::mem::take(args))
+                        .map(|(key, value)| crate::terlan_typeck::CoreMapPatternField {
+                            key,
+                            required: true,
+                            value,
+                        })
+                        .collect(),
+                );
             }
         }
         CorePattern::Tuple(items) | CorePattern::List(items) => {

@@ -49,7 +49,7 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc fuzz replay <case-dir>",
         "terlc fuzz reduce <case-dir>",
         "terlc fuzz corpus check <corpus-dir>",
-        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>...",
+        "terlc lint [--fix] [--only <rule-id>]... [--visibility public|all] <file.terl|file.terls|dir>...",
         "terlc migrate pattern-head [--write] [--json] <file.terl|dir>",
         "terlc version | terlc --version | terlc -V",
         "Global options: --diagnostic-format text|json --color auto|always|never --timings",
@@ -185,7 +185,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
             println!("terlc fuzz corpus check <corpus-dir>");
         }
         "lint" => println!(
-            "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>..."
+            "terlc lint [--fix] [--only <rule-id>]... [--visibility public|all] <file.terl|file.terls|dir>..."
         ),
         "migrate" => {
             println!("terlc migrate pattern-head [--write] [--json] <file.terl|dir>")

@@ -1,6 +1,77 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 
+pub(crate) fn with_protocol_scheduler_for_test<R>(
+    scheduler: VmSchedulerId,
+    operation: impl FnOnce() -> R,
+) -> R {
+    struct ProtocolSchedulerReset(Option<VmSchedulerId>);
+    impl Drop for ProtocolSchedulerReset {
+        fn drop(&mut self) {
+            CURRENT_PROTOCOL_SCHEDULER.with(|current| current.set(self.0));
+        }
+    }
+
+    let prior = CURRENT_PROTOCOL_SCHEDULER.with(|current| current.replace(Some(scheduler)));
+    let _reset = ProtocolSchedulerReset(prior);
+    operation()
+}
+
+/// Runs one test operation under an exact protocol connection owner.
+pub(crate) fn with_protocol_task_for_test<R>(
+    route: VmProtocolTaskRoute,
+    operation: impl FnOnce() -> R,
+) -> R {
+    with_protocol_scheduler_for_test(route.scheduler(), || with_protocol_task(route, operation))
+}
+
+#[test]
+fn draining_closes_listener_and_repolls_idle_connections_before_join() {
+    use std::time::{Duration, Instant};
+    let (ready, admitted) = mpsc::channel();
+    let finishing = Arc::new(AtomicBool::new(false));
+    let finish = Arc::clone(&finishing);
+    let factory: VmProtocolTaskFactory = Arc::new(move |stream, _| {
+        let finish = Arc::clone(&finish);
+        let mut ready = Some(ready.clone());
+        Box::pin(std::future::poll_fn(move |_| {
+            let _transport = &stream;
+            if let Some(tx) = ready.take() {
+                tx.send(()).unwrap();
+                return TaskPoll::Pending;
+            }
+            if finish.load(Ordering::Acquire) {
+                TaskPoll::Ready(Ok(()))
+            } else {
+                TaskPoll::Pending
+            }
+        }))
+    });
+    let mut server = start_protocol_tasks_with_topology(
+        std_net::TcpListener::bind("127.0.0.1:0").unwrap(),
+        factory,
+        VmSchedulerTopology::new(2).unwrap(),
+    )
+    .unwrap();
+    let address = server.local_addr();
+    let _clients = (0..4)
+        .map(|_| std_net::TcpStream::connect(address).unwrap())
+        .collect::<Vec<_>>();
+    for _ in 0..4 {
+        admitted.recv_timeout(Duration::from_secs(3)).unwrap();
+    }
+    assert!(!server.drained());
+    finishing.store(true, Ordering::Release);
+    server.begin_drain();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !server.drained() {
+        assert!(Instant::now() < deadline, "idle connections must see drain");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(std_net::TcpStream::connect(address).is_err());
+    server.stop().unwrap();
+}
+
 #[test]
 fn protocol_routes_are_stable_and_processes_are_unique() {
     let scheduler = VmSchedulerId::primary();
@@ -74,6 +145,119 @@ fn protocol_local_resources_demote_and_retire_cold_identities() {
     assert_eq!(resources.inactive.len(), 1);
     resources.retire(20);
     assert!(resources.inactive.is_empty());
+}
+
+#[test]
+fn protocol_resource_cleanup_reaches_distinct_owners_with_the_same_scheduler_id() {
+    const ID: u64 = 0x7fff_0000_0000_0042;
+    let mut owners = Vec::new();
+    for _ in 0..2 {
+        let (command, commands) = mpsc::channel::<bool>();
+        let (reply, replies) = mpsc::channel();
+        let join = thread::spawn(move || {
+            with_protocol_scheduler_for_test(VmSchedulerId::primary(), || {
+                let poll = Poll::new().unwrap();
+                let owner = OnceLock::new();
+                owner.set(thread::current().id()).unwrap();
+                let port = Arc::new(VmProtocolControlPort {
+                    cleanup_requested: AtomicBool::new(false),
+                    owner,
+                    scheduler: VmSchedulerId::primary(),
+                    messages: VmLazyBoundedQueue::bounded(64),
+                    poll_waker: Arc::new(MioWaker::new(poll.registry(), TASK_WAKE_TOKEN).unwrap()),
+                });
+                PROTOCOL_CONTROL_PORTS
+                    .get_or_init(|| Mutex::new(Vec::new()))
+                    .lock()
+                    .unwrap()
+                    .push(Arc::downgrade(&port));
+                with_current_protocol_resource_cleanup(
+                    ID,
+                    |_| Ok(10_usize),
+                    |value| {
+                        *value = 11;
+                        Ok(())
+                    },
+                    |_| Ok(()),
+                )
+                .unwrap();
+                with_current_protocol_resource(ID, |_| Ok("other type".to_owned()), |_| Ok(()))
+                    .unwrap();
+                for identity in ID + 1..ID + 65 {
+                    assert!(port
+                        .messages
+                        .push(VmProtocolControl::RetireResource(identity))
+                        .is_ok());
+                }
+                reply.send(0).unwrap();
+                if commands.recv().unwrap() {
+                    for _ in 0..128 {
+                        request_protocol_resource_cleanup().unwrap();
+                    }
+                }
+                reply.send(0).unwrap();
+                commands.recv().unwrap();
+                assert_eq!(
+                    port.messages.len(),
+                    64,
+                    "cleanup does not consume queue capacity"
+                );
+                port.drain_cleanup().unwrap();
+                assert_eq!(
+                    port.messages.len(),
+                    64,
+                    "cleanup runs before the full queue drains"
+                );
+                while let Ok(command) = port.messages.pop() {
+                    PROTOCOL_LOCAL_RESOURCES.with(|resources| {
+                        let mut resources = resources.borrow_mut();
+                        match command {
+                            VmProtocolControl::RetireResource(identity) => {
+                                resources.retire(identity)
+                            }
+                            VmProtocolControl::Shutdown => panic!("unexpected shutdown"),
+                        }
+                    });
+                }
+                let value =
+                    with_existing_current_protocol_resource(ID, |value: &mut usize| Ok(*value))
+                        .unwrap();
+                assert_eq!(
+                    with_existing_current_protocol_resource(ID, |value: &mut String| Ok(
+                        value.clone()
+                    ))
+                    .unwrap(),
+                    "other type"
+                );
+                reply.send(value).unwrap();
+            })
+        });
+        owners.push((command, replies, join));
+    }
+    for (_, replies, _) in &owners {
+        replies
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    }
+    owners[0].0.send(true).unwrap();
+    owners[1].0.send(false).unwrap();
+    for (_, replies, _) in &owners {
+        replies
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+    }
+    for (command, _, _) in &owners {
+        command.send(false).unwrap();
+    }
+    for (_, replies, join) in owners {
+        assert_eq!(
+            replies
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap(),
+            11
+        );
+        join.join().unwrap();
+    }
 }
 
 #[test]
@@ -411,4 +595,94 @@ fn remote_ingress_publishes_before_waking_a_parked_owner() {
     assert_eq!(ingress.load(), 1);
     assert!(events.iter().any(|event| event.token() == TASK_WAKE_TOKEN));
     drop(client);
+}
+
+#[test]
+fn cleanup_signal_survives_reentrant_resource_access_and_retirement() {
+    with_protocol_scheduler_for_test(VmSchedulerId::primary(), || {
+        let poll = Poll::new().unwrap();
+        let owner = OnceLock::new();
+        owner.set(thread::current().id()).unwrap();
+        let port = Arc::new(VmProtocolControlPort {
+            owner,
+            scheduler: VmSchedulerId::primary(),
+            cleanup_requested: AtomicBool::new(false),
+            messages: VmLazyBoundedQueue::bounded(1),
+            poll_waker: Arc::new(MioWaker::new(poll.registry(), TASK_WAKE_TOKEN).unwrap()),
+        });
+        PROTOCOL_CONTROL_PORTS
+            .get_or_init(|| Mutex::new(Vec::new()))
+            .lock()
+            .unwrap()
+            .push(Arc::downgrade(&port));
+        with_current_protocol_resource_cleanup(
+            909,
+            |_| Ok(false),
+            |cleaned| {
+                *cleaned = true;
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        PROTOCOL_LOCAL_RESOURCES.with(|resources| {
+            let _borrow = resources.borrow_mut();
+            request_protocol_resource_cleanup().unwrap();
+            assert!(port.cleanup_requested.load(Ordering::Acquire));
+            port.drain_cleanup().unwrap();
+            assert!(port.cleanup_requested.load(Ordering::Acquire));
+        });
+        port.drain_cleanup().unwrap();
+        assert!(
+            with_existing_current_protocol_resource(909, |cleaned: &mut bool| Ok(*cleaned))
+                .unwrap()
+        );
+        PROTOCOL_LOCAL_RESOURCES.with(|resources| resources.borrow_mut().retire(909));
+        port.cleanup_requested.store(true, Ordering::Release);
+        port.drain_cleanup().unwrap();
+        assert!(with_existing_current_protocol_resource(909, |_: &mut bool| Ok(())).is_err());
+    });
+}
+
+#[test]
+fn cleanup_notification_during_sweep_is_not_lost() {
+    with_protocol_scheduler_for_test(VmSchedulerId::primary(), || {
+        let poll = Poll::new().unwrap();
+        let port = Arc::new(VmProtocolControlPort {
+            owner: OnceLock::new(),
+            scheduler: VmSchedulerId::primary(),
+            cleanup_requested: AtomicBool::new(true),
+            messages: VmLazyBoundedQueue::bounded(1),
+            poll_waker: Arc::new(MioWaker::new(poll.registry(), TASK_WAKE_TOKEN).unwrap()),
+        });
+        with_current_protocol_resource_cleanup(
+            910,
+            |_| Ok((port.clone(), 0_usize)),
+            |(port, calls)| {
+                *calls += 1;
+                if *calls == 1 {
+                    port.cleanup_requested.store(true, Ordering::Release);
+                }
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        port.drain_cleanup().unwrap();
+        assert!(
+            port.has_pending(),
+            "notification after clearing the flag must survive the sweep"
+        );
+        port.drain_cleanup().unwrap();
+        assert!(!port.has_pending());
+        assert_eq!(
+            with_existing_current_protocol_resource(
+                910,
+                |resource: &mut (Arc<VmProtocolControlPort>, usize)| Ok(resource.1)
+            )
+            .unwrap(),
+            2
+        );
+        PROTOCOL_LOCAL_RESOURCES.with(|resources| resources.borrow_mut().retire(910));
+    });
 }

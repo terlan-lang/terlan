@@ -4,6 +4,7 @@
 module release_promotion.Readiness.
 
 import release_promotion.EvidenceReports.
+import release_reports.ReportContract.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -154,7 +155,7 @@ write_report(root: String, candidate: Json, archive: String, digest: String): Bo
         };
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.release-readiness-attestation.v1"))
+            .put("schema", Json.string(ReportContract.readiness()))
             .put("decision", Json.string("pass"))
             .put("version", Json.string(string_field(candidate, "version")))
             .put("candidate_seal", Json.string(seal_digest(candidate)))
@@ -187,7 +188,7 @@ pub attest(root: String, candidate: Json): Bool ->
     case candidate_archive(root, candidate) {
         {archive, digest} ->
             if {
-                string_field(candidate, "schema") != "terlan.release-candidate.v1" -> failure("schema", "candidate schema is not terlan.release-candidate.v1");
+                string_field(candidate, "schema") != ReportContract.candidate() -> failure("schema", "unexpected release candidate report kind");
                 not metadata_version_matches(root, string_field(candidate, "version")) -> failure("version", "candidate version does not match release metadata");
                 seal_digest(candidate) == "" -> failure("seal", "candidate seal is missing");
                 metadata_identity(root) == "" -> failure("identity", "release candidate identity is missing");

@@ -15,12 +15,7 @@ pub(in crate::commands::serve) async fn execute_suspendable_router(
         vm_route_method(&matched.handler.method)?,
         &matched.handler.route,
         request.path(),
-        &RouterResponseRuntime {
-            vm,
-            module,
-            request: &request,
-            package_root,
-        },
+        &RouterResponseRuntime::new(vm, module, &request, package_root),
     )
     .await
     .map_err(String::from)
@@ -31,14 +26,25 @@ impl native_http::router_execution::AsyncHost for RouterResponseRuntime<'_> {
     type Response = HandlerResponse;
 
     async fn invoke(&self, callable: ReplValue, args: Vec<ReplValue>) -> Result<ReplValue, String> {
-        self.vm
-            .execute_suspendable_callable(self.module, &callable, args)
-            .await
-            .map_err(|error| error.to_string())
+        crate::service_foundation::with_request_context_and_work(
+            self.request.context().cloned(),
+            Some(self.lifetime.begin_callback()),
+            self.vm
+                .execute_suspendable_callable(self.module, &callable, args),
+        )
+        .await
+        .map_err(|error| error.to_string())
     }
 
     fn arity(&self, callable: &ReplValue) -> Option<usize> {
         self.vm.callable_arity(callable)
+    }
+
+    fn validate_callback(&self, callable: &ReplValue, arity: usize) -> Result<(), String> {
+        self.vm
+            .validate_callable(self.module, callable, arity)
+            .map(|_| ())
+            .map_err(String::from)
     }
 
     fn request(&self, params: &[(String, String)]) -> ReplValue {

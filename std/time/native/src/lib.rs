@@ -6,6 +6,45 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use terlan_runtime_abi::{BoundaryError, ErrorDomain, NativeBinding, NativeValue};
 
+static MONOTONIC_ORIGIN: OnceLock<Instant> = OnceLock::new();
+/// Real elapsed time for worker backoff, independent of deterministic VM ticks.
+pub const SLEEP_MS: NativeBinding = NativeBinding {
+    operation: "std.time.clock.sleep_ms",
+    arity: 1,
+    invoke: |args| {
+        SLEEP_MS.validate_arity(args.len())?;
+        let [NativeValue::Int(milliseconds)] = args else {
+            return Err(BoundaryError::message(
+                ErrorDomain::NativeBoundary,
+                "clock sleep",
+                "expected integer milliseconds",
+            ));
+        };
+        let Ok(ms) = u64::try_from(*milliseconds) else {
+            return Ok(NativeValue::Bool(false));
+        };
+        std::thread::sleep(Duration::from_millis(ms));
+        Ok(NativeValue::Bool(true))
+    },
+};
+
+/// Returns one deadline in both host-timer and source clock representations.
+pub fn deadline_after(duration: Duration) -> Result<(Instant, i64), BoundaryError> {
+    let now = Instant::now();
+    let origin = MONOTONIC_ORIGIN.get_or_init(|| now);
+    let deadline = now.checked_add(duration).ok_or_else(|| {
+        BoundaryError::message(
+            ErrorDomain::NativeBoundary,
+            "monotonic deadline",
+            "deadline overflow",
+        )
+    })?;
+    Ok((
+        deadline,
+        nanoseconds(deadline.duration_since(*origin), "monotonic deadline")?,
+    ))
+}
+
 /// Nonblocking wall-clock observation. It is not a pure or cacheable operation.
 pub const UNIX_TIME_NS: NativeBinding = NativeBinding {
     operation: "std.time.clock.unix_time_ns",
@@ -33,9 +72,8 @@ pub fn unix_time_ns() -> Result<i64, BoundaryError> {
 
 /// Observes elapsed time from one origin shared by every caller in this process.
 pub fn monotonic_time_ns() -> Result<i64, BoundaryError> {
-    static ORIGIN: OnceLock<Instant> = OnceLock::new();
     nanoseconds(
-        ORIGIN.get_or_init(Instant::now).elapsed(),
+        MONOTONIC_ORIGIN.get_or_init(Instant::now).elapsed(),
         "monotonic timestamp",
     )
 }

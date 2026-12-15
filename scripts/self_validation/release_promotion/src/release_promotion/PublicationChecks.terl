@@ -67,7 +67,7 @@ prepare(root: String, mode: String): Bool ->
             .push(asset("dist/release-candidate.json", digest));
     let plan =
         Json.object()
-            .put("schema", Json.string("terlan.publication-plan.v1"))
+            .put("schema", Json.string("terlan.publication-plan"))
             .put("version", Json.string("0.0.8"))
             .put("source_revision", Json.string("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
             .put("candidate_seal", Json.string(digest))

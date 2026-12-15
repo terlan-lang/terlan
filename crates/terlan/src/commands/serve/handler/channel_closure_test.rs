@@ -33,6 +33,7 @@ import std.core.Int.
 import std.core.Unit.
 import std.vm.Process.
 import std.io.File.
+import std.service.Context.
 import std.core.Result.{Err, Ok}.
 import std.core.Option.{None, Some}.
 import std.core.{Option, Result}.
@@ -53,18 +54,39 @@ checked(value: String): Unit ->
         _ -> let _unexpected = Process.receive_string(); Unit
     }.
 pub idle(prefix: String): Idle -> () -> checked(prefix).
+pub spawn_55(): Unit -> let message = Process.receive[String](); Unit.
+pub child_work(prefix: String): Idle -> () ->
+    let child = Process.spawn[String](Process.entry[String](55)); Unit.
+pub child_event(prefix: String): Event -> (_value: String) ->
+    let status = if { Context.cancelled() -> prefix; _ -> "missing cancellation" };
+    let _checked = checked(status);
+    let child = Process.spawn[String](Process.entry[String](55)); Unit.
+pub terminal_child(prefix: String): Idle -> () ->
+    let status = if { Context.cancelled() -> prefix; _ -> "missing cancellation" };
+    let _checked = checked(status);
+    let child = Process.spawn[String](Process.entry[String](55)); Unit.
+pub child_wait(prefix: String): Idle -> () ->
+    let status = if { Context.cancelled() -> prefix; _ -> "missing cancellation" };
+    let _checked = checked(status);
+    let child = Process.spawn[String](Process.entry[String](55));
+    Process.sleep(Process.timer(60000)); Unit.
 pub event(prefix: String): Event -> (_value: String) -> checked(prefix).
 pub waiting(prefix: String): Event ->
     (_value: String) -> let wake = Process.receive_string(); checked(prefix + wake).
 pub streaming(prefix: String): Streaming ->
     (frame: String) ->
+        let initial = Context.current();
         let _started = Process.sleep(Process.timer(if { frame == "drop" -> 60000; true -> 1 }));
         let present = File.exists(".");
         let first = Process.receive_string();
         let _resumed = Process.sleep(Process.timer(if { first == "drop" -> 60000; true -> 1 }));
         let second = Process.receive_string();
         let _finished = Process.sleep(Process.timer(1));
-        if { present -> prefix + frame + first + second; true -> "missing" }.
+        let identity = case Context.current() {
+            Some(active) -> if { active.actor_id != None -> active.request_id; true -> "missing-actor" };
+            None -> "none"
+        };
+        if { present and initial == Context.current() -> prefix + frame + first + second + identity; true -> "missing" }.
 pub text(prefix: String): TextCallback -> () -> prefix.
 pub matched(prefix: String): Matched ->
     (room: String, first: String, second: String) ->
@@ -105,6 +127,10 @@ pub inbound(prefix: String): Inbound ->
             .unwrap()
     };
     let idle = make("idle");
+    let child_work = make("child_work");
+    let child_event = make("child_event");
+    let terminal_child = make("terminal_child");
+    let child_wait = make("child_wait");
     let event = make("event");
     let waiting = make("waiting");
     let streaming = make("streaming");
@@ -117,9 +143,26 @@ pub inbound(prefix: String): Inbound ->
     drop(producer);
     drop(image);
     let runtime = Arc::new(AotHandlerRuntime::load("channels".into(), &path, None).unwrap());
+    exercise_channel_work(&runtime, &child_work);
+    super::super::protocol_test_support::with_owner(|| {
+        exercise_channel_work(&runtime, &child_work)
+    });
+    super::super::protocol_test_support::with_owner(|| {
+        exercise_terminal_child_work(
+            &runtime,
+            &child_work,
+            &child_event,
+            &child_wait,
+            &terminal_child,
+        )
+    });
     exercise_sse(&runtime, &idle, &event, &waiting);
     exercise_websocket(&runtime, &idle, &event, &waiting);
-    super::super::protocol_test_support::with_owner(|| exercise_streaming(&runtime, &streaming));
+    super::super::protocol_test_support::with_owner(|| {
+        exercise_streaming(&runtime, &streaming, Some("stream-one"));
+        exercise_streaming(&runtime, &streaming, Some("stream-two"));
+        exercise_streaming(&runtime, &streaming, None);
+    });
     exercise_recovery(
         &runtime,
         event,
@@ -132,12 +175,115 @@ pub inbound(prefix: String): Inbound ->
     reject_invalid_callbacks(runtime, &text, &waiting);
 }
 
-fn exercise_streaming(runtime: &Arc<AotHandlerRuntime>, callback: &ReplValue) {
+fn exercise_channel_work(runtime: &Arc<AotHandlerRuntime>, callback: &ReplValue) {
+    use crate::service_foundation::tests::context_fixture;
+    let mut first = AotChannelInvocation::new("channel", Arc::clone(runtime), "channels".into())
+        .with_context(Some(context_fixture("channel-first")));
+    let mut second = AotChannelInvocation::new("channel", Arc::clone(runtime), "channels".into())
+        .with_context(Some(context_fixture("channel-second")));
+    completed(first.invoke(1, Some(callback), vec![]).unwrap());
+    completed(first.invoke(2, Some(callback), vec![]).unwrap());
+    completed(second.invoke(1, Some(callback), vec![]).unwrap());
+    assert_eq!(runtime.request_process_count("channel-first"), 2);
+    assert_eq!(runtime.request_process_count("channel-second"), 1);
+    first.finish_work().unwrap();
+    assert_eq!(runtime.request_process_count("channel-first"), 0);
+    assert_eq!(runtime.request_process_count("channel-second"), 1);
+    completed(first.invoke(3, Some(callback), vec![]).unwrap());
+    assert_eq!(runtime.request_process_count("channel-first"), 1);
+    drop(first);
+    assert_eq!(runtime.request_process_count("channel-first"), 0);
+    drop(second);
+    assert_eq!(runtime.request_process_count("channel-second"), 0);
+}
+
+fn exercise_terminal_child_work(
+    runtime: &Arc<AotHandlerRuntime>,
+    idle: &ReplValue,
+    event: &ReplValue,
+    waiting: &ReplValue,
+    terminal: &ReplValue,
+) {
+    use crate::service_foundation::tests::context_fixture;
+    for cancel in [false, true] {
+        let plan = SseEndpointPlan::new(2, 128)
+            .unwrap()
+            .with_callbacks(SseCallbacks {
+                open: idle.clone(),
+                event_ready: event.clone(),
+                keep_alive: idle.clone(),
+                drain: terminal.clone(),
+                cancellation: event.clone(),
+            })
+            .unwrap();
+        let mut session = crate::commands::serve::handler::sse_invocation::open_with_context(
+            Arc::clone(runtime),
+            "channels".into(),
+            SseSession::open(plan),
+            Some(context_fixture("sse-work")),
+        )
+        .unwrap();
+        completed(session.keep_alive().unwrap());
+        assert_eq!(runtime.request_process_count("sse-work"), 2);
+        completed(
+            if cancel {
+                session.cancel("disconnect".into())
+            } else {
+                session.drain()
+            }
+            .unwrap(),
+        );
+        assert_eq!(runtime.request_process_count("sse-work"), 0);
+    }
+    for mode in 0..3 {
+        let plan = WebSocketEndpointPlan::new(2, 128)
+            .unwrap()
+            .with_callbacks(WebSocketCallbacks {
+                open: idle.clone(),
+                inbound: event.clone(),
+                writable: idle.clone(),
+                close: if mode == 2 {
+                    waiting.clone()
+                } else {
+                    terminal.clone()
+                },
+                cancellation: event.clone(),
+            })
+            .unwrap();
+        let mut session = crate::commands::serve::handler::websocket_invocation::open_with_context(
+            Arc::clone(runtime),
+            "channels".into(),
+            Session::open(plan),
+            Some(context_fixture("socket-work")),
+        )
+        .unwrap();
+        completed(session.writable().unwrap());
+        assert_eq!(runtime.request_process_count("socket-work"), 2);
+        if mode == 0 {
+            completed(session.cancel("disconnect".into()).unwrap());
+        } else if mode == 2 {
+            super::super::protocol_test_support::cancel_after_pending(session.close_suspendable());
+        } else {
+            super::super::protocol_test_support::complete(session.close_suspendable()).unwrap();
+        }
+        assert_eq!(runtime.request_process_count("socket-work"), 0);
+    }
+}
+
+fn exercise_streaming(
+    runtime: &Arc<AotHandlerRuntime>,
+    callback: &ReplValue,
+    request_id: Option<&str>,
+) {
     use super::super::protocol_test_support::{cancel_after_pending, complete};
     use terlan_runtime_abi::{CallbackInvocation, NativeValue};
 
+    let _unrelated = crate::service_foundation::RequestContextScope::enter(
+        crate::service_foundation::tests::context_fixture("unrelated-poller"),
+    );
     let mut invocation =
-        AotChannelInvocation::new("channel", Arc::clone(runtime), "channels".into());
+        AotChannelInvocation::new("channel", Arc::clone(runtime), "channels".into())
+            .with_context(request_id.map(crate::service_foundation::tests::context_fixture));
     for _ in 0..2 {
         cancel_after_pending(invocation.invoke_streaming(
             0,
@@ -181,10 +327,19 @@ fn exercise_streaming(runtime: &Arc<AotHandlerRuntime>, callback: &ReplValue) {
         };
         assert_eq!(
             value,
-            ReplValue::String("captured:frame:first:second".into())
+            ReplValue::String(format!(
+                "captured:frame:first:second{}",
+                request_id.unwrap_or("none")
+            ))
         );
     }
     assert_eq!(invocation.completed_events(), &[1]);
+    assert_eq!(
+        crate::service_foundation::current_request_context()
+            .unwrap()
+            .request_id,
+        "unrelated-poller"
+    );
 }
 
 fn exercise_sse(

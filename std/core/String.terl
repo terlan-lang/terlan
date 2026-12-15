@@ -89,7 +89,7 @@ pub trait Convertable[From, To] {
  * Transformation: delegates to the primitive `std.core.Bool.to_string`
  * conversion hook.
  */
-pub impl Show[Bool] for Bool {
+pub impl Show for Bool {
     (value: Bool) to_string(): String ->
         std.core.Bool.to_string(value).
 }.
@@ -102,7 +102,7 @@ pub impl Show[Bool] for Bool {
  * Transformation: delegates to the primitive `std.core.Int.to_string`
  * conversion hook.
  */
-pub impl Show[Int] for Int {
+pub impl Show for Int {
     (value: Int) to_string(): String ->
         std.core.Int.to_string(value).
 }.
@@ -115,7 +115,7 @@ pub impl Show[Int] for Int {
  * Transformation: delegates to the primitive `std.core.Float.to_string`
  * conversion hook.
  */
-pub impl Show[Float] for Float {
+pub impl Show for Float {
     (value: Float) to_string(): String ->
         std.core.Float.to_string(value).
 }.
@@ -127,7 +127,7 @@ pub impl Show[Float] for Float {
  * Output: the unchanged input string.
  * Transformation: preserves the value because `String` is already textual.
  */
-pub impl Show[String] for String {
+pub impl Show for String {
     (value: String) to_string(): String ->
         value.to_string().
 }.
@@ -140,7 +140,7 @@ pub impl Show[String] for String {
  * Transformation: delegates to the primitive `std.core.Unit.to_string`
  * conversion hook.
  */
-pub impl Show[Unit] for Unit {
+pub impl Show for Unit {
     (value: Unit) to_string(): String ->
         std.core.Unit.to_string(value).
 }.
@@ -292,7 +292,7 @@ pub trait ConcatStrings[Source] {
     (values: Source) concat(): String.
 }.
 
-pub impl ConcatStrings[List[String]] for List[String] {
+pub impl ConcatStrings for List[String] {
     (values: List[String]) concat(): String ->
         case values {
             [] -> "";
@@ -655,7 +655,7 @@ pub trait JoinStrings[Source] {
     (values: Source) join(separator: String): String.
 }.
 
-pub impl JoinStrings[List[String]] for List[String] {
+pub impl JoinStrings for List[String] {
     (values: List[String]) join(separator: String): String ->
         case values {
             [] -> "";

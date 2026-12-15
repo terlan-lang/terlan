@@ -597,7 +597,7 @@ impl VmScheduler {
             if process.state != VmProcessState::Runnable {
                 continue;
             }
-            if process.cancellation_requested {
+            if process.is_cancellation_requested() {
                 self.tick = self.tick.saturating_add(1);
                 let run = self.cancel_process(processes, pid, 0)?;
                 self.record_run(pid, &run, enqueued_tick, false);
@@ -618,7 +618,7 @@ impl VmScheduler {
                         process.block();
                     }
                     process.charge_reductions(decision.reductions());
-                    let cancellation_at_boundary = process.cancellation_requested
+                    let cancellation_at_boundary = process.is_cancellation_requested()
                         && !matches!(&decision, VmSchedulerDecision::Exit { .. });
                     (decision, cancellation_at_boundary)
                 })?;

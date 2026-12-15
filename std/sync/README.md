@@ -10,7 +10,7 @@ reconnection.
 
 - Define portable change-event types that can be reused by Postgres streams,
   actor-backed UI, and future cloud runtime features.
-- Keep WebSocket, SSE, BEAM process, Postgres replication, and JavaScript event
+- Keep WebSocket, SSE, VM process, Postgres replication, and JavaScript event
   details outside the core source contract.
 - Preserve explicit typed payloads so syncable models remain typechecked.
 - Avoid promising durable delivery until a concrete runtime contract exists.
@@ -28,7 +28,7 @@ reconnection.
 
 `Resource[T]` represents a source-visible handle for a syncable value stream.
 It does not specify whether the backing runtime uses Postgres logical
-replication, BEAM processes, WebSockets, SSE, browser events, or a cloud
+replication, VM processes, WebSockets, SSE, browser events, or a cloud
 runtime channel.
 
 The main flow is:
@@ -49,7 +49,7 @@ Important invariants:
 
 - `std.db.Postgres`: future Postgres change resources can expose
   `Resource[T]`.
-- `std.vm.Agent`: BEAM process state can later publish typed changes through
+- `std.vm.Agent`: VM process state can later publish typed changes through
   the same contract.
 - Typed templates: future reactive rendering can bind to `Resource[T]` without
   changing static template semantics.

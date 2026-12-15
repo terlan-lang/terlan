@@ -151,3 +151,59 @@ fn bottom_adaptation_does_not_retype_concrete_or_user_defined_collections() {
         assert_eq!(expression, source);
     }
 }
+
+#[test]
+fn empty_list_only_supplies_missing_parameters_of_its_element() {
+    let names = ["Key", "Value", "Other"].map(String::from);
+    let entry = CoreType::Apply {
+        constructor: "example.Entry".into(),
+        args: vec![
+            CoreType::Named("Key".into()),
+            CoreType::Named("Value".into()),
+        ],
+    };
+    let mut bindings = HashMap::from([("Key".into(), CoreType::Int)]);
+    bind_missing_element_parameters(&entry, &names, &mut bindings);
+    assert_eq!(bindings.len(), 1);
+    bind_missing_element_parameters(&CoreType::List(Box::new(entry)), &names, &mut bindings);
+    assert_eq!(
+        bindings,
+        HashMap::from([
+            ("Key".into(), CoreType::Int),
+            ("Value".into(), CoreType::Never)
+        ])
+    );
+}
+
+#[test]
+fn nested_empty_list_specializes_a_fallible_constructor_with_a_receiver() {
+    super::super::source_constructor_test::check_sources(&[r#"
+module empty_entries.
+import std.core.Result.{Result, Err, Ok}.
+pub struct Entry[Item] { number: Int, item: Item }.
+pub (value: Entry[Item]) validate(): Bool -> value.number >= 0.
+pub struct Batch[Item] { entries: List[Entry[Item]] }.
+pub constructor Batch[Item] {
+    (entries: List[Entry[Item]]): Result[Batch[Item], Int] ->
+        case entries {
+            [] -> Err(1);
+            [first | _rest] ->
+                if {
+                    not first.validate() -> Err(2);
+                    true -> Ok(Batch {entries: entries})
+                }
+        }
+}.
+pub (entry: Entry[Item]) read(): Item -> entry.item.
+choose[Item](entries: List[Entry[Item]], fallback: Item): Item ->
+    case entries { [] -> fallback; [first | _] -> first.read() }.
+pub check(): Bool ->
+    let empty = [];
+    Batch([]) == Err(1)
+        and Batch(empty) == Err(1)
+        and Batch[Int]([]) == Err(1)
+        and Batch([Entry {number: -1, item: 12}]) == Err(2)
+        and choose([], 42) == 42
+        and choose(empty, "ok") == "ok".
+    "#]);
+}

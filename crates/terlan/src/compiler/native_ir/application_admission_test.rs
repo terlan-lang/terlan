@@ -107,6 +107,7 @@ fn nested_calls_and_references_share_exhaustive_admission() {
         args: vec![],
     };
     let clause = |guard, body| CoreCaseClause {
+        binding_success: false,
         pattern: CorePattern::Wildcard,
         guard,
         body,
@@ -174,6 +175,7 @@ fn exhaustive_call_walk_preserves_each_guard_and_body_occurrence() {
         expr: Box::new(CoreExpr::Case {
             scrutinee: Box::new(call("subject")),
             clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::Wildcard,
                 guard: Some(call("guard")),
                 body: CoreExpr::Tuple(vec![call("first"), call("second")]),
@@ -271,6 +273,34 @@ fn unresolved_index_assignment_has_stable_prelink_diagnostic() {
         NativeModule::lower_application(&[&module]).unwrap_err(),
         "error[native_ir.unresolved_call]: `app.IndexAssignment.IndexSet.set_at/3` has no function in the native application closure"
     );
+}
+
+#[test]
+fn callback_bindings_shadow_imports_only_inside_their_scope() {
+    use super::application_admission::reject_ambiguous_source_import_calls;
+    let integer = core("module app.Integer. pub read(value: Int): Int -> value.");
+    let floating = core("module app.FloatReader. pub read(value: Float): Float -> value.");
+    for (body, conflict) in [
+        ("let read = callback; read(1)", false),
+        ("let read = read(1); read", true),
+        (
+            "case n { 0 -> (let read = callback; read(1)); _ -> read(2) }",
+            true,
+        ),
+    ] {
+        let mut caller = core(&format!(
+            "module app.Caller. pub run(n: Int, callback: (Int) -> Int): Int -> {body}."
+        ));
+        for provider in [&integer, &floating] {
+            caller.imports.push(CoreImport {
+                module: provider.module.clone(),
+                kind: CoreImportKind::Module,
+            });
+        }
+        let result =
+            reject_ambiguous_source_import_calls(&[caller, integer.clone(), floating.clone()]);
+        assert_eq!(result.is_err(), conflict, "{body}: {result:?}");
+    }
 }
 
 /// Verifies conflicting imported symbols cannot acquire an accidental ABI.

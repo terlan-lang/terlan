@@ -313,7 +313,7 @@ impl ProtocolCapabilityCompletion {
     }
 }
 
-/// Executes a direct-safe trusted capability on the current protocol owner.
+/// Executes an authorized direct-safe capability on the current protocol owner.
 pub(super) fn dispatch_trusted_capability(
     generation: u64,
     owner: VmProcessId,
@@ -321,7 +321,7 @@ pub(super) fn dispatch_trusted_capability(
 ) -> Result<Option<NativeBoundaryReplyTerm>, String> {
     if wait.request().operation.starts_with("std.db.postgres.")
         || crate::std_native_packages::value_operation_requires_worker(&wait.request().operation)
-        || !trusted_host_capability(wait)
+        || !(trusted_host_capability(wait) || host_clock_capability(wait))
     {
         return Ok(None);
     }
@@ -335,6 +335,14 @@ pub(super) fn dispatch_trusted_capability(
         "error[serve.aot.capability_owner]: trusted capability call is outside a protocol owner"
             .to_string()
     })
+}
+
+/// Clock reads share the request timer's origin even without trusted-host access.
+pub(super) fn host_clock_capability(wait: &PureNativeCapabilityWait) -> bool {
+    wait.request().capability == "package-native"
+        && crate::std_native_packages::value_operation_requires_host_clock(
+            &wait.request().operation,
+        )
 }
 
 /// Allows the trusted native-service profile to use application-scoped host
@@ -410,3 +418,7 @@ mod resource_server_test;
 #[cfg(test)]
 #[path = "entropy_worker_test.rs"]
 mod entropy_worker_test;
+
+#[cfg(test)]
+#[path = "host_clock_test.rs"]
+mod host_clock_test;

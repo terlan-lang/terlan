@@ -21,9 +21,29 @@ use super::*;
 fn run_emit_js_writes_js_and_declarations() {
     let dir = make_temp_dir("emit_js_success");
     let path = fixture(
-            &dir,
-            "module js_demo.\n\npub type Option[T] =\n      none\n    | {some, T}.\n\npub type Result[T, E] =\n      {ok, T}\n    | {error, E}.\n\ntype PrivateAlias = Int.\n\npub validate_age(Age: Int): Result[Int, invalid_age] ->\n    case Age >= 0 {\n        true -> {ok, Age};\n        false -> {error, invalid_age}\n    }.\n\nprivate_flag(Name: Text): Bool ->\n    Name >= \"a\".\n",
-        );
+        &dir,
+        r#"module js_demo.
+
+pub type Option[T] =
+      none
+    | {some, T}.
+
+pub type Result[T, E] =
+      {ok, T}
+    | {error, E}.
+
+type PrivateAlias = Int.
+
+pub validate_age(Age: Int): Result[Int, invalid_age] ->
+    case Age >= 0 {
+        true -> {Atom["ok"], Age};
+        false -> {Atom["error"], Atom["invalid_age"]}
+    }.
+
+private_flag(Name: Text): Bool ->
+    Name >= "a".
+"#,
+    );
     let out_dir = dir.join("js");
     let parsed = commands::emit_js::parse_emit_js_args(&[path.clone(), "--declarations".into()])
         .expect("parse emit-js args");

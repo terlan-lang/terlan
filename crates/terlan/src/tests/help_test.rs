@@ -174,7 +174,7 @@ fn top_level_usage_hides_internal_scratch_commands() {
         "terlc repl [--help] [--debug] [<file.terl|project-dir>]",
         "terlc fmt [--check|--write] <file.terl|file.terls|dir>...",
         "terlc fmt --migrate-repeated-lets <file.terl|dir>",
-        "terlc lint [--fix] [--only <rule-id>]... <file.terl|file.terls|dir>...",
+        "terlc lint [--fix] [--only <rule-id>]... [--visibility public|all] <file.terl|file.terls|dir>...",
         "terlc migrate pattern-head [--write] [--json] <file.terl|dir>",
         "terlc version | terlc --version | terlc -V",
         "Global options: --diagnostic-format text|json --color auto|always|never --timings",

@@ -1,0 +1,29 @@
+/**
+ * Authenticated encryption of UTF-8 strings with ChaCha20-Poly1305.
+ */
+module std.crypto.Aead.
+
+import std.core.Option.
+
+/**
+ * Check that the key is exactly 32 bytes in canonical unpadded base64url.
+ * Generate keys from OS entropy and keep them separate from signing keys.
+ */
+@compiler.native
+pub valid_key(key: String): Bool.
+
+/**
+ * Encrypt with a fresh random 96-bit nonce and authenticate the exact context.
+ * Returns unpadded base64url of nonce, ciphertext and tag. Invalid keys or
+ * entropy and provider failures raise a native error. Rotate keys well before
+ * 2^32 encryptions per key. Keep context public and specific to the application.
+ */
+@compiler.native
+pub seal(key: String, context: String, plaintext: String): String.
+
+/**
+ * Authenticate the context and envelope before decoding UTF-8. Return None
+ * for malformed inputs, invalid keys, wrong context or failed authentication.
+ */
+@compiler.native
+pub open(key: String, context: String, envelope: String): Option[String].

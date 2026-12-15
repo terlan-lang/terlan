@@ -1,0 +1,141 @@
+//! Structural product joins for direct arms and nested alternatives.
+
+use super::{merge_control_types, tuple_element_type, CoreExpr, CoreTupleTypeElem, CoreType};
+
+/// Nested arms can return a whole union. Join a shared tag's single
+/// payload just as we do when the two constructors are direct arms.
+/// Preserve the original order and the correlation of multi-field tuples.
+pub(super) fn add_variant(variants: &mut Vec<CoreType>, incoming: CoreType) {
+    if variants.contains(&incoming) {
+        return;
+    }
+    if let Some((tag, payload)) = single_payload(&incoming) {
+        for existing in variants.iter_mut() {
+            let Some((existing_tag, previous)) = single_payload(existing) else {
+                continue;
+            };
+            if tag != existing_tag {
+                continue;
+            }
+            // Match the declared Option order used by complete_control_result.
+            // The two branch orders must produce one managed payload layout.
+            let none_after_some = tagged_some_tuple(previous)
+                && matches!(payload, CoreType::AtomLiteral(name) if name == "none");
+            let joined = if none_after_some {
+                merge_control_types(incoming.clone(), existing.clone())
+            } else {
+                merge_control_types(existing.clone(), incoming.clone())
+            };
+            if let Some(joined) = joined {
+                *existing = joined;
+                return;
+            }
+        }
+    }
+    variants.push(incoming);
+}
+
+fn single_payload(variant: &CoreType) -> Option<(&str, &CoreType)> {
+    let CoreType::Tuple(elements) = variant else {
+        return None;
+    };
+    let [tag, payload] = elements.as_slice() else {
+        return None;
+    };
+    match tuple_element_type(tag) {
+        CoreType::AtomLiteral(name) => Some((name, tuple_element_type(payload))),
+        _ => None,
+    }
+}
+
+pub(super) fn merge_control_tuple_elements(
+    expected: CoreTupleTypeElem,
+    found: CoreTupleTypeElem,
+) -> Option<CoreTupleTypeElem> {
+    match (expected, found) {
+        (CoreTupleTypeElem::Type(expected), CoreTupleTypeElem::Type(found)) => {
+            merge_control_types(expected, found).map(CoreTupleTypeElem::Type)
+        }
+        (
+            CoreTupleTypeElem::Field {
+                name: expected_name,
+                ty: expected,
+            },
+            CoreTupleTypeElem::Field {
+                name: found_name,
+                ty: found,
+            },
+        ) if expected_name == found_name => {
+            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field {
+                name: expected_name,
+                ty,
+            })
+        }
+        (CoreTupleTypeElem::Field { name, ty: expected }, CoreTupleTypeElem::Type(found))
+        | (CoreTupleTypeElem::Type(found), CoreTupleTypeElem::Field { name, ty: expected }) => {
+            merge_control_types(expected, found).map(|ty| CoreTupleTypeElem::Field { name, ty })
+        }
+        _ => None,
+    }
+}
+
+/// Restore a deferred nullary branch. A nested guard may yield None on
+/// failure and a different tagged union (such as Result) on success.
+pub(super) fn complete_control_result(result: CoreType, inherited_none: bool) -> Option<CoreType> {
+    if !inherited_none || option_like_type(&result) {
+        return Some(result);
+    }
+    merge_control_types(CoreType::AtomLiteral("none".to_string()), result)
+}
+
+pub(super) fn is_nullary_none(expr: &CoreExpr) -> bool {
+    match expr {
+        CoreExpr::Atom(name) | CoreExpr::Var(name) => name.eq_ignore_ascii_case("none"),
+        CoreExpr::ConstructorCall {
+            constructor, args, ..
+        } => args.is_empty() && constructor.rsplit('.').next() == Some("None"),
+        CoreExpr::Cast { expr, .. } => is_nullary_none(expr),
+        CoreExpr::Let { body, .. } => is_nullary_none(body),
+        CoreExpr::If { clauses } => {
+            !clauses.is_empty() && clauses.iter().all(|clause| is_nullary_none(&clause.body))
+        }
+        CoreExpr::Case { clauses, .. } => {
+            !clauses.is_empty() && clauses.iter().all(|clause| is_nullary_none(&clause.body))
+        }
+        _ => false,
+    }
+}
+
+fn option_like_type(ty: &CoreType) -> bool {
+    match ty {
+        CoreType::Apply { constructor, args } => {
+            constructor.rsplit('.').next() == Some("Option") && args.len() == 1
+        }
+        CoreType::Union(variants) => variants
+            .iter()
+            .any(|variant| matches!(variant, CoreType::AtomLiteral(name) if name == "none")),
+        _ => false,
+    }
+}
+
+pub(super) fn option_control_variant_tree(ty: &CoreType) -> bool {
+    match ty {
+        CoreType::AtomLiteral(name) => name == "none",
+        CoreType::Tuple(_) => tagged_some_tuple(ty),
+        CoreType::Union(variants) => {
+            !variants.is_empty() && variants.iter().all(option_control_variant_tree)
+        }
+        _ => false,
+    }
+}
+
+/// Reports whether a structural tuple is the payload-carrying `Some` variant.
+pub(super) fn tagged_some_tuple(ty: &CoreType) -> bool {
+    let CoreType::Tuple(elements) = ty else {
+        return false;
+    };
+    matches!(
+        elements.first().map(tuple_element_type),
+        Some(CoreType::AtomLiteral(tag)) if tag == "some"
+    )
+}

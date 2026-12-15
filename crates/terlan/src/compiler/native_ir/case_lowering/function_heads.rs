@@ -55,6 +55,7 @@ pub(super) fn normalize(function: &mut CoreFunction) -> NativeIrResult<()> {
             .clone()
             .ok_or("error[native_ir.function_head_body]: missing typed body")?;
         clauses.push(CoreCaseClause {
+            binding_success: false,
             pattern,
             guard,
             body,

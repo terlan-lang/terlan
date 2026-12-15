@@ -20,6 +20,7 @@ use crate::runtime::vm::native_image_diagnostics::VmNativeImageDiagnosticMetadat
 use crate::runtime::vm::process::{VmExitReason, VmProcessId};
 use crate::runtime::vm::scheduler::VmSchedulerClass;
 use crate::runtime::vm::scheduler_topology::VmSchedulerId;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::runtime::vm::support_bundle::VmNativeSupportBundle;
 use crate::runtime::vm::ReplValue;
 use terlan_runtime_abi::NativeServices;
@@ -71,7 +72,7 @@ use lifecycle_replay::PureNativeShardLifecycleReplay;
 
 #[cfg(test)]
 pub(crate) use actor_transfer::PureNativeActorImportFailure;
-pub(crate) use actor_transfer::PureNativeActorTransfer;
+pub(crate) use actor_transfer::{PureNativeActorImportOutcome, PureNativeActorTransfer};
 pub(crate) use capability_ingress::managed_capability_term;
 pub(crate) use capability_ingress::PureNativeCapabilityWait;
 pub(crate) use timer_ingress::PureNativeTimerWait;
@@ -359,6 +360,10 @@ impl PureNativeExecutionShard {
                 };
             }
         }
+        if let Err(error) = self.ensure_owner_not_cancelled(owner) {
+            self.finish_owner(owner, VmExitReason::Killed)?;
+            return Err(error);
+        }
         let operation = self.begin_internal_epoch_operation(
             "resume_call",
             VmShardOperationKind::ContinuationResume,
@@ -424,6 +429,7 @@ impl PureNativeExecutionShard {
         self.finish_owner(owner, VmExitReason::Normal)
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Binds package-returned accelerator resources to the actor exit pipeline.
     pub(crate) fn register_accelerator_resources(
         &mut self,
@@ -436,19 +442,101 @@ impl PureNativeExecutionShard {
         Ok(())
     }
 
-    /// Cancels one externally driven call and releases its actor-owned state.
+    /// Cancels an externally driven call and its nested request work. Ordinary
+    /// actors outside request scopes retain their independent lifetimes.
     pub(crate) fn cancel_call(
         &mut self,
         owner: VmProcessId,
         reason: impl Into<String>,
     ) -> Result<(), String> {
-        self.finish_owner(owner, VmExitReason::Error(reason.into()))
+        let owners = self.actors.processes().cancel_request_work(owner)?;
+        self.finish_owners(&owners, VmExitReason::Error(reason.into()))
+    }
+
+    fn ensure_owner_not_cancelled(&self, owner: VmProcessId) -> Result<(), String> {
+        if self
+            .actors
+            .processes()
+            .get(owner)
+            .is_some_and(|process| process.is_cancellation_requested())
+        {
+            return Err(format!(
+                "error[pure_native_cancelled]: native actor {} was cancelled before dispatch",
+                owner.as_u64()
+            ));
+        }
+        Ok(())
+    }
+
+    /// A spawned actor's host task owns that actor, not its parent's request.
+    pub(crate) fn cancel_host_call(
+        &mut self,
+        owner: VmProcessId,
+        reason: String,
+    ) -> Result<(), String> {
+        if self
+            .actors
+            .processes()
+            .get(owner)
+            .is_some_and(|process| process.parent.is_some())
+        {
+            self.finish_owner(owner, VmExitReason::Error(reason))
+        } else {
+            self.cancel_call(owner, reason)
+        }
+    }
+
+    /// Sweeps cancelled execution scopes while preserving active cleanup scopes.
+    pub(crate) fn cleanup_cancelled_work(&mut self) -> Result<(), String> {
+        let owners = self.actors.processes().cancelled_request_work_members();
+        if owners.is_empty() {
+            return Ok(());
+        }
+        self.finish_owners(&owners, VmExitReason::Killed)
+    }
+
+    /// Releases a host lifetime even when its callback actor already completed.
+    pub(crate) fn cancel_work_scope(
+        &mut self,
+        scope: &crate::service_foundation::RequestWorkScope,
+    ) -> Result<(), String> {
+        self.cancel_work_scope_with_cleanup(scope, |_| {})
+    }
+
+    /// Revokes host-owned resources for exactly the live actors in a closing
+    /// request scope before releasing their heaps or driving supervised work.
+    pub(crate) fn cancel_work_scope_with_cleanup(
+        &mut self,
+        scope: &crate::service_foundation::RequestWorkScope,
+        mut close_owner: impl FnMut(VmProcessId),
+    ) -> Result<(), String> {
+        scope.cancel();
+        let owners = self.actors.processes().request_work_members(scope);
+        for &owner in &owners {
+            close_owner(owner);
+        }
+        if owners.is_empty() {
+            return Ok(());
+        }
+        self.finish_owners(&owners, VmExitReason::Killed)
     }
 
     /// Returns the number of local actor calls that reached completion.
     #[cfg(test)]
     pub(crate) fn completed_call_count(&self) -> u64 {
         self.completed_call_count
+    }
+
+    #[cfg(test)]
+    pub(crate) fn actor_resume_count(&self, owner: VmProcessId) -> usize {
+        self.trace
+            .iter()
+            .filter(|event| {
+                matches!(event,
+                    NativeShardDispatchEvent::Resume { owner: resumed, .. } if *resumed == owner
+                )
+            })
+            .count()
     }
 
     /// Returns the currently admitted native image generation.
@@ -471,6 +559,7 @@ impl PureNativeExecutionShard {
             .diagnostic_metadata(self.generation()?.as_u64(), &self.generation_references())
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Captures one deterministic support bundle for the admitted generation.
     pub(crate) fn native_support_bundle(&self) -> Result<VmNativeSupportBundle, String> {
         Ok(VmNativeSupportBundle::new(self.native_image_diagnostics()?))
@@ -790,21 +879,35 @@ impl PureNativeExecutionShard {
 
     /// Exits one completed actor and releases only its backend-owned heap.
     fn finish_owner(&mut self, owner: VmProcessId, reason: VmExitReason) -> Result<(), String> {
+        self.finish_owners(&[owner], reason)
+    }
+
+    fn finish_owners(
+        &mut self,
+        owners: &[VmProcessId],
+        reason: VmExitReason,
+    ) -> Result<(), String> {
+        for &owner in owners {
+            if self.actors.processes().get(owner).is_none() {
+                return Err(format!("missing process {}", owner.as_u64()));
+            }
+        }
         if reason != VmExitReason::Normal {
             let diagnostics = self.native_image_diagnostics()?;
             self.actors.set_native_image_diagnostics(diagnostics);
         }
-        if self.actors.is_alive(owner) {
-            self.actors.exit_actor(owner, reason)?;
-        } else if self.actors.processes().get(owner).is_none() {
-            return Err(format!("missing process {}", owner.as_u64()));
+        // Exit every member before driving any pending supervised work.
+        for &owner in owners {
+            if self.actors.is_alive(owner) {
+                self.actors.exit_actor(owner, reason.clone())?;
+            }
         }
-        {
+        for &owner in owners {
             let mut context = PureNativeExecutionContext::new(owner, &mut self.execution);
             self.boundary
                 .drive_supervised_children(&mut self.actors, &mut context)?;
+            self.release_owner_heap(owner)?;
         }
-        self.release_owner_heap(owner)?;
         self.actors.reap_exited_actors()?;
         Ok(())
     }
@@ -816,7 +919,8 @@ impl PureNativeExecutionShard {
 
     fn reset_owner_heap(&mut self, owner: VmProcessId) -> Result<(), String> {
         let mut context = PureNativeExecutionContext::new(owner, &mut self.execution);
-        self.boundary.reset_owner(&mut context)
+        self.boundary.reset_owner(&mut context)?;
+        self.actors.clear_request_context(owner)
     }
 }
 

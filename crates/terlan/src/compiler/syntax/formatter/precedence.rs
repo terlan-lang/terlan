@@ -82,25 +82,30 @@ pub(super) fn parenthesize_if_needed(rendered: String, needed: bool) -> String {
     }
 }
 
-pub(super) fn format_binary_operand(expr: &Expr, parent: BinaryOp, is_right: bool) -> String {
+pub(super) fn format_binary_operand(
+    expr: &Expr,
+    parent: BinaryOp,
+    is_right: bool,
+    indent: usize,
+) -> String {
     let child_precedence = expression_precedence(expr);
     let parent_precedence = binary_precedence(parent);
     parenthesize_if_needed(
-        format_expr(expr, 0),
+        format_expr(expr, indent),
         child_precedence < parent_precedence || (is_right && child_precedence == parent_precedence),
     )
 }
 
-pub(super) fn format_unary_operand(expr: &Expr) -> String {
+pub(super) fn format_unary_operand(expr: &Expr, indent: usize) -> String {
     parenthesize_if_needed(
-        format_expr(expr, 0),
+        format_expr(expr, indent),
         expression_precedence(expr) < PRECEDENCE_UNARY,
     )
 }
 
-pub(super) fn format_cast_operand(expr: &Expr) -> String {
+pub(super) fn format_cast_operand(expr: &Expr, indent: usize) -> String {
     parenthesize_if_needed(
-        format_expr(expr, 0),
+        format_expr(expr, indent),
         expression_precedence(expr) < PRECEDENCE_CAST,
     )
 }
@@ -112,10 +117,14 @@ pub(super) fn format_postfix_base(expr: &Expr, indent: usize) -> String {
     )
 }
 
-pub(super) fn format_constructor_chain_operand(expr: &Expr, is_right: bool) -> String {
+pub(super) fn format_constructor_chain_operand(
+    expr: &Expr,
+    is_right: bool,
+    indent: usize,
+) -> String {
     let precedence = expression_precedence(expr);
     parenthesize_if_needed(
-        format_expr(expr, 0),
+        format_expr(expr, indent),
         precedence < PRECEDENCE_CONSTRUCTOR_CHAIN
             || (is_right && precedence == PRECEDENCE_CONSTRUCTOR_CHAIN),
     )

@@ -42,8 +42,11 @@ impl AsyncHost for Host {
             .pop_front()
             .expect("unexpected source call")
     }
-    fn arity(&self, _: &V) -> Option<usize> {
-        panic!("channel is not a handler")
+    fn arity(&self, value: &V) -> Option<usize> {
+        match value {
+            V::String(name) if name == "next" => Some(0),
+            _ => None,
+        }
     }
     fn request(&self, params: &[(String, String)]) -> V {
         params.to_vec().into()
@@ -313,4 +316,198 @@ fn websocket_uses_shared_async_admission_without_coercing_other_endpoint_kinds()
         matches!(run(websocket_suspendable(&Router::new(), "/missing", "/missing", &Host::default())),
         Err(error) if error.contains("did not match websocket"))
     );
+}
+
+fn factory_endpoint(next: &str) -> V {
+    let max_pending_events = 1_i64;
+    let max_event_bytes = 64_i64;
+    let keep_alive_ms = V::Atom("none".into());
+    let callbacks = Vec::<V>::new();
+    let response_headers = Vec::<V>::new();
+    let next = V::String(next.into());
+    let producers = vec![native_record!(Producer, { next })];
+    native_record!(Endpoint, { max_pending_events, max_event_bytes, keep_alive_ms,
+        callbacks, producers, response_headers })
+}
+
+#[test]
+fn factory_runs_once_after_middleware_with_the_same_captured_request() {
+    let host = host([
+        Ok(V::Atom("continue".into())),
+        Ok(V::Atom("continue".into())),
+        Ok(factory_endpoint("next")),
+    ]);
+    let router = router(RouteTarget::SseFactory("factory".into()));
+    let SourceAdmission::Open(plan) = run(sse_suspendable(
+        &router,
+        "/items/{id:Int}",
+        "/items/42",
+        &host,
+    ))
+    .unwrap() else {
+        panic!("factory must select a stream");
+    };
+    assert!(plan.supports_pull_transport());
+    let calls = host.calls.borrow();
+    assert_eq!(calls.len(), 3);
+    assert_eq!(calls[2].0, V::String("factory".into()));
+    assert_eq!(calls[2].1, calls[0].1);
+    assert_eq!(
+        calls[2].1,
+        vec![vec![("id".to_owned(), "42".to_owned())].into()]
+    );
+}
+
+#[test]
+fn factory_rejection_stale_routes_invalid_results_and_cancellation_never_open() {
+    let router = router(RouteTarget::SseFactory("factory".into()));
+    let denied = host([Ok(rejected()), Ok(response()), Ok(response())]);
+    assert!(matches!(
+        run(sse_suspendable(
+            &router,
+            "/items/{id:Int}",
+            "/items/42",
+            &denied
+        ))
+        .unwrap(),
+        SourceAdmission::Respond(_)
+    ));
+    assert!(denied
+        .calls
+        .borrow()
+        .iter()
+        .all(|(call, _)| call != &V::String("factory".into())));
+    let stale = host([
+        Ok(V::Atom("continue".into())),
+        Ok(V::Atom("continue".into())),
+    ]);
+    assert!(run(sse_suspendable(&router, "/stale", "/items/42", &stale)).is_err());
+    assert_eq!(stale.calls.borrow().len(), 2);
+    for result in [
+        Err("factory failure".into()),
+        Ok(V::Unit),
+        Ok(factory_endpoint("unadmitted")),
+    ] {
+        let host = host([
+            Ok(V::Atom("continue".into())),
+            Ok(V::Atom("continue".into())),
+            result,
+        ]);
+        assert!(run(sse_suspendable(
+            &router,
+            "/items/{id:Int}",
+            "/items/42",
+            &host
+        ))
+        .is_err());
+        assert_eq!(host.calls.borrow().len(), 3);
+    }
+    let pending = host([
+        Ok(V::Atom("continue".into())),
+        Ok(V::Atom("continue".into())),
+    ]);
+    {
+        let mut future = Box::pin(sse_suspendable(
+            &router,
+            "/items/{id:Int}",
+            "/items/42",
+            &pending,
+        ));
+        for _ in 0..3 {
+            assert!(future
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending());
+        }
+        assert_eq!(pending.calls.borrow().len(), 3);
+        assert_eq!(pending.dropped.get(), 2);
+    }
+    assert_eq!(
+        pending.dropped.get(),
+        3,
+        "dropping admission must cancel the pending factory"
+    );
+}
+
+impl crate::router_execution::Host for Host {
+    type Value = V;
+    type Response = V;
+    fn invoke(&mut self, callable: &V, args: Vec<V>) -> Result<V, String> {
+        self.calls.borrow_mut().push((callable.clone(), args));
+        self.replies
+            .borrow_mut()
+            .pop_front()
+            .expect("unexpected source call")
+    }
+    fn arity(&self, value: &V) -> Option<usize> {
+        AsyncHost::arity(self, value)
+    }
+    fn request(&self, params: &[(String, String)]) -> V {
+        AsyncHost::request(self, params)
+    }
+    fn scalar(value: V) -> V {
+        value
+    }
+    fn admit(&mut self, value: V) -> Result<V, String> {
+        AsyncHost::admit(self, value)
+    }
+}
+
+#[test]
+fn immediate_and_suspended_hosts_construct_and_validate_both_channel_kinds() {
+    let max_pending_frames = 1_i64;
+    let max_frame_bytes = 64_i64;
+    let policies = Vec::<V>::new();
+    let websocket = native_record!(Endpoint, { max_pending_frames, max_frame_bytes, policies });
+    for (target, result, sse) in [
+        (
+            RouteTarget::SseFactory("factory".into()),
+            factory_endpoint("next"),
+            true,
+        ),
+        (
+            RouteTarget::WebSocketFactory("factory".into()),
+            websocket,
+            false,
+        ),
+    ] {
+        let router = router(target);
+        for malformed in [false, true] {
+            let result = if malformed { V::Unit } else { result.clone() };
+            let replies = [
+                Ok(V::Atom("continue".into())),
+                Ok(V::Atom("continue".into())),
+                Ok(result),
+            ];
+            let mut immediate = host(replies.clone());
+            let suspended = host(replies);
+            let (immediate_ok, suspended_ok) = if sse {
+                (
+                    sse_with_host(&router, "/items/{id:Int}", "/items/42", &mut immediate).is_ok(),
+                    run(sse_suspendable(
+                        &router,
+                        "/items/{id:Int}",
+                        "/items/42",
+                        &suspended,
+                    ))
+                    .is_ok(),
+                )
+            } else {
+                (
+                    websocket_with_host(&router, "/items/{id:Int}", "/items/42", &mut immediate)
+                        .is_ok(),
+                    run(websocket_suspendable(
+                        &router,
+                        "/items/{id:Int}",
+                        "/items/42",
+                        &suspended,
+                    ))
+                    .is_ok(),
+                )
+            };
+            assert_eq!(immediate_ok, !malformed);
+            assert_eq!(suspended_ok, !malformed);
+            assert_eq!(*immediate.calls.borrow(), *suspended.calls.borrow());
+        }
+    }
 }

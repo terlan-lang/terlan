@@ -81,7 +81,6 @@ pub(crate) fn core_syntax_function_clauses(
     module: &SyntaxModuleOutput,
     functions: &[CoreFunction],
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
-    template_prop_order: &HashMap<String, Vec<String>>,
 ) -> HashMap<CoreCallableSignature, Vec<CoreFunctionClause>> {
     let mut clauses = HashMap::new();
     for declaration in &module.declarations {
@@ -104,7 +103,6 @@ pub(crate) fn core_syntax_function_clauses(
                             core_function_clause_summary(
                                 clause,
                                 receiver_methods,
-                                template_prop_order,
                                 &function_value_locals,
                             )
                         })
@@ -133,7 +131,6 @@ pub(crate) fn core_syntax_function_clauses(
                             core_function_clause_summary(
                                 clause,
                                 receiver_methods,
-                                template_prop_order,
                                 &function_value_locals,
                             )
                         })

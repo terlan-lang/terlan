@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+mod binding_steps;
 mod eager_operands;
 mod function_heads;
 mod limits;
@@ -148,6 +149,7 @@ impl ScalarCaseLowerer {
             body = CoreExpr::Case {
                 scrutinee: Box::new(CoreExpr::Var(parameter.name.clone())),
                 clauses: vec![CoreCaseClause {
+                    binding_success: false,
                     pattern: original,
                     guard: source_guard.take(),
                     body,
@@ -303,6 +305,7 @@ impl ScalarCaseLowerer {
                     lowered_body = CoreExpr::Case {
                         scrutinee: Box::new(CoreExpr::Var(parameter.clone())),
                         clauses: vec![CoreCaseClause {
+                            binding_success: false,
                             pattern: pattern.clone(),
                             guard: None,
                             body: lowered_body,
@@ -321,6 +324,9 @@ impl ScalarCaseLowerer {
             }
         }
         if let CoreExpr::Case { scrutinee, clauses } = expr {
+            if binding_steps::step(expr).is_some() {
+                return self.rewrite_binding_steps(expr, case_depth);
+            }
             if clauses.iter().all(|clause| scalar_pattern(&clause.pattern)) {
                 return self.lower_case(scrutinee, clauses, case_depth);
             }
@@ -427,6 +433,7 @@ impl ScalarCaseLowerer {
             body: Box::new(CoreExpr::Case {
                 scrutinee: Box::new(CoreExpr::Var(temporary)),
                 clauses: vec![CoreCaseClause {
+                    binding_success: false,
                     pattern: binding.pattern.clone(),
                     guard: None,
                     body: continuation,
@@ -598,18 +605,49 @@ impl ScalarCaseLowerer {
             ));
         }
 
+        let temporary = self.scalar_temporary();
+        let scrutinee = self.rewrite(scrutinee, case_depth + 1)?;
+        let mut rewritten = Vec::with_capacity(clauses.len());
+        for clause in clauses {
+            rewritten.push(self.rewrite_clause(clause, case_depth + 1)?);
+        }
+        Self::assemble_scalar_case(temporary, scrutinee, rewritten)
+    }
+
+    fn scalar_temporary(&mut self) -> String {
         let ordinal = self.scrutinee_ordinal;
         self.scrutinee_ordinal = self.scrutinee_ordinal.saturating_add(1);
-        let temporary = format!("$native_case_{ordinal}_scrutinee");
-        let scrutinee = self.rewrite(scrutinee, case_depth + 1)?;
+        format!("$native_case_{ordinal}_scrutinee")
+    }
+
+    fn rewrite_clause(
+        &mut self,
+        clause: &CoreCaseClause,
+        depth: usize,
+    ) -> Result<CoreCaseClause, String> {
+        Ok(CoreCaseClause {
+            binding_success: clause.binding_success,
+            pattern: clause.pattern.clone(),
+            guard: clause
+                .guard
+                .as_ref()
+                .map(|guard| self.rewrite(guard, depth))
+                .transpose()?,
+            body: self.rewrite(&clause.body, depth)?,
+        })
+    }
+
+    /// Operands and continuations have already been rewritten exactly once.
+    fn assemble_scalar_case(
+        temporary: String,
+        scrutinee: CoreExpr,
+        clauses: Vec<CoreCaseClause>,
+    ) -> Result<CoreExpr, String> {
         let mut lowered_clauses = Vec::with_capacity(clauses.len());
         for clause in clauses {
             let plan = scalar_pattern_plan(&clause.pattern, &temporary)?;
             let guard = clause
                 .guard
-                .as_ref()
-                .map(|guard| self.rewrite(guard, case_depth + 1))
-                .transpose()?
                 .unwrap_or_else(|| CoreExpr::Atom("true".to_string()));
             let guarded = bind_pattern_names(&plan.bindings, &temporary, guard);
             // Clause order is not coverage evidence. A final literal still
@@ -622,10 +660,9 @@ impl ScalarCaseLowerer {
                 },
                 None => guarded,
             };
-            let body = self.rewrite(&clause.body, case_depth + 1)?;
             lowered_clauses.push(CoreIfClause {
                 condition,
-                body: bind_pattern_names(&plan.bindings, &temporary, body),
+                body: bind_pattern_names(&plan.bindings, &temporary, clause.body),
             });
         }
 
@@ -687,6 +724,7 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
             clauses: clauses
                 .into_iter()
                 .map(|clause| crate::terlan_typeck::CoreCaseClause {
+                    binding_success: clause.binding_success,
                     pattern: clause.pattern,
                     guard: clause.guard,
                     body: contextualize_control_result(clause.body, target_type),

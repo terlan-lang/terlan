@@ -3,13 +3,31 @@
 use std::fmt;
 
 use crate::runtime::vm::actor::{VmActorRuntimeImportFailure, VmActorRuntimeTransfer};
-use crate::runtime::vm::process::VmProcessId;
+use crate::runtime::vm::process::{VmExitReason, VmProcessId};
 
 use super::super::execution_runtime::{
     PureNativeActorExecutionImportFailure, PureNativeActorExecutionTransfer,
 };
 use super::generation_lifetime::PureNativeActorGenerationLease;
 use super::PureNativeExecutionShard;
+
+/// Import consumed ownership; cancellation may already have ended that work.
+#[must_use]
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum PureNativeActorImportOutcome {
+    Ready,
+    Cancelled(String),
+}
+
+impl PureNativeActorImportOutcome {
+    #[cfg(test)]
+    pub(crate) fn require_ready(self) -> Result<(), String> {
+        match self {
+            Self::Ready => Ok(()),
+            Self::Cancelled(reason) => Err(reason),
+        }
+    }
+}
 
 /// Complete movable state for one generated actor at a native safepoint.
 #[derive(Debug)]
@@ -107,11 +125,12 @@ impl PureNativeExecutionShard {
         })
     }
 
-    /// Imports one generated actor or returns it intact for source rollback.
+    /// Imports ownership, releasing already-cancelled work before it can resume.
+    /// Preflight failures still return the complete transfer for source rollback.
     pub(crate) fn import_actor_state(
         &mut self,
         transfer: PureNativeActorTransfer,
-    ) -> Result<(), PureNativeActorImportFailure> {
+    ) -> Result<PureNativeActorImportOutcome, PureNativeActorImportFailure> {
         if let Err(reason) = self.validate_actor_state_import(&transfer) {
             return Err(PureNativeActorImportFailure {
                 reason,
@@ -134,7 +153,22 @@ impl PureNativeExecutionShard {
                 .expect("just-imported actor runtime can detach for rollback");
             return Err(execution_import_failure(owner, actor, failure, generation));
         }
-        Ok(())
+        if self
+            .actors
+            .processes()
+            .get(owner)
+            .is_some_and(|process| process.is_cancellation_requested())
+        {
+            let mut reason = format!(
+                "error[pure_native_cancelled]: transferred actor {} was cancelled before import",
+                owner.as_u64()
+            );
+            if let Err(cleanup) = self.finish_owner(owner, VmExitReason::Killed) {
+                reason.push_str(&format!("; error[execution_shard.cleanup]: {cleanup}"));
+            }
+            return Ok(PureNativeActorImportOutcome::Cancelled(reason));
+        }
+        Ok(PureNativeActorImportOutcome::Ready)
     }
 
     /// Validates both destination tables before either consumes the envelope.

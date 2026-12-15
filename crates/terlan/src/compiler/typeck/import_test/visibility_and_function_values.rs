@@ -546,3 +546,75 @@ mod module_member_context;
 #[cfg(test)]
 #[path = "transparent_union_alias_test.rs"]
 mod transparent_union_alias;
+
+#[test]
+fn receiver_argument_resolves_imported_overload_using_callback_contract() {
+    let interfaces = HashMap::from([(
+        "provider.Users".to_string(),
+        public_function_interface(
+            "provider.Users",
+            &[
+                ("index", vec![("value", "Int")], "Int"),
+                ("index", vec![("value", "Int"), ("step", "Int")], "Int"),
+            ],
+        ),
+    )]);
+    for (signature, accepted, arity) in [
+        ("(Int) -> Int", true, 1),
+        ("(Int, Int) -> Int", true, 2),
+        ("(Int) -> Bool", false, 0),
+    ] {
+        let module = parse_module_as_syntax_output(&format!(
+            r#"
+module consumer.
+import provider.Users.
+type Handler = {signature}.
+struct Site {{ path: String }}.
+(site: Site) register(path: String, callback: Handler): Site -> site.
+pub configure(site: Site): Site -> site.register("/", Users.index).
+"#
+        ))
+        .unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
+        let (diagnostics, calls) = crate::terlan_typeck::checked_receiver_calls::capture(|| {
+            type_check_syntax_module_output(&module, &resolved)
+        });
+        assert_eq!(
+            diagnostics.is_empty(),
+            accepted,
+            "{signature}: {diagnostics:?}"
+        );
+        if accepted {
+            let core = calls.lower(|| {
+                crate::terlan_typeck::lower_syntax_module_output_to_core(&module, &resolved)
+            });
+            let fun = core
+                .functions
+                .iter()
+                .find(|fun| fun.name == "configure")
+                .unwrap();
+            let mut body = fun.clauses[0].body.core_expr.clone().unwrap();
+            let mut selected = Vec::new();
+            crate::terlan_typeck::visit_core_expr_mut(&mut body, &mut |expr| {
+                if let crate::terlan_typeck::CoreExpr::RemoteFunRef {
+                    module,
+                    function,
+                    arity,
+                } = expr
+                {
+                    selected.push((module.clone(), function.clone(), *arity));
+                }
+            });
+            assert_eq!(
+                selected,
+                vec![("provider.Users".to_owned(), "index".to_owned(), arity)],
+                "{body:?}"
+            );
+        } else {
+            assert!(
+                format!("{diagnostics:?}").contains("does not match expected"),
+                "{diagnostics:?}"
+            );
+        }
+    }
+}

@@ -266,7 +266,7 @@ pub(super) fn infer_native_type_impl(
                 {
                     Some(NativeType::Bool)
                 }
-                "<" | "<=" | ">" | ">="
+                "==" | "!=" | "<" | "<=" | ">" | ">="
                     if matches!(left, NativeType::Int | NativeType::Float)
                         && matches!(right, NativeType::Int | NativeType::Float) =>
                 {

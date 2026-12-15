@@ -12,10 +12,6 @@ std-generated-metadata-check:
 	$(TERLAN_QUALITY) std-generated-metadata
 
 
-# Alias gating the std/VM parity matrix on the all-terlan-tests-vm check
-std-vm-parity-matrix-check: all-terlan-tests-vm-check
-
-
 # Verifies stdlib tests do not contain dishonest/no-op assertions
 std-test-honesty-check:
 	$(RUST_TEST) -p terlan --lib --features validation-union std_test_honesty_test
@@ -24,7 +20,7 @@ std-test-honesty-check:
 
 # Runs the std/test framework's table, assertions, and lifecycle suites
 std-test-table-check:
-	$(EXACT_CARGO_TEST) -p terlan --lib formal_pipeline::formal_pipeline_test::interface_foundations::embedded_std_interfaces_include_float_math_contract -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::core_intrinsic_test::vm_primitive_registry::syntax_output_lowering_to_core_maps_selected_float_alias_to_intrinsic -- --exact
 	$(RUST_TEST) -p terlan-encoding-native --lib
 	target/debug/terlc check std/test/Test.terl
 	target/debug/terlc test \
@@ -102,5 +98,3 @@ stdlib-postgres-server-check: | terlan-compiler-bootstrap
 	TERLAN_NATIVE_WORKER="$(CURDIR)/target/debug/terlan-native-worker" \
 	TERLAN_SERVE_TRUSTED_HOST_CAPABILITIES=1 TERLAN_TEST_AOT_CAPABILITY_PUMP=1 \
 		$(RUST_TEST) -p terlan --lib commands::serve::handler_cache::protocol_capability::postgres_server_test::source_postgres_resumes_protocol_and_generated_owners -- --ignored --exact
-
-

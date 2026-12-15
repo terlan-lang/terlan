@@ -17,6 +17,8 @@ pub(super) fn run_source_file(
 pub(super) enum RunResultMode {
     /// Execute an application entrypoint without exposing its return value.
     Discard,
+    /// Preserve ordinary main results and honor explicit {exit_status, code} returns.
+    Application,
     /// Require the entrypoint to return `true`, as used by compiled tests.
     Test,
     /// Propagate a script's final non-`Unit` value to the process caller.

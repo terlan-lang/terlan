@@ -97,15 +97,15 @@ contains_all(source: String, fragments: List[String]): Bool ->
 @pure
 source_preflight_release_contract(source_preflight: String): Bool ->
     contains_all(
-    source_preflight,
-    [
-        "Validate release inputs and build graph",
-        "ReleasePayloadInputTest.terl \\",
-        "ReleaseBuildGraphTest.terl \\",
-        "--coverage --coverage-threshold 100",
-        "run: scripts/actionlint.sh -color=false .github/workflows/*.yml",
-    ],
-)
+        source_preflight,
+        [
+            "Validate release inputs and build graph",
+            "ReleasePayloadInputTest.terl \\",
+            "ReleaseBuildGraphTest.terl \\",
+            "--coverage --coverage-threshold 100",
+            "run: scripts/actionlint.sh -color=false .github/workflows/*.yml",
+        ],
+    )
         and not String.contains(source_preflight, "actions/setup-go@")
         and not String.contains(source_preflight, "go run github.com/rhysd/actionlint").
 
@@ -253,7 +253,7 @@ scratch_path(path: String): Bool ->
         or String.ends_with(path, ".tmp")
         or String.ends_with(path, ".beam")
         or String.starts_with(path, "std/summaries/")
-    and (String.ends_with(path, ".erl") or String.ends_with(path, ".hrl"))
+            and (String.ends_with(path, ".erl") or String.ends_with(path, ".hrl"))
         or String.starts_with(path, ".agents/")
         or String.starts_with(path, ".codex/")
         or String.starts_with(path, "scratch/")
@@ -372,17 +372,17 @@ accelerator_hard_contract(repository: String): Bool ->
     };
     if {
         not accelerator_roots_hold(
-    repository,
-    [
-        "crates/terlan/src/compiler/syntax",
-        "crates/terlan/src/compiler/typeck",
-        "crates/terlan/src/compiler/hir",
-        "crates/terlan/src/compiler/native_ir",
-        "crates/terlan/src/runtime/vm/scheduler.rs",
-        "crates/terlan/src/runtime/vm/resource.rs",
-    ],
-    term,
-) -> false;
+            repository,
+            [
+                "crates/terlan/src/compiler/syntax",
+                "crates/terlan/src/compiler/typeck",
+                "crates/terlan/src/compiler/hir",
+                "crates/terlan/src/compiler/native_ir",
+                "crates/terlan/src/runtime/vm/scheduler.rs",
+                "crates/terlan/src/runtime/vm/resource.rs",
+            ],
+            term,
+        ) -> false;
         Regex.is_match(syntax_term, grammar) -> failure("accelerator.syntax", "accelerator-specific syntax detected");
         not cargo_accelerator_dependencies_absent(cargo_files, dependency) -> false;
         not File.exists(child(repository, "crates/terlan/src/compiler/accelerator/aot/llvm_nvptx.rs")) -> failure("accelerator.aot", "isolated NVPTX backend is missing");
@@ -994,15 +994,18 @@ build_release_contract(repository: String): Bool ->
             "release validation must not depend on a self-hosted runner",
         );
         not contains_all(
-    makefile,
-    [
-        "terlan-release-control-fingerprint: terlan-typed-validator-fingerprint",
-        "test -x $(TERLAN_BOOTSTRAP_COMPILER)",
-        "test -x $(TERLAN_BOOTSTRAP_VM)",
-        "terlan-release-control-bootstrap: terlan-release-control-fingerprint",
-    ],
-)
-            or String.contains(makefile, "terlan-release-control-bootstrap: terlan-typed-validator-fingerprint") -> failure(
+            makefile,
+            [
+                "terlan-release-control-fingerprint: terlan-typed-validator-fingerprint",
+                "test -x $(TERLAN_BOOTSTRAP_COMPILER)",
+                "test -x $(TERLAN_BOOTSTRAP_VM)",
+                "terlan-release-control-bootstrap: terlan-release-control-fingerprint",
+            ],
+        )
+            or String.contains(
+                makefile,
+                "terlan-release-control-bootstrap: terlan-typed-validator-fingerprint",
+            ) -> failure(
             "build_release.release_control_bootstrap",
             "release control must wait for the canonical typed-validator fingerprint producer",
         );
@@ -1023,20 +1026,20 @@ build_release_contract(repository: String): Bool ->
         not String.contains(ci, "name: Locked dependency security audit")
             or not String.contains(security, "schedule:") -> failure("build_release.security", "locked dependency audits are incomplete");
         not contains_all(
-    dependency_audit,
-    [
-        "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
-        "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-        "node-version: 24",
-        "path: ~/.cargo/bin/cargo-audit",
-        "key: cargo-audit-0.22.2-\${{ runner.os }}-\${{ runner.arch }}-\${{ hashFiles('rust-toolchain.toml') }}",
-        "steps.cargo-audit-cache.outputs.cache-hit != 'true'",
-        "cargo install cargo-audit --version 0.22.2 --locked --force",
-        "test \"$(cargo-audit --version)\" = \"cargo-audit 0.22.2\"",
-        "make --no-print-directory rust-security-audit-check",
-        "make --no-print-directory node-security-audit-check",
-    ],
-) -> failure(
+            dependency_audit,
+            [
+                "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "node-version: 24",
+                "path: ~/.cargo/bin/cargo-audit",
+                "key: cargo-audit-0.22.2-\${{ runner.os }}-\${{ runner.arch }}-\${{ hashFiles('rust-toolchain.toml') }}",
+                "steps.cargo-audit-cache.outputs.cache-hit != 'true'",
+                "cargo install cargo-audit --version 0.22.2 --locked --force",
+                "test \"$(cargo-audit --version)\" = \"cargo-audit 0.22.2\"",
+                "make --no-print-directory rust-security-audit-check",
+                "make --no-print-directory node-security-audit-check",
+            ],
+        ) -> failure(
             "build_release.dependency_audit",
             "locked Rust and Node dependency audit ownership drifted",
         );
@@ -1045,32 +1048,32 @@ build_release_contract(repository: String): Bool ->
             "source preflight release-contract ownership drifted",
         );
         not contains_all(
-    String.concat([codeql_actions, codeql_language, codeql_rust]),
-    [
-        "name: CodeQL Actions",
-        "- \".github/**\"",
-        "language: actions",
-        "name: CodeQL Rust",
-        "- \"**/*.rs\"",
-        "language: rust",
-        "name: CodeQL language analysis",
-        "uses: ./.github/workflows/codeql-language.yml",
-        "languages: \${{ inputs.language }}",
-    ],
-) -> failure(
+            String.concat([codeql_actions, codeql_language, codeql_rust]),
+            [
+                "name: CodeQL Actions",
+                "- \".github/**\"",
+                "language: actions",
+                "name: CodeQL Rust",
+                "- \"**/*.rs\"",
+                "language: rust",
+                "name: CodeQL language analysis",
+                "uses: ./.github/workflows/codeql-language.yml",
+                "languages: \${{ inputs.language }}",
+            ],
+        ) -> failure(
             "build_release.codeql_scope",
             "CodeQL languages must use path-scoped entry workflows and one shared analysis implementation",
         );
         not contains_all(
-    String.concat([ci, source_preflight, script_runner]),
-    [
-        "uses: ./.github/actions/setup-terlan-script-runner",
-        "scripts/ci/scripts/ClassifyChanges.terls",
-        "test scripts/ci --coverage --coverage-threshold 100",
-        "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-        "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-    ],
-) -> failure(
+            String.concat([ci, source_preflight, script_runner]),
+            [
+                "uses: ./.github/actions/setup-terlan-script-runner",
+                "scripts/ci/scripts/ClassifyChanges.terls",
+                "test scripts/ci --coverage --coverage-threshold 100",
+                "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+            ],
+        ) -> failure(
             "build_release.terlan_script_runner",
             "hosted control scripts must use the cached self-bootstrapped Terlan runner",
         );
@@ -1079,34 +1082,34 @@ build_release_contract(repository: String): Bool ->
             or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
             or not String.contains(pages, "uses: ./.github/actions/setup-native-dependencies")
             or not contains_all(
-    native_setup,
-    [
-        "libpq:$triplet",
-        "pkgconf:$triplet",
-        "PKG_CONFIG=$pkgConfig",
-        "$LASTEXITCODE -ne 0",
-        "name: Install pinned Lean toolchain",
-        "if: inputs.lean == 'true'",
-        "GH_TOKEN: \${{ github.token }}",
-        "packages+=(elan zstd)",
-        "leanprover/lean4:v4.31.0",
-        "repos/leanprover/lean4/releases/tags/$lean_tag",
-        "lean_download_attempts=4",
-        "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
-        "elan run \"$lean_toolchain\" lean --version",
-        "GITHUB_TOKEN: \${{ github.token }}",
-        "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
-        "application/octet-stream",
-        "Get-FileHash -Algorithm SHA512 $flexArchive",
-        "$prefetchAttempts = 4",
-        "$installAttempts = 4",
-        "Start-Sleep -Seconds $delaySeconds",
-        "packages=(bubblewrap pkg-config ripgrep)",
-        "packages+=(libpq-dev)",
-        "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
-        "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
-    ],
-)
+                native_setup,
+                [
+                    "libpq:$triplet",
+                    "pkgconf:$triplet",
+                    "PKG_CONFIG=$pkgConfig",
+                    "$LASTEXITCODE -ne 0",
+                    "name: Install pinned Lean toolchain",
+                    "if: inputs.lean == 'true'",
+                    "GH_TOKEN: \${{ github.token }}",
+                    "packages+=(elan zstd)",
+                    "leanprover/lean4:v4.31.0",
+                    "repos/leanprover/lean4/releases/tags/$lean_tag",
+                    "lean_download_attempts=4",
+                    "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
+                    "elan run \"$lean_toolchain\" lean --version",
+                    "GITHUB_TOKEN: \${{ github.token }}",
+                    "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
+                    "application/octet-stream",
+                    "Get-FileHash -Algorithm SHA512 $flexArchive",
+                    "$prefetchAttempts = 4",
+                    "$installAttempts = 4",
+                    "Start-Sleep -Seconds $delaySeconds",
+                    "packages=(bubblewrap pkg-config ripgrep)",
+                    "packages+=(libpq-dev)",
+                    "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
+                    "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
+                ],
+            )
             or String.contains(ci, "run: elan toolchain install")
             or String.contains(publish_workflow, "run: elan toolchain install")
             or String.contains(native_setup, "pkgconfiglite") -> failure(
@@ -1125,23 +1128,23 @@ build_release_contract(repository: String): Bool ->
             or not String.contains(downloader, "gh attestation verify")
             or not String.contains(downloader, "release-hosted-validation-evidence")
             or not contains_all(
-    downloader,
-    [
-        "tvm-aot-platform-matrix-report.json",
-        "tvm-aot-thread-sanitizer-report.json",
-        "vm-multicore-thread-sanitizer-report.json",
-        "vm-multicore-memory-model-tsan.json",
-        "vm-multicore-memory-model.json",
-        "vm-multicore-release-closeout.json",
-        "hosted-candidate-validation.json",
-        "Compiler check and test",
-        ".github/workflows/ci.yml",
-    ],
-) -> failure("build_release.download", "validated artifact download contract drifted");
+                downloader,
+                [
+                    "tvm-aot-platform-matrix-report.json",
+                    "tvm-aot-thread-sanitizer-report.json",
+                    "vm-multicore-thread-sanitizer-report.json",
+                    "vm-multicore-memory-model-tsan.json",
+                    "vm-multicore-memory-model.json",
+                    "vm-multicore-release-closeout.json",
+                    "hosted-candidate-validation.json",
+                    "Compiler check and test",
+                    ".github/workflows/ci.yml",
+                ],
+            ) -> failure("build_release.download", "validated artifact download contract drifted");
         not contains_all(
-    publisher,
-    ["--draft --verify-tag", "uploaded asset set does not exactly match", "--draft=false"],
-) -> failure("build_release.publish", "draft publication verification drifted");
+            publisher,
+            ["--draft --verify-tag", "uploaded asset set does not exactly match", "--draft=false"],
+        ) -> failure("build_release.publish", "draft publication verification drifted");
         not workflow_contract(workflows) -> false;
         _ -> build_release_process_contract(repository)
     }.
@@ -1247,9 +1250,9 @@ build_release_process_contract(repository: String): Bool ->
             "release plan must reject partial builds before and after the exhaustive gate graph",
         );
         count_occurrences(
-    plan_text,
-    "bash scripts/build_typed_validator.sh target/release-control/vm/scripts_Release.tvm ",
-) != 1 -> failure(
+            plan_text,
+            "bash scripts/build_typed_validator.sh target/release-control/vm/scripts_Release.tvm ",
+        ) != 1 -> failure(
             "build_release.release_control",
             "release plan must build the tag-publication controller exactly once",
         );
@@ -1278,7 +1281,12 @@ build_release_process_contract(repository: String): Bool ->
         ) {
             Some(output) ->
                 output.status == 0
-                    and write_build_plan_report(repository, plan_text, duplicate_validator, rust_orchestrators)
+                    and write_build_plan_report(
+                        repository,
+                        plan_text,
+                        duplicate_validator,
+                        rust_orchestrators,
+                    )
                     and release_artifact_self_test();
             None -> false
         }
@@ -1293,7 +1301,7 @@ write_build_plan_report(
     let toolchain_probes = count_occurrences(plan, "target/debug/terlc build --print-toolchain-identity");
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.validation-build-plan.v2"))
+            .put("schema", Json.string("terlan.validation-build-plan"))
             .put("decision", Json.string("pass"))
             .put("plan", Json.string("release-candidate-check"))
             .put("plan_sha256", Json.string(Hash.sha256(plan)))
@@ -1380,7 +1388,7 @@ report_string_is(report: Json, name: String, expected: String): Bool ->
 
 @pure
 build_plan_report_valid(report: Json): Bool ->
-    report_string_is(report, "schema", "terlan.validation-build-plan.v2")
+    report_string_is(report, "schema", "terlan.validation-build-plan")
         and report_string_is(report, "decision", "pass")
         and report_string_is(report, "plan", "release-candidate-check")
         and report_string_is(report, "count_scope", "conservative-dry-run-not-observed-execution")
@@ -1407,9 +1415,9 @@ check_build_plan_report(repository: String): Bool ->
         Ok(text) ->
             build_plan_report_text_valid(text)
                 or failure(
-    "build_release.report",
-    "build-plan report violates the reviewed policy; regenerate it with build-release-contract",
-);
+                    "build_release.report",
+                    "build-plan report violates the reviewed policy; regenerate it with build-release-contract",
+                );
         Err(_) -> failure("build_release.report", "missing build-plan report")
     }.
 
@@ -1492,28 +1500,28 @@ bootstrap_plan_self_test(): Bool ->
         and not bootstrap_declarations_hold(String.append(plan, compiler))
         and not bootstrap_declarations_hold(String.append(plan, quality))
         and not bootstrap_order_holds(
-    String.concat(
-        [
-            quality,
-            "\n",
-            compiler,
-            "\nTERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
-        ],
-    ),
-)
+            String.concat(
+                [
+                    quality,
+                    "\n",
+                    compiler,
+                    "\nTERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
+                ],
+            ),
+        )
         and bootstrap_declarations_hold(
-    "TERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
-)
+            "TERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
+        )
         and bootstrap_order_holds(
-    "TERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
-).
+            "TERLAN_BUILD_ARTIFACTS_PREBUILT=1\nbash scripts/clean_build_outputs.sh --check-partials\n",
+        ).
 
 cargo_plan_self_test(): Bool ->
     planned_cargo_count("printf '%s\\n' cargo --locked build -p example\n") == 0
         and planned_cargo_count("cargo --locked build -p example\ncargo --locked build -p example\n") == 2
         and planned_cargo_count(
-    "build_command='cargo --locked build -p example'\nprintf '%s\\n' cargo --locked build -p example\n",
-) == 1.
+            "build_command='cargo --locked build -p example'\nprintf '%s\\n' cargo --locked build -p example\n",
+        ) == 1.
 
 toolchain_probe_budget_holds(plan: String): Bool ->
     count_occurrences(plan, "target/debug/terlc build --print-toolchain-identity") <= 1.
@@ -1533,7 +1541,7 @@ budget_validator_plan_self_test(): Bool ->
 
 build_plan_report_fixture(): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.validation-build-plan.v2"))
+        .put("schema", Json.string("terlan.validation-build-plan"))
         .put("decision", Json.string("pass"))
         .put("plan", Json.string("release-candidate-check"))
         .put("count_scope", Json.string("conservative-dry-run-not-observed-execution"))
@@ -1561,39 +1569,41 @@ build_plan_count_fields_self_test(fields: List[String]): Bool ->
 build_plan_report_self_test(): Bool ->
     build_plan_report_valid(build_plan_report_fixture())
         and build_plan_report_valid(
-    build_plan_report_fixture().put("terlc_toolchain_probe_invocation_count", Json.int(0)),
-)
+            build_plan_report_fixture().put("terlc_toolchain_probe_invocation_count", Json.int(0)),
+        )
         and not build_plan_report_valid(
-    build_plan_report_fixture().put("terlc_toolchain_probe_invocation_count", Json.int(2)),
-)
+            build_plan_report_fixture().put("terlc_toolchain_probe_invocation_count", Json.int(2)),
+        )
         and not build_plan_report_valid(Json.object())
         and not build_plan_report_text_valid("not json")
         and not build_plan_report_valid(build_plan_report_fixture().put("decision", Json.string("fail")))
         and not build_plan_report_valid(build_plan_report_fixture().put("schema", Json.string("unknown")))
         and not build_plan_report_valid(
-    build_plan_report_fixture().put("duplicate_equivalent_build_count", Json.int(1)),
-)
+            build_plan_report_fixture().put("duplicate_equivalent_build_count", Json.int(1)),
+        )
         and not build_plan_report_valid(
-    build_plan_report_fixture().put("incremental_terlc_build_invocation_count", Json.int(0)),
-)
-        and not build_plan_report_valid(build_plan_report_fixture().put("typed_validator_parallelism", Json.int(0)))
+            build_plan_report_fixture().put("incremental_terlc_build_invocation_count", Json.int(0)),
+        )
+        and not build_plan_report_valid(
+            build_plan_report_fixture().put("typed_validator_parallelism", Json.int(0)),
+        )
         and build_plan_report_valid(
-    build_plan_report_fixture()
-        .put("cargo_invocation_count", Json.int(999_999))
-        .put("terlc_test_invocation_count", Json.int(999_999))
-        .put("typed_validator_request_count", Json.int(999_999))
-        .put("terlc_build_invocation_count", Json.int(999_999))
-        .put("incremental_terlc_build_invocation_count", Json.int(999_999)),
-)
+            build_plan_report_fixture()
+                .put("cargo_invocation_count", Json.int(999_999))
+                .put("terlc_test_invocation_count", Json.int(999_999))
+                .put("typed_validator_request_count", Json.int(999_999))
+                .put("terlc_build_invocation_count", Json.int(999_999))
+                .put("incremental_terlc_build_invocation_count", Json.int(999_999)),
+        )
         and build_plan_count_fields_self_test(
-    [
-        "cargo_invocation_count",
-        "terlc_test_invocation_count",
-        "terlc_build_invocation_count",
-        "typed_validator_request_count",
-        "typed_validator_parallelism",
-    ],
-).
+            [
+                "cargo_invocation_count",
+                "terlc_test_invocation_count",
+                "terlc_build_invocation_count",
+                "typed_validator_request_count",
+                "typed_validator_parallelism",
+            ],
+        ).
 
 self_test(): Bool ->
     bootstrap_plan_self_test()
@@ -1602,49 +1612,49 @@ self_test(): Bool ->
         and cargo_plan_self_test()
         and toolchain_probe_budget_self_test()
         and source_preflight_release_contract(
-    String.concat(
-        [
-            "Validate release inputs and build graph\n",
-            "ReleasePayloadInputTest.terl \\\n",
-            "ReleaseBuildGraphTest.terl \\\n",
-            "--coverage --coverage-threshold 100\n",
-            "run: scripts/actionlint.sh -color=false .github/workflows/*.yml\n",
-        ],
-    ),
-)
+            String.concat(
+                [
+                    "Validate release inputs and build graph\n",
+                    "ReleasePayloadInputTest.terl \\\n",
+                    "ReleaseBuildGraphTest.terl \\\n",
+                    "--coverage --coverage-threshold 100\n",
+                    "run: scripts/actionlint.sh -color=false .github/workflows/*.yml\n",
+                ],
+            ),
+        )
         and not source_preflight_release_contract(
-    String.concat(
-        [
-            "Validate release inputs and build graph\n",
-            "ReleasePayloadInputTest.terl \\\n",
-            "ReleaseBuildGraphTest.terl \\\n",
-            "--coverage --coverage-threshold 100\n",
-            "run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12\n",
-        ],
-    ),
-)
+            String.concat(
+                [
+                    "Validate release inputs and build graph\n",
+                    "ReleasePayloadInputTest.terl \\\n",
+                    "ReleaseBuildGraphTest.terl \\\n",
+                    "--coverage --coverage-threshold 100\n",
+                    "run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12\n",
+                ],
+            ),
+        )
         and rust_orchestrator_count("/checkout/target/validation-tools/terlan-test-orchestrator\n") == 1
         and rust_orchestrator_count(
-    "target/debug/terlan-test-orchestrator --install-snapshot /checkout/target/validation-tools/terlan-test-orchestrator\n",
-) == 0
+            "target/debug/terlan-test-orchestrator --install-snapshot /checkout/target/validation-tools/terlan-test-orchestrator\n",
+        ) == 0
         and rust_orchestrator_count("\ttarget/debug/terlan-test-orchestrator\n") == 1
         and rust_orchestrator_count(
-    "TERLAN_RUST_SUITE_REPORT=/tmp/report /checkout/target/debug/terlan-test-orchestrator\n",
-) == 1
+            "TERLAN_RUST_SUITE_REPORT=/tmp/report /checkout/target/debug/terlan-test-orchestrator\n",
+        ) == 1
         and rust_orchestrator_count(
-    "target/debug/terlan-test-orchestrator\ntarget/debug/terlan-test-orchestrator\n",
-) == 2
+            "target/debug/terlan-test-orchestrator\ntarget/debug/terlan-test-orchestrator\n",
+        ) == 2
         and rust_orchestrator_count(
-    "test -x target/debug/terlan-test-orchestrator\necho target/debug/terlan-test-orchestrator\ncargo build --bin terlan-test-orchestrator\n/checkout/target/debug/terlan-test-orchestrator --cargo-metadata \\\n /tmp/output -- cargo --locked\n",
-) == 0
+            "test -x target/debug/terlan-test-orchestrator\necho target/debug/terlan-test-orchestrator\ncargo build --bin terlan-test-orchestrator\n/checkout/target/debug/terlan-test-orchestrator --cargo-metadata \\\n /tmp/output -- cargo --locked\n",
+        ) == 0
         and fenced_block("before\n```terlan\nvalue\n```\nafter\n", "terlan") == "value\n"
         and same_set(["a", "b"], ["b", "a"])
         and jobs_have_timeouts("jobs:\n  check:\n    timeout-minutes: 10\n    runs-on: ubuntu\n")
         and jobs_have_timeouts("jobs:\n  check:\n    uses: ./.github/workflows/source-preflight.yml\n")
         and not jobs_have_timeouts("jobs:\n  check:\n    runs-on: ubuntu\n")
         and not jobs_have_timeouts(
-    "jobs:\n  shared:\n    uses: ./.github/workflows/source-preflight.yml\n  check:\n    runs-on: ubuntu\n",
-)
+            "jobs:\n  shared:\n    uses: ./.github/workflows/source-preflight.yml\n  check:\n    runs-on: ubuntu\n",
+        )
         and script_has_direct_cargo("#!/bin/sh\ncargo test -p terlan\n")
         and script_has_direct_cargo("#!/bin/sh\ncargo --locked build -p terlan\n")
         and not script_has_direct_cargo("#!/bin/sh\n# cargo test is owned elsewhere\necho ready\n")

@@ -162,7 +162,8 @@ function __terlanRenderTemplateNodes(nodes, props) {
           );
         }
       }
-      output += `>${__terlanRenderTemplateNodes(node[3], props)}</${node[1]}>`;
+      output += ">";
+      if (!node[4]) output += `${__terlanRenderTemplateNodes(node[3], props)}</${node[1]}>`;
     }
   }
   return output;
@@ -371,7 +372,8 @@ fn template_node_descriptor(
                 "element",
                 element.name,
                 attributes,
-                template_nodes_descriptor(&element.children, props, expressions, component_tags)
+                template_nodes_descriptor(&element.children, props, expressions, component_tags),
+                crate::terlan_html::is_html_void_element(&element.name)
             ])
         }
     }

@@ -2,7 +2,7 @@ module std.http.SessionTest.
 
 import std.core.Option.{None, Some}.
 import std.core.{Option, String, Unit}.
-import std.http.Session.{current, with_response}.
+import std.http.Session.{current, existing, with_response}.
 import std.http.{Request, Response, Session}.
 import std.test.Test.{assert}.
 
@@ -105,3 +105,19 @@ pub session_expiration_clears_state_and_threads_deletion_cookie(): Bool ->
             and assert(value_or_empty(replacement, "user_id") == "")
             and assert(session_cookie(replacement) != old_cookie);
     (replacement.expire(); valid).
+
+@test
+pub existing_only_resumes_live_sessions(): Bool ->
+    let session = current(request_fixture(""));
+    let cookie = session_cookie(session);
+    session.set("user_id", "ada");
+    when {
+        None <- existing(request_fixture(""));
+        None <- existing(request_fixture("terlan_session=unknown"));
+        Some(resumed) <- existing(request_fixture(cookie));
+        Some("ada") <- resumed.get("user_id");
+        "" <- session_cookie(resumed)
+    } else {
+        _ -> false
+    };
+    (resumed.expire(); existing(request_fixture(cookie)) == None).

@@ -124,6 +124,31 @@ pub(super) fn run_image(
     .map(|_| ())
 }
 
+/// Run a packaged main. Only the validated result field can select an exit status.
+pub(super) fn run_application(
+    path: &Path,
+    entry: &str,
+    arguments: &[String],
+) -> Result<ExitCode, String> {
+    let fields = exchange_with_output(
+        Request::Run {
+            image: path.to_path_buf(),
+            entry: entry.to_owned(),
+            result_mode: RunResultMode::Application,
+            program_arguments: arguments.to_vec(),
+            storage_bindings: Vec::new(),
+        },
+        &mut |line| println!("{line}"),
+    )?;
+    match fields.as_slice() {
+        [status] => status
+            .parse::<u8>()
+            .map(ExitCode::from)
+            .map_err(|_| "invalid application exit status".into()),
+        _ => Err("missing application exit status".into()),
+    }
+}
+
 /// Admits and unloads an image in a fresh supervised OS process.
 pub(super) fn load_image(path: &Path) -> Result<(), String> {
     exchange(Request::Load {
@@ -556,6 +581,13 @@ fn exchange_with_output(
         })
         .transpose()
         .map_err(|error| format!("error[execution_shard.signal]: {error}"))?;
+    let returns_status = matches!(
+        request,
+        Request::Run {
+            result_mode: RunResultMode::Application,
+            ..
+        }
+    );
     let application_output_policy = application_output_policy(&request);
     let allows_application_output = application_output_policy != ApplicationOutputPolicy::Reject;
     let request = encode_request(&request)?;
@@ -681,6 +713,9 @@ fn exchange_with_output(
             output(line);
         }
         if let Ok(fields) = &result {
+            if returns_status {
+                return result;
+            }
             for field in fields {
                 output(field);
             }

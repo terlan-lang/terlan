@@ -109,6 +109,26 @@ fn observability_correlates_request_without_recording_payloads() {
 }
 
 #[test]
+#[cfg(unix)]
+fn shutdown_lifecycle_distinguishes_interrupt_from_timeout() {
+    let (_root, config) = fixture("interrupted");
+    let mut telemetry = VmServeObservability::new(&config, 16).unwrap();
+    telemetry.begin_shutdown("SIGTERM");
+    telemetry.begin_shutdown("SIGINT");
+    telemetry.interrupt_shutdown();
+    assert_eq!(telemetry.metrics().repeated_signals, 1);
+    assert_eq!(telemetry.metrics().forced_shutdowns, 1);
+    assert!(telemetry
+        .events
+        .iter()
+        .any(|e| e.name == "shutdown.interrupted"));
+    assert!(!telemetry
+        .events
+        .iter()
+        .any(|e| e.name == "shutdown.deadline"));
+}
+
+#[test]
 fn shutdown_lifecycle_handles_repeated_signals_and_forced_deadline() {
     let (_root, config) = fixture("shutdown");
     let mut telemetry = VmServeObservability::new(&config, 16).expect("telemetry");

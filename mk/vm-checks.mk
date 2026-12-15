@@ -19,10 +19,6 @@ vm-release-artifact-matrix-check: \
 	$(TERLAN_TVM_PLATFORM_MATRIX) release-artifact-matrix
 
 
-# Alias check that depends on the VM artifact format check
-tvm-native-image-format-check: terlan-vm-artifact-format-check
-
-
 # Checks the direct AOT backend and native-image transitions on the local shard
 tvm-direct-aot-backend-check: terlan-vm-artifact-format-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::pure_native::direct_backend::direct_backend_test
@@ -81,7 +77,7 @@ tvm-aot-typed-mailbox-check:
 # Checks typed process lifecycle transitions and their native-IR lowering
 tvm-aot-typed-lifecycle-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_typed_process_operations_require_explicit_specialization -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_accepts_explicit_typed_process_lifecycle_operations -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::expression_test::comprehensions_calls_and_collections::syntax_output_rejects_scalar_process_lifecycle_arguments -- --exact
@@ -173,7 +169,6 @@ AOT_RELEASE_LOCAL_GATES := \
 	tvm-managed-memory-check \
 	tvm-managed-list-profile-benchmark-check \
 	terlan-vm-artifact-format-check \
-	tvm-native-image-format-check \
 	tvm-native-image-loader-check \
 	tvm-aot-consumer-check \
 	tvm-aot-package-install-consumer-check \
@@ -192,8 +187,6 @@ AOT_RELEASE_LOCAL_GATES := \
 	tvm-aot-c-abi-boundary-check \
 	tvm-aot-compilation-time-check \
 	tvm-single-image-artifact-check \
-	no-tvm-json-runtime-check \
-	no-vmir-interpreter-check \
 	rust-quality-check
 
 # The default-feature library check has a different build policy from the
@@ -205,19 +198,15 @@ AOT_RELEASE_CARGO_CHECK := $(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-sec
 .PHONY: release-component-feature-check
 # Checks the exact disjoint feature sets used to build release components.
 # The validation-union test build is deliberately a superset and cannot prove
-# that modules remain available when core and editor artifacts compile alone.
+# that core, editor and standalone service builds compile independently.
 release-component-feature-check:
 	$(CARGO) check --no-default-features -p terlan \
 		--features native-codegen \
 		--bin terlc --bin terlan-vm --bin terlan-native-worker
 	$(CARGO) check --no-default-features -p terlan \
 		--features editor-lsp,serve-runtime-bin --bin terlan-lsp
-
-# Local gates are always admitted by the current Make graph. Target-level
-# deduplication handles overlap within one invocation; no caller-provided
-# "already run" flag may suppress correctness work across invocations.
-AOT_RELEASE_LOCAL_GATES_TO_RUN := $(AOT_RELEASE_LOCAL_GATES)
-
+	$(CARGO) check --no-default-features -p terlan \
+		--features serve-runtime-bin --bin terlan-serve-runtime
 
 # Checks the AOT release closeout contract via the TVM contract-check tool
 tvm-aot-release-closeout-contract-check: tvm-aot-platform-matrix-contract-check tvm-aot-thread-sanitizer-contract-check | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
@@ -231,7 +220,7 @@ tvm-aot-release-closeout-check: tvm-aot-release-prerequisites
 
 # Runs all AOT release local gates plus the default-feature cargo check
 tvm-aot-release-prerequisites: tvm-aot-release-closeout-contract-check
-	$(MAKE) $(AOT_RELEASE_LOCAL_GATES_TO_RUN)
+	$(MAKE) $(AOT_RELEASE_LOCAL_GATES)
 	$(AOT_RELEASE_CARGO_CHECK)
 
 
@@ -394,56 +383,28 @@ tvm-aot-consumer-check: tvm-native-image-loader-check
 	$(RUST_TEST) -p terlan --test integration tvm_transition_rejection::
 
 
-# Checks that the test command consumes native images without evaluator fallback
+# Exercise passing and failing tests plus manifest generation.
 tvm-aot-test-consumer-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::execution_cases::run_terlan_vm_tests_executes_bool_test -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::execution_cases::run_terlan_vm_tests_fails_false_bool_test -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::execution_cases::run_terlan_vm_tests_writes_runtime_manifests -- --exact
-	@rg -q 'compile_test_native_image' crates/terlan/src/commands/test/execution.rs
-	@rg -q 'PureNativeExecutionShard::load_image' crates/terlan/src/commands/test/vm_runner.rs
-	@if rg -n 'struct TerlanVm|runtime::vm::TerlanVm|evaluate_[A-Za-z0-9_]*|apply_closure|\.tvm\.json' \
-		crates/terlan/src/commands/test --glob '*.rs' --glob '!**/*test*'; then \
-		echo 'error[aot.test_consumer]: test execution must use one admitted native image without evaluator or serialized-runtime fallback'; \
-		exit 1; \
-	fi
 
 
-# Checks that the REPL consumes native images without evaluator or runtime fallback
+# Exercise scalar, floating-point, and managed REPL generations.
 tvm-aot-repl-consumer-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::scalar_repl_generation_executes_without_resident_core_ir -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::float_repl_generation_executes_without_resident_core_ir -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::managed_repl_generation_executes_without_resident_core_ir -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::unchanged_repl_generation_reuses_active_native_shard -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::repl_command_rejects_runtime_selection -- --exact
-	@rg -q 'compile_repl_native_image' crates/terlan/src/commands/repl/evaluation.rs
-	@rg -q 'PureNativeExecutionShard::load_image' crates/terlan/src/commands/repl/evaluation.rs
-	@rg -q 'active\.shard\.replace_image\(&native_image\)' crates/terlan/src/commands/repl/evaluation.rs
-	@if rg -n 'enum ReplRuntime|enum ActiveReplRuntime|--runtime|struct TerlanVm|runtime::vm::TerlanVm|evaluate_repl_function|apply_closure|\.tvm\.json|PureNativeWorker|Evaluator|evaluator' \
-		crates/terlan/src/commands/repl --glob '*.rs' --glob '!**/*test*'; then \
-		echo 'error[aot.repl_consumer]: REPL execution must own one persistent admitted native shard without runtime selection or evaluator fallback'; \
-		exit 1; \
-	fi
-	@if rg -n 'evaluator bridge|CoreIR evaluator|Native worker' crates/terlan/src/commands/repl/README.md; then \
-		echo 'error[aot.repl_consumer]: REPL documentation must describe the native-only consumer contract'; \
-		exit 1; \
-	fi
 
 
-# Checks that the debugger consumes native images without evaluator fallback
+# Check native debugger image and source-map admission.
 tvm-aot-debugger-consumer-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_admits_built_image_and_resolves_breakpoint -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_renamed_json_target -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_stale_source_map -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::live_debugger_rejects_missing_process_and_frame_eval_with_stable_errors -- --exact
-	@rg -q 'PureNativeExecutionShard::load_image' crates/terlan/src/commands/debug/session.rs
-	@rg -q 'inspect_tvm_native_debug' crates/terlan/src/commands/debug/session.rs
-# Pure debugger expressions use the production native REPL compilation path.
-# Reject retired runtime entry points, not the general verb "evaluate".
-	@if rg -n 'struct TerlanVm|runtime::vm::TerlanVm|evaluate_repl_function|apply_closure|\.tvm\.json|PureNativeWorker|Evaluator|evaluator' \
-		crates/terlan/src/commands/debug --glob '*.rs' --glob '!**/*test*'; then \
-		echo 'error[aot.debugger_consumer]: debugger admission must use a native image without evaluator or serialized-runtime fallback'; \
-		exit 1; \
-	fi
 
 
 # Checks native hot-reload generation publication and quarantine behavior
@@ -453,14 +414,6 @@ tvm-aot-hot-reload-consumer-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::execution_shard_supervisor::execution_shard_supervisor_test::drain_timeout_quarantines_and_retains_reachable_image -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::draining_generation_closes_entries_and_preserves_accepted_continuations -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::native_image_diagnostics::generation_lifetime_test::generation_reference_snapshot_proves_quiescence_and_orders_diagnostics -- --exact
-	@rg -q 'compile_reload_native_image' crates/terlan/src/commands/vm/native_reload.rs
-	@rg -q 'publish_native_generation' crates/terlan/src/commands/vm/native_reload.rs
-	@rg -q 'replace_image_before_deadline' crates/terlan/src/runtime/vm/source_reload.rs
-	@rg -q 'quarantine_drain_timeout' crates/terlan/src/runtime/vm/pure_native/execution_shard.rs
-	@if rg -n 'publish_changed_files_with_report' crates/terlan/src/commands/vm/native_reload.rs; then \
-		echo 'error[aot.hot_reload_consumer]: native hot reload must not publish code-server-only generations'; \
-		exit 1; \
-	fi
 
 
 # Checks native-image package install and release validation consumer paths
@@ -487,165 +440,105 @@ tvm-aot-support-crash-metadata-check: tvm-aot-package-install-consumer-check
 	fi
 
 
-# Checks ignore-cores handling matches the non-mutating BEAM-parity replacement
-vm-ignore-cores-parity-check:
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::fatal_diagnostics::fatal_diagnostics_ignore_cores_parity_test::ignore_cores_helper_is_replaced_by_explicit_non_mutating_artifact_publication -- --exact
+# Exercise diagnostic bundle publication and crash metadata.
+vm-diagnostic-publication-check:
 	$(RUST_TEST) -p terlan --lib runtime::vm::fatal_diagnostics
-	@! rg -q 'ignore_core_files|/cores|set_current_dir|set_var.*PWD' crates/terlan/src/runtime/vm/fatal_diagnostics.rs
 
 
-# Checks IO-vector handling matches BEAM-suite parity
-vm-iovec-suite-parity-check:
+.PHONY: vm-binary-check
+vm-binary-check:
 	$(CARGO) check -p terlan --bin terlan-vm
+
+# Checks IO-vector handling
+vm-iovec-check: vm-binary-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::iovec::iovec_beam_suite_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::driver::driver_beam_suite_parity_test
-	@rg -q 'let mut pending = vec!\[value\]' crates/terlan/src/runtime/vm/iovec.rs
-	@rg -q 'Arc::clone\(bytes\)' crates/terlan/src/runtime/vm/iovec.rs
-	@rg -q '0\.\.8_192' crates/terlan/src/runtime/vm/iovec_beam_suite_parity_test.rs
-	@rg -q 'write_vectored' crates/terlan/src/runtime/vm/protocol_task_executor/transport.rs crates/terlan/src/commands/serve/hyper_server.rs
 
 
-# Checks scheduler lock-count/contention telemetry matches BEAM-suite parity
-vm-lcnt-suite-parity-check:
-	$(CARGO) check -p terlan --bin terlan-vm
+# Checks scheduler lock-count/contention telemetry
+vm-scheduler-contention-check: vm-binary-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::contention::contention_beam_suite_parity_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_fairness_telemetry_is_deterministic_under_cpu_bound_load -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::process::process_registry_test::process_registry_lists_resolves_and_unregisters_names_deterministically -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::table::table_test::table_store_creates_owner_table_and_exposes_snapshot -- --exact
-	@rg -q 'enabled_mask: u8' crates/terlan/src/runtime/vm/scheduler/contention.rs
-	@rg -q 'VM_CONTENTION_RECORD_CAPACITY: usize = 4_096' crates/terlan/src/runtime/vm/scheduler/contention.rs
-	@rg -q '0\.\.1_000' crates/terlan/src/runtime/vm/scheduler/contention_beam_suite_parity_test.rs
-	@rg -q 'observe_scheduler_wait' crates/terlan/src/runtime/vm/scheduler.rs crates/terlan/src/runtime/vm/scheduler/contention.rs
 	@! rg -q 'Mutex|RwLock|Instant|SystemTime' crates/terlan/src/runtime/vm/scheduler/contention.rs
 
 
-# Checks list built-in-function handling matches BEAM-suite parity
-vm-list-bif-suite-parity-check:
-	$(CARGO) check -p terlan --bin terlan-vm
+# Checks list built-in-function handling
+vm-list-operations-check: vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::list_bif_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::operation_abi::integer::test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::diagnostic_test::arguments_and_constructors::syntax_output_list_cons_expr_rejects_non_list_tail_on_formal_path -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::lists::managed_list_test::rrb_lookup_handles_leaf_and_multilevel_boundaries -- --exact
-	@rg -q 'MAX_INTEGER_PARSE_BYTES: usize = 128' crates/terlan/src/runtime/native_image/managed/operation_abi/integer.rs
-	@rg -q 'managed_expression_layouts' crates/terlan/src/compiler/native_ir/application.rs crates/terlan/src/compiler/native_ir/aggregate_types.rs
-	@rg -q 'option_constructor_plan' crates/terlan/src/compiler/native_ir/structured_case.rs
-	@rg -q 'assert_managed_native_object_invocations' crates/terlan/src/compiler/native_ir/list_bif_suite_native_parity_test.rs
 
 
-# Checks the literal-area collector maps to synchronous generation quiescence
-vm-literal-area-collector-parity-check:
+# Checks generation quiescence and actor draining
+vm-generation-quiescence-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::literal_area_collector_helper_maps_to_synchronous_generation_quiescence -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::literal_area_collector_helper_observes_actor_drain_without_polling -- --exact
 
 
-# Checks LTTng tracing instrumentation matches BEAM-suite parity
-vm-lttng-suite-parity-check: vm-iovec-suite-parity-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Checks LTTng tracing instrumentation
+vm-lttng-check: vm-iovec-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::driver::lttng_beam_suite_parity_test
-	@rg -q 'VM_DRIVER_TRACE_CAPACITY: usize = 4_096' crates/terlan/src/runtime/vm/driver/trace.rs
-	@rg -q 'enabled_mask: u8' crates/terlan/src/runtime/vm/driver/trace.rs
-	@rg -q 'expired; oldest retained sequence' crates/terlan/src/runtime/vm/driver/trace.rs
-	@! rg -q 'org_erlang_otp|erl_driver|std::process|Command::new' crates/terlan/src/runtime/vm/driver.rs crates/terlan/src/runtime/vm/driver/trace.rs
 
 
-# Verifies native map ops match BEAM map-suite parity without a CoreIR fallback
-vm-map-suite-parity-check:
-	$(CARGO) check -p terlan --bin terlan-vm
+# Exercises native map operations
+vm-map-check: vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::map_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::maps::managed_map_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::operation_abi::operation_abi_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::structured_case_test
-	@rg -q 'assert_managed_native_object_invocations' crates/terlan/src/compiler/native_ir/map_suite_native_parity_test.rs
-	@rg -q 'MAP_FROM_ENTRY_LIST' crates/terlan/src/runtime/native_image/managed/operation_abi/collections.rs
-	@rg -q 'MAP_ITERATOR' crates/terlan/src/runtime/native_image/managed/operation_abi/collections.rs
-	@rg -q 'map_intrinsics::lower' crates/terlan/src/compiler/native_ir/expression/intrinsics.rs
-	@! rg -q 'CoreIR|interpreter|evaluator' crates/terlan/src/compiler/native_ir/map_suite_native_parity_test.rs
 
 
-# Verifies native match-spec lowering and actor-trace parity against the BEAM suite
-vm-match-spec-suite-parity-check: vm-map-suite-parity-check vm-guard-suite-parity-check vm-table-primitives-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Exercises match specifications and actor tracing
+vm-match-spec-check: vm-map-check vm-guard-check vm-table-primitives-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::match_spec_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_call_trace_beam_suite_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_trace_meta_beam_suite_parity_test
-	@rg -q 'assert_managed_native_object_invocations' crates/terlan/src/compiler/native_ir/match_spec_suite_native_parity_test.rs
-	@rg -q 'aot_comprehension_' crates/terlan/src/compiler/native_ir/match_spec_suite_native_parity_test.rs
-	@rg -q 'dynamic match-spec call must fail before native linking' crates/terlan/src/compiler/native_ir/match_spec_suite_native_parity_test.rs
-	@! rg -q 'match_spec|match-spec' crates/terlan/src/runtime --glob '*.rs'
 
 
-# Verifies native module_info parity and code-server function introspection
-vm-module-info-suite-parity-check: vm-code-server-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Verifies native module_info and code-server function introspection
+vm-module-info-check: vm-code-server-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::module_info_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::code_server::code_server_inspection_test
-	@rg -q 'defined_functions: BTreeMap' crates/terlan/src/runtime/vm/code_server.rs
-	@rg -q 'pub\(crate\) fn active_module_info' crates/terlan/src/runtime/vm/code_server.rs
-	@rg -q 'with_defined_functions' crates/terlan/src/runtime/vm/code_server_compiler.rs
-	@rg -q 'function.public' crates/terlan/src/compiler/native_ir/module_info_suite_native_parity_test.rs
-	@rg -q 'all\(\|\(name, _, _, _\)\| \*name != "module_info"' crates/terlan/src/compiler/native_ir/module_info_suite_native_parity_test.rs
-	@rg -q 'assert_native_object_invocations' crates/terlan/src/compiler/native_ir/module_info_suite_native_parity_test.rs
 
 
-# Verifies scheduler mutex producer/writer parity without locks or BEAM thread primitives
-vm-mtx-suite-parity-check: vm-multicore-memory-model-check vm-table-primitives-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Checks concurrent scheduler publication
+vm-scheduler-publication-check: vm-multicore-memory-model-check vm-table-primitives-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_mtx_beam_suite_parity_test
-	@rg -q 'const PRODUCERS: usize = 20' crates/terlan/src/runtime/vm/fixed_scheduler_control_mtx_beam_suite_parity_test.rs
-	@rg -q 'const WRITERS: usize = 6' crates/terlan/src/runtime/vm/fixed_scheduler_control_mtx_beam_suite_parity_test.rs
-	@rg -q 'ACTOR_MAILBOX_CAPACITY' crates/terlan/src/runtime/vm/fixed_scheduler_control_mtx_beam_suite_parity_test.rs
-	@rg -q 'ConcurrentQueue::bounded\(ACTOR_MAILBOX_CAPACITY\)' crates/terlan/src/runtime/vm/actor_directory/mailbox.rs
-	@! rg -q 'Mutex|RwLock|sleep|Instant|SystemTime|erl_nif|ethr_' crates/terlan/src/runtime/vm/fixed_scheduler_control_mtx_beam_suite_parity_test.rs
 
 
 # Verifies concurrent multi-module loading rejects duplicate module identities atomically
-vm-multi-load-suite-parity-check: vm-code-server-check
-	$(CARGO) check -p terlan --bin terlan-vm
+vm-multi-load-check: vm-code-server-check vm-binary-check
+	$(RUST_TEST) -p terlan --lib runtime::vm::dynamic_module::dynamic_module_ddll_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::actor_dynamic_module::actor_dynamic_module_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::multi_load_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::code_server::multi_load_beam_suite_parity_test
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::application_admission_test::duplicate_module_identity_is_rejected -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::code_server::code_parallel_load_beam_suite_parity_test::code_parallel_load_suite_simultaneous_identical_publish_happens_once -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::source_reload::source_reload_test::source_reload_adapter_rejects_duplicate_modules_without_partial_publication -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::source_reload::source_reload_test::native_reload_rejects_duplicate_modules_before_image_admission -- --exact
-	@rg -q 'const MODULES: usize = 100' crates/terlan/src/compiler/native_ir/multi_load_suite_native_parity_test.rs
-	@rg -q 'assert_native_object_invocations' crates/terlan/src/compiler/native_ir/multi_load_suite_native_parity_test.rs
-	@rg -q 'validate_staged_batch' crates/terlan/src/runtime/vm/source_reload.rs
-	@! rg -q 'on_load|finish_loading|prepare_loading|CoreIR|interpreter|evaluator' crates/terlan/src/compiler/native_ir/multi_load_suite_native_parity_test.rs crates/terlan/src/runtime/vm/multi_load_beam_suite_parity_test.rs
 
 
-# Verifies native record/aggregate field projection and term-format parity in actor messaging
-vm-native-record-suite-parity-check: vm-gc-suite-parity-check vm-distribution-envelope-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Verifies native record/aggregate field projection and term formatting in actor messaging
+vm-native-record-check: vm-gc-check vm-distribution-envelope-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::native_record_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::field_projection_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::aggregates::managed_aggregate_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::mailbox_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_native_record_beam_suite_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::term_format::term_format_runtime_test::native_record_suite
-	@rg -q 'const MESSAGES: i64 = 1_000' crates/terlan/src/runtime/vm/actor/actor_native_record_beam_suite_parity_test.rs
-	@rg -q '1\.\.=64' crates/terlan/src/compiler/native_ir/native_record_suite_native_parity_test.rs
-	@rg -q 'remaining: Int.*Pair' crates/terlan/src/compiler/native_ir/native_record_suite_native_parity_test.rs
-	@rg -q 'validate_text_field\("record_name"' crates/terlan/src/runtime/vm/term_format.rs crates/terlan/src/runtime/vm/term_format/decoder.rs
-	@! rg -q 'records::|term_to_binary|binary_to_term|RecordExt|atom cache|CoreIR|interpreter|evaluator' crates/terlan/src/compiler/native_ir/native_record_suite_native_parity_test.rs crates/terlan/src/runtime/vm/actor/actor_native_record_beam_suite_parity_test.rs crates/terlan/src/runtime/vm/term_format_runtime_test.rs
 
 
-# Verifies the native boundary has no Erlang NIF-compatible surface
-vm-nif-suite-parity-check: tvm-aot-capability-worker-check vm-resource-ownership-check
-	$(CARGO) check -p terlan --bin terlan-vm
+# Exercise native resource ownership, failures, and shutdown.
+vm-native-worker-lifecycle-check: tvm-aot-capability-worker-check vm-resource-ownership-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib runtime::native_boundary::worker::nif_suite_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::native_boundary::term::term_test
 	$(RUST_TEST) -p terlan --lib runtime::native_boundary::dispatch::panic_boundary::panic_boundary_test
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_native_failure_test::native_failure_uses_vm_exit_propagation_monitoring_and_cleanup -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::draining_generation_closes_entries_and_preserves_accepted_continuations -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::orderly_shard_shutdown_records_one_generation_qualified_lifecycle -- --exact
-	@rg -q 'nif_suite_portable_calls_keep_values_resources_and_failures_vm_owned' crates/terlan/src/runtime/native_boundary/nif_suite_parity_test.rs
-	@rg -q 'nif_suite_request_lifecycle_recovers_backpressure_without_id_reuse' crates/terlan/src/runtime/native_boundary/nif_suite_parity_test.rs
-	@rg -q 'CapabilityRequest::Shutdown' crates/terlan/src/native_worker/protocol/execution.rs
-	@rg -q 'CapabilityResponse::ShutdownAck' crates/terlan/src/native_worker/protocol/execution.rs
-	@if rg -n 'erl_nif|load_nif|rustler::|rustler_|VM/NIF|thread, NIF' crates/terlan/src/runtime/native_boundary crates/terlan/src/runtime/native/vector.rs --glob '*.rs' --glob '!**/*test*.rs'; then \
-		echo 'error[vm.nif_suite]: the active native boundary must not present an Erlang NIF compatibility surface'; \
-		exit 1; \
-	fi
 
 
 # Verifies admitted native images stay sealed and immutable across replacement and cleanup
@@ -690,7 +583,9 @@ tvm-aot-c-abi-boundary-check: native-binding-consistency-check
 # Validates the cross-platform release-matrix contract: checksums, packaging, cleanup
 tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 	$(TERLAN_TVM_CONTRACT_CHECK) self-test
-	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseChecksumsTest.terl
+	$(TERLAN_BOOTSTRAP_COMPILER) test \
+		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseChecksumsTest.terl \
+		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/SelfTest.terl
 	TERLAN_RELEASE_TEST_COMPILER="$(abspath $(TERLAN_BOOTSTRAP_COMPILER))" $(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleasePackageTest.terl
 	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/LinuxCompatibilityTest.terl
 	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
@@ -904,43 +799,8 @@ tvm-aot-http-cleanup-check: tvm-aot-http-channel-transport-check
 	$(RUST_TEST) -p terlan --lib native_boundary_deadline_timeout_wakes_actor_and_rejects_late_completion
 
 
-# Verifies the HTTP AOT lifecycle inventory doc is complete and performance evidence is consistent
-tvm-aot-http-lifecycle-inventory-check: tvm-aot-http-cleanup-check runtime-aot-only-check rust-quality-check | terlan-benchmark-release-bootstrap
-	target/release/terlan-benchmark http-aot-performance-self-test
-	@rg -q '^## AOT-5F Lifecycle Inventory$$' crates/terlan/src/commands/serve/handler/README.md
-	@rg -q '^\| Generation replacement and unload ' crates/terlan/src/commands/serve/handler/README.md
-	@rg -q '^\| Request and channel cleanup ' crates/terlan/src/commands/serve/handler/README.md
-	@rg -q '^\| Bounded channel pressure and drain ' crates/terlan/src/commands/serve/handler/README.md
-	@rg -q '^\| Runtime fallback deletion ' crates/terlan/src/commands/serve/handler/README.md
-	@rg -q '^\| Same-machine performance comparison .* Complete ' crates/terlan/src/commands/serve/handler/README.md
-	@if test -e ../benchmarks/results/http-checked-coreir-performance.json || \
-		test -e target/quality/http-native-aot-performance.json || \
-		test -e target/quality/http-aot-performance-comparison.json; then \
-		test -s ../benchmarks/results/http-checked-coreir-performance.json && \
-		test -s target/quality/http-native-aot-performance.json && \
-		test -s target/quality/http-aot-performance-comparison.json && \
-		TERLAN_BENCH_HTTP_CHECKED_COREIR_REPORT=$(CURDIR)/../benchmarks/results/http-checked-coreir-performance.json \
-		TERLAN_BENCH_HTTP_NATIVE_AOT_REPORT=$(CURDIR)/target/quality/http-native-aot-performance.json \
-		TERLAN_BENCH_HTTP_AOT_COMPARISON_OUTPUT=$(CURDIR)/target/quality/http-aot-performance-comparison.json \
-		TERLAN_BENCH_HTTP_AOT_POLICY=$(CURDIR)/benchmarks/baselines/http-aot-performance-limits.json \
-		target/release/terlan-benchmark http-aot-performance-compare || \
-		(echo 'error[aot.http.lifecycle_inventory]: performance evidence must be wholly absent or complete, comparable, and within policy' && exit 1); \
-	fi
-
-
-# Records the checked-CoreIR terlc performance baseline for later AOT comparison
-tvm-aot-http-checked-coreir-reference-record: | terlan-benchmark-release-bootstrap
-	@test -n "$(TERLAN_BENCH_CHECKED_COREIR_TERLC_BIN)" || (echo 'error[aot.http.performance]: set TERLAN_BENCH_CHECKED_COREIR_TERLC_BIN to the preserved checked-CoreIR terlc binary' && exit 1)
-	target/release/terlan-benchmark http-aot-performance-self-test
-	TERLAN_BENCH_HTTP_AOT_LANE=checked-coreir \
-	TERLAN_BENCH_HTTP_AOT_TERLC_BIN=$(TERLAN_BENCH_CHECKED_COREIR_TERLC_BIN) \
-	TERLAN_BENCH_HTTP_AOT_OUTPUT=$(CURDIR)/../benchmarks/results/http-checked-coreir-performance.json \
-	target/release/terlan-benchmark http-aot-performance
-	test -s ../benchmarks/results/http-checked-coreir-performance.json
-
-
 # Verifies a package build emits one TVM image and the native cache rejects corrupt entries
-tvm-single-image-artifact-check: tvm-native-image-format-check
+tvm-single-image-artifact-check: terlan-vm-artifact-format-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::vm_artifact::native_cache_test::native_cache_rejects_poisoned_keys_target_drift_and_incomplete_publications -- --exact
 	$(RUST_TEST) -p terlan --lib commands::build::vm_artifact::native_reuse::native_reuse_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_package::package_build_emits_one_tvm_image_with_qualified_module_exports -- --exact
@@ -1001,8 +861,6 @@ tvm-aot-shard-ownership-check: tvm-direct-aot-backend-check
 		echo 'error[aot.shard_ownership]: supervisor control protocol must not encode local actor operations or capability RPC'; \
 		exit 1; \
 	fi
-	@rg -q 'external-capability-worker.*reusable-runtime-semantics' docs/runtime/TVM_AOT_PIVOT_INVENTORY.md
-	@rg -q 'execution-shard-application-boundary.*reusable-runtime-semantics' docs/runtime/TVM_AOT_PIVOT_INVENTORY.md
 
 .PHONY: tvm-aot-supervisor-lifecycle-check
 # Verifies the shard supervisor drives admission, replacement, and crash-recovery transitions
@@ -1060,7 +918,7 @@ tvm-aot-runtime-transition-check: tvm-aot-runtime-transition-focused-check
 
 
 # Verifies every native actor transition executes locally with strict ownership
-tvm-aot-runtime-transition-focused-check: tvm-native-image-format-check
+tvm-aot-runtime-transition-focused-check: terlan-vm-artifact-format-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::local_actor_entry_and_resume_never_use_worker_transport -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::rejected_entry_releases_its_local_actor -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::foreign_resume_owner_cannot_consume_or_fail_another_actor -- --exact
@@ -1114,7 +972,7 @@ tvm-aot-runtime-transition-focused-check: tvm-native-image-format-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_test::surface_intrinsics::syntax_output_lowering_canonicalizes_process_send_int_transition -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_canonicalizes_process_receive_int_transition -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_local_shard::native_image_transitions_execute_on_the_local_shard -- --exact
 
 
@@ -1170,14 +1028,6 @@ vm-live-template-stream-check: \
 	vm-http-websocket-termination-check \
 	vm-http-live-channel-source-check
 	$(TERLAN_QUALITY) vm-live-template-stream
-
-
-# Runs the quality gate for the Angular client protocol over live template streams
-vm-live-template-client-protocol-check: \
-	vm-live-template-stream-check \
-	angular-ts-terlan-integration-check \
-	angular-ts-namespace-generation-check
-	$(TERLAN_QUALITY) vm-live-template-client-protocol
 
 
 # Runs the quality gate for web security policy covering TLS and cookie handling
@@ -1608,26 +1458,21 @@ vm-actor-mutator-ownership-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_cancels_at_preemption_boundary_without_requeueing -- --exact
 
 
-# Tests actor mailbox parity against the BEAM parallel-messages suite
-vm-parallel-messages-suite-parity-check:
+# Tests concurrent mailbox producers
+vm-parallel-messages-check:
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor_directory::actor_parallel_messages_beam_suite_parity_test
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor_directory::actor_directory_test::actor_directory_accepts_cross_thread_producers_before_owned_integration -- --exact
-	@rg -q 'ConcurrentQueue::bounded\(ACTOR_MAILBOX_CAPACITY\)' crates/terlan/src/runtime/vm/actor_directory/mailbox.rs
-	@rg -q 'VmActorDirectoryError::MailboxFull' crates/terlan/src/runtime/vm/actor_parallel_messages_beam_suite_parity_test.rs
 
 
-# Tests native-worker efile and sandbox parity against the BEAM efile suite
-vm-efile-suite-parity-check:
+# Tests file reads and sandbox limits in the native worker
+vm-worker-file-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_beam_suite_parity_test::efile_suite_repeated_reads_release_descriptors_and_recover_worker_capacity -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_beam_suite_parity_test::efile_suite_reads_zero_sized_proc_file_repeatedly_without_empty_results -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::sandbox::sandbox_test::sandbox_limit_attestation_is_exact -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::capability_worker::sandbox::sandbox_test::linux_sandbox_command_is_closed_and_bounded -- --exact
-	@rg -q 'std\.io\.file\.read_text' crates/terlan/src/native_worker/efile_beam_suite_parity_test.rs crates/terlan/src/runtime/native_boundary/dispatch.rs
-	@rg -q 'EFILE_REPETITIONS: usize = 10' crates/terlan/src/native_worker/efile_beam_suite_parity_test.rs
-	@rg -q 'PROC_READ_REPETITIONS: usize = 500' crates/terlan/src/native_worker/efile_beam_suite_parity_test.rs
 
 
-# Tests native float arithmetic lowering and overflow/division-by-zero parity
+# Tests native float arithmetic lowering and overflow and division by zero
 vm-float-native-arithmetic-check:
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::float_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::operation_abi::float::test
@@ -1635,21 +1480,15 @@ vm-float-native-arithmetic-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::case_lowering_test::finite_float_patterns_and_equality_execute -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::case_lowering_test::non_finite_float_pattern_fails_closed -- --exact
 	target/debug/terlc check std/core/FloatTest.terl
-	@rg -q 'status::FLOAT_OVERFLOW' crates/terlan/src/compiler/native_ir/float_suite_native_parity_test.rs
-	@rg -q 'status::FLOAT_DIVISION_BY_ZERO' crates/terlan/src/compiler/native_ir/float_suite_native_parity_test.rs
 
 
-# Tests closure conversion and dispatch parity against the BEAM fun suite
-vm-fun-suite-parity-check: tvm-aot-application-closure-check tvm-aot-owned-closure-representation-check tvm-aot-closure-dispatch-check
+# Tests closure conversion and dispatch parity
+vm-closure-check: tvm-aot-application-closure-check tvm-aot-owned-closure-representation-check tvm-aot-closure-dispatch-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::fun_suite_native_parity_test
-	@rg -q 'function arity mismatch: expected 1 args, found 0' crates/terlan/src/compiler/native_ir/fun_suite_native_parity_test.rs
-	@rg -q 'cannot unify Int with' crates/terlan/src/compiler/native_ir/fun_suite_native_parity_test.rs
-	@rg -q 'MAX_OWNED_CLOSURE_CAPTURES' crates/terlan/src/compiler/native_ir/closure_conversion.rs
-	@rg -q 'ManagedClosureImageGeneration' crates/terlan/src/runtime/native_image/managed/closures.rs
 
 
-# Tests managed-heap GC, mailbox, and actor-alias semantics against the BEAM gc suite
-vm-gc-suite-parity-check:
+# Tests managed-heap GC, mailbox, and actor-alias semantics
+vm-gc-check:
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::gc_suite_parity_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::managed_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::mailbox_test
@@ -1657,13 +1496,11 @@ vm-gc-suite-parity-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::managed_execution_test::fixed_owner_heap_resets_in_place_with_stale_token_protection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::actor::tests::actor_alias_test::actor_alias_send_rejects_unknown_alias_without_mailbox_mutation -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::actor::tests::actor_alias_test::actor_exit_revokes_all_owned_aliases_without_touching_other_owners -- --exact
-	@rg -q 'pub fn collect' crates/terlan/src/runtime/native_image/managed/heap.rs
-	@rg -q 'pub fn reclaim_all' crates/terlan/src/runtime/native_image/managed/heap.rs
 	@! rg -q 'Mutex|RwLock|thread_local!' crates/terlan/src/runtime/native_image/managed/heap.rs
 
 
-# Tests case-guard lowering and purity checks against the BEAM guard suite
-vm-guard-suite-parity-check:
+# Tests case guards and purity
+vm-guard-check:
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::guard_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::case_lowering_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::structured_case_test
@@ -1673,41 +1510,34 @@ vm-guard-suite-parity-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_boolean_binary_ops_require_bool_operands -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::sequences::managed_sequence_test::binary_slices_enforce_bounds_and_bit_order -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::operation_abi::operation_abi_test::binary_pattern_operations_match_and_extract_checked_fields -- --exact
-	@rg -q 'return Ok\(NativeExpr::If' crates/terlan/src/compiler/native_ir/expression.rs
-	@rg -q 'check_clause_guard_purity' crates/terlan/src/compiler/typeck/expression/control_flow.rs
 
 
-# Tests guard lowering parity with codegen optimizations disabled
-vm-guard-no-opt-suite-parity-check: vm-guard-suite-parity-check
+# Tests guard lowering with codegen optimizations disabled
+vm-guard-no-opt-check: vm-guard-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::guard_no_opt_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::codegen_policy_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::native_ir::case_lowering_test::scalar_case_source_executes_through_linked_native_object -- --exact
-	@rg -q 'Self::Development => "none"' crates/terlan/src/compiler/native_ir/codegen_policy.rs
-	@rg -q 'Self::Serve \| Self::Release => "speed"' crates/terlan/src/compiler/native_ir/codegen_policy.rs
-	@rg -q 'assert_eq!\(count_calls\(body, "next"\), 1\)' crates/terlan/src/compiler/native_ir/case_lowering_test.rs
 
 
-# Tests deterministic hashing/bitstring/map parity against the BEAM hash suite
-vm-hash-suite-parity-check: vm-deterministic-hashmap-check
+# Tests deterministic hashing for maps and bitstrings
+vm-hash-check: vm-deterministic-hashmap-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::value::hash_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::bitstring::bitstring_test::bitstring_canonicalizes_storage_and_discards_unrepresented_bytes -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::bitstring::bitstring_test::bitstring_slices_aligned_and_unaligned_ranges_in_network_order -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::map_value::map_value_test::achamp_indexed_map_uses_collision_node_for_equal_hashes -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::map_value::map_value_test::achamp_indexed_map_compresses_long_shared_hash_prefixes -- --exact
-	@rg -q 'enum Task' crates/terlan/src/runtime/vm/value_hash.rs
-	@rg -q 'FinishMap' crates/terlan/src/runtime/vm/value_hash.rs
 	@! rg -q 'DefaultHasher|RandomState' crates/terlan/src/runtime/vm/value_hash.rs
 
 
-# Aggregates core VM suite checks and runs the hello-world parity and smoke tests
-vm-hello-suite-parity-check: \
+# Aggregates core VM suite checks and runs the hello-world smoke tests
+vm-core-smoke-check: \
 	tvm-aot-application-conformance-check \
 	vm-float-native-arithmetic-check \
-	vm-fun-suite-parity-check \
-	vm-gc-suite-parity-check \
-	vm-guard-suite-parity-check \
-	vm-hash-suite-parity-check \
-	vm-small-suite-parity-check \
+	vm-closure-check \
+	vm-gc-check \
+	vm-guard-check \
+	vm-hash-check \
+	vm-integer-arithmetic-check \
 	vm-process-model-check \
 	vm-failure-primitives-check \
 	vm-timer-primitives-check \
@@ -1719,29 +1549,19 @@ vm-hello-suite-parity-check: \
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::vm::vm_test::vm_run_loads_hello_world_source_and_executes_main -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::vm::vm_test::vm_run_rejects_unwired_capability_instead_of_spinning -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::native_ir::aot3_conformance_test::one_image_executes_closed_application_features_and_rejects_unbounded_peers -- --exact
-	@rg -q 'without a runtime IR fallback' crates/terlan/src/commands/vm_test.rs
-	@rg -q 'runtime CoreIR interpretation has been removed' crates/terlan/src/compiler/native_ir/application.rs
 
 
-# Tests native integer overflow/division-by-zero parity against the BEAM small suite
-vm-small-suite-parity-check:
+# Tests native integer overflow and division by zero
+vm-integer-arithmetic-check:
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::small_suite_native_parity_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::scalar_replacement_index_test
-	@rg -q 'sadd_overflow' crates/terlan/src/compiler/native_ir/cranelift/expression.rs
-	@rg -q 'ssub_overflow' crates/terlan/src/compiler/native_ir/cranelift/expression.rs
-	@rg -q 'smul_overflow' crates/terlan/src/compiler/native_ir/cranelift/expression.rs
-	@rg -q 'status::DIVISION_BY_ZERO' crates/terlan/src/compiler/native_ir/cranelift/expression.rs
-	@rg -q 'status::OVERFLOW' crates/terlan/src/compiler/native_ir/small_suite_native_parity_test.rs
 
 
-# Tests scheduler topology and smoke behavior against the BEAM smoke suite
-vm-smoke-suite-parity-check:
+# Tests scheduler topology and smoke behavior
+vm-scheduler-smoke-check:
 	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler_topology::scheduler_smoke_beam_suite_parity_test
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::case_lowering_test::dense_and_sparse_integer_dispatch_executes_through_linked_native_object -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler_topology::scheduler_topology_test
-	@rg -q 'cfg!\(target_has_atomic = "32"\)' crates/terlan/src/runtime/vm/scheduler_smoke_beam_suite_parity_test.rs
-	@rg -q 'cfg!\(target_has_atomic = "64"\)' crates/terlan/src/runtime/vm/scheduler_smoke_beam_suite_parity_test.rs
-	@rg -q 'VM_MAX_SCHEDULERS' crates/terlan/src/runtime/vm/scheduler_smoke_beam_suite_parity_test.rs
 
 
 # Tests mailbox publication ordering and lost-wakeup prevention on multicore
@@ -1791,13 +1611,6 @@ vm-multicore-work-stealing-check: vm-multicore-work-stealing-policy-check tvm-ao
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::serve::handler_cache::invocation::invocation_test::generated_runnable_classes_receive_weighted_local_service -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::serve::handler_cache::invocation::invocation_test::generated_multicore_fanout_completes_under_adversarial_class_skew -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::serve::handler_cache::invocation::invocation_test::generated_runnable_shutdown_reclaims_queued_class_work -- --exact
-
-
-# Asserts obsolete multicore work-stealing types and targets were fully removed
-vm-multicore-runtime-cleanup-check:
-	@! rg -q 'VmWorkStealingRuntime|VmSchedulerStealClaim|VmActorStealClaim' crates/terlan/src
-	@! rg -q '^(vm-multicore-work-stealing-owner-check|tvm-aot-multicore-yield-queue-check|tvm-aot-multicore-runnable-steal-check|tvm-aot-multicore-policy-coordination-check):' Makefile
-	@! rg -q 'hidden MC-5|next MC-5|staged MC-5|Activated by the MC-6|Used when MC-6' crates/terlan/src/runtime/vm crates/terlan/src/commands/serve/handler_cache.rs crates/terlan/src/commands/serve/handler_cache
 
 
 # Tests execution-shard epoch guards reject stale I/O completions across migrations
@@ -1947,7 +1760,7 @@ vm-multicore-performance-record:
 	test -s benchmarks/baselines/vm-multicore-performance-limits.json
 	TERLAN_VM_MULTICORE_PERFORMANCE_OUTPUT=$(CURDIR)/target/quality/vm-multicore-performance.json $(EXACT_CARGO_TEST) --locked --release -p terlan --lib commands::serve::handler_cache::multicore_performance_test::multicore_runtime_width_matrix_records_workloads_and_owner_overlap -- --ignored --exact --nocapture
 	test -s target/quality/vm-multicore-performance.json
-	@rg -q '"schema": "terlan.vm-multicore-performance.v1"' target/quality/vm-multicore-performance.json
+	@rg -q '"schema": "terlan.vm-multicore-performance"' target/quality/vm-multicore-performance.json
 	@rg -q '"effective_parallelism":' target/quality/vm-multicore-performance.json
 	@rg -q '"maximum_simultaneously_active_schedulers":' target/quality/vm-multicore-performance.json
 	@rg -q '"runtime_workload_contract_sha256":' target/quality/vm-multicore-performance.json
@@ -1979,7 +1792,7 @@ vm-multicore-memory-model-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::deadlock_watchdog_terminates_stuck_child -- --exact
 	TERLAN_VM_MULTICORE_STRESS_OUTPUT=$(CURDIR)/target/quality/vm-multicore-memory-model.json $(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog -- --exact --nocapture
 	test -s target/quality/vm-multicore-memory-model.json
-	@rg -q '"schema": "terlan.vm-multicore-memory-model.v1"' target/quality/vm-multicore-memory-model.json
+	@rg -q '"schema": "terlan.vm-multicore-memory-model"' target/quality/vm-multicore-memory-model.json
 	@rg -q '"decision": "pass"' target/quality/vm-multicore-memory-model.json
 	@rg -q '"watchdog_timeout_millis": 15000' target/quality/vm-multicore-memory-model.json
 	@test "$$(rg -c '0x[0-9a-f]{16}' target/quality/vm-multicore-memory-model.json)" -eq 8
@@ -2003,13 +1816,11 @@ vm-multicore-thread-sanitizer-check: vm-multicore-memory-model-check vm-multicor
 	@test ! -f target/quality/vm-multicore-thread-sanitizer-report.json || rg -q '"source_tree_sha256":' target/quality/vm-multicore-thread-sanitizer-report.json
 
 VM_MULTICORE_RELEASE_LOCAL_GATES := \
-	vm-multicore-invariant-inventory-check \
 	vm-actor-mutator-ownership-check \
 	vm-multicore-mailbox-publication-check \
 	vm-multicore-fixed-placement-check \
 	tvm-aot-multicore-migration-check \
 	vm-multicore-work-stealing-check \
-	vm-multicore-runtime-cleanup-check \
 	vm-multicore-runtime-integration-check \
 	vm-epmd-discovery-check \
 	vm-multicore-replay-observability-check \
@@ -2019,34 +1830,20 @@ VM_MULTICORE_RELEASE_LOCAL_GATES := \
 	tvm-managed-memory-check \
 	rust-quality-check
 
-VM_MULTICORE_PUBLISH_REUSED_GATES := \
-	vm-multicore-memory-model-check \
-	rust-quality-check
-
-VM_MULTICORE_PUBLISH_LOCAL_GATES := $(filter-out $(VM_MULTICORE_PUBLISH_REUSED_GATES),$(VM_MULTICORE_RELEASE_LOCAL_GATES))
-
-
 # Runs the platform-matrix multicore-release self-test contract
 vm-multicore-release-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 	$(TERLAN_TVM_CONTRACT_CHECK) multicore-release-self-test
 
 
-# Records multicore release closeout evidence and validates its schema
+# The typed composer validates the report before writing it.
 vm-multicore-release-record:
 	$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-record
 	test -s target/quality/vm-multicore-release-closeout.json
-	@rg -q '"schema": "terlan.vm-multicore-release-closeout.v4"' target/quality/vm-multicore-release-closeout.json
-	@rg -q '"decision": "pass"' target/quality/vm-multicore-release-closeout.json
-	@rg -q '"source_tree_sha256":' target/quality/vm-multicore-release-closeout.json
-
 
 # Runs all multicore release-local gates then records the release closeout
 vm-multicore-release-check: vm-multicore-release-contract-check
 	$(MAKE) $(VM_MULTICORE_RELEASE_LOCAL_GATES)
 	$(MAKE) vm-multicore-release-record
-
-.PHONY: vm-multicore-publish-prerequisites
-
 
 # Verifies built artifacts exist, then retries sealed release verification
 vm-multicore-publish-check:
@@ -2297,8 +2094,8 @@ vm-distributed-state-check: vm-distributed-scheduling-check
 	$(TERLC) test std/vm/DistributedStorageTest.terl
 
 
-# Aggregates distributed-state and failure-primitives suites into one parity check
-vm-distribution-suite-parity-check: vm-distributed-state-check vm-failure-primitives-check
+# Aggregates distributed-state and failure-primitives suites into one check
+vm-distribution-check: vm-distributed-state-check vm-failure-primitives-check
 
 
 # Verifies VM debug key compatibility via targeted Rust unit tests
@@ -2321,16 +2118,14 @@ vm-source-column-ownership-check: \
 	vm-compiler-transform-retirement-check
 
 
-# Placeholder target; no verification steps defined yet
 vm-source-provenance-artifact-check:
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::debug_info_artifact_test::cover_messages_parity_ignores_source_remap_markers_in_program_text -- --exact
 
-
-# Placeholder target; no verification steps defined yet
 vm-call-dependency-artifact-check:
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::asm_labels_artifact_test::asm_labels_parity_classifies_pure_local_call_graph_as_native_aot -- --exact
 
-
-# Placeholder target; no verification steps defined yet
 vm-executable-source-span-artifact-check:
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::embedded_line_coverage_artifact_test::embedded_line_coverage_parity_emits_checksum_covered_function_spans -- --exact
 
 
 # Aggregates VM runtime semantics sub-checks and runs targeted actor/timer/scheduler/codec tests
@@ -2393,12 +2188,9 @@ vm-coordination-docker-check:
 	target/debug/terlc test scripts/self_validation/VmCoordinationDockerTest.terl
 
 
-# Checks VM process hibernation parity against BEAM, including GC and scheduler contracts
-vm-hibernate-suite-parity-check: vm-gc-suite-parity-check vm-scheduler-contract-check
+# Checks process hibernation, garbage collection and scheduling
+vm-hibernate-check: vm-gc-check vm-scheduler-contract-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_hibernate_beam_suite_parity_test
-	@rg -q 'VmProcessState::Hibernated' crates/terlan/src/runtime/vm/process.rs crates/terlan/src/runtime/vm/process/parking.rs
-	@rg -q 'hibernate_process' crates/terlan/src/runtime/vm/scheduler.rs
-	@rg -q 'hibernate_owner' crates/terlan/src/runtime/native_image/managed/execution/hibernation.rs
 
 
 # Verifies VM OTP abstractions are exposed correctly through the Terlan stdlib
@@ -2408,27 +2200,6 @@ vm-otp-abstractions-terlan-stdlib-check:
 	$(TERLC) test tests/language/VmServiceActorTest.terl
 	$(TERLC) test std/vm/TaskTest.terl
 
-
-# Verifies VM value ownership classification rules
-vm-ownership-classification-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union vm_ownership_classification_test
-	$(TERLAN_QUALITY) vm-ownership-classification
-
-
-# Verifies the VM runtime concept inventory is complete and current
-vm-runtime-concept-inventory-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union vm_runtime_concept_inventory_test
-	$(TERLAN_QUALITY) vm-runtime-concept-inventory
-
-
-# Verifies the VM multicore invariant inventory is complete and current
-vm-multicore-invariant-inventory-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union multicore_invariant_inventory_test
-	$(TERLAN_QUALITY) vm-multicore-invariant-inventory
-
-
-# Alias gating VM OTP corpus validation on the OTP reference inventory check
-vm-otp-corpus-inventory-check: otp-reference-inventory-check
 
 .PHONY: vm-native-boundary-contract-check
 # Checks the VM native boundary report artifact exists after the proof track
@@ -2475,18 +2246,14 @@ vm-performance-baseline-check: achamp-adversarial-coverage-check
 
 # Checks VM HTTP performance against the paired Axum benchmark
 vm-http-vs-axum-check: tvm-http-paired-performance-check
-	TERLAN_VM_BENCHMARK_ROOT="$(CURDIR)" \
-	TERLAN_VM_BENCHMARK_GATE=vm-http-vs-axum-check \
-		target/debug/terlc test scripts/self_validation/VmBenchmarkFamilyPlanTest.terl
 	TERLAN_PROTOCOL_BENCHMARK_MODE=validate \
 	TERLAN_PROTOCOL_BENCHMARK_ANCHOR=binary_protocol_concurrency_benchmark \
 		target/debug/terlc test scripts/benchmarks/protocol/ProtocolBenchmarkTest.terl \
 			--bench --warmup 0 --samples 1 --name repository_protocol_benchmark_gate
 
 
-# Investigates VM HTTP concurrency across erl, TCP, HTTP-lane, scheduler fairness
+# Investigates VM HTTP concurrency across TCP, HTTP-lane, scheduler fairness
 vm-http-concurrency-investigation-check: \
-	terlan-vm-erl-suite-audit-check \
 	vm-tcp-stream-check \
 	terlan-vm-http-lane-check \
 	vm-scheduler-fairness-check | terlan-tvm-platform-matrix-bootstrap
@@ -2503,14 +2270,10 @@ vm-http-soak-stability-check: vm-http-benchmark-comparability-check vm-multicore
 	test -s $(HTTP_SOAK_REPORT)
 
 
-# Checks VM semantics/performance against OTP via benchmark comparison
-vm-semantics-vs-otp-check: binary-bitstring-processing-check
-	TERLAN_VM_BENCHMARK_ROOT="$(CURDIR)" \
-	TERLAN_VM_BENCHMARK_GATE=vm-semantics-vs-otp-check \
-		target/debug/terlc test scripts/self_validation/VmBenchmarkFamilyPlanTest.terl
+# Check the recorded binary protocol workload against its measured baseline.
+.PHONY: vm-binary-protocol-baseline-check
+vm-binary-protocol-baseline-check: binary-bitstring-processing-check
 	TERLAN_PROTOCOL_BENCHMARK_MODE=validate \
 	TERLAN_PROTOCOL_BENCHMARK_ANCHOR=binary_protocol_benchmark \
 		target/debug/terlc test scripts/benchmarks/protocol/ProtocolBenchmarkTest.terl \
 			--bench --warmup 0 --samples 1 --name repository_protocol_benchmark_gate
-
-

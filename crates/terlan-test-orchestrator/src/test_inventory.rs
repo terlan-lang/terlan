@@ -75,6 +75,28 @@ pub(super) fn prepare(
     )
 }
 
+/// Publish the full compiled list for changed-source discovery. Library shards
+/// still obtain and validate their own inventories, including ignored tests.
+pub(super) fn publish_for_owners(
+    harness: &Path,
+    path: &Path,
+    environment: &crate::execution_environment::ExecutionEnvironment,
+    control: ProcessControl<'_>,
+) -> Result<(), PhaseFailure> {
+    let names = list(harness, false, environment, control, &mut |_| Ok(()))?;
+    if names.is_empty() {
+        return Err(failure("compiled library test inventory is empty"));
+    }
+    let mut contents = String::new();
+    for name in names {
+        contents.push_str(&name);
+        contents.push_str(": test\n");
+    }
+    crate::report_file::ReportFile::open_bounded(path, 16 * 1024 * 1024)
+        .and_then(|mut report| report.publish(contents.as_bytes()))
+        .map_err(failure)
+}
+
 fn list(
     harness: &Path,
     ignored: bool,

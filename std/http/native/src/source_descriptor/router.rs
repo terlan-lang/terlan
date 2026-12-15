@@ -9,6 +9,7 @@ pub struct Router<C> {
     pub fallback: Option<Fallback<C>>,
     pub error: Option<C>,
     pub lifecycle: Option<C>,
+    pub shutdown: Option<C>,
     pub overload: Option<(String, usize)>,
 }
 
@@ -19,6 +20,7 @@ impl<C> Default for Router<C> {
             fallback: None,
             error: None,
             lifecycle: None,
+            shutdown: None,
             overload: None,
         }
     }
@@ -31,10 +33,21 @@ impl<C: DescriptorValue + Clone> Router<C> {
     ) -> std::result::Result<crate::routing::Router<C>, crate::route_pattern::WebRouteError> {
         use crate::routing::{RouteMethod, RouteTarget as Target};
 
-        if self.lifecycle.is_some() || self.overload.is_some() {
-            return Err("error[serve.aot.router]: lifecycle and overload admission are not implemented for source routers".into());
+        if self.lifecycle.is_some() {
+            return Err("error[serve.aot.router]: lifecycle admission is not implemented for source routers".into());
         }
         let mut router = crate::routing::Router::new();
+        router.shutdown = self.shutdown;
+        if let Some((policy, limit)) = self.overload {
+            use crate::routing::{OverloadConfig, OverloadPolicy};
+            let policy = match policy.as_str() {
+                "reject" => OverloadPolicy::Reject,
+                "queue" => OverloadPolicy::Queue,
+                "spill" => return Err("error[serve.aot.router]: spill requires an overflow destination, which source routers do not support".into()),
+                _ => return Err("error[serve.aot.router]: unknown overload policy".into()),
+            };
+            router = router.overload(OverloadConfig::new(policy, limit)?)?;
+        }
         for route in self.routes {
             let method = RouteMethod::from_name(&route.method).ok_or_else(|| {
                 format!(
@@ -46,6 +59,8 @@ impl<C: DescriptorValue + Clone> Router<C> {
                 RouteTarget::Handler(handler) => Target::Handler(handler),
                 RouteTarget::Sse(plan) => Target::SseEndpoint(plan),
                 RouteTarget::WebSocket(plan) => Target::WebSocketEndpoint(plan),
+                RouteTarget::SseFactory(factory) => Target::SseFactory(factory),
+                RouteTarget::WebSocketFactory(factory) => Target::WebSocketFactory(factory),
             };
             router = router.scoped_target(
                 method,
@@ -81,6 +96,8 @@ pub enum RouteTarget<C> {
     Handler(C),
     Sse(SseEndpointPlan<C>),
     WebSocket(WebSocketEndpointPlan<C>),
+    SseFactory(C),
+    WebSocketFactory(C),
 }
 
 /// Decodes an executed Router without interpreting compiler IR or function names.
@@ -139,6 +156,14 @@ pub fn router<V: DescriptorValue, C: Clone>(
                     "Websocket",
                     &["path", "endpoint", "middleware", "response_middleware"],
                 ),
+                (
+                    "Sse_factory",
+                    &["path", "factory", "middleware", "response_middleware"],
+                ),
+                (
+                    "Websocket_factory",
+                    &["path", "factory", "middleware", "response_middleware"],
+                ),
                 ("Middleware", &["callback"]),
                 ("Response_middleware", &["callback"]),
                 (
@@ -147,6 +172,7 @@ pub fn router<V: DescriptorValue, C: Clone>(
                 ),
                 ("Err", &["callback"]),
                 ("Lifecycle", &["callback"]),
+                ("Shutdown", &["callback"]),
                 ("Overload", &["policy", "max_pending"]),
             ],
         )?;
@@ -173,6 +199,20 @@ pub fn router<V: DescriptorValue, C: Clone>(
                 *middleware,
                 *response_middleware,
             )),
+            ("Sse_factory", [path, factory, middleware, response_middleware]) => Some((
+                "GET".into(),
+                text(*path)?,
+                RouteTarget::SseFactory(callback(factory, 1)?),
+                *middleware,
+                *response_middleware,
+            )),
+            ("Websocket_factory", [path, factory, middleware, response_middleware]) => Some((
+                "GET".into(),
+                text(*path)?,
+                RouteTarget::WebSocketFactory(callback(factory, 1)?),
+                *middleware,
+                *response_middleware,
+            )),
             ("Middleware", [value]) => {
                 callback(value, 1)?;
                 None
@@ -192,6 +232,14 @@ pub fn router<V: DescriptorValue, C: Clone>(
             }
             ("Err", [value]) => {
                 install(&mut scope.error, callback(value, 1)?, "error handler")?;
+                None
+            }
+            ("Shutdown", [value]) => {
+                install(
+                    &mut scope.shutdown,
+                    callback(value, 0)?,
+                    "shutdown callback",
+                )?;
                 None
             }
             ("Lifecycle", [value]) => {
@@ -267,6 +315,9 @@ fn install<T>(slot: &mut Option<T>, value: T, name: &str) -> Result<()> {
 }
 
 fn append_group<C>(parent: &mut Router<C>, child: Router<C>) -> Result<()> {
+    if child.shutdown.is_some() {
+        return Err(error("shutdown callbacks require a root router"));
+    }
     if child.lifecycle.is_some() || child.overload.is_some() {
         return Err(error(
             "lifecycle and overload policies require a root router",

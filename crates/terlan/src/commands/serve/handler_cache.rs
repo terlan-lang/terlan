@@ -12,9 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 #[cfg(test)]
 use crate::runtime::vm::aot_metadata::AotRouterPlan;
 use crate::runtime::vm::fixed_scheduler_control::VmFixedSchedulerControl;
-use crate::runtime::vm::protocol_task_executor::{
-    retire_protocol_resource, with_current_protocol_resource,
-};
+use crate::runtime::vm::protocol_task_executor::retire_protocol_resource;
 use crate::runtime::vm::pure_native::PureNativeExecutionImage;
 use crate::runtime::vm::scheduler::VmSchedulerClass;
 use crate::runtime::vm::scheduler_topology::{
@@ -32,6 +30,7 @@ use super::handler::WebPackageHandler;
 use super::source_path_from_manifest;
 
 mod cache_epoch;
+pub(super) use cache_storage::retire_web_root;
 #[path = "handler_cache/cache_storage.rs"]
 mod cache_storage;
 mod callables;
@@ -45,6 +44,7 @@ mod request_projection;
 mod router_materialization;
 mod session_service;
 mod shard_owner;
+mod shutdown_hook;
 mod source_generation;
 mod source_router;
 #[cfg(test)]
@@ -54,7 +54,7 @@ use cache_epoch::{advance as advance_cache_epoch, current as current_cache_epoch
 use cache_storage::cache;
 #[cfg(test)]
 pub(super) use cache_storage::invalidate_vm_handler_cache;
-use immediate::{finish_immediate_step, LocalImmediateShard};
+use immediate::{finish_immediate_step, with_current_handler_resource, LocalImmediateShard};
 #[cfg(test)]
 use router_materialization::materialize_router;
 pub(super) use session_service::http_session_maintenance_for;
@@ -132,6 +132,7 @@ struct AdmittedRequestProjection {
 /// The immutable image factory and mutable shard share this lifetime so parked
 /// continuations keep their exact native generation mapped across hot reloads.
 pub(super) struct AotHandlerGeneration {
+    shutdown_hook: OnceLock<crate::runtime::vm::pure_native::NativeCallTarget<'static>>,
     identity: u64,
     image: Arc<PureNativeExecutionImage>,
     shards: Vec<LazyAotHandlerShardOwner>,
@@ -289,6 +290,7 @@ impl AotHandlerGeneration {
             })
             .collect();
         let generation = Self {
+            shutdown_hook: OnceLock::new(),
             identity,
             image,
             shards,
@@ -402,30 +404,44 @@ impl AotHandlerGeneration {
             }
         };
         match destination_owner.import_migration(destination, transfer) {
-            Ok(()) => match self.scheduler_control.complete_migration(ticket) {
-                Ok(route) => {
-                    let prior = self.active_actors[source_index].fetch_sub(1, Ordering::Relaxed);
-                    debug_assert!(prior > 0, "migration source reservation underflow");
-                    self.active_actors[destination_index].fetch_add(1, Ordering::Relaxed);
-                    Ok(route)
+            Ok(crate::runtime::vm::pure_native::PureNativeActorImportOutcome::Ready) => {
+                match self.scheduler_control.complete_migration(ticket) {
+                    Ok(route) => {
+                        let prior =
+                            self.active_actors[source_index].fetch_sub(1, Ordering::Relaxed);
+                        debug_assert!(prior > 0, "migration source reservation underflow");
+                        self.active_actors[destination_index].fetch_add(1, Ordering::Relaxed);
+                        Ok(route)
+                    }
+                    Err(reason) => {
+                        let rollback = destination_owner
+                            .detach_migration(destination, owner)
+                            .and_then(|transfer| {
+                                source_owner
+                                    .import_migration(source, transfer)
+                                    .map_err(|failure| failure.reason().to_string())
+                                    .and_then(|outcome| outcome.require_ready())
+                            });
+                        Err(combine_migration_error(reason, rollback.err()))
+                    }
                 }
-                Err(reason) => {
-                    let rollback = destination_owner
-                        .detach_migration(destination, owner)
-                        .and_then(|transfer| {
-                            source_owner
-                                .import_migration(source, transfer)
-                                .map_err(|failure| failure.reason().to_string())
-                        });
-                    Err(combine_migration_error(reason, rollback.err()))
-                }
-            },
+            }
+            Ok(crate::runtime::vm::pure_native::PureNativeActorImportOutcome::Cancelled(
+                reason,
+            )) => {
+                let cleanup = self
+                    .scheduler_control
+                    .complete_migration(ticket)
+                    .and_then(|route| self.scheduler_control.discard(route));
+                Err(combine_migration_error(reason, cleanup.err()))
+            }
             Err(failure) => {
                 let reason = failure.reason().to_string();
                 let rollback = match failure.into_transfer() {
                     Some(transfer) => source_owner
                         .import_migration(source, transfer)
-                        .map_err(|failure| failure.reason().to_string()),
+                        .map_err(|failure| failure.reason().to_string())
+                        .and_then(|outcome| outcome.require_ready()),
                     None => Err(
                         "error[serve.aot.migration_lost]: destination owner lost actor transfer"
                             .to_string(),
@@ -610,6 +626,11 @@ impl Drop for AotHandlerGeneration {
             }
         }
         let _ = self.scheduler_control.shutdown();
+        if let Some(target) = self.shutdown_hook.take() {
+            if let Err(error) = self.finish_router(target) {
+                eprintln!("error[serve.aot.shutdown_hook]: {error}");
+            }
+        }
     }
 }
 
@@ -645,8 +666,8 @@ impl AotHandlerRuntime {
                 self.module
             ));
         }
-        if let Some(value) = with_current_protocol_resource(
-            self.generation.identity,
+        if let Some(value) = with_current_handler_resource(
+            &self.generation,
             |scheduler| {
                 LocalImmediateShard::new(
                     self.generation.image.spawn_shard_on_scheduler(scheduler)?,
@@ -670,11 +691,36 @@ impl AotHandlerRuntime {
 
 #[derive(Clone)]
 struct HandlerCacheEntry {
+    #[cfg(unix)]
+    web_root: PathBuf,
     checksum: String,
     runtime: Arc<AotHandlerRuntime>,
     compatibility: source_generation::ServeGenerationCompatibility,
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     persisted: source_generation::PersistedServeGeneration,
+}
+
+/// Inspect only loaded generations belonging to this application. A concurrent
+/// cache publication can make a sample unavailable. Never run startup callbacks
+/// or wait for a compilation to complete from the signal handling loop.
+#[cfg(unix)]
+pub(super) fn admission_pressure(
+    web_root: &Path,
+) -> Option<std::collections::BTreeMap<String, terlan_http_native::routing::AdmissionSnapshot>> {
+    let Some(cache) = HANDLER_CACHE.get() else {
+        return Some(Default::default());
+    };
+    let entries = cache.try_read().ok()?;
+    Some(
+        entries
+            .values()
+            .filter(|entry| entry.web_root == web_root)
+            .filter_map(|entry| {
+                let runtime = &entry.runtime;
+                Some((runtime.module.clone(), runtime.admission_snapshot()?))
+            })
+            .collect(),
+    )
 }
 
 /// Request lease over one immutable native handler generation.

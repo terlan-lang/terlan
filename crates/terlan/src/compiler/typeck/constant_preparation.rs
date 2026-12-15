@@ -25,3 +25,23 @@ pub(super) fn prepare_syntax_constants_with_interfaces(
         .collect();
     (prepared, diagnostics)
 }
+
+/// Private valued unions are absent from the exported module interface.
+pub(super) fn local_valued_unions(module: &SyntaxModuleOutput) -> HashMap<String, Vec<String>> {
+    module
+        .declarations
+        .iter()
+        .filter_map(|declaration| match &declaration.payload {
+            SyntaxDeclarationPayload::Type {
+                name,
+                representation: Some(_),
+                valued_arms,
+                ..
+            } if !valued_arms.is_empty() => Some((
+                name.clone(),
+                valued_arms.iter().map(|arm| arm.name.clone()).collect(),
+            )),
+            _ => None,
+        })
+        .collect()
+}

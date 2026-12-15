@@ -166,6 +166,7 @@ fn expression_inventory_collects_branch_patterns_guards_and_bodies() {
     let expr = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Atom("pending".to_owned())),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Constructor {
                 name: "Result".to_owned(),
                 constructor_identity: None,

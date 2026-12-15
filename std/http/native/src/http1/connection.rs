@@ -1,5 +1,6 @@
 //! Maintained HTTP/1 connection and upgrade lifecycle, without an executor.
 
+#[cfg(test)]
 use std::future::Future;
 
 use hyper::body::Incoming;
@@ -14,7 +15,7 @@ use hyper::{Request, Response};
 pub fn serve_connection<I, S, B>(
     io: I,
     service: S,
-) -> impl Future<Output = Result<(), hyper::Error>>
+) -> hyper::server::conn::http1::UpgradeableConnection<I, S>
 where
     I: Read + Write + Unpin + Send + 'static,
     S: Service<Request<Incoming>, Response = Response<B>> + 'static,

@@ -1,8 +1,8 @@
 //! Disjointness must prove every closed alternative impossible before pruning.
 
 use super::type_support::{
-    canonical_control_type, canonical_scrutinee_type, control_type_covers, core_expr_type,
-    type_excludes_pattern,
+    canonical_alias_union, canonical_control_type, canonical_scrutinee_type, control_type_covers,
+    core_expr_type, type_excludes_pattern,
 };
 use crate::compiler::native_ir::constructors::NativeConstructorLayouts;
 use crate::terlan_typeck::{CoreExpr, CoreIfClause, CorePattern, CoreTupleTypeElem, CoreType};
@@ -13,6 +13,25 @@ fn tagged(tag: &str, value: CoreType) -> CoreType {
         CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.into())),
         CoreTupleTypeElem::Type(value),
     ])
+}
+
+#[test]
+fn nested_result_joins_the_single_success_payload_in_either_order() {
+    use super::type_support::merge_control_types;
+    let none = CoreType::AtomLiteral("none".into());
+    let some = tagged("some", CoreType::Int);
+    let error = tagged("error", CoreType::Int);
+    let empty = tagged("ok", none.clone());
+    let populated = CoreType::Union(vec![error.clone(), tagged("ok", some.clone())]);
+    for (left, right) in [(empty.clone(), populated.clone()), (populated, empty)] {
+        let Some(CoreType::Union(variants)) = merge_control_types(left, right) else {
+            panic!("expected a joined result");
+        };
+        assert_eq!(variants.len(), 2);
+        assert!(variants.contains(&error));
+        let expected = tagged("ok", CoreType::Union(vec![none.clone(), some.clone()]));
+        assert!(variants.contains(&expected));
+    }
 }
 
 fn error_pattern() -> CorePattern {
@@ -354,6 +373,7 @@ fn nested_case_projects_only_the_exact_instantiated_record() {
             field: "items".into(),
         }),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::List(vec![CorePattern::Var("item".into())]),
             guard: None,
             body: CoreExpr::Var("item".into()),
@@ -460,4 +480,100 @@ fn projected_tuple_cast_requires_one_matching_tag_and_payload() {
     assert_eq!(infer(valid), Some(target));
     assert_eq!(infer(vec![alternative.clone(), empty.clone()]), None);
     assert_eq!(infer(vec![entry, alternative, empty]), None);
+}
+
+#[test]
+fn prepend_preserves_the_checked_list_tail_across_a_binding() {
+    let list = CoreType::List(Box::new(CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::Named("AccountNumber".into())),
+        CoreTupleTypeElem::Type(CoreType::Named("StatementAmount".into())),
+    ])));
+    let expr = CoreExpr::ListCons {
+        head: Box::new(CoreExpr::Tuple(vec![
+            CoreExpr::Var("account".into()),
+            CoreExpr::Var("amount".into()),
+        ])),
+        tail: Box::new(CoreExpr::Var("costs".into())),
+    };
+    let mut types = HashMap::from([("costs".into(), list.clone())]);
+    assert_eq!(core_expr_type(&expr, &types, &HashMap::new()), Some(list));
+    types.insert("costs".into(), CoreType::Int);
+    assert_eq!(core_expr_type(&expr, &types, &HashMap::new()), None);
+}
+
+#[test]
+fn optional_tuple_scrutinee_uses_the_same_discriminants_in_both_branch_orders() {
+    let payload = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::Float),
+        CoreTupleTypeElem::Type(CoreType::List(Box::new(CoreType::Float))),
+    ]);
+    let some = tagged("some", payload);
+    let none = CoreType::AtomLiteral("none".into());
+    let constructors = NativeConstructorLayouts::new();
+    let canonical = CoreType::Union(vec![none.clone(), some.clone()]);
+    for ty in [canonical.clone(), CoreType::Union(vec![some, none.clone()])] {
+        assert_eq!(
+            canonical_scrutinee_type(ty.clone(), &constructors),
+            canonical
+        );
+        assert_eq!(canonical_control_type(ty, &constructors), canonical);
+    }
+    let other = CoreType::Union(vec![tagged("present", CoreType::Float), none]);
+    assert_eq!(
+        canonical_scrutinee_type(other.clone(), &constructors),
+        other
+    );
+}
+
+#[test]
+fn transparent_alias_flattening_stops_at_products_and_boxed_members() {
+    let nested = CoreType::Union(vec![
+        tagged("detail", CoreType::Int),
+        CoreType::AtomLiteral("missing".into()),
+    ]);
+    let outer = tagged("wrapped", nested.clone());
+    assert_eq!(
+        canonical_alias_union(vec![outer.clone()]),
+        vec![outer.clone()]
+    );
+    let mixed = vec![nested.clone(), CoreType::String];
+    assert_eq!(canonical_alias_union(mixed.clone()), mixed);
+    assert_eq!(
+        canonical_alias_union(vec![
+            nested,
+            CoreType::AtomLiteral("missing".into()),
+            outer.clone()
+        ]),
+        vec![
+            tagged("detail", CoreType::Int),
+            CoreType::AtomLiteral("missing".into()),
+            outer
+        ]
+    );
+}
+
+#[test]
+fn named_error_and_expanded_result_keep_one_error_discriminant() {
+    use super::type_support::merge_control_types;
+    let owner = "std.core.Error.Error";
+    let layout = CoreType::Struct {
+        name: owner.into(),
+        fields: vec![],
+    };
+    let error = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("error".into())),
+        CoreTupleTypeElem::Field {
+            name: "reason".into(),
+            ty: layout.clone(),
+        },
+    ]);
+    let result = CoreType::Union(vec![tagged("ok", CoreType::Int), error]);
+    let literal = tagged("error", CoreType::Named(owner.into()));
+    for (left, right) in [(literal.clone(), result.clone()), (result.clone(), literal)] {
+        assert_eq!(merge_control_types(left, right), Some(result.clone()));
+    }
+    assert_eq!(
+        merge_control_types(CoreType::Named("other.Error".into()), layout),
+        None
+    );
 }

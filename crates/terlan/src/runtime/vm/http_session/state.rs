@@ -258,8 +258,6 @@ pub struct VmHttpSessionRuntime {
     pub(super) sessions: SessionRegistry<VmHttpSessionResource>,
     node_id: String,
     ttl_ticks: u64,
-    #[cfg(test)]
-    pub(crate) live_template_protocol: VmLiveTemplateProtocolManifest,
 }
 
 #[path = "state/commands.rs"]

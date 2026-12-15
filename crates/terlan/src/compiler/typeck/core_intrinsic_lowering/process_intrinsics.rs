@@ -71,6 +71,13 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
                 args: vec![value_type],
             },
         ),
+        ("spawn_detached", 1) => (
+            CoreIntrinsicId::VmProcessSpawnDetached(value_type.clone()),
+            CoreType::Apply {
+                constructor: "std.vm.Process.Process".to_string(),
+                args: vec![value_type],
+            },
+        ),
         ("link", 1) => (
             CoreIntrinsicId::VmProcessLink(value_type),
             CoreType::Named("Unit".to_string()),

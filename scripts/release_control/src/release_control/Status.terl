@@ -266,7 +266,7 @@ collect_source(revision: String, version: String, tagged: Bool): Result[Json, St
         };
     Ok(
         Json.object()
-            .put("schema", Json.string("terlan.release-status.v1"))
+            .put("schema", Json.string("terlan.release-status"))
             .put("revision", Json.string(revision))
             .put("version", Json.string(version))
             .put("branch", Json.string(branch))

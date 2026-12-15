@@ -18,8 +18,6 @@ const UNUSED_DESTRUCTURE_BINDING_RULE_ID: &str = "TL0004";
 const UNUSED_DESTRUCTURE_BINDING_RULE_NAME: &str = "readability.unused-destructure-binding";
 const REDUNDANT_COMMENT_RULE_ID: &str = "TL0005";
 const REDUNDANT_COMMENT_RULE_NAME: &str = "readability.redundant-comment";
-const PUBLIC_DOCS_RULE_ID: &str = "TL0006";
-const PUBLIC_DOCS_RULE_NAME: &str = "readability.public-docs";
 const DOC_COMMENT_SPACING_RULE_ID: &str = "TL0007";
 const DOC_COMMENT_SPACING_RULE_NAME: &str = "readability.doc-comment-spacing";
 const GROUPED_BINDING_RULE_ID: &str = "TL0009";
@@ -346,34 +344,10 @@ pub(super) fn redundant_comment_diagnostics(path: &Path, source: &str) -> Vec<Li
 
 /// Builds diagnostics for public declarations missing API documentation.
 pub(super) fn public_docs_diagnostics(path: &Path, source: &str) -> Vec<LintDiagnostic> {
-    if is_test_source_path(path)
-        || path.extension().and_then(|extension| extension.to_str()) == Some("terls")
-    {
-        return Vec::new();
-    }
-
-    let Ok(module) = parse_lint_source(path, source) else {
-        return Vec::new();
-    };
-
-    let mut diagnostics = Vec::new();
-    for declaration in module.declarations {
-        let Some(()) = public_declaration_marker(&declaration.payload) else {
-            continue;
-        };
-        if declaration.docs.is_empty() {
-            push_public_docs_diagnostic(path, source, declaration.span.start, &mut diagnostics);
-        }
-        if let SyntaxDeclarationPayload::Trait { methods, .. } = declaration.payload {
-            for method in methods {
-                if method.is_public && method.docs.is_empty() {
-                    push_public_docs_diagnostic(path, source, method.span.start, &mut diagnostics);
-                }
-            }
-        }
-    }
-
-    diagnostics
+    use super::super::documentation::{audit, Visibility};
+    audit(path, source, Visibility::Public, None)
+        .map(|(diagnostics, _)| diagnostics)
+        .unwrap_or_default()
 }
 
 /// Builds diagnostics for malformed block-doc star spacing.
@@ -437,69 +411,11 @@ fn is_bad_doc_star_spacing(trimmed: &str) -> bool {
         && !trimmed.starts_with("* ")
 }
 
-/// Returns whether a source file is test-only for public-doc linting.
-fn is_test_source_path(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("Test.terl"))
-}
-
 /// Returns whether a source file is a property-test module.
 fn is_property_test_source_path(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.ends_with("PropertyTest.terl"))
-}
-
-/// Returns whether a declaration is public and requires docs.
-fn public_declaration_marker(payload: &SyntaxDeclarationPayload) -> Option<()> {
-    match payload {
-        SyntaxDeclarationPayload::Type {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::Struct {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::Constructor {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::Function {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::Method {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::Trait {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::TraitImpl {
-            is_public: true, ..
-        }
-        | SyntaxDeclarationPayload::AnnotationSchema {
-            is_public: true, ..
-        } => Some(()),
-        _ => None,
-    }
-}
-
-/// Adds one public documentation diagnostic at a source offset.
-fn push_public_docs_diagnostic(
-    path: &Path,
-    source: &str,
-    offset: usize,
-    diagnostics: &mut Vec<LintDiagnostic>,
-) {
-    let (line, column) = source_line_column_at(source, offset);
-    diagnostics.push(LintDiagnostic {
-        path: path.to_path_buf(),
-        line,
-        column,
-        rule_id: PUBLIC_DOCS_RULE_ID,
-        rule_name: PUBLIC_DOCS_RULE_NAME,
-        severity: Severity::Warning,
-        message: "public API declarations should have documentation",
-        fix_available: false,
-    });
 }
 
 /// Returns whether a comment should be exempt from restatement checks.

@@ -13,10 +13,27 @@ pub(crate) struct VmProtocolTaskServer {
     pub(super) address: Option<SocketAddr>,
     controls: Vec<Arc<VmProtocolControlPort>>,
     threads: Vec<thread::JoinHandle<Result<(), String>>>,
+    pub(super) ingresses: Vec<Arc<super::VmProtocolShardIngress>>,
     stopped: bool,
 }
 
 impl VmProtocolTaskServer {
+    /// Sample reserved protocol slots, capacity and saturated scheduler count.
+    /// Connections in transit and owner-local work both reserve slots. Clamp
+    /// the brief overage while a failed reservation is being rolled back.
+    #[cfg(unix)]
+    pub(crate) fn pressure(&self) -> (usize, usize, usize) {
+        let limit = super::MAX_TASKS_PER_SHARD;
+        let mut reserved = 0;
+        let mut full = 0;
+        for owner in &self.ingresses {
+            let load = owner.load().min(limit);
+            reserved += load;
+            full += usize::from(load == limit);
+        }
+        (reserved, self.ingresses.len() * limit, full)
+    }
+
     /// Creates a ready supervisor handle after every owner reports readiness.
     pub(super) fn new(
         controls: Vec<Arc<VmProtocolControlPort>>,
@@ -27,6 +44,7 @@ impl VmProtocolTaskServer {
             address: None,
             controls,
             threads,
+            ingresses: Vec::new(),
             stopped: false,
         }
     }
@@ -38,17 +56,57 @@ impl VmProtocolTaskServer {
             .expect("TCP test helper supplied listener address")
     }
 
+    /// Wake every owner to close the listener and repoll active protocols.
+    pub(crate) fn begin_drain(&self) {
+        use std::sync::atomic::Ordering;
+        self.ingresses[0]
+            .capacity
+            .draining
+            .store(true, Ordering::Release);
+        for control in &self.controls {
+            let _ = control.poll_waker.wake();
+        }
+    }
+
+    /// The acceptor acknowledges closure after publishing its last admissions.
+    /// Reservations include connections still queued for another owner.
+    pub(crate) fn drained(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.ingresses[0]
+            .capacity
+            .listener_closed
+            .load(Ordering::Acquire)
+            && self.ingresses.iter().all(|owner| owner.load() == 0)
+    }
+
+    /// Detect owner termination while the supervisor is waiting for a signal.
+    pub(crate) fn owner_exited(&self) -> bool {
+        self.threads.iter().any(thread::JoinHandle::is_finished)
+    }
+
     /// Stops admission, drops connection futures, and joins every scheduler.
     pub(crate) fn stop(&mut self) -> Result<(), String> {
         if self.stopped {
             return Ok(());
         }
         self.stopped = true;
+        if let Some(owner) = self.ingresses.first() {
+            owner
+                .capacity
+                .stopping
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
         stop_protocol_threads(&self.controls);
         join_protocol_threads(&mut self.threads)
     }
 
     /// Waits until every protocol scheduler exits or one reports failure.
+    #[cfg(any(
+        not(unix),
+        test,
+        not(feature = "serve-runtime-bin"),
+        feature = "native-codegen"
+    ))]
     pub(crate) fn join(mut self) -> Result<(), String> {
         let result = join_protocol_threads(&mut self.threads);
         self.stopped = true;

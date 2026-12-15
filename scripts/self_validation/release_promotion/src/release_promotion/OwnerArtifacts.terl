@@ -6,6 +6,7 @@ module release_promotion.OwnerArtifacts.
 import release_promotion.OwnerCommit.Publication.
 import release_promotion.OwnerDirectoryContract.Member.
 import release_promotion.{OwnerCommit, OwnerDirectoryContract, OwnerStorage}.
+import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.{Int, Option, String}.
@@ -155,21 +156,27 @@ valid_at(
                 and valid_artifact(value)
                 and not overlaps(paths, value.path)
                 and not contains(variables, value.variable)
-                and valid_at(rest, [value.path | paths], [value.variable | variables], environment, remaining - 1)
+                and valid_at(
+                    rest,
+                    [value.path | paths],
+                    [value.variable | variables],
+                    environment,
+                    remaining - 1,
+                )
     }.
 
 valid_artifact(value: Artifact): Bool ->
     safe_path(value.path)
         and if {
-    value.members != [] -> value.schema == ""
-        and value.header == None
-        and not value.allow_empty_rows
-        and OwnerDirectoryContract.valid(value.members);
-    _ -> case value.header {
-        None -> value.schema != "";
-        Some(header) -> value.schema == "" and valid_header(header)
-    }
-}
+            value.members != [] -> value.schema == ""
+                and value.header == None
+                and not value.allow_empty_rows
+                and OwnerDirectoryContract.valid(value.members);
+            _ -> case value.header {
+                None -> value.schema != "";
+                Some(header) -> value.schema == "" and valid_header(header)
+            }
+        }
         and value.variable != ""
         and not String.contains(value.variable, "=").
 
@@ -299,12 +306,11 @@ validates(path: String, value: Artifact): Bool ->
         _ -> case value.header {
             None ->
                 when {
-                    Ok(document) <- OwnerStorage.read_json(path);
-                    Some(schema) <- OwnerStorage.text(document, "schema")
+                    Ok(document) <- OwnerStorage.read_json(path)
                 } else {
                     _ -> false
                 };
-                schema == value.schema;
+                ReportContract.valid_output(document, value.schema);
             Some(header) ->
                 when {
                     Ok(size) <- File.size(path);

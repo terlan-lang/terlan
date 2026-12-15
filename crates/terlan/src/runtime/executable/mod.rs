@@ -1,15 +1,20 @@
 //! Application images and resources embedded in a single runtime executable.
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use serde::{Deserialize, Serialize};
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use sha2::{Digest, Sha256};
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod materialize;
 #[cfg(target_os = "linux")]
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod worker;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod write;
@@ -17,23 +22,42 @@ mod write;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use write::append_application;
 
-const MAGIC: &[u8; 16] = b"TERLAN_APP_V1\0\0\0";
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) const FORMAT_VERSION: &str = "2";
+const MAGIC: &[u8; 16] = b"TERLAN_APP_V2\0\0\0";
 const FOOTER_LEN: u64 = 64;
+// Only the compression allowance is limited. Larger inputs are stored verbatim.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+const MAX_EXPANDED_BYTES: u64 = 512 * 1024 * 1024;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+const WINDOW_LOG: u32 = 21;
 const MAX_MANIFEST_LEN: u64 = 8 * 1024 * 1024;
 
 /// The worker launcher selects this role inside the existing closed sandbox.
 pub(crate) const ROLE_ENV: &str = "TERLAN_INTERNAL_EXECUTABLE_ROLE";
 pub(crate) const WORKER_ROLE: &str = "native-worker";
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Entry policy is embedded with the application, independent of its filename.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ApplicationEntry {
-    Cli { image: String, function: String },
-    Service { web_root: String },
+    Cli {
+        image: String,
+        function: String,
+    },
+    Service {
+        web_root: String,
+    },
+    Combined {
+        web_root: String,
+        image: String,
+        function: String,
+    },
     Worker,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Manifest {
@@ -43,6 +67,7 @@ struct Manifest {
     environment: Vec<ArtifactEnvironment>,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// One compiler-selected native artifact, addressed inside the executable.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -51,16 +76,20 @@ pub(crate) struct ArtifactEnvironment {
     pub(crate) path: String,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Resource {
     path: String,
     offset: u64,
     length: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zstd_decoded_length: Option<u64>,
     sha256: [u8; 32],
     executable: bool,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// One open executable handle retains the exact admitted application snapshot.
 pub(crate) struct EmbeddedApplication {
     file: File,
@@ -68,6 +97,7 @@ pub(crate) struct EmbeddedApplication {
     manifest: Manifest,
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl EmbeddedApplication {
     /// Linux's process file identifies the running inode even during replacement.
     pub(crate) fn open_current() -> Result<Option<Self>, String> {
@@ -122,16 +152,23 @@ impl EmbeddedApplication {
 
 /// Returns a private snapshot of the admitted runtime for supervised workers.
 pub(crate) fn pinned_worker_path() -> Result<Option<PathBuf>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(
+        target_os = "linux",
+        any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen")
+    ))]
     {
         worker::path()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(all(
+        target_os = "linux",
+        any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen")
+    )))]
     {
         Ok(None)
     }
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl EmbeddedApplication {
     pub(crate) fn pin_for_workers(
         &self,
@@ -157,6 +194,7 @@ struct Layout {
     payload_start: u64,
     payload_len: u64,
     manifest_len: u64,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     sha256: [u8; 32],
 }
 
@@ -175,23 +213,33 @@ impl Layout {
         }
         let payload_len = u64::from_le_bytes(footer[16..24].try_into().unwrap());
         let manifest_len = u64::from_le_bytes(footer[24..32].try_into().unwrap());
-        let payload_start = length
-            .checked_sub(FOOTER_LEN)
-            .and_then(|n| n.checked_sub(payload_len))
-            .filter(|start| *start > 0)
-            .ok_or_else(|| error("bounds", "embedded application exceeds the executable"))?;
-        if manifest_len == 0 || manifest_len > MAX_MANIFEST_LEN || manifest_len > payload_len {
-            return Err(error("bounds", "invalid embedded manifest length"));
-        }
-        Ok(Some(Self {
-            payload_start,
+        let layout = Self {
+            payload_start: length
+                .checked_sub(FOOTER_LEN)
+                .and_then(|n| n.checked_sub(payload_len))
+                .ok_or_else(|| error("bounds", "embedded application exceeds the executable"))?,
             payload_len,
             manifest_len,
+            #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
             sha256: footer[32..64].try_into().unwrap(),
-        }))
+        };
+        if layout.payload_start == 0 {
+            return Err(error(
+                "bounds",
+                "embedded application exceeds the executable",
+            ));
+        }
+        if layout.manifest_len == 0
+            || layout.manifest_len > MAX_MANIFEST_LEN
+            || layout.manifest_len > layout.payload_len
+        {
+            return Err(error("bounds", "invalid embedded manifest length"));
+        }
+        Ok(Some(layout))
     }
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn validate_manifest(manifest: &Manifest, data_len: u64) -> Result<(), String> {
     if (manifest.files.is_empty() && manifest.entry != ApplicationEntry::Worker)
         || manifest.files.len() > 65_536
@@ -200,6 +248,7 @@ fn validate_manifest(manifest: &Manifest, data_len: u64) -> Result<(), String> {
     }
     let mut paths = BTreeSet::new();
     let mut expected_offset = 0;
+    let mut remaining = MAX_EXPANDED_BYTES;
     for resource in &manifest.files {
         validate_path(&resource.path)?;
         if !paths.insert(resource.path.to_ascii_lowercase()) {
@@ -207,6 +256,12 @@ fn validate_manifest(manifest: &Manifest, data_len: u64) -> Result<(), String> {
         }
         if resource.offset != expected_offset {
             return Err(error("bounds", "embedded resources must be contiguous"));
+        }
+        if let Some(decoded) = resource.zstd_decoded_length {
+            if resource.length == 0 || decoded <= resource.length || decoded > remaining {
+                return Err(error("bounds", "invalid compressed resource length"));
+            }
+            remaining -= decoded;
         }
         expected_offset = resource
             .offset
@@ -264,7 +319,16 @@ fn validate_manifest(manifest: &Manifest, data_len: u64) -> Result<(), String> {
                 return Err(error("entry", "application entry image is missing"));
             }
         }
-        ApplicationEntry::Service { web_root } => {
+        ApplicationEntry::Service { web_root } | ApplicationEntry::Combined { web_root, .. } => {
+            if let ApplicationEntry::Combined {
+                image, function, ..
+            } = &manifest.entry
+            {
+                validate_path(image)?;
+                if function.is_empty() || !manifest.files.iter().any(|file| &file.path == image) {
+                    return Err(error("entry", "application command image is missing"));
+                }
+            }
             validate_path(web_root)?;
             let prefix = format!("{web_root}/");
             if !manifest
@@ -279,6 +343,7 @@ fn validate_manifest(manifest: &Manifest, data_len: u64) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn validate_path(path: &str) -> Result<(), String> {
     if path.is_empty()
         || path.len() > 4096
@@ -306,6 +371,7 @@ fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn hash_reader(reader: &mut impl Read) -> Result<[u8; 32], String> {
     let mut digest = Sha256::new();
     let mut buffer = [0; 65_536];
@@ -319,6 +385,32 @@ fn hash_reader(reader: &mut impl Read) -> Result<[u8; 32], String> {
     Ok(digest.finalize().into())
 }
 
+/// Hash the original resource bytes and enforce the declared bound before
+/// each write. Reading to EOF also verifies the end of a compressed frame.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+fn copy_resource(
+    input: &mut impl Read,
+    output: &mut impl std::io::Write,
+    mut remaining: u64,
+) -> Result<[u8; 32], String> {
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 65_536];
+    loop {
+        let read = input.read(&mut buffer).map_err(io_error)?;
+        if read == 0 {
+            if remaining != 0 {
+                return Err(error("bounds", "embedded resource was truncated"));
+            }
+            return Ok(digest.finalize().into());
+        }
+        remaining = remaining
+            .checked_sub(read as u64)
+            .ok_or_else(|| error("bounds", "resource exceeded its declared length"))?;
+        output.write_all(&buffer[..read]).map_err(io_error)?;
+        digest.update(&buffer[..read]);
+    }
+}
+
 fn error(code: &str, message: &str) -> String {
     format!("error[application.{code}]: {message}")
 }
@@ -330,12 +422,7 @@ fn io_error(cause: std::io::Error) -> String {
 #[cfg(test)]
 mod executable_test;
 
-#[cfg(any(
-    target_os = "linux",
-    test,
-    not(feature = "serve-runtime-bin"),
-    feature = "native-codegen"
-))]
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn finish_payload(
     output: &mut impl std::io::Write,
     manifest: &Manifest,

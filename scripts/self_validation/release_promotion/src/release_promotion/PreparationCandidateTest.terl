@@ -49,7 +49,7 @@ pub fixture(root: String): Bool ->
     true.
 
 producer(): String ->
-    "#[cfg(test)]\nmod runtime { pub mod native_image { pub mod managed { pub mod lists { pub mod managed_list_profile_benchmark_test {\n#[test]\nfn managed_list_profiles_emit_stable_benchmark_report() {\nuse std::io::Write;\nlet mut calls = std::fs::OpenOptions::new().create(true).append(true).open(\"../../target/calls\").unwrap();\ncalls.write_all(b\"run\\n\").unwrap();\nif std::path::Path::new(\"../../target/interrupt\").exists() {\nstd::process::Command::new(\"/bin/kill\").arg(\"-KILL\").arg(std::process::id().to_string()).status().unwrap();\npanic!(\"kill did not terminate test\");\n}\nlet output = std::env::var(\"TERLAN_MANAGED_LIST_PROFILE_OUTPUT\").unwrap();\nstd::fs::write(output, \"{\\\"schema\\\":\\\"terlan.tvm.managed-list-profile.v1\\\",\\\"correctness_verified\\\":true}\\n\").unwrap();\n}\n} } } } }\n".
+    "#[cfg(test)]\nmod runtime { pub mod native_image { pub mod managed { pub mod lists { pub mod managed_list_profile_benchmark_test {\n#[test]\nfn managed_list_profiles_emit_stable_benchmark_report() {\nuse std::io::Write;\nlet mut calls = std::fs::OpenOptions::new().create(true).append(true).open(\"../../target/calls\").unwrap();\ncalls.write_all(b\"run\\n\").unwrap();\nif std::path::Path::new(\"../../target/interrupt\").exists() {\nstd::process::Command::new(\"/bin/kill\").arg(\"-KILL\").arg(std::process::id().to_string()).status().unwrap();\npanic!(\"kill did not terminate test\");\n}\nlet output = std::env::var(\"TERLAN_MANAGED_LIST_PROFILE_OUTPUT\").unwrap();\nstd::fs::write(output, \"{\\\"schema\\\":\\\"terlan.tvm.managed-list-profile\\\",\\\"correctness_verified\\\":true}\\n\").unwrap();\n}\n} } } } }\n".
 
 stage(root: String, label: String): Bool ->
     let _printed = Console.println(label);
@@ -131,9 +131,9 @@ checkpoint(root: String, outcome: String): Bool ->
     expected_hash == actual_hash
         and expected_inventory == actual_inventory
         and if {
-    outcome == "pass" -> successful_launch(ledger);
-    _ -> true
-}.
+            outcome == "pass" -> successful_launch(ledger);
+            _ -> true
+        }.
 
 successful_launch(ledger: Json): Bool ->
     when {

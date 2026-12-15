@@ -45,7 +45,7 @@ gh run download "$run_id" --name release-publication-bundle --dir "$pending"
 )
 jq -e '
   . as $plan
-  | .schema == "terlan.publication-plan.v1"
+  | .schema == "terlan.publication-plan"
   and (.source_revision | test("^[0-9a-f]{12,40}$"))
   and (.version | test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))
   and (.artifacts | type == "array" and length > 1)

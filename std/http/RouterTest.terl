@@ -64,12 +64,12 @@ pub router_builder_records_route_group_fallback_and_error_steps(): Bool ->
 pub routes_preserve_method_order_group_prefixes_and_channels(): Bool ->
     Router().routes() == []
         and sample_router().routes() == [
-    RouteInfo(method = "GET", path = "/"),
-    RouteInfo(method = "OPTIONS", path = "/"),
-    RouteInfo(method = "SSE", path = "/events"),
-    RouteInfo(method = "WS", path = "/socket"),
-    RouteInfo(method = "GET", path = "/users/:id"),
-].
+            RouteInfo(method = "GET", path = "/"),
+            RouteInfo(method = "OPTIONS", path = "/"),
+            RouteInfo(method = "SSE", path = "/events"),
+            RouteInfo(method = "WS", path = "/socket"),
+            RouteInfo(method = "GET", path = "/users/:id"),
+        ].
 
 @test
 pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->
@@ -78,10 +78,14 @@ pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->
     let stopped = run_request_pipeline([require_user, stop_request, should_not_run], request);
     continued == Atom["continue"]
         and (case stopped {
-    {Atom["respond"], response} -> response == Response.text("stopped");
-    _ -> false
-}).
+            {Atom["respond"], response} -> response == Response.text("stopped");
+            _ -> false
+        }).
 
 @test
 pub response_pipeline_unwinds_in_reverse_order(): Bool ->
-    run_response_pipeline([outer_response, inner_response], request_fixture(""), Response.text("start")) == Response.text("done").
+    run_response_pipeline(
+        [outer_response, inner_response],
+        request_fixture(""),
+        Response.text("start"),
+    ) == Response.text("done").

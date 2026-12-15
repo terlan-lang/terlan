@@ -69,3 +69,53 @@ pub make[Reason](code: Int): {Atom["specific"], Reason} | {Atom["general"], Int}
     };
     assert_eq!(type_args, &vec![CoreType::String]);
 }
+
+#[test]
+fn equality_seeds_nested_variant_constructors() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module probe.Comparison.
+import std.core.Result.{Result, Ok, Err}.
+pub type Initial.
+pub type Ready.
+pub type Stage = Initial | {Ready, Int}.
+pub struct Sample[State] { current: State, }.
+pub constructor Sample[State] {
+    (current: State): Sample[State] -> Sample {current: current}
+}.
+state(): Stage -> {Ready, 9}.
+wide(): Sample[Stage] -> Sample(state()).
+wrap[T](value: T): Result[Sample[T], Int] -> Ok(Sample(value)).
+pub check(): Bool ->
+    wrap(state()) == Ok(Sample({Ready, 9}))
+        and Ok(Sample({Ready, 9})) == wrap(state())
+        and wide() == Sample({Ready, 9})
+        and Sample({Ready, 7}) != wide().
+"#,
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
+#[test]
+fn stored_comparison_preserves_narrow_local() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module probe.Stored.
+pub type Initial.
+pub type Ready.
+pub type Stage = Initial | {Ready, Int}.
+pub struct Sample[State] { current: State, count: Int, }.
+pub constructor Sample[State] {
+    (current: State, count: Int): Sample[State] -> Sample {current: current, count: count + 1}
+}.
+wide(value: Stage, count: Int): Sample[Stage] -> Sample(value, count).
+exact(value: Sample[{Ready, Int}]): Int -> value.count.
+pub check(): Bool ->
+    let sample = Sample({Ready, 9}, 4);
+    wide({Ready, 9}, 4) == sample
+        and sample == wide({Ready, 9}, 4)
+        and sample != wide({Ready, 8}, 4)
+        and wide({Ready, 9}, 3) != sample
+        and sample != wide(Initial, 4)
+        and exact(sample) == 5.
+"#]);
+}

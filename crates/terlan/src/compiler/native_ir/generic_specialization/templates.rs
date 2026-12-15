@@ -6,6 +6,7 @@ use crate::support::js_binding_registry::{
 };
 
 mod bound_refinement;
+mod constructor_parameters;
 use crate::support::record_property_projection::{
     conditional_property_types, indexed_types, indexed_write_type, infer_property,
     required_property_types, ProjectionField, ProjectionType,
@@ -24,6 +25,7 @@ pub(in crate::compiler::native_ir) struct CallableTemplates {
 
 #[derive(Clone)]
 struct NominalTypeTemplate {
+    module: String,
     params: Vec<String>,
     body: CoreType,
     transparent: bool,
@@ -197,10 +199,13 @@ impl CallableTemplates {
                         .params
                         .iter()
                         .cloned()
-                        .zip(args.iter().cloned())
+                        .zip(
+                            args.iter()
+                                .map(|arg| self.pattern_type_inner(arg, module, active)),
+                        )
                         .collect();
                     let body = substitute(&template.body, &template.params, &values);
-                    let expanded = self.pattern_type_inner(&body, module, active);
+                    let expanded = self.pattern_type_inner(&body, &template.module, active);
                     active.remove(identity);
                     return expanded;
                 }
@@ -947,6 +952,7 @@ fn nominal_type_templates(cores: &[CoreModule]) -> HashMap<String, NominalTypeTe
                 continue;
             };
             let template = NominalTypeTemplate {
+                module: core.module.clone(),
                 params: declaration.parameter_names(),
                 body: body.clone(),
                 transparent: declaration.visibility != crate::terlan_typeck::CoreVisibility::Opaque,

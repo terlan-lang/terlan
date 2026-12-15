@@ -290,7 +290,7 @@ pub(super) fn measure_vm_process_runtime_primitives() -> Result<(), String> {
 ///
 /// Transformation:
 /// - Exercises the committed runtime inspection data without depending on a
-///   CLI inspection command or OTP process metadata.
+///   CLI inspection command.
 pub(super) fn measure_vm_process_inspection_startup() -> Result<(), String> {
     let mut processes = VmProcessTable::default();
     let parent = processes.spawn_root(VmProcessSource::new("bench.Inspect", "parent", 0));

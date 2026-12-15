@@ -29,7 +29,15 @@ pub fn resolve_syntax_module_output_with_interfaces(
         interfaces.insert(name.clone(), interface.clone());
     }
     super::trait_parameters::normalize_trait_parameter_interfaces(&mut interfaces);
-    let normalized = super::normalize_trait_parameters(module, &interfaces);
+    let normalized = super::trait_parameters::normalize_trait_parameters_for_resolution(
+        module,
+        &interfaces,
+        Some(&mut diagnostics),
+    );
+    let invalid_trait_headers = diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.span)
+        .collect();
     let module = &normalized;
 
     let mut function_symbols = HashMap::new();
@@ -197,6 +205,7 @@ pub fn resolve_syntax_module_output_with_interfaces(
             imported_constants,
             interface_map: interfaces,
             interface,
+            invalid_trait_headers,
             diagnostics,
         },
     }

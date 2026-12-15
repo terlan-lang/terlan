@@ -171,7 +171,7 @@ build_surface_report(
     tree: TreeSummary,
 ): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.editor-release-parity-report.v1"))
+        .put("schema", Json.string("terlan.editor-release-parity-report"))
         .put("decision", Json.string("pass"))
         .put("artifact", Json.string(artifact_relative))
         .put("artifact_sha256", Json.string(artifact_hash))
@@ -207,7 +207,7 @@ validate_artifact_size(repository: String): Bool ->
             let passed = bytes <= maximum;
             let report =
                 Json.object()
-                    .put("schema", Json.string("terlan.aot-artifact-size.v1"))
+                    .put("schema", Json.string("terlan.aot-artifact-size"))
                     .put("artifact", Json.string(artifact_image_relative_path()))
                     .put("emitted_bytes", Json.int(bytes))
                     .put("maximum_bytes", Json.int(maximum))

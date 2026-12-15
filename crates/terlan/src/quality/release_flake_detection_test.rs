@@ -31,7 +31,7 @@ fn release_flake_detection_writes_report() {
             .join("target/quality/release-flake-detection-report.json"),
     )
     .expect("read release flake detection report");
-    assert!(report.contains("terlan.release-flake-detection.v1"));
+    assert!(report.contains("terlan.release-flake-detection"));
     assert!(report.contains("release flake detection and quarantine policy contract"));
     assert!(report.contains("quarantine_records"));
 }

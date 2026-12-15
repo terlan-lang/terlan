@@ -451,6 +451,8 @@ pub enum CoreRuntimeCapability {
     SystemProcessRun,
     SystemProcessRunMany,
     SystemProcessRunLengthFramed,
+    SystemProcessOpenStream,
+    SystemProcessStreamStep,
     DirectoryEntries,
     DirectoryFilesRecursive,
     DirectoryFilesRecursiveExcluding,
@@ -526,6 +528,8 @@ impl CoreRuntimeCapability {
             Self::SystemProcessRun => "runtime.system.process.run",
             Self::SystemProcessRunMany => "runtime.system.process.run_many",
             Self::SystemProcessRunLengthFramed => "runtime.system.process.run_length_framed",
+            Self::SystemProcessOpenStream => "runtime.system.process.open_stream",
+            Self::SystemProcessStreamStep => "runtime.system.process.stream_step",
             Self::DirectoryEntries => "runtime.directory.entries",
             Self::DirectoryFilesRecursive => "runtime.directory.files_recursive",
             Self::DirectoryFilesRecursiveExcluding => "runtime.directory.files_recursive_excluding",
@@ -584,6 +588,7 @@ pub enum CoreIntrinsicId {
     VmProcessReceiveMessage(CoreType),
     /// Typed process spawn retaining the child mailbox payload type.
     VmProcessSpawn(CoreType),
+    VmProcessSpawnDetached(CoreType),
     /// Typed image-local spawn entry retaining its child mailbox payload type.
     VmProcessEntry(CoreType),
     /// Typed handle for the currently executing process.
@@ -652,6 +657,9 @@ impl CoreIntrinsicId {
             }
             Self::VmProcessSpawn(value_type) => {
                 format!("vm.process.spawn[{}]", value_type.contract_text())
+            }
+            Self::VmProcessSpawnDetached(value_type) => {
+                format!("vm.process.spawn_detached[{}]", value_type.contract_text())
             }
             Self::VmProcessEntry(value_type) => {
                 format!("vm.process.entry[{}]", value_type.contract_text())

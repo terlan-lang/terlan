@@ -49,7 +49,8 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
                     "target/quality",
                     ".github/workflows",
                     ".github/actions/setup-native-dependencies",
-                    "docs/runtime",
+                    ".github/actions/setup-rust",
+                    "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix",
                 ],
             );
         true <-
@@ -59,11 +60,18 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
                 [
                     "Makefile",
                     ".github/workflows/ci.yml",
+                    ".github/workflows/source-preflight.yml",
+                    ".github/actions/setup-rust/action.yml",
+                    "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
                     ".github/workflows/release.yml",
                     ".github/actions/setup-native-dependencies/action.yml",
-                    "docs/runtime/TVM_MULTICORE_INVARIANT_INVENTORY.json",
-                    "docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md",
                 ],
+            );
+        Ok(_make_fragments) <-
+            Directory.copy_tree_excluding(
+                OwnerStorage.child(origin, "mk"),
+                OwnerStorage.child(root, "mk"),
+                [],
             );
         Ok(_ignore) <- File.write_text(OwnerStorage.child(root, ".gitignore"), "/target/\n");
         Ok(_image) <-

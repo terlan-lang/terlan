@@ -117,18 +117,29 @@ pub(crate) fn specialize_trait_type_text(text: &str, params: &[String], args: &[
         return normalize_trait_type_text(text);
     };
 
+    let mut tokens = tokens
+        .into_iter()
+        .filter(|token| {
+            !matches!(
+                token.kind,
+                TokenKind::EOF
+                    | TokenKind::Comment
+                    | TokenKind::DocComment
+                    | TokenKind::ModuleDocComment
+            )
+        })
+        .peekable();
     let mut parts = Vec::new();
-    for token in tokens {
-        if token.kind == TokenKind::EOF {
-            break;
-        }
-        if matches!(
-            token.kind,
-            TokenKind::Comment | TokenKind::DocComment | TokenKind::ModuleDocComment
-        ) {
-            continue;
-        }
-        if token.kind == TokenKind::Var {
+    let mut after_dot = false;
+    while let Some(token) = tokens.next() {
+        // A binder can have the same spelling as any segment in an imported
+        // path. Only a standalone occurrence denotes the trait parameter.
+        let qualified = after_dot
+            || tokens
+                .peek()
+                .is_some_and(|next| next.kind == TokenKind::Dot);
+        after_dot = token.kind == TokenKind::Dot;
+        if token.kind == TokenKind::Var && !qualified {
             if let Some(replacement) = substitutions.get(&normalize_type_param_name(&token.text)) {
                 parts.push((*replacement).to_string());
                 continue;
@@ -299,4 +310,17 @@ fn compact_trait_type_text(input: &str) -> String {
     crate::terlan_hir::public_type_text(input)
         .split_whitespace()
         .collect::<String>()
+}
+
+#[test]
+fn trait_substitution_preserves_each_segment_of_qualified_names() {
+    let specialized = specialize_trait_type_text(
+        r#"Result[Input, turlo.Input.InputError | Input.Error | other.Input | Atom["Input"]]"#,
+        &["Input".into()],
+        &["tasks.Draft".into()],
+    );
+    assert_eq!(
+        compact_trait_type_text(&specialized),
+        r#"Result[tasks.Draft,turlo.Input.InputError|Input.Error|other.Input|Atom["Input"]]"#
+    );
 }

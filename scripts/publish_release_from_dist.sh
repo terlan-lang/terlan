@@ -176,7 +176,7 @@ else
 fi
 jq -e --arg version "$version" '
   . as $plan
-  | .schema == "terlan.publication-plan.v1" and .version == $version
+  | .schema == "terlan.publication-plan" and .version == $version
   and (.source_revision | test("^[0-9a-f]{12,40}$"))
   and (.candidate_seal | test("^sha256:[0-9a-f]{64}$"))
   and (.artifacts | type == "array" and length > 1)

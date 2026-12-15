@@ -20,7 +20,7 @@ managed(): String -> "target/quality/tvm-managed-list-profile.json".
 
 host_report(revision: String): Json ->
     Json.object()
-        .put("schema", Json.string("terlan.tvm-aot-platform-target.v2"))
+        .put("schema", Json.string("terlan.tvm-aot-platform-target"))
         .put("decision", Json.string("pass"))
         .put("source_revision", Json.string(revision))
         .put("target_id", Json.string("linux-x86_64"))
@@ -58,12 +58,6 @@ host_report(revision: String): Json ->
 
 pub fixture(root: String, origin: String, vm: String, image: String): Bool ->
     when {
-        Ok(_docs) <- Directory.create_all(OwnerStorage.child(root, "docs/runtime"));
-        Ok(_inventory) <-
-            File.copy(
-                OwnerStorage.child(origin, "docs/runtime/TVM_AOT_PIVOT_INVENTORY.md"),
-                OwnerStorage.child(root, "docs/runtime/TVM_AOT_PIVOT_INVENTORY.md"),
-            );
         Ok(_toolchain) <-
             File.write_text(
                 OwnerStorage.child(root, "rust-toolchain.toml"),
@@ -78,7 +72,7 @@ pub fixture(root: String, origin: String, vm: String, image: String): Bool ->
                 root,
                 managed(),
                 Json.object()
-                    .put("schema", Json.string("terlan.tvm.managed-list-profile.v1"))
+                    .put("schema", Json.string("terlan.tvm.managed-list-profile"))
                     .put("correctness_verified", Json.bool(true)),
             )
     } else {

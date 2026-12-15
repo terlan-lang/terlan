@@ -61,7 +61,7 @@ pub trait JoinHtml[Source] {
     (fragments: Source) join(): Html.
 }.
 
-pub impl JoinHtml[List[Html]] for List[Html] {
+pub impl JoinHtml for List[Html] {
     (fragments: List[Html]) join(): Html ->
         join_html(fragments).
 }.

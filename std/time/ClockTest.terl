@@ -1,6 +1,11 @@
 module std.time.ClockTest.
 
-import std.time.Clock.{monotonic_time_ns, unix_time_ns}.
+import std.time.Clock.{monotonic_time_ns, sleep_ms, unix_time_ns}.
+
+@test
+pub sleep_observes_elapsed_time(): Bool ->
+    let before = monotonic_time_ns();
+    not sleep_ms(-1) and sleep_ms(0) and sleep_ms(10) and monotonic_time_ns() - before >= 10_000_000.
 
 @test
 pub wall_clock_is_positive(): Bool ->

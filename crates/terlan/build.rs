@@ -11,6 +11,9 @@ mod source_revision;
 
 fn main() {
     emit_checked_frontend_revision();
+    let mut lint_sources = Vec::new();
+    collect_rust_sources(Path::new("src/commands/lint"), &mut lint_sources);
+    emit_source_revision("TERLAN_LINT_REVISION_SHA256", lint_sources);
     emit_native_codegen_revision();
     emit_test_runner_revision();
     emit_native_build_policy();

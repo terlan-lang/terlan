@@ -107,10 +107,10 @@ fn web_asset_pipeline_writes_report_for_complete_gate() {
 
     let summary = run_web_asset_pipeline(repo.root()).expect("quality check");
 
-    assert_eq!(summary.asset_graph_entry_count, 8);
+    assert_eq!(summary.asset_graph_entry_count, 7);
     assert_eq!(summary.content_type_check_count, 4);
     assert_eq!(summary.cache_header_check_count, 3);
-    assert_eq!(summary.rejected_asset_path_count, 4);
+    assert_eq!(summary.rejected_asset_path_count, 3);
     let report = fs::read_to_string(summary.report_path).expect("read report");
     assert!(report.contains("terlan-web-asset-pipeline-report-v1"));
     assert!(report.contains("asset-css"));
@@ -120,7 +120,6 @@ fn web_asset_pipeline_writes_report_for_complete_gate() {
     assert!(report.contains(r#""implemented": true"#));
     assert!(report.contains("browser asset rows carry integrity metadata"));
     assert!(report.contains("browser source maps use package-safe source labels"));
-    assert!(report.contains("live-template-protocol-asset.rejectedUntilProtocolHashCompatibility"));
     assert!(report.contains("wasm-asset.rejectedUntilHostedWasmExecution"));
     assert!(
         !report.to_ascii_lowercase().contains("placeholder"),

@@ -8,3 +8,4 @@ artifact = "library"
 
 [dependencies]
 rust_quality = { path = "../rust_quality" }
+release_reports = { path = "../release_reports" }

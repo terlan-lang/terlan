@@ -46,7 +46,7 @@ pub response(): Response ->
 @test
 pub vm_renders_typed_template_http_response(): Bool ->
     response() == Response.html(
-    Template.trusted(
-        "<main class=\"hero wide\" title=\"profile\" data-count=\"7\"><h1>&lt;Terlan&gt;</h1><a href=\"/users/7\">Ada&#32;&amp;&#32;Bob</a><button disabled>14</button><em>trusted</em><strong>&lt;Terlan&gt;:<span>child</span></strong>\n</main>\n",
-    ),
-).
+        Template.trusted(
+            "<main class=\"hero wide\" title=\"profile\" data-count=\"7\"><h1>&lt;Terlan&gt;</h1><br><a href=\"/users/7\">Ada&#32;&amp;&#32;Bob</a><button disabled>14</button><em>trusted</em><strong>&lt;Terlan&gt;:<span>child</span></strong>\n</main>\n",
+        ),
+    ).

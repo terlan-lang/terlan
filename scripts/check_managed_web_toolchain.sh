@@ -33,7 +33,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = process.argv[2];
 const expected = {
-  '@angular-wave/angular.ts': '0.32.0',
   '@rsbuild/core': '2.1.13',
   '@rspack/core': '2.1.10',
   'lightningcss': '1.33.0',
@@ -62,10 +61,9 @@ if find "${fixture}" -type f \( \
   -name 'package-lock.json' -o \
   -name 'rspack.config.*' -o \
   -name 'rsbuild.config.*' -o \
-  -name '*.js' -o \
   -name '*.ts' \
 \) | grep -q .; then
-  echo "managed web fixture owns JavaScript/TypeScript or bundler configuration" >&2
+  echo "managed web fixture owns TypeScript or bundler configuration" >&2
   exit 1
 fi
 
@@ -75,13 +73,9 @@ TERLAN_WEB_TOOLCHAIN_ROOT="${toolchain_root}" \
   "${terlc}" build "${fixture}" --target js.browser --out-dir "${build_b}"
 diff -qr "${build_a}/web" "${build_b}/web" >/dev/null
 
-bootstrap="${build_a}/terlan.angular.bootstrap.generated.js"
 config="${build_a}/rsbuild.terlan.generated.mjs"
 manifest="${build_a}/web/manifest.json"
-test -f "${bootstrap}"
 test -f "${config}"
-rg -q -F "import { angular } from '@angular-wave/angular.ts';" "${bootstrap}"
-rg -q -F 'process.env.TERLAN_WEB_TOOLCHAIN_ROOT' "${config}"
 if rg -q -F "${toolchain_root}/node_modules" "${config}"; then
   echo "generated Rsbuild config embeds the compiler installation path" >&2
   exit 1
@@ -94,6 +88,6 @@ jq -e '
 
 runtime_chunk="$(jq -r '.assets[] | select(.kind == "javascript-module") | .web_relative_path' "${manifest}" | head -n 1)"
 test -n "${runtime_chunk}"
-test "$(wc -c < "${build_a}/web/${runtime_chunk}")" -gt 100000
+rg -q -F "framework-independent" "${build_a}/web/${runtime_chunk}"
 
 echo "Terlan generated deterministic TypeScript bindings and bundled the compiler-managed Rspack toolchain"

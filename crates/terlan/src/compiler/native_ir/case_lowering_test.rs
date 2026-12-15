@@ -21,6 +21,7 @@ fn contextual_cast_preserves_outer_case_for_suspension_lowering() {
     let control = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Var("result".to_string())),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Wildcard,
             guard: None,
             body: CoreExpr::Call {
@@ -370,6 +371,7 @@ fn structured_operand() -> CoreExpr {
     CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Tuple(vec![CoreExpr::Int(42)])),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Tuple(vec![CorePattern::Var("selected".into())]),
             guard: None,
             body: CoreExpr::Var("selected".into()),
@@ -672,6 +674,7 @@ fn scalar_alias_patterns_bind_guards_and_bodies() {
     *function_body_mut(&mut core, "answer") = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Int(7)),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Alias {
                 alias: "whole".to_string(),
                 pattern: Box::new(CorePattern::Var("part".to_string())),
@@ -806,6 +809,7 @@ fn non_finite_float_pattern_fails_closed() {
     *function_body_mut(&mut core, "answer") = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Float("1.0".to_string())),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Float("NaN".to_string()),
             guard: None,
             body: CoreExpr::Int(1),
@@ -842,6 +846,7 @@ fn unsupported_case_patterns_fail_closed() {
     *function_body_mut(&mut atom, "answer") = CoreExpr::Case {
         scrutinee: Box::new(CoreExpr::Int(1)),
         clauses: vec![CoreCaseClause {
+            binding_success: false,
             pattern: CorePattern::Atom("ready".to_string()),
             guard: None,
             body: CoreExpr::Int(1),
@@ -858,6 +863,7 @@ fn unsupported_case_patterns_fail_closed() {
         *function_body_mut(&mut core, "answer") = CoreExpr::Case {
             scrutinee: Box::new(CoreExpr::Int(1)),
             clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern,
                 guard: None,
                 body: CoreExpr::Int(1),
@@ -871,52 +877,8 @@ fn unsupported_case_patterns_fail_closed() {
     }
 }
 
-/// Verifies malformed, oversized, and excessively nested cases are bounded
-/// before NativeIR construction.
-#[test]
-fn scalar_case_shape_limits_are_enforced() {
-    let mut empty = core("module empty_case.\n\npub answer(): Int -> 0.\n");
-    *function_body_mut(&mut empty, "answer") = CoreExpr::Case {
-        scrutinee: Box::new(CoreExpr::Int(1)),
-        clauses: Vec::new(),
-    };
-    assert_eq!(
-        lower_scalar_cases(&mut empty).unwrap_err(),
-        "error[native_ir.case_empty]: scalar case has no clauses"
-    );
-
-    let mut wide = core("module wide_case.\n\npub answer(): Int -> 0.\n");
-    *function_body_mut(&mut wide, "answer") = CoreExpr::Case {
-        scrutinee: Box::new(CoreExpr::Int(1)),
-        clauses: (0..257)
-            .map(|value| CoreCaseClause {
-                pattern: CorePattern::Int(value),
-                guard: None,
-                body: CoreExpr::Int(value),
-            })
-            .collect(),
-    };
-    assert!(lower_scalar_cases(&mut wide)
-        .unwrap_err()
-        .starts_with("error[native_ir.case_clause_limit]:"));
-
-    let mut deep = core("module deep_case.\n\npub answer(): Int -> 0.\n");
-    let mut body = CoreExpr::Int(0);
-    for _ in 0..65 {
-        body = CoreExpr::Case {
-            scrutinee: Box::new(CoreExpr::Int(1)),
-            clauses: vec![CoreCaseClause {
-                pattern: CorePattern::Wildcard,
-                guard: None,
-                body,
-            }],
-        };
-    }
-    *function_body_mut(&mut deep, "answer") = body;
-    assert!(lower_scalar_cases(&mut deep)
-        .unwrap_err()
-        .starts_with("error[native_ir.case_depth_limit]:"));
-}
+#[path = "case_lowering_test/shape_limits.rs"]
+mod shape_limits;
 
 /// Lowercase `unit` in a pattern binds an ordinary value, even when the
 /// underlying atom used for the uppercase literal has the same spelling.

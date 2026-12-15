@@ -9,6 +9,7 @@ import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationGraph.{Node, Summary}.
 import release_promotion.PreparationOwner.Owner.
 import release_promotion.{CandidateFiles, CandidateInputs, OwnerStorage, OwnerTools, PreparationContext, PreparationGraph, PreparationOwner}.
+import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, Result, String}.
 import std.io.Console.
@@ -38,7 +39,7 @@ seal_producer(): Producer ->
         command = "seal",
         output = "dist/release-candidate.json",
         variable = "TERLAN_RELEASE_CANDIDATE_OUTPUT",
-        schema = "terlan.release-candidate.v1",
+        schema = ReportContract.candidate(),
         marker = "sealed release candidate:",
     ).
 
@@ -48,7 +49,7 @@ readiness_producer(): Producer ->
         command = "attest-existing",
         output = "target/quality/release-readiness-attestation-report.json",
         variable = "TERLAN_READINESS_OUTPUT",
-        schema = "terlan.release-readiness-attestation.v1",
+        schema = ReportContract.readiness(),
         marker = "release readiness attestation passed",
     ).
 

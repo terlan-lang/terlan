@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::compiler::native_ir::standard_abi;
 use crate::runtime::native_image::managed::{
     encode_map_clear_operation, encode_map_contains_operation, encode_map_empty_operation,
     encode_map_from_entry_list_operation, encode_map_get_option_operation,
@@ -214,7 +215,7 @@ fn take_option_type(ty: &CoreType) -> Result<&CoreType, String> {
 fn iterator_element(ty: &CoreType) -> Result<&CoreType, String> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Iterator") && args.len() == 1 =>
+            if standard_abi::iterator(constructor) && args.len() == 1 =>
         {
             Ok(&args[0])
         }

@@ -52,7 +52,7 @@ pub exercise(): Bool ->
         #params: [{"id", "42"}], #body: "raw body",
         #query_string: "q=last&q=",
         #headers: [{"x-test", "header"}, {"key", "ascii"}], #cookies: ["session=cookie"],
-        #body_file_path: "/tmp/body"
+        #body_file_path: "/tmp/body", #context: None
     };
     request.method() == "POST" and request.path() == "/source"
         and request.body_text() == "raw body"
@@ -84,7 +84,7 @@ pub check(): Bool ->
     let pairs = [{{"key", "first"}}, {{"key", ""}}, {{"KEY", "other"}}, {{"key", "last"}}];
     let request = Request {{
         #method: "GET", #path: "/", #params: pairs, #body: "",
-        #query_string: "key=first&key=&KEY=other&key=last", #headers: pairs, #cookies: [], #body_file_path: ""
+        #query_string: "key=first&key=&KEY=other&key=last", #headers: pairs, #cookies: [], #body_file_path: "", #context: None
     }};
     request.param("key") == {expected}
         and request.query("key") == {expected}
@@ -117,7 +117,7 @@ pub check(): Bool ->
         #cookies: [
             "sid=first; empty=; sid=second; SID=upper; empty=later; last_empty=before; last_empty=; binary_to_atom=text; list_to_atom=text",
             "sid=ignored-header"
-        ], #body_file_path: ""
+        ], #body_file_path: "", #context: None
     };
     request.param("sid") == Some("second")
         and request.query("sid") == Some("second")

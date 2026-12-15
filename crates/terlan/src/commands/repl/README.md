@@ -129,10 +129,9 @@ image and its execution shard.
 
 ## Native-Only Gate
 
-`make tvm-aot-repl-consumer-check` executes scalar, floating-point, managed,
-unchanged-generation, and changed-generation fixtures. It also rejects runtime
-selectors, evaluator variants, serialized runtime artifacts, and worker-backed
-application execution from production REPL sources.
+`make tvm-aot-repl-consumer-check` executes scalar, floating-point, and
+managed expressions. It checks shard reuse for unchanged generations and
+rejects explicit runtime selection.
 
 ## Testing Notes
 

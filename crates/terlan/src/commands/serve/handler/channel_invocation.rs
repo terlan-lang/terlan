@@ -27,6 +27,8 @@ pub(in crate::commands::serve) struct AotChannelInvocation<Event> {
     channel: &'static str,
     runtime: Arc<AotHandlerRuntime>,
     router_module: String,
+    context: Option<terlan_service_foundation::RequestContext>,
+    work: crate::service_foundation::RequestWorkScope,
     pending: Option<AotHandlerInvocation>,
     pending_event: Option<Event>,
     #[cfg(test)]
@@ -47,11 +49,21 @@ where
             channel,
             runtime,
             router_module,
+            context: None,
+            work: crate::service_foundation::RequestWorkScope::default(),
             pending: None,
             pending_event: None,
             #[cfg(test)]
             completed_events: Vec::new(),
         }
+    }
+
+    pub(in crate::commands::serve) fn with_context(
+        mut self,
+        context: Option<terlan_service_foundation::RequestContext>,
+    ) -> Self {
+        self.context = context;
+        self
     }
 
     /// Returns callback events that completed without retained execution state.
@@ -83,11 +95,16 @@ where
         args: Vec<ReplValue>,
     ) -> Result<AotChannelCallbackState, String> {
         self.require_idle(event)?;
+        self.prepare_work()?;
         let Some(callback) = callback else {
             #[cfg(test)]
             self.completed_events.push(event);
             return Ok(AotChannelCallbackState::Complete(ReplValue::Unit));
         };
+        let _scope = crate::service_foundation::RequestContextScope::enter_with_work(
+            self.context.clone(),
+            Some(self.work.clone()),
+        );
         let step = self
             .runtime
             .begin_callable_invocation(&self.router_module, callback, args)
@@ -104,11 +121,15 @@ where
         args: Vec<ReplValue>,
     ) -> Result<ReplValue, String> {
         self.require_idle(event)?;
-        let value = self
-            .runtime
-            .execute_suspendable_callable(&self.router_module, callback, args)
-            .await
-            .map_err(|error| self.callback_error(event, error))?;
+        self.prepare_work()?;
+        let value = crate::service_foundation::with_request_context_and_work(
+            self.context.clone(),
+            Some(self.work.clone()),
+            self.runtime
+                .execute_suspendable_callable(&self.router_module, callback, args),
+        )
+        .await
+        .map_err(|error| self.callback_error(event, error))?;
         #[cfg(test)]
         self.completed_events.push(event);
         Ok(value)
@@ -137,6 +158,10 @@ where
         wake: PureNativeIoWake,
     ) -> Result<AotChannelCallbackState, String> {
         let (event, invocation) = self.take_pending()?;
+        let _scope = crate::service_foundation::RequestContextScope::enter_with_work(
+            self.context.clone(),
+            Some(self.work.clone()),
+        );
         self.finish_step(event, invocation.resume(wake)?)
     }
 
@@ -164,6 +189,19 @@ where
         if let Some(invocation) = self.pending.take() {
             self.pending_event = None;
             invocation.cancel(reason)?;
+        }
+        Ok(())
+    }
+
+    fn finish_work(&mut self) -> Result<(), String> {
+        let cleanup = self.work.cleanup_scope();
+        let previous = std::mem::replace(&mut self.work, cleanup);
+        self.runtime.cancel_work(&previous)
+    }
+
+    fn prepare_work(&mut self) -> Result<(), String> {
+        if self.work.cancelled() {
+            self.finish_work()?;
         }
         Ok(())
     }
@@ -200,7 +238,15 @@ where
                     invocation.cancel(reason.clone())?;
                     return Err(reason);
                 }
+                AotHandlerInvocationStep::Yielding(invocation) => invocation.resume_now()?,
             };
         }
+    }
+}
+
+impl<Event> Drop for AotChannelInvocation<Event> {
+    fn drop(&mut self) {
+        drop(self.pending.take());
+        self.runtime.cancel_work_detached(&self.work);
     }
 }

@@ -329,7 +329,9 @@ fn compile_native_application_image_with_identity(
     } = request;
     let mut natives = match cores {
         NativeApplicationCores::Borrowed(cores) => NativeModule::lower_application(cores),
-        NativeApplicationCores::Owned(cores) => NativeModule::lower_owned_application(cores),
+        NativeApplicationCores::Owned(cores) => {
+            NativeModule::lower_owned_application_with_policy(cores, policy)
+        }
     }
     .map_err(BuildOneError::Message)?;
     mark("native-ir");
@@ -627,6 +629,12 @@ pub(super) fn compile_serve_native_application_image_with_metadata(
     .map_err(build_error_message)
 }
 
+/// Keep explicit coverage images separate from ordinary test and build caches.
+pub(crate) struct TestImageOptions {
+    pub(crate) incremental: bool,
+    pub(crate) explicit_coverage: bool,
+}
+
 /// Compiles a test image by moving its complete CoreIR closure into lowering.
 pub(crate) fn compile_test_native_image_owned(
     workspace: &Path,
@@ -635,7 +643,7 @@ pub(crate) fn compile_test_native_image_owned(
     cores: Vec<CoreModule>,
     roots: &[(String, String, usize)],
     debug_inputs: &[NativeDebugInput],
-    incremental: bool,
+    options: TestImageOptions,
 ) -> Result<Option<PathBuf>, String> {
     let vm_dir = workspace.join("vm");
     fs::create_dir_all(&vm_dir)
@@ -648,8 +656,12 @@ pub(crate) fn compile_test_native_image_owned(
         RootedNativeApplicationInput {
             roots,
             debug_inputs,
-            policy: NativeCodegenPolicy::Development,
-            incremental,
+            policy: if options.explicit_coverage {
+                NativeCodegenPolicy::DeclarationCoverage
+            } else {
+                NativeCodegenPolicy::Development
+            },
+            incremental: options.incremental,
         },
     )
     .map(|image| image.map(|image| image.cached_image_path))

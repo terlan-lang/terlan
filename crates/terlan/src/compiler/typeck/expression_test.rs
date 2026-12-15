@@ -17,8 +17,14 @@ mod constructor_tags_test;
 #[path = "expression_test/finite_coverage.rs"]
 mod finite_coverage;
 #[cfg(test)]
+#[path = "expression_test/json_encodable.rs"]
+mod json_encodable;
+#[cfg(test)]
 #[path = "expression_test/operators_fields_and_control.rs"]
 mod operators_fields_and_control;
+#[cfg(test)]
+#[path = "expression_test/record_union_patterns.rs"]
+mod record_union_patterns;
 #[cfg(test)]
 #[path = "expression_test/signature_names.rs"]
 mod signature_names;

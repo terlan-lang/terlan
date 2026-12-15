@@ -1,6 +1,39 @@
 //! Deterministic serialization of the authoritative resolver's import bindings.
 
 use crate::terlan_hir::{ModuleInterface, ResolvedModule};
+use crate::validation::phase_manifest::PhaseManifestDiagnostic;
+use crate::DiagnosticFormat;
+
+/// Record each resolver diagnostic once. Standalone type checking forwards
+/// pending resolver errors, so drain them before checking the module body.
+pub(crate) fn emit_diagnostics(
+    resolved: &mut ResolvedModule,
+    path: &str,
+    format: DiagnosticFormat,
+) -> Vec<PhaseManifestDiagnostic> {
+    std::mem::take(&mut resolved.diagnostics)
+        .into_iter()
+        .map(|diag| {
+            crate::support::emit_diagnostic(
+                "type_error",
+                &diag.message,
+                path,
+                diag.span.start,
+                diag.span.end,
+                format,
+            );
+            PhaseManifestDiagnostic {
+                code: "resolve_error",
+                severity: "error",
+                message: diag.message,
+                path: path.to_owned(),
+                span_start: diag.span.start,
+                span_end: diag.span.end,
+                ..Default::default()
+            }
+        })
+        .collect()
+}
 
 /// Existing checked interface classification, not a new effect inference pass.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]

@@ -3,6 +3,7 @@ use super::response_rendering::*;
 use super::*;
 
 mod entry;
+mod shutdown;
 mod vm_stream;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use entry::run;
@@ -208,7 +209,7 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
             "socket.bind",
             observability::VmEventStatus::Started,
         );
-        let outcome = match serve_web_package(&args) {
+        let outcome = match shutdown::run(&args, &effective_config, &mut observability) {
             Ok(()) => {
                 observability.record(
                     observability::VmEventDomain::Socket,
@@ -227,8 +228,6 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
                 ExitCode::from(1)
             }
         };
-        observability.begin_shutdown("runtime-return");
-        observability.finish_shutdown(false);
         if let Err(message) = observability.flush(&args.web_root) {
             eprintln!("{message}");
             return ExitCode::from(1);
@@ -254,7 +253,7 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
         observability::VmEventStatus::Started,
     );
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    let outcome = match serve_web_package(&args) {
+    let outcome = match shutdown::run(&args, &effective_config, &mut observability) {
         Ok(()) => {
             observability.record(
                 observability::VmEventDomain::Socket,
@@ -273,10 +272,6 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
             ExitCode::from(1)
         }
     };
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    observability.begin_shutdown("runtime-return");
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    observability.finish_shutdown(false);
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     if let Err(message) = observability.flush(&args.web_root) {
         eprintln!("{message}");
@@ -428,6 +423,7 @@ pub(crate) fn prewarm_dynamic_handler_sources(web_root: &Path) -> Result<(), Str
     prepare_dynamic_handler_sources(web_root, &project_root, true)
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Preloads source-backed handlers while resolving project metadata from an
 /// explicit source project.
 ///
@@ -438,7 +434,6 @@ pub(crate) fn prewarm_dynamic_handler_sources_from_project(
     web_root: &Path,
     project_root: &Path,
 ) -> Result<(), String> {
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     handler_cache::install_source_compiler();
     prepare_dynamic_handler_sources(web_root, project_root, false)
 }
@@ -565,8 +560,15 @@ pub(super) async fn handle_suspendable_vm_stream_request(
             matched.handler.arity,
         )
     };
+    let context = super::request_dispatch::source_request_context(
+        web_root,
+        &matched.handler,
+        request.headers(),
+        request.extensions(),
+    );
     let native_request =
-        terlan_http_native::Request::from_http(request, &matched.params, projection);
+        terlan_http_native::Request::from_http(request, &matched.params, projection)
+            .with_context(context);
     let response = if source_router {
         handler::execute_suspendable_router(runtime.vm(), &matched, native_request, web_root)
             .await?
@@ -733,7 +735,7 @@ pub(super) fn source_path_from_manifest(
 /// - `args`: parsed serve arguments with a validated package root.
 ///
 /// Output:
-/// - `Ok(())` only if the server loop exits without listener errors.
+/// - The listener supervisor and shared HTTP state after owners start.
 /// - `Err(String)` when binding the listener fails.
 ///
 /// Transformation:
@@ -741,12 +743,15 @@ pub(super) fn source_path_from_manifest(
 ///   use the temporary async ACME boundary to obtain certificates, but accepted
 ///   TLS sockets are served through maintained `rustls` over the same VM HTTP
 ///   stream adapter as plaintext.
-pub(super) fn serve_web_package(args: &ServeArgs) -> Result<(), String> {
+pub(super) fn serve_web_package(
+    args: &ServeArgs,
+    request_timeout_ms: u64,
+) -> Result<hyper_server::RunningServer, String> {
     if manifest::web_package_tls_config(&args.web_root)?.is_none() {
-        return serve_web_package_vm_plain(args);
+        return serve_web_package_vm_plain(args, request_timeout_ms);
     }
     let tls_config = runtime_tls_config_for_serve(&args.web_root)?;
-    serve_web_package_vm_tls(args, tls_config)
+    serve_web_package_vm_tls(args, tls_config, request_timeout_ms)
 }
 
 /// Spawns a detached server for an already-generated directory.
@@ -789,8 +794,11 @@ pub(crate) fn spawn_directory_server(
             web_root,
             poll_ms,
             args::DEFAULT_MAX_BODY_BYTES,
+            terlan_http_native::server_config::DEFAULT_REQUEST_TIMEOUT_MS,
             log_prefix,
-        ) {
+        )
+        .and_then(|server| server.owners.join())
+        {
             eprintln!("{message}");
         }
     });

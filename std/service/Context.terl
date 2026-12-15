@@ -4,6 +4,28 @@
 module std.service.Context.
 
 import std.core.Option.
+import std.core.Option.None.
+import std.time.Clock.
+
+/**
+ * Process-local monotonic deadline; values from different processes cannot be compared.
+ */
+pub struct Deadline {
+    monotonic_ns: Int,
+}.
+
+/**
+ * Remaining budget, clamped to zero after expiration.
+ */
+pub (deadline: Deadline) remaining_ns(): Int ->
+    let now = Clock.monotonic_time_ns();
+    if {
+        now >= deadline.monotonic_ns -> 0;
+        _ -> deadline.monotonic_ns - now
+    }.
+
+pub (deadline: Deadline) expired(): Bool ->
+    deadline.remaining_ns() == 0.
 
 pub struct Source {
     module_name: String,
@@ -27,14 +49,42 @@ pub struct RequestContext {
     actor_id: Option[String],
     source: Source,
     trace: Option[Trace],
+    deadline: Option[Deadline],
 }.
 
 /**
- * Returns request identity when executing under a service host.
- *
- * Context is implicit for logs. This accessor is for application decisions
- * that genuinely require identity and must never be reconstructed from raw
- * gateway headers.
+ * Test-created identities have no host deadline. Host projection supplies it directly.
  */
-pub current(): Option[RequestContext] ->
-    None.
+pub constructor RequestContext {
+    (request_id: String, connection_id: String, route_id: String, handler_id: String, release_id: String, actor_id: Option[String], source: Source, trace: Option[Trace]): RequestContext ->
+        RequestContext {
+            request_id: request_id,
+            connection_id: connection_id,
+            route_id: route_id,
+            handler_id: handler_id,
+            release_id: release_id,
+            actor_id: actor_id,
+            source: source,
+            trace: trace,
+            deadline: None,
+        }
+}.
+
+/**
+ * Returns the calling VM actor's host-supplied snapshot, including its actor ID.
+ * Metadata survives suspension and nested child creation. Detached request
+ * children keep actor and deployment metadata with empty request and connection
+ * identities and no trace or deadline. Actors without host metadata return None.
+ * Domain dependencies remain explicit values.
+ */
+@compiler.native
+pub current(): Option[RequestContext].
+
+/**
+ * Observes whether the calling actor's host request/channel lifetime has ended.
+ * Returns false outside host work. Terminal cleanup observes true, including
+ * graceful close or drain. An expired channel admission deadline alone does
+ * not cancel an accepted channel. This query does not bypass VM cancellation.
+ */
+@compiler.native
+pub cancelled(): Bool.

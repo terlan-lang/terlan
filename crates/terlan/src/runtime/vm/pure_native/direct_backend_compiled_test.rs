@@ -192,6 +192,13 @@ fn compiled_boundary_preserves_transition_payloads_and_resume_authority() {
         ("send_capture", vec![41], Op::Send, vec![1, 41], None),
         ("receive_capture", vec![41], Op::Receive, vec![], Some(1)),
         ("spawn_capture", vec![4, 41], Op::Spawn, vec![4], Some(2)),
+        (
+            "spawn_detached_capture",
+            vec![4, 41],
+            Op::SpawnDetached,
+            vec![4],
+            Some(2),
+        ),
         ("timer_capture", vec![41], Op::Timer, vec![3], None),
         ("link_capture", vec![2, 41], Op::Link, vec![2], None),
         (

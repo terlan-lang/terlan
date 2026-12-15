@@ -220,3 +220,33 @@ pub (value: Box) configure(first: Int, second: Int = 2, third: Int = 3, last: In
         assert_eq!(args[slot], CoreExpr::Var(name.clone()));
     }
 }
+
+#[test]
+fn purity_probe_cannot_replace_the_provider_of_a_case_bound_receiver() {
+    // The local method is tried first when the list head is still unknown.
+    // Only the case arm has the actual binding for item.
+    let core = checked_core(
+        r#"module probe.Consumer.
+import std.collections.List.{List}.
+import std.core.Int.
+import probe.Right.{Right}.
+struct Left { value: Int }.
+(entry: Left) amount_of(): Int -> entry.value.
+pub first(items: List[Right]): Int ->
+    case items {
+        [] -> 0;
+        [item | _] -> item.amount_of().abs()
+    }.
+"#,
+        &[r#"module probe.Right.
+pub struct Right { amount: Int }.
+pub (entry: Right) amount_of(): Int -> entry.amount.
+"#],
+    );
+    let lowered = body(&core, "first").contract_text();
+    assert!(
+        lowered.contains("RemoteCall(probe.Right:amount_of;Var(item))"),
+        "{lowered}"
+    );
+    assert!(!lowered.contains("__receiver__"), "{lowered}");
+}

@@ -18,6 +18,7 @@ fn control(branches: Vec<CoreExpr>, conditional: bool) -> CoreExpr {
             clauses: branches
                 .into_iter()
                 .map(|body| CoreCaseClause {
+                    binding_success: false,
                     pattern: CorePattern::Wildcard,
                     guard: None,
                     body,
@@ -29,6 +30,36 @@ fn control(branches: Vec<CoreExpr>, conditional: bool) -> CoreExpr {
 
 fn infer(expression: &mut CoreExpr) -> Option<CoreType> {
     specialize_expr(expression, &HashMap::new(), &HashMap::new(), "app.Branches")
+}
+
+#[test]
+fn record_and_mixed_list_elements_retain_concrete_collection_types() {
+    let record = CoreExpr::Map(vec![crate::terlan_typeck::CoreMapExprField {
+        key: "id".into(),
+        required: true,
+        value: CoreExpr::Int(7),
+    }]);
+    let record_type = CoreType::Map(vec![CoreMapTypeField {
+        key: "id".into(),
+        operator: ":".into(),
+        readonly: false,
+        value: CoreType::Int,
+    }]);
+    assert_eq!(
+        infer(&mut CoreExpr::List(vec![record.clone()])),
+        Some(CoreType::List(Box::new(record_type.clone())))
+    );
+    let mut mixed = CoreExpr::List(vec![CoreExpr::Int(1), record, CoreExpr::Int(2)]);
+    assert_eq!(
+        infer(&mut mixed),
+        Some(CoreType::List(Box::new(CoreType::Union(vec![
+            CoreType::Int,
+            record_type,
+        ]))))
+    );
+    let once = mixed.clone();
+    infer(&mut mixed);
+    assert_eq!(mixed, once);
 }
 
 #[test]
@@ -188,5 +219,22 @@ fn closure_list_branch_retains_its_callable_witness() {
             "app.Branches"
         ),
         None
+    );
+}
+
+#[test]
+fn byte_receiver_concat_uses_the_registered_operation_and_excludes_factories() {
+    use receiver_intrinsics::typed_receiver_intrinsic;
+    for receiver in ["Bytes", "std.vm.Bytes.Bytes"] {
+        let receiver = CoreType::Named(receiver.into());
+        let (id, result) = typed_receiver_intrinsic(&receiver, "concat", 2).unwrap();
+        assert_eq!(id, CorePrimitiveIntrinsic::VmBytesConcat);
+        assert!(is_bytes(&result));
+        assert!(typed_receiver_intrinsic(&receiver, "concat", 1).is_none());
+        assert!(typed_receiver_intrinsic(&receiver, "from_list", 1).is_none());
+        assert!(typed_receiver_intrinsic(&receiver, "from_utf8_native", 1).is_none());
+    }
+    assert!(
+        typed_receiver_intrinsic(&CoreType::Named("custom.Bytes".into()), "concat", 2).is_none()
     );
 }

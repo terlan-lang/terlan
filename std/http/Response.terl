@@ -9,7 +9,8 @@ module std.http.Response.
 
 import std.collections.List.
 import std.core.Int.{to_string}.
-import std.core.{String, Unit}.
+import std.core.Option.{None, Some}.
+import std.core.{Option, String, Unit}.
 import std.data.Json.{JsonEncodable, encode, to_string as json_to_string}.
 import std.http.Cookies.{Jar, delete_header, headers, set_header, set_header_with_options}.
 import std.template.Template.{to_string as html_to_string}.
@@ -171,6 +172,36 @@ pub constructor Response {
     (): Response ->
         text("")
 }.
+
+/**
+ * Returns the configured HTTP status without sending the response.
+ */
+pub (response: Response) status_code(): Int ->
+    response.#status.
+
+/**
+ * Returns the configured content type without sending the response.
+ */
+pub (response: Response) content_type(): String ->
+    response.#content_type.
+
+/**
+ * Returns stored header values in order, matching names case-insensitively.
+ */
+pub (response: Response) header_values(name: String): List[String] ->
+    matching_header_values(response.#default_headers.concat(response.#headers), name.lowercase()).
+
+matching_header_values(headers: List[{String, String}], normalized_name: String): List[String] ->
+    [value | {key, value} <- headers, key.lowercase() == normalized_name].
+
+/**
+ * Returns a buffered text, HTML, or JSON body; file and stream bodies are absent.
+ */
+pub (response: Response) body_text(): Option[String] ->
+    if {
+        response.#kind == 0 or response.#kind == 1 or response.#kind == 2 -> Some(response.#payload);
+        _ -> None
+    }.
 
 new(kind: Int, payload: String, status: Int, content_type: String): Response ->
     Response {

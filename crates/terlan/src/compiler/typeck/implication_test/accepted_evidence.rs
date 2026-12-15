@@ -884,3 +884,46 @@ pub render(account: Account): String -> display_name(account).
         "diagnostics: {diagnostics:?}"
     );
 }
+
+#[test]
+fn projected_generic_field_uses_its_provider_for_structural_evidence() {
+    let provider = r#"
+module shapes.Values.
+pub struct Entry[T] { value: T, #secret: Int }.
+"#;
+    let wrapper = r#"
+module shapes.Public.
+import shapes.Values.{Entry}.
+pub struct Row { item: Entry[Int] }.
+"#;
+    let consumer = r#"
+module shapes.Consumer.
+import shapes.Public.{Row}.
+pub struct Entry { #value: String, secret: Int, missing: Int }.
+read[T => {value: Int}](item: T): Int -> item.value.
+pub run(row: Row): Int -> read(row.item).
+"#;
+    let check = |text: &str| check_syntax_output_with_interfaces(text, &[provider, wrapper]);
+    let errors = check(consumer);
+    assert!(errors.is_empty(), "{errors:#?}");
+    for (key, reason) in [("secret", "private field"), ("missing", "requires field")] {
+        let source = consumer
+            .replace("=> {value:", &format!("=> {{{key}:"))
+            .replace("item.value", &format!("item.{key}"));
+        let errors = check(&source);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains(reason) && error.message.contains(key)),
+            "{errors:#?}"
+        );
+    }
+    let wrong = wrapper.replace("Entry[Int]", "Entry[String]");
+    let errors = check_syntax_output_with_interfaces(consumer, &[provider, &wrong]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.message.contains("found Binary")),
+        "{errors:#?}"
+    );
+}

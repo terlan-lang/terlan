@@ -16,10 +16,33 @@ pub(super) fn check(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
-    let concrete = expand_type_aliases(
-        &qualify_imported_named_heads(&apply_subst(ty, subst), ctx),
-        ctx.aliases,
-    );
+    check_inner(ty, context, ctx, subst, &mut Vec::new())
+}
+
+fn check_inner(
+    ty: &Type,
+    context: &str,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+    active_aliases: &mut Vec<(Option<String>, String)>,
+) -> Result<(), String> {
+    let concrete = qualify_imported_named_heads(&apply_subst(ty, subst), ctx);
+    if let Type::Named { module, name, .. } = &concrete {
+        let identity = (module.clone(), name.clone());
+        if active_aliases.contains(&identity) {
+            return Err(format!(
+                "at `{context}` call site: recursive type {} has no JSON encoding",
+                pretty_type(&concrete)
+            ));
+        }
+        let expanded = expand_type_aliases(&concrete, ctx.aliases);
+        if expanded != concrete {
+            active_aliases.push(identity);
+            let result = check_inner(&expanded, context, ctx, subst, active_aliases);
+            active_aliases.pop();
+            return result;
+        }
+    }
     match &concrete {
         Type::Binary
         | Type::Bool
@@ -29,14 +52,18 @@ pub(super) fn check(
         | Type::Float
         | Type::Never => Ok(()),
         Type::Map(fields) => fields.iter().try_for_each(|f| {
-            check(&f.value, context, ctx, subst).map_err(|e| format!("field `{}`: {e}", f.key))
+            check_inner(&f.value, context, ctx, subst, active_aliases)
+                .map_err(|e| format!("field `{}`: {e}", f.key))
         }),
-        Type::List(item) => check(item, context, ctx, subst),
+        Type::Union(items) => items
+            .iter()
+            .try_for_each(|item| check_inner(item, context, ctx, subst, active_aliases)),
+        Type::List(item) => check_inner(item, context, ctx, subst, active_aliases),
         Type::Named { module, name, args }
             if module.as_deref() == Some("std.collections.List") && name == "List" =>
         {
             match args.as_slice() {
-                [item] => check(item, context, ctx, subst),
+                [item] => check_inner(item, context, ctx, subst, active_aliases),
                 _ => Err(format!("at `{context}` call site: expected List[T]")),
             }
         }
@@ -45,7 +72,7 @@ pub(super) fn check(
                 && module.as_deref() == Some("std.collections.Map")
                 && matches!(args.as_slice(), [Type::Binary, _]) =>
         {
-            check(&args[1], context, ctx, subst)
+            check_inner(&args[1], context, ctx, subst, active_aliases)
         }
         Type::Named { module, name, .. }
             if name == "Json"

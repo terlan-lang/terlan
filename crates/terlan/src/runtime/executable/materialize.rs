@@ -1,7 +1,7 @@
 //! Runtime-owned resources remain alive until all application owners stop.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::BufReader;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
@@ -65,19 +65,22 @@ impl EmbeddedApplication {
                 .seek(SeekFrom::Start(self.payload_start + resource.offset))
                 .map_err(io_error)?;
             let mut input = Read::by_ref(&mut self.file).take(resource.length);
-            let mut digest = Sha256::new();
-            let mut copied = 0_u64;
-            let mut buffer = [0; 65_536];
-            loop {
-                let read = input.read(&mut buffer).map_err(io_error)?;
-                if read == 0 {
-                    break;
+            let digest = if let Some(decoded) = resource.zstd_decoded_length {
+                let mut decoder =
+                    zstd::stream::read::Decoder::with_buffer(BufReader::new(&mut input))
+                        .map_err(io_error)?
+                        .single_frame();
+                decoder.window_log_max(WINDOW_LOG).map_err(io_error)?;
+                let hash = copy_resource(&mut decoder, &mut output, decoded)?;
+                let buffered = decoder.into_inner();
+                if !buffered.buffer().is_empty() || buffered.get_ref().limit() != 0 {
+                    return Err(error("bounds", "unclaimed compressed resource bytes"));
                 }
-                output.write_all(&buffer[..read]).map_err(io_error)?;
-                digest.update(&buffer[..read]);
-                copied += read as u64;
-            }
-            if copied != resource.length || <[u8; 32]>::from(digest.finalize()) != resource.sha256 {
+                hash
+            } else {
+                copy_resource(&mut input, &mut output, resource.length)?
+            };
+            if digest != resource.sha256 {
                 return Err(error("digest", "embedded resource bytes changed"));
             }
             output.sync_all().map_err(io_error)?;

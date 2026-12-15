@@ -253,27 +253,14 @@ pub fn lambda_opening_indices(tokens: &[Token], function_body_arrows: &[usize]) 
 }
 
 fn colon_follows_callable_head(tokens: &[Token], colon: usize) -> bool {
-    let mut parens = 0usize;
-    let mut brackets = 0usize;
-    let mut braces = 0usize;
-    for token in tokens[..colon].iter().rev() {
-        match token.kind {
-            TokenKind::RParen if parens == 0 && brackets == 0 && braces == 0 => return true,
-            TokenKind::RParen => parens += 1,
-            TokenKind::LParen if parens > 0 => parens -= 1,
-            TokenKind::RBracket => brackets += 1,
-            TokenKind::LBracket if brackets > 0 => brackets -= 1,
-            TokenKind::RBrace => braces += 1,
-            TokenKind::LBrace if braces > 0 => braces -= 1,
-            TokenKind::Dot | TokenKind::Semicolon
-                if parens == 0 && brackets == 0 && braces == 0 =>
-            {
-                return false;
-            }
-            _ => {}
-        }
-    }
-    false
+    // Every typed callable has `)` immediately before the return colon.
+    // Looking farther back can mistake an earlier call or the enclosing
+    // signature for a record field's own declaration.
+    tokens[..colon]
+        .iter()
+        .rev()
+        .find(|token| !is_trivia(&token.kind))
+        .is_some_and(|token| token.kind == TokenKind::RParen)
 }
 
 fn arrow_starts_expression(tokens: &[Token], arrow: usize) -> bool {
@@ -560,7 +547,8 @@ fn if_clause_prefix_has_arrow(tokens: &[Token]) -> bool {
     let mut brackets = 0usize;
     let mut braces = 0usize;
     let mut has_arrow = false;
-    for token in tokens {
+    let mut continuation_separators = 0usize;
+    for (index, token) in tokens.iter().enumerate() {
         match token.kind {
             TokenKind::LParen => parens += 1,
             TokenKind::RParen => parens = parens.saturating_sub(1),
@@ -569,8 +557,28 @@ fn if_clause_prefix_has_arrow(tokens: &[Token]) -> bool {
             TokenKind::LBrace => braces += 1,
             TokenKind::RBrace => braces = braces.saturating_sub(1),
             TokenKind::Arrow if parens == 0 && brackets == 0 && braces == 0 => has_arrow = true,
+            TokenKind::Let | TokenKind::LtMinus
+                if has_arrow && parens == 0 && brackets == 0 && braces == 0 =>
+            {
+                continuation_separators += 1;
+            }
+            TokenKind::When
+                if has_arrow
+                    && parens == 0
+                    && brackets == 0
+                    && braces == 0
+                    && refutable_when_open(tokens, index).is_some() =>
+            {
+                continuation_separators += 1;
+            }
             TokenKind::Semicolon if parens == 0 && brackets == 0 && braces == 0 => {
-                has_arrow = false;
+                // A leading binding owns its separator and the following
+                // expression remains in the current clause body.
+                if continuation_separators == 0 {
+                    has_arrow = false;
+                } else {
+                    continuation_separators -= 1;
+                }
             }
             _ => {}
         }

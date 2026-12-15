@@ -8,6 +8,7 @@ import release_promotion.OwnerTools.BuildIdentity.
 import release_promotion.PreparationContext.Context.
 import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
+import release_reports.ReportContract.
 import std.core.Result.{Err, Ok}.
 import std.core.{Result, String}.
 import std.io.Console.
@@ -66,7 +67,7 @@ pub declare_with_tools(
                 context.environment,
                 "target/quality/tvm-aot-release-closeout-report.json",
                 "TERLAN_AOT_RELEASE_OUTPUT",
-                "terlan.tvm-aot-local-closeout.v4",
+                ReportContract.aot_closeout(),
                 "TVM AOT local closeout passed:",
                 300_000,
             ),

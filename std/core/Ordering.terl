@@ -184,7 +184,7 @@ pub trait Ordering[T] {
  * Output: `Lt`, `Eq`, or `Gt` using `false < true`.
  * Transformation: compares the inputs without changing either value.
  */
-pub impl Ordering[Bool] for Bool {
+pub impl Ordering for Bool {
     (left: Bool) compare(right: Bool): Comparison ->
         case left == right {
             true -> Eq;
@@ -203,7 +203,7 @@ pub impl Ordering[Bool] for Bool {
  * Output: `Lt`, `Eq`, or `Gt` using numeric integer ordering.
  * Transformation: compares the inputs without changing either value.
  */
-pub impl Ordering[Int] for Int {
+pub impl Ordering for Int {
     (left: Int) compare(right: Int): Comparison ->
         case left == right {
             true -> Eq;
@@ -222,7 +222,7 @@ pub impl Ordering[Int] for Int {
  * Output: `Lt`, `Eq`, or `Gt` using numeric float ordering.
  * Transformation: compares the inputs without changing either value.
  */
-pub impl Ordering[Float] for Float {
+pub impl Ordering for Float {
     (left: Float) compare(right: Float): Comparison ->
         case left == right {
             true -> Eq;
@@ -241,7 +241,7 @@ pub impl Ordering[Float] for Float {
  * Output: `Lt`, `Eq`, or `Gt` using Terlan's stable source string ordering.
  * Transformation: compares the inputs without changing either value.
  */
-pub impl Ordering[String] for String {
+pub impl Ordering for String {
     (left: String) compare(right: String): Comparison ->
         case left == right {
             true -> Eq;
@@ -261,7 +261,7 @@ pub impl Ordering[String] for String {
  * Transformation: exposes the singleton unit comparison through the
  * `Ordering[Unit]` trait without inspecting either input.
  */
-pub impl Ordering[Unit] for Unit {
+pub impl Ordering for Unit {
     (_left: Unit) compare(_right: Unit): Comparison ->
         Eq.
 }.
@@ -275,7 +275,7 @@ pub impl Ordering[Unit] for Unit {
  * changing either input and exposes that order through
  * `std.core.Ordering[Comparison]`.
  */
-pub impl Ordering[Comparison] for Comparison {
+pub impl Ordering for Comparison {
     (left: Comparison) compare(right: Comparison): Comparison ->
         case left == right {
             true -> Eq;

@@ -48,6 +48,7 @@ pub(super) fn specialize_fallback(
             return;
         };
         replacements.push(CoreCaseClause {
+            binding_success: false,
             pattern,
             guard: None,
             body,

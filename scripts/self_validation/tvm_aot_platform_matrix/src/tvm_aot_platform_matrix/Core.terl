@@ -3,6 +3,7 @@
  */
 module tvm_aot_platform_matrix.Core.
 
+import release_reports.ReportContract.
 import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -64,9 +65,10 @@ pub provenance_input(
         commit_sha = commit_sha,
     ).
 
-pub target_schema(): String -> "terlan.tvm-aot-platform-target.v2".
+pub target_schema(): String -> "terlan.tvm-aot-platform-target".
 
-pub matrix_schema(): String -> "terlan.tvm-aot-platform-matrix.v3".
+pub matrix_schema(): String ->
+    ReportContract.platform_matrix().
 
 pub official_repository(): String -> "terlan-lang/terlan".
 
@@ -567,6 +569,9 @@ finish_target(root: String, target: Target): Bool ->
     } else {
         _ -> false
     };
+    write_target(root, target, report).
+
+write_target(root: String, target: Target, report: Json): Bool ->
     case create_all(child(root, "target/quality/tvm-aot-platform")) {
         Err(_reason) -> failure("target", "cannot create target report directory");
         Ok(_unit) ->
@@ -597,6 +602,17 @@ validate_target(root: String, target: Target): Bool ->
         _ -> finish_target(root, target)
     }.
 
+core_features(): String -> "native-codegen".
+
+editor_features(): String -> "editor-lsp,serve-runtime-bin".
+
+core_binaries(): List[String] -> ["terlc", "terlan-vm", "terlan-native-worker"].
+
+editor_binaries(): List[String] -> ["terlan-lsp"].
+
+/**
+ * Validates prebuilt platform binaries or builds the same core and editor components locally.
+ */
 pub run_target(): Bool ->
     let root = Environment.current_directory();
     case host_target() {
@@ -604,13 +620,13 @@ pub run_target(): Bool ->
         Some(target) ->
             if {
                 Environment.get("TERLAN_RELEASE_BINARIES_PREBUILT") == Some("1") -> validate_target(root, target);
+                not run_release_component(root, "release core build", core_features(), core_binaries()) -> false;
                 not run_release_component(
-    root,
-    "release core build",
-    "native-codegen",
-    ["terlc", "terlan-vm", "terlan-native-worker"],
-) -> false;
-                not run_release_component(root, "release editor build", "editor-lsp", ["terlan-lsp"]) -> false;
+                    root,
+                    "release editor build",
+                    editor_features(),
+                    editor_binaries(),
+                ) -> false;
                 _ -> validate_target(root, target)
             }
     }.
@@ -677,7 +693,9 @@ pub workflow_text_valid(workflow: String): Bool ->
             and not normalized_workflow.contains("make release-hosted-validation-check") -> false;
         not normalized_workflow.contains("make tvm-aot-platform-target-check")
             and not normalized_workflow
-    .contains("target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm") -> false;
+                .contains(
+                    "target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm",
+                ) -> false;
         _ -> fragments_present(
             normalized_workflow,
             [
@@ -692,14 +710,44 @@ pub workflow_text_valid(workflow: String): Bool ->
         )
     }.
 
-release_platform_sections_valid(workflow: String): Bool ->
+release_component_valid(
+    matrix: String,
+    name: String,
+    features: String,
+    bins: List[String],
+): Bool ->
+    let header = String.concat(["- id: ", name, "\n"]);
     when {
-        Some({_prefix, after_build}) <- String.split_once(workflow, "  platform-build:\n");
-        Some({build, validation}) <- String.split_once(after_build, "\n  platform:\n")
+        Some({_prefix, tail}) <- String.split_once(matrix, header)
     } else {
         _ -> false
     };
-    build.contains("timeout-minutes: 18")
+    let component =
+        case String.split_once(tail, "- id: ") {
+            Some({entry, _rest}) -> entry;
+            None -> tail
+        };
+    let arguments = release_component_bins(bins).join(" ");
+    let unique_fields = occurrences(component, "features: ") == 1 and occurrences(component, "bins: ") == 1;
+    let expected_features = String.concat(["features: ", features, "\n"]);
+    let expected_bins = String.concat(["bins: ", arguments, "\n"]);
+    occurrences(matrix, header) == 1
+        and unique_fields
+        and component.contains(expected_features)
+        and component.contains(expected_bins).
+
+release_platform_sections_valid(workflow: String): Bool ->
+    when {
+        Some({_prefix, after_build}) <- String.split_once(workflow, "  platform-build:\n");
+        Some({build, validation}) <- String.split_once(after_build, "\n  platform:\n");
+        Some({_targets, components}) <- String.split_once(build, "component:\n");
+        Some({matrix, _steps}) <- String.split_once(components, "    steps:")
+    } else {
+        _ -> false
+    };
+    release_component_valid(matrix, "core", core_features(), core_binaries())
+        and release_component_valid(matrix, "editor", editor_features(), editor_binaries())
+        and build.contains("timeout-minutes: 18")
         and build.contains("runs-on: \${{ matrix.target.build-runner }}")
         and build.contains("RUST_MIN_STACK: \"33554432\"")
         and build.contains("CARGO_PROFILE_RELEASE_CODEGEN_UNITS: \${{ matrix.target.codegen-units }}")
@@ -708,76 +756,75 @@ release_platform_sections_valid(workflow: String): Bool ->
         and build.contains("targets: \${{ matrix.target.build-target }}")
         and build.contains("cache-scope: \${{ matrix.target.build-runner }}-\${{ matrix.target.id }}")
         and build
-    .contains(
-        "\${{ matrix.target.build-target != '' && format('--target {0}', matrix.target.build-target) || '' }}",
-    )
+            .contains(
+                "\${{ matrix.target.build-target != '' && format('--target {0}', matrix.target.build-target) || '' }}",
+            )
         and build
-    .contains(
-        "runner: macos-15-intel\n            build-runner: macos-15\n            build-target: x86_64-apple-darwin",
-    )
+            .contains(
+                "runner: macos-15-intel\n            build-runner: macos-15\n            build-target: x86_64-apple-darwin",
+            )
         and build.contains("build-target: x86_64-apple-darwin")
         and build.contains("binary-dir: target/x86_64-apple-darwin/release")
         and build
-    .contains(
-        "cache-profile: \${{ matrix.target.cache-profile }}\${{ matrix.component.cache-suffix }}",
-    )
+            .contains(
+                "cache-profile: \${{ matrix.target.cache-profile }}\${{ matrix.component.cache-suffix }}",
+            )
         and build
-    .contains(
-        "if: \${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
-    )
+            .contains(
+                "if: \${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
+            )
         and build.contains("cargo build --locked --no-default-features --release -p terlan")
         and validation.contains("name: Install target-native dependencies")
         and validation.contains("runs-on: \${{ matrix.target.runner }}")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
         and validation.contains("native-providers: \${{ matrix.target.native-providers }}")
         and validation
-    .contains(
-        "name: Compile target-native package validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/TvmPackageInstallConsumer.terls",
-    )
+            .contains(
+                "name: Compile target-native package validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/TvmPackageInstallConsumer.terls",
+            )
         and validation
-    .contains(
-        "name: Compile target-native platform validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
-    )
+            .contains(
+                "name: Compile target-native platform validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
+            )
         and not validation.contains("name: Require validated native release archive")
         and validation.contains("name: Upload native release archive")
         and validation.contains("if-no-files-found: error")
         and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
 
+/**
+ * Checks that the release workflow builds each component once before platform validation.
+ */
 pub release_platform_split_valid(workflow: String): Bool ->
     let normalized = String.replace(workflow, "\r\n", "\n");
     let feature_union = String.concat(["native-codegen", ",editor-lsp"]);
     fragments_present(
-    normalized,
-    [
-        "  platform-build:\n",
-        "target: &release-platform-targets",
-        "target: *release-platform-targets",
-        "component:",
-        "features: native-codegen",
-        "features: editor-lsp,serve-runtime-bin",
-        "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",
-        "bins: --bin terlan-lsp",
-        "cache-suffix: \"\"",
-        "cache-suffix: -editor",
-        "timeout-minutes: 15",
-        "continue-on-error: true",
-        "name: Preserve incomplete target-native dependency cache",
-        "uses: actions/cache/save@",
-        "name: release-native-binaries-\${{ matrix.target.id }}-\${{ matrix.component.id }}",
-        "\${{ matrix.target.binary-dir }}/terlc\${{ matrix.target.suffix }}",
-        "\${{ matrix.target.binary-dir }}/terlan-vm\${{ matrix.target.suffix }}",
-        "\${{ matrix.target.binary-dir }}/terlan-native-worker\${{ matrix.target.suffix }}",
-        "\${{ matrix.target.binary-dir }}/terlan-lsp\${{ matrix.target.suffix }}",
-        "needs: [revision, dependency-audit, platform-build]",
-        "name: Download exact target-native release binaries",
-        "pattern: release-native-binaries-\${{ matrix.target.id }}-*",
-        "merge-multiple: true",
-        "name: Compile target-native package validator",
-        "name: Compile target-native platform validator",
-        "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
-        "--script-eval -- target",
-    ],
-)
+        normalized,
+        [
+            "  platform-build:\n",
+            "target: &release-platform-targets",
+            "target: *release-platform-targets",
+            "component:",
+            "cache-suffix: \"\"",
+            "cache-suffix: -editor",
+            "timeout-minutes: 15",
+            "continue-on-error: true",
+            "name: Preserve incomplete target-native dependency cache",
+            "uses: actions/cache/save@",
+            "name: release-native-binaries-\${{ matrix.target.id }}-\${{ matrix.component.id }}",
+            "\${{ matrix.target.binary-dir }}/terlc\${{ matrix.target.suffix }}",
+            "\${{ matrix.target.binary-dir }}/terlan-vm\${{ matrix.target.suffix }}",
+            "\${{ matrix.target.binary-dir }}/terlan-native-worker\${{ matrix.target.suffix }}",
+            "\${{ matrix.target.binary-dir }}/terlan-lsp\${{ matrix.target.suffix }}",
+            "needs: [revision, dependency-audit, platform-build]",
+            "name: Download exact target-native release binaries",
+            "pattern: release-native-binaries-\${{ matrix.target.id }}-*",
+            "merge-multiple: true",
+            "name: Compile target-native package validator",
+            "name: Compile target-native platform validator",
+            "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
+            "--script-eval -- target",
+        ],
+    )
         and release_platform_sections_valid(normalized)
         and occurrences(normalized, "cargo build --locked --no-default-features --release -p terlan") == 1
         and occurrences(normalized, "target: &release-platform-targets") == 1
@@ -802,54 +849,77 @@ pub source_preflight_text_valid(workflow: String, makefile: String): Bool ->
         and normalized_workflow.contains("cache-registry: \"false\"")
         and source_preflight_order_valid(normalized_workflow)
         and fragments_present(
-    normalized_workflow,
-    [
-        "timeout-minutes: 30",
-        "steps.script-runner.outputs.rust-quality-image",
-        "lint-allowance-revision-check \"$BASE_REVISION\" \"$HEAD_REVISION\"",
-        "if: \${{ inputs.generated }}",
-        "generated_summaries:",
-        "generated_js_bindings:",
-        "generated_native_artifacts:",
-        "generated_release_manifest:",
-        "generated_tree_sitter:",
-        "TERLAN_GENERATED_SUMMARIES:",
-        "TERLAN_GENERATED_JS_BINDINGS:",
-        "TERLAN_GENERATED_NATIVE_ARTIFACTS:",
-        "TERLAN_GENERATED_RELEASE_MANIFEST:",
-        "TERLAN_GENERATED_TREE_SITTER:",
-        "source-generated-artifacts-check TERLAN_VALIDATION_BOOTSTRAPPED=1 TERLC=\${{ steps.script-runner.outputs.terlc }}",
-        "git diff --exit-code",
-        "git status --porcelain --untracked-files=all",
-    ],
-)
+            normalized_workflow,
+            [
+                "timeout-minutes: 30",
+                "steps.script-runner.outputs.rust-quality-image",
+                "lint-allowance-revision-check \"$BASE_REVISION\" \"$HEAD_REVISION\"",
+                "if: \${{ inputs.generated }}",
+                "generated_summaries:",
+                "generated_js_bindings:",
+                "generated_native_artifacts:",
+                "generated_release_manifest:",
+                "generated_tree_sitter:",
+                "TERLAN_GENERATED_SUMMARIES:",
+                "TERLAN_GENERATED_JS_BINDINGS:",
+                "TERLAN_GENERATED_NATIVE_ARTIFACTS:",
+                "TERLAN_GENERATED_RELEASE_MANIFEST:",
+                "TERLAN_GENERATED_TREE_SITTER:",
+                "source-generated-artifacts-check TERLAN_VALIDATION_BOOTSTRAPPED=1 TERLC=\${{ steps.script-runner.outputs.terlc }}",
+                "git diff --exit-code",
+                "git status --porcelain --untracked-files=all",
+            ],
+        )
         and makefile.contains("generated artifact selectors must be 0 or 1")
-        and makefile.contains("$(MAKE) --no-print-directory -j5 $(SELECTED_GENERATED_ARTIFACT_FRESHNESS_GATES)").
+        and makefile
+            .contains(
+                "$(MAKE) --no-print-directory -j5 $(SELECTED_GENERATED_ARTIFACT_FRESHNESS_GATES)",
+            ).
+
+compiler_preparation_valid(workflow: String): Bool ->
+    when {
+        [_before, tail] <- String.split(workflow, "\n  rust-suite-prepare:\n");
+        Ok(boundary) <- Regex.compile("\n  [A-Za-z0-9_-]+:\n");
+        [job | _jobs] <- boundary.split(tail);
+        Some({header, steps}) <- String.split_once(job, "    steps:\n")
+    } else {
+        _ -> false
+    };
+    header.contains("    name: Prepare compiler Rust suite\n")
+        and header.contains("    runs-on: ubuntu-24.04\n")
+        and header.contains("    needs: [changes]\n")
+        and header.contains("      inventory-sha256: \${{ steps.library.outputs.inventory-sha256 }}\n")
+        and steps.contains("        id: library\n")
+        and steps.contains("inventory-sha256=$(sha256sum ")
+        and workflow
+            .contains(
+                "TERLAN_HOSTED_UNION_INVENTORY_SHA256: \${{ needs.rust-suite-prepare.outputs.inventory-sha256 }}",
+            ).
 
 pub compiler_before_platform_text_valid(workflow: String): Bool ->
     let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
         and occurrences(
-    normalized,
-    "needs: [changes, source-preflight, rust-suite-prepare]\n    name: Compiler support validation (\${{ matrix.scope }})",
-) == 1
+            normalized,
+            "needs: [changes, source-preflight, rust-suite-prepare]\n    name: Compiler support validation (\${{ matrix.scope }})",
+        ) == 1
         and occurrences(normalized, "scope: [contracts, checks, semantic, packages, artifacts, policy]") == 1
         and occurrences(normalized, "TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}") == 1
         and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 2
-        and normalized
-    .contains(
-        "name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]\n",
-    )
+        and compiler_preparation_valid(normalized)
         and occurrences(normalized, "name: Compiler Rust lint") == 1
         and occurrences(normalized, "name: Exact release component features") == 1
         and occurrences(normalized, "name: Prepare compiler Rust suite") == 1
         and occurrences(normalized, "name: Compiler Rust owner (\${{ matrix.scope }})") == 1
         and occurrences(normalized, "name: Compiler Rust suite") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]") == 1
         and occurrences(
-    normalized,
-    "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
-) == 1
+            normalized,
+            "needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]",
+        ) == 1
+        and occurrences(
+            normalized,
+            "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
+        ) == 1
         and not normalized.contains("library-shards:")
         and not normalized.contains("library-suite:")
         and not normalized.contains("workspace-suite:").
@@ -860,62 +930,64 @@ pub release_audit_before_platform_text_valid(workflow: String): Bool ->
 pub compiled_cache_text_valid(action: String): Bool ->
     not action.contains("\"$GITHUB_SHA\"")
         and fragments_present(
-    action,
-    [
-        "outputs:",
-        "compiled-cache-hit:",
-        "value: \${{ steps.compiled-rust-cache.outputs.cache-hit || steps.compiled-rust-restore.outputs.cache-hit }}",
-        "compiled-cache-key:",
-        "value: \${{ steps.compiled-cache-key.outputs.value }}",
-        "compiled-cache-paths:",
-        "value: \${{ steps.compiled-cache-paths.outputs.value }}",
-        "cache-build:",
-        "cache-save:",
-        "cache-save must be true or false",
-        "cache-registry:",
-        "if: inputs.cache-registry == 'true'",
-        "cache-profile:",
-        "Resolve compiled source identity",
-        "id: compiled-source-identity",
-        "terlan-rust-build-input-v1",
-        "git ls-files -s -z",
-        "Resolve compiled cache key",
-        "id: compiled-cache-key",
-        "Resolve compiled cache paths",
-        "id: compiled-cache-paths",
-        "Cache compiled Rust artifacts",
-        "id: compiled-rust-cache",
-        "Restore compiled Rust artifacts without saving",
-        "id: compiled-rust-restore",
-        "path: \${{ steps.compiled-cache-paths.outputs.value }}",
-        "target/debug/.fingerprint",
-        "target/debug/build",
-        "target/debug/deps",
-        "target/debug/terlc",
-        "target/debug/terlan-vm",
-        "target/debug/terlan-native-worker",
-        "target/debug/terlan-test-orchestrator",
-        "!target/debug/deps/direct_aot*",
-        "target/release/.fingerprint",
-        "target/release/build",
-        "target/release/deps",
-        "target/*/release/.fingerprint",
-        "target/*/release/build",
-        "target/*/release/deps",
-        "target/validation-tools/terlan-test-orchestrator",
-        "target/validation-tools/terlan-library-harness.json",
-        "TERLAN_CACHE_PROFILE",
-        "TERLAN_CACHE_SOURCE",
-        "steps.compiled-source-identity.outputs.value",
-        "terlan-rust-artifacts-v4-",
-        "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
-        "restore-keys:",
-        "Refresh exact compiled artifact timestamps",
-        "steps.compiled-rust-cache.outputs.cache-hit == 'true'",
-        "steps.compiled-rust-restore.outputs.cache-hit == 'true'",
-        "find \"$path\" -type f -exec touch {} +",
-    ],
-)
+            action,
+            [
+                "outputs:",
+                "compiled-cache-hit:",
+                "value: \${{ steps.compiled-rust-cache.outputs.cache-hit || steps.compiled-rust-restore.outputs.cache-hit }}",
+                "compiled-cache-key:",
+                "value: \${{ steps.compiled-cache-key.outputs.value }}",
+                "compiled-cache-paths:",
+                "value: \${{ steps.compiled-cache-paths.outputs.value }}",
+                "cache-build:",
+                "cache-save:",
+                "cache-save must be true or false",
+                "cache-registry:",
+                "if: inputs.cache-registry == 'true'",
+                "cache-profile:",
+                "Resolve compiled source identity",
+                "id: compiled-source-identity",
+                "terlan-rust-build-input-v1",
+                "git ls-files -s -z",
+                "Resolve compiled cache key",
+                "id: compiled-cache-key",
+                "Resolve compiled cache paths",
+                "id: compiled-cache-paths",
+                "Cache compiled Rust artifacts",
+                "id: compiled-rust-cache",
+                "Restore compiled Rust artifacts without saving",
+                "id: compiled-rust-restore",
+                "path: \${{ steps.compiled-cache-paths.outputs.value }}",
+                "target/.terlan-workspace-source-root",
+                "node scripts/git_hooks/invalidate_workspace_cache.cjs",
+                "target/debug/.fingerprint",
+                "target/debug/build",
+                "target/debug/deps",
+                "target/debug/terlc",
+                "target/debug/terlan-vm",
+                "target/debug/terlan-native-worker",
+                "target/debug/terlan-test-orchestrator",
+                "!target/debug/deps/direct_aot*",
+                "target/release/.fingerprint",
+                "target/release/build",
+                "target/release/deps",
+                "target/*/release/.fingerprint",
+                "target/*/release/build",
+                "target/*/release/deps",
+                "target/validation-tools/terlan-test-orchestrator",
+                "target/validation-tools/terlan-library-harness.json",
+                "TERLAN_CACHE_PROFILE",
+                "TERLAN_CACHE_SOURCE",
+                "steps.compiled-source-identity.outputs.value",
+                "terlan-rust-artifacts-v4-",
+                "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
+                "restore-keys:",
+                "Refresh exact compiled artifact timestamps",
+                "steps.compiled-rust-cache.outputs.cache-hit == 'true'",
+                "steps.compiled-rust-restore.outputs.cache-hit == 'true'",
+                "find \"$path\" -type f -exec touch {} +",
+            ],
+        )
         and not action.contains("save-always:")
         and not action.contains("TERLAN_CACHE_RUN")
         and not action.contains("github.run_id")
@@ -923,33 +995,33 @@ pub compiled_cache_text_valid(action: String): Bool ->
 
 pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
     fragments_present(
-    workflow,
-    [
-        "id: rust",
-        "cache-build: \"true\"",
-        "cache-scope: ubuntu-24.04",
-        "name: Prepare the union-feature library harness",
-        "--prepare-library-harness",
-        "target/validation-tools/terlan-library-harness.json",
-        "cache-save: \"false\"",
-        "name: Bind one immutable compiler suite toolchain",
-        "test -x target/debug/terlan-test-orchestrator",
-        "test -x \"$test_programs/terlc\"",
-        "test -x \"$test_programs/terlan-vm\"",
-        "test -x \"$test_programs/terlan-native-worker\"",
-        "--snapshot-test-programs target",
-        "name: Require the exact prepared cache",
-        "test \"$EXACT_CACHE_HIT\" = true",
-        "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json",
-        "name: Validate the disjoint compiler owner",
-        "make --no-print-directory \"\${{ matrix.target }}\"",
-        "name: Require every compiler suite owner",
-        "OWNER_RESULT: \${{ needs['rust-suite-owners'].result }}",
-        "name: Aggregate completed compiler coverage",
-        "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
-        "TERLAN_TEST_SUITE_SCOPE: library",
-    ],
-)
+        workflow,
+        [
+            "id: rust",
+            "cache-build: \"true\"",
+            "cache-scope: ubuntu-24.04",
+            "name: Prepare the union-feature library harness",
+            "--prepare-library-harness",
+            "target/validation-tools/terlan-library-harness.json",
+            "cache-save: \"false\"",
+            "name: Bind one immutable compiler suite toolchain",
+            "test -x target/debug/terlan-test-orchestrator",
+            "test -x \"$test_programs/terlc\"",
+            "test -x \"$test_programs/terlan-vm\"",
+            "test -x \"$test_programs/terlan-native-worker\"",
+            "--snapshot-test-programs target",
+            "name: Require the exact prepared cache",
+            "test \"$EXACT_CACHE_HIT\" = true",
+            "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json",
+            "name: Validate the disjoint compiler owner",
+            "make --no-print-directory \"\${{ matrix.target }}\"",
+            "name: Require every compiler suite owner",
+            "OWNER_RESULT: \${{ needs['rust-suite-owners'].result }}",
+            "name: Aggregate completed compiler coverage",
+            "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
+            "TERLAN_TEST_SUITE_SCOPE: library",
+        ],
+    )
         and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
         and occurrences(workflow, "name: Prepare the union-feature library harness") == 1
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
@@ -990,13 +1062,13 @@ pub platform_runner_text_valid(source: String): Bool ->
 pub platform_make_graph_valid(root: String, vm: String): Bool ->
     root.contains("\ttvm-aot-platform-matrix-contract-check \\\n")
         and vm
-    .contains(
-        "tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) target",
-    )
+            .contains(
+                "tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) target",
+            )
         and vm
-    .contains(
-        "tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) aggregate",
-    )
+            .contains(
+                "tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) aggregate",
+            )
         and vm.contains("tvm-aot-platform-matrix-check: tvm-aot-platform-matrix-contract-check")
         and not vm.contains("tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check").
 
@@ -1004,42 +1076,42 @@ pub native_setup_text_valid(action: String): Bool ->
     let normalized_action = String.replace(action, "\r\n", "\n");
     not normalized_action.contains("pkgconfiglite")
         and fragments_present(
-    normalized_action,
-    [
-        "if: startsWith(inputs.target, 'linux-')",
-        "if: startsWith(inputs.target, 'macos-') && inputs.native-providers == 'true'",
-        "if: startsWith(inputs.target, 'windows-')",
-        "native-providers:",
-        "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
-        "packages+=(libpq-dev)",
-        "if (\"\${{ inputs.native-providers }}\" -ne \"true\")",
-        "name: Install pinned Lean toolchain",
-        "if: inputs.lean == 'true'",
-        "GH_TOKEN: \${{ github.token }}",
-        "packages+=(elan zstd)",
-        "leanprover/lean4:v4.31.0",
-        "repos/leanprover/lean4/releases/tags/$lean_tag",
-        "07a633cc8d9151cbc08825ea4cdda50d4b02a2c9cb852c0131b13046f49cad7f",
-        "b1bf1d3c586b76cf4a86212a595d8b9edd99f438a41cce85d5780fa9347c811b",
-        "lean_download_attempts=4",
-        "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
-        "elan run \"$lean_toolchain\" lean --version",
-        "choco install make --yes --no-progress",
-        "GITHUB_TOKEN: \${{ github.token }}",
-        "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
-        "application/octet-stream",
-        "dc89fcdaa7071fbbf88b0755b799d69223240c28736924b4c30968c08e7e0b116c7e05ae98a9257be26a1dfb4aa70a628808a6b6018706bf857555c5b4335018",
-        "Get-FileHash -Algorithm SHA512 $flexArchive",
-        "$prefetchAttempts = 4",
-        "$installAttempts = 4",
-        "Start-Sleep -Seconds $delaySeconds",
-        "\"libpq:$triplet\" \"pkgconf:$triplet\"",
-        "$installedBin = Join-Path $installed \"bin\"",
-        "$pkgConfig = Join-Path $installed \"tools\\pkgconf\\pkgconf.exe\"",
-        "\"PKG_CONFIG=$pkgConfig\"",
-        "$LASTEXITCODE -ne 0",
-    ],
-).
+            normalized_action,
+            [
+                "if: startsWith(inputs.target, 'linux-')",
+                "if: startsWith(inputs.target, 'macos-') && inputs.native-providers == 'true'",
+                "if: startsWith(inputs.target, 'windows-')",
+                "native-providers:",
+                "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
+                "packages+=(libpq-dev)",
+                "if (\"\${{ inputs.native-providers }}\" -ne \"true\")",
+                "name: Install pinned Lean toolchain",
+                "if: inputs.lean == 'true'",
+                "GH_TOKEN: \${{ github.token }}",
+                "packages+=(elan zstd)",
+                "leanprover/lean4:v4.31.0",
+                "repos/leanprover/lean4/releases/tags/$lean_tag",
+                "07a633cc8d9151cbc08825ea4cdda50d4b02a2c9cb852c0131b13046f49cad7f",
+                "b1bf1d3c586b76cf4a86212a595d8b9edd99f438a41cce85d5780fa9347c811b",
+                "lean_download_attempts=4",
+                "elan toolchain link \"$lean_toolchain\" \"$lean_root\"",
+                "elan run \"$lean_toolchain\" lean --version",
+                "choco install make --yes --no-progress",
+                "GITHUB_TOKEN: \${{ github.token }}",
+                "https://api.github.com/repos/lexxmark/winflexbison/releases/tags/v2.5.24",
+                "application/octet-stream",
+                "dc89fcdaa7071fbbf88b0755b799d69223240c28736924b4c30968c08e7e0b116c7e05ae98a9257be26a1dfb4aa70a628808a6b6018706bf857555c5b4335018",
+                "Get-FileHash -Algorithm SHA512 $flexArchive",
+                "$prefetchAttempts = 4",
+                "$installAttempts = 4",
+                "Start-Sleep -Seconds $delaySeconds",
+                "\"libpq:$triplet\" \"pkgconf:$triplet\"",
+                "$installedBin = Join-Path $installed \"bin\"",
+                "$pkgConfig = Join-Path $installed \"tools\\pkgconf\\pkgconf.exe\"",
+                "\"PKG_CONFIG=$pkgConfig\"",
+                "$LASTEXITCODE -ne 0",
+            ],
+        ).
 
 ci_trigger_valid(workflow: String): Bool ->
     let normalized_workflow = String.replace(workflow, "\r\n", "\n");
@@ -1360,7 +1432,7 @@ matrix_reports_at(
  * Rebuilds one hosted aggregate through the target/provenance validator and
  * binds it to the exact candidate commit selected by publication.
  */
-pub hosted_matrix_valid(value: Json, revision: String): Bool ->
+validated_reports(value: Json, revision: String): Option[List[Report]] ->
     when {
         Some(values) <- json_value(value, "targets");
         Ok(count) <- values.length();
@@ -1369,12 +1441,38 @@ pub hosted_matrix_valid(value: Json, revision: String): Bool ->
         Some(source_revision) <- json_string(value, "source_revision");
         Some(commit_sha) <- json_string(value, "commit_sha")
     } else {
+        _ -> None
+    };
+    if {
+        source_revision != ""
+            and String.starts_with(revision, source_revision)
+            and commit_sha == revision
+            and json_equals(value, expected) -> Some(reports);
+        _ -> None
+    }.
+
+/**
+ * Checks every hosted target and its binding to the candidate revision.
+ */
+pub hosted_matrix_valid(value: Json, revision: String): Bool ->
+    case validated_reports(value, revision) {
+        Some(_) -> true;
+        None -> false
+    }.
+
+/**
+ * Restores the host row for local closeout without repackaging the release.
+ */
+pub stage_hosted_target(root: String, revision: String): Bool ->
+    when {
+        Some(matrix) <- load_json(child(root, "target/quality/tvm-aot-platform-matrix-report.json"));
+        Some(reports) <- validated_reports(matrix, revision);
+        Some(target) <- host_target();
+        Some(row) <- find_report(reports, target.id)
+    } else {
         _ -> false
     };
-    source_revision != ""
-        and String.starts_with(revision, source_revision)
-        and commit_sha == revision
-        and json_equals(value, expected).
+    write_target(root, target, row).
 
 pub verify_hosted_matrix(path: String, revision: String): Bool ->
     case load_json(path) {

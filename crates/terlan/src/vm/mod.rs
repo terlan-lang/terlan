@@ -106,7 +106,7 @@ pub fn run_from_env() -> ExitCode {
         .skip(1)
         .eq(["--executable-format-version"])
     {
-        println!("1");
+        println!("{}", crate::runtime::executable::FORMAT_VERSION);
         return ExitCode::SUCCESS;
     }
     cli::run()

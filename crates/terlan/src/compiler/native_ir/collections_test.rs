@@ -10,6 +10,32 @@ use crate::terlan_typeck::{
 use super::{managed_collection_layouts, managed_expression_collection_layouts};
 
 #[test]
+/// SQL synthesizes a column-name list even when the caller uses only row lists.
+fn inventories_sql_projection_and_result_layouts() {
+    let rows = CoreType::List(Box::new(CoreType::Named("tasks.SavedTask".into())));
+    let result = CoreType::Apply {
+        constructor: "Result".into(),
+        args: vec![rows.clone(), CoreType::Named("Error".into())],
+    };
+    let query = CoreExpr::SqlQuery {
+        row_type: "tasks.SavedTask".into(),
+        bound_sql: "SELECT id, title FROM tasks WHERE id = $1".into(),
+        parameters: vec![CoreExpr::Int(1)],
+        query_kind: "select".into(),
+        transaction_requirement: "autocommit_allowed".into(),
+        cardinality: "many_rows".into(),
+        result_type: result.contract_text(),
+        result_core_type: result,
+        projection_fields: vec!["id".into(), "title".into()],
+    };
+    let columns = CoreType::List(Box::new(CoreType::String));
+    assert_eq!(
+        managed_expression_collection_layouts([&query]).expect("SQL inventory"),
+        managed_collection_layouts([&columns, &rows]).expect("projection and row schemas")
+    );
+}
+
+#[test]
 /// Inventories nested schemas once and emits deterministic canonical ordering.
 fn inventories_nested_collection_schemas_deterministically() {
     let list = CoreType::List(Box::new(CoreType::Int));

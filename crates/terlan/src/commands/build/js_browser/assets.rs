@@ -229,7 +229,7 @@ pub(super) fn bundle_manifest_static_assets_with_rsbuild(
     incremental: bool,
 ) -> Result<bool, String> {
     let source_entry = config.source_dir.join("index.js");
-    if !source_entry.is_file() && !config.angular_ts && config.styles.is_empty() {
+    if !source_entry.is_file() && config.styles.is_empty() {
         return Ok(false);
     }
     let template = config
@@ -274,24 +274,6 @@ pub(super) fn bundle_manifest_static_assets_with_rsbuild(
     let toolchain = super::super::web_toolchain::resolve_managed_web_toolchain()?;
     let entry = if source_entry.is_file() {
         source_entry
-    } else if config.angular_ts {
-        let generated_styles = build_root.join("terlan.angular.styles.generated.css");
-        if config.styles.is_empty() {
-            write_build_file(
-                &generated_styles,
-                render_angular_ts_styles(config)?.as_bytes(),
-                incremental,
-            )?;
-        }
-        let generated = build_root.join("terlan.angular.bootstrap.generated.js");
-        let bootstrap = if config.styles.is_empty() {
-            render_angular_ts_bootstrap().to_string()
-        } else {
-            render_angular_ts_bootstrap()
-                .replace("import './terlan.angular.styles.generated.css';\n", "")
-        };
-        write_build_file(&generated, bootstrap.as_bytes(), incremental)?;
-        generated
     } else {
         let generated = build_root.join("terlan.css.bootstrap.generated.js");
         write_build_file(&generated, b"export {};\n", incremental)?;
@@ -351,23 +333,12 @@ pub(super) fn bundle_manifest_static_assets_with_rsbuild(
         config_path.clone()
     } else {
         let config_path = build_root.join("rsbuild.terlan.generated.mjs");
-        let config_text = render_rsbuild_config(
-            &entry,
-            &template,
-            &web_root,
-            config.angular_ts,
-            style_entry.as_deref(),
-        )?;
+        let config_text =
+            render_rsbuild_config(&entry, &template, &web_root, style_entry.as_deref())?;
         write_build_file(&config_path, config_text.as_bytes(), incremental)?;
         config_path
     };
 
-    if config.angular_ts && config.rsbuild_config.is_some() {
-        return Err(
-            "error[web_rsbuild_config]: managed Angular.ts builds require compiler-generated Rspack configuration"
-                .to_string(),
-        );
-    }
     let config_path = fs::canonicalize(&config_path).map_err(|err| {
         format!(
             "error[web_rsbuild_config]: cannot resolve Rsbuild config {}: {err}",
@@ -406,7 +377,6 @@ fn render_rsbuild_config(
     entry: &Path,
     template: &Path,
     web_root: &Path,
-    angular_ts: bool,
     style_entry: Option<&Path>,
 ) -> Result<String, String> {
     let build_root = web_root.parent().ok_or_else(|| {
@@ -423,63 +393,17 @@ fn render_rsbuild_config(
         .map_err(|err| format!("cannot serialize Rsbuild template path: {err}"))?;
     let web_root = serde_json::to_string(&web_root)
         .map_err(|err| format!("cannot serialize Rsbuild output path: {err}"))?;
-    let alias = if angular_ts {
-        "  resolve: { alias: { '@angular-wave/angular.ts$': `${process.env.TERLAN_WEB_TOOLCHAIN_ROOT}/node_modules/@angular-wave/angular.ts/dist/angular-ts.esm.js` } },\n"
-            .to_string()
-    } else {
-        String::new()
-    };
     let styles = style_entry
         .map(|path| serde_json::to_string(path).map(|path| format!("preEntry: [{path}], ")))
         .transpose()
         .map_err(|error| error.to_string())?
         .unwrap_or_default();
     Ok(format!(
-        "export default {{\n  root: {build_root},\n  source: {{ {styles}entry: {{ index: {entry} }} }},\n  html: {{ template: {template} }},\n  tools: {{ lightningcssLoader: true }},\n{alias}  performance: {{ chunkSplit: {{ strategy: 'all-in-one' }} }},\n  output: {{\n    sourceMap: {{ css: true }},\n    distPath: {{ root: {web_root} }},\n    cleanDistPath: false,\n    assetPrefix: '/',\n    filename: {{ js: 'static/[name].js', css: 'static/[name].css', media: 'static/[name][ext]', font: 'static/[name][ext]', image: 'static/[name][ext]' }}\n  }}\n}};\n"
+        "export default {{\n  root: {build_root},\n  source: {{ {styles}entry: {{ index: {entry} }} }},\n  html: {{ template: {template} }},\n  tools: {{ lightningcssLoader: true }},\n  performance: {{ chunkSplit: {{ strategy: 'all-in-one' }} }},\n  output: {{\n    sourceMap: {{ css: true }},\n    distPath: {{ root: {web_root} }},\n    cleanDistPath: false,\n    assetPrefix: '/',\n    filename: {{ js: 'static/[name].js', css: 'static/[name].css', media: 'static/[name][ext]', font: 'static/[name][ext]', image: 'static/[name][ext]' }}\n  }}\n}};\n"
     ))
 }
 
-/// Emits the compiler-owned Angular.ts bootstrap when a Terlan application
-/// intentionally has no handwritten JavaScript entrypoint.
-fn render_angular_ts_bootstrap() -> &'static str {
-    "import './terlan.angular.styles.generated.css';\nimport { angular } from '@angular-wave/angular.ts';\n\nif (typeof globalThis === 'object') {\n  globalThis.angular = angular;\n}\n\nconst init = () => angular.init(document);\nif (document.readyState === 'loading') {\n  document.addEventListener('DOMContentLoaded', init, { once: true });\n} else {\n  init();\n}\n\nexport { angular };\n"
-}
-
-/// Concatenates manifest-owned styles into one deterministic compiler entry.
-fn render_angular_ts_styles(config: &BrowserStaticAssetConfig) -> Result<String, String> {
-    let mut files = manifest_static_asset_files(&config.source_dir)?
-        .into_iter()
-        .filter(|path| path.extension().and_then(|extension| extension.to_str()) == Some("css"))
-        .collect::<Vec<_>>();
-    files.sort();
-    let mut output = String::new();
-    for source in files {
-        let relative = source.strip_prefix(&config.source_dir).map_err(|err| {
-            format!(
-                "cannot relativize Angular.ts stylesheet {} against {}: {err}",
-                source.display(),
-                config.source_dir.display()
-            )
-        })?;
-        validate_safe_manifest_asset_path(relative, &source)?;
-        let css = fs::read_to_string(&source).map_err(|err| {
-            format!(
-                "cannot read Angular.ts stylesheet {}: {err}",
-                source.display()
-            )
-        })?;
-        output.push_str("/* ");
-        output.push_str(&path_to_manifest_string(relative));
-        output.push_str(" */\n");
-        output.push_str(&css);
-        if !css.ends_with('\n') {
-            output.push('\n');
-        }
-    }
-    Ok(output)
-}
-
-/// Copies non-code files that Rsbuild should not bundle, such as Angular HTML templates.
+/// Copies non-code files that Rsbuild should not bundle, such as HTML templates.
 fn copy_manifest_passthrough_assets(
     web_root: &Path,
     config: &BrowserStaticAssetConfig,

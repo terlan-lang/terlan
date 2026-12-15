@@ -260,7 +260,7 @@ impl CoreTraitMethodIdentity {
             self.trait_name,
             self.type_args
                 .iter()
-                .map(CoreType::contract_text)
+                .map(type_names::trait_dispatch_argument)
                 .collect::<Vec<_>>()
                 .join(",")
         )
@@ -560,6 +560,10 @@ pub struct CoreRecordExprField {
 /// Transformation: normalizes `case`, `try of`, and `catch` clauses into a
 /// shared branch shape.
 pub struct CoreCaseClause {
+    /// The first arm continues a refutable binding on success.
+    /// Explicit case arms never set this, even with identical patterns.
+    #[serde(default)]
+    pub binding_success: bool,
     pub pattern: CorePattern,
     pub guard: Option<CoreExpr>,
     pub body: CoreExpr,

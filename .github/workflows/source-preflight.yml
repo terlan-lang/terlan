@@ -164,6 +164,9 @@ jobs:
         if: ${{ inputs.release_tooling }}
         run: |
           ${{ steps.script-runner.outputs.terlc }} test \
+            scripts/self_validation/release_reports/src/release_reports/ReportContractTest.terl \
+            --coverage --coverage-threshold 100
+          ${{ steps.script-runner.outputs.terlc }} test \
             scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleasePayloadInputTest.terl \
             scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseBuildGraphTest.terl \
             --coverage --coverage-threshold 100

@@ -143,3 +143,43 @@ pub inspect(event: Event): Int -> case event {
     let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn named_atom_tagged_alias_patterns_preserve_coverage_after_interface_roundtrip() {
+    let provider = crate::terlan_syntax::parse_module_as_syntax_output(
+        r#"module fixture.TaggedAlias.
+pub type MissingField.
+pub type FieldDetail = {MissingField, field: String}.
+pub type Problem = MissingField | FieldDetail.
+"#,
+    )
+    .expect("provider");
+    let text = syntax_module_output_to_interface(&provider).to_terlan_interface_text();
+    let (module, interface) = crate::terlan_hir::parse_interface_text(&text).expect("interface");
+    let interfaces = HashMap::from([(module, interface)]);
+    for (pattern, exhaustive) in [
+        ("FieldDetail(name)", true),
+        ("FieldDetail(\"title\")", false),
+    ] {
+        let source = format!(
+            r#"module fixture.TaggedConsumer.
+import fixture.TaggedAlias.{{MissingField, FieldDetail, Problem}}.
+pub inspect(value: Problem): Bool -> case value {{ MissingField -> false; {pattern} -> true }}.
+"#
+        );
+        let syntax =
+            crate::terlan_syntax::parse_module_as_syntax_output(&source).expect("consumer");
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+        if exhaustive {
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        } else {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("non-exhaustive case")),
+                "{diagnostics:?}"
+            );
+        }
+    }
+}

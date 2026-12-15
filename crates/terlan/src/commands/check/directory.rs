@@ -410,6 +410,13 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
     };
+    if !super::dependencies::valid_receivers(
+        parsed_modules.iter().map(|(_, _, syntax)| syntax),
+        &dependencies.sources,
+        &state,
+    ) {
+        return ExitCode::from(1);
+    }
     let has_dependencies = !dependencies.sources.is_empty();
     let inventory = evidence::Directory {
         local: &parsed_modules,
@@ -519,21 +526,13 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
 
-        let resolved =
+        let mut resolved =
             resolve_syntax_module_output_with_interfaces(&syntax_output, interfaces).module;
-        let resolve_diagnostics = resolved
-            .diagnostics
-            .iter()
-            .map(|diag| PhaseManifestDiagnostic {
-                code: "resolve_error",
-                severity: "error",
-                message: diag.message.clone(),
-                path: file.to_string_lossy().into_owned(),
-                span_start: diag.span.start,
-                span_end: diag.span.end,
-                ..Default::default()
-            })
-            .collect::<Vec<_>>();
+        let resolve_diagnostics = crate::formal_pipeline::resolution_metadata::emit_diagnostics(
+            &mut resolved,
+            &file.to_string_lossy(),
+            state.diagnostic_format,
+        );
         has_errors = has_errors || !resolve_diagnostics.is_empty();
         let (syntax_output, include_expansion_diagnostics) =
             expand_syntax_includes(syntax_output, &resolved);
@@ -692,12 +691,9 @@ pub(crate) fn run_check_dir(
                 resolve_diagnostics,
             );
             let macro_output = create_phase("macro_expansion", "ok", Vec::new());
-            let type_errors = diagnostics
-                .iter()
-                .any(|diag| !matches!(diag.severity, crate::terlan_typeck::DiagSeverity::Warning));
             let core_output = create_phase(
                 "core",
-                if type_errors {
+                if has_blocking_errors {
                     "skipped"
                 } else if target_profile_diagnostics.is_empty() {
                     "ok"
@@ -706,16 +702,17 @@ pub(crate) fn run_check_dir(
                 },
                 target_profile_diagnostics.clone(),
             );
-            let core_ir_hash = if type_errors || !target_profile_diagnostics.is_empty() {
+            let core_ir_hash = if has_blocking_errors || !target_profile_diagnostics.is_empty() {
                 0
             } else {
                 fingerprint(core.contract_text().as_bytes())
             };
-            let core_proof_coverage = if type_errors || !target_profile_diagnostics.is_empty() {
-                PhaseManifestCoreProofCoverage::default()
-            } else {
-                PhaseManifestCoreProofCoverage::from_core_metadata(&core.metadata)
-            };
+            let core_proof_coverage =
+                if has_blocking_errors || !target_profile_diagnostics.is_empty() {
+                    PhaseManifestCoreProofCoverage::default()
+                } else {
+                    PhaseManifestCoreProofCoverage::from_core_metadata(&core.metadata)
+                };
             let manifest_path = check_dir_phase_manifest_path(manifest_root, module_name);
             if let Err(err) = emit_phase_manifest(
                 &manifest_path,

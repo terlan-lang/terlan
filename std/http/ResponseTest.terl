@@ -120,16 +120,16 @@ pub cookie_response_has_metadata(value: Response): Bool ->
 
 pub default_security_headers_response_has_metadata(value: Response): Bool ->
     value == Response.text("ok")
-    .with_header("X-Frame-Options", "DENY")
-    .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
-    .with_header("X-Content-Type-Options", "nosniff").
+        .with_header("X-Frame-Options", "DENY")
+        .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        .with_header("X-Content-Type-Options", "nosniff").
 
 pub production_security_headers_response_has_hsts(value: Response): Bool ->
     value == Response.text("ok")
-    .with_header("X-Frame-Options", "DENY")
-    .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
-    .with_header("X-Content-Type-Options", "nosniff")
-    .with_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains").
+        .with_header("X-Frame-Options", "DENY")
+        .with_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        .with_header("X-Content-Type-Options", "nosniff")
+        .with_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains").
 
 @test
 pub response_builders_create_descriptors(): Bool ->
@@ -157,9 +157,9 @@ pub response_chainable_metadata_helpers_record_metadata(): Bool ->
 @test
 pub cache_control_override_replaces_the_secure_default(): Bool ->
     response_header(
-    Response.text("ok").with_header("Cache-Control", "public, max-age=60"),
-    "Cache-Control",
-) == "public, max-age=60".
+        Response.text("ok").with_header("Cache-Control", "public, max-age=60"),
+        "Cache-Control",
+    ) == "public, max-age=60".
 
 @test
 pub response_security_headers_record_typed_policy_metadata(): Bool ->
@@ -186,49 +186,53 @@ pub response_security_policy_markers_typecheck(): Bool ->
 @test
 pub file_shortcuts_preserve_paths_status_and_content_types(): Bool ->
     assert(
-    Response.html_file("asset") == Response.file("asset", content_type = "text/html; charset=utf-8"),
-)
+        Response.html_file("asset") == Response.file("asset", content_type = "text/html; charset=utf-8"),
+    )
         and assert(
-    Response.html_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/html; charset=utf-8"),
-)
+            Response.html_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/html; charset=utf-8"),
+        )
         and assert(
-    Response.text_file("asset") == Response.file("asset", content_type = "text/plain; charset=utf-8"),
-)
+            Response.text_file("asset") == Response.file("asset", content_type = "text/plain; charset=utf-8"),
+        )
         and assert(
-    Response.text_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/plain; charset=utf-8"),
-)
-        and assert(Response.json_file("asset") == Response.file("asset", content_type = "application/json"))
+            Response.text_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/plain; charset=utf-8"),
+        )
         and assert(
-    Response.json_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "application/json"),
-)
+            Response.json_file("asset") == Response.file("asset", content_type = "application/json"),
+        )
         and assert(
-    Response.css_file("asset") == Response.file("asset", content_type = "text/css; charset=utf-8"),
-)
+            Response.json_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "application/json"),
+        )
         and assert(
-    Response.css_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/css; charset=utf-8"),
-)
+            Response.css_file("asset") == Response.file("asset", content_type = "text/css; charset=utf-8"),
+        )
         and assert(
-    Response.javascript_file("asset") == Response.file("asset", content_type = "text/javascript; charset=utf-8"),
-)
+            Response.css_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/css; charset=utf-8"),
+        )
         and assert(
-    Response.javascript_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/javascript; charset=utf-8"),
-)
+            Response.javascript_file("asset") == Response.file("asset", content_type = "text/javascript; charset=utf-8"),
+        )
+        and assert(
+            Response.javascript_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "text/javascript; charset=utf-8"),
+        )
         and assert(Response.svg_file("asset") == Response.file("asset", content_type = "image/svg+xml"))
         and assert(
-    Response.svg_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/svg+xml"),
-)
+            Response.svg_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/svg+xml"),
+        )
         and assert(Response.png_file("asset") == Response.file("asset", content_type = "image/png"))
         and assert(
-    Response.png_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/png"),
-)
+            Response.png_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/png"),
+        )
         and assert(Response.jpeg_file("asset") == Response.file("asset", content_type = "image/jpeg"))
         and assert(
-    Response.jpeg_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/jpeg"),
-)
-        and assert(Response.pdf_file("asset") == Response.file("asset", content_type = "application/pdf"))
+            Response.jpeg_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "image/jpeg"),
+        )
         and assert(
-    Response.pdf_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "application/pdf"),
-).
+            Response.pdf_file("asset") == Response.file("asset", content_type = "application/pdf"),
+        )
+        and assert(
+            Response.pdf_file("asset", status = 206) == Response.file("asset", status = 206, content_type = "application/pdf"),
+        ).
 
 @test
 pub json_receiver_preserves_status_and_headers(): Bool ->

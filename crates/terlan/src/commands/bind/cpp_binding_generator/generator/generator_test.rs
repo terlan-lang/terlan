@@ -19,3 +19,6 @@ mod namespace_and_producer;
 #[cfg(test)]
 #[path = "generator_test/policy_validation.rs"]
 mod policy_validation;
+#[cfg(test)]
+#[path = "generator_test/selector_catalog_test.rs"]
+mod selector_catalog_test;

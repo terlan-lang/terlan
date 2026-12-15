@@ -302,6 +302,9 @@ pub struct ResolvedModule {
     pub imported_constants: HashMap<String, ImportedItem>,
     pub interface_map: HashMap<String, ModuleInterface>,
     pub interface: ModuleInterface,
+    /// Trait headers rejected before insertion of their implicit owner.
+    /// Resolve errors can move to the phase report before type checking.
+    pub invalid_trait_headers: Vec<Span>,
     pub diagnostics: Vec<Diagnostic>,
 }
 

@@ -475,14 +475,14 @@ pub struct Experiment[Population] {source: Population, }.
 pub constructor Experiment[Population] {
     (source: Population): Experiment[Population] -> Experiment {source: source}
 }.
-(experiment: Experiment[Population]) execute[Population: Source[Population, State, Failure], State, Failure](
+(experiment: Experiment[Population]) execute[Population: Source[State, Failure], State, Failure](
     trace: Bool,
 ): Result[{Sample[Population, State], Bool}, Problem[Failure]] ->
     case experiment.source.read() {
         Ok(value) -> Ok({Sample(experiment.source, value), trace});
         Err(reason) -> Err({FailedRead, reason})
     }.
-pub (experiment: Experiment[P]) evaluate_path[P: Source[P, S, F], S, F](): Result[Path[P, S], Problem[F]] ->
+pub (experiment: Experiment[P]) evaluate_path[P: Source[S, F], S, F](): Result[Path[P, S], Problem[F]] ->
     case experiment.execute(true) {
         Err(reason) -> Err(reason);
         Ok({comparison, trace}) -> case Path(comparison, trace) {
@@ -519,7 +519,7 @@ pub constructor Counter {
 }.
 pub struct Reading { number: Int, }.
 pub type Failed.
-pub impl Source[Counter, Reading, Failed] for Counter {
+pub impl Source[Reading, Failed] for Counter {
     (source: Counter) read(): Result[Reading, Failed] -> Ok(Reading {number: source.value}).
 }.
 "#,

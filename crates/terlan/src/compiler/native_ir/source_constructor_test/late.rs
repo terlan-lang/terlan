@@ -476,7 +476,7 @@ pub type TestReason: Int = UNAVAILABLE = 7.
 pub struct NumberProvider implements Provider[NumberProvider, Int, TestReason] {}.
 pub constructor NumberProvider { (): NumberProvider -> NumberProvider {} }.
 pub (source: NumberProvider) failure_code(): TestReason -> TestReason.UNAVAILABLE.
-run[Source: Provider[Source, Value, Reason], Value, Reason](source: Source, fallback: Value, reason: Reason): Result[Value, Failure[Reason]] ->
+run[Source: Provider[Value, Reason], Value, Reason](source: Source, fallback: Value, reason: Reason): Result[Value, Failure[Reason]] ->
     Err(GeneralFailure(42)).
 pub check(): Bool ->
     let result = run(NumberProvider(), 0, TestReason.UNAVAILABLE);
@@ -626,5 +626,28 @@ pub check(): Bool ->
 "#,
         include_str!("../../../../../../std/core/String.terl"),
         include_str!("../../../../../../std/core/Option.terl"),
+    ]);
+}
+
+#[test]
+fn imported_constructor_named_defaults_preserve_declared_slots() {
+    check_sources(&[
+        r#"
+module constructor_defaults.App.
+import constructor_defaults.Values.{Packet as Envelope}.
+pub check(): Bool ->
+    let packet = Envelope(headers = ["custom"]);
+    let reordered = Envelope(headers = ["other"], mode = "explicit");
+    packet.mode == "default" and packet.headers == ["custom"]
+        and reordered.mode == "explicit" and reordered.headers == ["other"].
+"#,
+        r#"
+module constructor_defaults.Values.
+pub struct Packet { mode: String, headers: List[String] }.
+pub constructor Packet {
+    (mode: String = "default", headers: List[String] = []): Packet ->
+        Packet {mode: mode, headers: headers}
+}.
+"#,
     ]);
 }

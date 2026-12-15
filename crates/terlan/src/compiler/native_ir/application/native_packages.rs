@@ -446,6 +446,7 @@ fn canonicalize_native_package_expr(
                 CoreIntrinsicId::VmProcessSendMessage(ty)
                 | CoreIntrinsicId::VmProcessReceiveMessage(ty)
                 | CoreIntrinsicId::VmProcessSpawn(ty)
+                | CoreIntrinsicId::VmProcessSpawnDetached(ty)
                 | CoreIntrinsicId::VmProcessEntry(ty)
                 | CoreIntrinsicId::VmProcessCurrent(ty)
                 | CoreIntrinsicId::VmProcessLink(ty)

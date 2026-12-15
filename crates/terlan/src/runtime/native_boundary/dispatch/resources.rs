@@ -220,12 +220,23 @@ fn execute_resource_dispatch(
         "std.system.process.run"
             | "std.system.process.run_many"
             | "std.system.process.run_length_framed"
+            | "std.system.process.open_stream"
+            | "std.system.process.stream_step"
     ) {
         let decoded = args
             .iter()
             .map(|argument| decode_owned_bridge_value(operation, argument))
             .collect::<Result<Vec<_>, _>>()?;
         let result = match operation {
+            "std.system.process.open_stream" | "std.system.process.stream_step" => {
+                super::process::stream::dispatch(
+                    store,
+                    caller_process_id,
+                    operation,
+                    &decoded,
+                    cancellation,
+                )?
+            }
             "std.system.process.run" => super::process::run_process(&decoded, cancellation)?,
             "std.system.process.run_many" => {
                 super::process::run_process_many(&decoded, cancellation)?

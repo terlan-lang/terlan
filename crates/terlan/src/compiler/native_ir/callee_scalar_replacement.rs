@@ -16,6 +16,7 @@ pub(super) fn specialize_projection_callees_with_budget(
     cores: &mut [CoreModule],
     budget: &mut super::specialization_budget::SpecializationBudget,
 ) -> Result<(), String> {
+    let external = super::application::dynamic_targets::QualifiedReferences::collect(cores);
     for core in cores {
         loop {
             let candidates = core
@@ -42,7 +43,8 @@ pub(super) fn specialize_projection_callees_with_budget(
             }
             let mut applied = false;
             for candidate in candidates {
-                if referenced.contains(&candidate.function)
+                if external.contains(&candidate.qualified_function, 1)
+                    || referenced.contains(&candidate.function)
                     || referenced.contains(&candidate.qualified_function)
                 {
                     continue;
@@ -52,6 +54,7 @@ pub(super) fn specialize_projection_callees_with_budget(
                 let mut call_count = 0_usize;
                 let mut valid = true;
                 for function in &mut rewritten.functions {
+                    let before = call_count;
                     for clause in &mut function.clauses {
                         if let Some(guard) = &mut clause.guard {
                             if let Some(expr) = &mut guard.core_expr {
@@ -62,6 +65,21 @@ pub(super) fn specialize_projection_callees_with_budget(
                         if let Some(expr) = &mut clause.body.core_expr {
                             valid &= rewrite_calls(expr, &candidate, &mut ordinal, &mut call_count);
                         }
+                    }
+                    // A cloned receiver can call a private helper in its source
+                    // module. Moving that call into a different declaration
+                    // would change its access at application admission.
+                    if call_count != before
+                        && candidate.call_origin.as_deref().is_some_and(|origin| {
+                            function
+                                .source
+                                .as_ref()
+                                .map_or(core.module.as_str(), |s| s.module.as_str())
+                                != origin
+                        })
+                    {
+                        valid = false;
+                        break;
                     }
                 }
                 valid &= !module_uses_callee(&rewritten, &candidate);
@@ -99,6 +117,8 @@ struct ProjectionCallee {
     arity: usize,
     /// Managed parameter name projected by the helper body.
     parameter: String,
+    /// Source authority required by provider-qualified calls.
+    call_origin: Option<String>,
     /// Typed helper body cloned into each supported call site.
     body: CoreExpr,
 }
@@ -138,7 +158,25 @@ fn projection_callee(function: &CoreFunction, module: &str) -> Option<Projection
         &CoreExpr::Var("$native_callee_probe".to_owned()),
         &mut projections,
     )?;
-    (projections > 0).then(|| ProjectionCallee {
+    if projections == 0 {
+        return None;
+    }
+    let origin = function
+        .source
+        .as_ref()
+        .map_or(module, |s| s.module.as_str());
+    let mut calls_origin = false;
+    if origin != module {
+        super::application::dynamic_targets::walk_expressions(body, &mut |expr| {
+            if let CoreExpr::Call { function, .. } = expr {
+                calls_origin |= function
+                    .rsplit_once('.')
+                    .is_some_and(|(provider, _)| provider == origin);
+            }
+        });
+    }
+    Some(ProjectionCallee {
+        call_origin: calls_origin.then(|| origin.to_owned()),
         function: function.name.clone(),
         qualified_function: format!("{module}.{}", function.name),
         arity: function.arity,

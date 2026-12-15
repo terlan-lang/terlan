@@ -1,0 +1,40 @@
+module release_closeout.MulticoreEvidenceTest.
+
+import release_closeout.MulticoreEvidence.{matches_reports}.
+import std.core.String.
+import std.crypto.Hash.
+
+memory(): String -> "{\"schema\":\"terlan.vm-multicore-memory-model\",\"decision\":\"pass\"}".
+
+sanitizer(): String ->
+    "{\"schema\":\"terlan.vm-multicore-thread-sanitizer\",\"decision\":\"pass\"}".
+
+closeout(memory_source: String, sanitizer_source: String): String ->
+    String.concat(
+        [
+            "{\"schema\":\"terlan.vm-multicore-release-closeout\",\"decision\":\"pass\",",
+            "\"source_revision\":\"revision\",\"source_tree_sha256\":\"digest\",",
+            "\"evidence\":{\"memory_model\":{\"sha256\":\"",
+            Hash.sha256(memory_source),
+            "\"},\"thread_sanitizer\":{\"sha256\":\"",
+            Hash.sha256(sanitizer_source),
+            "\"}}}",
+        ],
+    ).
+
+@test
+pub matching_runtime_measurements_are_accepted(): Bool ->
+    matches_reports(closeout(memory(), sanitizer()), memory(), sanitizer()).
+
+@test
+pub changed_measurements_invalidate_the_report(): Bool ->
+    let report = closeout(memory(), sanitizer());
+    not matches_reports(report, String.append(memory(), "\n"), sanitizer())
+        and not matches_reports(report, memory(), String.append(sanitizer(), "\n")).
+
+@test
+pub failed_or_malformed_measurements_cannot_be_sealed(): Bool ->
+    let failed = String.replace(memory(), "pass", "fail");
+    not matches_reports(closeout(failed, sanitizer()), failed, sanitizer())
+        and not matches_reports(closeout(memory(), "bad"), memory(), "bad")
+        and not matches_reports("{}", memory(), sanitizer()).

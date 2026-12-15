@@ -387,19 +387,11 @@ pub(super) fn run_vm_performance_baseline(
 
     for size in MAP_BENCHMARK_SIZES {
         measurements.push(measure_vm_map_workload(*size, options.iterations)?);
-        measurements.push(measure_otp_map_workload(*size, options.iterations)?);
         assertions.push(assertion(
-            map_assertion_name(*size),
-            format!(
-                "Terlan VM flat map and OTP maps both completed insert, lookup, and persistent update workloads for {size} entries"
-            ),
+            vm_map_measurement_name(*size),
+            format!("Verified VM map insertion, lookup, and persistent update for {size} entries"),
         ));
     }
-    assert_vm_wins_large_map_reference_lane(&measurements)?;
-    assertions.push(assertion(
-        "terlan_vm_map_insert_lookup_update_size_5000_beats_otp",
-        "Terlan VM completed the 5,000-key map insert/lookup/private-update workload faster than the OTP reference lane",
-    ));
 
     measurements.push(measure_vm_collision_heavy_map_workload(options.iterations)?);
     assertions.push(assertion(
@@ -411,39 +403,27 @@ pub(super) fn run_vm_performance_baseline(
         MAP_STRESS_SIZE,
         options.iterations,
     )?);
-    measurements.push(measure_otp_shared_persistent_map_workload(
-        MAP_STRESS_SIZE,
-        options.iterations,
-    )?);
     assertions.push(assertion(
-        "map_shared_persistent_update_workload_matches_otp_size_5000",
-        "Terlan VM and OTP both completed shared persistent update workloads while preserving the original map",
+        vm_shared_persistent_map_measurement_name(MAP_STRESS_SIZE),
+        "Terlan VM completed shared persistent update workloads while preserving the original map",
     ));
 
     measurements.push(measure_vm_iterator_equality_rendering_map_workload(
         MAP_STRESS_SIZE,
         options.iterations,
     )?);
-    measurements.push(measure_otp_iterator_equality_rendering_map_workload(
-        MAP_STRESS_SIZE,
-        options.iterations,
-    )?);
     assertions.push(assertion(
-        "map_iterator_equality_rendering_workload_matches_otp_size_5000",
-        "Terlan VM and OTP both completed iterator/equality/rendering workloads for large maps",
+        vm_iterator_equality_rendering_map_measurement_name(MAP_STRESS_SIZE),
+        "Terlan VM completed iterator/equality/rendering workloads for large maps",
     ));
 
     measurements.push(measure_vm_mixed_map_workload(
         MAP_STRESS_SIZE,
         options.iterations,
     )?);
-    measurements.push(measure_otp_mixed_map_workload(
-        MAP_STRESS_SIZE,
-        options.iterations,
-    )?);
     assertions.push(assertion(
-        "map_mixed_insert_remove_update_workload_matches_otp_size_5000",
-        "Terlan VM and OTP both completed mixed insert/remove/update workloads for large maps",
+        vm_mixed_map_measurement_name(MAP_STRESS_SIZE),
+        "Terlan VM completed mixed insert/remove/update workloads for large maps",
     ));
 
     measurements.push(measure_repeated(

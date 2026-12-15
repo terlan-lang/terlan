@@ -142,7 +142,7 @@ pub (vector: Vector[T]) to_list(): List[T].
  * Transformation: delegates `IndexGet.get_at` to the native vector receiver
  * method so `vector[index]` remains trait-backed.
  */
-pub impl IndexGet[Vector[T], Int, T] for Vector[T] {
+pub impl IndexGet[Int, T] for Vector[T] {
     (vector: Vector[T]) get_at(index: Int): T ->
         vector.get_at(index).
 }.
@@ -154,7 +154,7 @@ pub impl IndexGet[Vector[T], Int, T] for Vector[T] {
  * Output: `Unit` after updating the indexed value.
  * Transformation: delegates to the native mutable receiver operation.
  */
-pub impl IndexSet[Vector[T], Int, T] for Vector[T] {
+pub impl IndexSet[Int, T] for Vector[T] {
     (mut vector: Vector[T]) set_at(index: Int, value: T): Unit ->
         vector.set_at(index, value).
 }.
@@ -169,7 +169,7 @@ pub trait ToVector[Source, T] {
 /**
  * Enables `to_vector()` chaining on a portable list.
  */
-pub impl ToVector[List[T], T] for List[T] {
+pub impl ToVector[T] for List[T] {
     (values: List[T]) to_vector(): Vector[T] ->
         from_list(values).
 }.

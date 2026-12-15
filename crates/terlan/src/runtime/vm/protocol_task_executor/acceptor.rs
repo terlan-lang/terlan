@@ -14,6 +14,9 @@ use super::{
 
 #[derive(Default)]
 pub(super) struct VmProtocolCapacity {
+    pub(super) draining: AtomicBool,
+    pub(super) listener_closed: AtomicBool,
+    pub(super) stopping: AtomicBool,
     pub(super) waiting: AtomicBool,
     notification_epoch: AtomicUsize,
     wakers: Mutex<Vec<Arc<MioWaker>>>,

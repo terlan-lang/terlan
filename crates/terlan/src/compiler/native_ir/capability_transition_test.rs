@@ -165,3 +165,23 @@ fn caller_completion_frames_keep_continuation_growth_linear() {
     emit_native_application_object("native_completion_frames", &modules)
         .expect("emit linear completion-frame chain");
 }
+
+#[test]
+fn suspending_alias_keeps_inline_record_arguments_before_resuming() {
+    let modules = lower_application(
+        r#"
+module alias_resume.
+type Measurement = {name: String, count: Int,}.
+report(item: Measurement): Unit -> std.io.Console.println(item.name).
+pub run(): Unit ->
+    let callback = report;
+    let _result = callback({name: "verified", count: 7});
+    std.io.Console.println("done").
+"#,
+    );
+    assert!(modules
+        .iter()
+        .flat_map(|module| &module.continuations)
+        .any(|entry| entry.source_function == "run"));
+    emit_native_application_object("alias_resume", &modules).expect("emit resuming alias call");
+}

@@ -6,6 +6,7 @@ mod matching;
 mod selection;
 
 pub use matching::{match_route_pattern, RoutePatternMatch, RouteScore};
+pub(crate) use selection::select_route_exact;
 pub use selection::{route_param_argument, select_route, SelectedRoute};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

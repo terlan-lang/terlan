@@ -61,11 +61,12 @@ pub(super) fn handle_reply(
             validate_request_id(request_id, prepared.request_id)?;
             validate_owner_id(owner_id, prepared.owner_id)?;
             validate_transition_arguments(&operation, &arguments)?;
-            resume_count = resume_count.saturating_add(1);
-            let resume_limit = max_native_resume_count();
-            if resume_count > resume_limit {
-                return Err(format!("error[pure_native_resume_budget]: native call exceeded {resume_limit} continuation resumes at {continuation_id} while executing {operation:?}"));
-            }
+            resume_count = next_resume_count(
+                resume_count,
+                max_native_resume_count(),
+                continuation_id,
+                &operation,
+            )?;
             let continuations = prepared.continuations.as_ref().ok_or_else(|| "error[pure_native_continuation_metadata]: transition has no admitted continuation table".to_string())?;
             let continuation = continuations.get(continuation_id).ok_or_else(|| format!("error[pure_native_continuation_unknown]: image yielded undeclared continuation {continuation_id}"))?;
             if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some()
@@ -119,4 +120,21 @@ pub(super) fn handle_reply(
         }
         _ => Err("error[pure_native_continuation_reply]: unexpected control frame".to_string()),
     }
+}
+
+pub(super) fn next_resume_count(
+    count: usize,
+    limit: usize,
+    continuation_id: u64,
+    operation: &TvmTransitionOperation,
+) -> Result<usize, String> {
+    if count >= limit {
+        return Err(format!(
+            "error[pure_native_resume_budget]: native call exceeded {limit} continuation resumes at {continuation_id} while executing {operation:?}. \
+             Split long reductions into batches and carry the accumulator across batches. \
+             A completed capability, timer or receive starts a new interval. \
+             Yield and pending retries do not reset the count."
+        ));
+    }
+    Ok(count + 1)
 }

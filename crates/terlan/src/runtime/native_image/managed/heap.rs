@@ -22,8 +22,7 @@ mod object_table;
 #[path = "heap/support.rs"]
 mod support;
 use descriptor_cache::{
-    SequenceDescriptorCacheEntry, SpecializedDescriptorCacheEntry,
-    MAX_CACHED_AGGREGATE_DESCRIPTORS, MAX_CACHED_SEQUENCE_DESCRIPTORS,
+    SequenceDescriptorCacheEntry, SpecializedDescriptorCacheEntry, MAX_CACHED_SEQUENCE_DESCRIPTORS,
     MAX_CACHED_SPECIALIZED_DESCRIPTORS, OWNER_DESCRIPTOR_CACHE,
 };
 use object_table::{ObjectMetadata, ObjectTable};
@@ -311,28 +310,14 @@ impl ActorHeap {
         Ok(offset..offset + size)
     }
 
-    /// Localizes an image-shared aggregate descriptor once per actor heap.
+    /// Localizes an image-shared aggregate descriptor on the shard owner thread.
     pub(super) fn allocate_shared_aggregate<T>(
         &mut self,
         descriptor: &Arc<ManagedTypeDescriptor>,
         references: &[(usize, TvmRef<()>)],
         initialize: impl FnOnce(&mut [u8]) -> Result<(), ManagedMemoryError>,
     ) -> Result<TvmRef<T>, ManagedMemoryError> {
-        let local = OWNER_DESCRIPTOR_CACHE.with(|cache| {
-            let mut cache = cache.borrow_mut();
-            cache
-                .aggregate
-                .iter()
-                .find(|local| local.fingerprint() == descriptor.fingerprint())
-                .cloned()
-                .unwrap_or_else(|| {
-                    let local = Arc::new(descriptor.as_ref().clone());
-                    if cache.aggregate.len() < MAX_CACHED_AGGREGATE_DESCRIPTORS {
-                        cache.aggregate.push(Arc::clone(&local));
-                    }
-                    local
-                })
-        });
+        let local = OWNER_DESCRIPTOR_CACHE.with(|cache| cache.borrow_mut().aggregate(descriptor));
         self.allocate_initialized(local, references, initialize)
     }
 
@@ -441,11 +426,21 @@ impl ActorHeap {
     }
 
     /// Resolves one object once and borrows both its descriptor and payload.
+    #[inline]
     pub(super) fn descriptor_and_payload<T>(
         &self,
         reference: TvmRef<T>,
     ) -> Result<(&ManagedTypeDescriptor, &[u8]), ManagedMemoryError> {
-        let offset = self.decode_reference_offset(reference.erase().encoded().get())?;
+        self.resolve_object(reference.erase())
+    }
+
+    /// Share the lookup across pointee types. Erasure preserves the owner,
+    /// generation and offset, which still require validation on every read.
+    fn resolve_object(
+        &self,
+        reference: TvmRef<()>,
+    ) -> Result<(&ManagedTypeDescriptor, &[u8]), ManagedMemoryError> {
+        let offset = self.decode_reference_offset(reference.encoded().get())?;
         let metadata = self
             .objects
             .get(&offset)
@@ -728,17 +723,21 @@ impl ActorHeap {
     fn decode_reference_offset(&self, encoded: usize) -> Result<usize, ManagedMemoryError> {
         let token = (encoded >> TOKEN_SHIFT) as u32;
         if token != self.token {
-            return if self.latest_retired_token == Some(token)
-                || self.retired_tokens.contains(&token)
-            {
-                Err(ManagedMemoryError::StaleReference)
-            } else {
-                Err(ManagedMemoryError::CrossActorReference)
-            };
+            return Err(self.inactive_token_error(token));
         }
         (encoded & OFFSET_MASK)
             .checked_sub(1)
             .ok_or(ManagedMemoryError::UnknownReference)
+    }
+
+    /// Only a token mismatch requires searching the retired generations.
+    #[cold]
+    fn inactive_token_error(&self, token: u32) -> ManagedMemoryError {
+        if self.latest_retired_token == Some(token) || self.retired_tokens.contains(&token) {
+            ManagedMemoryError::StaleReference
+        } else {
+            ManagedMemoryError::CrossActorReference
+        }
     }
 
     /// Creates a typed reference to an existing active-space object.

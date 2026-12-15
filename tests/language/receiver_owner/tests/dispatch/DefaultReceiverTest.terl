@@ -1,0 +1,21 @@
+module dispatch.DefaultReceiverTest.
+
+import dispatch.DefaultValues.{Keep, Original, Replacement, echo, forward}.
+
+@test
+pub default_receiver_supplies_generic_argument(): Bool ->
+    let item = Original(number = 7);
+    let result = echo(item.keep());
+    result.number == 7.
+
+@test
+pub default_receiver_survives_generic_forwarding(): Bool ->
+    let item = Original(number = 12);
+    let result = forward(item);
+    result.number == 12.
+
+@test
+pub explicit_receiver_overrides_default(): Bool ->
+    let item = Replacement(number = 2);
+    let result = forward(item);
+    result.number == 3.

@@ -25,7 +25,9 @@ use super::project_context::{
 use super::style::TestOutputStyle;
 use super::vm_runner::run_discovered_terlan_vm_tests;
 use crate::commands::build::vm_artifact::native_debug::NativeDebugInput;
-use crate::commands::build::vm_artifact::native_image::compile_test_native_image_owned;
+use crate::commands::build::vm_artifact::native_image::{
+    compile_test_native_image_owned, TestImageOptions,
+};
 use crate::validation::target_profile::TargetProfile;
 use crate::CliState;
 
@@ -80,17 +82,14 @@ pub(super) fn run_js_test_files(
             .filter(|support| test_file_group(support) == group)
             .cloned()
             .collect::<Vec<_>>();
-        let discovered_context = match discover_test_project_context_with_support(
-            &files[0],
-            &group_support,
-            state.cache_dir.as_ref(),
-        ) {
-            Ok(context) => context,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+        let discovered_context =
+            match discover_test_project_context_with_support(&files[0], &group_support, &state) {
+                Ok(context) => context,
+                Err(message) => {
+                    eprintln!("{message}");
+                    return ExitCode::from(1);
+                }
+            };
         let cache_root = result_cache_root(discovered_context.as_ref(), &state);
         let fingerprint_base = if cache_enabled {
             match test_result_fingerprint_base(discovered_context.as_ref(), &state, &target, &files)
@@ -248,8 +247,8 @@ pub(super) fn run_terlan_vm_test_files(
     finish_declaration_coverage(
         status,
         args.coverage_threshold,
-        coverage.as_ref(),
-        !args.coverage_sources.is_empty(),
+        coverage,
+        &args.coverage_sources,
     )
 }
 
@@ -460,17 +459,14 @@ fn run_terlan_vm_test_file_group(
     let Some(first_file) = files.first() else {
         return ExitCode::SUCCESS;
     };
-    let discovered_context = match discover_test_project_context_with_support(
-        first_file,
-        support_files,
-        state.cache_dir.as_ref(),
-    ) {
-        Ok(context) => context,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
+    let discovered_context =
+        match discover_test_project_context_with_support(first_file, support_files, &state) {
+            Ok(context) => context,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+        };
     let cache_enabled = !args.coverage
         && !args.benchmark
         && !args.no_run
@@ -710,7 +706,10 @@ fn run_terlan_vm_test_file_group(
                 image_cores,
                 &test_roots,
                 &debug_inputs,
-                true,
+                TestImageOptions {
+                    incremental: true,
+                    explicit_coverage: !args.coverage_sources.is_empty(),
+                },
             )
         }) {
             Ok(image) => image,

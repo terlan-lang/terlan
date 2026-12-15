@@ -247,3 +247,137 @@ fn rejected_values_are_replaced_only_after_successful_recomputation() {
         ("second".to_owned(), CacheStatus::Hit)
     );
 }
+
+#[test]
+fn a_scan_keeps_later_hits_when_the_first_entry_was_evicted() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("sources.sqlite3");
+    let cache = DiskSourceCache::open(&path, b"rev", 3, 4096).unwrap();
+    for source in [b"a", b"b", b"c", b"d"] {
+        value(&cache, b"path", source);
+    }
+    let mut scan = cache.scan();
+    for source in [b"a", b"b", b"c", b"d"] {
+        let (text, status) = scan
+            .get_or_try_insert(b"path", source, || {
+                assert_eq!(source, b"a");
+                Ok::<_, ()>(String::from("a"))
+            })
+            .unwrap();
+        assert_eq!(text.as_bytes(), source);
+        assert_eq!(
+            status,
+            if source == b"a" {
+                CacheStatus::Miss
+            } else {
+                CacheStatus::Hit
+            }
+        );
+    }
+    scan.finish();
+    assert_eq!(value(&cache, b"path", b"a").1, CacheStatus::Hit);
+    assert_eq!(value(&cache, b"path", b"b").1, CacheStatus::Miss);
+}
+
+#[test]
+fn cold_scans_bound_pending_and_persisted_artifacts() {
+    let root = tempfile::tempdir().unwrap();
+    for (entries, bytes) in [(2, 512), (32, 12)] {
+        let path = root.path().join(entries.to_string());
+        let cache = DiskSourceCache::open(&path, b"rev", entries, bytes).unwrap();
+        let mut scan = cache.scan();
+        for id in 0..15u8 {
+            let result =
+                scan.get_or_try_insert(b"path", &[id], || Ok::<_, ()>(String::from("test")));
+            assert_eq!(result.unwrap().1, CacheStatus::Miss);
+            assert!(scan.bytes <= bytes);
+            assert!(scan.pending.len() <= entries);
+        }
+        scan.finish();
+        let limits: (i64, i64) = cache
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*), sum(length(payload)) FROM artifacts",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(limits, (2, 12));
+    }
+}
+
+#[test]
+fn failed_and_unfinished_scans_cannot_publish_partial_results() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = DiskSourceCache::open(&root.path().join("cache"), b"rev", 32, 4096).unwrap();
+    let mut scan = cache.scan();
+    let failure = scan.get_or_try_insert::<String, _>(b"path", b"a", || Err("failure"));
+    assert_eq!(failure, Err("failure"));
+    let _ = scan
+        .get_or_try_insert(b"path", b"b", || Ok::<_, ()>(String::from("b")))
+        .unwrap();
+    drop(scan);
+    for key in [b"a", b"b"] {
+        assert_eq!(value(&cache, b"path", key).1, CacheStatus::Miss);
+    }
+}
+
+#[test]
+fn scan_refreshes_hits_together_in_visit_order() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("cache");
+    let cache = DiskSourceCache::open(&path, b"rev", 4, 4096).unwrap();
+    for key in [b"a", b"b", b"c", b"d"] {
+        value(&cache, b"path", key);
+    }
+    let observer = Connection::open(&path).unwrap();
+    let newest = || -> i64 {
+        observer
+            .query_row("SELECT max(used) FROM artifacts", [], |row| row.get(0))
+            .unwrap()
+    };
+    let initial = newest();
+    let mut scan = cache.scan();
+    for key in [b"b", b"a", b"c"] {
+        assert_eq!(
+            scan.get_or_try_insert(b"path", key, || Err::<String, _>(()))
+                .unwrap()
+                .1,
+            CacheStatus::Hit
+        );
+        assert_eq!(newest(), initial);
+    }
+    scan.finish();
+    assert_eq!(newest(), initial + 3);
+    value(&cache, b"path", b"e");
+    value(&cache, b"path", b"f");
+    for key in [b"a", b"c", b"e", b"f"] {
+        assert_eq!(value(&cache, b"path", key).1, CacheStatus::Hit);
+    }
+    assert_eq!(value(&cache, b"path", b"b").1, CacheStatus::Miss);
+}
+
+#[test]
+fn a_failed_batch_neither_leaks_partial_writes_nor_loses_producer_results() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = DiskSourceCache::open(&root.path().join("cache"), b"rev", 8, 4096).unwrap();
+    cache.connection.lock().unwrap().execute_batch(
+        "CREATE TRIGGER fail_second BEFORE INSERT ON artifacts WHEN (SELECT count(*) FROM artifacts) = 1
+         BEGIN SELECT RAISE(ABORT, 'failed batch'); END;"
+    ).unwrap();
+    let mut scan = cache.scan();
+    for key in [b"a", b"b"] {
+        assert_eq!(
+            scan.get_or_try_insert(b"path", key, || Ok::<_, ()>(7)),
+            Ok((7, CacheStatus::Miss))
+        );
+    }
+    scan.finish();
+    let connection = cache.connection.lock().unwrap();
+    let count: i64 = connection
+        .query_row("SELECT count(*) FROM artifacts", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}

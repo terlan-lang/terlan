@@ -25,6 +25,9 @@ machinery.
   collection-pause, actor-churn, and mixed-tail runtime workloads.
 - `vm_artifact.rs`: compiler-emitted native image build/load probes and
   correctness-checked VM process primitives.
+- `map_workloads.rs` measures native map lookup, persistent updates,
+  collisions, iteration and mixed edits. Each workload checks its results
+  before the harness reports timings.
 - `managed_heap.rs`: safe benchmark embedding of the canonical actor heap,
   layout, root, and mailbox modules; it defines no benchmark-only VM types.
 - `scripts/benchmarks/protocol/`: fixed workload/seed definitions, comparison
@@ -106,9 +109,12 @@ Important invariants:
   attribution report is not production per-phase timing evidence.
 - `http-aot-performance-self-test` validates timing, comparison, fingerprint,
   and incomplete-evidence handling without requiring a loopback socket.
-- `make tvm-aot-http-performance-check` is a manually requested diagnostic. It
-  records native-lane latency, throughput, peak resident memory, and
-  generation-reload ratios; it is not a release or publication prerequisite.
+- Run `make tvm-aot-http-performance-record` on a known native build and save
+  `target/quality/http-native-aot-performance.json` under a separate path.
+  On the same machine, run
+  `make tvm-aot-http-performance-check TERLAN_BENCH_HTTP_BASELINE_REPORT=/path/to/baseline.json`
+  to measure the candidate and compare both reports under the same policy.
+  These diagnostics run independently of publication.
 - `make tvm-http-paired-performance-check` rotates all six
   native-AOT/Axum/plain-Hyper orders, validates every route and payload with
   maintained `curl` and `wrk`, and records deterministic 10,000-resample

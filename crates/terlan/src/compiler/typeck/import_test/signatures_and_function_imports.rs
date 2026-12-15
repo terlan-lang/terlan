@@ -490,6 +490,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         fresh_type_var_floor: 0,
         next_inference_var: &next_inference_var,
         current_module: "",
+        local_valued_unions: &HashMap::new(),
         sql_verifier: None,
         database_schema: None,
         local_fns: &empty_fns,
@@ -799,7 +800,7 @@ fn imported_member_type_does_not_shadow_same_provider_trait() {
         "module fixture.Consumer.\n\
          import fixture.Ordering.{Ordering}.\n\
          import fixture.Ordering.Comparison.\n\
-         pub compare[T: Ordering[T]](left: T, right: T): Comparison ->\n\
+         pub compare[T: Ordering](left: T, right: T): Comparison ->\n\
              Ordering.compare(left, right).\n",
     )
     .expect("ordering consumer");
@@ -939,7 +940,7 @@ pub trait Enumerable[C[_]] {\n\
     (collection: C[T]) each[T](cb: (T) -> Unit): Unit.\n\
 }.\n\
 private_helper(value: Int): Int.\n\
-pub impl Enumerable[List] for List {\n\
+pub impl Enumerable for List {\n\
     (collection: List[T]) each(cb: (T) -> Unit): Unit.\n\
 }.\n\
 ";

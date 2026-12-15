@@ -12,6 +12,7 @@ use super::{Key, LimitedBytes};
 
 const APPLICATION_ID: i32 = 0x5453_4331;
 const SCHEMA: &str = "terlan-source-artifact-v1";
+const WRITE_BATCH: usize = 256;
 const MAX_ENTRY_BYTES: usize = 16 * 1024 * 1024;
 
 /// Whether a persistent artifact supplied this result.
@@ -125,6 +126,40 @@ impl DiskSourceCache {
     where
         T: Serialize + DeserializeOwned + PartialEq,
     {
+        self.lookup(
+            context,
+            source,
+            accept,
+            produce,
+            |key, payload| match payload {
+                Some(bytes) => self.publish(&[], &[(key, bytes)]),
+                None => self.publish(&[key], &[]),
+            },
+        )
+    }
+
+    /// Delay publication while scanning inputs in a stable order. Otherwise a
+    /// few early misses can evict every later hit in a nearly full cache.
+    pub fn scan(&self) -> DiskSourceScan<'_> {
+        DiskSourceScan {
+            cache: self,
+            pending: Vec::new(),
+            touched: Vec::new(),
+            bytes: 0,
+        }
+    }
+
+    fn lookup<T, E>(
+        &self,
+        context: &[u8],
+        source: &[u8],
+        accept: impl FnOnce(&T) -> bool,
+        produce: impl FnOnce() -> Result<T, E>,
+        publish: impl FnOnce(Key, Option<Vec<u8>>),
+    ) -> Result<(T, CacheStatus), E>
+    where
+        T: Serialize + DeserializeOwned + PartialEq,
+    {
         let mut digest = Sha256::new();
         for field in [SCHEMA.as_bytes(), self.revision.as_slice(), context, source] {
             digest.update((field.len() as u64).to_le_bytes());
@@ -132,6 +167,7 @@ impl DiskSourceCache {
         }
         let key: Key = digest.finalize().into();
         if let Some(value) = self.load(&key).filter(accept) {
+            publish(key, None);
             return Ok((value, CacheStatus::Hit));
         }
         let value = produce()?;
@@ -142,7 +178,7 @@ impl DiskSourceCache {
         if serde_json::to_writer(&mut encoded, &value).is_ok()
             && serde_json::from_slice::<T>(&encoded.bytes).is_ok_and(|decoded| decoded == value)
         {
-            self.store(&key, &encoded.bytes);
+            publish(key, Some(encoded.bytes));
         }
         Ok((value, CacheStatus::Miss))
     }
@@ -156,52 +192,130 @@ impl DiskSourceCache {
         if artifact_checksum(key, &payload).as_slice() != checksum {
             return None;
         }
-        let value = serde_json::from_slice(&payload).ok()?;
-        if let Ok(connection) = self.connection.lock() {
-            let _ = connection.execute(
-                "UPDATE artifacts SET used = (SELECT coalesce(max(used), 0) + 1 FROM artifacts) WHERE identity = ?1",
-                [key.as_slice()],
-            );
-        }
-        Some(value)
+        serde_json::from_slice(&payload).ok()
     }
 
-    fn store(&self, key: &Key, payload: &[u8]) {
-        let Ok(mut connection) = self.connection.lock() else {
-            return;
-        };
-        let Ok(transaction) = connection.transaction() else {
-            return;
-        };
-        let checksum = artifact_checksum(key, payload);
-        if transaction
-            .execute(
-                "INSERT OR REPLACE INTO artifacts(identity, payload, checksum, used)
-             VALUES (?1, ?2, ?3, (SELECT coalesce(max(used), 0) + 1 FROM artifacts))",
-                params![key.as_slice(), payload, checksum.as_slice()],
-            )
-            .is_err()
-        {
-            return;
+    /// Keep transactions short. No SQL lock spans a producer, a validation
+    /// callback, or a source read. Failures leave the computed value usable.
+    fn publish(&self, touched: &[Key], pending: &[(Key, Vec<u8>)]) {
+        if let Ok(mut connection) = self.connection.lock() {
+            let _ = self.write_batch(&mut connection, touched, pending);
         }
-        loop {
-            let Ok((entries, bytes)) = transaction.query_row(
+    }
+
+    fn write_batch(
+        &self,
+        connection: &mut Connection,
+        touched: &[Key],
+        pending: &[(Key, Vec<u8>)],
+    ) -> rusqlite::Result<()> {
+        let transaction = connection.transaction()?;
+        if !touched.is_empty() {
+            let mut update = transaction.prepare_cached(
+                "UPDATE artifacts SET used = (SELECT coalesce(max(used), 0) + 1 FROM artifacts) WHERE identity = ?1",
+            )?;
+            for key in touched {
+                update.execute([key.as_slice()])?;
+            }
+        }
+        if !pending.is_empty() {
+            let mut insert = transaction.prepare_cached(
+                "INSERT OR REPLACE INTO artifacts(identity, payload, checksum, used)
+                 VALUES (?1, ?2, ?3, (SELECT coalesce(max(used), 0) + 1 FROM artifacts))",
+            )?;
+            for (key, payload) in pending {
+                let checksum = artifact_checksum(key, payload);
+                insert.execute(params![key.as_slice(), payload, checksum.as_slice()])?;
+            }
+            let (mut entries, mut bytes): (i64, i64) = transaction.query_row(
                 "SELECT count(*), coalesce(sum(length(payload)), 0) FROM artifacts",
                 [],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
-            ) else {
-                return;
-            };
-            if usize::try_from(entries).is_ok_and(|count| count <= self.max_entries)
-                && usize::try_from(bytes).is_ok_and(|count| count <= self.max_bytes)
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            while entries > i64::try_from(self.max_entries).unwrap_or(i64::MAX)
+                || bytes > i64::try_from(self.max_bytes).unwrap_or(i64::MAX)
             {
-                break;
+                let removed: i64 = transaction.query_row(
+                    "DELETE FROM artifacts WHERE identity = (SELECT identity FROM artifacts ORDER BY used, identity LIMIT 1) RETURNING length(payload)",
+                    [],
+                    |row| row.get(0),
+                )?;
+                entries -= 1;
+                bytes -= removed;
             }
-            if transaction.execute(
-                "DELETE FROM artifacts WHERE identity = (SELECT identity FROM artifacts ORDER BY used, identity LIMIT 1)", [],
-            ).is_err() { return; }
         }
-        let _ = transaction.commit();
+        transaction.commit()
+    }
+}
+
+/// A single pass over distinct inputs. Pending entries are write-only until
+/// flushed. Dropping an unfinished scan discards its remaining publications.
+#[must_use = "finish the scan to publish the remaining artifacts"]
+pub struct DiskSourceScan<'a> {
+    cache: &'a DiskSourceCache,
+    pending: Vec<(Key, Vec<u8>)>,
+    touched: Vec<Key>,
+    bytes: usize,
+}
+
+impl DiskSourceScan<'_> {
+    /// Apply the usual integrity and round-trip checks. Keep at most one
+    /// maximum entry's worth of serialized bytes and at most the cache's
+    /// entry limit pending. A large cold pass publishes in bounded chunks.
+    pub fn get_or_try_insert<T, E>(
+        &mut self,
+        context: &[u8],
+        source: &[u8],
+        produce: impl FnOnce() -> Result<T, E>,
+    ) -> Result<(T, CacheStatus), E>
+    where
+        T: Serialize + DeserializeOwned + PartialEq,
+    {
+        self.cache.lookup(
+            context,
+            source,
+            |_| true,
+            produce,
+            |key, payload| {
+                let Some(payload) = payload else {
+                    self.touched.push(key);
+                    if self.touched.len() == WRITE_BATCH.min(self.cache.max_entries) {
+                        self.flush_hits();
+                    }
+                    return;
+                };
+                let limit = self.cache.max_bytes.min(MAX_ENTRY_BYTES);
+                if self.pending.len() == self.cache.max_entries
+                    || payload.len() > limit - self.bytes
+                {
+                    self.flush();
+                }
+                self.bytes += payload.len();
+                self.pending.push((key, payload));
+            },
+        )
+    }
+
+    // Touch existing entries first, without evicting any later inputs.
+    fn flush_hits(&mut self) {
+        if !self.touched.is_empty() {
+            self.cache.publish(&self.touched, &[]);
+            self.touched.clear();
+        }
+    }
+
+    fn flush(&mut self) {
+        self.flush_hits();
+        for batch in self.pending.chunks(WRITE_BATCH) {
+            self.cache.publish(&[], batch);
+        }
+        self.pending.clear();
+        self.bytes = 0;
+    }
+
+    /// Publish remaining successful parses in scan order.
+    pub fn finish(mut self) {
+        self.flush();
     }
 }
 

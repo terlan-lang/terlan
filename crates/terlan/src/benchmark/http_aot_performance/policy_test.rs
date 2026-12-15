@@ -1,103 +1,99 @@
 //! Tests for the versioned HTTP AOT performance budget.
 
 use super::*;
-use crate::benchmark::http_aot_performance::{fixture_report, HttpExecutionLane};
+use crate::benchmark::http_aot_performance::fixture_report;
 
 #[test]
 fn canonical_policy_accepts_equal_complete_reports() {
     let policy = canonical_policy().expect("canonical policy");
-    validate_performance(
-        &fixture_report(HttpExecutionLane::CheckedCoreir),
-        &fixture_report(HttpExecutionLane::NativeAot),
-        &policy,
-    )
-    .expect("equal reports fit budget");
+    validate_performance(&fixture_report(), &fixture_report(), &policy)
+        .expect("equal reports fit budget");
 }
 
 #[test]
 fn performance_policy_rejects_every_over_budget_dimension() {
     let policy = canonical_policy().expect("canonical policy");
-    let checked = fixture_report(HttpExecutionLane::CheckedCoreir);
+    let checked = fixture_report();
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.sequential.p50_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("sequential_p50"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.sequential.p95_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("sequential_p95"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.sequential.p99_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("sequential_p99"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.sequential.throughput_requests_per_second /= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("sequential_throughput"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.pressure.timing.p50_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("pressure_p50"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.pressure.timing.p95_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("pressure_p95"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.pressure.timing.p99_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("pressure_p99"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.pressure.timing.throughput_requests_per_second /= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("pressure_throughput"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.longevity.timing.p50_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("longevity_p50"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.longevity.timing.p95_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("longevity_p95"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.longevity.timing.p99_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("longevity_p99"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.longevity.timing.throughput_requests_per_second /= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("longevity_throughput"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.allocation.peak_observed_bytes = Some(3);
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()
         .contains("peak_rss"));
 
-    let mut native = fixture_report(HttpExecutionLane::NativeAot);
+    let mut native = fixture_report();
     native.generation_overlap.reload_latency_ns *= 2;
     assert!(validate_performance(&checked, &native, &policy)
         .unwrap_err()

@@ -73,14 +73,101 @@ impl PureNativeCapabilityWait {
 }
 
 impl PureNativeExecutionShard {
+    /// Cleanup wakes this task; an ended actor makes its pending host wait obsolete.
+    pub(crate) fn register_resident_waker(
+        &mut self,
+        owner: VmProcessId,
+        waker: &std::task::Waker,
+    ) -> Result<bool, String> {
+        self.require_active_epoch("register_resident_waker")?;
+        if !self.actors.is_alive(owner)
+            || self
+                .actors
+                .processes()
+                .get(owner)
+                .is_some_and(|process| process.is_cancellation_requested())
+        {
+            return Ok(false);
+        }
+        self.execution.register_mailbox_waker(owner.as_u64(), waker);
+        Ok(true)
+    }
+
+    pub(crate) fn register_mailbox_waker(
+        &mut self,
+        owner: VmProcessId,
+        waker: &std::task::Waker,
+    ) -> Result<(), String> {
+        self.require_active_epoch("register_mailbox_waker")?;
+        if !self.actors.is_alive(owner) {
+            return Err("error[execution_shard.host_wait]: actor has already exited".into());
+        }
+        self.ensure_owner_not_cancelled(owner)?;
+        self.execution.register_mailbox_waker(owner.as_u64(), waker);
+        Ok(())
+    }
+
+    pub(crate) fn clear_mailbox_waker(&mut self, owner: VmProcessId) {
+        self.execution.clear_mailbox_waker(owner.as_u64());
+    }
+
+    pub(crate) fn enable_spawned_host_scheduling(&mut self) {
+        self.execution.host_schedules_spawned_work = true;
+    }
+
+    /// Transfers a spawned actor wait without changing its request ownership.
+    pub(crate) fn take_spawned_host_suspension(&mut self) -> Option<PureNativeSuspension> {
+        let actors = &self.actors;
+        self.execution
+            .take_resident_suspension_matching(|owner, operation| {
+                if !matches!(
+                    operation,
+                    crate::runtime::native_image::control::TvmTransitionOperation::Capability
+                        | crate::runtime::native_image::control::TvmTransitionOperation::Timer
+                        | crate::runtime::native_image::control::TvmTransitionOperation::Receive
+                        | crate::runtime::native_image::control::TvmTransitionOperation::Yield
+                ) {
+                    return false;
+                }
+                VmProcessId::from_native_owner(owner)
+                    .ok()
+                    .and_then(|owner| actors.processes().get(owner))
+                    .is_some_and(|process| !process.is_cancellation_requested())
+            })
+    }
+
+    pub(crate) fn park_resident_call(
+        &mut self,
+        suspension: PureNativeSuspension,
+    ) -> Result<(), String> {
+        self.execution.park_resident_suspension(suspension)
+    }
+
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Claims one spawned actor capability suspension for helper dispatch.
     pub(crate) fn take_resident_capability_call(
         &mut self,
+        mut on_cancel: impl FnMut(VmProcessId),
     ) -> Result<Option<(VmProcessId, PureNativeSuspension, PureNativeCapabilityWait)>, String> {
-        let Some(suspension) = self.execution.take_resident_capability_suspension() else {
-            return Ok(None);
+        // A sibling can cancel a parked child between helper turns. Retire
+        // the child before dispatch without failing the unrelated root call.
+        let (owner, suspension) = loop {
+            let processes = self.actors.processes();
+            let Some(suspension) = self.execution.take_resident_capability_suspension(|id| {
+                VmProcessId::from_native_owner(id)
+                    .ok()
+                    .and_then(|owner| processes.get(owner))
+                    .is_some_and(|process| process.is_cancellation_requested())
+            }) else {
+                return Ok(None);
+            };
+            let owner = VmProcessId::from_native_owner(suspension.owner_id())?;
+            if self.ensure_owner_not_cancelled(owner).is_ok() {
+                break (owner, suspension);
+            }
+            self.finish_owner(owner, VmExitReason::Killed)?;
+            on_cancel(owner);
         };
-        let owner = VmProcessId::from_native_owner(suspension.owner_id())?;
         let wait = match self.begin_capability_call(owner, &suspension) {
             Ok(wait) => wait,
             Err(error) => {
@@ -103,6 +190,7 @@ impl PureNativeExecutionShard {
         suspension: &PureNativeSuspension,
     ) -> Result<PureNativeCapabilityWait, String> {
         let epoch = self.require_active_epoch("begin_capability_call")?;
+        self.ensure_owner_not_cancelled(owner)?;
         let request = {
             let mut context = PureNativeExecutionContext::new(owner, &mut self.execution);
             let request = self
@@ -221,6 +309,7 @@ impl PureNativeExecutionShard {
         Ok(execution)
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Resumes a spawned actor capability and drives it until it parks or exits.
     pub(crate) fn resume_resident_capability_value_call(
         &mut self,
@@ -233,6 +322,7 @@ impl PureNativeExecutionShard {
         self.drive_resident_capability_execution(owner, execution)
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Resumes a spawned built-in capability and drives it until it parks or exits.
     pub(crate) fn resume_resident_capability_call(
         &mut self,
@@ -245,6 +335,7 @@ impl PureNativeExecutionShard {
         self.drive_resident_capability_execution(owner, execution)
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Settles one capability completion inside its spawned actor lifecycle.
     fn drive_resident_capability_execution(
         &mut self,

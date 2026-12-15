@@ -209,15 +209,17 @@ pub(crate) fn collect_syntax_kind_diagnostics(
             } => {
                 let local_kinds = HashMap::new();
                 let local_variances = HashMap::new();
-                collect_kind_diagnostic_for_syntax_type(
-                    trait_ref,
-                    trait_signatures,
-                    &type_constructor_arities,
-                    &type_constructor_variances,
-                    &local_kinds,
-                    &local_variances,
-                    &mut diagnostics,
-                );
+                if !super::rejected_trait_reference(resolved, trait_ref) {
+                    collect_kind_diagnostic_for_syntax_type(
+                        trait_ref,
+                        trait_signatures,
+                        &type_constructor_arities,
+                        &type_constructor_variances,
+                        &local_kinds,
+                        &local_variances,
+                        &mut diagnostics,
+                    );
+                }
                 collect_kind_diagnostic_for_syntax_type(
                     for_type,
                     trait_signatures,

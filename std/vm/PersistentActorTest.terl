@@ -3,6 +3,14 @@ module std.vm.PersistentActorTest.
 import std.vm.PersistentActor.
 import std.vm.PersistentActor.{ActorFamilyRetentionDefaults, ActorId, AuditRetentionPlan, DurableAdapterSchemaMetadata, EventVariantSchemaId, MailboxCheckpoint, MailboxRestorePlan, MigrationRollbackPlan, ModelSyncRetentionContinuityPlan, PackageMigrationRegistration, PackageRetentionPolicyBinding, PackageStoreBinding, Persistable, PersistentActorDeclaration, RedactionPolicy, ReplayPlan, ResourceCheckpoint, ResourceRestorePlan, RetentionPolicy, SchemaDeclaration, SchemaId, SnapshotPlan, TimerCheckpoint, TimerRestorePlan}.
 
+persist_value[T](state: Persistable[T]): T ->
+    state.persist().
+
+@test
+pub persistence_preserves_the_actor_state(): Bool ->
+    let state = {"paid", 42};
+    persist_value(state) == state.
+
 pub order_actor(): ActorId ->
     PersistentActor.actor_id("OrderActor", "order-100").
 
@@ -20,55 +28,55 @@ pub accepts_replay_plan(plan: ReplayPlan): Bool ->
 pub accepts_resource_restore(checkpoint: ResourceCheckpoint, plan: ResourceRestorePlan): Bool ->
     checkpoint == PersistentActor.resource_checkpoint(order_actor(), "postgres:orders")
         and plan != PersistentActor.restore_resource(
-    order_actor(),
-    PersistentActor.resource_checkpoint(order_actor(), "postgres:other"),
-).
+            order_actor(),
+            PersistentActor.resource_checkpoint(order_actor(), "postgres:other"),
+        ).
 
 pub accepts_mailbox_restore(checkpoint: MailboxCheckpoint, plan: MailboxRestorePlan): Bool ->
     checkpoint == PersistentActor.mailbox_checkpoint(order_actor(), 42)
         and plan != PersistentActor.restore_mailbox(
-    order_actor(),
-    PersistentActor.mailbox_checkpoint(order_actor(), 43),
-).
+            order_actor(),
+            PersistentActor.mailbox_checkpoint(order_actor(), 43),
+        ).
 
 pub accepts_migration_rollback(plan: MigrationRollbackPlan): Bool ->
     plan == PersistentActor.migration_rollback(
-    order_actor(),
-    order_schema(1),
-    order_schema(2),
-    7,
-    "schema_migration_failed",
-)
+        order_actor(),
+        order_schema(1),
+        order_schema(2),
+        7,
+        "schema_migration_failed",
+    )
         and plan != PersistentActor.migration_rollback(
-    order_actor(),
-    order_schema(1),
-    order_schema(2),
-    8,
-    "schema_migration_failed",
-).
+            order_actor(),
+            order_schema(1),
+            order_schema(2),
+            8,
+            "schema_migration_failed",
+        ).
 
 pub accepts_package_migration(registration: PackageMigrationRegistration): Bool ->
     registration == PersistentActor.register_package_migration(
-    "orders@0.0.7",
-    order_actor(),
-    order_schema(1),
-    order_schema(2),
-    "OrderSnapshot.v1_to_v2",
-)
+        "orders@0.0.7",
+        order_actor(),
+        order_schema(1),
+        order_schema(2),
+        "OrderSnapshot.v1_to_v2",
+    )
         and registration != PersistentActor.register_package_migration(
-    "other@0.0.7",
-    order_actor(),
-    order_schema(1),
-    order_schema(2),
-    "OrderSnapshot.v1_to_v2",
-).
+            "other@0.0.7",
+            order_actor(),
+            order_schema(1),
+            order_schema(2),
+            "OrderSnapshot.v1_to_v2",
+        ).
 
 pub accepts_timer_restore(checkpoint: TimerCheckpoint, plan: TimerRestorePlan): Bool ->
     checkpoint == PersistentActor.timer_checkpoint(order_actor(), "payment-timeout", 30_000)
         and plan != PersistentActor.restore_timer(
-    order_actor(),
-    PersistentActor.timer_checkpoint(order_actor(), "payment-timeout", 30_001),
-).
+            order_actor(),
+            PersistentActor.timer_checkpoint(order_actor(), "payment-timeout", 30_001),
+        ).
 
 pub accepts_package_store(binding: PackageStoreBinding): Bool ->
     binding == PersistentActor.package_store("orders@0.0.7", order_actor(), order_schema(1))
@@ -76,66 +84,76 @@ pub accepts_package_store(binding: PackageStoreBinding): Bool ->
 
 pub accepts_package_retention_policy(binding: PackageRetentionPolicyBinding): Bool ->
     binding == PersistentActor.package_retention_policy(
-    "orders@0.0.7",
-    order_actor(),
-    PersistentActor.retention_policy(100, 50, 75),
-)
+        "orders@0.0.7",
+        order_actor(),
+        PersistentActor.retention_policy(100, 50, 75),
+    )
         and binding != PersistentActor.package_retention_policy(
-    "orders@0.0.7",
-    order_actor(),
-    PersistentActor.retention_policy(101, 50, 75),
-).
+            "orders@0.0.7",
+            order_actor(),
+            PersistentActor.retention_policy(101, 50, 75),
+        ).
 
 pub accepts_model_sync_retention_continuity(plan: ModelSyncRetentionContinuityPlan): Bool ->
     plan == PersistentActor.model_sync_retention_continuity(
-    order_actor(),
-    PersistentActor.retention_policy(100, 50, 75),
-    "OrderProjection",
-    80,
-)
+        order_actor(),
+        PersistentActor.retention_policy(100, 50, 75),
+        "OrderProjection",
+        80,
+    )
         and plan != PersistentActor.model_sync_retention_continuity(
-    order_actor(),
-    PersistentActor.retention_policy(100, 50, 75),
-    "OrderProjection",
-    81,
-).
+            order_actor(),
+            PersistentActor.retention_policy(100, 50, 75),
+            "OrderProjection",
+            81,
+        ).
 
 pub accepts_schema_declaration(declaration: SchemaDeclaration): Bool ->
     declaration == PersistentActor.schema(
-    order_schema(2),
-    ["id", "status"],
-    ["created", "paid"],
-    PersistentActor.schema_id("OrderMailbox", 1),
-)
+        order_schema(2),
+        ["id", "status"],
+        ["created", "paid"],
+        PersistentActor.schema_id("OrderMailbox", 1),
+    )
         and declaration != PersistentActor.schema(
-    order_schema(2),
-    ["id"],
-    ["created", "paid"],
-    PersistentActor.schema_id("OrderMailbox", 1),
-).
+            order_schema(2),
+            ["id"],
+            ["created", "paid"],
+            PersistentActor.schema_id("OrderMailbox", 1),
+        ).
 
 pub accepts_event_variant_schema(event_schema: EventVariantSchemaId): Bool ->
     event_schema == PersistentActor.event_variant_schema("orders@0.0.7", order_actor(), order_schema(2), "paid", 1)
-        and event_schema != PersistentActor.event_variant_schema("orders@0.0.7", order_actor(), order_schema(2), "paid", 2).
+        and event_schema != PersistentActor.event_variant_schema(
+            "orders@0.0.7",
+            order_actor(),
+            order_schema(2),
+            "paid",
+            2,
+        ).
 
 pub accepts_durable_adapter_schema(metadata: DurableAdapterSchemaMetadata): Bool ->
     metadata == PersistentActor.durable_adapter_schema(
-    "orders@0.0.7",
-    "local-log",
-    order_schema(2),
-    "store/order-100",
-    1,
-)
+        "orders@0.0.7",
+        "local-log",
+        order_schema(2),
+        "store/order-100",
+        1,
+    )
         and metadata != PersistentActor.durable_adapter_schema(
-    "orders@0.0.7",
-    "local-log",
-    order_schema(2),
-    "store/order-100",
-    2,
-).
+            "orders@0.0.7",
+            "local-log",
+            order_schema(2),
+            "store/order-100",
+            2,
+        ).
 
 pub accepts_persistent_actor_declaration(declaration: PersistentActorDeclaration): Bool ->
-    declaration == PersistentActor.persistent_actor(order_actor(), order_schema(1), "store/order-100/OrderSnapshot")
+    declaration == PersistentActor.persistent_actor(
+        order_actor(),
+        order_schema(1),
+        "store/order-100/OrderSnapshot",
+    )
         and declaration != PersistentActor.persistent_actor(order_actor(), order_schema(1), "store/other").
 
 pub accepts_retention_policy(policy: RetentionPolicy): Bool ->
@@ -144,27 +162,27 @@ pub accepts_retention_policy(policy: RetentionPolicy): Bool ->
 
 pub accepts_actor_family_retention_defaults(defaults: ActorFamilyRetentionDefaults): Bool ->
     defaults == PersistentActor.family_retention_defaults(
-    "OrderActor",
-    PersistentActor.retention_policy(10, 1, 1),
-    PersistentActor.retention_policy(1_000, 500, 750),
-)
+        "OrderActor",
+        PersistentActor.retention_policy(10, 1, 1),
+        PersistentActor.retention_policy(1_000, 500, 750),
+    )
         and defaults != PersistentActor.family_retention_defaults(
-    "OtherActor",
-    PersistentActor.retention_policy(10, 1, 1),
-    PersistentActor.retention_policy(1_000, 500, 750),
-).
+            "OtherActor",
+            PersistentActor.retention_policy(10, 1, 1),
+            PersistentActor.retention_policy(1_000, 500, 750),
+        ).
 
 pub accepts_audit_retention(plan: AuditRetentionPlan): Bool ->
     plan == PersistentActor.audit_retention(
-    order_actor(),
-    PersistentActor.retention_policy(100, 50, 75),
-    ["created", "paid"],
-)
+        order_actor(),
+        PersistentActor.retention_policy(100, 50, 75),
+        ["created", "paid"],
+    )
         and plan != PersistentActor.audit_retention(
-    order_actor(),
-    PersistentActor.retention_policy(100, 50, 75),
-    ["created"],
-).
+            order_actor(),
+            PersistentActor.retention_policy(100, 50, 75),
+            ["created"],
+        ).
 
 pub accepts_redaction_policy(policy: RedactionPolicy): Bool ->
     policy == PersistentActor.redaction_policy(["state.secret", "mailbox.payload"], false, true)

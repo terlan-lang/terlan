@@ -37,7 +37,7 @@ pub trait KeyedEnumerable[C[_, _]] {
  * Transformation: delegates traversal to `Map.iterator(collection)` so the map
  * representation and traversal order remain backend-owned.
  */
-pub impl KeyedEnumerable[std.collections.Map] for std.collections.Map {
+pub impl KeyedEnumerable for std.collections.Map {
     (collection: Map[K, V]) each(cb: ({K, V}) -> Unit): Unit ->
         collection.iterator().each(cb).
     (collection: Map[K, V]) map[U](cb: (V) -> U): Map[K, U] ->

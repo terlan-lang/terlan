@@ -1,0 +1,82 @@
+/**
+ * Imported List state must keep one representation across a generic receiver call.
+ */
+module dispatch.ImportedListStateTest.
+
+import std.collections.List.{List}.
+import std.core.Result.{Err, Ok, Result}.
+
+pub struct Tick {
+    n: Int,
+}.
+
+pub struct Grid {
+    id: Int,
+}.
+
+pub struct Replay[P, S] {
+    owner: P,
+    states: S,
+}.
+
+pub struct Driver[P] {
+    owner: P,
+}.
+
+pub type FrameRejected.
+
+pub type ModelRejected.
+
+pub type Failure[E] = {FrameRejected, Int} | {ModelRejected, E}.
+
+pub trait Population[P, S, E] {
+    (owner: P) observe(n: Int): Result[S, E].
+}.
+
+pub impl Population[List[Tick], String] for Grid {
+    (owner: Grid) observe(n: Int): Result[List[Tick], String] ->
+        Ok([Tick {n: n + owner.id}]).
+}.
+
+frame(n: Int): Result[Int, Int] ->
+    if {
+        n < 0 -> Err(n);
+        _ -> Ok(n)
+    }.
+
+(driver: Driver[P]) rank[P: Population[S, E], S, E](observed: Result[S, E]): Result[Replay[P, S], Failure[E]] ->
+    case observed {
+        Err(e) -> Err({ModelRejected, e});
+        Ok(s) -> Ok(Replay {owner: driver.owner, states: s})
+    }.
+
+(driver: Driver[P]) start[P: Population[S, E], S, E](n: Int): Result[Replay[P, S], Failure[E]] ->
+    case frame(n) {
+        Err(e) -> Err({FrameRejected, e});
+        Ok(value) -> driver.rank(driver.owner.observe(value))
+    }.
+
+@test
+pub carries_list_state(): Bool ->
+    let driver = Driver {owner: Grid {id: 1}};
+    case driver.start(7) {
+        Ok(replay) -> replay.owner == driver.owner and replay.states == [Tick {n: 8}];
+        Err(_) -> false
+    }.
+
+@test
+pub rejects_bad_frame(): Bool ->
+    let driver = Driver {owner: Grid {id: 1}};
+    case driver.start(-1) {
+        Ok(_) -> false;
+        Err({FrameRejected, n}) -> n == -1;
+        Err(_) -> false
+    }.
+
+@test
+pub accepts_list_literal_inside_result(): Bool ->
+    let driver = Driver {owner: Grid {id: 2}};
+    case driver.rank(Ok([Tick {n: 11}])) {
+        Ok(replay) -> replay.owner == driver.owner and replay.states == [Tick {n: 11}];
+        Err(_) -> false
+    }.

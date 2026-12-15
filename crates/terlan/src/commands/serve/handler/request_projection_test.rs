@@ -72,7 +72,7 @@ fn body_only_projection_keeps_layout_but_omits_unobservable_payloads() {
     };
     assert_eq!(name, "Request");
 
-    assert_eq!(fields.len(), 8);
+    assert_eq!(fields.len(), 9);
     assert_eq!(fields[0].1, ReplValue::String(String::new()));
     assert_eq!(fields[1].1, ReplValue::String(String::new()));
     assert_eq!(fields[2].1, ReplValue::List(Vec::new()));
@@ -150,7 +150,7 @@ fn repeated_projection_reuses_fixed_request_vector_without_native_jar() {
     assert_eq!(name, "Request");
     assert_eq!(fields.as_ptr(), request_storage);
     assert_eq!(fields[3].1, ReplValue::String("replacement".to_string()));
-    assert_eq!(fields.len(), 8);
+    assert_eq!(fields.len(), 9);
     assert!(fields.iter().all(|(name, _)| name != "cookie_jar"));
 }
 

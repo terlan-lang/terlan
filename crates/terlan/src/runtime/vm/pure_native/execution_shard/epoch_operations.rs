@@ -105,8 +105,14 @@ impl PureNativeExecutionShard {
             .map_err(|error| lifecycle_error("commit shard operation", error))?
         {
             VmShardOperationCommit::Committed => {
+                // Admission order and completion order differ while a capability
+                // is parked. Publish fresh completion progress, not its old ID.
+                let progress = allocate_sequence(
+                    &self.next_operation_sequence,
+                    "operation completion progress",
+                )?;
                 self.supervisor
-                    .signal_progress(operation.epoch, operation.id.as_u64())
+                    .signal_progress(operation.epoch, progress)
                     .map_err(|error| lifecycle_error("publish shard operation progress", error))?;
                 if !self.supervisor.retire_internal_operation(operation) {
                     return Err(format!(
@@ -133,10 +139,11 @@ impl PureNativeExecutionShard {
             .commit_internal_operation(operation)
             .map_err(|error| lifecycle_error("commit internal shard operation", error))?
         {
-            VmShardOperationCommit::Committed => self
-                .supervisor
-                .signal_progress(operation.epoch, operation.id.as_u64())
-                .map_err(|error| lifecycle_error("publish shard operation progress", error)),
+            VmShardOperationCommit::Committed => {
+                let progress = allocate_sequence(&self.next_operation_sequence, "internal completion progress")?;
+                self.supervisor.signal_progress(operation.epoch, progress)
+                    .map_err(|error| lifecycle_error("publish shard operation progress", error))
+            }
             VmShardOperationCommit::AlreadyCommitted => Err(format!(
                 "error[execution_shard.operation_commit]: fresh internal operation {} was already committed",
                 operation.id.as_u64()

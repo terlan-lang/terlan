@@ -414,8 +414,8 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
         Expr::ConstructorChain { base, record } => {
             format!(
                 "{} with {}",
-                format_constructor_chain_operand(base, false),
-                format_constructor_chain_operand(record, true)
+                format_constructor_chain_operand(base, false, indent),
+                format_constructor_chain_operand(record, true, indent)
             )
         }
         Expr::ListComprehension {
@@ -629,19 +629,23 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
         Expr::BinaryOp { op, left, right } => {
             format!(
                 "{} {} {}",
-                format_binary_operand(left, *op, false),
+                format_binary_operand(left, *op, false, indent),
                 binary_op_text(op),
-                format_binary_operand(right, *op, true)
+                format_binary_operand(right, *op, true, indent)
             )
         }
         Expr::UnaryOp { op, expr } => match op {
-            UnaryOp::Neg => format!("-{}", format_unary_operand(expr)),
-            UnaryOp::Not => format!("not {}", format_unary_operand(expr)),
-            UnaryOp::Bang => format!("!{}", format_unary_operand(expr)),
-            UnaryOp::BitNot => format!("~{}", format_unary_operand(expr)),
+            UnaryOp::Neg => format!("-{}", format_unary_operand(expr, indent)),
+            UnaryOp::Not => format!("not {}", format_unary_operand(expr, indent)),
+            UnaryOp::Bang => format!("!{}", format_unary_operand(expr, indent)),
+            UnaryOp::BitNot => format!("~{}", format_unary_operand(expr, indent)),
         },
         Expr::Cast { expr, target_type } => {
-            format!("{} as {}", format_cast_operand(expr), target_type.text)
+            format!(
+                "{} as {}",
+                format_cast_operand(expr, indent),
+                target_type.text
+            )
         }
         Expr::Quote(expr) => format!("quote {}", format_expr(expr, 0)),
         Expr::Unquote(expr) => format!("unquote({})", format_expr(expr, 0)),
@@ -691,51 +695,36 @@ fn format_raw_macro(name: &str, rendered_type_args: &str, raw: &str, indent: usi
 /// is flattened; mixed precedence and explicitly right-associated expressions
 /// retain their parentheses through `format_binary_operand`.
 fn format_boolean_chain(op: BinaryOp, left: &Expr, right: &Expr, indent: usize) -> String {
-    let inline = format!(
-        "{} {} {}",
-        format_binary_operand(left, op, false),
-        binary_op_text(&op),
-        format_binary_operand(right, op, true)
-    );
+    // Walk only the left spine. Rendering each prefix to measure its width
+    // repeatedly formatted the same nested expressions in long chains.
+    let mut tail = vec![right];
+    let mut first = left;
+    while let Expr::BinaryOp {
+        op: child,
+        left,
+        right,
+    } = first
+    {
+        if !matches!(
+            (child, op),
+            (BinaryOp::And, BinaryOp::And) | (BinaryOp::Or, BinaryOp::Or)
+        ) {
+            break;
+        }
+        tail.push(right);
+        first = left;
+    }
+    let mut rendered = Vec::with_capacity(tail.len() + 1);
+    rendered.push(format_binary_operand(first, op, false, indent));
+    for operand in tail.into_iter().rev() {
+        rendered.push(format_binary_operand(operand, op, true, indent + 1));
+    }
+    let operator = binary_op_text(&op);
+    let inline = rendered.join(&format!(" {operator} "));
     if !inline.contains('\n') && indent * 4 + inline.chars().count() <= DEFAULT_MAX_LINE_LENGTH {
         return inline;
     }
-
-    let mut operands = Vec::new();
-    collect_boolean_operands(left, op, &mut operands);
-    operands.push(right);
-    let Some(first) = operands.first() else {
-        return inline;
-    };
-
-    let mut out = format_binary_operand(first, op, false);
-    let continuation = "    ".repeat(indent + 1);
-    for operand in operands.iter().skip(1) {
-        out.push('\n');
-        out.push_str(&continuation);
-        out.push_str(binary_op_text(&op));
-        out.push(' ');
-        out.push_str(&format_binary_operand(operand, op, true));
-    }
-    out
-}
-
-fn collect_boolean_operands<'a>(expr: &'a Expr, op: BinaryOp, operands: &mut Vec<&'a Expr>) {
-    match expr {
-        Expr::BinaryOp {
-            op: child_op,
-            left,
-            right,
-        } if matches!(
-            (child_op, op),
-            (BinaryOp::And, BinaryOp::And) | (BinaryOp::Or, BinaryOp::Or)
-        ) =>
-        {
-            collect_boolean_operands(left, op, operands);
-            operands.push(right);
-        }
-        _ => operands.push(expr),
-    }
+    rendered.join(&format!("\n{}{operator} ", "    ".repeat(indent + 1)))
 }
 
 pub(super) fn format_let_binding_assignment(

@@ -174,13 +174,13 @@ declared_consumers(remaining: List[Node], nodes: List[Node]): Bool ->
         [] -> true;
         [value | rest] ->
             declared_files(
-    concat(
-        value.producer.inputs,
-        concat(value.producer.dependencies, value.producer.optional_dependencies),
-    ),
-    value.requires,
-    nodes,
-)
+                concat(
+                    value.producer.inputs,
+                    concat(value.producer.dependencies, value.producer.optional_dependencies),
+                ),
+                value.requires,
+                nodes,
+            )
                 and declared_consumers(rest, nodes)
     }.
 
@@ -216,7 +216,7 @@ record(
 ): Bool ->
     let identity =
         Json.object()
-            .put("schema", Json.string("terlan.preparation-graph.v1"))
+            .put("schema", Json.string("terlan.preparation-graph"))
             .put("candidate", Json.string(candidate));
     let progress = identity.put("outcome", Json.string(outcome)).put("message", Json.string(result.message));
     let counts =

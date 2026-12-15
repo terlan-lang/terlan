@@ -150,7 +150,7 @@ pub(super) fn tagged_union_by_atom(
     })
 }
 
-fn tagged_union_variant(variant: &CoreType) -> Option<(&str, &[CoreTupleTypeElem])> {
+pub(super) fn tagged_union_variant(variant: &CoreType) -> Option<(&str, &[CoreTupleTypeElem])> {
     let CoreType::Tuple(elements) = variant else {
         return None;
     };

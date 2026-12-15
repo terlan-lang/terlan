@@ -572,3 +572,15 @@ fn wrong_kind_accessor_uses_stable_error_code() {
         .unwrap_or_else(|| JsonError::new("missing", "", 0));
     assert_eq!(error.code(), "json.not_int");
 }
+
+/// Check nested copied values and reject non-finite numbers at the JSON boundary.
+#[test]
+fn encode_values_preserves_nested_scalars() {
+    use terlan_runtime_abi::NativeValue;
+    let input = NativeValue::List(vec![NativeValue::Int(7), NativeValue::Unit]);
+    assert_eq!(
+        crate::encode_value(&input).ok(),
+        Some(parsed_fixture("[7,null]"))
+    );
+    assert!(crate::encode_value(&NativeValue::Float(f64::NAN)).is_err());
+}

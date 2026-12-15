@@ -236,7 +236,7 @@ fn managed_list_profiles_emit_stable_benchmark_report() {
     ));
 
     let report_path = write_report(&ManagedListProfileReport {
-        schema: "terlan.tvm.managed-list-profile.v1",
+        schema: "terlan.tvm.managed-list-profile",
         benchmark: "managed-list-profile",
         inline_limit: INLINE_LIMIT,
         branch_factor: BRANCH_FACTOR,

@@ -80,7 +80,7 @@ pub trait ResultMonad[F[_, _]] extends ResultFunctor[F] {
  * Output: `Option[B]` values.
  * Transformation: preserves `None`; applies callbacks only for `Some`.
  */
-pub impl Functor[Option] for Option {
+pub impl Functor for Option {
     (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
@@ -96,7 +96,7 @@ pub impl Functor[Option] for Option {
  * Transformation: preserves `None` when either the function or value is
  * missing; otherwise applies the wrapped function to the wrapped value.
  */
-pub impl Apply[Option] for Option {
+pub impl Apply for Option {
     (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
@@ -119,7 +119,7 @@ pub impl Apply[Option] for Option {
  * Output: `Option[B]`.
  * Transformation: preserves `None`; invokes the callback only for `Some`.
  */
-pub impl Monad[Option] for Option {
+pub impl Monad for Option {
     (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
@@ -148,7 +148,7 @@ pub impl Monad[Option] for Option {
  * Transformation: traverses explicit iterator state and applies the callback
  * to each value in source order.
  */
-pub impl Functor[List] for List {
+pub impl Functor for List {
     (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
 }.
@@ -156,7 +156,7 @@ pub impl Functor[List] for List {
 /**
  * Maps set values while preserving uniqueness in the result container.
  */
-pub impl Functor[Set] for Set {
+pub impl Functor for Set {
     (value: Set[A]) map(f: (A) -> B): Set[B] ->
         map_iterator(value.iterator(), f).to_set().
 }.
@@ -168,7 +168,7 @@ pub impl Functor[Set] for Set {
  * Output: list values.
  * Transformation: applies every function to every value in source order.
  */
-pub impl Apply[List] for List {
+pub impl Apply for List {
     (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
     (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
@@ -183,7 +183,7 @@ pub impl Apply[List] for List {
  * Transformation: maps each value to a list and concatenates those lists in
  * source order.
  */
-pub impl Monad[List] for List {
+pub impl Monad for List {
     (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
     (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
@@ -200,7 +200,7 @@ pub impl Monad[List] for List {
  * Transformation: delegates to the standard `std.core.Result` helpers so the
  * binary-constructor trait remains behaviorally aligned with the ordinary API.
  */
-pub impl ResultFunctor[Result] for Result {
+pub impl ResultFunctor for Result {
     (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
         case value {
             Ok(x) -> Ok(f(x));
@@ -221,7 +221,7 @@ pub impl ResultFunctor[Result] for Result {
  * Transformation: delegates to `std.core.Result.and_then`, preserving errors
  * and sequencing successes.
  */
-pub impl ResultMonad[Result] for Result {
+pub impl ResultMonad for Result {
     (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
         case value {
             Ok(x) -> Ok(f(x));

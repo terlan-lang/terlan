@@ -3,7 +3,7 @@ module std.crypto.HashTest.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
-import std.crypto.Hash.{audit_labeled_file_patterns, audit_labeled_files, labeled_file, labeled_file_pattern, sha256, sha256_bytes, sha256_domain_framed, sha256_file, sha256_framed, sha256_labeled_file_contents, sha256_labeled_file_digests, sha256_nul_separated, sha256_selected_files, sha256_tree, verify_sha256_manifest}.
+import std.crypto.Hash.{audit_labeled_file_patterns, audit_labeled_files, hmac_sha256, labeled_file, labeled_file_pattern, sha256, sha256_bytes, sha256_domain_framed, sha256_file, sha256_framed, sha256_labeled_file_contents, sha256_labeled_file_digests, sha256_nul_separated, sha256_selected_files, sha256_tree, verify_hmac_sha256, verify_sha256_manifest}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{NotFound, write_text}.
 import std.test.Test.{assert_equal}.
@@ -252,3 +252,14 @@ audit.file_count == 1 and audit.digest == digest and not audit.portable and miss
             let _removed = remove_all(root);
             result
     }.
+
+@test
+pub hmac_sha256_authenticates_exact_payload(): Bool ->
+    let key = "Jefe";
+    let payload = "what do ya want for nothing?";
+    let tag = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+    hmac_sha256(key, payload) == tag
+        and verify_hmac_sha256(key, payload, tag)
+        and not verify_hmac_sha256("other", payload, tag)
+        and not verify_hmac_sha256(key, payload + "!", tag)
+        and not verify_hmac_sha256(key, payload, "bad").

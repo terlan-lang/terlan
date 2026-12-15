@@ -11,7 +11,14 @@ module std.http.Sse.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Option, String}.
-import std.http.Response.
+import std.http.{Request, Response}.
+
+/**
+ * Builds one request's endpoint after route middleware admits it.
+ */
+pub trait Handler[Source] {
+    (handler: Source) endpoint(request: Request): Endpoint.
+}.
 
 /**
  * Event represents one server-sent event payload.
@@ -42,7 +49,7 @@ pub struct Endpoint {
     keep_alive_ms: Option[Int],
     #response_headers: List[{String, String}],
     #callbacks: List[Callbacks],
-    #producers: List[Producer],
+    #producers: List[EventSource],
 }.
 
 struct Callbacks {
@@ -56,6 +63,42 @@ struct Callbacks {
 struct Producer {
     next: () -> Option[{String, String}],
 }.
+
+/**
+ * A server-local subscription with the same membership bound as its publishers.
+ */
+struct Subscription {
+    topic: String,
+    capacity: Int,
+}.
+
+/**
+ * An endpoint can pull from one source callback or subscribe to one live topic.
+ */
+type EventSource = Producer | Subscription.
+
+/**
+ * Subscribe to publications from WebSocket.broadcast on the same server. Apply
+ * authorization before selecting a nonblank topic of up to 256 UTF-8 bytes. Supply
+ * the same positive member capacity on all routes. Each publication becomes one data
+ * event. The transport releases membership on disconnect or queue overflow. There is
+ * no replay. Do not combine with another producer or independent keep-alive scheduling.
+ */
+pub (endpoint: Endpoint) subscribe(topic: String, capacity: Int): Endpoint ->
+    append_source(endpoint, Subscription(topic = topic, capacity = capacity)).
+
+/**
+ * Retain the source union type and leave duplicate detection to admission.
+ */
+append_source(endpoint: Endpoint, source: EventSource): Endpoint ->
+    Endpoint {
+        max_pending_events: endpoint.max_pending_events,
+        max_event_bytes: endpoint.max_event_bytes,
+        keep_alive_ms: endpoint.keep_alive_ms,
+        #response_headers: endpoint.#response_headers,
+        #callbacks: endpoint.#callbacks,
+        #producers: List.concat(endpoint.#producers, [source]),
+    }.
 
 /**
  * Supplies one event per transport pull. None ends the stream gracefully.
@@ -76,14 +119,7 @@ pub (endpoint: Endpoint) producer(next: () -> Option[Event]): Endpoint ->
                     None -> None
                 }),
         };
-    Endpoint {
-        max_pending_events: endpoint.max_pending_events,
-        max_event_bytes: endpoint.max_event_bytes,
-        keep_alive_ms: endpoint.keep_alive_ms,
-        #response_headers: endpoint.#response_headers,
-        #callbacks: endpoint.#callbacks,
-        #producers: List.concat(endpoint.#producers, [producer]),
-    }.
+    append_source(endpoint, producer).
 
 /**
  * Installs the complete generated callback set for an endpoint.

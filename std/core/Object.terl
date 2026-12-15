@@ -122,7 +122,7 @@ pub trait ToObject[Source, V] {
 /**
  * Enables `to_object()` chaining on a portable list.
  */
-pub impl ToObject[List[{String, V}], V] for List[{String, V}] {
+pub impl ToObject[V] for List[{String, V}] {
     (values: List[{String, V}]) to_object(): Object[V] ->
         values.to_map().
 }.

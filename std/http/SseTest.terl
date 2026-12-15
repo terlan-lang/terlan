@@ -103,12 +103,12 @@ pub sse_descriptors_do_not_silently_normalize_unvalidated_input(): Bool ->
 @test
 pub sse_response_encodes_in_order_with_source_owned_stream_defaults(): Bool ->
     Sse.response([Sse.data("first\r\nsecond"), event_with_metadata()], 201) == Response.stream(
-    ["data: first\ndata: second\n\n", "id: 42\nevent: counter\nretry: 1500\ndata: tick\n\n"],
-    201,
-    "text/event-stream; charset=utf-8",
-    16_384,
-    128,
-).
+        ["data: first\ndata: second\n\n", "id: 42\nevent: counter\nretry: 1500\ndata: tick\n\n"],
+        201,
+        "text/event-stream; charset=utf-8",
+        16_384,
+        128,
+    ).
 
 @test
 pub sse_empty_response_retains_default_status_and_empty_stream(): Bool ->
@@ -137,3 +137,12 @@ newline_policy_holds(value: Row[String, String]): Bool ->
             Sse.response([event]) == Response.stream([expected], 200, "text/event-stream; charset=utf-8", 16_384, 128)
                 and event.data == input
     }.
+
+/**
+ * Topic subscriptions preserve the source endpoint and its transport bounds.
+ */
+@test
+pub subscribe_records_topic_and_limits(): Bool ->
+    let original = Sse.endpoint(3, 512);
+    let joined = original.subscribe("news", 8);
+    joined != original and joined.max_pending_events == 3 and joined.max_event_bytes == 512.

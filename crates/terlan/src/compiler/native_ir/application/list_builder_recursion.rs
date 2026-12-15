@@ -140,6 +140,7 @@ fn rewrite_result(
                     .iter()
                     .map(|clause| {
                         Some(CoreCaseClause {
+                            binding_success: clause.binding_success,
                             pattern: clause.pattern.clone(),
                             guard: clause.guard.clone(),
                             body: rewrite_result(
@@ -308,11 +309,13 @@ fn apply_plan(
                 scrutinee: Box::new(CoreExpr::Var(pending.to_string())),
                 clauses: vec![
                     CoreCaseClause {
+                        binding_success: false,
                         pattern: CorePattern::List(Vec::new()),
                         guard: None,
                         body: CoreExpr::Var(output.to_string()),
                     },
                     CoreCaseClause {
+                        binding_success: false,
                         pattern: CorePattern::ListCons {
                             head: Box::new(CorePattern::Var(item.to_string())),
                             tail: Box::new(CorePattern::Var(rest.to_string())),

@@ -1,5 +1,6 @@
 use super::*;
 
+mod comprehension_lifts;
 mod constructor_functions;
 mod trait_types;
 pub(super) use constructor_functions::canonicalize_physical_atom;
@@ -93,6 +94,34 @@ pub fn lower_syntax_module_output_to_core(
     constructor_functions::materialize(&mut prepared_module, &mut core.constructors);
     let mut import_maps =
         super::collect_syntax_import_maps(&prepared_module, &resolved.interface_map);
+    let imported_aliases = imported_type_aliases(resolved);
+    super::singleton_receivers::resolve(
+        &mut prepared_module,
+        resolved,
+        &imported_aliases,
+        &import_maps.module_aliases,
+    );
+    // A default type import names the provider's parent in source (for example
+    // `std.http.{Request}`), while its constructor belongs to std.http.Request.
+    // Use the resolver's identity before named/default argument expansion;
+    // otherwise the selected-import rewrite hides the matching signature.
+    for (local, imported) in &resolved.imported_types {
+        if resolved
+            .interface_map
+            .get(&imported.source_module)
+            .is_some_and(|interface| interface.constructors.contains_key(&imported.source_name))
+        {
+            import_maps.function_imports.insert(
+                local.clone(),
+                vec![ImportedFunctionTarget {
+                    module: imported.source_module.clone(),
+                    function: imported.source_name.clone(),
+                    arity: None,
+                    span: imported.span,
+                }],
+            );
+        }
+    }
     core.selected_function_imports = import_maps
         .function_imports
         .iter()
@@ -174,14 +203,13 @@ pub fn lower_syntax_module_output_to_core(
     let receiver_sources = receiver_defaults::materialize(&mut prepared_module);
     let (mut prepared_module, _) =
         super::prepare_syntax_constants_with_interfaces(&prepared_module, &resolved.interface_map);
-    annotate_syntax_comprehension_lifts(&mut prepared_module, resolved);
+    comprehension_lifts::annotate_syntax_comprehension_lifts(&mut prepared_module, resolved);
     let binding_identities = analyze_syntax_bindings(&prepared_module).evidence;
     // Atom lowering adds local aliases on a private copy. Receiver dispatch and
     // nominal qualification must see only the imports of this resolved module.
-    let imported_aliases = imported_type_aliases(resolved);
     imported_atoms::canonicalize(&mut prepared_module, resolved, &imported_aliases);
     let module = &prepared_module;
-    core.functions = core_syntax_functions(module);
+    core.functions = core_syntax_functions(module, resolved);
     for (arity, source) in receiver_sources {
         if let Some(function) = core
             .functions
@@ -239,25 +267,14 @@ pub fn lower_syntax_module_output_to_core(
 
     let receiver_methods =
         core_receiver_method_dispatch_signatures(module, resolved, &imported_aliases);
-    let template_prop_order = core_syntax_template_prop_order(module);
-    let mut function_clauses = core_syntax_function_clauses(
-        module,
-        &core.functions,
-        &receiver_methods,
-        &template_prop_order,
-    );
+    let mut function_clauses =
+        core_syntax_function_clauses(module, &core.functions, &receiver_methods);
     let (mut structural_impl_functions, structural_impl_dispatch) =
-        core_syntax_structural_impl_dispatch(
-            module,
-            resolved,
-            &receiver_methods,
-            &template_prop_order,
-        );
+        core_syntax_structural_impl_dispatch(module, resolved, &receiver_methods);
     structural_impl_functions.extend(core_syntax_concrete_impl_functions(
         module,
         resolved,
         &receiver_methods,
-        &template_prop_order,
     ));
     for function in &mut structural_impl_functions {
         function_clauses.insert(
@@ -303,128 +320,6 @@ pub fn lower_syntax_module_output_to_core(
     core
 }
 
-/// Attaches typechecked `GuardResult` lift containers before CoreIR lowering.
-fn annotate_syntax_comprehension_lifts(module: &mut SyntaxModuleOutput, resolved: &ResolvedModule) {
-    let mut lifts = Vec::new();
-    for interface in std::iter::once(&resolved.interface).chain(resolved.interface_map.values()) {
-        for conformance in &interface.trait_conformances {
-            if conformance.is_negative {
-                continue;
-            }
-            let Some(instance) = parse_trait_instance_from_text(&conformance.trait_ref) else {
-                continue;
-            };
-            if instance.name.rsplit('.').next() != Some("GuardResult") {
-                continue;
-            }
-            let [result, container] = instance.type_args.as_slice() else {
-                continue;
-            };
-            lifts.push((type_constructor_head(result), container.clone()));
-        }
-    }
-
-    for declaration in &mut module.declarations {
-        let clauses = match &mut declaration.payload {
-            SyntaxDeclarationPayload::Function { clauses, .. }
-            | SyntaxDeclarationPayload::Method { clauses, .. } => clauses,
-            _ => continue,
-        };
-        for clause in clauses {
-            annotate_comprehension_lifts_in_expr(&mut clause.body, resolved, &lifts);
-            if let Some(guard) = &mut clause.guard {
-                annotate_comprehension_lifts_in_expr(guard, resolved, &lifts);
-            }
-        }
-    }
-}
-
-fn annotate_comprehension_lifts_in_expr(
-    expr: &mut SyntaxExprOutput,
-    resolved: &ResolvedModule,
-    lifts: &[(String, String)],
-) {
-    if expr.kind == SyntaxExprKind::ListComprehension {
-        let guard_start = expr.patterns.len() + 1;
-        let mut selected: Option<String> = None;
-        for guard in expr.children.iter().skip(guard_start) {
-            let Some(result) = syntax_call_return_type(guard, resolved) else {
-                continue;
-            };
-            let head = type_constructor_head(result);
-            for (result_head, container) in lifts {
-                if type_heads_match(&head, result_head) {
-                    selected.get_or_insert_with(|| container.clone());
-                }
-            }
-        }
-        expr.comprehension_lift = selected;
-    }
-
-    for child in &mut expr.children {
-        annotate_comprehension_lifts_in_expr(child, resolved, lifts);
-    }
-    for guard in expr.let_guards.iter_mut().flatten() {
-        annotate_comprehension_lifts_in_expr(guard, resolved, lifts);
-    }
-    for field in &mut expr.fields {
-        annotate_comprehension_lifts_in_expr(&mut field.value, resolved, lifts);
-    }
-    for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
-        if let Some(guard) = &mut clause.guard {
-            annotate_comprehension_lifts_in_expr(guard, resolved, lifts);
-        }
-        annotate_comprehension_lifts_in_expr(&mut clause.body, resolved, lifts);
-    }
-    if let Some(after) = &mut expr.try_after {
-        annotate_comprehension_lifts_in_expr(&mut after.trigger, resolved, lifts);
-        annotate_comprehension_lifts_in_expr(&mut after.body, resolved, lifts);
-    }
-}
-
-fn syntax_call_return_type<'a>(
-    expr: &SyntaxExprOutput,
-    resolved: &'a ResolvedModule,
-) -> Option<&'a str> {
-    if expr.kind != SyntaxExprKind::Call {
-        return None;
-    }
-    let name = expr.children.first()?.text.as_deref()?;
-    if let Some(module) = expr.remote.as_deref() {
-        return resolved
-            .interface_map
-            .get(module)
-            .and_then(|interface| interface.functions.get(&(name.to_string(), expr.arity)))
-            .map(|signature| signature.return_type.as_str());
-    }
-    if let Some(symbol) = resolved
-        .function_symbols
-        .get(&(name.to_string(), expr.arity))
-    {
-        return Some(symbol.return_type.as_str());
-    }
-    let mut matches = resolved.interface_map.values().filter_map(|interface| {
-        interface
-            .functions
-            .get(&(name.to_string(), expr.arity))
-            .map(|signature| signature.return_type.as_str())
-    });
-    let first = matches.next()?;
-    matches.all(|candidate| candidate == first).then_some(first)
-}
-
-fn type_constructor_head(ty: &str) -> String {
-    ty.split_once('[')
-        .map(|(head, _)| head)
-        .unwrap_or(ty)
-        .trim()
-        .to_string()
-}
-
-fn type_heads_match(left: &str, right: &str) -> bool {
-    left == right || left.rsplit('.').next() == right.rsplit('.').next()
-}
-
 /// Canonicalizes source-visible module aliases before syntax-to-Core lowering.
 ///
 /// Inputs:
@@ -443,7 +338,11 @@ fn canonicalize_core_module_aliases(
     module: &mut SyntaxModuleOutput,
     aliases: &HashMap<String, String>,
 ) {
-    if aliases.is_empty() && !super::checked_receiver_calls::has_host_array_arguments() {
+    let templates = core_syntax_template_prop_order(module);
+    if templates.is_empty()
+        && aliases.is_empty()
+        && !super::checked_receiver_calls::has_host_array_arguments()
+    {
         return;
     }
 
@@ -464,14 +363,14 @@ fn canonicalize_core_module_aliases(
         for (params, clauses) in callables {
             for param in params {
                 if let Some(default) = &mut param.default {
-                    canonicalize_core_expr_module_aliases(default, aliases);
+                    canonicalize_core_expr_module_aliases(default, aliases, &templates);
                 }
             }
             for clause in clauses {
                 if let Some(guard) = &mut clause.guard {
-                    canonicalize_core_expr_module_aliases(guard, aliases);
+                    canonicalize_core_expr_module_aliases(guard, aliases, &templates);
                 }
-                canonicalize_core_expr_module_aliases(&mut clause.body, aliases);
+                canonicalize_core_expr_module_aliases(&mut clause.body, aliases, &templates);
             }
         }
     }
@@ -480,6 +379,7 @@ fn canonicalize_core_module_aliases(
 fn canonicalize_core_expr_module_aliases(
     expr: &mut SyntaxExprOutput,
     aliases: &HashMap<String, String>,
+    templates: &HashMap<String, Vec<String>>,
 ) {
     materialize_host_array_arguments(expr);
     if expr.remote.is_some() && !super::checked_receiver_calls::has_indexed_call(expr) {
@@ -490,23 +390,41 @@ fn canonicalize_core_expr_module_aliases(
         }
     }
     for child in &mut expr.children {
-        canonicalize_core_expr_module_aliases(child, aliases);
+        canonicalize_core_expr_module_aliases(child, aliases, templates);
     }
     for guard in expr.let_guards.iter_mut().flatten() {
-        canonicalize_core_expr_module_aliases(guard, aliases);
+        canonicalize_core_expr_module_aliases(guard, aliases, templates);
     }
     for field in &mut expr.fields {
-        canonicalize_core_expr_module_aliases(&mut field.value, aliases);
+        canonicalize_core_expr_module_aliases(&mut field.value, aliases, templates);
     }
     for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
         if let Some(guard) = &mut clause.guard {
-            canonicalize_core_expr_module_aliases(guard, aliases);
+            canonicalize_core_expr_module_aliases(guard, aliases, templates);
         }
-        canonicalize_core_expr_module_aliases(&mut clause.body, aliases);
+        canonicalize_core_expr_module_aliases(&mut clause.body, aliases, templates);
     }
     if let Some(after) = &mut expr.try_after {
-        canonicalize_core_expr_module_aliases(&mut after.trigger, aliases);
-        canonicalize_core_expr_module_aliases(&mut after.body, aliases);
+        canonicalize_core_expr_module_aliases(&mut after.trigger, aliases, templates);
+        canonicalize_core_expr_module_aliases(&mut after.body, aliases, templates);
+    }
+
+    // Every parent, including an overload or a receiver call, must see the
+    // same typed template node as a direct return expression.
+    if expr.kind == SyntaxExprKind::Call && expr.remote.is_none() {
+        if let Some(callee) = expr
+            .children
+            .first()
+            .filter(|c| matches!(c.kind, SyntaxExprKind::Atom | SyntaxExprKind::Var))
+        {
+            if let Some((name, props)) = callee
+                .text
+                .as_ref()
+                .and_then(|key| templates.get_key_value(key))
+            {
+                super::expression::materialize_template_call(name, props, expr, &mut Vec::new());
+            }
+        }
     }
 }
 
@@ -628,17 +546,21 @@ fn canonicalize_core_expr_selected_function_imports(
 ) {
     if expr.kind == SyntaxExprKind::FieldAccess {
         if let (Some(base), Some(field)) = (expr.children.first(), expr.text.as_deref()) {
-            if base.kind == SyntaxExprKind::Var {
+            if matches!(base.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {
                 if let Some(alias) = base.text.as_deref().filter(|alias| !bound.contains(*alias)) {
-                    if let Some([target]) =
-                        imports.get(&format!("{alias}.{field}")).map(Vec::as_slice)
-                    {
-                        if let Some(arity) = target.arity {
-                            expr.kind = SyntaxExprKind::RemoteFunRef;
-                            expr.remote = Some(target.module.clone());
-                            expr.text = Some(target.function.clone());
-                            expr.arity = arity;
-                            expr.children.clear();
+                    if let Some(targets) = imports.get(&format!("{alias}.{field}")) {
+                        let selected = super::checked_receiver_calls::member_arity(expr);
+                        let mut candidates = targets
+                            .iter()
+                            .filter(|target| selected.is_none() || target.arity == selected);
+                        if let (Some(target), None) = (candidates.next(), candidates.next()) {
+                            if let Some(arity) = target.arity {
+                                expr.kind = SyntaxExprKind::RemoteFunRef;
+                                expr.remote = Some(target.module.clone());
+                                expr.text = Some(target.function.clone());
+                                expr.arity = arity;
+                                expr.children.clear();
+                            }
                         }
                     }
                 }
@@ -841,7 +763,11 @@ fn core_syntax_native_operations(
 /// qualified import signatures. Executable CoreIR must instead retain one
 /// function per source declaration so bodies, native annotations, and typed
 /// overload identities stay aligned before application-wide qualification.
-fn core_syntax_functions(module: &SyntaxModuleOutput) -> Vec<CoreFunction> {
+fn core_syntax_functions(
+    module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+) -> Vec<CoreFunction> {
+    let names = super::interface_contract::signature_type_names(module, resolved);
     let mut functions = module
         .declarations
         .iter()
@@ -915,7 +841,19 @@ fn core_syntax_functions(module: &SyntaxModuleOutput) -> Vec<CoreFunction> {
                     name: name.clone(),
                     arity: core_params.len(),
                     public: *is_public,
-                    generic_params: generic_params.clone(),
+                    generic_params: {
+                        let mut parameters = generic_params.clone();
+                        if super::split_named_type(&receiver.annotation.text)
+                            .is_some_and(|(_, args)| !args.is_empty())
+                        {
+                            parameters.extend(super::interface_contract::receiver_parameters(
+                                &receiver.annotation.text,
+                                &names,
+                                generic_params,
+                            ));
+                        }
+                        parameters
+                    },
                     generic_bounds,
                     native_operation: None,
                     params: core_params,

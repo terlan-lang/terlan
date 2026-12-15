@@ -98,9 +98,7 @@ pub check(root: String): Bool ->
                                 Json.object()
                                     .put(
                                         "schema",
-                                        Json.string(
-                                            "terlan.release-project-upgrade-matrix-report.v1",
-                                        ),
+                                        Json.string("terlan.release-project-upgrade-matrix-report"),
                                     )
                                     .put(
                                         "decision",

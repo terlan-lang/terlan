@@ -37,7 +37,7 @@ pub trait Enumerable[C[_]] {
  * for transformation. Trait dispatch and direct receiver dispatch share the
  * same backend-neutral traversal shape.
  */
-pub impl Enumerable[std.collections.List] for std.collections.List {
+pub impl Enumerable for std.collections.List {
     (collection: List[T]) each(cb: (T) -> Unit): Unit ->
         List.each(collection, cb).
     (collection: List[T]) filter(predicate: (T) -> Bool): List[T] ->
@@ -55,7 +55,7 @@ pub impl Enumerable[std.collections.List] for std.collections.List {
  * Transformation: delegates traversal to `Set.iterator(collection)` so the set
  * representation and traversal order remain backend-owned.
  */
-pub impl Enumerable[std.collections.Set] for std.collections.Set {
+pub impl Enumerable for std.collections.Set {
     (collection: Set[T]) each(cb: (T) -> Unit): Unit ->
         collection.iterator().each(cb).
     (collection: Set[T]) filter(predicate: (T) -> Bool): Set[T] ->

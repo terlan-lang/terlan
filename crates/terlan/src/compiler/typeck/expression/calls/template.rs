@@ -25,17 +25,15 @@ pub(super) fn infer_syntax_template_call(
     errors: &mut Vec<String>,
 ) -> Option<Type> {
     let template = ctx.templates.get(function_name)?;
-    let Some(fields) = syntax_template_call_fields(function_name, template, expr, errors) else {
-        return Some(Type::Dynamic);
-    };
     let mut template_expr = expr.clone();
-    template_expr.kind = SyntaxExprKind::TemplateInstantiate;
-    template_expr.text = Some(function_name.to_string());
-    template_expr.remote = None;
-    template_expr.arg_names.clear();
-    template_expr.children.clear();
-    template_expr.fields = fields;
-    template_expr.arity = template_expr.fields.len();
+    if !materialize_template_call(
+        function_name,
+        &template.prop_order,
+        &mut template_expr,
+        errors,
+    ) {
+        return Some(Type::Dynamic);
+    }
 
     Some(infer_syntax_template_instantiation(
         &template_expr,
@@ -46,63 +44,47 @@ pub(super) fn infer_syntax_template_call(
     ))
 }
 
-/// Converts a direct template call into synthetic template fields.
-///
-/// Inputs:
-/// - `template_name`: direct template call target.
-/// - `template`: declared template scheme with prop order and expected types.
-/// - `expr`: syntax-output call expression.
-/// - `errors`: diagnostics sink for arity failures.
-///
-/// Output:
-/// - Ordered synthetic fields, or `None` when positional arguments exceed the
-///   generated template function's declared arity.
-///
-/// Transformation:
-/// - Maps positional args to declaration-order props and named args to exact
-///   prop names. Missing/defaulted props are left for the existing
-///   template-instantiation checker.
-fn syntax_template_call_fields(
-    template_name: &str,
-    template: &TemplateScheme,
-    expr: &SyntaxExprOutput,
+/// Normalize positional and named arguments before checking or lowering.
+/// Move each argument exactly once and leave omitted defaults to the template.
+pub(in crate::compiler::typeck) fn materialize_template_call(
+    name: &str,
+    props: &[String],
+    expr: &mut SyntaxExprOutput,
     errors: &mut Vec<String>,
-) -> Option<Vec<SyntaxExprFieldOutput>> {
-    let args = expr.children.iter().skip(1).collect::<Vec<_>>();
-    if args.len() > template.prop_order.len() {
+) -> bool {
+    let count = expr.children.len().saturating_sub(1);
+    if count > props.len() {
         errors.push(format!(
             "template `{}` expected at most {} arguments, found {}",
-            template_name,
-            template.prop_order.len(),
-            args.len()
+            name,
+            props.len(),
+            count
         ));
-        return None;
+        return false;
     }
-
-    let mut fields = Vec::with_capacity(args.len());
-    let mut next_positional_index = 0;
-    for (index, arg) in args.into_iter().enumerate() {
-        let key = if let Some(arg_name) = expr.arg_names.get(index).and_then(Option::as_ref) {
-            arg_name.clone()
-        } else {
-            let Some(prop_name) = template.prop_order.get(next_positional_index) else {
-                errors.push(format!(
-                    "template `{}` expected at most {} arguments, found {}",
-                    template_name,
-                    template.prop_order.len(),
-                    index + 1
-                ));
-                return None;
-            };
-            next_positional_index += 1;
-            prop_name.clone()
-        };
-        fields.push(SyntaxExprFieldOutput {
-            key,
-            required: true,
-            value: Box::new(arg.clone()),
-        });
-    }
-
-    Some(fields)
+    let mut positional = props.iter();
+    let args = std::mem::take(&mut expr.children);
+    expr.fields = args
+        .into_iter()
+        .skip(1)
+        .enumerate()
+        .map(|(i, value)| {
+            let key = expr
+                .arg_names
+                .get_mut(i)
+                .and_then(Option::take)
+                .unwrap_or_else(|| positional.next().expect("checked template arity").clone());
+            SyntaxExprFieldOutput {
+                key,
+                required: true,
+                value: Box::new(value),
+            }
+        })
+        .collect();
+    expr.kind = SyntaxExprKind::TemplateInstantiate;
+    expr.text = Some(name.to_owned());
+    expr.remote = None;
+    expr.arg_names.clear();
+    expr.arity = count;
+    true
 }

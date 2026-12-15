@@ -29,6 +29,7 @@ fn only_external_waits_park_repeated_resident_continuations() {
         TvmTransitionOperation::Yield,
         TvmTransitionOperation::Send,
         TvmTransitionOperation::Spawn,
+        TvmTransitionOperation::SpawnDetached,
         TvmTransitionOperation::Link,
         TvmTransitionOperation::Unlink,
         TvmTransitionOperation::Monitor,
@@ -42,5 +43,21 @@ fn only_external_waits_park_repeated_resident_continuations() {
         TvmTransitionOperation::Supervision,
     ] {
         assert!(!waits_for_external_wake(&operation), "{operation:?}");
+    }
+}
+
+#[test]
+fn resume_budget_reports_the_progress_boundary_only_after_the_last_allowed_resume() {
+    let yield_op = TvmTransitionOperation::Yield;
+    assert_eq!(super::reply::next_resume_count(1, 2, 41, &yield_op), Ok(2));
+    let failure = super::reply::next_resume_count(2, 2, 42, &yield_op).unwrap_err();
+    for text in [
+        "error[pure_native_resume_budget]",
+        "2 continuation resumes at 42 while executing Yield",
+        "carry the accumulator",
+        "completed capability, timer or receive",
+        "Yield and pending retries do not reset",
+    ] {
+        assert!(failure.contains(text), "{failure}");
     }
 }

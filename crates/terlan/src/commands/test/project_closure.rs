@@ -15,6 +15,9 @@ use terlan_native_planning::{SourceModule, SourceModuleIndex};
 use super::execution::{TestCompiledModule, TestProjectContext};
 use super::project_context::test_target_profile_options;
 
+mod focused_cache;
+pub(super) use focused_cache::focused_cache_dir;
+
 /// Prepares interfaces for project modules referenced by one focused test.
 ///
 /// Inputs:
@@ -22,7 +25,7 @@ use super::project_context::test_target_profile_options;
 /// - The active compiler `state` and focused test source.
 ///
 /// Output:
-/// - Current interfaces for the test's transitive project dependency closure, or
+/// - Whether the entry source still has a matching checked manifest, or
 ///   the first source-layout, duplicate-module, parse, or interface error.
 ///
 /// Transformation:
@@ -34,7 +37,7 @@ pub(super) fn prepare_project_source_interface_closure(
     state: &CliState,
     test_path: &str,
     test_source: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let started = Instant::now();
     let syntax = crate::formal_pipeline::parse_source_as_syntax_output(test_path, test_source)
         .map_err(|error| {
@@ -84,6 +87,10 @@ pub(super) fn prepare_project_source_interface_closure(
     };
     let selected_sources =
         sources.transitive_closure(syntax_module_dependencies(&syntax), &mut load_imports)?;
+    // Reconcile only after successful discovery and closure validation.
+    // A live sibling need not be imported by this test.
+    let inventory = seen_sources.into_iter().map(|(name, _)| name).collect();
+    terlan_storage::interface_cache::retain_inventory(&context.cache_dir, &inventory)?;
     let mut selected = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
     for module in selected_sources {
         selected.entry(module.root).or_default().push(module.path);
@@ -102,7 +109,13 @@ pub(super) fn prepare_project_source_interface_closure(
             crate::compiler_timings::memory_fields()
         );
     }
-    Ok(())
+    let current =
+        crate::commands::interface_cache::read_manifest(&context.cache_dir, &syntax.module_name)
+            .is_some_and(|manifest| {
+                manifest.source_hash
+                    == crate::commands::artifacts::fingerprint(test_source.as_bytes())
+            });
+    Ok(current)
 }
 
 fn syntax_module_dependencies(syntax: &crate::terlan_syntax::SyntaxModuleOutput) -> Vec<String> {

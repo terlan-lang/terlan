@@ -52,13 +52,24 @@ where
             .await
         }
         crate::tls::HttpProtocol::Http2 => {
-            let service = service_fn(move |request| {
+            let topics = hub.topics.clone();
+            let service = service_fn(move |mut request: Request<Incoming>| {
+                request.extensions_mut().insert(topics.clone());
                 let response = handle(request, None);
                 async move { Ok::<_, Infallible>(response.await) }
             });
-            crate::http2::serve_connection(io, service, execute)
-                .await
-                .map_err(|error| format!("Hyper HTTP/2 TLS connection failed: {error}").into())
+            let mut connection =
+                std::pin::pin!(crate::http2::serve_connection(io, service, execute));
+            let mut draining = false;
+            poll_fn(|cx| {
+                if !draining && hub.draining() {
+                    connection.as_mut().graceful_shutdown();
+                    draining = true;
+                }
+                connection.as_mut().poll(cx)
+            })
+            .await
+            .map_err(|error| format!("Hyper HTTP/2 TLS connection failed: {error}").into())
         }
     }
 }
@@ -85,7 +96,9 @@ where
     let service_slot = Rc::clone(&pending_upgrade);
     let rejected_upgrade = Rc::new(RefCell::new(None));
     let service_rejected = Rc::clone(&rejected_upgrade);
-    let service = service_fn(move |request: Request<Incoming>| {
+    let topics = hub.topics.clone();
+    let service = service_fn(move |mut request: Request<Incoming>| {
+        request.extensions_mut().insert(topics.clone());
         let slot = Rc::clone(&service_slot);
         let rejected = Rc::clone(&service_rejected);
         let upgrade = request
@@ -115,9 +128,19 @@ where
             Ok::<_, Infallible>(response)
         }
     });
-    crate::http1::serve_connection(io, service)
+    {
+        let mut connection = std::pin::pin!(crate::http1::serve_connection(io, service));
+        let mut draining = false;
+        poll_fn(|cx| {
+            if !draining && hub.draining() {
+                connection.as_mut().graceful_shutdown();
+                draining = true;
+            }
+            connection.as_mut().poll(cx)
+        })
         .await
         .map_err(failure_context)?;
+    }
     let pending = pending_upgrade.take();
     if let Some(pending) = pending {
         // Hyper must return the exact transport that this connection admitted.

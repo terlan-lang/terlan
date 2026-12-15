@@ -1,0 +1,80 @@
+module release_reports.ReportContractTest.
+
+import release_reports.ReportContract.
+import std.data.Json.
+
+report(kind: String): Json ->
+    Json.object().put("schema", Json.string(kind)).
+
+passing(kind: String): Json ->
+    report(kind).put("decision", Json.string("pass")).
+
+@test
+pub real_outcomes_are_required_for_each_measurement(): Bool ->
+    let memory = ReportContract.memory_model();
+    let sanitizer = ReportContract.multicore_sanitizer();
+    let matrix = ReportContract.platform_matrix();
+    let aot = ReportContract.aot_sanitizer();
+    ReportContract.passed(passing(memory), memory)
+        and not ReportContract.passed(passing(memory), sanitizer)
+        and ReportContract.valid_output(passing(matrix), matrix)
+        and ReportContract.valid_output(passing(aot), aot)
+        and ReportContract.valid_output(passing(sanitizer), sanitizer)
+        and not ReportContract.valid_output(report(memory).put("decision", Json.bool(true)), memory)
+        and not ReportContract.valid_output(passing(memory), sanitizer).
+
+@test
+pub receipts_require_the_completed_command(): Bool ->
+    let kind = ReportContract.receipt();
+    let complete = passing(kind).put("command", Json.string("check"));
+    ReportContract.valid_output(complete, kind)
+        and not ReportContract.valid_output(passing(kind), kind)
+        and not ReportContract.valid_output(complete.put("decision", Json.string("fail")), kind)
+        and ReportContract.valid_output(report("auxiliary"), "auxiliary").
+
+@test
+pub profile_checks_the_boolean_result(): Bool ->
+    let kind = ReportContract.managed_list();
+    let value = report(kind);
+    ReportContract.valid_output(value.put("correctness_verified", Json.bool(true)), kind)
+        and not ReportContract.valid_output(value.put("correctness_verified", Json.bool(false)), kind)
+        and not ReportContract.valid_output(value.put("correctness_verified", Json.string("true")), kind).
+
+@test
+pub preparation_needs_a_candidate_digest_and_product_version(): Bool ->
+    let kind = ReportContract.candidate();
+    let seal = Json.object().put("digest", Json.string("sha256:fixture"));
+    let version = Json.string("0.0.11");
+    let sealed = report(kind).put("version", version).put("seal", seal);
+    ReportContract.valid_output(sealed, kind)
+        and not ReportContract.valid_output(report(kind).put("version", version), kind)
+        and not ReportContract.valid_output(sealed.put("version", Json.string("")), kind)
+        and not ReportContract.valid_output(
+            report(kind).put("version", version).put("seal", Json.object()),
+            kind,
+        )
+        and ReportContract.candidate_plan() != kind.
+
+@test
+pub readiness_and_staging_need_a_candidate_seal(): Bool ->
+    let ready = ReportContract.readiness();
+    let staged = ReportContract.staged_distribution();
+    let seal = Json.string("sha256:fixture");
+    ReportContract.valid_output(passing(ready).put("candidate_seal", seal), ready)
+        and ReportContract.valid_output(passing(staged).put("candidate_seal", seal), staged)
+        and not ReportContract.valid_output(passing(staged), staged)
+        and not ReportContract.valid_output(passing(ready).put("candidate_seal", Json.int(1)), ready).
+
+closeout(kind: String): Bool ->
+    let source = passing(kind).put("source_revision", Json.string("revision"));
+    let complete =
+        passing(kind)
+            .put("source_revision", Json.string("revision"))
+            .put("source_tree_sha256", Json.string("digest"));
+    ReportContract.valid_output(complete, kind)
+        and not ReportContract.valid_output(source, kind)
+        and not ReportContract.valid_output(complete.put("decision", Json.string("fail")), kind).
+
+@test
+pub closeouts_require_the_measured_source(): Bool ->
+    closeout(ReportContract.multicore_closeout()) and closeout(ReportContract.aot_closeout()).

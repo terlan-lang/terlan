@@ -91,7 +91,7 @@ fn format_path(path: &str, mode: FormatMode) -> ExitCode {
             FormatMode::MigrateRepeatedLets => unreachable!("handled before formatting"),
         },
         Err(err) => {
-            eprintln!("parse_error: {err}");
+            eprintln!("{err}");
             ExitCode::from(1)
         }
     }
@@ -209,7 +209,7 @@ fn format_directory(root: &Path, mode: FormatMode) -> ExitCode {
         let formatted = match parse_source(&path_text, &source) {
             Ok(formatted) => formatted,
             Err(err) => {
-                eprintln!("parse_error: {}: {err}", path.display());
+                eprintln!("{err}");
                 return ExitCode::from(1);
             }
         };
@@ -292,28 +292,42 @@ fn is_format_source_path(path: &Path) -> bool {
 /// - Parses each source once, validates the resulting tree through syntax
 ///   output, and formats that same tree.
 fn parse_source(path: &str, source: &str) -> Result<String, String> {
+    let render = |error| {
+        crate::formal_pipeline::render_source_parse_error(
+            path,
+            &error,
+            crate::DiagnosticFormat::default(),
+        )
+    };
     if crate::terlan_html::is_terlan_artifact_template_path(path) {
         crate::terlan_html::validate_artifact_template_structure(source, path).map_err(
             |diagnostics| {
-                diagnostics
+                let messages = diagnostics
                     .into_iter()
                     .map(|diagnostic| diagnostic.message)
                     .collect::<Vec<_>>()
-                    .join("\n")
+                    .join("\n");
+                format!("parse_error: {path}: {messages}")
             },
         )?;
-        crate::terlan_html::format_template_interpolations(source)
-            .map_err(|error| format!("line {}: {}", error.line, error.message))
+        crate::terlan_html::format_template_interpolations(source).map_err(|error| {
+            format!(
+                "parse_error: {path}: line {}: {}",
+                error.line, error.message
+            )
+        })
     } else if path.ends_with(".terls") {
-        let formatted = format_script_source(source).map_err(|error| error.message)?;
+        let formatted = format_script_source(source).map_err(|error| {
+            render(crate::terlan_syntax::EbnfCompileError::Parse(
+                error.message,
+                error.span,
+            ))
+        })?;
         crate::terlan_syntax::parse_script_as_syntax_output(
             &formatted,
             &crate::formal_pipeline::script_module_name(Path::new(path)),
         )
-        .map_err(|error| match error {
-            crate::terlan_syntax::EbnfCompileError::Parse(message, _) => message,
-            crate::terlan_syntax::EbnfCompileError::Serialize(message) => message,
-        })?;
+        .map_err(render)?;
         Ok(formatted)
     } else {
         match format_validated_source_module(source) {
@@ -321,10 +335,14 @@ fn parse_source(path: &str, source: &str) -> Result<String, String> {
             Err(crate::terlan_syntax::EbnfCompileError::Parse(message, _))
                 if message == REPEATED_LET_BINDING_DIAGNOSTIC =>
             {
-                format_source_module_migrating_repeated_lets(source).map_err(|error| error.message)
+                format_source_module_migrating_repeated_lets(source).map_err(|error| {
+                    render(crate::terlan_syntax::EbnfCompileError::Parse(
+                        error.message,
+                        error.span,
+                    ))
+                })
             }
-            Err(crate::terlan_syntax::EbnfCompileError::Parse(message, _)) => Err(message),
-            Err(crate::terlan_syntax::EbnfCompileError::Serialize(message)) => Err(message),
+            Err(error) => Err(render(error)),
         }
     }
 }

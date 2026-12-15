@@ -186,7 +186,7 @@ fn typed_capture_rejection_and_empty_tables_never_synthesize_endpoints() {
 }
 
 #[test]
-fn websocket_reservation_is_exact_and_separate_from_regular_dispatch() {
+fn websocket_reservation_uses_shared_normalization_and_separate_dispatch() {
     let mut fixture = Fixture::default();
     fixture.websockets.push(WebSocketRoute {
         module: "app.Socket".into(),
@@ -199,8 +199,82 @@ fn websocket_reservation_is_exact_and_separate_from_regular_dispatch() {
         fixture.table().websocket("/socket").unwrap(),
         &fixture.websockets[0]
     ));
-    for path in ["/", "/socket/", "/socket/child"] {
+    assert!(std::ptr::eq(
+        fixture.table().websocket("/socket/").unwrap(),
+        &fixture.websockets[0]
+    ));
+    for path in ["/", "/socket/child"] {
         assert!(fixture.table().websocket(path).is_none());
     }
     assert!(fixture.table().select("GET", "/socket").is_none());
+}
+
+#[test]
+fn websocket_patterns_use_shared_capture_validation_and_specificity() {
+    let mut fixture = Fixture::default();
+    for path in [
+        "/socket/*",
+        "/socket/{id:Int}",
+        "/socket/help",
+        "/room/:name",
+        "/typed/{id:Int}",
+    ] {
+        fixture.websockets.push(WebSocketRoute {
+            module: "app.Socket".into(),
+            route: path.into(),
+            protocol: "chat".into(),
+            source: None,
+        });
+    }
+    fixture.add(0, "GET", "/socket/health");
+    fixture.validate();
+    for (path, expected) in [
+        ("/socket/42", "/socket/{id:Int}"),
+        ("/socket/help", "/socket/help"),
+        ("/socket/a/b", "/socket/*"),
+        ("/room/%CE%BB", "/room/:name"),
+    ] {
+        assert_eq!(fixture.table().websocket(path).unwrap().route, expected);
+    }
+    assert!(fixture.table().websocket("/socket/health").is_none());
+    for path in [
+        "/typed/not-an-int",
+        "/typed/%FF",
+        "/typed/1/extra",
+        "/room/%FF",
+    ] {
+        assert!(fixture.table().websocket(path).is_none(), "{path}");
+    }
+    fixture.websockets.reverse();
+    assert_eq!(
+        fixture.table().websocket("/socket/42").unwrap().route,
+        "/socket/{id:Int}"
+    );
+}
+
+#[test]
+fn websocket_reservation_preserves_explicit_http_methods_and_head() {
+    let mut fixture = Fixture::default();
+    fixture.websockets.push(WebSocketRoute {
+        module: "app.Socket".into(),
+        route: "/socket/:id".into(),
+        protocol: "chat".into(),
+        source: None,
+    });
+    fixture.add(0, "POST", "/socket/:id");
+    fixture.add(0, "HEAD", "/socket/:id");
+    fixture.validate();
+    for method in ["POST", "HEAD"] {
+        assert!(fixture
+            .table()
+            .websocket_for_method(method, "/socket/1")
+            .is_none());
+        assert!(fixture.table().select(method, "/socket/1").is_some());
+    }
+    for method in ["GET", "DELETE"] {
+        assert!(fixture
+            .table()
+            .websocket_for_method(method, "/socket/1")
+            .is_some());
+    }
 }

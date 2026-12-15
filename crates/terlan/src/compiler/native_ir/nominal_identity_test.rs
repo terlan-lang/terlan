@@ -47,6 +47,7 @@ fn nested_record_pattern_identity_follows_the_same_import_rules_as_its_type() {
         caller.functions[0].clauses[0].body.core_expr = Some(CoreExpr::Case {
             scrutinee: Box::new(CoreExpr::List(vec![])),
             clauses: vec![CoreCaseClause {
+                binding_success: false,
                 pattern: CorePattern::List(vec![CorePattern::Record {
                     name: "Classification".into(),
                     fields: vec![],

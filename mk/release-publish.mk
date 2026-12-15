@@ -209,10 +209,6 @@ release-version-metadata-check: | terlan-compiler-bootstrap
 		target/debug/terlc test scripts/self_validation/ReleaseVersionChannelTest.terl
 
 
-# Alias for the release version/channel metadata check.
-release-version-channel-check: release-version-metadata-check
-
-
 # Bumps the release version by writing the new version/channel metadata.
 release-version-bump: | terlan-compiler-bootstrap
 	TERLAN_RELEASE_VERSION="$(VERSION)" \
@@ -279,12 +275,8 @@ release-code-hygiene-check: \
 # may re-hash or reseal already validated theorem outcomes.
 release-artifacts-closeout-check: lean-proof-lanes-check
 
-.PHONY: release-preparation-proof-check release-preparation-proof-input-check release-preparation-proof-track-check release-preparation-proof-policy-check release-preparation-proof-kernels-check
-release-preparation-proof-input-check \
-release-preparation-proof-track-check \
-release-preparation-proof-policy-check \
-release-preparation-proof-kernels-check \
-release-preparation-proof-check: proof-repro-check
+.PHONY: release-preparation-proof-check
+release-preparation-proof-check: proof-repro-check release-preparation-proof-binding-check
 
 .PHONY: release-preparation-proof-smoke-check
 
@@ -307,10 +299,6 @@ release-preparation-proof-lanes-check: | terlan-release-promotion-bootstrap
 # Validates preparation-proof binding self-test via the release promotion tool
 release-preparation-proof-binding-check: | terlan-release-promotion-bootstrap
 	timeout 900s $(TERLAN_RELEASE_PROMOTION) preparation-proof-binding-self-test
-
-
-# Adds the binding check as an extra prerequisite of the preparation-proof check
-release-preparation-proof-check: release-preparation-proof-binding-check
 
 
 # Exports a flag so the recursive check run also gathers release evidence
@@ -396,10 +384,6 @@ release-gate-shard-resume-check: release-flake-detection-check
 release-gate-duration-budget-check: release-gate-shard-resume-check
 	$(TERLAN_QUALITY) release-gate-duration-budget
 
-
-# Verifies the release gate report schema
-release-gate-report-schema-check: release-gate-duration-budget-check
-	$(TERLAN_QUALITY) release-gate-report-schema
 
 
 # Records the pre-release snapshot of generated artifacts before freshness gates run
@@ -683,6 +667,14 @@ publish-prepare: publish-source-preflight
 # Enter only from the enclosing owner. Separate recipes let Make dry-runs show
 # the real download/probe graph without executing these external operations.
 
+.PHONY: release-first-party-grammar-check
+# Verify pinned plugins from sibling Git stores with the downloaded candidate.
+release-first-party-grammar-check:
+	TERLAN_COMPILER="$(CURDIR)/dist/terlc" TERLAN_VM_RUNNER="$(CURDIR)/dist/terlan-vm" \
+		TERLAN_NATIVE_WORKER="$(CURDIR)/dist/terlan-native-worker" \
+		dist/terlc --out-dir target/quality/first-party-grammar run \
+		scripts/self_validation/FirstPartyGrammar.terls -- "$(CURDIR)/dist/terlc"
+
 .PHONY: publish-prepare-locked
 # Downloads verified artifacts and drives warm/cold evidence preparation under the held lock
 publish-prepare-locked:
@@ -705,6 +697,7 @@ publish-prepare-locked:
 		echo 'publication requires a host that can execute the verified Linux x86_64 artifact (Ubuntu 24.04-compatible userspace); use a compatible container if needed' >&2; \
 		exit 1; \
 	fi
+	$(MAKE) --no-print-directory release-first-party-grammar-check
 	$(MAKE) --no-print-directory publish-evidence-plan-check
 	$(MAKE) --no-print-directory publish-evidence-refresh-plan-check
 	@set -eu; \
@@ -921,6 +914,8 @@ publish-local:
 
 # Requires full coverage on release payload and build-graph input contracts
 publish-release-input-check: | terlan-compiler-bootstrap
+	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/release_reports/src/release_reports/ReportContractTest.terl \
+		--coverage --coverage-threshold 100
 	$(TERLAN_BOOTSTRAP_COMPILER) test \
 		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleasePayloadInputTest.terl \
 		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseBuildGraphTest.terl \
@@ -963,4 +958,3 @@ release-promotion-pipeline-check: terlan-release-promotion-bootstrap release-pre
 release-promotion-dry-run: terlan-release-promotion-bootstrap
 	TERLAN_RELEASE_ROOT="$(CURDIR)" \
 		$(TERLAN_RELEASE_PROMOTION) dry-run $(if $(VERSION),--version "$(VERSION)",)
-

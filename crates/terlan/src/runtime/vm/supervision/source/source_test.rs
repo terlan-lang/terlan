@@ -206,6 +206,34 @@ fn stopped_reaped_sibling_does_not_break_group_restart() {
 }
 
 #[test]
+fn child_without_a_cancellation_safepoint_is_terminated_at_the_deadline() {
+    let mut runtime = crate::runtime::vm::actor::VmActorRuntime::default();
+    let source = VmProcessSource::new("fixture.Worker", "spawn_7", 0);
+    let owner = runtime.spawn_root(source.clone());
+    let policy = policy("one_for_one", 3, 100);
+    let mut declaration = spec(1, 0, 0);
+    if let ReplValue::Tuple(fields) = &mut declaration {
+        fields[7] = ReplValue::Int(10);
+    }
+    let child = runtime
+        .start_supervised_child(owner, &policy, &declaration, None, source)
+        .unwrap();
+    runtime.take_supervised_start().unwrap();
+    runtime
+        .supervised_operation(owner, "stop_child", &[policy, declaration], &[])
+        .unwrap();
+
+    // Advance the scheduler clock without letting the child acknowledge cancellation.
+    runtime.advance_actor_timers(9);
+    assert!(runtime.take_supervised_start().unwrap().is_none());
+    assert!(runtime.is_alive(child));
+    runtime.advance_actor_timers(10);
+    assert!(runtime.take_supervised_start().unwrap().is_none());
+    assert!(!runtime.is_alive(child));
+    assert!(runtime.take_supervised_start().unwrap().is_none());
+}
+
+#[test]
 fn owner_exit_terminates_a_child_already_waiting_for_shutdown() {
     let mut runtime = crate::runtime::vm::actor::VmActorRuntime::default();
     let source = VmProcessSource::new("fixture.Worker", "spawn_7", 0);

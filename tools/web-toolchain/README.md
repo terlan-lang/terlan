@@ -1,7 +1,8 @@
 # Terlan Web Toolchain
 
 This is the compiler-owned browser toolchain. Terlan applications do not carry
-Rspack, Rsbuild, Angular.ts, or a handwritten bundler configuration.
+Rspack, Rsbuild, Lightning CSS or a handwritten bundler configuration.
+Browser frameworks are application dependencies.
 
 The package versions are exact and the lockfile is part of the compiler source
 contract. Development checkouts provision it with:

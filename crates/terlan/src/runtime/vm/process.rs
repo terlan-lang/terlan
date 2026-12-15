@@ -9,7 +9,9 @@ mod actor_ownership;
 mod identity;
 #[path = "process/parking.rs"]
 mod parking;
+mod request_work;
 mod snapshot;
+use crate::service_foundation::RequestWorkScope;
 #[path = "process/transfer.rs"]
 pub(crate) mod transfer;
 
@@ -192,6 +194,8 @@ pub(crate) struct VmProcess {
     pub(crate) reductions: u64,
     pub(crate) heap_bytes: usize,
     pub(crate) cancellation_requested: bool,
+    pub(crate) request_context: Option<terlan_service_foundation::RequestContext>,
+    request_work: Option<RequestWorkScope>,
     pub(crate) resource_handles: Vec<String>,
     execution_stack: Vec<VmProcessLocation>,
     mailbox: VecDeque<VmMessage>,
@@ -290,6 +294,21 @@ impl VmProcess {
         self.cancellation_requested = true;
     }
 
+    pub(crate) fn is_cancellation_requested(&self) -> bool {
+        self.cancellation_requested
+            || self
+                .request_work
+                .as_ref()
+                .is_some_and(RequestWorkScope::cancelled)
+    }
+
+    /// Observes the host lifetime even while terminal cleanup is allowed to run.
+    pub(crate) fn request_work_cancelled(&self) -> bool {
+        self.request_work
+            .as_ref()
+            .is_some_and(RequestWorkScope::lifecycle_cancelled)
+    }
+
     /// Charges scheduler reductions to the process.
     pub(crate) fn charge_reductions(&mut self, reductions: u64) {
         self.reductions = self.reductions.saturating_add(reductions);
@@ -373,14 +392,31 @@ pub(crate) struct VmProcessTable {
 impl VmProcessTable {
     /// Spawns a root VM process.
     pub(crate) fn spawn_root(&mut self, source: VmProcessSource) -> VmProcessId {
-        self.spawn(None, source)
+        self.spawn(
+            None,
+            source,
+            terlan_service_foundation::ContextDisposition::Nested,
+        )
     }
 
-    /// Spawns a child VM process.
+    /// Spawns a child only while its parent is live and not cancelling.
     pub(crate) fn spawn_child(
         &mut self,
         parent: VmProcessId,
         source: VmProcessSource,
+    ) -> Result<VmProcessId, String> {
+        self.spawn_child_with_disposition(
+            parent,
+            source,
+            terlan_service_foundation::ContextDisposition::Nested,
+        )
+    }
+
+    pub(crate) fn spawn_child_with_disposition(
+        &mut self,
+        parent: VmProcessId,
+        source: VmProcessSource,
+        disposition: terlan_service_foundation::ContextDisposition,
     ) -> Result<VmProcessId, String> {
         let parent_process = self
             .processes
@@ -389,12 +425,42 @@ impl VmProcessTable {
         if matches!(parent_process.state, VmProcessState::Exited(_)) {
             return Err(format!("parent process {} has exited", parent.as_u64()));
         }
-        Ok(self.spawn(Some(parent), source))
+        if parent_process.is_cancellation_requested() {
+            return Err(format!(
+                "parent process {} has cancellation requested",
+                parent.as_u64()
+            ));
+        }
+        Ok(self.spawn(Some(parent), source, disposition))
     }
 
     /// Returns an immutable process record.
     pub(crate) fn get(&self, pid: VmProcessId) -> Option<&VmProcess> {
         self.processes.get(pid)
+    }
+
+    /// Replaces invocation metadata on a reusable service actor before entry.
+    pub(crate) fn set_request_context(
+        &mut self,
+        pid: VmProcessId,
+        mut context: Option<terlan_service_foundation::RequestContext>,
+    ) -> Result<(), String> {
+        if let Some(context) = &mut context {
+            context.actor_id = Some(pid.as_u64().to_string());
+        }
+        self.with_process_control_mutator(pid, |process| {
+            process.request_work = crate::service_foundation::current_request_work()
+                .or_else(|| context.as_ref().map(|_| RequestWorkScope::default()));
+            process.request_context = context;
+        })
+    }
+
+    /// Detaches a reusable actor from the completed request; its children retain their scope.
+    pub(crate) fn clear_request_context(&mut self, pid: VmProcessId) -> Result<(), String> {
+        self.with_process_control_mutator(pid, |process| {
+            process.request_context = None;
+            process.request_work = None;
+        })
     }
 
     /// Returns a mutable process record for test fixture setup only.
@@ -427,6 +493,12 @@ impl VmProcessTable {
         self.processes
             .get(pid)
             .is_some_and(|process| !matches!(process.state, VmProcessState::Exited(_)))
+    }
+
+    /// Cancellation through a local handle is satisfied after exit, including
+    /// after the shard reaps its tombstone. A future identity is still invalid.
+    pub(crate) fn cancellation_satisfied(&self, pid: VmProcessId) -> bool {
+        pid.as_u64() <= self.next_pid && !self.is_alive(pid)
     }
 
     /// Returns a stable read-only snapshot for runtime inspection.
@@ -475,7 +547,8 @@ impl VmProcessTable {
             reductions: process.reductions,
             heap_bytes: process.heap_bytes,
             mailbox_messages: process.mailbox_len(),
-            cancellation_requested: process.cancellation_requested,
+            cancellation_requested: process.is_cancellation_requested(),
+            request_context: process.request_context.clone(),
             resource_handles: process.resource_handles.clone(),
             registered_names: self.names_for_process(process.pid),
             current_location: process.current_location().clone(),
@@ -820,9 +893,43 @@ impl VmProcessTable {
         Ok(())
     }
 
-    fn spawn(&mut self, parent: Option<VmProcessId>, source: VmProcessSource) -> VmProcessId {
+    fn spawn(
+        &mut self,
+        parent: Option<VmProcessId>,
+        source: VmProcessSource,
+        disposition: terlan_service_foundation::ContextDisposition,
+    ) -> VmProcessId {
         self.next_pid = self.next_pid.saturating_add(1);
         let pid = VmProcessId::from_allocated(self.next_pid);
+        let request_context = match parent {
+            Some(parent) => self.processes.get(parent).and_then(|process| {
+                process.request_context.as_ref().and_then(|context| {
+                    context.child(
+                        pid.as_u64().to_string(),
+                        disposition,
+                        terlan_service_foundation::WorkOutcome::Active,
+                    )
+                })
+            }),
+            None => crate::service_foundation::current_request_context().map(|mut context| {
+                context.actor_id = Some(pid.as_u64().to_string());
+                context
+            }),
+        };
+        let request_work = match parent {
+            Some(_) if disposition == terlan_service_foundation::ContextDisposition::Detached => {
+                None
+            }
+            Some(parent) => self
+                .processes
+                .get(parent)
+                .and_then(|process| process.request_work.clone()),
+            None => crate::service_foundation::current_request_work().or_else(|| {
+                request_context
+                    .as_ref()
+                    .map(|_| RequestWorkScope::default())
+            }),
+        };
         let root_location = VmProcessLocation {
             source: source.clone(),
             instruction_offset: 0,
@@ -838,6 +945,8 @@ impl VmProcessTable {
                     reductions: 0,
                     heap_bytes: 0,
                     cancellation_requested: false,
+                    request_context,
+                    request_work,
                     resource_handles: Vec::new(),
                     execution_stack: vec![root_location],
                     mailbox: VecDeque::new(),
@@ -850,40 +959,36 @@ impl VmProcessTable {
 
 #[cfg(test)]
 #[path = "process_test.rs"]
-#[cfg(test)]
 mod process_test;
 
 #[cfg(test)]
-#[path = "process_mailbox_storage_parity_test.rs"]
+#[path = "process_context_test.rs"]
+mod process_context_test;
+
 #[cfg(test)]
+#[path = "process_mailbox_storage_parity_test.rs"]
 mod process_mailbox_storage_parity_test;
 
 #[cfg(test)]
 #[path = "process_inspection_test.rs"]
-#[cfg(test)]
 mod process_inspection_test;
 
 #[cfg(test)]
 #[path = "process_registry_test.rs"]
-#[cfg(test)]
 mod process_registry_test;
 
 #[cfg(test)]
 #[path = "process_location_test.rs"]
-#[cfg(test)]
 mod process_location_test;
 
 #[cfg(test)]
 #[path = "process_unicode_source_path_test.rs"]
-#[cfg(test)]
 mod process_unicode_source_path_test;
 
 #[cfg(test)]
 #[path = "process_transfer_test.rs"]
-#[cfg(test)]
 mod process_transfer_test;
 
 #[cfg(test)]
 #[path = "process_environment_parity_test.rs"]
-#[cfg(test)]
 mod process_environment_parity_test;

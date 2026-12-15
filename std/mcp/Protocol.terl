@@ -230,7 +230,9 @@ route(session: Session, id: Json, method: String, params: Json): Event ->
         );
         session.tools and (method == "tools/list" or method == "tools/call") -> event(session, "dispatch", Json.null(), method, params, id);
         session.resources
-            and (method == "resources/list" or method == "resources/templates/list" or method == "resources/read") -> event(session, "dispatch", Json.null(), method, params, id);
+            and (method == "resources/list"
+                or method == "resources/templates/list"
+                or method == "resources/read") -> event(session, "dispatch", Json.null(), method, params, id);
         _ -> respond(session, id, error(id, -32_601, "Method not found."))
     }.
 

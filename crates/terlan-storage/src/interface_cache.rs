@@ -108,6 +108,44 @@ pub fn read_all_interfaces(cache_dir: &Path) -> Vec<(String, Vec<u8>)> {
     rows.flatten().collect()
 }
 
+/// Retire absent modules in a cache owned exclusively by one source inventory.
+/// The caller must supply every live name, including unselected sources.
+/// Never use this on a shared bundle or a partial directory scan.
+pub fn retain_inventory(
+    cache_dir: &Path,
+    live: &std::collections::BTreeSet<String>,
+) -> Result<(), String> {
+    if !path(cache_dir).try_exists().map_err(|e| e.to_string())? {
+        return Ok(());
+    }
+    let mut connection = open_writable(cache_dir)?;
+    retire_absent(&mut connection, live)
+        .map_err(|error| format!("cannot reconcile focused interfaces: {error}"))
+}
+
+fn retire_absent(
+    connection: &mut Connection,
+    live: &std::collections::BTreeSet<String>,
+) -> rusqlite::Result<()> {
+    let transaction =
+        connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    {
+        let mut modules = transaction.prepare("SELECT module FROM module_interfaces")?;
+        let mut absent = Vec::new();
+        for name in modules.query_map([], |row| row.get::<_, String>(0))? {
+            let name = name?;
+            if !live.contains(&name) {
+                absent.push(name);
+            }
+        }
+        for name in absent {
+            transaction.execute("DELETE FROM module_interfaces WHERE module=?1", [&name])?;
+            transaction.execute("DELETE FROM directory_members WHERE module=?1", [&name])?;
+        }
+    }
+    transaction.commit()
+}
+
 /// Atomically publishes a validated batch.
 pub fn publish(cache_dir: &Path, entries: &[Publication]) -> Result<(), String> {
     publish_batch(cache_dir, entries, Scope::Bundle)

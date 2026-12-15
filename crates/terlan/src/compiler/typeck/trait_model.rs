@@ -401,6 +401,12 @@ fn collect_implicit_receiver_trait_method_calls(
             let canonical_trait =
                 crate::terlan_hir::public_type_path(&trait_interface.module, trait_name);
             for (provider_module, provider_interface) in &resolved.interface_map {
+                // Project checks include our own published interface. Local
+                // implementations already came from source, under their local
+                // names. Keep other providers of this trait visible.
+                if provider_module == &resolved.name {
+                    continue;
+                }
                 for conformance in &provider_interface.trait_conformances {
                     if !conformance.public || conformance.is_negative {
                         continue;
@@ -466,6 +472,9 @@ fn collect_imported_index_trait_method_calls(
     inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
 ) {
     for interface in resolved.interface_map.values() {
+        if interface.module == resolved.name {
+            continue;
+        }
         for conformance in &interface.trait_conformances {
             if !conformance.public || conformance.is_negative {
                 continue;

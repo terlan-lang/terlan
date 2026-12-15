@@ -9,6 +9,65 @@ fn matched(router: &Router<Value>, method: RouteMethod, path: &str) -> RouteDisp
 }
 
 #[test]
+fn request_dispatch_matches_transport_selection_before_router_fallback() {
+    let declarations = [
+        (RouteMethod::Get, "/api/current", "exact"),
+        (RouteMethod::Head, "/api/*", "head"),
+        (RouteMethod::Get, "/item/{id:Int}", "typed"),
+        (RouteMethod::Get, "/files/*", "files"),
+        (RouteMethod::Post, "/submit", "post"),
+    ];
+    let mut router = Router::new().fallback(Value::from("fallback"));
+    for (method, path, handler) in declarations {
+        router = router.route(method, path, Value::from(handler)).unwrap();
+    }
+    for (method, path) in [
+        (RouteMethod::Head, "/api/current"),
+        (RouteMethod::Head, "/item/42"),
+        (RouteMethod::Head, "/files/a%252Fb"),
+        (RouteMethod::Get, "/api/current"),
+        (RouteMethod::Post, "/submit"),
+        (RouteMethod::Head, "/submit"),
+        (RouteMethod::Options, "/item/42"),
+        (RouteMethod::Head, "/missing"),
+        (RouteMethod::Head, "/item/not-an-int"),
+    ] {
+        let expected = select_route(&declarations, method.as_str(), path, |(method, path, _)| {
+            (method.as_str(), path)
+        });
+        let RouterOutcome::Matched(actual) = router.dispatch_request(method, path).unwrap() else {
+            panic!("router has a fallback");
+        };
+        if let Some(expected) = expected {
+            assert_eq!(actual.method, expected.route.0);
+            assert_eq!(actual.route_pattern, expected.route.1);
+            assert_eq!(actual.target, RouteTarget::Handler(expected.route.2.into()));
+            assert_eq!(actual.route_params, expected.params);
+        } else {
+            assert_eq!(actual.method, method);
+            assert_eq!(actual.target, RouteTarget::Handler("fallback".into()));
+            assert!(actual.route_params.is_empty());
+        }
+    }
+    // Manifest-bound dispatch must still reject implicit method substitution.
+    assert_eq!(
+        matched(&router, RouteMethod::Head, "/item/42").target,
+        RouteTarget::Handler("fallback".into())
+    );
+    let no_fallback = Router::new().get("/item", Value::from("get")).unwrap();
+    assert_eq!(
+        no_fallback.dispatch(RouteMethod::Head, "/item").unwrap(),
+        RouterOutcome::NotFound
+    );
+    assert_eq!(
+        no_fallback
+            .dispatch_request(RouteMethod::Head, "/missing")
+            .unwrap(),
+        RouterOutcome::NotFound
+    );
+}
+
+#[test]
 fn deployment_routes_preserve_handler_and_channel_targets() {
     use crate::source_descriptor::{
         Route as SourceRoute, RouteTarget as SourceTarget, Router as SourceRouter,
@@ -297,13 +356,30 @@ fn source_table_admission_preserves_root_policy_and_rejects_unsupported_policy()
         fallback.response_middleware,
         vec![Value::from("fallback-response")]
     );
+    for (name, policy) in [
+        ("reject", OverloadPolicy::Reject),
+        ("queue", OverloadPolicy::Queue),
+    ] {
+        let plan = SourceRouter::<Value> {
+            overload: Some((name.into(), 2)),
+            ..SourceRouter::default()
+        };
+        assert_eq!(
+            plan.into_routing_table().unwrap().overload_config(),
+            Some(OverloadConfig::new(policy, 2).unwrap())
+        );
+    }
     for plan in [
         SourceRouter::<Value> {
             lifecycle: Some(Value::Unit),
             ..SourceRouter::default()
         },
         SourceRouter {
-            overload: Some(("reject".into(), 1)),
+            overload: Some(("reject".into(), 0)),
+            ..SourceRouter::default()
+        },
+        SourceRouter {
+            overload: Some(("spill".into(), 1)),
             ..SourceRouter::default()
         },
     ] {

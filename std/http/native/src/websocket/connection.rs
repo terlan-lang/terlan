@@ -52,13 +52,32 @@ where
     W: FnMut() -> F,
     F: Future<Output = ()>,
 {
+    serve_reserved(io, callbacks, hub, route, target, None, wait).await
+}
+
+/// Continue a pre-admitted upgrade, retaining its membership across transport acquisition.
+pub(super) async fn serve_reserved<S, C, W, F>(
+    io: impl Future<Output = Result<S, String>>,
+    callbacks: &mut C,
+    hub: &Arc<WebSocketHub>,
+    route: String,
+    target: String,
+    subscription: Option<crate::broadcast::Subscription>,
+    wait: W,
+) -> Result<(), crate::ServiceError>
+where
+    S: Read + Write,
+    C: Callbacks,
+    W: FnMut() -> F,
+    F: Future<Output = ()>,
+{
     let mut live = Lifecycle {
         callbacks,
         terminal: false,
     };
     let result = async {
         let io = io.await?;
-        drive(io, &mut live, hub, route, target, wait).await
+        drive(io, &mut live, hub, route, target, subscription, wait).await
     }
     .await;
     if let Err(error) = &result {
@@ -100,6 +119,7 @@ async fn drive<S, C, W, F>(
     hub: &Arc<WebSocketHub>,
     route: String,
     target: String,
+    reserved: Option<crate::broadcast::Subscription>,
     mut wait: W,
 ) -> Result<(), crate::ServiceError>
 where
@@ -110,6 +130,15 @@ where
 {
     let mut socket = Server::new(io, live.callbacks.plan().max_frame_bytes());
     let capacity = live.callbacks.plan().max_pending_frames();
+    let plan = live.callbacks.plan();
+    let subscription = match (reserved, plan.broadcast()) {
+        (None, Some((topic, _))) => Some(hub.topics.subscribe(
+            topic,
+            capacity,
+            plan.max_frame_bytes(),
+        )?),
+        (value, _) => value,
+    };
     let mut pairing = live.callbacks.plan().pairing().cloned();
     let mut identity = None;
     if let Some(pairing) = &mut pairing {
@@ -134,10 +163,23 @@ where
                 return live.close().await;
             }
         }
+        if let Some(sub) = &subscription {
+            if !output::drain(&mut socket, &sub.outbound, &mut wait).await? {
+                return live.close().await;
+            }
+        }
         match socket.read() {
             Ok(Message::Text(text)) => {
                 live.callbacks.enqueue(text)?;
-                dispatch_inbound(live.callbacks, lease.as_ref()).await?;
+                if let Some(sub) = &subscription {
+                    while let (true, payload) = live.callbacks.next_inbound().await? {
+                        if let Some(data) = payload.filter(|value| !value.is_empty()) {
+                            sub.publish(&data)?;
+                        }
+                    }
+                } else {
+                    dispatch_inbound(live.callbacks, lease.as_ref()).await?;
+                }
             }
             Ok(Message::Ping(_)) => {
                 if !output::flush(&mut socket, &mut wait).await? {

@@ -4,6 +4,7 @@ use crate::formal_pipeline::interface_graph::evidence::SourceDigest;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::formal_pipeline::source_artifacts::{self, Access};
 use std::time::{Duration, Instant};
 use terlan_source_cache::{CacheStatus, DiskSourceCache};
 
@@ -71,6 +72,67 @@ pub(super) fn source_interfaces(
     inventory(checked_root, resolved_roots, cache, timings).map(|inventory| inventory.sources)
 }
 
+/// Check reachable dependency headers before accepting a cached client. An
+/// invalid provider and its corrected form can render the same interface.
+pub(super) fn valid_receivers<'a>(
+    roots: impl Iterator<Item = &'a SyntaxModuleOutput>,
+    sources: &[(PathBuf, SyntaxModuleOutput)],
+    state: &crate::CliState,
+) -> bool {
+    if sources.is_empty() {
+        return true;
+    }
+    let by_name = sources
+        .iter()
+        .map(|(_, module)| (module.module_name.as_str(), module))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut pending = roots
+        .flat_map(crate::terlan_syntax::syntax_dependency_modules)
+        .collect::<Vec<_>>();
+    let mut seen = HashSet::new();
+    while let Some(name) = pending.pop() {
+        if let Some(module) = by_name.get(name.as_str()) {
+            if seen.insert(name) {
+                pending.extend(crate::terlan_syntax::syntax_dependency_modules(module));
+            }
+        }
+    }
+    valid_provider_headers(
+        sources
+            .iter()
+            .filter(|(_, module)| seen.contains(&module.module_name))
+            .map(|(path, syntax)| (path.as_path(), syntax)),
+        state,
+    )
+}
+
+/// Selected checks already have the source closure. Reuse it instead of
+/// scanning the workspace again or checking unrelated module bodies.
+pub(super) fn valid_provider_headers<'a>(
+    sources: impl Iterator<Item = (&'a Path, &'a SyntaxModuleOutput)>,
+    state: &crate::CliState,
+) -> bool {
+    let reachable = sources.collect::<Vec<_>>();
+    let errors = crate::terlan_hir::dependency_receiver_diagnostics(
+        reachable.iter().map(|(_, syntax)| *syntax),
+    );
+    for (index, diagnostic) in &errors {
+        let (path, module) = reachable[*index];
+        crate::support::emit_diagnostic(
+            "type_error",
+            &format!(
+                "dependency `{}`: {}",
+                module.module_name, diagnostic.message
+            ),
+            &path.to_string_lossy(),
+            diagnostic.span.start,
+            diagnostic.span.end,
+            state.diagnostic_format,
+        );
+    }
+    errors.is_empty()
+}
+
 pub(super) struct Inventory {
     pub sources: Vec<(PathBuf, SyntaxModuleOutput)>,
     pub identity: [u8; 32],
@@ -92,17 +154,22 @@ pub(super) fn inventory(
     };
     let started = Instant::now();
     let mut last_report = started;
+    let mut scan = cache.map(DiskSourceCache::scan);
     let mut reuse = Reuse::default();
     let mut sources = Vec::new();
     for root in roots {
         for path in terlan_check_sources_in_dir(root).map_err(|error| error.to_string())? {
-            let syntax = read_dependency(root, &path, cache, &mut reuse)?;
+            let syntax =
+                read_dependency(root, &path, scan.as_mut().map(Access::Scanning), &mut reuse)?;
             sources.push((path, syntax));
             if timings && last_report.elapsed() >= Duration::from_secs(10) {
                 reuse.report(started, false);
                 last_report = Instant::now();
             }
         }
+    }
+    if let Some(scan) = scan {
+        scan.finish();
     }
     if timings {
         reuse.report(started, true);
@@ -116,15 +183,14 @@ pub(super) fn inventory(
 fn read_dependency(
     root: &Path,
     path: &Path,
-    cache: Option<&DiskSourceCache>,
+    cache: Option<Access<'_, '_>>,
     reuse: &mut Reuse,
 ) -> Result<SyntaxModuleOutput, String> {
     let display = path.to_string_lossy();
     let text = crate::support::read_file(&display)?;
     reuse.digest.record(path, &text);
-    let (syntax, status) =
-        crate::formal_pipeline::source_artifacts::parse_with_status(cache, &display, &text)
-            .map_err(|error| format!("cannot parse dependency {}: {error:?}", path.display()))?;
+    let (syntax, status) = source_artifacts::parse_cached(cache, &display, &text)
+        .map_err(|error| format!("cannot parse dependency {}: {error:?}", path.display()))?;
     match status {
         CacheStatus::Hit => reuse.hits += 1,
         CacheStatus::Miss => reuse.misses += 1,
@@ -147,13 +213,14 @@ mod tests {
         let text = "module dep.Provider.\npub value(): Int -> 1.\n";
         std::fs::write(&file, text).unwrap();
         let cache = crate::formal_pipeline::source_artifacts::open(fixture.path()).unwrap();
+        let immediate = || Some(Access::Immediate(&cache));
         let mut reuse = Reuse::default();
-        read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
-        read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
+        read_dependency(&root, &file, immediate(), &mut reuse).unwrap();
+        read_dependency(&root, &file, immediate(), &mut reuse).unwrap();
         assert_eq!((reuse.hits, reuse.misses), (1, 1));
-        assert!(read_dependency(&dep, &file, Some(&cache), &mut reuse).is_err());
+        assert!(read_dependency(&dep, &file, immediate(), &mut reuse).is_err());
         std::fs::write(&file, text.replace("1.", "2.")).unwrap();
-        let edited = read_dependency(&root, &file, Some(&cache), &mut reuse).unwrap();
+        let edited = read_dependency(&root, &file, immediate(), &mut reuse).unwrap();
         assert_eq!((reuse.hits, reuse.misses), (2, 2));
         let direct = read_dependency(&root, &file, None, &mut reuse).unwrap();
         assert_eq!(
@@ -161,9 +228,9 @@ mod tests {
             serde_json::to_value(direct).unwrap()
         );
         std::fs::write(&file, "module dep.Provider. pub broken(").unwrap();
-        assert!(read_dependency(&root, &file, Some(&cache), &mut reuse).is_err());
+        assert!(read_dependency(&root, &file, immediate(), &mut reuse).is_err());
         std::fs::remove_file(&file).unwrap();
-        assert!(read_dependency(&root, &file, Some(&cache), &mut reuse).is_err());
+        assert!(read_dependency(&root, &file, immediate(), &mut reuse).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@ use std::io;
 #[cfg(test)]
 use std::net as std_net;
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, OnceLock, Weak};
 #[cfg(test)]
 use std::task::Wake;
@@ -24,7 +24,9 @@ mod admission;
 mod lazy_queue;
 mod local_resources;
 mod maintenance;
+mod owner_tasks;
 pub(crate) use maintenance::VmProtocolMaintenance;
+pub(crate) use owner_tasks::{protocol_owner_task_admission_active, spawn_protocol_owner_task};
 mod process_ids;
 mod server;
 pub(crate) mod task_group;
@@ -63,7 +65,15 @@ const MAX_TASKS_PER_SHARD: usize = 4_096;
 const MAX_ACCEPTS_PER_TICK: usize = 32;
 const MAX_TASK_POLLS_PER_TICK: usize = 1_024;
 const MAX_CONTROL_MESSAGES_PER_SHARD: usize = 1_024;
-const VM_PROTOCOL_SHARD_STACK_BYTES: usize = 1024 * 1024;
+// A debug WebSocket admission poll can resume a native handler and decode
+// its result while the TLS and HTTP futures are still on the stack. Allow
+// the usual Rust thread stack for these larger unoptimized frames. This
+// reservation is per scheduler shard, shared by all of its connections.
+const VM_PROTOCOL_SHARD_STACK_BYTES: usize = if cfg!(debug_assertions) {
+    2 * 1024 * 1024
+} else {
+    1024 * 1024
+};
 
 static PROTOCOL_CONTROL_PORTS: OnceLock<Mutex<Vec<Weak<VmProtocolControlPort>>>> = OnceLock::new();
 thread_local! {
@@ -96,6 +106,27 @@ pub(crate) fn with_current_protocol_resource<T: 'static, R>(
         })?;
         resources
             .with_resource(identity, || initialize(scheduler), use_resource)
+            .map(Some)
+    })
+}
+
+/// Admits a resource with an owner-local, idempotent cancellation sweep.
+pub(crate) fn with_current_protocol_resource_cleanup<T: 'static, R>(
+    identity: u64,
+    initialize: impl FnOnce(VmSchedulerId) -> Result<T, String>,
+    cleanup: fn(&mut T) -> Result<(), String>,
+    use_resource: impl FnOnce(&mut T) -> Result<R, String>,
+) -> Result<Option<R>, String> {
+    let Some(scheduler) = current_protocol_scheduler() else {
+        return Ok(None);
+    };
+    PROTOCOL_LOCAL_RESOURCES.with(|resources| {
+        resources
+            .try_borrow_mut()
+            .map_err(|_| {
+                "error[vm.protocol_resource]: reentrant shard-local resource access".to_string()
+            })?
+            .with_resource_cleanup(identity, || initialize(scheduler), cleanup, use_resource)
             .map(Some)
     })
 }
@@ -152,36 +183,57 @@ pub(crate) fn retire_protocol_resource(identity: u64) -> Result<(), String> {
     failure.map_or(Ok(()), Err)
 }
 
+/// Coalesces cancellation cleanup into one flag per owner, independently of
+/// ordinary control-queue capacity. Only registered, retained resources run.
+pub(crate) fn request_protocol_resource_cleanup() -> Result<(), String> {
+    let current = current_protocol_scheduler();
+    let origin = thread::current().id();
+    let mut visited_locally = false;
+    let mut failure = None;
+    if current.is_some() {
+        let result = PROTOCOL_LOCAL_RESOURCES.with(|resources| {
+            let Ok(mut resources) = resources.try_borrow_mut() else {
+                return Ok(());
+            };
+            visited_locally = true;
+            resources.cleanup()
+        });
+        if let Err(error) = result {
+            failure = Some(error);
+        }
+    }
+    let mut ports = PROTOCOL_CONTROL_PORTS
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .map_err(|_| "error[vm.protocol_control]: registry lock poisoned".to_string())?;
+    ports.retain(|port| {
+        let Some(port) = port.upgrade() else {
+            return false;
+        };
+        if !visited_locally || port.owner.get() != Some(&origin) {
+            // Chain concurrent publishers so the sweep observes every work
+            // flag represented by this coalesced notification.
+            port.cleanup_requested.swap(true, Ordering::AcqRel);
+            if let Err(error) = port.poll_waker.wake() {
+                failure = Some(format!(
+                    "error[vm.protocol_control]: resource cleanup wake: {error}"
+                ));
+            }
+        }
+        true
+    });
+    failure.map_or(Ok(()), Err)
+}
+
 /// Returns the connection task currently being polled by this protocol owner.
 pub(crate) fn current_protocol_task_route() -> Option<VmProtocolTaskRoute> {
     CURRENT_PROTOCOL_TASK.with(Cell::get)
 }
 
 #[cfg(test)]
-pub(crate) fn with_protocol_scheduler_for_test<R>(
-    scheduler: VmSchedulerId,
-    operation: impl FnOnce() -> R,
-) -> R {
-    struct ProtocolSchedulerReset(Option<VmSchedulerId>);
-    impl Drop for ProtocolSchedulerReset {
-        fn drop(&mut self) {
-            CURRENT_PROTOCOL_SCHEDULER.with(|current| current.set(self.0));
-        }
-    }
-
-    let prior = CURRENT_PROTOCOL_SCHEDULER.with(|current| current.replace(Some(scheduler)));
-    let _reset = ProtocolSchedulerReset(prior);
-    operation()
-}
-
-#[cfg(test)]
-/// Runs one test operation under an exact protocol connection owner.
-pub(crate) fn with_protocol_task_for_test<R>(
-    route: VmProtocolTaskRoute,
-    operation: impl FnOnce() -> R,
-) -> R {
-    with_protocol_scheduler_for_test(route.scheduler(), || with_protocol_task(route, operation))
-}
+pub(crate) use protocol_task_executor_test::{
+    with_protocol_scheduler_for_test, with_protocol_task_for_test,
+};
 
 /// Binds one exact connection route only while its future is being polled.
 fn with_protocol_task<R>(route: VmProtocolTaskRoute, operation: impl FnOnce() -> R) -> R {
@@ -205,9 +257,9 @@ pub(crate) fn serve_protocol_tasks(
     listener: Box<dyn IncomingStreams>,
     factory: VmProtocolTaskFactory,
     maintenance: VmProtocolMaintenance,
-) -> Result<(), String> {
+) -> Result<VmProtocolTaskServer, String> {
     let topology = VmSchedulerTopology::from_environment()?;
-    start_protocol_tasks(listener, factory, topology, Some(maintenance))?.join()
+    start_protocol_tasks(listener, factory, topology, Some(maintenance))
 }
 
 /// Starts a managed protocol server on one explicit fixed-scheduler topology.
@@ -247,7 +299,7 @@ fn start_protocol_tasks(
         .map(VmProtocolShardStartup::ingress)
         .collect::<Vec<_>>();
     shards[0].maintenance = maintenance;
-    shards[0].attach_acceptor(listener, ingresses, 0, Arc::clone(&capacity))?;
+    shards[0].attach_acceptor(listener, ingresses.clone(), 0, Arc::clone(&capacity))?;
     let controls = shards
         .iter()
         .map(VmProtocolShardStartup::control_port)
@@ -275,7 +327,9 @@ fn start_protocol_tasks(
             ));
         }
     }
-    Ok(VmProtocolTaskServer::new(controls, threads))
+    let mut server = VmProtocolTaskServer::new(controls, threads);
+    server.ingresses = ingresses;
+    Ok(server)
 }
 
 /// Bounded socket ingress and load accounting for one fixed VM owner.
@@ -297,9 +351,7 @@ impl VmProtocolShardIngress {
     }
 
     fn try_reserve(&self) -> bool {
-        // The protocol acceptor is the only producer of reservations; owners
-        // only decrement this counter on completion. One fetch-add therefore
-        // enforces the exact bound without a compare-exchange retry loop.
+        // Socket and owner-local admissions share this exact capacity bound.
         let prior = self.load.fetch_add(1, Ordering::Relaxed);
         if prior < MAX_TASKS_PER_SHARD {
             return true;
@@ -437,6 +489,8 @@ impl VmProtocolShardStartup {
             capacity,
         });
         let control_port = Arc::new(VmProtocolControlPort {
+            cleanup_requested: AtomicBool::new(false),
+            owner: OnceLock::new(),
             scheduler,
             messages: VmLazyBoundedQueue::bounded(MAX_CONTROL_MESSAGES_PER_SHARD),
             poll_waker: Arc::clone(&poll_waker),
@@ -520,16 +574,39 @@ impl VmProtocolShardStartup {
 impl VmProtocolTaskShard {
     /// Services readiness, controls, and scheduled futures on one owner thread.
     fn run(mut self) -> Result<(), String> {
+        let _ = self.control_port.owner.set(thread::current().id());
+        let _admission = owner_tasks::OwnerTaskAdmission::enter(Arc::clone(&self.ingress))?;
         let mut accept_pending = false;
+        let mut draining = false;
         loop {
+            let capacity = &self.ingress.capacity;
+            if capacity.stopping.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            if !draining && capacity.draining.load(Ordering::Acquire) {
+                draining = true;
+                accept_pending = false;
+                if self.acceptor.take().is_some() {
+                    capacity.listener_closed.store(true, Ordering::Release);
+                }
+                // Idle connections must observe the protocol's drain request
+                // even if the peer sends no more bytes.
+                for (slot, task) in self.tasks.iter().enumerate() {
+                    if task.is_some() {
+                        self.task_wake_slots[slot].waker.wake_by_ref();
+                    }
+                }
+            }
             if let Some(maintenance) = &mut self.maintenance {
                 if let Err(error) = maintenance.run_due(std::time::Instant::now()) {
                     eprintln!("{error}");
                 }
             }
             wake_due_protocol_timers();
-            let idle =
-                self.ingress.sockets.is_empty() && !accept_pending && !has_owner_local_scheduled();
+            let idle = self.ingress.sockets.is_empty()
+                && !accept_pending
+                && !has_owner_local_scheduled()
+                && !self.control_port.has_pending();
             if idle {
                 self.ingress.owner_parked.store(true, Ordering::Release);
                 // Close the observation-to-sleep race after publishing the
@@ -538,6 +615,7 @@ impl VmProtocolTaskShard {
                 if self.ingress.sockets.is_empty()
                     && !accept_pending
                     && !has_owner_local_scheduled()
+                    && !self.control_port.has_pending()
                 {
                     self.poll
                         .poll(
@@ -554,6 +632,12 @@ impl VmProtocolTaskShard {
                     self.events.clear();
                 }
                 self.ingress.owner_parked.store(false, Ordering::Release);
+            } else if self.control_port.has_pending() {
+                // Pending controls prohibit sleeping, but must not starve
+                // readiness while a producer keeps the control queue busy.
+                self.poll
+                    .poll(&mut self.events, Some(std::time::Duration::ZERO))
+                    .map_err(render_io("readiness poll"))?;
             } else {
                 self.events.clear();
             }
@@ -578,7 +662,7 @@ impl VmProtocolTaskShard {
             }
             ready_events.clear();
             self.ready_events = ready_events;
-            if should_accept {
+            if should_accept && !self.ingress.capacity.draining.load(Ordering::Acquire) {
                 accept_pending = self
                     .acceptor
                     .as_mut()
@@ -595,6 +679,7 @@ impl VmProtocolTaskShard {
             }
             wake_due_protocol_timers();
             self.poll_scheduled();
+            self.drain_owner_tasks();
         }
     }
 
@@ -626,7 +711,13 @@ impl VmProtocolTaskShard {
     }
 
     fn drain_controls(&self) -> bool {
-        while let Ok(control) = self.control_port.messages.pop() {
+        if let Err(error) = self.control_port.drain_cleanup() {
+            eprintln!("{error}");
+        }
+        for _ in 0..MAX_CONTROL_MESSAGES_PER_SHARD {
+            let Ok(control) = self.control_port.messages.pop() else {
+                break;
+            };
             match control {
                 VmProtocolControl::RetireResource(identity) => {
                     PROTOCOL_LOCAL_RESOURCES.with(|resources| {
@@ -766,7 +857,9 @@ impl VmProtocolTaskShard {
         if task.as_ref().is_none_or(|task| task.token != token) {
             return;
         }
-        *task = None;
+        if let Some(task) = task.take() {
+            with_protocol_task(task.route, || drop(task));
+        }
         self.free_task_slots.push(slot);
         self.active_task_count -= 1;
     }
@@ -818,6 +911,15 @@ impl VmProtocolTaskShard {
     }
 }
 
+impl Drop for VmProtocolTaskShard {
+    fn drop(&mut self) {
+        for task in self.tasks.iter_mut().filter_map(Option::take) {
+            with_protocol_task(task.route, || drop(task));
+            self.ingress.complete();
+        }
+    }
+}
+
 fn task_slot_for_token(token: Token) -> Option<usize> {
     let encoded = token.0.checked_sub(FIRST_TASK_TOKEN)?;
     let slot = encoded % MAX_TASKS_PER_SHARD;
@@ -837,9 +939,31 @@ enum VmProtocolControl {
 }
 
 struct VmProtocolControlPort {
+    cleanup_requested: AtomicBool,
+    owner: OnceLock<thread::ThreadId>,
     scheduler: VmSchedulerId,
     messages: VmLazyBoundedQueue<VmProtocolControl>,
     poll_waker: Arc<MioWaker>,
+}
+
+impl VmProtocolControlPort {
+    fn has_pending(&self) -> bool {
+        self.cleanup_requested.load(Ordering::Acquire) || !self.messages.is_empty()
+    }
+    fn drain_cleanup(&self) -> Result<(), String> {
+        if !self.cleanup_requested.swap(false, Ordering::AcqRel) {
+            return Ok(());
+        }
+        PROTOCOL_LOCAL_RESOURCES.with(|resources| {
+            let Ok(mut resources) = resources.try_borrow_mut() else {
+                self.cleanup_requested.swap(true, Ordering::AcqRel);
+                return self.poll_waker.wake().map_err(|error| {
+                    format!("error[vm.protocol_control]: cleanup retry wake: {error}")
+                });
+            };
+            resources.cleanup()
+        })
+    }
 }
 
 struct VmProtocolTask {
@@ -858,7 +982,6 @@ pub(crate) fn next_protocol_task_route(
 
 #[cfg(test)]
 #[path = "protocol_task_executor_test.rs"]
-#[cfg(test)]
 mod protocol_task_executor_test;
 
 #[cfg(test)]

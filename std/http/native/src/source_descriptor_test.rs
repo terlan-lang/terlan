@@ -1,6 +1,34 @@
 use super::*;
 use terlan_runtime_abi::NativeValue as V;
 
+#[test]
+fn channel_factories_are_validated_without_running_request_code() {
+    for (factory_name, sse) in [("Sse_factory", true), ("Websocket_factory", false)] {
+        let entry = |arity| {
+            rec(
+                factory_name,
+                &[
+                    ("path", V::String("/channel/{id:Int}".into())),
+                    ("factory", cb(7, arity)),
+                    ("middleware", pipeline(vec![], None, 1)),
+                    ("response_middleware", pipeline(vec![], None, 2)),
+                ],
+            )
+        };
+        let value = rec("Router", &[("entries", V::List(vec![entry(1)]))]);
+        let plan = router(&value, admit).unwrap();
+        assert!(match plan.routes[0].target {
+            RouteTarget::SseFactory(7) => sse,
+            RouteTarget::WebSocketFactory(7) => !sse,
+            _ => false,
+        });
+        for arity in [0, 2] {
+            let value = rec("Router", &[("entries", V::List(vec![entry(arity)]))]);
+            assert!(router(&value, admit).is_err());
+        }
+    }
+}
+
 fn rec(name: &str, fields: &[(&str, V)]) -> V {
     V::Record {
         name: name.into(),
@@ -54,6 +82,7 @@ fn tag(name: &str, mut fields: Vec<V>) -> V {
         ),
         "error" => ("Err", &["callback"]),
         "lifecycle" => ("Lifecycle", &["callback"]),
+        "shutdown" => ("Shutdown", &["callback"]),
         "overload" => ("Overload", &["policy", "max_pending"]),
         "callbacks" => (
             "Callbacks",
@@ -818,4 +847,22 @@ fn constructor_field_identity_is_checked_independently_of_storage_order() {
         router(&nested, admit).unwrap().routes[0].path,
         "/source/path"
     );
+}
+
+#[test]
+fn shutdown_requires_one_zero_argument_callback_on_the_root() {
+    let entry = tag("shutdown", vec![cb(7, 0)]);
+    let plan = router(&router_value(vec![entry.clone()]), admit).unwrap();
+    assert_eq!(plan.shutdown, Some(7));
+    for entries in [
+        vec![entry.clone(), entry.clone()],
+        vec![tag("shutdown", vec![cb(7, 1)])],
+        vec![
+            V::Atom("group_start_entry".into()),
+            entry,
+            V::Atom("group_end_entry".into()),
+        ],
+    ] {
+        assert!(router(&router_value(entries), admit).is_err());
+    }
 }

@@ -97,9 +97,9 @@ fn restore(
         .as_str()
         .filter(|id| !id.is_empty())
         .ok_or_else(|| failure("missing suite run ID"))?;
-    if report["schema"] != "terlan.rust-test-suite.v4"
+    if report["schema"] != "terlan.rust-test-suite"
         || report["decision"] != "pass"
-        || document["schema"] != "terlan.rust-test-selections.v2"
+        || document["schema"] != "terlan.rust-test-selections"
         || document["scope"] != "admitted-main-harness-selections-v1"
         || document["package"] != "terlan"
         || document["target"] != "lib"

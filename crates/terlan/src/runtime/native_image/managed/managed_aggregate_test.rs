@@ -424,3 +424,56 @@ fn admitted_reads_match_the_live_variant_before_and_after_collection() {
         .unwrap();
     assert_eq!(moved.field(0), Ok(ManagedFieldValue::Int(43)));
 }
+
+#[test]
+fn late_layouts_are_reused_without_invalidating_older_live_variants() {
+    let mut heap = heap();
+    let layouts = (0..128)
+        .map(|tag| {
+            ManagedAggregateDescriptor::constructor(
+                "app.Many",
+                &format!("Variant{tag}"),
+                tag,
+                128,
+                vec![(None, ManagedFieldType::Int)],
+            )
+            .expect("variant")
+        })
+        .collect::<Vec<_>>();
+    let mut roots = Vec::new();
+    for (index, layout) in layouts.iter().enumerate() {
+        let fields = [ManagedFieldValue::Int(index as i64)];
+        let first = heap
+            .allocate_aggregate_ref(layout, &fields)
+            .expect("first value");
+        let second = heap
+            .allocate_aggregate_ref(layout, &fields)
+            .expect("second value");
+        let local = heap.descriptor(first).expect("local descriptor");
+        assert!(!std::ptr::eq(local, layout.managed().as_ref()));
+        assert!(std::ptr::eq(
+            local,
+            heap.descriptor(second).expect("reused descriptor")
+        ));
+        roots.push(ManagedRoot::new(
+            heap.owner(),
+            RootLocation::ActorState { slot: index as u16 },
+            first.erase(),
+        ));
+    }
+
+    heap.collect(&mut roots, 1024 * 1024)
+        .expect("collect after eviction");
+    for (index, (root, layout)) in roots.iter().zip(&layouts).enumerate() {
+        let value = root.reference().cast();
+        let view = heap
+            .read_aggregate(value, layout)
+            .expect("relocated variant");
+        assert_eq!(view.discriminant(), Some(index as u32));
+        assert_eq!(view.field(0), Ok(ManagedFieldValue::Int(index as i64)));
+        assert!(matches!(
+            heap.read_aggregate(value, &layouts[(index + 1) % layouts.len()]),
+            Err(ManagedMemoryError::ManagedTypeMismatch)
+        ));
+    }
+}

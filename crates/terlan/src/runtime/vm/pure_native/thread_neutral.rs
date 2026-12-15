@@ -78,7 +78,7 @@ impl PureNativeSuspension {
     }
 
     /// Returns the stable VM actor identity.
-    pub(super) fn owner_id(&self) -> u64 {
+    pub(crate) fn owner_id(&self) -> u64 {
         self.identity.owner_id
     }
 

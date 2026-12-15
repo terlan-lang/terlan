@@ -498,6 +498,11 @@ fn collect_syntax_positive_trait_impl_keys(
     keys
 }
 
+fn rejected_trait_reference(resolved: &ResolvedModule, reference: &SyntaxTypeOutput) -> bool {
+    let span: Span = reference.span.into();
+    resolved.invalid_trait_headers.contains(&span)
+}
+
 /// Validates structured explicit `impl Trait for Type` method signatures.
 ///
 /// Inputs:
@@ -516,6 +521,7 @@ fn collect_syntax_positive_trait_impl_keys(
 ///   compares the adapter methods against inherited trait requirements.
 pub(super) fn check_syntax_trait_impl_signatures(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     trait_map: &HashMap<String, ParsedTraitSignature>,
     imported_type_names: &HashMap<String, QualifiedTypeName>,
     alias_names: &HashSet<String>,
@@ -525,15 +531,33 @@ pub(super) fn check_syntax_trait_impl_signatures(
     let mut inheritance_cache: HashMap<String, Option<HashMap<String, TraitMethodSignature>>> =
         HashMap::new();
     let imported_type_refs = conformance_type_text_refs(module, imported_type_names);
+    let local_types = collect_syntax_type_names(module)
+        .into_iter()
+        .map(|name| {
+            let path = &imported_type_refs[&name];
+            let identity = QualifiedTypeName {
+                module: path.rsplit_once('.').map(|(owner, _)| owner.to_owned()),
+                name: name.clone(),
+            };
+            (name, identity)
+        })
+        .collect();
 
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {
-            is_negative: false, ..
+            trait_ref,
+            is_negative: false,
+            ..
         } = &declaration.payload
         else {
             continue;
         };
 
+        // An invalid source header cannot be checked as a completed
+        // internal trait application. Its implicit owner is still absent.
+        if rejected_trait_reference(resolved, trait_ref) {
+            continue;
+        }
         let Some(impl_decl) = syntax_trait_impl_to_parsed(declaration, &imported_type_refs) else {
             diagnostics.push(Diagnostic {
                 span: declaration.span.into(),
@@ -551,6 +575,7 @@ pub(super) fn check_syntax_trait_impl_signatures(
                 alias_names,
                 aliases,
                 type_refs: &imported_type_refs,
+                local_types: &local_types,
                 require_implementation: module.source_kind
                     != crate::terlan_syntax::SyntaxSourceKind::Interface,
             },

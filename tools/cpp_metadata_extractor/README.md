@@ -52,3 +52,23 @@ concrete template specializations; for example `item()`, `item<type>()`, and
 Repeat `--symbol-id ID` when one qualified name still denotes multiple
 overloads or specializations. Filtering happens after overload-family counts
 are computed, so the selected declaration retains truthful ambiguity facts.
+
+## Public API inventory
+
+`--inventory --header-root DIR` emits `terlan.cpp.inventory.v1` for all
+public declarations in the selected namespace that originate under DIR
+and are reachable from the supplied translation unit. Use an umbrella
+header in that unit. Inventory mode traverses source declarations and
+skips implicit instantiations, function-local names, deleted functions,
+anonymous namespaces and non-public enclosing classes. It records public
+constructors, destructors, member and free functions, type aliases, records,
+enums, enumerators, fields and variables. The Clang USR identifies each
+overload separately. Paths are relative to DIR. Aliases include their
+underlying spelling and callable entries include a signature.
+
+Inventory is a separate output mode. Do not feed its rows to the generator
+as reviewed ABI metadata. A package can associate USRs with exported Terlan
+functions and report the remaining declarations. A mapping for a record
+never establishes coverage of any of its member functions. Pin the Clang
+major version when comparing inventories because USRs and type spellings
+can change between releases.

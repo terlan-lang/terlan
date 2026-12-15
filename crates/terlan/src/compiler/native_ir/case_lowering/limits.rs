@@ -9,39 +9,59 @@ pub(super) fn validate(
     clause_limit: usize,
     depth_limit: usize,
 ) -> Result<(), String> {
-    validate_at(expression, 0, clause_limit, depth_limit)
+    validate_at(
+        expression,
+        0,
+        clause_limit,
+        depth_limit,
+        depth_limit.saturating_mul(2),
+    )
 }
 
 fn validate_at(
-    expression: &CoreExpr,
+    mut expression: &CoreExpr,
     depth: usize,
     clause_limit: usize,
     depth_limit: usize,
+    mut remaining_cases: usize,
 ) -> Result<(), String> {
-    let validate_child = |child: &CoreExpr| validate_at(child, depth, clause_limit, depth_limit);
+    // A grouped match has a linear success path. Walk it without adding
+    // recursive frames. Bound the *total* extra steps per path because later
+    // passes still consume the nested Core representation.
+    let mut in_chain = false;
+    while let Some((scrutinee, success, exits)) = super::binding_steps::step(expression) {
+        in_chain = true;
+        check_shape(exits.len() + 1, depth, clause_limit, depth_limit)?;
+        remaining_cases = consume_case(remaining_cases)?;
+        let nested =
+            |child| validate_at(child, depth + 1, clause_limit, depth_limit, remaining_cases);
+        nested(scrutinee)?;
+        if let Some(guard) = &success.guard {
+            nested(guard)?;
+        }
+        for exit in exits {
+            if let Some(guard) = &exit.guard {
+                nested(guard)?;
+            }
+            nested(&exit.body)?;
+        }
+        expression = &success.body;
+    }
+    let depth = depth + usize::from(in_chain);
+    let validate_child =
+        |child: &CoreExpr| validate_at(child, depth, clause_limit, depth_limit, remaining_cases);
     match expression {
         CoreExpr::Case { scrutinee, clauses } => {
-            if clauses.is_empty() {
-                return Err("error[native_ir.case_empty]: scalar case has no clauses".to_string());
-            }
-            if clauses.len() > clause_limit {
-                return Err(format!(
-                    "error[native_ir.case_clause_limit]: scalar case has {} clauses; maximum is {clause_limit}",
-                    clauses.len(),
-                ));
-            }
-            if depth >= depth_limit {
-                return Err(format!(
-                    "error[native_ir.case_depth_limit]: scalar case nesting exceeds {depth_limit} expressions"
-                ));
-            }
-            let nested_depth = depth.saturating_add(1);
-            validate_at(scrutinee, nested_depth, clause_limit, depth_limit)?;
+            check_shape(clauses.len(), depth, clause_limit, depth_limit)?;
+            let remaining_cases = consume_case(remaining_cases)?;
+            let nested =
+                |child| validate_at(child, depth + 1, clause_limit, depth_limit, remaining_cases);
+            nested(scrutinee)?;
             for clause in clauses {
                 if let Some(guard) = &clause.guard {
-                    validate_at(guard, nested_depth, clause_limit, depth_limit)?;
+                    nested(guard)?;
                 }
-                validate_at(&clause.body, nested_depth, clause_limit, depth_limit)?;
+                nested(&clause.body)?;
             }
         }
         CoreExpr::Call { args, .. }
@@ -162,4 +182,28 @@ fn validate_at(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
+}
+
+fn check_shape(
+    count: usize,
+    depth: usize,
+    clause_limit: usize,
+    depth_limit: usize,
+) -> Result<(), String> {
+    if count == 0 {
+        return Err("error[native_ir.case_empty]: scalar case has no clauses".to_string());
+    }
+    if count > clause_limit {
+        return Err(format!("error[native_ir.case_clause_limit]: scalar case has {count} clauses; maximum is {clause_limit}"));
+    }
+    if depth >= depth_limit {
+        return Err(format!("error[native_ir.case_depth_limit]: scalar case nesting exceeds {depth_limit} expressions"));
+    }
+    Ok(())
+}
+
+fn consume_case(remaining: usize) -> Result<usize, String> {
+    remaining.checked_sub(1).ok_or_else(|| {
+        "error[native_ir.case_depth_limit]: combined case and binding depth exceeds native traversal limit".to_string()
+    })
 }

@@ -4,6 +4,7 @@
  */
 module tvm_aot_platform_matrix.ContractReceipt.
 
+import release_reports.ReportContract.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
@@ -23,7 +24,7 @@ pub record(command: String, passed: Bool): Bool ->
 write(path: String, command: String): Bool ->
     let report =
         Json.object()
-            .put("schema", Json.string("terlan.validator-contract-receipt.v1"))
+            .put("schema", Json.string(ReportContract.receipt()))
             .put("decision", Json.string("pass"))
             .put("command", Json.string(command));
     when {

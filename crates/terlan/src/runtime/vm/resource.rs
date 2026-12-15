@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use crate::accelerator_contract::{
-    AcceleratorResourceClass, AcceleratorResourceHandle, AcceleratorResourceRole,
-};
+use crate::accelerator_contract::AcceleratorResourceHandle;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+use crate::accelerator_contract::{AcceleratorResourceClass, AcceleratorResourceRole};
 
 use super::process::{VmProcessId, VmProcessState, VmProcessTable};
 
@@ -155,6 +155,7 @@ impl VmResourceTable {
         Ok(VmResourceEvent::Registered { id, owner })
     }
 
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     /// Registers one compiler-validated accelerator handle under an actor owner.
     pub(crate) fn register_accelerator(
         &mut self,
@@ -388,6 +389,7 @@ fn resource_snapshot(record: &VmResourceRecord) -> VmResourceSnapshot {
     }
 }
 
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 /// Returns a stable inspection spelling for one canonical accelerator class.
 fn accelerator_class_name(class: AcceleratorResourceClass) -> &'static str {
     match class {

@@ -55,7 +55,11 @@ fn install_variant_layouts(
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
     let mut names = std::collections::HashSet::new();
-    if variants.iter().any(|name| !names.insert(name)) {
+    if variants.iter().enumerate().any(|(index, name)| {
+        let is_atom = matches!(variants_type, CoreType::Union(members)
+            if matches!(members.get(index), Some(CoreType::AtomLiteral(_))));
+        !names.insert((name, is_atom))
+    }) {
         return Err(
             "error[native_ir.structural_registry_variant]: ambiguous public union variant identity"
                 .into(),
@@ -68,10 +72,25 @@ fn install_variant_layouts(
             identity.contract_text()
         )
     })?;
-    for variant in variants {
-        let Some((discriminant, variant_count, fields)) =
-            structural_constructor_fields(&variant, variants_type)
-        else {
+    for (index, variant) in variants.into_iter().enumerate() {
+        let variant = match variants_type {
+            CoreType::Union(members) => structural_union_variant_name(members, index)
+                .expect("structural variants were validated"),
+            _ => variant,
+        };
+        // A bare atom and a tuple headed by that atom are different union
+        // members. Select the checked member by position, never by tag alone.
+        let member = match variants_type {
+            CoreType::Union(members) => members.get(index).and_then(|member| {
+                Some((
+                    u32::try_from(index).ok()?,
+                    u32::try_from(members.len()).ok()?,
+                    variant_fields(member)?,
+                ))
+            }),
+            _ => structural_constructor_fields(&variant, variants_type),
+        };
+        let Some((discriminant, variant_count, fields)) = member else {
             continue;
         };
         if layouts.values().any(|layout| {
@@ -120,7 +139,10 @@ fn install_variant_layouts(
             encode_aggregate_layout(&descriptor)
                 .map_err(|error| format!("error[native_ir.structural_registry_abi]: {error}"))?,
         );
-        let key = (format!("$structural.{canonical}.{variant}"), fields.len());
+        let key = (
+            format!("$structural.{canonical}.{index}.{variant}"),
+            fields.len(),
+        );
         layouts.entry(key).or_insert_with(|| {
             Arc::new(NativeConstructorLayout {
                 parameters,
@@ -136,6 +158,29 @@ fn install_variant_layouts(
         });
     }
     Ok(())
+}
+
+fn variant_fields(variant: &CoreType) -> Option<super::StructuralFields> {
+    match variant {
+        CoreType::AtomLiteral(_) => Some(Vec::new()),
+        CoreType::Tuple(elements) => Some(
+            elements
+                .iter()
+                .skip(1)
+                .map(|element| match element {
+                    CoreTupleTypeElem::Type(ty) => (None, ty.clone()),
+                    CoreTupleTypeElem::Field { name, ty } => (Some(name.clone()), ty.clone()),
+                })
+                .collect(),
+        ),
+        CoreType::Struct { fields, .. } => Some(
+            fields
+                .iter()
+                .map(|field| (Some(field.name.clone()), field.ty.clone()))
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 fn install_type(ty: &CoreType, layouts: &mut NativeConstructorLayouts) -> Result<(), String> {
@@ -231,6 +276,26 @@ fn structural_variants(ty: &CoreType) -> Option<Vec<String>> {
         }
         CoreType::Union(variants) => variants.iter().map(structural_variant_name).collect(),
         _ => None,
+    }
+}
+
+/// Gives each structural union member a distinct ABI name without changing its tag.
+/// Bare atoms retain their name for atom materialization and matching.
+pub(in crate::compiler::native_ir) fn structural_union_variant_name(
+    variants: &[CoreType],
+    index: usize,
+) -> Option<String> {
+    let variant = variants.get(index)?;
+    let name = structural_variant_name(variant)?;
+    if matches!(variant, CoreType::Tuple(_))
+        && variants.iter().any(|other| {
+            matches!(other, CoreType::AtomLiteral(_))
+                && structural_variant_name(other).as_ref() == Some(&name)
+        })
+    {
+        Some(format!("$tuple.{name}"))
+    } else {
+        Some(name)
     }
 }
 
