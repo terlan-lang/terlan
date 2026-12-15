@@ -141,6 +141,12 @@ pub(in crate::compiler::native_ir) fn unify(
             }
         }
     }
+    if let (Some(payload), Some(variant)) = (option_payload(template), option_variant(concrete)) {
+        return match variant {
+            OptionVariant::Present(value) => unify(payload, value, generic_params, substitution),
+            OptionVariant::Absent => Ok(()),
+        };
+    }
     match (template, concrete) {
         (_, CoreType::Never) => Ok(()),
         (CoreType::Atom, CoreType::AtomLiteral(_)) => Ok(()),
@@ -334,6 +340,55 @@ pub(in crate::compiler::native_ir) fn unify(
             template.contract_text(),
             concrete.contract_text()
         )),
+    }
+}
+
+pub(super) fn option_payload(ty: &CoreType) -> Option<&CoreType> {
+    let CoreType::Apply { constructor, args } = ty else {
+        return None;
+    };
+    let [value] = args.as_slice() else {
+        return None;
+    };
+    matches!(
+        constructor.as_str(),
+        "Option" | "std.core.Option" | "std.core.Option.Option"
+    )
+    .then_some(value)
+}
+
+pub(super) enum OptionVariant<'a> {
+    Present(&'a CoreType),
+    Absent,
+}
+
+/// A present value has one payload. An absent value cannot infer one.
+pub(super) fn option_variant(ty: &CoreType) -> Option<OptionVariant<'_>> {
+    match ty {
+        CoreType::AtomLiteral(tag) if tag == "none" => Some(OptionVariant::Absent),
+        CoreType::Apply { constructor, args }
+            if matches!(constructor.as_str(), "Some" | "std.core.Option.Some")
+                && args.len() == 1 =>
+        {
+            Some(OptionVariant::Present(&args[0]))
+        }
+        CoreType::Tuple(elements) => {
+            let [CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)), value] = elements.as_slice()
+            else {
+                return None;
+            };
+            if tag != "some" {
+                return None;
+            }
+            match value {
+                CoreTupleTypeElem::Type(ty) => Some(OptionVariant::Present(ty)),
+                CoreTupleTypeElem::Field { name, ty } if name == "value" => {
+                    Some(OptionVariant::Present(ty))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

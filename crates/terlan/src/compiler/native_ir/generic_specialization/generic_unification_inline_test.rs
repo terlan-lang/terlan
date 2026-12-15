@@ -343,3 +343,32 @@ fn atom_parameter_accepts_singletons_and_only_all_atom_unions() {
     .unwrap();
     assert_eq!(substitution["T"], pending);
 }
+
+#[test]
+fn option_argument_checks_variant_payload_and_owner() {
+    let apply = |name: &str, value| CoreType::Apply {
+        constructor: name.into(),
+        args: vec![value],
+    };
+    let tuple = |name: &str, value| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral(name.into())),
+            CoreTupleTypeElem::Type(value),
+        ])
+    };
+    let option = apply("std.core.Option", CoreType::Int);
+    let accepts = |expected: &CoreType, actual: CoreType| {
+        unify(expected, &actual, &[], &mut HashMap::new()).is_ok()
+    };
+    assert!(accepts(&option, apply("Some", CoreType::Int)));
+    assert!(accepts(&option, tuple("some", CoreType::Int)));
+    assert!(accepts(&option, CoreType::AtomLiteral("none".into())));
+    assert!(!accepts(&option, tuple("some", CoreType::String)));
+    assert!(!accepts(&option, tuple("wrong", CoreType::Int)));
+    assert!(!accepts(&option, apply("foreign.Some", CoreType::Int)));
+    assert!(!accepts(
+        &apply("foreign.Option", CoreType::Int),
+        tuple("some", CoreType::Int)
+    ));
+    assert!(!accepts(&apply("Some", CoreType::Int), option.clone()));
+}

@@ -91,8 +91,12 @@ impl CallableTemplates {
                     substitute(&fresh_instance, &fresh_params, &candidate_values)
                 };
                 let mut trial = substitution.clone();
+                // Keep the provider's full input when the call supplies only a
+                // variant. A failed or ambiguous candidate cannot affect its peers.
+                let widened = reconcile_option_inputs(bound, &instantiated, &mut trial)
+                    .then(|| substitute(bound, &template.generic_params, &trial));
                 if unify(
-                    &required,
+                    widened.as_ref().unwrap_or(&required),
                     &instantiated,
                     &template.generic_params,
                     &mut trial,
@@ -203,4 +207,33 @@ pub(super) fn canonical_binding_types(ty: CoreType) -> CoreType {
         },
         other => other,
     }
+}
+
+/// Resolve a directly bound option input without losing output-only witnesses.
+fn reconcile_option_inputs(
+    bound: &CoreType,
+    provider: &CoreType,
+    trial: &mut HashMap<String, CoreType>,
+) -> bool {
+    let (CoreType::Apply { args, .. }, CoreType::Apply { args: declared, .. }) = (bound, provider)
+    else {
+        return false;
+    };
+    let mut changed = false;
+    for (param, expected) in args.iter().zip(declared) {
+        let CoreType::Named(name) = param else {
+            continue;
+        };
+        let Some(actual) = trial.get(name) else {
+            continue;
+        };
+        if generic_unification::option_payload(expected).is_some()
+            && generic_unification::option_variant(actual).is_some()
+            && unify(expected, actual, &[], &mut HashMap::new()).is_ok()
+        {
+            trial.insert(name.clone(), expected.clone());
+            changed = true;
+        }
+    }
+    changed
 }

@@ -251,3 +251,66 @@ fn specialization_keys_share_only_exact_declared_record_views() {
         .push("T".into());
     assert_ne!(key(record(CoreType::Int), &templates), anchor);
 }
+
+#[test]
+fn trait_output_survives_a_present_option_input() {
+    use crate::{
+        terlan_hir::resolve_syntax_module_output, terlan_syntax::parse_module_as_syntax_output,
+        terlan_typeck::lower_syntax_module_output_to_core,
+    };
+    let syntax = parse_module_as_syntax_output(
+        "module narrow.
+pub forward[P, A, F](reader: P, input: A): F -> reader.read(input).
+",
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let mut core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let function = &mut core.functions[0];
+    let named = |name: &str| CoreType::Named(name.into());
+    let source = |args| CoreType::Apply {
+        constructor: "app.Source".into(),
+        args,
+    };
+    function.generic_bounds = vec![source(vec![named("P"), named("A"), named("F")])];
+    let reader = named("app.Reader");
+    let option = CoreType::Apply {
+        constructor: "std.core.Option".into(),
+        args: vec![CoreType::Int],
+    };
+    let provider = |failure| nominal_parameters::GenericConformance {
+        generic_params: vec![],
+        instance: source(vec![reader.clone(), option.clone(), failure]),
+    };
+    let inputs = |payload| {
+        HashMap::from([
+            ("P".into(), reader.clone()),
+            (
+                "A".into(),
+                CoreType::Tuple(vec![
+                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                    CoreTupleTypeElem::Type(payload),
+                ]),
+            ),
+        ])
+    };
+    let mut templates = CallableTemplates::default();
+    templates
+        .conformances
+        .insert("app.Source".into(), vec![provider(CoreType::String)]);
+    let mut values = inputs(CoreType::Int);
+    templates.refine_generic_bounds(function, &mut values);
+    assert_eq!(values["F"], CoreType::String);
+    assert_eq!(values["A"], option);
+    let mut wrong = inputs(CoreType::Bool);
+    templates.refine_generic_bounds(function, &mut wrong);
+    assert_eq!(wrong, inputs(CoreType::Bool));
+    templates
+        .conformances
+        .get_mut("app.Source")
+        .unwrap()
+        .push(provider(CoreType::Int));
+    let mut ambiguous = inputs(CoreType::Int);
+    templates.refine_generic_bounds(function, &mut ambiguous);
+    assert_eq!(ambiguous, inputs(CoreType::Int));
+}
