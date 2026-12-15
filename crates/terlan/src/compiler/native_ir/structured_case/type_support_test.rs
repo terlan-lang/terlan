@@ -402,3 +402,62 @@ pub check(): Bool ->
     read(bare(Reading {number: 7})) == 10 and read(sample) == 13.
 "#]);
 }
+
+#[test]
+fn equality_widens_a_local_tagged_product_in_either_order() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module local_comparison.
+type None = Atom["none"].
+type Some[T] = {Atom["some"], value: T}.
+type Option[T] = None | Some[T].
+matches(reply: Option[String], expected: String): Bool ->
+    let local = Some(expected);
+    reply == local and local == reply and (local != reply) == false.
+pub check(): Bool ->
+    matches(Some("alpha"), "alpha") and matches(None, "alpha") == false
+        and matches(Some("beta"), "alpha") == false.
+"#]);
+}
+
+#[test]
+fn local_product_equality_preserves_a_non_option_tag() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module product_comparison.
+type Empty = Atom["empty_probe"].
+type Entry[T] = {Atom["entry_probe"], value: T, offset: Int}.
+type Input[T] = Empty | Entry[T].
+matches(reply: Input[String], expected: String, offset: Int): Bool ->
+    let local = Entry(expected, offset);
+    local == reply and reply == local and (local != reply) == false.
+pub check(): Bool ->
+    matches(Entry("alpha", 2), "alpha", 2) and matches(Empty, "alpha", 2) == false
+        and matches(Entry("alpha", 3), "alpha", 2) == false.
+"#]);
+}
+
+#[test]
+fn projected_tuple_cast_requires_one_matching_tag_and_payload() {
+    use crate::compiler::native_ir::expression::{infer_native_type, native_type};
+    let entry = tagged("entry_probe", CoreType::Int);
+    let alternative = tagged("entry_probe", CoreType::Bool);
+    let empty = CoreType::AtomLiteral("empty_probe".into());
+    let source = native_type(Some(&entry), &entry.contract_text()).expect("raw tuple");
+    let variables = HashMap::from([("local".into(), source)]);
+    let infer = |arms| {
+        infer_native_type(
+            &CoreExpr::Cast {
+                expr: Box::new(CoreExpr::Var("local".into())),
+                target_type: CoreType::Union(arms),
+            },
+            &variables,
+            &HashMap::new(),
+        )
+    };
+    let valid = vec![entry.clone(), empty.clone()];
+    let expected = CoreType::Union(valid.clone());
+    let target = native_type(Some(&expected), &expected.contract_text()).expect("union");
+    assert_ne!(source, target);
+    assert_eq!(infer(valid), Some(target));
+    assert_eq!(infer(vec![alternative.clone(), empty.clone()]), None);
+    assert_eq!(infer(vec![entry, alternative, empty]), None);
+}

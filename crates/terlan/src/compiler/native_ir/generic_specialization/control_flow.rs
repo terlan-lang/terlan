@@ -57,6 +57,12 @@ pub(super) fn rewrite(
                     // before a let-bound key reaches its collection or receiver.
                     let needs_layout = match (&binding.value, &ty) {
                         (CoreExpr::RecordConstruct { .. }, CoreType::Apply { .. }) => true,
+                        // A local tagged product needs storage even when only an
+                        // equality expression supplies its enclosing union later.
+                        (CoreExpr::Tuple(items), CoreType::Tuple(_)) => {
+                            matches!(items.first(), Some(CoreExpr::Atom(_)))
+                                && !contains_implicit_generic_type(&ty)
+                        }
                         (CoreExpr::Map(fields), CoreType::Map(_)) => {
                             fields.iter().all(|f| f.required)
                         }

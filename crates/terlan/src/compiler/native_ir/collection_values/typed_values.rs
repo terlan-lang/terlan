@@ -100,6 +100,14 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
             let (binding_type, binding_value) = if let CoreExpr::Cast { target_type, .. } =
                 &binding.value
             {
+                // Lower the initializer with the same Option layout as its
+                // local slot. A bare Some tuple otherwise keeps its atom in
+                // field zero while later reads expect a discriminant.
+                let canonical = super::super::function_lowering::canonical_option_variant(
+                    target_type,
+                    constructors,
+                );
+                let target_type = canonical.as_ref().unwrap_or(target_type);
                 let binding_type = native_type(Some(target_type), &target_type.contract_text(), constructors)
                     .ok_or_else(|| {
                         format!(

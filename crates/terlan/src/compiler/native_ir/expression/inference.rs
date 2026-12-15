@@ -376,6 +376,18 @@ pub(super) fn infer_native_type_impl(
             if matches!(expr.as_ref(), CoreExpr::ConstructorCall { .. }) {
                 return native_type(Some(target_type), &target_type.contract_text());
             }
+            if let CoreType::Union(variants) = target_type {
+                if super::super::collection_values::projected_tuple(
+                    variants,
+                    expr,
+                    target,
+                    |producer| infer_native_type_impl(producer, variables, functions, constructors),
+                )
+                .is_some()
+                {
+                    return target;
+                }
+            }
             let source = infer_native_type_impl(expr, variables, functions, constructors)?;
             let target = target?;
             let erased = crate::runtime::native_image::managed::managed_erased_value_semantic_id()

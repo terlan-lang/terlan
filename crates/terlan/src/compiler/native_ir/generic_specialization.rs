@@ -536,7 +536,10 @@ fn rewrite_expr(
                     left_type = Some(symbolic.clone());
                 }
             }
-            for (operand, ty) in [(left, left_type), (right, right_type)] {
+            for (operand, ty, other) in [
+                (left, left_type.as_ref(), right_type.as_ref()),
+                (right, right_type.as_ref(), left_type.as_ref()),
+            ] {
                 // Preserve aggregate operand schemas before calls receive
                 // specialized names. Equality returns Bool, so its enclosing
                 // result cannot supply the literals' managed layouts later.
@@ -544,7 +547,17 @@ fn rewrite_expr(
                     operand, variables, templates, cache, generated, module, budget,
                 )?;
                 if let Some(ty) = ty.filter(|ty| !contains_implicit_generic_type(ty)) {
-                    apply_contextual_argument_type(operand, &ty);
+                    // Widen at this use only. A local product may also be read
+                    // as its exact tuple or compared with a different union.
+                    if let (CoreType::Tuple(_), Some(union @ CoreType::Union(_))) = (ty, other) {
+                        if !contains_implicit_generic_type(union)
+                            && matches!(operand.as_ref(), CoreExpr::Var(_) | CoreExpr::Call { .. })
+                        {
+                            apply_call_argument_type(operand, union, |_| Some(ty.clone()));
+                            continue;
+                        }
+                    }
+                    apply_contextual_argument_type(operand, ty);
                 }
             }
         }

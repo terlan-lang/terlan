@@ -249,30 +249,20 @@ fn lower_boundary_collection_value_with_recursive_element(
             .first()
             .and_then(checked_atom_literal)
             .map(|tag| (tag, TaggedSource::Literal(items))),
-        (CoreType::Union(variants), _) => {
-            let (producer, witness) = match body {
-                CoreExpr::Cast {
-                    expr,
-                    target_type: ty @ CoreType::Tuple(_),
-                } => (expr.as_ref(), Some(ty)),
-                _ => (body, None),
-            };
-            if matches!(producer, CoreExpr::Var(_) | CoreExpr::Call { .. }) {
-                let actual = infer_native_type_with_constructors(
+        (CoreType::Union(variants), _) => projected_tuple(
+            variants,
+            body,
+            native_type(Some(expected), &expected.contract_text(), constructors),
+            |producer| {
+                infer_native_type_with_constructors(
                     producer,
                     param_types,
                     function_types,
                     constructors,
-                );
-                if actual == native_type(Some(expected), &expected.contract_text(), constructors) {
-                    None
-                } else {
-                    exact_tuple_source(variants, actual, witness)
-                }
-            } else {
-                None
-            }
-        }
+                )
+            },
+        )
+        .map(|(tag, semantic)| (tag, TaggedSource::Projected(semantic))),
         _ => None,
     };
     if let (CoreType::Union(variants), Some((tag, source))) = (expected, tagged) {
@@ -653,13 +643,28 @@ enum TaggedSource<'a> {
     Projected(SemanticTypeId),
 }
 
-/// The physical tuple includes the tag at offset zero. Require that
-/// exact identity, since a canonicalized Option is already a union.
-fn exact_tuple_source<'a>(
+/// Inference and lowering must agree on every representation-changing
+/// tuple projection. Validate the producer independently of the outer cast.
+pub(super) fn projected_tuple<'a>(
     variants: &'a [CoreType],
-    actual: Option<NativeType>,
-    witness: Option<&CoreType>,
-) -> Option<(&'a str, TaggedSource<'a>)> {
+    body: &CoreExpr,
+    target: Option<NativeType>,
+    infer: impl FnOnce(&CoreExpr) -> Option<NativeType>,
+) -> Option<(&'a str, SemanticTypeId)> {
+    let (producer, witness) = match body {
+        CoreExpr::Cast {
+            expr,
+            target_type: ty @ CoreType::Tuple(_),
+        } => (expr.as_ref(), Some(ty)),
+        _ => (body, None),
+    };
+    if !matches!(producer, CoreExpr::Var(_) | CoreExpr::Call { .. }) {
+        return None;
+    }
+    let actual = infer(producer);
+    if actual == target {
+        return None;
+    }
     let NativeType::ManagedRef(semantic) = actual? else {
         return None;
     };
@@ -696,7 +701,7 @@ fn exact_tuple_source<'a>(
     if matching.next().is_some() || variants.iter().filter(same_tag).count() != 1 {
         return None;
     }
-    Some((tag, TaggedSource::Projected(semantic)))
+    Some((tag, semantic))
 }
 
 fn tagged_union_variant<'a>(
