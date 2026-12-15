@@ -399,6 +399,7 @@ fn rewrite_expr(
             // narrower literal type used to infer its parameters. In
             // particular Ok/Err literals must carry the same union layout as
             // their callee even when the unused variant has no type witness.
+            let mut parameters = Vec::with_capacity(template.params.len());
             for ((argument, parameter), actual) in
                 args.iter_mut().zip(&template.params).zip(&argument_types)
             {
@@ -412,15 +413,18 @@ fn rewrite_expr(
                 );
                 super::empty_list_values::coerce(argument, actual, &expected);
                 apply_contextual_argument_type(argument, &expected);
+                parameters.push(expected);
             }
             if let Some(intrinsic) = specialized_vm_process_intrinsic(template, args, &substitution)
             {
                 *expr = intrinsic;
                 return Ok(());
             }
+            // The body depends on the instantiated signature and all type witnesses.
+            // Different literals accepted by the same parameter share its body.
             let key = (
                 template.name.clone(),
-                argument_types
+                parameters
                     .iter()
                     .map(CoreType::contract_text)
                     .chain(template.generic_params.iter().map(|name| {
@@ -448,15 +452,7 @@ fn rewrite_expr(
             specialized.public = false;
             specialized.generic_params.clear();
             specialized.generic_bounds.clear();
-            for parameter in &mut specialized.params {
-                let ty = substitute(
-                    parameter.core_ty.as_ref().ok_or_else(|| {
-                        "error[native_ir.generic_signature]: generic parameter type is absent"
-                            .to_string()
-                    })?,
-                    &template.generic_params,
-                    &substitution,
-                );
+            for (parameter, ty) in specialized.params.iter_mut().zip(parameters) {
                 parameter.ty = ty.contract_text();
                 parameter.core_ty = Some(ty);
             }

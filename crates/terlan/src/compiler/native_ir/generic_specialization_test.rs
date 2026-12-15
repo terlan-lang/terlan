@@ -765,3 +765,32 @@ fn generic_specialization_budget_fails_before_native_linking() {
     assert!(error.contains("128 distinct keys"), "{error}");
     assert!(error.contains(" -> generic_budget.identity"), "{error}");
 }
+
+#[test]
+fn generic_specialization_counts_instantiated_parameters_instead_of_call_literals() {
+    let mut source =
+        String::from("module shared_instantiation.\nkeep[T](value: T, tag: Atom): T -> value.\n");
+    for index in 0..=128 {
+        source.push_str(&format!(
+            "pub type State{index}.\npub use_{index}(): Int -> keep({index}, State{index}).\n"
+        ));
+    }
+    let syntax = parse_module_as_syntax_output(&source).expect("parse shared instantiation");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let diagnostics = crate::terlan_typeck::type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let modules = NativeModule::lower_application(&[&core]).expect("one instantiated signature");
+    let bodies = modules[0]
+        .functions
+        .iter()
+        .filter(|function| {
+            function.name.starts_with("$aot_generic_") && function.name.contains("keep")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(
+        bodies[0].params,
+        [super::NativeType::Int, super::NativeType::Atom]
+    );
+}
