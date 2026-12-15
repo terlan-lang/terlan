@@ -143,7 +143,8 @@ pub(in crate::compiler::native_ir) fn unify(
     }
     match (template, concrete) {
         (_, CoreType::Never) => Ok(()),
-        (CoreType::String | CoreType::Binary, CoreType::Union(arms)) => {
+        (CoreType::Atom, CoreType::AtomLiteral(_)) => Ok(()),
+        (CoreType::Atom | CoreType::String | CoreType::Binary, CoreType::Union(arms)) => {
             for arm in arms {
                 unify(template, arm, generic_params, substitution)?;
             }

@@ -313,3 +313,33 @@ fn unit_setup_has_one_generic_witness_in_both_argument_orders() {
         }
     }
 }
+
+#[test]
+fn atom_parameter_accepts_singletons_and_only_all_atom_unions() {
+    let pending = CoreType::AtomLiteral("pending".into());
+    let accepted = CoreType::AtomLiteral("accepted".into());
+    let state = CoreType::Union(vec![pending.clone(), accepted.clone()]);
+    let mixed = CoreType::Union(vec![pending.clone(), CoreType::Int]);
+    let mut substitution = HashMap::new();
+    let parameters = ["T".to_string()];
+    for actual in [&pending, &state] {
+        unify(&CoreType::Atom, actual, &parameters, &mut substitution).unwrap();
+    }
+    for (expected, actual) in [
+        (&CoreType::Atom, &mixed),
+        (&CoreType::Atom, &CoreType::Int),
+        (&accepted, &pending),
+        (&accepted, &CoreType::Atom),
+    ] {
+        assert!(unify(expected, actual, &parameters, &mut substitution).is_err());
+    }
+    assert!(substitution.is_empty());
+    unify(
+        &CoreType::Named("T".into()),
+        &pending,
+        &parameters,
+        &mut substitution,
+    )
+    .unwrap();
+    assert_eq!(substitution["T"], pending);
+}
