@@ -45,7 +45,7 @@ on:
       - ".github/workflows/security.yml"
       - ".github/actions/**"
       - ".github/dependabot.yml"
-      - ".github/WORKFLOWS.md"
+      - ".github/CI.md"
   push:
     branches:
       - main
@@ -83,7 +83,7 @@ on:
       - ".github/workflows/security.yml"
       - ".github/actions/**"
       - ".github/dependabot.yml"
-      - ".github/WORKFLOWS.md"
+      - ".github/CI.md"
 
 permissions:
   actions: read

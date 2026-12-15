@@ -17,7 +17,7 @@ on:
       - "tools/web-toolchain/package.json"
       - "tools/web-toolchain/package-lock.json"
       - "tools/web-toolchain/css-bundle.mjs"
-      - ".github/WORKFLOWS.md"
+      - ".github/CI.md"
       - ".github/actions/**"
       - ".github/workflows/docs.yml"
   push:
@@ -27,7 +27,7 @@ on:
       - "README.md"
       - "CHANGELOG.md"
       - "docs/**"
-      - ".github/WORKFLOWS.md"
+      - ".github/CI.md"
       - ".github/workflows/docs.yml"
 
 permissions:

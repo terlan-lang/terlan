@@ -90,7 +90,7 @@ pub check(root: String): Bool ->
                     [
                         SourceInventory.child(root, "README.md"),
                         SourceInventory.child(root, "CHANGELOG.md"),
-                        SourceInventory.child(root, ".github/WORKFLOWS.md"),
+                        SourceInventory.child(root, ".github/CI.md"),
                     ],
                 );
             case File.read_text_many(paths) {

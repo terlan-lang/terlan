@@ -35,7 +35,7 @@ files change:
 - `README.md`
 - `CHANGELOG.md`
 - `docs/**`
-- `.github/WORKFLOWS.md`
+- `.github/CI.md`
 - docs workflow configuration
 
 It installs the pinned Rust 1.96.0 workspace toolchain and builds the typed Terlan

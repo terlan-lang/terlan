@@ -46,3 +46,6 @@ __pycache__/
 # Local IDE state and nested worktrees
 /.idea/
 /.codex-worktrees/
+
+# Local validation output
+/docs/roadmap/evidence/

@@ -162,119 +162,15 @@ combined gate pass on the same candidate.
 
 | Active task | Assignee | State | PR or commit | Blocker or next action |
 | --- | --- | --- | --- | --- |
-| LNC-005 | Codex | in_progress | [Call references and origins checkpoint](evidence/llm-native/M1/call-origins-5680298d78c4/checkpoint.json) | Accepted static calls now retain exact overload and provider origins through Terlan queries and MCP; finish the capability/origin audit and combined executable LNC-005 gate, including current resource continuation evidence |
+| LNC-005 | Codex | in_progress | Pending | Accepted static calls now retain exact overload and provider origins through Terlan queries and MCP; finish the capability/origin audit and combined executable LNC-005 gate, including current resource continuation evidence |
 
 When starting work, assign the task and set its state to `in_progress`. Other
 states are `ready`, `blocked`, and `in_review`. A completed task gets a checked
-box and a completion record below. Reopen it when its governing contract or
+box and a separate completion record. Reopen it when its governing contract or
 evidence becomes invalid. Do not rewrite IDs or silently remove requirements.
 
-| Completed task or milestone | Implementation revision | Gate command | Evidence digest and retained location |
-| --- | --- | --- | --- |
-| LNC-001 | Working tree on `366feeb72516`; frozen source closure `fed5ac49e535…` | `Gate.terls -- "$PWD/target/release/terlc" LNC-001 <new-output>` with pinned peer environment | [Report](evidence/llm-native/LNC-001/fed5ac49e535/report.json), SHA-256 `cbdabbc5e21bafbf5a17692e818e958e634759af15ac2ae1a112152cbce25821` |
-| LNC-002 | Same frozen source closure and compiler | `Gate.terls -- "$PWD/target/release/terlc" LNC-002 <new-output>` with pinned peer environment | [Report](evidence/llm-native/LNC-002/fed5ac49e535/report.json), SHA-256 `9b2234fe4fe16932aa49bb93036dabc90d4da17c263c126c9f7e5293fa6fb2d5` |
-| LNC-003 and M0 | Frozen source closure `cdee894bf92d…`; includes current LNC-001/002 evidence | `Gate.terls -- "$PWD/target/release/terlc" M0 <new-output>` with pinned peer environment | [Report](evidence/llm-native/M0/cdee894bf92d/report.json), SHA-256 `76d40a6f46b561eb78489061e6a1ad5f9ea03817c9aba2a4e58816daa4a0fe59` |
-| LNC-004 | Frozen source closure `54fd37697019…`; explicit source sets, overlays, and entity catalogs | `Gate.terls -- "$PWD/target/release/terlc" LNC-004 <new-output>` with pinned peer environment and selected bootstrap exporter | [Report](evidence/llm-native/LNC-004/54fd37697019/report.json), SHA-256 `ff1574d50f6470314fa4a588c1b47ea435ef451c5eb5d76abbcb0522174b0261` |
-
-The [evidence notes](evidence/llm-native/README.md) give complete commands,
-input identities, source archives, scope, and counts. M0 passes 43 schema cases,
-10 MCP SDK model cases, 12 Terlan harness tests, compiler baseline parity, and
-existing LSP rename checks. Later semantic editing milestones remain open.
-LNC-004 adds 32 semantic tests with compiled-source freshness checks and an
-independent live snapshot/catalog schema and exact-source oracle. Its snapshots
-explicitly scope supplied sources and dependency interfaces; unexported facts
-and origin precision remain limitations. M1 is not complete.
-
-The [query/MCP component checkpoint](evidence/llm-native/M1/query-mcp-a05ae1adafcb/README.md)
-adds a live Terlan MCP stdio server and `terlc semantic query` over shared query
-code. Seventeen independent MCP SDK checks pass, including discovery, embedded
-schemas, resource reads, overloads, explicit unknowns, rejection paths, and CLI
-parity. Nine query tests, six protocol tests, thirteen harness tests and focused
-runtime/compiler regressions pass; the refreshed contract gate accepts 46 schema
-cases and 10 SDK model cases. Its frozen archive contains 95 declared inputs.
-This is component evidence, not LNC-005 or M1 completion: broader semantic
-categories, required origin links, multi-page resource continuation coverage and
-the combined acceptance gate remain outstanding. Completion stays at 4/27 tasks.
-
-The later [semantic origins checkpoint](evidence/llm-native/M1/semantic-origins-8bd5a70c7c23/README.md)
-adds exact bounded pattern lookup, checked type declarations, local and imported
-struct-include origins, and a generated default-adapter origin check. Its 48
-authored Terlan cases and six focused bootstrap export cases pass with source
-fingerprint checks. A 1,500-function fixture exposes 1,514 entities through 21
-resources; 21 independent MCP checks cover discovery continuation, reconnect,
-CLI parity, and raw stdio error handling. The official MCP schema corrects
-anonymous error handling beyond the pinned SDK's narrower model. The refreshed
-contract gate passes 46 semantic cases, 10 SDK model cases and four official
-schema cases. Source inputs and raw failures/timings are retained; startup is
-still slow and does not meet a release latency qualification. LNC-005 and M1
-remain open, with 4/27 tasks complete.
-
-The [effects and coverage checkpoint](evidence/llm-native/M1/effects-coverage-397ce26f0939/README.md)
-adds checked interface purity and finite-pattern checker observations. Twenty-two
-query tests, thirteen harness tests and twenty-two live MCP checks pass. Ten
-bootstrap export tests and seventy-eight targeted Rust coverage regressions pass
-with overlapping inventories. Guards contribute no coverage, conflicting inference
-visits stay unknown, and bounded capture reports incompleteness. The refreshed
-contract gate passes 46 semantic, 10 SDK model and four official schema cases.
-Its archive binds 112 declared component inputs. Individual/transitive effects,
-structural relations, remaining origins and the combined task acceptance gate
-remain open; completion is still 4/27 tasks.
-
-The [structural relations checkpoint](evidence/llm-native/M1/relations-d2b2787573b0/README.md)
-adds checked trait/shape definitions, typed callable and alias requirements, and
-explicit positive/negative conformance facts. Six new relation tests, all 22
-query tests, 13 harness tests and 26 independent MCP checks pass. Thirteen Rust
-export checks, 99 implication regressions and two bounded-capture checks pass.
-The refreshed contract gate accepts 52 semantic cases plus 10 SDK model and four
-official schema cases. Its archive binds 120 declared inputs. These are scoped
-facts with explicit verification needs; provider/expansion links and the full
-LNC-005 acceptance gate remain open. Completion remains 4/27 tasks.
-
-The [provider origins checkpoint](evidence/llm-native/M1/provider-origins-9a68499162d5/README.md)
-adds exact trait-bound provider links and canonical shape expansion provenance,
-including nested imported aliases and decoy providers. Twelve relation tests,
-22 query tests, 13 harness tests, the generated-origin test and all 33 current
-snapshot cases pass with source fingerprints and independent live source/schema
-evidence. Twenty-eight MCP checks, 15 Rust export checks, 312 shape-related
-regressions and 58 semantic schema cases pass; filtered Rust counts overlap.
-The snapshot inventory now includes the previously added duplicate-declaration
-case. Initial inventory/pagination expectation failures and a cold MCP startup
-timeout are retained; the retry uses the same 120-second deadline and existing
-cache, without release latency qualification. The archive binds 134 declared
-inputs. Remaining inferred facts, origin cases and the full LNC-005 gate stay
-open; completion remains 4/27 tasks.
-
-The [inferred binding types checkpoint](evidence/llm-native/M1/binding-types-3fb8a509fa69/README.md)
-adds authoritative checker observations for local scopes, with complete lexical
-identity joins in Terlan and an independent live MCP query. Twenty-three query,
-six observation-selection, 12 relation and 13 harness cases pass with exact
-authored membership and current compiled-source hashes. All 33 snapshot cases
-and the independent live source/schema check pass. Twenty-nine MCP checks and
-64 semantic schema cases pass; 20 exporter, 21 binding identity and four capture
-Rust tests pass with overlapping inventories. Seven actual structured local
-types independently satisfy the recursive public schema and exact Core joins.
-Incomplete captures and conflicting visits remain unknown; generic variable IDs
-are observation-local. The archive binds 142 declared inputs. An invalid added
-handler fixture and a harness invocation missing its pinned Python environment
-are retained separately from the corrected passing runs. Nonlexical symbol
-references, remaining origins and the full LNC-005 gate stay open; completion
-remains 4/27 tasks.
-
-The [call references and origins checkpoint](evidence/llm-native/M1/call-origins-5680298d78c4/README.md)
-adds checker-accepted call targets, snapshot-scoped function references and module
-call inventories. Six new reference cases, 23 query, 12 relation, six binding-type
-selection, one generated-origin and 13 harness tests pass with exact membership
-and current compiled-source hashes. All 33 snapshot cases plus independent live
-source/schema evidence pass. Thirty-one MCP checks and 70 semantic schema cases
-pass. Twenty-four exporter, four capture, 19 import and 29 call/inference Rust
-tests pass with overlapping inventories. An independent two-provider fixture
-confirms rejected trials do not become accepted call targets. The archive binds
-153 declared inputs. Indirect/unsupported targets and conflicting visits stay
-unknown; truncated captures contribute no claimed references, and empty reference
-results never prove absence. An initial cold CLI parity build exceeded its
-unchanged 120-second deadline; the prepared-cache retry passes without a latency
-qualification. The combined LNC-005 gate, current large-resource continuation
-evidence and remaining capability/origin audit stay open; completion remains 4/27.
+Keep run logs and completion records outside the source repository.
+Use an immutable CI artifact or a separate validation archive for each run.
 
 A completion record must identify the source closure, compiler identity,
 target, feature and capability policy, exact command, exit status, test
