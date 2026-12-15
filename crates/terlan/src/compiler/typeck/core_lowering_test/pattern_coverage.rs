@@ -361,6 +361,18 @@ pub(super) fn syntax_output_lowering_to_core_records_compound_core_type_payloads
         Some(CoreType::AtomLiteral("Elixir.Module".to_string()))
     );
     assert_eq!(
+        core_type_from_text("{name: String, age: Int, }"),
+        core_type_from_text("{name: String, age: Int}")
+    );
+    assert_eq!(
+        core_type_from_text("{Int, {name: String,}}"),
+        core_type_from_text("{Int, {name: String}}")
+    );
+    assert_eq!(core_type_from_text("{,}"), None);
+    assert_eq!(core_type_from_text("{Int,}"), None);
+    assert_eq!(core_type_from_text("{name: String,,}"), None);
+    assert_eq!(core_type_from_text("{name: String,, age: Int}"), None);
+    assert_eq!(
         core_type_from_text("{Int, Bool}"),
         Some(CoreType::Tuple(vec![
             CoreTupleTypeElem::Type(CoreType::Int),

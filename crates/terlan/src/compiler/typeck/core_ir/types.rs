@@ -448,14 +448,16 @@ fn strip_outer_type_parentheses(text: &str) -> Option<&str> {
 /// - `None` when the text is not a supported map type wrapper.
 ///
 /// Transformation:
-/// - Removes only the outer map delimiters and leaves field text untouched for
-///   map-field splitting.
+/// - TypeKeyedContainer permits one trailing comma after a field. Keep
+///   empty interior fields for the element parser to reject.
 fn core_map_type_inner(text: &str) -> Option<&str> {
-    let inner = text.strip_prefix('{')?.strip_suffix('}')?;
+    let inner = text.strip_prefix('{')?.strip_suffix('}')?.trim();
     let first_item_is_keyed = split_top_level_type_items(inner)?
         .first()
         .is_some_and(|item| find_top_level_map_type_operator(item).is_some());
-    if inner.trim().is_empty() || first_item_is_keyed {
+    if first_item_is_keyed {
+        Some(inner.strip_suffix(',').unwrap_or(inner))
+    } else if inner.is_empty() {
         Some(inner)
     } else {
         None
