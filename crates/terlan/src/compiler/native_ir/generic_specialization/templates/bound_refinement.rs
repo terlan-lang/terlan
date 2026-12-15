@@ -93,7 +93,7 @@ impl CallableTemplates {
                 let mut trial = substitution.clone();
                 // Keep the provider's full input when the call supplies only a
                 // variant. A failed or ambiguous candidate cannot affect its peers.
-                let widened = reconcile_option_inputs(bound, &instantiated, &mut trial)
+                let widened = reconcile_variant_inputs(bound, &instantiated, &mut trial)
                     .then(|| substitute(bound, &template.generic_params, &trial));
                 if unify(
                     widened.as_ref().unwrap_or(&required),
@@ -209,8 +209,8 @@ pub(super) fn canonical_binding_types(ty: CoreType) -> CoreType {
     }
 }
 
-/// Resolve a directly bound option input without losing output-only witnesses.
-fn reconcile_option_inputs(
+/// Resolve a directly bound variant input without losing output-only witnesses.
+fn reconcile_variant_inputs(
     bound: &CoreType,
     provider: &CoreType,
     trial: &mut HashMap<String, CoreType>,
@@ -227,10 +227,24 @@ fn reconcile_option_inputs(
         let Some(actual) = trial.get(name) else {
             continue;
         };
-        if generic_unification::option_payload(expected).is_some()
-            && generic_unification::option_variant(actual).is_some()
-            && unify(expected, actual, &[], &mut HashMap::new()).is_ok()
-        {
+        // The conformance catalog expands transparent aliases when their
+        // declarations are reachable. Use the checked union membership rule
+        // for that form and retain the named Option rule for external heads.
+        let covered = match (expected, actual) {
+            (CoreType::Union(_), CoreType::Tuple(_) | CoreType::AtomLiteral(_)) => {
+                generic_unification::contextual_union_argument(
+                    expected.clone(),
+                    actual.clone(),
+                    &[],
+                ) == *expected
+            }
+            _ => {
+                generic_unification::option_payload(expected).is_some()
+                    && generic_unification::option_variant(actual).is_some()
+                    && unify(expected, actual, &[], &mut HashMap::new()).is_ok()
+            }
+        };
+        if covered {
             trial.insert(name.clone(), expected.clone());
             changed = true;
         }

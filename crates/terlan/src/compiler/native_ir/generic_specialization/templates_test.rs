@@ -314,3 +314,59 @@ pub forward[P, A, F](reader: P, input: A): F -> reader.read(input).
     templates.refine_generic_bounds(function, &mut ambiguous);
     assert_eq!(ambiguous, inputs(CoreType::Int));
 }
+
+#[test]
+fn expanded_provider_input_recovers_the_result_only_witness() {
+    use crate::{
+        terlan_hir::resolve_syntax_module_output, terlan_syntax::parse_module_as_syntax_output,
+        terlan_typeck::lower_syntax_module_output_to_core,
+    };
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module fixture.Present.
+pub type Missing = Atom["none"].
+pub type Present[T] = {Atom["some"], value: T}.
+pub type Input[T] = Missing | Present[T].
+pub struct Reader { }.
+pub trait Source[P, A, F] {
+    (reader: P) read(input: A): F.
+}.
+pub impl Source[Reader, Input[Int], String] for Reader {
+    (reader: Reader) read(input: Input[Int]): String -> "ok".
+}.
+pub forward[P: Source[P, A, F], A, F](reader: P, input: A): F -> reader.read(input).
+"#,
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let templates = CallableTemplates::new(std::slice::from_ref(&core));
+    let function = core.functions.iter().find(|f| f.name == "forward").unwrap();
+    let CoreType::Apply { args, .. } = &templates.conformances["Source"][0].instance else {
+        panic!("expected an applied provider");
+    };
+    assert!(matches!(args[1], CoreType::Union(_)));
+    let tuple = |tag: &str, ty| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.into())),
+            CoreTupleTypeElem::Type(ty),
+        ])
+    };
+    for (input, matches) in [
+        (tuple("some", CoreType::Int), true),
+        (CoreType::AtomLiteral("none".into()), true),
+        (tuple("some", CoreType::Bool), false),
+        (tuple("other", CoreType::Int), false),
+    ] {
+        let mut values =
+            HashMap::from([("P".into(), args[0].clone()), ("A".into(), input.clone())]);
+        templates.refine_generic_bounds(function, &mut values);
+        if matches {
+            assert_eq!(values.get("F"), Some(&CoreType::String));
+            assert_eq!(values["A"], args[1]);
+        } else {
+            assert!(!values.contains_key("F"));
+            assert_eq!(values["A"], input);
+        }
+    }
+}
