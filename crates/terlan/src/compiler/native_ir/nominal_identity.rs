@@ -15,6 +15,7 @@ struct NominalScope<'a> {
     module: &'a str,
     local: &'a HashSet<String>,
     imported: &'a HashMap<String, String>,
+    parameters: &'a [String],
 }
 
 fn nominal_declarations(core: &CoreModule, public_only: bool) -> HashSet<String> {
@@ -115,13 +116,28 @@ fn qualify_nominal_types(core: &mut CoreModule, imported: &HashMap<String, Strin
         module: &module,
         local: &local,
         imported,
+        parameters: &[],
     };
     for declaration in &mut core.types {
+        let parameters = declaration.parameter_names();
+        let scope = NominalScope {
+            parameters: &parameters,
+            ..scope
+        };
         if let Some(body) = &mut declaration.core_body {
             qualify_type(body, &scope);
         }
     }
     for declaration in &mut core.constructors {
+        let parameters = declaration
+            .implementation
+            .as_ref()
+            .map(|implementation| implementation.generic_params.as_slice())
+            .unwrap_or_default();
+        let scope = NominalScope {
+            parameters,
+            ..scope
+        };
         declaration
             .params
             .iter_mut()
@@ -137,6 +153,11 @@ fn qualify_nominal_types(core: &mut CoreModule, imported: &HashMap<String, Strin
         }
     }
     for function in &mut core.functions {
+        let parameters = function.generic_parameter_names();
+        let scope = NominalScope {
+            parameters: &parameters,
+            ..scope
+        };
         for bound in &mut function.generic_bounds {
             qualify_type(bound, &scope);
         }
@@ -192,7 +213,13 @@ fn qualify_name(name: &mut String, scope: &NominalScope<'_>) {
 }
 
 fn qualify_type(ty: &mut CoreType, scope: &NominalScope<'_>) {
-    ty.visit_names_mut(&mut |name| qualify_name(name, scope));
+    // Lexical parameters shadow short type names only in type positions.
+    // Qualified references and constructor identities keep their provider.
+    ty.visit_names_mut(&mut |name| {
+        if !scope.parameters.contains(name) {
+            qualify_name(name, scope);
+        }
+    });
 }
 
 fn qualify_intrinsic_id(id: &mut CoreIntrinsicId, scope: &NominalScope<'_>) {

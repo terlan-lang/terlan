@@ -8,6 +8,35 @@ use crate::terlan_typeck::{
 use super::qualify_application_nominal_types;
 
 #[test]
+fn type_parameters_shadow_imported_nominals_only_within_their_declaration() {
+    let mut caller = checked_core(
+        "module app.Consumer.
+         pub type Window[Classification] = {next: Classification}.
+         pub keep[Classification](value: Classification): Classification -> value.",
+    );
+    let mut ordinary = consumer(&["package.Source"]);
+    caller.imports.append(&mut ordinary.imports);
+    caller.functions.append(&mut ordinary.functions);
+    let mut cores = [provider("package.Source"), caller];
+    qualify_application_nominal_types(&mut cores);
+    let caller = &cores[1];
+    let parameter = CoreType::Named("Classification".to_string());
+    let function = &caller.functions[0];
+    assert_eq!(function.params[0].core_ty.as_ref(), Some(&parameter));
+    assert_eq!(function.core_return_type.as_ref(), Some(&parameter));
+    let Some(CoreType::Map(fields)) = &caller.types[0].core_body else {
+        panic!("expected a keyed Window alias");
+    };
+    assert_eq!(fields[0].value, parameter);
+    assert_eq!(
+        caller.functions[1].core_return_type,
+        Some(CoreType::List(Box::new(CoreType::Named(
+            "package.Source.Classification".into()
+        ))))
+    );
+}
+
+#[test]
 fn nested_record_pattern_identity_follows_the_same_import_rules_as_its_type() {
     use crate::terlan_typeck::{CoreCaseClause, CoreExpr, CorePattern};
     for (imports, expected) in [
