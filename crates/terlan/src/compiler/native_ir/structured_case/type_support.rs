@@ -10,6 +10,9 @@ use crate::terlan_typeck::{
 use super::super::{native_type, NativeConstructorLayouts, NativeExpr, NativeType};
 pub(super) use super::type_disjoint::type_excludes_pattern;
 
+#[path = "applied_identity.rs"]
+mod applied_identity;
+
 pub(super) fn native_core_type(
     ty: &CoreType,
 ) -> Result<NativeType, crate::compiler::native_ir::NativeIrError> {
@@ -422,6 +425,9 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     }
     if found == CoreType::Never {
         return Some(expected);
+    }
+    if let Some(application) = applied_identity::merge_application(&expected, &found) {
+        return Some(application);
     }
     if let (CoreType::List(left), CoreType::List(right)) = (&expected, &found) {
         return merge_control_types((**left).clone(), (**right).clone())
