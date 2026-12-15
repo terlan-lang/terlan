@@ -26,8 +26,27 @@ pub(super) fn specialize_projection_callees_with_budget(
             if candidates.is_empty() {
                 break;
             }
+            // Rewriting direct calls cannot replace a function stored as a
+            // value. Count only free reads so a shadowing variable does not
+            // keep an otherwise removable helper alive.
+            let mut referenced = std::collections::HashSet::new();
+            for function in &core.functions {
+                for clause in &function.clauses {
+                    let guard = clause.guard.as_ref().and_then(|g| g.core_expr.as_ref());
+                    for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+                        referenced.extend(super::expression::free_clause_variables(
+                            function, clause, expr,
+                        ));
+                    }
+                }
+            }
             let mut applied = false;
             for candidate in candidates {
+                if referenced.contains(&candidate.function)
+                    || referenced.contains(&candidate.qualified_function)
+                {
+                    continue;
+                }
                 let mut rewritten = core.clone();
                 let mut ordinal = 0_u64;
                 let mut call_count = 0_usize;

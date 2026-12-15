@@ -170,3 +170,31 @@ pub direct(): Int -> recursive(Pair(20, 22)).\n",
         .iter()
         .any(|function| function.name == "recursive"));
 }
+
+#[test]
+fn projection_callee_survives_a_stored_function_reference() {
+    let source = format!(
+        "{}pub callback(): (Pair) -> Int -> sum_pair.",
+        projection_source()
+    );
+    let mut cores = vec![checked_core(&source)];
+    specialize_projection_callees(&mut cores).expect("specialize projection callee");
+    assert!(cores[0]
+        .functions
+        .iter()
+        .any(|function| function.name == "sum_pair"));
+}
+
+#[test]
+fn shadowed_projection_name_does_not_keep_the_helper_alive() {
+    let source = format!(
+        "{}pub shadow(sum_pair: Int): Int -> sum_pair.",
+        projection_source()
+    );
+    let mut cores = vec![checked_core(&source)];
+    specialize_projection_callees(&mut cores).expect("specialize projection callee");
+    assert!(!cores[0]
+        .functions
+        .iter()
+        .any(|function| function.name == "sum_pair"));
+}
