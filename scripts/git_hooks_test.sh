@@ -520,6 +520,7 @@ refresh_early_toolchain
     > "$temporary/early-native-ir.log" 2>&1 || status=$?
   test "$status" = 101
   grep -Fq 'compiler::native_ir::' "$calls"
+  grep -Fq 'runtime::vm::pure_native::effect_execution_test::' "$calls"
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: native-ir' "$temporary/early-native-ir.log"
   test -z "$(find cache -name 'native-ir-*.passed' -print -quit)"

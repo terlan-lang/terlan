@@ -950,10 +950,10 @@ run_affected_rust_lane() {
     native-ir)
       if lane_has phase; then
         echo 'pre-commit: native IR and phase tests share validation-union artifact'
-        run_terlan_rust_tests compiler::native_ir::
-      else
-        run_terlan_rust_tests compiler::native_ir::
       fi
+      # A dropped guard can produce valid IR that resumes a terminated actor.
+      run_terlan_rust_tests compiler::native_ir:: -- \
+        runtime::vm::pure_native::effect_execution_test::
       run_template_contract_lane
       run_collection_contract_lane
       run_shape_implication_contract_lane
