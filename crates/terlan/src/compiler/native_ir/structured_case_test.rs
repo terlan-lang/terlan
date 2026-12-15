@@ -12,6 +12,28 @@ use crate::{
 use super::{NativeExpr, NativeModule};
 
 #[test]
+fn list_patterns_preserve_named_tuple_field_types() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.PageFields.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+type Task = {id: Int, title: String}.
+type Page = {data: List[Task], total: Int}.
+read(): Result[Page, String] -> Ok({data: [{id: 1, title: "Task 1"}], total: 1}).
+matches(page: Page): Bool -> case page.data {
+    [first] -> first.id == 1 and first.title == "Task 1";
+    _ -> false
+}.
+pub check(): Bool ->
+    when { Ok(page) <- read() } else { _ -> false };
+    page.total == 1 and matches(page)
+        and (case page.data { [first] -> first.title == "Task 1"; _ -> false })
+        and not matches({data: [], total: 0}).
+"#]);
+}
+
+#[test]
 fn bare_propagation_native_results_preserve_error_payloads() {
     super::source_constructor_test::check_sources(&[r#"
 module propagation.NativeLayouts.
@@ -501,4 +523,19 @@ fn structured_pattern_depth_budget_has_stable_prelink_rejection() {
         "error[native_ir.structured_pattern_depth]: pattern exceeds 64 layers; while lowering \
          `structured_depth.run/1`"
     );
+}
+
+#[test]
+fn list_pattern_reads_a_generic_record_field_after_result_binding() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.Window.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+pub type Page[T] = {items: List[T], total: Int}.
+read(): Result[Page[Int], String] -> Ok({items: [1, 2], total: 2}).
+pub check(): Bool ->
+    when { Ok(page) <- read(); [first, second] <- page.items } else { _ -> false };
+    page.total == 2 and first == 1 and second == 2.
+"#]);
 }

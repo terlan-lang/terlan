@@ -116,13 +116,8 @@ fn core_expr_type_impl(
                 return nominal_field_type(&base, field, constructors?)
                     .map(normalize_inferred_type);
             }
-            let CoreType::Struct { fields, .. } = base else {
-                return None;
-            };
-            fields
-                .into_iter()
-                .find(|candidate| candidate.name == *field)
-                .map(|candidate| candidate.ty)
+            super::super::collection_intrinsic_specialization::named_field_type(&base, field)
+                .cloned()
         }
         CoreExpr::Index { base, index } => {
             let CoreExpr::Int(index) = index.as_ref() else {
