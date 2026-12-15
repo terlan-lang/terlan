@@ -3,6 +3,35 @@ use super::*;
 #[path = "empty_mutation.rs"]
 mod empty_mutation;
 
+/// The enclosing union cast describes the destination. The inner tuple
+/// cast describes the producer, including any different field labels.
+/// Both specialization passes must retain it for native layout checks.
+fn specialize_cast_input(
+    expr: &mut CoreExpr,
+    expected: &CoreType,
+    functions: &FunctionTypes,
+    module: &str,
+) {
+    if let (
+        CoreType::Union(arms),
+        CoreExpr::Cast {
+            expr: source,
+            target_type: ty @ CoreType::Tuple(_),
+        },
+    ) = (expected, &mut *expr)
+    {
+        if matches!(source.as_ref(), CoreExpr::Call { .. } | CoreExpr::Var(_))
+            && arms
+                .iter()
+                .any(|arm| super::super::structured_case::control_types_equivalent(arm, ty))
+        {
+            specialize_expected_collection_new(source, ty, functions, module);
+            return;
+        }
+    }
+    specialize_expected_collection_new(expr, expected, functions, module);
+}
+
 /// Pushes a retained aggregate witness into its fields before projections can
 /// remove the aggregate. Empty payloads must keep their checked element types.
 pub(super) fn specialize_cast_contents(
@@ -12,7 +41,7 @@ pub(super) fn specialize_cast_contents(
     functions: &FunctionTypes,
     module: &str,
 ) -> Option<CoreType> {
-    specialize_expected_collection_new(expr, target_type, functions, module);
+    specialize_cast_input(expr, target_type, functions, module);
     while matches!(expr.as_ref(), CoreExpr::Cast { target_type: inner, .. } if inner == target_type)
     {
         let CoreExpr::Cast { expr: inner, .. } =
@@ -247,7 +276,7 @@ pub(super) fn specialize_expected_collection_new(
             {
                 *target_type = expected.clone();
             }
-            specialize_expected_collection_new(expr, expected, functions, module);
+            specialize_cast_input(expr, expected, functions, module);
             // This pass runs before and after instantiation. Reapplying the
             // same checked context must not grow a stack of identical casts.
             while matches!(expr.as_ref(), CoreExpr::Cast { target_type: inner, .. } if inner == target_type)

@@ -168,10 +168,22 @@ pub(super) fn apply_call_argument_type(
         && matches!(expected, CoreType::Union(arms) if arms.iter().any(|arm| matches!(arm, CoreType::Tuple(_))))
     {
         if let Some(actual @ CoreType::Tuple(_)) = infer(argument) {
-            if super::generic_unification::contextual_union_argument(expected.clone(), actual, &[])
-                == *expected
+            if super::generic_unification::contextual_union_argument(
+                expected.clone(),
+                actual.clone(),
+                &[],
+            ) == *expected
             {
                 let expr = Box::new(std::mem::replace(argument, CoreExpr::Atom("Unit".into())));
+                // Preserve the exact source layout across call splitting.
+                // The consumer's field names may differ or be absent.
+                let expr = match expected {
+                    CoreType::Union(arms) if !arms.contains(&actual) => Box::new(CoreExpr::Cast {
+                        expr,
+                        target_type: actual,
+                    }),
+                    _ => expr,
+                };
                 *argument = CoreExpr::Cast {
                     expr,
                     target_type: expected.clone(),

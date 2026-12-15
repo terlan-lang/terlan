@@ -249,17 +249,28 @@ fn lower_boundary_collection_value_with_recursive_element(
             .first()
             .and_then(checked_atom_literal)
             .map(|tag| (tag, TaggedSource::Literal(items))),
-        (CoreType::Union(variants), CoreExpr::Var(_) | CoreExpr::Call { .. }) => {
-            let actual = infer_native_type_with_constructors(
-                body,
-                param_types,
-                function_types,
-                constructors,
-            );
-            if actual == native_type(Some(expected), &expected.contract_text(), constructors) {
-                None
+        (CoreType::Union(variants), _) => {
+            let (producer, witness) = match body {
+                CoreExpr::Cast {
+                    expr,
+                    target_type: ty @ CoreType::Tuple(_),
+                } => (expr.as_ref(), Some(ty)),
+                _ => (body, None),
+            };
+            if matches!(producer, CoreExpr::Var(_) | CoreExpr::Call { .. }) {
+                let actual = infer_native_type_with_constructors(
+                    producer,
+                    param_types,
+                    function_types,
+                    constructors,
+                );
+                if actual == native_type(Some(expected), &expected.contract_text(), constructors) {
+                    None
+                } else {
+                    exact_tuple_source(variants, actual, witness)
+                }
             } else {
-                exact_tuple_source(variants, actual)
+                None
             }
         }
         _ => None,
@@ -644,13 +655,18 @@ enum TaggedSource<'a> {
 
 /// The physical tuple includes the tag at offset zero. Require that
 /// exact identity, since a canonicalized Option is already a union.
-fn exact_tuple_source(
-    variants: &[CoreType],
+fn exact_tuple_source<'a>(
+    variants: &'a [CoreType],
     actual: Option<NativeType>,
-) -> Option<(&str, TaggedSource<'_>)> {
+    witness: Option<&CoreType>,
+) -> Option<(&'a str, TaggedSource<'a>)> {
     let NativeType::ManagedRef(semantic) = actual? else {
         return None;
     };
+    let raw_type = |ty: &CoreType| super::expression::native_type(Some(ty), &ty.contract_text());
+    // A checked tuple witness identifies its physical storage including field
+    // names. Only top-level labels may differ. Each payload keeps its own ABI.
+    let source = witness.filter(|ty| raw_type(ty) == actual);
     let mut matching = variants.iter().filter_map(|variant| {
         let CoreType::Tuple(elements) = variant else {
             return None;
@@ -658,11 +674,28 @@ fn exact_tuple_source(
         let CoreType::AtomLiteral(tag) = tuple_element_type(elements.first()?) else {
             return None;
         };
-        (super::expression::native_type(Some(variant), &variant.contract_text()) == actual)
-            .then_some(tag.as_str())
+        let labels_only = source.is_some_and(|ty| {
+            let CoreType::Tuple(items) = ty else {
+                return false;
+            };
+            super::structured_case::control_types_equivalent(variant, ty)
+                && items.iter().zip(elements).all(|(left, right)| {
+                    let left = raw_type(tuple_element_type(left));
+                    left.is_some() && left == raw_type(tuple_element_type(right))
+                })
+        });
+        (labels_only || raw_type(variant) == actual).then_some(tag.as_str())
     });
     let tag = matching.next()?;
-    if matching.next().is_some() || variants.iter().filter(|ty| matches!(ty, CoreType::Tuple(fields) if matches!(fields.first().map(tuple_element_type), Some(CoreType::AtomLiteral(name)) if name == tag))).count() != 1 { return None }
+    let same_tag = |ty: &&CoreType| {
+        let CoreType::Tuple(fields) = ty else {
+            return false;
+        };
+        matches!(fields.first().map(tuple_element_type), Some(CoreType::AtomLiteral(name)) if name == tag)
+    };
+    if matching.next().is_some() || variants.iter().filter(same_tag).count() != 1 {
+        return None;
+    }
     Some((tag, TaggedSource::Projected(semantic)))
 }
 

@@ -532,3 +532,48 @@ pub trait Source[P, S, F] {
 "#,
     ]);
 }
+
+#[test]
+fn repeated_union_context_preserves_the_producers_tuple_layout() {
+    use crate::terlan_typeck::CoreTupleTypeElem::{Field, Type};
+    let tag = Type(CoreType::AtomLiteral("present".into()));
+    let source = CoreType::Tuple(vec![tag.clone(), Type(CoreType::Int)]);
+    let expected = CoreType::Union(vec![
+        CoreType::AtomLiteral("missing".into()),
+        CoreType::Tuple(vec![
+            tag,
+            Field {
+                name: "value".into(),
+                ty: CoreType::Int,
+            },
+        ]),
+    ]);
+    for producer in [
+        CoreExpr::Var("sample".into()),
+        CoreExpr::Call {
+            function: "bare".into(),
+            type_args: vec![],
+            args: vec![],
+        },
+    ] {
+        let mut argument = CoreExpr::Cast {
+            expr: Box::new(CoreExpr::Cast {
+                expr: Box::new(producer),
+                target_type: source.clone(),
+            }),
+            target_type: expected.clone(),
+        };
+        let original = argument.clone();
+        for _ in 0..2 {
+            specialize_expected_collection_new(
+                &mut argument,
+                &expected,
+                &HashMap::new(),
+                "fixture",
+            );
+            assert_eq!(argument, original);
+            specialize_expr(&mut argument, &HashMap::new(), &HashMap::new(), "fixture");
+            assert_eq!(argument, original);
+        }
+    }
+}

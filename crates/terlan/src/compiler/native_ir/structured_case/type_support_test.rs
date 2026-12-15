@@ -384,3 +384,21 @@ pub check(): Bool ->
     read(wrap(Reading {number: 7})) == 7 and flag(Some(true)) == 1 and flag(Some(false)) == 0.
 "#]);
 }
+
+#[test]
+fn union_arguments_preserve_unnamed_and_renamed_source_fields() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module argument_labels.
+type Missing = Atom["probe_missing"].
+type Present[T] = {Atom["probe_present"], value: T, offset: Int}.
+type Input[T] = Missing | Present[T].
+struct Reading { number: Int, }.
+bare(value: Reading): {Atom["probe_present"], Reading, Int} -> Present(value, 3).
+named(value: Reading): {Atom["probe_present"], reading: Reading, delta: Int} -> Present(value, 4).
+read(value: Input[Reading]): Int ->
+    case value { Missing -> 0; Present(item, offset) -> item.number + offset }.
+pub check(): Bool ->
+    let sample = named(Reading {number: 9});
+    read(bare(Reading {number: 7})) == 10 and read(sample) == 13.
+"#]);
+}
