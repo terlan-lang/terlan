@@ -22,6 +22,11 @@ pub(super) fn lower_managed_result(
     let Some(return_core) = function.core_return_type.as_ref() else {
         return Ok(None);
     };
+    let canonical_return = super::super::function_lowering::canonical_option_variant(
+        return_core,
+        environment.constructors,
+    );
+    let return_core = canonical_return.as_ref().unwrap_or(return_core);
     let Some(return_type @ NativeType::ManagedRef(_)) =
         crate::compiler::native_ir::native_type(Some(return_core), &function.return_type)
     else {

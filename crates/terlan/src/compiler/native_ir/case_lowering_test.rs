@@ -958,3 +958,24 @@ read(inputs: List[{Int, Int}]): Int ->
 pub check(): Bool -> read([{8, 7}]) == 42.
 "#]);
 }
+
+#[test]
+fn some_return_constructs_the_option_layout_selected_by_the_signature() {
+    super::source_constructor_test::check_sources(&[r#"
+module present_return.
+pub type None = Atom["none"].
+pub type Some[T] = {Atom["some"], value: T}.
+pub type Option[T] = None | Some[T].
+struct Reading { number: Int, }.
+wrap(value: Reading): Some[Reading] -> Some(value).
+branch(value: Reading): Some[Reading] ->
+    if { value.number > 0 -> Some(value); true -> Some(Reading {number: 1}) }.
+select(value: Option[Reading]): Some[Reading] ->
+    case value { None -> Some(Reading {number: 2}); Some(item) -> Some(item) }.
+read(value: Option[Reading]): Int -> case value { None -> 0; Some(item) -> item.number }.
+pub check(): Bool ->
+    read(wrap(Reading {number: 7})) == 7 and
+    read(branch(Reading {number: 0})) == 1 and
+    read(select(None)) == 2 and read(None) == 0.
+"#]);
+}

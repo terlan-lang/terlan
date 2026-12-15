@@ -30,7 +30,8 @@ mod call_admission;
 pub(super) use call_admission::expr_calls_are_supported;
 mod type_resolution;
 pub(super) use type_resolution::{
-    native_return_type, native_return_type_with_constructors, native_type_with_constructors,
+    canonical_option_variant, native_return_type, native_return_type_with_constructors,
+    native_type_with_constructors,
 };
 
 /// ABI implemented by the first direct-AOT scalar slice.
@@ -161,10 +162,17 @@ pub(super) fn lower_native_function_with_callables(
             !matches!(ty, CoreType::Dynamic)
                 && !matches!(ty, CoreType::Named(name) if name == "Dynamic")
         });
+    let canonical_return = function
+        .core_return_type
+        .as_ref()
+        .and_then(|ty| canonical_option_variant(ty, constructors));
+    let declared_return = canonical_return
+        .as_ref()
+        .or(function.core_return_type.as_ref());
     let contextual_return = structural_dynamic_return
         .as_ref()
         .filter(|_| dynamic_return_contract)
-        .or(function.core_return_type.as_ref());
+        .or(declared_return);
     let contextual_body =
         contextual_return.map(|target| contextualize_tail_construction(core_body, target));
     let core_body = scalar_replacement::scalar_replace_fixed_aggregates(
@@ -208,7 +216,12 @@ pub(super) fn lower_native_function_with_callables(
                     && !matches!(ty, CoreType::Named(name) if name == "Dynamic")
             })
     });
-    let effective_function_core_types = inferred_dynamic_return.as_ref().map(|inferred| {
+    // Control lowering looks up the owning return contract again at each
+    // leaf. Use the same representation there as for a direct return.
+    let effective_return = inferred_dynamic_return
+        .as_ref()
+        .or(canonical_return.as_ref());
+    let effective_function_core_types = effective_return.map(|inferred| {
         let mut effective = function_core_types.clone();
         effective.insert(
             (function.name.clone(), function.arity),
@@ -232,9 +245,7 @@ pub(super) fn lower_native_function_with_callables(
             })
         })
         .ok_or_else(|| native_error(function, "has an unsupported return type"))?;
-    let boundary_return_type = function
-        .core_return_type
-        .as_ref()
+    let boundary_return_type = declared_return
         .filter(|_| !dynamic_return_contract)
         .or(inferred_dynamic_return.as_ref());
     let has_suspension_context = expr_calls_suspending(&core_body, suspending_functions)
