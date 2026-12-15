@@ -390,8 +390,11 @@ fn tuple_plan(
                     discriminant,
                     field_types: &fields,
                 },
-                value,
-                value_type,
+                PatternSubject {
+                    value,
+                    native_type: value_type,
+                    core_type,
+                },
                 constructors,
                 depth,
             );

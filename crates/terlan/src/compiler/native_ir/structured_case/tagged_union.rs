@@ -3,7 +3,7 @@
 use super::{
     encode_managed_variant_is_operation, managed_semantic, merge, native_core_type, pattern_plan,
     project, tuple_element_type, Arc, CorePattern, CoreTupleTypeElem, CoreType,
-    NativeConstructorLayouts, NativeExpr, NativeType, PatternPlan,
+    NativeConstructorLayouts, NativeExpr, PatternPlan, PatternSubject,
 };
 
 /// Closed-union constructor identity and checked payload fields.
@@ -12,7 +12,7 @@ pub(super) struct TaggedUnionPattern<'a> {
     pub(super) name: &'a str,
     /// Payload patterns in declaration order.
     pub(super) fields: &'a [CorePattern],
-    /// Runtime variant tag in the closed union.
+    /// Index in the checked union before grouping by native layout.
     pub(super) discriminant: u32,
     /// Checked types corresponding to each payload pattern.
     pub(super) field_types: &'a [CoreType],
@@ -21,8 +21,7 @@ pub(super) struct TaggedUnionPattern<'a> {
 /// Lowers a checked tagged-union pattern into a discriminant and field plan.
 pub(super) fn tagged_union_constructor_plan(
     pattern: TaggedUnionPattern<'_>,
-    value: NativeExpr,
-    value_type: NativeType,
+    subject: PatternSubject<'_>,
     constructors: &NativeConstructorLayouts,
     depth: usize,
 ) -> Result<PatternPlan, String> {
@@ -38,14 +37,44 @@ pub(super) fn tagged_union_constructor_plan(
             fields.len()
         ));
     }
-    let semantic = managed_semantic(value_type)?;
-    let mut plans = vec![PatternPlan {
-        predicate: NativeExpr::ManagedOperation {
-            encoded: Arc::from(encode_managed_variant_is_operation(semantic, discriminant)),
-            args: vec![value.clone()],
-        },
-        bindings: Vec::new(),
-    }];
+    let PatternSubject {
+        value,
+        native_type,
+        core_type,
+    } = subject;
+    let semantic = managed_semantic(native_type)?;
+    // Mixed unions store a whole tuple in field zero. Its physical tag is
+    // chosen by native layout, which can coalesce several source alternatives.
+    if let Some(union @ CoreType::Union(variants)) = core_type {
+        if super::super::union_values::is_boxed(union) {
+            let variant = variants.get(discriminant as usize).ok_or_else(|| {
+                format!("error[native_ir.union_pattern_arity]: missing variant for `{name}`")
+            })?;
+            let (tag, _) = tagged_union_variant(variant).ok_or_else(|| {
+                format!("error[native_ir.union_pattern_arity]: `{name}` is not a tagged tuple")
+            })?;
+            let native = native_core_type(variant)?;
+            let physical = super::super::union_values::layouts(union)?
+                .into_iter()
+                .find(|(kind, _)| *kind == native)
+                .and_then(|(_, layout)| layout.discriminant())
+                .ok_or_else(|| {
+                    format!("error[native_ir.union_member]: missing layout for `{name}`")
+                })?;
+            let mut tuple = vec![CorePattern::Atom(tag.to_owned())];
+            tuple.extend_from_slice(patterns);
+            let member = super::tuple_plan(
+                &tuple,
+                project(value.clone(), semantic, 0, native)?,
+                native,
+                Some(variant),
+                constructors,
+                depth,
+            )?;
+            return merge(vec![variant_plan(value, semantic, physical), member]);
+        }
+    }
+    let mut plans = vec![variant_plan(value.clone(), semantic, discriminant)];
     for (index, (pattern, field)) in patterns.iter().zip(fields).enumerate() {
         let field_type = native_core_type(field)?;
         plans.push(pattern_plan(
@@ -58,6 +87,20 @@ pub(super) fn tagged_union_constructor_plan(
         )?);
     }
     merge(plans)
+}
+
+fn variant_plan(
+    value: NativeExpr,
+    semantic: crate::runtime::native_image::managed::SemanticTypeId,
+    discriminant: u32,
+) -> PatternPlan {
+    PatternPlan {
+        predicate: NativeExpr::ManagedOperation {
+            encoded: Arc::from(encode_managed_variant_is_operation(semantic, discriminant)),
+            args: vec![value],
+        },
+        bindings: Vec::new(),
+    }
 }
 
 /// Resolves a constructor's discriminant and payload in a closed union.
@@ -144,6 +187,48 @@ mod tests {
             CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.to_string())),
             CoreTupleTypeElem::Type(payload),
         ])
+    }
+
+    #[test]
+    fn boxed_tuple_pattern_reads_the_payload_inside_the_member() {
+        use super::super::encode_aggregate_field_operation;
+        let member = variant("failed", CoreType::String);
+        let native = native_core_type(&member).unwrap();
+        let union = CoreType::Union(vec![CoreType::Int, member]);
+        let outer = native_core_type(&union).unwrap();
+        let pattern = CorePattern::Tuple(vec![
+            CorePattern::Atom("failed".into()),
+            CorePattern::Var("reason".into()),
+        ]);
+        let plan = pattern_plan(
+            &pattern,
+            NativeExpr::Param(0),
+            outer,
+            Some(&union),
+            &NativeConstructorLayouts::new(),
+            0,
+        )
+        .unwrap();
+        let [binding] = plan.bindings.as_slice() else {
+            panic!("missing tuple binding")
+        };
+        let NativeExpr::ManagedOperation { encoded, args } = &binding.value else {
+            panic!("missing tuple projection")
+        };
+        let inner = managed_semantic(native).unwrap();
+        assert_eq!(binding.ty, native_core_type(&CoreType::String).unwrap());
+        let expected = encode_aggregate_field_operation(inner, 1).unwrap();
+        assert_eq!(encoded.as_ref(), expected.as_slice());
+        let [NativeExpr::ManagedOperation { encoded, args }] = args.as_slice() else {
+            panic!("missing union projection")
+        };
+        assert_eq!(
+            encoded.as_ref(),
+            encode_aggregate_field_operation(managed_semantic(outer).unwrap(), 0)
+                .unwrap()
+                .as_slice()
+        );
+        assert!(matches!(args.as_slice(), [NativeExpr::Param(0)]));
     }
 
     #[test]
