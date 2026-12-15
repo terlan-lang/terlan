@@ -760,4 +760,8 @@ fn generic_specialization_budget_fails_before_native_linking() {
         error.starts_with("error[native_ir.generic_budget]"),
         "{error}"
     );
+    assert!(error.contains("module `generic_budget`"), "{error}");
+    assert!(error.contains("generic_budget.identity=128"), "{error}");
+    assert!(error.contains("128 distinct keys"), "{error}");
+    assert!(error.contains(" -> generic_budget.identity"), "{error}");
 }

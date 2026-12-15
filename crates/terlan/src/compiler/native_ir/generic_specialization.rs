@@ -151,7 +151,7 @@ fn rewrite_expr(
     expr: &mut CoreExpr,
     variables: &HashMap<String, CoreType>,
     templates: &CallableTemplates,
-    cache: &mut BTreeMap<(String, Vec<String>), String>,
+    cache: &mut module::Specializations,
     generated: &mut Vec<CoreFunction>,
     module: &str,
     budget: &mut super::specialization_budget::SpecializationBudget,
@@ -437,23 +437,12 @@ fn rewrite_expr(
                 *expr = inlined;
                 return Ok(());
             }
-            if let Some(name) = cache.get(&key) {
+            if let Some(name) = cache.entries.get(&key) {
                 *function = name.clone();
                 type_args.clear();
                 return Ok(());
             }
-            if cache.len() >= MAX_GENERIC_SPECIALIZATIONS {
-                return Err(format!(
-                    "error[native_ir.generic_budget]: module exceeds {MAX_GENERIC_SPECIALIZATIONS} generic specializations"
-                ));
-            }
-            budget.reserve(
-                super::specialization_budget::SpecializationKind::Generic,
-                module,
-                1,
-            )?;
-            let name = format!("$aot_generic_{}_{}", template.name, cache.len());
-            cache.insert(key, name.clone());
+            let name = cache.admit(module, key, budget)?;
             let mut specialized = template.clone();
             specialized.name = name.clone();
             specialized.public = false;
