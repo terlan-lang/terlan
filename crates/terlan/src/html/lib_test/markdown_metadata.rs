@@ -481,3 +481,15 @@ pub(super) fn assigns_stable_unique_markdown_heading_fragments() {
     );
     assert!(!document.rendered_html.contains("aria-hidden"));
 }
+
+#[test]
+pub(super) fn repeated_markdown_headings_have_distinct_focus_targets() {
+    let page = parse_markdown("# Read *this*\n\n## Read this\n", "guide.md").unwrap();
+    let html = &page.rendered_html;
+    for id in ["read-this", "read-this-1"] {
+        assert!(html.contains(&format!("id=\"{id}\" tabindex=\"-1\"")));
+        assert!(html.contains(&format!("href=\"#{id}\"")));
+    }
+    assert_eq!(html.matches("tabindex=").count(), 2);
+    assert!(html.contains("<em>this</em>"));
+}

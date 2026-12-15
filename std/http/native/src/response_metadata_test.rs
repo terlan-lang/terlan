@@ -39,6 +39,16 @@ fn handler_values_follow_the_maintained_parser_including_control_bytes() {
 }
 
 #[test]
+fn handler_header_values_preserve_utf8_bytes_through_response_construction() {
+    let value = "caf\u{e9} \u{1f642}";
+    validate_response_header("X-Label", value).unwrap();
+    let headers = [("X-Label".to_owned(), value.to_owned())];
+    let response =
+        build_http_response(200, "text/plain", &headers, String::new(), false, false).unwrap();
+    assert_eq!(response.headers()["x-label"].as_bytes(), value.as_bytes());
+}
+
+#[test]
 fn handlers_cannot_supply_framing_headers_regardless_of_case() {
     for name in [
         "Content-Type",
