@@ -23,6 +23,7 @@ pub(crate) use macro_decls::check_syntax_macro_decl_signatures;
 /// Inputs:
 /// - `module`: syntax-output module containing declarations with type
 ///   annotations.
+/// - `resolved`: imports bound to their provider interfaces.
 /// - `trait_signatures`: visible trait signatures keyed by source-visible
 ///   trait name.
 /// - `aliases`: visible type aliases keyed by source-visible type name.
@@ -37,12 +38,13 @@ pub(crate) use macro_decls::check_syntax_macro_decl_signatures;
 ///   type-parameter kind arity.
 pub(crate) fn collect_syntax_kind_diagnostics(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     trait_signatures: &HashMap<String, ParsedTraitSignature>,
     aliases: &HashMap<String, TypeAlias>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let type_constructor_arities = type_constructor_arities(module, aliases);
-    let type_constructor_variances = type_constructor_variances(module, aliases);
+    let type_constructor_arities = type_constructor_arities(module, resolved, aliases);
+    let type_constructor_variances = type_constructor_variances(module, resolved, aliases);
     for declaration in &module.declarations {
         match &declaration.payload {
             SyntaxDeclarationPayload::Function {

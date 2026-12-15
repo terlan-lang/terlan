@@ -584,7 +584,12 @@ fn type_check_prepared_syntax_module_output(
         import_maps: collect_syntax_import_maps(module, &resolved.interface_map),
         environment: struct_environment,
         local_type_names,
-        kind_diagnostics: collect_syntax_kind_diagnostics(module, &trait_signatures, &aliases),
+        kind_diagnostics: collect_syntax_kind_diagnostics(
+            module,
+            resolved,
+            &trait_signatures,
+            &aliases,
+        ),
         macro_decl_diagnostics: check_syntax_macro_decl_signatures(module),
         trait_decl_diagnostics,
         trait_impl_coherence_diagnostics,

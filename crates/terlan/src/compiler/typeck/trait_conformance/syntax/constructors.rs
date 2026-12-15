@@ -6,6 +6,7 @@ use super::*;
 ///
 /// Inputs:
 /// - `module`: syntax-output module containing local type declarations.
+/// - `resolved`: imported names and their provider interfaces.
 /// - `aliases`: visible type aliases, including imported aliases.
 ///
 /// Output:
@@ -16,6 +17,7 @@ use super::*;
 ///   overlays local type declarations using their declared parameter count.
 pub(super) fn type_constructor_arities(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     aliases: &HashMap<String, TypeAlias>,
 ) -> HashMap<String, usize> {
     let mut arities = HashMap::from([
@@ -39,6 +41,10 @@ pub(super) fn type_constructor_arities(
         }
     }
 
+    for (name, params) in imported_parameters(resolved) {
+        arities.insert(name.to_string(), params.len());
+    }
+
     for (name, params) in declared_parameters(module) {
         for path in [
             name.to_string(),
@@ -56,6 +62,7 @@ pub(super) fn type_constructor_arities(
 ///
 /// Inputs:
 /// - `module`: syntax-output module containing local type declarations.
+/// - `resolved`: imported names and their provider interfaces.
 /// - `aliases`: visible type aliases, including imported aliases.
 ///
 /// Output:
@@ -66,6 +73,7 @@ pub(super) fn type_constructor_arities(
 ///   and overlays local type declarations using their source parameter markers.
 pub(super) fn type_constructor_variances(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     aliases: &HashMap<String, TypeAlias>,
 ) -> HashMap<String, Vec<Variance>> {
     let mut variances = HashMap::from([
@@ -92,6 +100,10 @@ pub(super) fn type_constructor_variances(
         }
     }
 
+    for (name, params) in imported_parameters(resolved) {
+        variances.insert(name.to_string(), type_param_variances(params));
+    }
+
     for (name, params) in declared_parameters(module) {
         for path in [
             name.to_string(),
@@ -103,6 +115,19 @@ pub(super) fn type_constructor_variances(
     }
 
     variances
+}
+
+/// Bind the visible import name before overlaying local declarations.
+/// An unrelated provider can export the same leaf with a different kind.
+fn imported_parameters(resolved: &ResolvedModule) -> impl Iterator<Item = (&str, &[String])> {
+    resolved
+        .imported_types
+        .iter()
+        .filter_map(|(local, import)| {
+            let provider = resolved.interface_map.get(&import.source_module)?;
+            let params = provider.type_params.get(&import.source_name)?;
+            Some((local.as_str(), params.as_slice()))
+        })
 }
 
 /// Keeps generic metadata aligned across aliases, explicit constructors, and structs.

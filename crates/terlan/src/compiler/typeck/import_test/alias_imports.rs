@@ -911,3 +911,28 @@ pub view(): Binary ->
         Some("./post.md")
     );
 }
+
+#[test]
+fn imported_struct_kind_follows_the_resolved_provider() {
+    let providers = [
+        "module state. pub struct Snapshot[T] { current: T }.",
+        "module storage. pub opaque type Snapshot.",
+        "module history. pub opaque type Saved.",
+    ];
+    for (import, name) in [("Snapshot", "Snapshot"), ("Snapshot as Saved", "Saved")] {
+        let check = |args: &str| {
+            check_syntax_output_with_interfaces(
+                &format!("module client. import state.{{{import}}}. pub read(value: {name}[{args}]): Int -> 1."),
+                &providers,
+            )
+        };
+        let valid = check("Int");
+        assert!(valid.is_empty(), "diagnostics: {valid:?}");
+        let invalid = check("Int, String");
+        let expected = format!("type constructor `{name}` expects 1 type argument(s), found 2");
+        assert!(
+            invalid.iter().any(|d| d.message.contains(&expected)),
+            "diagnostics: {invalid:?}"
+        );
+    }
+}
