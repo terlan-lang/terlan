@@ -370,3 +370,17 @@ fn nested_case_projects_only_the_exact_instantiated_record() {
     assert_eq!(infer(CoreType::Int), Some(CoreType::Int));
     assert_eq!(infer(CoreType::String), None);
 }
+
+#[test]
+fn exact_some_storage_keeps_its_tag_before_the_payload() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module exact_present.
+pub type Some[T] = {Atom["some"], value: T}.
+struct Reading { number: Int, }.
+wrap(value: Reading): Some[Reading] -> Some(value).
+read(value: Some[Reading]): Int -> case value { Some(item) -> item.number }.
+flag(value: Some[Bool]): Int -> case value { Some(true) -> 1; Some(false) -> 0 }.
+pub check(): Bool ->
+    read(wrap(Reading {number: 7})) == 7 and flag(Some(true)) == 1 and flag(Some(false)) == 0.
+"#]);
+}

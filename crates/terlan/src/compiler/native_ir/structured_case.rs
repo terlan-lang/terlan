@@ -326,37 +326,33 @@ fn tuple_plan(
     constructors: &NativeConstructorLayouts,
     depth: usize,
 ) -> Result<PatternPlan, String> {
-    if let (Some(CoreType::Tuple(elements)), Some(CorePattern::Atom(pattern_tag))) =
-        (core_type, patterns.first())
+    // A standalone Some is a tuple whose first slot holds its atom.
+    // Only the Option ABI moves that tag into a discriminant and the
+    // payload to slot zero. Follow the actual storage for this use.
+    if let (Some(CoreType::Tuple(elements)), [CorePattern::Atom(tag), payload]) =
+        (core_type, patterns)
     {
-        let (tag, fields) = elements
-            .split_first()
-            .ok_or("error[native_ir.tuple_pattern_arity]: tagged tuple is empty")?;
-        if pattern_tag == "some"
-            && matches!(tuple_element_type(tag), CoreType::AtomLiteral(tag) if tag == pattern_tag)
-            && patterns.len() == elements.len()
-        {
-            let semantic = managed_semantic(value_type)?;
-            let mut plans = vec![PatternPlan {
-                predicate: NativeExpr::ManagedOperation {
-                    encoded: Arc::from(encode_managed_type_is_operation(semantic)),
-                    args: vec![value.clone()],
-                },
-                bindings: vec![],
-            }];
-            for (index, (pattern, element)) in patterns.iter().skip(1).zip(fields).enumerate() {
-                let element = tuple_element_type(element);
-                let native = native_core_type(element)?;
-                plans.push(pattern_plan(
-                    pattern,
-                    project(value.clone(), semantic, index, native)?,
-                    native,
-                    Some(element),
-                    constructors,
-                    depth + 1,
-                )?);
+        if let [head, item] = elements.as_slice() {
+            if tag == "some"
+                && matches!(tuple_element_type(head), CoreType::AtomLiteral(name) if name == tag)
+            {
+                let element = tuple_element_type(item);
+                let option = CoreType::Apply {
+                    constructor: "Option".into(),
+                    args: vec![element.clone()],
+                };
+                if native_core_type(&option)? == value_type {
+                    return option_constructor_plan(
+                        "Some",
+                        std::slice::from_ref(payload),
+                        value,
+                        value_type,
+                        element,
+                        constructors,
+                        depth,
+                    );
+                }
             }
-            return merge(plans);
         }
     }
     if let (Some(element), Some(CorePattern::Atom(tag))) =
