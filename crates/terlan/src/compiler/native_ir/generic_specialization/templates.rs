@@ -40,6 +40,20 @@ impl CallableTemplates {
         }
     }
 
+    /// Reject unknown, partial and instantiated generic layouts even when
+    /// they have the same field names as a concrete declaration.
+    pub(super) fn is_declared_struct(
+        &self,
+        name: &str,
+        fields: &[crate::terlan_typeck::CoreStructTypeField],
+    ) -> bool {
+        self.nominal_types.get(name).is_some_and(|template| {
+            template.params.is_empty()
+                && matches!(&template.body, CoreType::Struct { name: owner, fields: declared }
+                    if owner == name && declared == fields)
+        })
+    }
+
     /// Expands transparent nominal applications for checked pattern binding.
     pub(super) fn pattern_type(&self, ty: &CoreType, module: &str) -> CoreType {
         self.pattern_type_inner(ty, module, &mut HashSet::new())

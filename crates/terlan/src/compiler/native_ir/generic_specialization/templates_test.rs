@@ -200,3 +200,54 @@ fn whole_record_bindings_keep_unrepresented_generic_arguments() {
         }
     }
 }
+
+#[test]
+fn specialization_keys_share_only_exact_declared_record_views() {
+    let name = "demo.Account.Account";
+    let record = |ty| CoreType::Struct {
+        name: name.into(),
+        fields: vec![field("balance", ty)],
+    };
+    let nested = |ty| CoreType::Apply {
+        constructor: "demo.State".into(),
+        args: vec![CoreType::Union(vec![
+            CoreType::AtomLiteral("idle".into()),
+            CoreType::Tuple(vec![CoreTupleTypeElem::Field {
+                name: "open".into(),
+                ty,
+            }]),
+        ])],
+    };
+    let mut templates = CallableTemplates::default();
+    let key = |ty, templates: &CallableTemplates| {
+        super::super::specialization_contract(nested(ty), templates)
+    };
+    let anchor = key(CoreType::Named(name.into()), &templates);
+    assert_ne!(key(record(CoreType::Int), &templates), anchor);
+    templates.nominal_types.insert(
+        name.into(),
+        NominalTypeTemplate {
+            params: vec![],
+            body: record(CoreType::Int),
+            transparent: true,
+        },
+    );
+    assert_eq!(key(record(CoreType::Int), &templates), anchor);
+    assert_ne!(key(record(CoreType::String), &templates), anchor);
+    assert_ne!(
+        key(CoreType::Named("other.Account.Account".into()), &templates),
+        anchor
+    );
+    let mut private = record(CoreType::Int);
+    if let CoreType::Struct { fields, .. } = &mut private {
+        fields[0].is_private = true;
+    }
+    assert_ne!(key(private, &templates), anchor);
+    templates
+        .nominal_types
+        .get_mut(name)
+        .unwrap()
+        .params
+        .push("T".into());
+    assert_ne!(key(record(CoreType::Int), &templates), anchor);
+}

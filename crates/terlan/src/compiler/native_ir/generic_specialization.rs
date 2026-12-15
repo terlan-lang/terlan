@@ -426,14 +426,14 @@ fn rewrite_expr(
                 template.name.clone(),
                 parameters
                     .iter()
-                    .map(CoreType::contract_text)
+                    .map(|ty| specialization_contract(ty.clone(), templates))
                     .chain(template.generic_params.iter().map(|name| {
                         let ty = substitute(
                             &CoreType::Named(name.clone()),
                             &template.generic_params,
                             &substitution,
                         );
-                        format!("type:{}", ty.contract_text())
+                        format!("type:{}", specialization_contract(ty, templates))
                     }))
                     .collect(),
             );
@@ -951,3 +951,44 @@ fn callable_templates<'a>(
 mod call_qualification;
 
 use call_qualification::qualify_local_calls;
+
+/// Use a nominal anchor for an exact non-generic declaration in the cache
+/// key. Keep the original checked types in the body and at the call site.
+fn specialization_contract(mut ty: CoreType, templates: &CallableTemplates) -> String {
+    fn normalize(ty: &mut CoreType, templates: &CallableTemplates) {
+        match ty {
+            CoreType::Struct { name, fields } if templates.is_declared_struct(name, fields) => {
+                *ty = CoreType::Named(std::mem::take(name));
+            }
+            CoreType::Apply { args, .. } | CoreType::Union(args) => {
+                for arg in args {
+                    normalize(arg, templates);
+                }
+            }
+            CoreType::List(item) => normalize(item, templates),
+            CoreType::Tuple(items) => {
+                for item in items {
+                    let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = item;
+                    normalize(ty, templates);
+                }
+            }
+            CoreType::Map(fields) => {
+                for field in fields {
+                    normalize(&mut field.value, templates);
+                }
+            }
+            CoreType::Arrow {
+                params,
+                return_type,
+            } => {
+                for param in params {
+                    normalize(param, templates);
+                }
+                normalize(return_type, templates);
+            }
+            _ => {}
+        }
+    }
+    normalize(&mut ty, templates);
+    ty.contract_text()
+}
