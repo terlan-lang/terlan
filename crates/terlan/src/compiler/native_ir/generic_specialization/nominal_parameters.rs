@@ -6,6 +6,8 @@ use crate::terlan_typeck::{CoreFunction, CoreModule, CoreTupleTypeElem, CoreType
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct GenericConformance {
+    /// The checked impl head before transparent aliases become storage types.
+    pub(super) declared: CoreType,
     pub(super) instance: CoreType,
     pub(super) generic_params: Vec<String>,
 }
@@ -45,11 +47,13 @@ pub(super) fn collect_conformances(
                     *name = format!("{}.{}", core.module, name);
                 }
             });
-            instance = expand_conformance_aliases(&instance, &aliases, &mut blocked);
+            let declared = instance;
+            let instance = expand_conformance_aliases(&declared, &aliases, &mut blocked);
             let CoreType::Apply { constructor, .. } = &instance else {
                 continue;
             };
             let candidate = GenericConformance {
+                declared,
                 instance: instance.clone(),
                 generic_params: conformance.generic_params.clone(),
             };

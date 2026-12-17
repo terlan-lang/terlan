@@ -538,6 +538,7 @@ fn rewrite_expr(
             specialized.return_type = result.contract_text();
             specialized.core_return_type = Some(result);
             substitute_function_types(&mut specialized, &template.generic_params, &substitution);
+            templates.bind_trait_instances(&mut specialized, template, &substitution);
             generated.push(specialized);
             *function = name;
             type_args.clear();
@@ -872,7 +873,8 @@ fn private_trait_witness<'a>(
             .as_ref()
             .is_some_and(|source| source.module != module)
         && identity.method == method
-        && (bound == Some(identity.trait_name.as_str()) || owner == identity.dispatch_owner()))
+        && (bound == Some(identity.trait_name.as_str())
+            || bound.unwrap_or(owner) == identity.dispatch_owner()))
     .then_some(candidate)
 }
 

@@ -5,6 +5,7 @@ use crate::support::js_binding_registry::{
     self, RecordFieldBound, RecordKeys, TypeScriptValueShape,
 };
 
+mod bound_dispatch;
 mod bound_refinement;
 mod constructor_parameters;
 use crate::support::record_property_projection::{

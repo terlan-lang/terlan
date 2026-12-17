@@ -1,0 +1,40 @@
+module tests.language.TraitInstanceTest.
+
+pub struct Sensor[T] {
+    reading: T,
+}.
+
+pub struct Summary[K, V] {
+    key: K,
+    value: V,
+}.
+
+pub struct Count[K] {
+    key: K,
+}.
+
+pub trait Measure[Input, Output] {
+    (input: Input) mode(): Int.
+}.
+
+pub impl Measure[Summary[K, Float]] for Sensor[Int] {
+    (input: Sensor[Int]) mode(): Int -> 1.
+}.
+
+pub impl Measure[Count[K]] for Sensor[Int] {
+    (input: Sensor[Int]) mode(): Int -> 2.
+}.
+
+pub impl Measure[Summary[K, Int]] for Sensor[Int] {
+    (input: Sensor[Int]) mode(): Int -> 3.
+}.
+
+pub measure[P, T](target: T, sensor: Measure[P, T]): Int ->
+    sensor.mode().
+
+@test
+pub select_method(): Bool ->
+    let sensor = Sensor[Int](reading = 5);
+    measure(Count[String](key = "a"), sensor) == 2
+        and measure(Summary[Int, Int](key = 4, value = 2), sensor) == 3
+        and measure(Summary[Int, Float](key = 4, value = 2.5), sensor) == 1.
