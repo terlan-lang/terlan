@@ -37,6 +37,7 @@ pub(super) fn check_structural_constructor_pattern(
     let atom = constructor_pattern_atom_name(name);
     match expected {
         Type::Union(variants) => {
+            let mut candidates = Vec::new();
             let mut last_error = None;
             for variant in variants {
                 let mut trial_subst = subst.clone();
@@ -49,16 +50,16 @@ pub(super) fn check_structural_constructor_pattern(
                     &mut trial_locals,
                     &mut trial_subst,
                 ) {
-                    Some(Ok(())) => {
-                        *subst = trial_subst;
-                        *locals = trial_locals;
-                        return Some(Ok(()));
-                    }
+                    Some(Ok(())) => candidates.push((trial_locals, trial_subst)),
                     Some(Err(message)) => last_error = Some(message),
                     None => {}
                 }
             }
-            last_error.map(Err)
+            if super::merge_pattern_candidates(candidates, locals, subst) {
+                Some(Ok(()))
+            } else {
+                last_error.map(Err)
+            }
         }
         Type::Tuple(items) => {
             let Some(Type::LiteralAtom(head)) = items.first() else {

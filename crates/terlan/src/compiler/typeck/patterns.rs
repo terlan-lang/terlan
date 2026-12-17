@@ -368,6 +368,40 @@ pub(super) fn check_syntax_pattern(
         );
     }
 
+    if let (SyntaxPatternKind::Tuple | SyntaxPatternKind::Record, Type::Union(variants)) =
+        (&pattern.kind, &expected)
+    {
+        let mut candidates = Vec::new();
+        for variant in variants {
+            let mut candidate_locals = locals.clone();
+            let mut candidate_subst = subst.clone();
+            if check_syntax_pattern(
+                pattern,
+                variant,
+                aliases,
+                ctx,
+                &mut candidate_locals,
+                &mut candidate_subst,
+            )
+            .is_ok()
+            {
+                candidates.push((candidate_locals, candidate_subst));
+            }
+        }
+        if merge_pattern_candidates(candidates, locals, subst) {
+            return Ok(());
+        }
+        let shape = if pattern.kind == SyntaxPatternKind::Tuple {
+            "tuple pattern".to_string()
+        } else {
+            format!(
+                "record pattern {}",
+                pattern.text.as_deref().unwrap_or_default()
+            )
+        };
+        return Err(format!("expected {} found {shape}", pretty_type(&expected)));
+    }
+
     match pattern.kind {
         SyntaxPatternKind::Var => {
             locals.insert(
@@ -451,38 +485,6 @@ pub(super) fn check_syntax_pattern(
                 bind_var(*id, syntax_pattern_shape_type(pattern), subst)?;
                 let specialized = apply_subst(&Type::Var(*id), subst);
                 check_syntax_pattern(pattern, &specialized, aliases, ctx, locals, subst)
-            }
-            Type::Union(variants) => {
-                let mut ok = false;
-                for variant in variants {
-                    let mut subst_before = subst.clone();
-                    let mut locals_before = locals.clone();
-                    if check_syntax_pattern(
-                        pattern,
-                        variant,
-                        aliases,
-                        ctx,
-                        &mut locals_before,
-                        &mut subst_before,
-                    )
-                    .is_ok()
-                    {
-                        *subst = subst_before;
-                        for (name, value) in locals_before.into_iter() {
-                            locals.insert(name, value);
-                        }
-                        ok = true;
-                        break;
-                    }
-                }
-                if ok {
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "expected {} found tuple pattern",
-                        pretty_type(&expected)
-                    ))
-                }
             }
             Type::Tuple(variant_items) => {
                 if variant_items.len() != pattern.children.len() {
@@ -613,59 +615,6 @@ pub(super) fn check_syntax_pattern(
             }
         }
         SyntaxPatternKind::Record => match &expected {
-            Type::Union(variants) => {
-                let mut candidates = Vec::new();
-                for variant in variants {
-                    let mut candidate_locals = locals.clone();
-                    let mut candidate_subst = subst.clone();
-                    if check_syntax_pattern(
-                        pattern,
-                        variant,
-                        aliases,
-                        ctx,
-                        &mut candidate_locals,
-                        &mut candidate_subst,
-                    )
-                    .is_ok()
-                    {
-                        candidates.push((candidate_locals, candidate_subst));
-                    }
-                }
-                if candidates.len() == 1 {
-                    let (candidate_locals, candidate_subst) = candidates.pop().unwrap();
-                    *locals = candidate_locals;
-                    *subst = candidate_subst;
-                    Ok(())
-                } else if let Some((first_locals, first_subst)) = candidates.first() {
-                    // A nominal pattern can select multiple instantiations of
-                    // the same generic struct. Preserve every payload type and
-                    // commit only constraints shared by all matching variants.
-                    for name in first_locals.keys() {
-                        let types = candidates
-                            .iter()
-                            .filter_map(|(bindings, substitutions)| {
-                                bindings.get(name).map(|ty| apply_subst(ty, substitutions))
-                            })
-                            .collect();
-                        locals.insert(name.clone(), normalize_union(types));
-                    }
-                    for (variable, ty) in first_subst {
-                        if candidates
-                            .iter()
-                            .all(|(_, substitutions)| substitutions.get(variable) == Some(ty))
-                        {
-                            subst.insert(*variable, ty.clone());
-                        }
-                    }
-                    Ok(())
-                } else {
-                    Err(format!(
-                        "expected {} found record pattern {}",
-                        pretty_type(&expected),
-                        pattern.text.as_deref().unwrap_or_default()
-                    ))
-                }
-            }
             Type::Named {
                 module,
                 name: expected_name,
@@ -752,4 +701,46 @@ pub(super) fn check_syntax_pattern(
             )),
         },
     }
+}
+
+type PatternCandidate = (HashMap<String, Type>, HashMap<TypeVarId, Type>);
+
+/// A pattern can match several alternatives. Join the types of its bindings
+/// after each match and keep only substitutions common to every match.
+fn merge_pattern_candidates(
+    mut candidates: Vec<PatternCandidate>,
+    locals: &mut HashMap<String, Type>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> bool {
+    if candidates.len() == 1 {
+        (*locals, *subst) = candidates.pop().unwrap();
+        return true;
+    }
+    let Some((first_locals, first_subst)) = candidates.first() else {
+        return false;
+    };
+    for name in first_locals.keys() {
+        if candidates
+            .iter()
+            .all(|(bindings, _)| bindings.get(name) == locals.get(name))
+        {
+            continue;
+        }
+        let types = candidates
+            .iter()
+            .filter_map(|(bindings, substitutions)| {
+                bindings.get(name).map(|ty| apply_subst(ty, substitutions))
+            })
+            .collect();
+        locals.insert(name.clone(), normalize_union(types));
+    }
+    for (variable, ty) in first_subst {
+        if candidates
+            .iter()
+            .all(|(_, substitutions)| substitutions.get(variable) == Some(ty))
+        {
+            subst.insert(*variable, ty.clone());
+        }
+    }
+    true
 }

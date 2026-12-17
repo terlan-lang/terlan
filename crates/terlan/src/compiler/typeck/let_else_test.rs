@@ -134,6 +134,62 @@ fn irrefutable_product_let_destructuring_typechecks() {
 }
 
 #[test]
+fn product_let_preserves_optional_payloads_in_both_branch_orders() {
+    for branches in [
+        "keep -> {Some(run), 1}; true -> {None, 0}",
+        "keep -> {None, 0}; true -> {Some(run), 1}",
+    ] {
+        let source = format!(
+            r#"module products.Optional.
+            pub type Some[T] = {{Atom["some"], value: T}}.
+            pub type None = Atom["none"].
+            pub type Option[T] = Some[T] | None.
+            struct Entry {{ id: Int }}.
+            pub read(last: Option[Entry], keep: Bool): Int ->
+                let {{prior, count}} = case last {{
+                    None -> {{None, 0}};
+                    Some(run) -> if {{ {branches} }}
+                }};
+                case prior {{ Some(entry) -> entry.id; None -> count }}.
+        "#
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert!(diagnostics.is_empty(), "{branches}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn pattern_bindings_cannot_discard_incompatible_alternatives() {
+    for ty in ["{Int, Int} | {String, Int}", "{String, Int} | {Int, Int}"] {
+        let source = format!(
+            "module products.Mixed.
+            pub first(pair: {ty}): Int -> let {{value, _}} = pair; value."
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| matches!(d.severity, DiagSeverity::Error)),
+            "{ty}: {diagnostics:?}"
+        );
+    }
+    for ty in ["Some[Int] | Some[String]", "Some[String] | Some[Int]"] {
+        let source = format!(
+            r#"module products.Payload.
+            pub type Some[T] = {{Atom["some"], value: T}}.
+            pub first(value: {ty}): Int -> case value {{ Some(item) -> item }}."#
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| matches!(d.severity, DiagSeverity::Error)),
+            "{ty}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn grouped_let_else_typechecks_success_and_fallback_paths() {
     let source = result_source(
         "when {\n\
