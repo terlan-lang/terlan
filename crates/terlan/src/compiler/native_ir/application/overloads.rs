@@ -301,6 +301,16 @@ fn rewrite_expr(
         } => {
             let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            // Before specialization a lexical callback can still be a named call.
+            if let Some(CoreType::Arrow {
+                params,
+                return_type,
+            }) = environment.get(function)
+            {
+                if params.len() == args.len() {
+                    return Ok(Some((**return_type).clone()));
+                }
+            }
             type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
@@ -700,7 +710,7 @@ fn rewrite_expr(
             None
         }
         CoreExpr::FunctionCall { callee, args } => {
-            rewrite_expr(
+            let callable = rewrite_expr(
                 callee,
                 current_module,
                 environment,
@@ -709,7 +719,13 @@ fn rewrite_expr(
                 aliases,
             )?;
             rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            None
+            match callable {
+                Some(CoreType::Arrow {
+                    params,
+                    return_type,
+                }) if params.len() == args.len() => Some(*return_type),
+                _ => None,
+            }
         }
         CoreExpr::ListComprehension {
             expr,

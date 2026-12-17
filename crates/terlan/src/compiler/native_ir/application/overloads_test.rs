@@ -5,6 +5,20 @@ use crate::{
 };
 
 #[test]
+fn callback_result_selects_overload_inside_capturing_lambda() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module projection.Callback.
+struct Fragment { text: String }.
+send(value: String, status: Int): Bool -> false.
+send(value: Fragment, status: Int): Bool -> value.text == "ok" and status == 200.
+invoke(handler: (String) -> Bool): Bool -> handler("ok").
+view(render: (String) -> Fragment): Bool ->
+    invoke((request: String) -> send(render(request), 200)).
+pub check(): Bool -> view((text: String) -> Fragment { text: text }).
+"#]);
+}
+
+#[test]
 fn fixed_alias_does_not_erase_projected_list_element_types() {
     super::super::super::source_constructor_test::check_sources(&[r#"
 module projection.Alias.
