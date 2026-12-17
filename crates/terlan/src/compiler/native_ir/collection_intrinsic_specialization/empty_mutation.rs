@@ -284,7 +284,24 @@ impl UseInference<'_> {
             | CoreExpr::List(args) => {
                 return args.iter().find_map(|arg| self.expression(arg, variables));
             }
-            CoreExpr::ConstructorCall { args, .. } if self.branch => {
+            // A checked consumer can be nested in a field initializer. Keep
+            // searching for its parameter before freezing a record literal
+            // to the narrower layout of the variants it happens to contain.
+            CoreExpr::RecordConstruct { fields, .. }
+            | CoreExpr::TemplateInstantiate { fields, .. }
+            | CoreExpr::RecordUpdate { fields, .. }
+                if self.record =>
+            {
+                return fields
+                    .iter()
+                    .find_map(|field| self.expression(&field.value, variables));
+            }
+            CoreExpr::Map(fields) if self.record => {
+                return fields
+                    .iter()
+                    .find_map(|field| self.expression(&field.value, variables));
+            }
+            CoreExpr::ConstructorCall { args, .. } if self.branch || self.record => {
                 return args.iter().find_map(|arg| self.expression(arg, variables));
             }
             CoreExpr::If { clauses } => {

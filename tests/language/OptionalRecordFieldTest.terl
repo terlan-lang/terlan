@@ -1,0 +1,63 @@
+module tests.language.OptionalRecordFieldTest.
+
+import std.core.Option.{None, Option, Some}.
+
+struct Reading {
+    value: Int,
+}.
+
+type Pair = {left: Option[Reading], right: Option[Reading], tag: String}.
+
+struct Box[T] {
+    content: Option[T],
+}.
+
+struct Batch[T] {
+    item: Box[T],
+}.
+
+constructor Batch[T] {
+    (payload: T): Batch[T] ->
+        let item = Box[T](content = Some(payload));
+        Batch {item: item}
+}.
+
+reading(n: Int): Reading ->
+    Reading(value = n).
+
+struct Observation[T] {
+    wrapped: Batch[Pair],
+    extra: T,
+}.
+
+together[T](a: Int, b: Int, extra: T): Observation[T] ->
+    let pair = {left: Some(reading(a)), right: Some(reading(b)), tag: "both"};
+    Observation {wrapped: Batch[Pair](pair), extra: extra}.
+
+left_only(a: Int): Batch[Pair] ->
+    let pair = {left: Some(reading(a)), right: None, tag: "left"};
+    Batch[Pair](pair).
+
+right_only(b: Int): Batch[Pair] ->
+    Batch[Pair]({left: None, right: Some(reading(b)), tag: "right"}).
+
+@test
+pub keep_optional_fields(): Bool ->
+    when {
+        Some(pair) <- together(1, 2, "x").wrapped.item.content;
+        Some(first) <- pair.left;
+        Some(second) <- pair.right;
+        Some(l) <- left_only(3).item.content;
+        Some(lvalue) <- l.left;
+        Some(r) <- right_only(4).item.content;
+        Some(rvalue) <- r.right
+    } else {
+        _ -> false
+    };
+    first.value == 1
+        and second.value == 2
+        and lvalue.value == 3
+        and rvalue.value == 4
+        and l.right == None
+        and r.left == None
+        and pair.tag == "both".
