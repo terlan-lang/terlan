@@ -504,39 +504,15 @@ fn resolve_expr(
     match expr {
         CoreExpr::Cast { expr, target_type } => {
             resolve_type(target_type);
-            if let CoreExpr::ConstructorCall {
-                type_args,
-                constructor,
-                constructor_identity,
-                args,
-            } = expr.as_mut()
-            {
-                type_args.iter_mut().for_each(&mut resolve_type);
-                for arg in args.iter_mut() {
-                    resolve_expr(arg, module, imports, aliases, expand_recursive);
-                }
-                let identity = constructor_identity.as_deref().unwrap_or(constructor);
-                if let Some(tag) = transparent_alias_constructor_tag(
-                    identity,
-                    args.len(),
-                    module,
-                    imports,
-                    aliases,
-                ) {
-                    // Specialization wraps an inferred transparent product in
-                    // its concrete checked tuple type. Lower that constructor
-                    // inside the cast so layout admission sees one tuple
-                    // family, not a tuple and a nominal constructor sharing a
-                    // semantic identity. Union casts retain the constructor to
-                    // preserve their selected variant.
-                    if matches!(target_type, CoreType::Tuple(_)) {
-                        let mut items = Vec::with_capacity(args.len().saturating_add(1));
-                        items.push(CoreExpr::Atom(tag));
-                        items.append(args);
-                        **expr = CoreExpr::Tuple(items);
-                    }
-                    return;
-                }
+            if constructors::resolve_cast_constructor(
+                expr,
+                target_type,
+                module,
+                imports,
+                aliases,
+                expand_recursive,
+            ) {
+                return;
             }
             resolve_expr(expr, module, imports, aliases, expand_recursive);
         }

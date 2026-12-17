@@ -41,6 +41,79 @@ pub(super) fn type_recursive_children(
     }
 }
 
+/// Keep the cast as the sole layout witness for a checked product.
+/// A union still needs the constructor to identify its selected variant.
+pub(super) fn resolve_cast_constructor(
+    value: &mut CoreExpr,
+    target: &CoreType,
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+    expand_recursive: bool,
+) -> bool {
+    let CoreExpr::ConstructorCall {
+        constructor,
+        constructor_identity,
+        type_args,
+        args,
+    } = value
+    else {
+        return false;
+    };
+    let identity = constructor_identity.as_deref().unwrap_or(constructor);
+    if let Some(tag) =
+        transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
+    {
+        for ty in type_args {
+            *ty = resolve(
+                ty,
+                module,
+                imports,
+                aliases,
+                &mut HashSet::new(),
+                expand_recursive,
+            );
+        }
+        for arg in args.iter_mut() {
+            super::resolve_expr(arg, module, imports, aliases, expand_recursive);
+        }
+        if matches!(target, CoreType::Tuple(_)) {
+            let mut items = Vec::with_capacity(args.len() + 1);
+            items.push(CoreExpr::Atom(tag));
+            items.append(args);
+            *value = CoreExpr::Tuple(items);
+        }
+        return true;
+    }
+
+    // Only the matching nominal owner can supply field types when the
+    // inferred arguments survive solely on the specialization cast.
+    if aliases.defer_inferred_constructors || !type_args.is_empty() {
+        return false;
+    }
+    let CoreType::Apply {
+        constructor,
+        args: inferred,
+    } = target
+    else {
+        return false;
+    };
+    let Some((canonical, alias)) = find_alias(identity, module, imports, aliases) else {
+        return false;
+    };
+    if &canonical != constructor {
+        return false;
+    }
+    let Some(mut record) =
+        struct_value(&canonical, alias, inferred, args, aliases, expand_recursive)
+    else {
+        return false;
+    };
+    super::resolve_expr(&mut record, module, imports, aliases, expand_recursive);
+    *value = record;
+    true
+}
+
 /// Materializes a generic struct with its nominal application and checked
 /// field witnesses, rather than the declaration's unresolved layout template.
 pub(super) fn explicit_struct_constructor(
@@ -56,10 +129,35 @@ pub(super) fn explicit_struct_constructor(
         return None;
     }
     let (canonical, alias) = find_alias(identity, module, imports, aliases)?;
+    let record = struct_value(
+        &canonical,
+        alias,
+        type_args,
+        args,
+        aliases,
+        expand_recursive,
+    )?;
+    Some(CoreExpr::Cast {
+        expr: Box::new(record),
+        target_type: CoreType::Apply {
+            constructor: canonical,
+            args: type_args.to_vec(),
+        },
+    })
+}
+
+fn struct_value(
+    canonical: &str,
+    alias: &super::Alias,
+    type_args: &[CoreType],
+    args: &[CoreExpr],
+    aliases: &AliasScope<'_>,
+    expand_recursive: bool,
+) -> Option<CoreExpr> {
     let CoreType::Struct { fields, .. } = &alias.body else {
         return None;
     };
-    if fields.len() != args.len() || alias.params.len() != type_args.len() {
+    if type_args.is_empty() || fields.len() != args.len() || alias.params.len() != type_args.len() {
         return None;
     }
     let values = alias
@@ -87,15 +185,9 @@ pub(super) fn explicit_struct_constructor(
             },
         })
         .collect();
-    Some(CoreExpr::Cast {
-        expr: Box::new(CoreExpr::RecordConstruct {
-            name: canonical.clone(),
-            fields,
-        }),
-        target_type: CoreType::Apply {
-            constructor: canonical,
-            args: type_args.to_vec(),
-        },
+    Some(CoreExpr::RecordConstruct {
+        name: canonical.to_owned(),
+        fields,
     })
 }
 

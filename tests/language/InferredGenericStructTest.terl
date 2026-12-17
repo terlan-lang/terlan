@@ -1,0 +1,15 @@
+module tests.language.InferredGenericStructTest.
+
+import std.collections.List.
+
+struct Entry[T] {
+    name: String,
+    items: List[T],
+}.
+
+@test
+pub infer_from_specialized_collection_constructor(): Bool ->
+    let count = Entry(name = "count", items = List[Int]());
+    let text = Entry(name = "text", items = List[String]());
+    count == Entry[Int](name = "count", items = [])
+        and text == Entry[String](name = "text", items = []).
