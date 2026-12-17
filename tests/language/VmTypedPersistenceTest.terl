@@ -23,13 +23,13 @@ pub spawn_731(): Unit ->
     let state = Inventory {units: 41, bins: [{3, "ready"}]};
     let committed =
         (when {
-    Ok(binding) <- store();
-    Ok(None) <- binding.restore();
-    Ok(_) <- binding.checkpoint(7, state)
-} else {
-    _ -> 0
-};
-41);
+            Ok(binding) <- store();
+            Ok(None) <- binding.restore();
+            Ok(_) <- binding.checkpoint(7, state)
+        } else {
+            _ -> 0
+        };
+        41);
     _ <- Process.send[Int](parent, Message.wrap[Int](committed));
     Process.fail(Process.exit_reason(7)).
 
@@ -37,20 +37,20 @@ pub spawn_732(): Unit ->
     let parent = Message.unwrap[Process[Int]](Process.receive[Process[Int]]());
     let restored =
         (when {
-    Ok(binding) <- store();
-    Ok(Some(snapshot)) <- binding.restore();
-    [{count, status}] <- snapshot.state.bins
-} else {
-    _ -> 0
-};
-if {
-    snapshot.schema == "Stock"
-        and snapshot.version == 2
-        and snapshot.sequence == 7
-        and count == 3
-        and status == "ready" -> snapshot.state.units;
-    _ -> 0
-});
+            Ok(binding) <- store();
+            Ok(Some(snapshot)) <- binding.restore();
+            [{count, status}] <- snapshot.state.bins
+        } else {
+            _ -> 0
+        };
+        if {
+            snapshot.schema == "Stock"
+                and snapshot.version == 2
+                and snapshot.sequence == 7
+                and count == 3
+                and status == "ready" -> snapshot.state.units;
+            _ -> 0
+        });
     _ <- Process.send[Int](parent, Message.wrap[Int](restored));
     _ <- Process.receive[Process[Int]]();
     Unit.

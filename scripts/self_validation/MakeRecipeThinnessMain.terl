@@ -104,8 +104,8 @@ nonempty_strings_at(values: List[String], collected: List[String]): List[String]
 @pure
 is_terlan_tool_recipe(line: String): Bool ->
     String.starts_with(line, "\t")
-    and String.contains(line, "terlc test ")
-    and String.contains(line, ".terl")
+        and String.contains(line, "terlc test ")
+        and String.contains(line, ".terl")
         or String.contains(line, "TERLAN_SELF_VALIDATION_IMAGE")
         or String.contains(line, "TERLAN_BOOTSTRAP_VM) run")
         or String.contains(line, "target/debug/terlan-vm run").
@@ -248,8 +248,8 @@ scan_duplicate_recipe_lines(
 is_validation_work(line: String): Bool ->
     let command = String.trim(line);
     String.starts_with(line, "\t")
-    and not String.ends_with(command, "\\")
-    and String.starts_with(command, "$(CARGO) ")
+        and not String.ends_with(command, "\\")
+        and String.starts_with(command, "$(CARGO) ")
         or String.starts_with(command, "$(RUST_TEST) ")
         or String.starts_with(command, "$(TERLC) ")
         or String.starts_with(command, "target/debug/terlc ")
@@ -407,51 +407,51 @@ pub repository_terlan_make_recipes_are_thin(): Bool ->
 @test
 pub shell_control_is_rejected_for_terlan_owned_recipe(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate:\n\tif test -f value; then true; fi\n\ttarget/debug/terlc test scripts/CheckTest.terl\n",
-) != List[String]().
+        "Makefile",
+        "gate:\n\tif test -f value; then true; fi\n\ttarget/debug/terlc test scripts/CheckTest.terl\n",
+    ) != List[String]().
 
 @test
 pub silent_shell_control_is_rejected_for_terlan_owned_recipe(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate:\n\t@if test -f value; then true; fi\n\ttarget/debug/terlc test scripts/CheckTest.terl\n",
-) != List[String]().
+        "Makefile",
+        "gate:\n\t@if test -f value; then true; fi\n\ttarget/debug/terlc test scripts/CheckTest.terl\n",
+    ) != List[String]().
 
 @test
 pub repeated_compiler_build_is_rejected_for_terlan_dispatch(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate:\n\t$(CARGO) build -p terlan --bin terlc\n\tROOT=\"$(CURDIR)\" \\\n\t\ttarget/debug/terlc test scripts/CheckTest.terl\n",
-) != List[String]().
+        "Makefile",
+        "gate:\n\t$(CARGO) build -p terlan --bin terlc\n\tROOT=\"$(CURDIR)\" \\\n\t\ttarget/debug/terlc test scripts/CheckTest.terl\n",
+    ) != List[String]().
 
 @test
 pub identical_validation_work_is_rejected_within_one_recipe(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate:\n\t$(RUST_TEST) -p terlan --lib focused_test\n\t$(RUST_TEST) -p terlan --lib focused_test\n",
-) != List[String]().
+        "Makefile",
+        "gate:\n\t$(RUST_TEST) -p terlan --lib focused_test\n\t$(RUST_TEST) -p terlan --lib focused_test\n",
+    ) != List[String]().
 
 @test
 pub distinct_validation_selectors_are_not_duplicate_work(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate:\n\t$(RUST_TEST) -p terlan --lib first_test\n\t$(RUST_TEST) -p terlan --lib second_test\n",
-) == List[String]().
+        "Makefile",
+        "gate:\n\t$(RUST_TEST) -p terlan --lib first_test\n\t$(RUST_TEST) -p terlan --lib second_test\n",
+    ) == List[String]().
 
 @test
 pub prebuilt_terlan_dispatch_is_accepted(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate: | terlan-self-validation-bootstrap\n\tROOT=\"$(CURDIR)\" \\\n\t\t$(TERLAN_BOOTSTRAP_VM) run $(TERLAN_SELF_VALIDATION_IMAGE)\n",
-) == List[String]().
+        "Makefile",
+        "gate: | terlan-self-validation-bootstrap\n\tROOT=\"$(CURDIR)\" \\\n\t\t$(TERLAN_BOOTSTRAP_VM) run $(TERLAN_SELF_VALIDATION_IMAGE)\n",
+    ) == List[String]().
 
 @test
 pub modular_prebuilt_terlan_tool_is_accepted(): Bool ->
     scan_make_source(
-    "Makefile",
-    "gate: | terlan-compiler-bootstrap\n\tTERLAN_REPOSITORY_ROOT=\"$(CURDIR)\" $(TERLAN_BOOTSTRAP_VM) run $(TOOL_IMAGE) --entry package.Main.run_entry\n",
-) == List[String]().
+        "Makefile",
+        "gate: | terlan-compiler-bootstrap\n\tTERLAN_REPOSITORY_ROOT=\"$(CURDIR)\" $(TERLAN_BOOTSTRAP_VM) run $(TOOL_IMAGE) --entry package.Main.run_entry\n",
+    ) == List[String]().
 
 @test
 pub reads_single_line_prerequisites(): Bool ->

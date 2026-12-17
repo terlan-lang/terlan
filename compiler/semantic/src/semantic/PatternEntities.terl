@@ -92,7 +92,11 @@ pub entity(
     value: Json,
 ): Json ->
     let kind = text(value, "kind");
-    let id = "e:" + Hash.sha256_domain_framed("terlan.semantic.pattern-entity.v1", [owner, path, Json.to_string(value)]);
+    let id =
+        "e:" + Hash.sha256_domain_framed(
+            "terlan.semantic.pattern-entity.v1",
+            [owner, path, Json.to_string(value)],
+        );
     let digest =
         Hash.sha256_domain_framed(
             "terlan.semantic.pattern-content.v1",
@@ -303,7 +307,16 @@ declarations(
                 payload,
             );
         visited
-            and declarations(output, artifact, module_name, snapshot, artifact_digest, rows, index + 1, count)
+            and declarations(
+                output,
+                artifact,
+                module_name,
+                snapshot,
+                artifact_digest,
+                rows,
+                index + 1,
+                count,
+            )
     }.
 
 /**

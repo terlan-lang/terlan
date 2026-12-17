@@ -999,4 +999,7 @@ updated_fixture_holds(root: String): Bool ->
 @test
 pub missing_vm_runtime_version_source_is_rejected(): Bool ->
     not String.contains("const VERSION: &str = \"stale\";", "env!(\"CARGO_PKG_VERSION\")")
-        and String.contains("const VERSION: &str = env!(\"CARGO_PKG_VERSION\");", "env!(\"CARGO_PKG_VERSION\")").
+        and String.contains(
+            "const VERSION: &str = env!(\"CARGO_PKG_VERSION\");",
+            "env!(\"CARGO_PKG_VERSION\")",
+        ).

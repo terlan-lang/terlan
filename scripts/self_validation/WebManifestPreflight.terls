@@ -107,9 +107,9 @@ validate_web_document(document: Json): Bool ->
     };
     required_static_routes(response_rows)
         and if {
-    has_route(handler_rows, "GET", "/") -> true;
-    _ -> failure("handler GET / route is missing")
-}.
+            has_route(handler_rows, "GET", "/") -> true;
+            _ -> failure("handler GET / route is missing")
+        }.
 
 parse_document(text: String): Option[Json] ->
     case Json.parse(text) {

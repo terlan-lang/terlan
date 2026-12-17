@@ -86,9 +86,9 @@ pub stdlib_identity_tracks_source_and_ignores_disposable_sidecars(): Bool ->
     let current = Evidence.stdlib_digest(directory);
     let edited =
         write_text(
-    String.append(directory, "/std/Source.terl"),
-    "module std.Source.\npub value(): Int -> 1.\n",
-) == Ok(Unit);
+            String.append(directory, "/std/Source.terl"),
+            "module std.Source.\npub value(): Int -> 1.\n",
+        ) == Ok(Unit);
     let updated = Evidence.stdlib_digest(directory);
     let removed = remove_all(directory) == Ok(Unit);
     changed and original == current and edited and updated != original and removed.

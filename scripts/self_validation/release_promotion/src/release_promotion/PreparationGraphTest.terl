@@ -64,10 +64,10 @@ prepare(root: String): Bool ->
         and write(root, "d.input", "original")
         and write(root, "calls", "")
         and write(
-    root,
-    "producer.sh",
-    "set -eu\necho \"$1\" >> calls\nif test -f \"$1.native\"; then cat -- \"$1.native\" >> \"$TERLAN_BUILD_ACTIVITY_LOG\"; fi\ncase $(cat \"$1.input\") in fail) exit 7;; kill) kill -KILL $$;; esac\nprintf '{\"schema\":\"fixture.v1\"}\\n' > \"$OWNER_OUTPUT\"\necho 'producer completed'\n",
-).
+            root,
+            "producer.sh",
+            "set -eu\necho \"$1\" >> calls\nif test -f \"$1.native\"; then cat -- \"$1.native\" >> \"$TERLAN_BUILD_ACTIVITY_LOG\"; fi\ncase $(cat \"$1.input\") in fail) exit 7;; kill) kill -KILL $$;; esac\nprintf '{\"schema\":\"fixture.v1\"}\\n' > \"$OWNER_OUTPUT\"\necho 'producer completed'\n",
+        ).
 
 calls(root: String, expected: String): Bool ->
     when {
@@ -262,22 +262,22 @@ scenario(mode: String): Bool ->
     let valid =
         prepare(root)
             and (case mode {
-    "cold-warm" -> cold_warm(root);
-    "changed-parent" -> changed_parent(root);
-    "summary" -> summary_is_not_authority(root);
-    "invalid" -> invalid_graphs(root);
-    "native-warm" -> native_warm(root);
-    "native-duplicate" -> native_duplicate(root);
-    "native-gap" -> native_commit_gap(root, false);
-    "native-prepared-gap" -> native_commit_gap(root, true);
-    "native-resume" -> native_resume(root);
-    "native-corrupt" -> native_corrupt(root);
-    "native-owner-fail" -> failed_native_owner(root, false, false);
-    "native-owner-gap" -> failed_native_owner(root, true, false);
-    "native-owner-corrupt" -> failed_native_owner(root, false, true);
-    "native-owner-pending" -> pending_native_owner(root);
-    _ -> interrupted(root, mode)
-});
+                "cold-warm" -> cold_warm(root);
+                "changed-parent" -> changed_parent(root);
+                "summary" -> summary_is_not_authority(root);
+                "invalid" -> invalid_graphs(root);
+                "native-warm" -> native_warm(root);
+                "native-duplicate" -> native_duplicate(root);
+                "native-gap" -> native_commit_gap(root, false);
+                "native-prepared-gap" -> native_commit_gap(root, true);
+                "native-resume" -> native_resume(root);
+                "native-corrupt" -> native_corrupt(root);
+                "native-owner-fail" -> failed_native_owner(root, false, false);
+                "native-owner-gap" -> failed_native_owner(root, true, false);
+                "native-owner-corrupt" -> failed_native_owner(root, false, true);
+                "native-owner-pending" -> pending_native_owner(root);
+                _ -> interrupted(root, mode)
+            });
     let removed =
         case Directory.remove_all(root) {
             Ok(_removed) -> true;
@@ -498,12 +498,12 @@ failed_native_owner(root: String, gap: Bool, corrupt: Bool): Bool ->
     let resumed = PreparationGraph.run_locked(root, "fixture", [node("a", [])]);
     not resumed.valid
         and calls(
-    root,
-    if {
-        corrupt -> "a\n";
-        _ -> "a\na\n"
-    },
-)
+            root,
+            if {
+                corrupt -> "a\n";
+                _ -> "a\na\n"
+            },
+        )
         and native_count(root, 1)
         and native_launches(root, 1)
         and native_scratch_absent(root).

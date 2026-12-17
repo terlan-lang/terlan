@@ -104,12 +104,12 @@ signature_matches(
     let kind = EntityLookup.text(payload, "kind");
     let receiver_mutable =
         (when {
-    Ok(receiver) <- payload.get("receiver");
-    Ok(flag) <- receiver.get("is_mutable")
-} else {
-    _ -> false
-};
-flag.as_bool() == Ok(true));
+            Ok(receiver) <- payload.get("receiver");
+            Ok(flag) <- receiver.get("is_mutable")
+        } else {
+            _ -> false
+        };
+        flag.as_bool() == Ok(true));
     let receiver_types =
         if {
             kind == "method" -> when {
@@ -131,21 +131,21 @@ flag.as_bool() == Ok(true));
         (kind == "function" or kind == "method")
             and is_receiver == (kind == "method")
             and (case signature.get("receiver_mutable") {
-    Ok(flag) -> flag.as_bool() == Ok(receiver_mutable);
-    _ -> false
-})
+                Ok(flag) -> flag.as_bool() == Ok(receiver_mutable);
+                _ -> false
+            })
             and EntityLookup.text(payload, "name") == EntityLookup.text(signature, "name")
             and EntityLookup.text(result, "text") == (case expected_result.as_string() {
-    Ok(text) -> text;
-    _ -> ""
-})
+                Ok(text) -> text;
+                _ -> ""
+            })
             and Json.to_string(types.rows) == Json.to_string(expected_params)
             and same(payload, signature, "generic_params")
             and same(payload, signature, "generic_bounds")
             and (case {payload.get("is_public"), signature.get("public")} {
-    {Ok(a), Ok(b)} -> Json.to_string(a) == Json.to_string(b);
-    _ -> false
-});
+                {Ok(a), Ok(b)} -> Json.to_string(a) == Json.to_string(b);
+                _ -> false
+            });
     Ok(
         Rows(
             rows = if {
@@ -197,9 +197,9 @@ contracts(
             index + 1,
             count,
             found + if {
-    Json.to_string(row) == Json.to_string(signature) -> 1;
-    _ -> 0
-},
+                Json.to_string(row) == Json.to_string(signature) -> 1;
+                _ -> 0
+            },
             next,
             maximum,
         )
@@ -241,11 +241,17 @@ declarations(
                     EntityLookup.text(target, "identity_kind") == "checked_source_declaration" -> let precise =
                         DeclarationEntities.kind(payload) == "function"
                             and EntityLookup.text(payload, "name") == EntityLookup.text(target, "name")
-                            and (case {span.get("start"), span.get("end"), target.get("span_start"), target.get("span_end")} {
-    {Ok(a), Ok(b), Ok(c), Ok(d)} ->
-        Json.to_string(a) == Json.to_string(c) and Json.to_string(b) == Json.to_string(d);
-    _ -> false
-});
+                            and (case {
+                                span.get("start"),
+                                span.get("end"),
+                                target.get("span_start"),
+                                target.get("span_end"),
+                            } {
+                                {Ok(a), Ok(b), Ok(c), Ok(d)} ->
+                                    Json.to_string(a) == Json.to_string(c)
+                                        and Json.to_string(b) == Json.to_string(d);
+                                _ -> false
+                            });
                     Ok(
                         Rows(
                             rows = if {
@@ -330,7 +336,7 @@ providers(
         if {
             EntityLookup.module_name(artifact) != target_module(target)
                 or EntityLookup.text(artifact, "status") != "checked"
-    and EntityLookup.text(artifact, "status") != "interface_only" -> providers(
+                    and EntityLookup.text(artifact, "status") != "interface_only" -> providers(
                 selection,
                 target,
                 source_units,

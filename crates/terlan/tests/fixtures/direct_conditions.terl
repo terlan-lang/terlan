@@ -55,16 +55,24 @@ pub nested_yield_condition(outer: Bool, inner: Bool): Int ->
     }.
 
 pub yield_short_circuit_left(left: Bool, right: Bool): Bool ->
-    (Process.yield_now(); left) and right.
+    (Process.yield_now();
+    left)
+        and right.
 
 pub yield_short_circuit_or_left(left: Bool, right: Bool): Bool ->
-    (Process.yield_now(); left) or right.
+    (Process.yield_now();
+    left)
+        or right.
 
 pub yield_short_circuit_left_guard(left: Bool): Bool ->
-    (Process.yield_now(); left) and 1 div 0 == 0.
+    (Process.yield_now();
+    left)
+        and 1 div 0 == 0.
 
 pub yield_short_circuit_or_guard(left: Bool): Bool ->
-    (Process.yield_now(); left) or 1 div 0 == 0.
+    (Process.yield_now();
+    left)
+        or 1 div 0 == 0.
 
 pub yield_condition_only(flag: Bool): Int ->
     if {

@@ -374,12 +374,12 @@ member_workspace_key_diagnostics(
 member_lint_diagnostics(manifest: Manifest, diagnostics: List[String]): List[String] ->
     let valid =
         (when {
-    Some(lints) <- json_get(manifest.document, "lints");
-    Some(true) <- json_bool(lints, "workspace")
-} else {
-    _ -> false
-};
-true);
+            Some(lints) <- json_get(manifest.document, "lints");
+            Some(true) <- json_bool(lints, "workspace")
+        } else {
+            _ -> false
+        };
+        true);
     if {
         valid -> diagnostics;
         _ -> [String.concat([manifest.relative, ": lint policy must be exactly `[lints] workspace = true`"]) | diagnostics]
@@ -412,12 +412,12 @@ bin_roots(bins: Json, member: String, index: Int, roots: List[String]): List[Str
                 index == count -> roots;
                 _ -> let next =
                     (when {
-    Ok(bin) <- Json.at(bins, index);
-    Some(path) <- json_string(bin, "path")
-} else {
-    _ -> roots
-};
-insert_string(String.concat([member, "/", path]), roots));
+                        Ok(bin) <- Json.at(bins, index);
+                        Some(path) <- json_string(bin, "path")
+                    } else {
+                        _ -> roots
+                    };
+                    insert_string(String.concat([member, "/", path]), roots));
                 bin_roots(bins, member, index + 1, next)
             }
     }.
@@ -540,9 +540,9 @@ owner_count(name: String, owners: List[Owner]): Int ->
         [] -> 0;
         [owner | rest] ->
             if {
-    owner.name == name -> 1;
-    _ -> 0
-} + owner_count(name, rest)
+                owner.name == name -> 1;
+                _ -> 0
+            } + owner_count(name, rest)
     }.
 
 @pure

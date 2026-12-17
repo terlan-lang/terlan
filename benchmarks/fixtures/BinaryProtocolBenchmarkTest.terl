@@ -70,7 +70,10 @@ pub repeat_fixed_header(count: Int): Bool ->
         };
         assert_equal(Bytes.from_list([1, 2, 3, 4, 5, 1, 2, 170, 187]), frame)
             and option_int_equals(decoded_protocol_int_value(decoded, "request_id"), 16_909_060)
-            and option_bytes_equals(decoded_protocol_bytes_value(decoded, "checksum"), Bytes.from_list([170, 187]))
+            and option_bytes_equals(
+                decoded_protocol_bytes_value(decoded, "checksum"),
+                Bytes.from_list([170, 187]),
+            )
             and decoded_protocol_remaining_bytes(decoded).length() == 0
             and repeat_fixed_header(count - 1)
     }.
@@ -109,7 +112,10 @@ pub repeat_variable_body(shape: ProtocolShape, count: Int): Bool ->
             and assert_equal(Bytes.from_list([18, 52, 5, 18, 0, 4, 170, 187, 204, 221]), long_frame)
             and option_int_equals(decoded_protocol_int_value(decoded, "stream_id"), 4_660)
             and option_int_equals(decoded_protocol_int_value(decoded, "length"), 4)
-            and assert_equal(Bytes.from_list([170, 187, 204, 221]), decoded_protocol_remaining_bytes(decoded))
+            and assert_equal(
+                Bytes.from_list([170, 187, 204, 221]),
+                decoded_protocol_remaining_bytes(decoded),
+            )
             and repeat_variable_body(shape, count - 1)
     }.
 

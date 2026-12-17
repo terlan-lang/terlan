@@ -80,9 +80,9 @@ pub validate_text(source: String): Bool ->
         {Ok(report), Ok(sha256)} ->
             validate_report(report, sha256)
                 and (case Json.stringify_pretty(report) {
-    Ok(canonical) -> source == String.append(canonical, "\n");
-    _ -> false
-});
+                    Ok(canonical) -> source == String.append(canonical, "\n");
+                    _ -> false
+                });
         _ -> false
     }.
 
@@ -274,19 +274,19 @@ pub skipped_package_tests_are_rejected(): Bool ->
 @test
 pub incomplete_artifact_inventory_is_rejected(): Bool ->
     not report_is_valid(
-    valid_report_with_artifacts(
-        [
-            "bindings/native-binding-manifest.json",
-            "bindings/skipped-symbols.json",
-            "docs/cpp_fixture.NativeBoundary.md",
-            "docs/cpp_fixture.NativeGauge.md",
-            "src/cpp_fixture/NativeBoundary.terl",
-            "src/cpp_fixture/NativeGauge.terl",
-            "tests/cpp_fixture/NativeBoundaryTest.terl",
-            "tests/cpp_fixture/NativeGaugeTest.terl",
-        ],
-    ),
-).
+        valid_report_with_artifacts(
+            [
+                "bindings/native-binding-manifest.json",
+                "bindings/skipped-symbols.json",
+                "docs/cpp_fixture.NativeBoundary.md",
+                "docs/cpp_fixture.NativeGauge.md",
+                "src/cpp_fixture/NativeBoundary.terl",
+                "src/cpp_fixture/NativeGauge.terl",
+                "tests/cpp_fixture/NativeBoundaryTest.terl",
+                "tests/cpp_fixture/NativeGaugeTest.terl",
+            ],
+        ),
+    ).
 
 @test
 pub wrong_torch_namespace_is_rejected(): Bool ->

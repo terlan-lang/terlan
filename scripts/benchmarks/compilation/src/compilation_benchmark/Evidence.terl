@@ -68,9 +68,9 @@ work_lines(lines: List[String], total: Int): Int ->
                 work_lines(
                     rest,
                     total + if {
-    state == "started" -> 1;
-    _ -> 0
-},
+                        state == "started" -> 1;
+                        _ -> 0
+                    },
                 )
             }
     }.

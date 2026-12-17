@@ -170,17 +170,17 @@ search(
                     if {
                         text(entity, "entity_id") == target -> let explicit_arity =
                             (when {
-    Ok(params) <- payload.get("params");
-    Ok(count) <- params.length()
-} else {
-    _ -> 0
-};
-count);
+                                Ok(params) <- payload.get("params");
+                                Ok(count) <- params.length()
+                            } else {
+                                _ -> 0
+                            };
+                            count);
                         let arity =
                             explicit_arity + if {
-    text(payload, "kind") == "method" -> 1;
-    _ -> 0
-};
+                                text(payload, "kind") == "method" -> 1;
+                                _ -> 0
+                            };
                         let record =
                             Json.object()
                                 .put("payload", current.value)

@@ -90,19 +90,19 @@ pub schema_evidence_rejects_stale_missing_duplicate_and_failed_cases(): Bool ->
     let missing = not Evidence.schema_report(peer("[]", "expected"), "expected", ["one"]);
     let duplicate =
         not Evidence.schema_report(
-    peer(
-        "[{\"case_id\":\"one\",\"status\":\"passed\"},{\"case_id\":\"one\",\"status\":\"passed\"}]",
-        "expected",
-    ),
-    "expected",
-    ["one"],
-);
+            peer(
+                "[{\"case_id\":\"one\",\"status\":\"passed\"},{\"case_id\":\"one\",\"status\":\"passed\"}]",
+                "expected",
+            ),
+            "expected",
+            ["one"],
+        );
     let failed =
         not Evidence.schema_report(
-    peer("[{\"case_id\":\"one\",\"status\":\"failed\"}]", "expected"),
-    "expected",
-    ["one"],
-);
+            peer("[{\"case_id\":\"one\",\"status\":\"failed\"}]", "expected"),
+            "expected",
+            ["one"],
+        );
     let wrong_case = not Evidence.schema_report(peer(valid_rows, "expected"), "expected", ["other"]);
     valid and stale and missing and duplicate and failed and wrong_case.
 
@@ -115,21 +115,25 @@ pub test_evidence_rejects_empty_skipped_and_incomplete_results(): Bool ->
             ),
             ["one"],
         );
-    let empty = not Evidence.test_report(json("{\"passed\":0,\"failed\":0,\"not_executed\":0,\"tests\":[]}"), []);
+    let empty =
+        not Evidence.test_report(
+            json("{\"passed\":0,\"failed\":0,\"not_executed\":0,\"tests\":[]}"),
+            [],
+        );
     let skipped =
         not Evidence.test_report(
-    json(
-        "{\"passed\":1,\"failed\":0,\"not_executed\":1,\"tests\":[{\"name\":\"one\",\"status\":\"not_executed\"}]}",
-    ),
-    ["one"],
-);
+            json(
+                "{\"passed\":1,\"failed\":0,\"not_executed\":1,\"tests\":[{\"name\":\"one\",\"status\":\"not_executed\"}]}",
+            ),
+            ["one"],
+        );
     let incomplete =
         not Evidence.test_report(
-    json(
-        "{\"passed\":1,\"failed\":0,\"not_executed\":0,\"tests\":[{\"name\":\"one\",\"status\":\"passed\"}]}",
-    ),
-    ["one", "two"],
-);
+            json(
+                "{\"passed\":1,\"failed\":0,\"not_executed\":0,\"tests\":[{\"name\":\"one\",\"status\":\"passed\"}]}",
+            ),
+            ["one", "two"],
+        );
     valid and empty and skipped and incomplete.
 
 @test
@@ -199,9 +203,9 @@ pub baseline_manifest_evidence_rejects_partial_and_malformed_sets(): Bool ->
     let empty = Baseline.phase_digest(directory, 1) == None;
     let written =
         File.write_text(
-    String.append(directory, "/one.json"),
-    "{\"schema\":\"terlan-phase-manifest-v1\",\"module\":\"one\",\"source_hash\":1,\"interface_hash\":2}",
-) == Ok(Unit);
+            String.append(directory, "/one.json"),
+            "{\"schema\":\"terlan-phase-manifest-v1\",\"module\":\"one\",\"source_hash\":1,\"interface_hash\":2}",
+        ) == Ok(Unit);
     let accepted = Baseline.phase_digest(directory, 1) != None;
     let partial = Baseline.phase_digest(directory, 2) == None;
     let poisoned = File.write_text(String.append(directory, "/one.json"), "truncated{") == Ok(Unit);
@@ -219,13 +223,17 @@ pub property_inventory_rejects_empty_and_duplicate_registration(): Bool ->
     let folder = String.append(directory, "/tests/fixtures/llm_native");
     let created = Directory.create_all(folder) == Ok(Unit);
     let path = String.append(folder, "/property-cases.json");
-    let empty_written = File.write_text(path, "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[]}") == Ok(Unit);
+    let empty_written =
+        File.write_text(
+            path,
+            "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[]}",
+        ) == Ok(Unit);
     let empty = not Baseline.property_inventory(directory);
     let duplicate_written =
         File.write_text(
-    path,
-    "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[{\"property\":\"provenance\",\"case_id\":\"one\"},{\"property\":\"provenance\",\"case_id\":\"two\"}]}",
-) == Ok(Unit);
+            path,
+            "{\"schema\":\"terlan.llm-native.property-cases.v1\",\"properties\":[{\"property\":\"provenance\",\"case_id\":\"one\"},{\"property\":\"provenance\",\"case_id\":\"two\"}]}",
+        ) == Ok(Unit);
     let duplicate = not Baseline.property_inventory(directory);
     let actual = Baseline.property_inventory(Environment.current_directory());
     let cleaned = Directory.remove_all(directory) == Ok(Unit);

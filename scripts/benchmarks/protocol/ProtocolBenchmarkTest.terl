@@ -621,24 +621,24 @@ pub validate_anchor(anchor: String, manifest: Json): Bool ->
     let baseline_valid = validate_baseline_artifacts(manifest);
     baseline_valid
         and if {
-    anchor == "binary_protocol_benchmark" -> let path = baseline_json_path();
-    let report_result = read_json(path);
-    when {
-        Some(report) <- report_result;
-        Some(values) <- array_member(report, "rows");
-        Some(rows) <- parse_rows(values)
-    } else {
-        _ -> false
-    };
-    row_classes_hold(rows);
-    anchor == "binary_protocol_concurrency_benchmark" -> let path = legacy_http_path();
-    let report_result = read_json(path);
-    case report_result {
-        Some(report) -> validate_http_concurrency_artifact(report);
-        None -> false
-    };
-    _ -> false
-}.
+            anchor == "binary_protocol_benchmark" -> let path = baseline_json_path();
+            let report_result = read_json(path);
+            when {
+                Some(report) <- report_result;
+                Some(values) <- array_member(report, "rows");
+                Some(rows) <- parse_rows(values)
+            } else {
+                _ -> false
+            };
+            row_classes_hold(rows);
+            anchor == "binary_protocol_concurrency_benchmark" -> let path = legacy_http_path();
+            let report_result = read_json(path);
+            case report_result {
+                Some(report) -> validate_http_concurrency_artifact(report);
+                None -> false
+            };
+            _ -> false
+        }.
 
 pub raw_benchmark_arguments(): List[String] ->
     [

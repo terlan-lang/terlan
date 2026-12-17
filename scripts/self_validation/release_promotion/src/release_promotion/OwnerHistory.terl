@@ -92,7 +92,10 @@ pub capture(
                 and candidate != "."
                 and candidate != ".."
                 and OwnerStorage.safe_name(owner)
-                and OwnerArtifacts.valid([OwnerArtifacts.declare_artifact(source_path, "HISTORY_INPUT", "history")], [])
+                and OwnerArtifacts.valid(
+                    [OwnerArtifacts.declare_artifact(source_path, "HISTORY_INPUT", "history")],
+                    [],
+                )
     } else {
         _ -> Err("invalid history owner identity")
     };

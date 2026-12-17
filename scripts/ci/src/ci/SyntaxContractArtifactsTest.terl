@@ -23,15 +23,15 @@ pub malformed_or_incomplete_contracts_are_rejected(): Bool ->
     SyntaxContractArtifacts.generate("not-json") == None
         and SyntaxContractArtifacts.generate("{}") == None
         and SyntaxContractArtifacts.generate(
-    "{\"schema\":\"terlan-syntax-contract-v1\",\"fingerprint_algorithm\":\"fnv1a64\",\"fingerprint\":\"fnv1a64:1\",\"contract\":{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rules\":[]}}",
-) == None.
+            "{\"schema\":\"terlan-syntax-contract-v1\",\"fingerprint_algorithm\":\"fnv1a64\",\"fingerprint\":\"fnv1a64:1\",\"contract\":{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rules\":[]}}",
+        ) == None.
 
 @test
 pub phase_fingerprints_are_generated_without_touching_other_lines(): Bool ->
     SyntaxContractArtifacts.normalize_phase_source(
-    "schema=phase\nsyntax_contract_fingerprint=fnv1a64:old\nvalue=1\n",
-    "fnv1a64:new",
-) == "schema=phase\nsyntax_contract_fingerprint=fnv1a64:new\nvalue=1\n"
+        "schema=phase\nsyntax_contract_fingerprint=fnv1a64:old\nvalue=1\n",
+        "fnv1a64:new",
+    ) == "schema=phase\nsyntax_contract_fingerprint=fnv1a64:new\nvalue=1\n"
         and SyntaxContractArtifacts.is_phase_golden("fixtures/example.core.golden")
         and not SyntaxContractArtifacts.is_phase_golden("fixtures/example.core")
         and SyntaxContractArtifacts.normalize_phase_source("unchanged", "fnv1a64:new") == "unchanged".

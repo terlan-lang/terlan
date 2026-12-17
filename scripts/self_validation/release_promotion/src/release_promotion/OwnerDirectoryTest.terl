@@ -51,9 +51,9 @@ advance(root: String, mode: String, expected: Json): Bool ->
         "parent-symlink" ->
             move(root, "target/quality/proof-artifacts", "target/quality/proof-artifacts-saved")
                 and Directory.create_symbolic_link(
-    OwnerStorage.child(root, "target/quality/proof-artifacts-saved"),
-    OwnerStorage.child(root, "target/quality/proof-artifacts"),
-) == Ok(Unit);
+                    OwnerStorage.child(root, "target/quality/proof-artifacts-saved"),
+                    OwnerStorage.child(root, "target/quality/proof-artifacts"),
+                ) == Ok(Unit);
         _ -> corrupt_stage(root, mode)
     }.
 
@@ -73,9 +73,9 @@ invalid_entry(root: String, mode: String): Bool ->
         "stage-symlink" ->
             move(root, staged(), String.append(staged(), ".saved"))
                 and Directory.create_symbolic_link(
-    OwnerStorage.child(root, String.append(staged(), ".saved")),
-    OwnerStorage.child(root, staged()),
-) == Ok(Unit);
+                    OwnerStorage.child(root, String.append(staged(), ".saved")),
+                    OwnerStorage.child(root, staged()),
+                ) == Ok(Unit);
         "member-symlink" ->
             OwnerStorage.command(
                 root,

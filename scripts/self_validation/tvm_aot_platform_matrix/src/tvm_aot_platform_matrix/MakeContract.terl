@@ -22,7 +22,10 @@ allowed_target_characters(values: List[String]): Bool ->
     case values {
         [] -> true;
         [value | rest] ->
-            String.contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-", value)
+            String.contains(
+                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-",
+                value,
+            )
                 and allowed_target_characters(rest)
     }.
 

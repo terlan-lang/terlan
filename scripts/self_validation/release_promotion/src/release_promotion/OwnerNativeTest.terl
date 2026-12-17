@@ -44,9 +44,9 @@ check(root: String, mode: String): Bool ->
         Some(decision) <- OwnerStorage.text(report, "decision");
         true <-
             decision == if {
-    mode == "invalid" -> "invalid";
-    _ -> "pass"
-};
+                mode == "invalid" -> "invalid";
+                _ -> "pass"
+            };
         Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, "ledger.json"));
         Ok(expected) <- ledger.get("native_outputs");
         Ok(actual) <- OwnerStorage.files(root, ["retained.jsonl"]);

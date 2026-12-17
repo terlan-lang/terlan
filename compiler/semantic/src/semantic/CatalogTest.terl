@@ -80,9 +80,9 @@ count_kind(rows: Json, kind: String, index: Int, count: Int): Int ->
         _ -> case rows.at(index) {
             Ok(row) ->
                 if {
-    text(row, "kind") == kind -> 1;
-    _ -> 0
-} + count_kind(rows, kind, index + 1, count);
+                    text(row, "kind") == kind -> 1;
+                    _ -> 0
+                } + count_kind(rows, kind, index + 1, count);
             _ -> -1_000
         }
     }.

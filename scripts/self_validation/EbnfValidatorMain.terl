@@ -257,20 +257,26 @@ render_report(path: String, strict: Bool, source: String, summary: ReportSummary
                     _ -> Unit
                 };
             render_findings(
-    report,
-    "undefined_symbols",
-    "Undefined symbol findings",
-    0,
-    summary.undefined_count,
-)
+                report,
+                "undefined_symbols",
+                "Undefined symbol findings",
+                0,
+                summary.undefined_count,
+            )
                 and render_findings(
-    report,
-    "unreachable_symbols",
-    "Unreachable symbol findings",
-    0,
-    summary.unreachable_count,
-)
-                and render_findings(report, "strict_findings", "Strict EBNF findings", 0, summary.strict_count);
+                    report,
+                    "unreachable_symbols",
+                    "Unreachable symbol findings",
+                    0,
+                    summary.unreachable_count,
+                )
+                and render_findings(
+                    report,
+                    "strict_findings",
+                    "Strict EBNF findings",
+                    0,
+                    summary.strict_count,
+                );
         Err(_reason) -> false
     }.
 
@@ -384,12 +390,18 @@ self_test(repository: String, compiler_path: String): Bool ->
                     } else {
                         _ -> false
                     };
-                    summary_fixture_matches(2, "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":2}")
-                        and not summary_fixture_matches(3, "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":2}")
+                    summary_fixture_matches(
+                        2,
+                        "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":2}",
+                    )
                         and not summary_fixture_matches(
-    2,
-    "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":\"2\"}",
-)
+                            3,
+                            "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":2}",
+                        )
+                        and not summary_fixture_matches(
+                            2,
+                            "{\"format_version\":1,\"entry_rule\":\"SyntaxSpec\",\"rule_count\":\"2\"}",
+                        )
                         and not summary_fixture_matches(2, "{}")
                         and output_matches(valid, 0, true, 0)
                         and output_matches(undefined, 1, false, 0)

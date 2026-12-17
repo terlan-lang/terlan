@@ -574,7 +574,10 @@ annotated_lines_hold(lines: List[String], function_name: String, pending: Bool):
                 trimmed == "@test" -> annotated_lines_hold(rest, function_name, true);
                 trimmed == "" -> annotated_lines_hold(rest, function_name, pending);
                 pending
-                    and String.starts_with(trimmed, String.append("pub ", String.append(function_name, "("))) -> true;
+                    and String.starts_with(
+                        trimmed,
+                        String.append("pub ", String.append(function_name, "(")),
+                    ) -> true;
                 _ -> annotated_lines_hold(rest, function_name, false)
             }
     }.
@@ -1010,13 +1013,13 @@ pub generated_surface_contract_rejects_test_annotation(): Bool ->
 @test
 pub public_function_requires_exact_name(): Bool ->
     not source_has_public_function(
-    "pub generated_surface_contract_extra(): Bool -> true.\n",
-    "generated_surface_contract",
-)
+        "pub generated_surface_contract_extra(): Bool -> true.\n",
+        "generated_surface_contract",
+    )
         and source_has_public_function(
-    "pub get_typechecks[K, V](receiver: Map[K, V], key: K): Option[V] -> receiver.get(key).\n",
-    "get_typechecks",
-).
+            "pub get_typechecks[K, V](receiver: Map[K, V], key: K): Option[V] -> receiver.get(key).\n",
+            "get_typechecks",
+        ).
 
 @test
 pub parser_rejects_malformed_manifest_rows(): Bool ->

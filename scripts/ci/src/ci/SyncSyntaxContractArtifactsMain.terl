@@ -135,13 +135,13 @@ execute(update_artifacts: Bool): Bool ->
         Ok(temporary) ->
             let prepared =
                 (when {
-    Some(source) <- contract_source(repository, compiler(repository), temporary);
-    Some(generated) <- SyntaxContractArtifacts.generate(source);
-    Some(outputs) <- primary_plans(repository, generated)
-} else {
-    _ -> None
-};
-Some(outputs));
+                    Some(source) <- contract_source(repository, compiler(repository), temporary);
+                    Some(generated) <- SyntaxContractArtifacts.generate(source);
+                    Some(outputs) <- primary_plans(repository, generated)
+                } else {
+                    _ -> None
+                };
+                Some(outputs));
             let accepted =
                 case prepared {
                     Some(outputs) ->

@@ -52,8 +52,8 @@ pub repository_changelog_is_release_facing(): Bool ->
 @test
 pub policy_rejects_case_insensitive_internal_bullet_terms(): Bool ->
     not lines_are_release_facing(
-    ["# Release", "- Removed a PREflight cache artifact from an internal workflow."],
-).
+        ["# Release", "- Removed a PREflight cache artifact from an internal workflow."],
+    ).
 
 @test
 pub policy_ignores_non_entry_planning_prose(): Bool ->

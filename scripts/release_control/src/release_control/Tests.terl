@@ -57,9 +57,12 @@ pub required_release_job_must_run_and_pass(): Bool ->
         and Support.text(running, "state") == "waiting"
         and Support.text(failed, "state") == "failed"
         and Support.text(
-    Status.require_job(workflow_with_jobs("success", Json.array()), "Compiler check and test"),
-    "state",
-) == "missing"
+            Status.require_job(
+                workflow_with_jobs("success", Json.array()),
+                "Compiler check and test",
+            ),
+            "state",
+        ) == "missing"
         and Support.text(Status.require_job(workflow_with_jobs("success", Json.array()), ""), "state") == "success"
         and Support.text(Status.require_job(Json.object(), "Compiler check and test"), "state") == "failed".
 
@@ -105,23 +108,23 @@ pub run(): Bool ->
         and not Version.valid("0.0")
         and not Status.assets_available(Json.array())
         and not Status.assets_available(
-    Json.array()
-        .push(
-            Json.object()
-                .put("name", Json.string("release-distribution"))
-                .put("expired", Json.bool(true)),
+            Json.array()
+                .push(
+                    Json.object()
+                        .put("name", Json.string("release-distribution"))
+                        .put("expired", Json.bool(true)),
+                )
+                .push(
+                    Json.object()
+                        .put("name", Json.string("release-hosted-validation-evidence"))
+                        .put("expired", Json.bool(false)),
+                )
+                .push(
+                    Json.object()
+                        .put("name", Json.string("release-publication-bundle"))
+                        .put("expired", Json.bool(false)),
+                ),
         )
-        .push(
-            Json.object()
-                .put("name", Json.string("release-hosted-validation-evidence"))
-                .put("expired", Json.bool(false)),
-        )
-        .push(
-            Json.object()
-                .put("name", Json.string("release-publication-bundle"))
-                .put("expired", Json.bool(false)),
-        ),
-)
         and Status.decision(success, pending) == "waiting"
         and Status.decision(pending, success) == "waiting"
         and Status.decision(success, failed) == "failed"
@@ -132,54 +135,66 @@ pub run(): Bool ->
         and not Status.publishable(Json.object().put("state", Json.string("waiting")))
         and not Status.publishable(Json.object())
         and (case Status.workflow(Json.array(), "candidate", "ci.yml") {
-    Ok(value) -> Support.text(value, "state") == "missing";
-    _ -> false
-})
+            Ok(value) -> Support.text(value, "state") == "missing";
+            _ -> false
+        })
         and (case Status.workflow(row("stale", "completed", "success"), "candidate", "ci.yml") {
-    Err(_reason) -> true;
-    _ -> false
-})
+            Err(_reason) -> true;
+            _ -> false
+        })
         and (case Status.workflow(Json.object(), "candidate", "ci.yml") {
-    Err(_reason) -> true;
-    _ -> false
-})
+            Err(_reason) -> true;
+            _ -> false
+        })
         and (case Status.workflow(row("candidate", "unexpected", "success"), "candidate", "ci.yml") {
-    Err(_reason) -> true;
-    _ -> false
-})
-        and (case Status.workflow(row_event("candidate", "push", "completed", "success"), "candidate", "ci.yml") {
-    Ok(value) -> Support.text(value, "state") == "success";
-    _ -> false
-})
+            Err(_reason) -> true;
+            _ -> false
+        })
         and (case Status.workflow(
-    row_event("candidate", "workflow_dispatch", "completed", "success"),
-    "candidate",
-    "ci.yml",
-) {
-    Ok(value) -> Support.text(value, "state") == "success";
-    _ -> false
-})
-        and (case Status.workflow(row_event("candidate", "push", "completed", "success"), "candidate", "release.yml") {
-    Err(_reason) -> true;
-    _ -> false
-})
+            row_event("candidate", "push", "completed", "success"),
+            "candidate",
+            "ci.yml",
+        ) {
+            Ok(value) -> Support.text(value, "state") == "success";
+            _ -> false
+        })
         and (case Status.workflow(
-    row_event("candidate", "workflow_dispatch", "completed", "success"),
-    "candidate",
-    "publish.yml",
-) {
-    Err(_reason) -> true;
-    _ -> false
-})
-        and (case Status.workflow(row_event("candidate", "push", "completed", "success"), "candidate", "publish.yml") {
-    Ok(value) -> Support.text(value, "state") == "success";
-    _ -> false
-})
+            row_event("candidate", "workflow_dispatch", "completed", "success"),
+            "candidate",
+            "ci.yml",
+        ) {
+            Ok(value) -> Support.text(value, "state") == "success";
+            _ -> false
+        })
         and (case Status.workflow(
-    row_event("candidate", "pull_request", "completed", "success"),
-    "candidate",
-    "ci.yml",
-) {
-    Err(_reason) -> true;
-    _ -> false
-}).
+            row_event("candidate", "push", "completed", "success"),
+            "candidate",
+            "release.yml",
+        ) {
+            Err(_reason) -> true;
+            _ -> false
+        })
+        and (case Status.workflow(
+            row_event("candidate", "workflow_dispatch", "completed", "success"),
+            "candidate",
+            "publish.yml",
+        ) {
+            Err(_reason) -> true;
+            _ -> false
+        })
+        and (case Status.workflow(
+            row_event("candidate", "push", "completed", "success"),
+            "candidate",
+            "publish.yml",
+        ) {
+            Ok(value) -> Support.text(value, "state") == "success";
+            _ -> false
+        })
+        and (case Status.workflow(
+            row_event("candidate", "pull_request", "completed", "success"),
+            "candidate",
+            "ci.yml",
+        ) {
+            Err(_reason) -> true;
+            _ -> false
+        }).

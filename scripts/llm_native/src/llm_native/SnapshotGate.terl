@@ -185,15 +185,22 @@ run_suites(
                 case result {
                     Ok(completion) ->
                         let logs =
-                            File.write_text(output + "/snapshot-" + name + ".stdout", completion.stdout) == Ok(Unit)
-                                and File.write_text(output + "/snapshot-" + name + ".stderr", completion.stderr) == Ok(Unit);
+                            File.write_text(
+                                output + "/snapshot-" + name + ".stdout",
+                                completion.stdout,
+                            ) == Ok(Unit)
+                                and File.write_text(
+                                    output + "/snapshot-" + name + ".stderr",
+                                    completion.stderr,
+                                ) == Ok(Unit);
                         completion.status == 0
                             and logs
                             and (case load(manifest) {
-    Ok(report) ->
-        Evidence.test_report(report, expected_names(name)) and current_sources(report, root);
-    _ -> false
-});
+                                Ok(report) ->
+                                    Evidence.test_report(report, expected_names(name))
+                                        and current_sources(report, root);
+                                _ -> false
+                            });
                     _ -> false
                 };
             let _case =

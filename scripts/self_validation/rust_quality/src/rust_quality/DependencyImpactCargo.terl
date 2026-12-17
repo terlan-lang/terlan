@@ -470,38 +470,38 @@ dependency_external(source: String): Option[Bool] ->
 
 pub self_test(): Bool ->
     dependency_external(
-    "{\"name\":\"registry\",\"rename\":null,\"kind\":null,\"uses_default_features\":true,\"optional\":false,\"source\":\"registry+https://example.invalid\",\"features\":[]}",
-) == Some(true)
+        "{\"name\":\"registry\",\"rename\":null,\"kind\":null,\"uses_default_features\":true,\"optional\":false,\"source\":\"registry+https://example.invalid\",\"features\":[]}",
+    ) == Some(true)
         and dependency_external(
-    "{\"name\":\"local\",\"rename\":null,\"kind\":null,\"uses_default_features\":true,\"optional\":false,\"source\":null,\"features\":[]}",
-) == Some(false)
+            "{\"name\":\"local\",\"rename\":null,\"kind\":null,\"uses_default_features\":true,\"optional\":false,\"source\":null,\"features\":[]}",
+        ) == Some(false)
         and dependency_external("{}") == None
         and external_normal_dependency_count(
-    [
-        DependencyFeature(
-            name = "a",
-            default_features = true,
-            features = [],
-            kind = "normal",
-            optional = false,
-            external = true,
-        ),
-        DependencyFeature(
-            name = "b",
-            default_features = true,
-            features = [],
-            kind = "dev",
-            optional = false,
-            external = true,
-        ),
-        DependencyFeature(
-            name = "local-extraction",
-            default_features = true,
-            features = [],
-            kind = "normal",
-            optional = false,
-            external = false,
-        ),
-    ],
-    0,
-) == 1.
+            [
+                DependencyFeature(
+                    name = "a",
+                    default_features = true,
+                    features = [],
+                    kind = "normal",
+                    optional = false,
+                    external = true,
+                ),
+                DependencyFeature(
+                    name = "b",
+                    default_features = true,
+                    features = [],
+                    kind = "dev",
+                    optional = false,
+                    external = true,
+                ),
+                DependencyFeature(
+                    name = "local-extraction",
+                    default_features = true,
+                    features = [],
+                    kind = "normal",
+                    optional = false,
+                    external = false,
+                ),
+            ],
+            0,
+        ) == 1.

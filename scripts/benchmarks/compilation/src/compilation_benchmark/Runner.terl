@@ -169,9 +169,9 @@ build(session: Session, name: String, reference: Bool, expected: Int): Bool ->
     (session.retain_checked_reuse or name != "build-warm" or removed > 0)
         and successful(capture(session, name, session.compiler, build_arguments(session, reference)))
         and (case capture(session, String.append(name, "-runtime"), binary(session, reference), []) {
-    Some(output) -> output.status == 0 and output.stdout.trim() == Int.to_string(expected);
-    None -> false
-}).
+            Some(output) -> output.status == 0 and output.stdout.trim() == Int.to_string(expected);
+            None -> false
+        }).
 
 same_artifact(session: Session, phase: String): Bool ->
     when {
@@ -225,16 +225,16 @@ diagnostic_cycle(session: Session): Bool ->
         and successful(check(session, "check-warm", false))
         and Corpus.break_interface(session.project)
         and (case {check(session, "diagnostic-incremental", false), check(session, "diagnostic-clean", true)} {
-    {Some(incremental), Some(clean)} ->
-        incremental.status == 1
-            and clean.status == 1
-            and (incremental.stderr.contains("error[type_error]")
-    or incremental.stderr.contains("error[type_mismatch]"))
-            and incremental.stderr == clean.stderr
-            and Corpus.edit(session.project, true, true)
-            and successful(check(session, "diagnostic-repaired", false));
-    _ -> false
-}).
+            {Some(incremental), Some(clean)} ->
+                incremental.status == 1
+                    and clean.status == 1
+                    and (incremental.stderr.contains("error[type_error]")
+                        or incremental.stderr.contains("error[type_mismatch]"))
+                    and incremental.stderr == clean.stderr
+                    and Corpus.edit(session.project, true, true)
+                    and successful(check(session, "diagnostic-repaired", false));
+            _ -> false
+        }).
 
 run_sample(session: Session, count: Int, width: Int, records: Bool): Bool ->
     let expected = count * width;

@@ -762,7 +762,10 @@ pub record(root: String): Bool ->
 pub self_test(): Bool ->
     dependency_budget_diagnostics(49, []) == []
         and dependency_budget_diagnostics(50, ["existing diagnostic"]) == ["existing diagnostic"]
-        and dependency_budget_diagnostics(51, ["existing diagnostic"]) == ["main-package external non-optional normal dependency count 51 exceeds 50", "existing diagnostic"]
+        and dependency_budget_diagnostics(51, ["existing diagnostic"]) == [
+            "main-package external non-optional normal dependency count 51 exceeds 50",
+            "existing diagnostic",
+        ]
         and DependencyImpactCargo.self_test()
         and DependencyImpactGraph.self_test()
         and DependencyImpactSource.self_test()

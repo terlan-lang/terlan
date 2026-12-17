@@ -60,10 +60,12 @@ pub non_tail_two_calls(first: Bool, second: Bool): Int ->
     branch_yield(first) + branch_yield(second).
 
 pub call_then_direct_yield(flag: Bool, value: Int): Int ->
-    branch_yield(flag) + (Process.yield_now(); value).
+    branch_yield(flag) + (Process.yield_now();
+    value).
 
 pub direct_yield_then_call(value: Int, flag: Bool): Int ->
-    (Process.yield_now(); value) + branch_yield(flag).
+    (Process.yield_now();
+    value) + branch_yield(flag).
 
 pub non_tail_eight_calls(
     a: Bool,

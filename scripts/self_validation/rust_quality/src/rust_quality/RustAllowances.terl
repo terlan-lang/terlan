@@ -326,13 +326,13 @@ scan_page_at(
                     path,
                     value,
                     index + if {
-    nested or closed -> 2;
-    _ -> 1
-},
+                        nested or closed -> 2;
+                        _ -> 1
+                    },
                     line + if {
-    byte_is(value, index, 10) -> 1;
-    _ -> 0
-},
+                        byte_is(value, index, 10) -> 1;
+                        _ -> 0
+                    },
                     if {
                         closed and next_depth == 0 -> 0;
                         _ -> 2
@@ -353,13 +353,13 @@ scan_page_at(
                     path,
                     value,
                     index + if {
-    escaped -> 2;
-    _ -> 1
-},
+                        escaped -> 2;
+                        _ -> 1
+                    },
                     line + if {
-    byte_is(value, index, 10) or escaped and byte_is(value, index + 1, 10) -> 1;
-    _ -> 0
-},
+                        byte_is(value, index, 10) or escaped and byte_is(value, index + 1, 10) -> 1;
+                        _ -> 0
+                    },
                     if {
                         closed -> 0;
                         _ -> mode
@@ -376,13 +376,13 @@ scan_page_at(
                     path,
                     value,
                     index + if {
-    closed -> raw_hashes + 1;
-    _ -> 1
-},
+                        closed -> raw_hashes + 1;
+                        _ -> 1
+                    },
                     line + if {
-    byte_is(value, index, 10) -> 1;
-    _ -> 0
-},
+                        byte_is(value, index, 10) -> 1;
+                        _ -> 0
+                    },
                     if {
                         closed -> 0;
                         _ -> 5
@@ -418,14 +418,15 @@ scan_page_at(
                     ),
                 );
                 byte_is(value, index, 34)
-                    or (byte_is(value, index, 98) or byte_is(value, index, 99)) and byte_is(value, index + 1, 34) -> retain_state(
+                    or (byte_is(value, index, 98) or byte_is(value, index, 99))
+                        and byte_is(value, index + 1, 34) -> retain_state(
                     scan_page_at(
                         path,
                         value,
                         index + if {
-    byte_is(value, index, 34) -> 1;
-    _ -> 2
-},
+                            byte_is(value, index, 34) -> 1;
+                            _ -> 2
+                        },
                         line,
                         3,
                         0,
@@ -546,15 +547,15 @@ pub scan_sources(values: List[RustSource]): List[Allowance] ->
 pub self_test(): Bool ->
     List.length(scan_source("src/lib.rs", "#[allow(dead_code)]\n")) == 1
         and equivalent_sources(
-    [
-        "pub fn plain() -> bool { true }\n",
-        "#![deny(warnings)]\npub fn plain() {}\n",
-        "// allow in a comment\nconst VALUE: &str = \"#[allow(dead_code)]\";\n",
-        "#![allow(dead_code, unused_imports)]\n",
-        "#[allow(\nclippy::all, reason = \"reviewed\"\n)]\n",
-        "const RAW: &str = r##\"#[allow(dead_code)]\"##;\n#[allow(unused_variables)]\n",
-    ],
-).
+            [
+                "pub fn plain() -> bool { true }\n",
+                "#![deny(warnings)]\npub fn plain() {}\n",
+                "// allow in a comment\nconst VALUE: &str = \"#[allow(dead_code)]\";\n",
+                "#![allow(dead_code, unused_imports)]\n",
+                "#[allow(\nclippy::all, reason = \"reviewed\"\n)]\n",
+                "const RAW: &str = r##\"#[allow(dead_code)]\"##;\n#[allow(unused_variables)]\n",
+            ],
+        ).
 
 @pure
 equivalent_sources(values: List[String]): Bool ->

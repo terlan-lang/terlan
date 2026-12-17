@@ -173,12 +173,12 @@ ast_rows(rows: Json, index: Int, count: Int, kind: String, output: List[String])
         if {
             kind == "parse" -> let message =
                 (when {
-    Ok(value) <- Json.get(row, "error");
-    Ok(text) <- Json.as_string(value)
-} else {
-    _ -> "unknown parse error"
-};
-text);
+                    Ok(value) <- Json.get(row, "error");
+                    Ok(text) <- Json.as_string(value)
+                } else {
+                    _ -> "unknown parse error"
+                };
+                text);
             ast_rows(
                 rows,
                 index + 1,
@@ -204,12 +204,12 @@ text);
             );
             _ -> let message =
                 (when {
-    Ok(value) <- Json.get(row, "message");
-    Ok(text) <- Json.as_string(value)
-} else {
-    _ -> "malformed thin binary diagnostic"
-};
-text);
+                    Ok(value) <- Json.get(row, "message");
+                    Ok(text) <- Json.as_string(value)
+                } else {
+                    _ -> "malformed thin binary diagnostic"
+                };
+                text);
             ast_rows(rows, index + 1, count, kind, [String.concat([path, ": ", message]) | output])
         }
     }.
@@ -237,12 +237,12 @@ ast_source_diagnostics(root: String): AstResult ->
                 Ok(report) ->
                     let schema =
                         (when {
-    Ok(value) <- Json.get(report, "schema");
-    Ok(text) <- Json.as_string(value)
-} else {
-    _ -> ""
-};
-text);
+                            Ok(value) <- Json.get(report, "schema");
+                            Ok(text) <- Json.as_string(value)
+                        } else {
+                            _ -> ""
+                        };
+                        text);
                     let parse = ast_array(report, "source_boundary_parse_failures", "parse");
                     let attributes = ast_array(report, "cross_tree_path_attributes", "attribute");
                     let thin = ast_array(report, "thin_binary_diagnostics", "thin");

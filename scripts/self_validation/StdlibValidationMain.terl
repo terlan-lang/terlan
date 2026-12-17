@@ -125,12 +125,12 @@ combined(output: Output): String ->
 
 negative_fixture_path(path: String, io_only: Bool): Bool ->
     String.starts_with(
-    path,
-    if {
-        io_only -> "tests/std/negative/io/";
-        _ -> "tests/std/negative/"
-    },
-)
+        path,
+        if {
+            io_only -> "tests/std/negative/io/";
+            _ -> "tests/std/negative/"
+        },
+    )
         and String.ends_with(path, "Test.terl").
 
 validate_negative_rows(
@@ -364,16 +364,16 @@ self_test(): Bool ->
         and negative_fixture_path("tests/std/negative/io/BadTest.terl", true)
         and not negative_fixture_path("tests/std/negative/core/BadTest.terl", true)
         and release_test_paths(
-    [
-        ApiRow(api_id = "std.core.a", path = "std/core/ATest.terl", expectation = "a"),
-        ApiRow(api_id = "std.core.b", path = "std/core/ATest.terl", expectation = "b"),
-        ApiRow(
-            api_id = "std.js.Array.generated_surface",
-            path = "std/js/ArrayTest.terl",
-            expectation = "surface",
-        ),
-    ],
-) == ["std/core/ATest.terl"].
+            [
+                ApiRow(api_id = "std.core.a", path = "std/core/ATest.terl", expectation = "a"),
+                ApiRow(api_id = "std.core.b", path = "std/core/ATest.terl", expectation = "b"),
+                ApiRow(
+                    api_id = "std.js.Array.generated_surface",
+                    path = "std/js/ArrayTest.terl",
+                    expectation = "surface",
+                ),
+            ],
+        ) == ["std/core/ATest.terl"].
 
 pub run(): Bool ->
     let repository = root();

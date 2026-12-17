@@ -314,14 +314,14 @@ workload(
     let warm =
         expected != ""
             and warm_samples(
-    compiler,
-    directory,
-    0,
-    rows,
-    Evidence.text(cold, "diagnostic_digest"),
-    expected,
-    leaves + 2,
-);
+                compiler,
+                directory,
+                0,
+                rows,
+                Evidence.text(cold, "diagnostic_digest"),
+                expected,
+                leaves + 2,
+            );
     let reference =
         if {
             Evidence.text(cold, "status") == "passed" -> sample(compiler, directory, "reference", true, leaves + 2);

@@ -429,21 +429,21 @@ scenario(mode: String): Bool ->
     let valid =
         prepare(root)
             and (case mode {
-    "warm" -> warm(root);
-    "checked-reuse" -> checked_reuse(root);
-    "admitted-execution" -> admitted_execution(root);
-    "changed" -> changed(root);
-    "interrupted" -> interrupted(root);
-    "corrupt-output" -> corrupt_output(root);
-    "corrupt-ledger" -> corrupt_ledger(root);
-    "changed-producer" -> changed_producer(root);
-    "configuration" -> configuration_changes(root);
-    "pending" -> pending_write_is_discarded(root);
-    "optional-create" -> optional_mutation(root, mode);
-    "optional-remove" -> optional_mutation(root, mode);
-    "timeout" -> failure_preserves_output(root, "timeout", 50);
-    other -> failure_preserves_output(root, other, 30_000)
-});
+                "warm" -> warm(root);
+                "checked-reuse" -> checked_reuse(root);
+                "admitted-execution" -> admitted_execution(root);
+                "changed" -> changed(root);
+                "interrupted" -> interrupted(root);
+                "corrupt-output" -> corrupt_output(root);
+                "corrupt-ledger" -> corrupt_ledger(root);
+                "changed-producer" -> changed_producer(root);
+                "configuration" -> configuration_changes(root);
+                "pending" -> pending_write_is_discarded(root);
+                "optional-create" -> optional_mutation(root, mode);
+                "optional-remove" -> optional_mutation(root, mode);
+                "timeout" -> failure_preserves_output(root, "timeout", 50);
+                other -> failure_preserves_output(root, other, 30_000)
+            });
     when {
         Ok(_removed) <- Directory.remove_all(root)
     } else {

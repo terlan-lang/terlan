@@ -29,9 +29,9 @@ pub current_release_control_waits_for_fingerprint(): Bool ->
 @test
 pub dependency_must_be_declared_on_the_target(): Bool ->
     release_control_waits_for_fingerprint(
-    "terlan-release-control-fingerprint: terlan-typed-validator-fingerprint\n",
-)
+        "terlan-release-control-fingerprint: terlan-typed-validator-fingerprint\n",
+    )
         and not release_control_waits_for_fingerprint(
-    "terlan-release-control-fingerprint:\n\t@echo terlan-typed-validator-fingerprint\n",
-)
+            "terlan-release-control-fingerprint:\n\t@echo terlan-typed-validator-fingerprint\n",
+        )
         and not release_control_waits_for_fingerprint("other: terlan-typed-validator-fingerprint\n").

@@ -29,15 +29,15 @@ encoded(value: Json, key: String): String ->
 
 pub identity(artifact: Json, core: Json, binding: Json): String ->
     "e:" + Hash.sha256_domain_framed(
-    "terlan.semantic.lexical-entity.v1",
-    [
-        text(artifact, "source_name"),
-        text(core, "module"),
-        text(binding, "path"),
-        encoded(binding, "id"),
-        text(binding, "name"),
-    ],
-).
+        "terlan.semantic.lexical-entity.v1",
+        [
+            text(artifact, "source_name"),
+            text(core, "module"),
+            text(binding, "path"),
+            encoded(binding, "id"),
+            text(binding, "name"),
+        ],
+    ).
 
 /**
  * Projects one exact compiler record; queries and catalogs use the same factory.

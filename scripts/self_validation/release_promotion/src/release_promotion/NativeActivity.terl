@@ -112,9 +112,9 @@ save(inventory: Inventory, event: Event, fresh: Bool, new_work: Bool): Inventory
             _ -> inventory.completed_inputs
         },
         bytes = inventory.bytes + if {
-    done and event.bytes >= 0 -> event.bytes;
-    _ -> 0
-},
+            done and event.bytes >= 0 -> event.bytes;
+            _ -> 0
+        },
     ).
 
 compatible(previous: Event, event: Event): Bool ->

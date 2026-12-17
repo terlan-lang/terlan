@@ -63,7 +63,7 @@ declarations(
         };
         if {
             (EntityLookup.text(payload, "kind") == "struct" and declaration_kind == "struct"
-    or DeclarationEntities.kind(payload) == declaration_kind)
+                or DeclarationEntities.kind(payload) == declaration_kind)
                 and EntityLookup.text(payload, "name") == EntityLookup.text(binding, "source_name") -> when {
                 Ok(entity) <-
                     DeclarationEntities.entity(
@@ -123,7 +123,7 @@ provider(
         if {
             EntityLookup.module_name(artifact) == EntityLookup.text(binding, "source_module")
                 and (EntityLookup.text(artifact, "status") == "checked"
-    or EntityLookup.text(artifact, "status") == "interface_only") -> when {
+                    or EntityLookup.text(artifact, "status") == "interface_only") -> when {
                 Ok(rows) <- artifact.get("source_declarations");
                 Ok(row_count) <- rows.length()
             } else {

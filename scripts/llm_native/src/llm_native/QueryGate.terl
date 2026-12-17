@@ -83,10 +83,11 @@ suite_cases(
             let passed =
                 Evidence.text(completion, "status") == "passed"
                     and (case {load(manifest), QueryInventory.tests(inventory, name)} {
-    {Ok(report), Some(expected)} ->
-        Evidence.test_report(report, expected) and Evidence.compiled_sources(report, source);
-    _ -> false
-});
+                        {Ok(report), Some(expected)} ->
+                            Evidence.test_report(report, expected)
+                                and Evidence.compiled_sources(report, source);
+                        _ -> false
+                    });
             let _suite =
                 completion
                     .put("suite", Json.string(name))
@@ -265,18 +266,18 @@ sdk_case(
     let passed =
         Evidence.text(completion, "status") == "passed"
             and (case load(output + "/" + label + "-mcp.json") {
-    Ok(peer) ->
-        admit_peer(
-            peer,
-            inventory,
-            compiler_digest,
-            fixture_digest,
-            Evidence.text(document, "snapshot_id"),
-            spec_digest,
-            large,
-        );
-    _ -> false
-});
+                Ok(peer) ->
+                    admit_peer(
+                        peer,
+                        inventory,
+                        compiler_digest,
+                        fixture_digest,
+                        Evidence.text(document, "snapshot_id"),
+                        spec_digest,
+                        large,
+                    );
+                _ -> false
+            });
     let _status =
         completion
             .put(
@@ -313,9 +314,9 @@ prerequisite(host: String, root: String, output: String, mut cases: Json): Bool 
     let passed =
         Evidence.text(completion, "status") == "passed"
             and (case load(output + "/prerequisite-snapshots/report.json") {
-    Ok(report) -> Evidence.text(report, "status") == "passed";
-    _ -> false
-});
+                Ok(report) -> Evidence.text(report, "status") == "passed";
+                _ -> false
+            });
     let _status =
         completion
             .put(
@@ -394,18 +395,27 @@ pub run(host: String, root: String, output: String): Bool ->
     let base_passed =
         prepared
             and sdk_case(
-    host,
-    root,
-    output,
-    inventory,
-    root + "/tests/fixtures/llm_native/mcp/query.terl",
-    "base",
-    false,
-    cases,
-);
+                host,
+                root,
+                output,
+                inventory,
+                root + "/tests/fixtures/llm_native/mcp/query.terl",
+                "base",
+                false,
+                cases,
+            );
     let large_passed =
         base_passed
-            and sdk_case(host, root, output, inventory, output + "/large/query.terl", "large", true, cases);
+            and sdk_case(
+                host,
+                root,
+                output,
+                inventory,
+                output + "/large/query.terl",
+                "large",
+                true,
+                cases,
+            );
     let artifacts = Json.array();
     let hashed =
         case Directory.files_recursive_excluding(

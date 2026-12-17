@@ -118,23 +118,23 @@ pub valid(inventory: Json): Bool ->
         and List.is_empty(List.subtract(base, large))
         and Evidence.contains(large, "mcp.resource-continuation-survives-reconnect")
         and Json.to_string(facts) == Json.to_string(
-    names_json(
-        [
-            "declaration",
-            "definition",
-            "references",
-            "type",
-            "interface",
-            "conformance",
-            "effects",
-            "ownership",
-            "pattern_coverage",
-            "core",
-            "expected_values",
-            "legal_transformations",
-        ],
-    ),
-)
+            names_json(
+                [
+                    "declaration",
+                    "definition",
+                    "references",
+                    "type",
+                    "interface",
+                    "conformance",
+                    "effects",
+                    "ownership",
+                    "pattern_coverage",
+                    "core",
+                    "expected_values",
+                    "legal_transformations",
+                ],
+            ),
+        )
         and Evidence.number(inventory, "large_constant_functions") == 1_500.
 
 pub load(root: String): Result[Json, Bool] ->

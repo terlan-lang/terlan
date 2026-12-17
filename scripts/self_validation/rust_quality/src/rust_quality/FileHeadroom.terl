@@ -647,13 +647,19 @@ pub self_test(): Bool ->
     let target = contains(validate(many_sources, actual_rows(many_sources), true), "headroom target");
     let within_hard_limit =
         List.length(
-    hard_limit_findings_at(
-        List[RustSource](
-            SourceInventory.fixture_source("crates/x/src/lib.rs", "", "implementation", 999, 1_000),
-        ),
-        List[String](),
-    ),
-) == 0;
+            hard_limit_findings_at(
+                List[RustSource](
+                    SourceInventory.fixture_source(
+                        "crates/x/src/lib.rs",
+                        "",
+                        "implementation",
+                        999,
+                        1_000,
+                    ),
+                ),
+                List[String](),
+            ),
+        ) == 0;
     let exceeds_hard_limit =
         contains(
             hard_limit_findings_at(

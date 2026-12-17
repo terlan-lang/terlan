@@ -226,21 +226,21 @@ declaration_counts(declarations: List[StringFieldRow], totals: Coverage): Covera
                 Coverage(
                     modules = totals.modules,
                     structs = totals.structs + if {
-    kind == "struct" -> 1;
-    _ -> 0
-},
+                        kind == "struct" -> 1;
+                        _ -> 0
+                    },
                     shapes = totals.shapes + if {
-    kind == "shape" -> 1;
-    _ -> 0
-},
+                        kind == "shape" -> 1;
+                        _ -> 0
+                    },
                     functions = totals.functions + if {
-    kind == "function" -> 1;
-    _ -> 0
-},
+                        kind == "function" -> 1;
+                        _ -> 0
+                    },
                     methods = totals.methods + if {
-    kind == "method" -> 1;
-    _ -> 0
-},
+                        kind == "method" -> 1;
+                        _ -> 0
+                    },
                     tests = totals.tests,
                     native_boundary_capabilities = totals.native_boundary_capabilities,
                     packages = totals.packages,
@@ -262,9 +262,9 @@ module_total(module_value: NestedStringFieldRow, totals: Coverage): Coverage ->
             functions = totals.functions,
             methods = totals.methods,
             tests = totals.tests + if {
-    String.ends_with(name, "Test") -> 1;
-    _ -> 0
-},
+                String.ends_with(name, "Test") -> 1;
+                _ -> 0
+            },
             native_boundary_capabilities = totals.native_boundary_capabilities,
             packages = totals.packages,
         );
@@ -606,7 +606,10 @@ pub cli_help(compiler: String, cwd: String, installed: String, version: String):
 pub validate_readme(path: String, version: String): Bool ->
     case read_text(path) {
         Ok(source) ->
-            String.contains(source, String.append("Current version: `", String.append(version, "`")))
+            String.contains(
+                source,
+                String.append("Current version: `", String.append(version, "`")),
+            )
                 and String.contains(source, "terlan-vm");
         Err(_reason) -> false
     }.
@@ -727,9 +730,9 @@ validate_hrefs_count(page: String, site: String, hrefs: List[String], count: Int
                     site,
                     rest,
                     count + if {
-    external_href(href_target(href)) or href_file(href_target(href)) == "" -> 0;
-    _ -> 1
-},
+                        external_href(href_target(href)) or href_file(href_target(href)) == "" -> 0;
+                        _ -> 1
+                    },
                 )
             }
     }.

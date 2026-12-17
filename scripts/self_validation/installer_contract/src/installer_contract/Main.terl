@@ -175,7 +175,11 @@ dry_run_output_holds(item: InstallerCase, output: String): Bool ->
         and output_has(output, "os", item.os)
         and output_has(output, "arch", item.arch)
         and output_has(output, "artifact", item.artifact)
-        and output_has(output, "url", String.append("https://example.invalid/releases/v9.9.9/", item.artifact))
+        and output_has(
+            output,
+            "url",
+            String.append("https://example.invalid/releases/v9.9.9/", item.artifact),
+        )
         and output_has(output, "install_dir", "/tmp/terlan-bin").
 
 pub release_artifact_mapping_covers_every_public_platform(): Bool ->
@@ -609,13 +613,13 @@ cleanup_and_continue(root: String, workspace: String, remaining: List[InstallerC
 
 installed_layout_holds(workspace: String, install: String): Bool ->
     executables_hold(
-    [
-        child(install, "terlc"),
-        child(install, "terlan-vm"),
-        child(install, "terlan-native-worker"),
-        child(install, "terlan-lsp"),
-    ],
-)
+        [
+            child(install, "terlc"),
+            child(install, "terlan-vm"),
+            child(install, "terlan-native-worker"),
+            child(install, "terlan-lsp"),
+        ],
+    )
         and exists(child(workspace, "install/share/terlan/std/core/Unit.terl")).
 
 executables_hold(paths: List[String]): Bool ->

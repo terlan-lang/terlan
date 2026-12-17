@@ -124,9 +124,9 @@ lane_owners_hold(source: String): Bool ->
 @pure
 artifacts_hold(source: String): Bool ->
     String.starts_with(
-    source,
-    "path\tstatus\ttheorem_scope\ttargeted_manifests\texpected_exit\tstderr_class\treplay_metadata\tremediation_plan\n",
-)
+        source,
+        "path\tstatus\ttheorem_scope\ttargeted_manifests\texpected_exit\tstderr_class\treplay_metadata\tremediation_plan\n",
+    )
         and not String.contains(source, "\tstale\t")
         and not String.contains(source, "\tincomplete\t")
         and not String.contains(source, "\tstopped\t").
@@ -134,81 +134,84 @@ artifacts_hold(source: String): Bool ->
 obligation_holds(root: String, source: String): Bool ->
     valid_json(source)
         and contains_all(
-    source,
-    [
-        "\"schema\": \"terlan.lean-proof-obligations.v1\"",
-        "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
-        "\"proof_family_id\": \"typed-coreir-preservation\"",
-        "\"proof_status\": \"stale\"",
-        "\"classification\": \"soundness_gap\"",
-        "\"feature_class\": \"coreir\"",
-        "\"lane_id\": \"coreir\"",
-        "\"source_contract\": \"docs/compiler/type_spec/terlan_core_typing_spec.toml\"",
-    ],
-)
+            source,
+            [
+                "\"schema\": \"terlan.lean-proof-obligations.v1\"",
+                "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
+                "\"proof_family_id\": \"typed-coreir-preservation\"",
+                "\"proof_status\": \"stale\"",
+                "\"classification\": \"soundness_gap\"",
+                "\"feature_class\": \"coreir\"",
+                "\"lane_id\": \"coreir\"",
+                "\"source_contract\": \"docs/compiler/type_spec/terlan_core_typing_spec.toml\"",
+            ],
+        )
         and exists(root_path(root, "docs/compiler/type_spec/terlan_core_typing_spec.toml")).
 
 case_holds(source: String): Bool ->
     valid_json(source)
         and contains_all(
-    source,
-    [
-        "\"schema\": \"terlan.lean-counterexample.v1\"",
-        "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
-        "\"feature_class\": \"coreir\"",
-        "\"module\": \"bench_lean_counterexample_typed_coreir_return_type\"",
-        "\"visibility\": \"pub\"",
-        "\"name\": \"bad\"",
-        "\"name\": \"X\"",
-        "\"type\": \"Int\"",
-        "\"return_type\": \"Binary\"",
-        "\"kind\": \"binary_add\"",
-        "\"left\": \"X\"",
-        "\"right\": 1",
-        "\"counterexample_lexeme\": \"X + 1\"",
-        "\"harness\": \"terlc_check\"",
-        "\"namespace\": \"bench_lean_counterexample\"",
-        "\"expected_exit\": \"nonzero\"",
-        "\"error[type_mismatch]\"",
-        "\"expected: Binary\"",
-        "\"found:    Int\"",
-        "\"classification\": \"soundness_gap\"",
-        "\"severity\": \"high\"",
-        "\"lane_id\": \"coreir\"",
-        "\"resolution_status\": \"regression_guarded\"",
-        "\"blocker_plan\": \"lean-proof-counterexample-check\"",
-    ],
-).
+            source,
+            [
+                "\"schema\": \"terlan.lean-counterexample.v1\"",
+                "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
+                "\"feature_class\": \"coreir\"",
+                "\"module\": \"bench_lean_counterexample_typed_coreir_return_type\"",
+                "\"visibility\": \"pub\"",
+                "\"name\": \"bad\"",
+                "\"name\": \"X\"",
+                "\"type\": \"Int\"",
+                "\"return_type\": \"Binary\"",
+                "\"kind\": \"binary_add\"",
+                "\"left\": \"X\"",
+                "\"right\": 1",
+                "\"counterexample_lexeme\": \"X + 1\"",
+                "\"harness\": \"terlc_check\"",
+                "\"namespace\": \"bench_lean_counterexample\"",
+                "\"expected_exit\": \"nonzero\"",
+                "\"error[type_mismatch]\"",
+                "\"expected: Binary\"",
+                "\"found:    Int\"",
+                "\"classification\": \"soundness_gap\"",
+                "\"severity\": \"high\"",
+                "\"lane_id\": \"coreir\"",
+                "\"resolution_status\": \"regression_guarded\"",
+                "\"blocker_plan\": \"lean-proof-counterexample-check\"",
+            ],
+        ).
 
 vm_fixture_holds(source: String): Bool ->
     valid_json(source)
         and contains_all(
-    source,
-    [
-        "\"schema\": \"terlan.vm-counterexample-fixture.v1\"",
-        "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
-        "\"feature_class\": \"coreir\"",
-        "\"lane_id\": \"coreir\"",
-        "\"source_fixture\": \"proofs/lean/counterexamples/fixtures/terlc/typed-coreir-return-type-preservation.terl\"",
-        "\"harness\": \"terlc_check\"",
-        "\"expected_exit\": \"nonzero\"",
-    ],
-).
+            source,
+            [
+                "\"schema\": \"terlan.vm-counterexample-fixture.v1\"",
+                "\"theorem_id\": \"typed-coreir-return-type-preservation\"",
+                "\"feature_class\": \"coreir\"",
+                "\"lane_id\": \"coreir\"",
+                "\"source_fixture\": \"proofs/lean/counterexamples/fixtures/terlc/typed-coreir-return-type-preservation.terl\"",
+                "\"harness\": \"terlc_check\"",
+                "\"expected_exit\": \"nonzero\"",
+            ],
+        ).
 
 @pure
 proof_binding_holds(accepted: String, current: String): Bool ->
     contains_all(
-    accepted,
-    ["Slice 12\tcoreir\tcompiler\tproof_current", "slice_id\tfeature_class\towner\tcoverage_status"],
-)
+        accepted,
+        [
+            "Slice 12\tcoreir\tcompiler\tproof_current",
+            "slice_id\tfeature_class\towner\tcoverage_status",
+        ],
+    )
         and contains_all(
-    current,
-    [
-        "\"slice_id\": \"Slice 12\"",
-        "\"lane_id\": \"coreir\"",
-        "\"coverage_status\": \"proof_current\"",
-    ],
-).
+            current,
+            [
+                "\"slice_id\": \"Slice 12\"",
+                "\"lane_id\": \"coreir\"",
+                "\"coverage_status\": \"proof_current\"",
+            ],
+        ).
 
 @pure
 baseline_holds(source: String): Bool ->
@@ -446,9 +449,9 @@ pub unsafe_proof_promotion_is_rejected(): Bool ->
 @pure
 promotion_holds(prior: String, current: String, severity: String, resolution: String): Bool ->
     not (prior == "proof_in_progress"
-    and current == "proof_current"
-    and severity == "high"
-    and resolution == "unresolved").
+        and current == "proof_current"
+        and severity == "high"
+        and resolution == "unresolved").
 
 @test
 pub repository_counterexample_contract_holds(): Bool ->

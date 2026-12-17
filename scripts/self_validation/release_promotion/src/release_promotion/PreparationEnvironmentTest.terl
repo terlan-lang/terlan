@@ -31,9 +31,9 @@ count_key(entries: List[EnvironmentEntry], key: String): Int ->
         [] -> 0;
         [entry | rest] ->
             if {
-    entry.key == key -> 1;
-    _ -> 0
-} + count_key(rest, key)
+                entry.key == key -> 1;
+                _ -> 0
+            } + count_key(rest, key)
     }.
 
 unique_controls(keys: List[String], entries: List[EnvironmentEntry]): Bool ->
@@ -41,9 +41,9 @@ unique_controls(keys: List[String], entries: List[EnvironmentEntry]): Bool ->
         [] -> true;
         [key | rest] ->
             count_key(entries, key) == (case Environment.get(key) {
-    None -> 0;
-    Some(_) -> 1
-})
+                None -> 0;
+                Some(_) -> 1
+            })
                 and unique_controls(rest, entries)
     }.
 

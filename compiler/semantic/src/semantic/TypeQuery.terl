@@ -61,9 +61,9 @@ parent(
                     _ -> found.row
                 },
                 matches = found.matches + if {
-    matching -> 1;
-    _ -> 0
-},
+                    matching -> 1;
+                    _ -> 0
+                },
                 used = found.used + 1,
             );
         parent(rows, name, index + 1, count, next, maximum)
@@ -265,9 +265,9 @@ scan(
                     _ -> found.row
                 },
                 matches = found.matches + if {
-    matching -> 1;
-    _ -> 0
-},
+                    matching -> 1;
+                    _ -> 0
+                },
                 used = found.used + 1,
             );
         scan(rows, name, qualified, index + 1, count, next, maximum)

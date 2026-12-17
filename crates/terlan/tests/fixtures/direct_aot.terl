@@ -466,7 +466,9 @@ pub nested_branch_yield(outer: Bool, inner: Bool): Int ->
     }.
 
 pub short_circuit_yield(left: Bool, right: Bool): Bool ->
-    left and (Process.yield_now(); right).
+    left
+        and (Process.yield_now();
+        right).
 
 pub yield_then_branch(flag: Bool): Int ->
     Process.yield_now();
@@ -539,16 +541,24 @@ pub nested_yield_condition(outer: Bool, inner: Bool): Int ->
     }.
 
 pub yield_short_circuit_left(left: Bool, right: Bool): Bool ->
-    (Process.yield_now(); left) and right.
+    (Process.yield_now();
+    left)
+        and right.
 
 pub yield_short_circuit_left_guard(left: Bool): Bool ->
-    (Process.yield_now(); left) and 1 div 0 == 0.
+    (Process.yield_now();
+    left)
+        and 1 div 0 == 0.
 
 pub yield_short_circuit_or_left(left: Bool, right: Bool): Bool ->
-    (Process.yield_now(); left) or right.
+    (Process.yield_now();
+    left)
+        or right.
 
 pub yield_short_circuit_or_guard(left: Bool): Bool ->
-    (Process.yield_now(); left) or 1 div 0 == 0.
+    (Process.yield_now();
+    left)
+        or 1 div 0 == 0.
 
 pub yield_condition_only(flag: Bool): Int ->
     if {
@@ -557,68 +567,88 @@ pub yield_condition_only(flag: Bool): Int ->
 
 pub yield_comparison_condition(value: Int): Int ->
     if {
-        (Process.yield_now(); value) > 10 -> 51;
+        (Process.yield_now();
+        value) > 10 -> 51;
         _ -> 52
     }.
 
 pub yield_not_condition(flag: Bool): Int ->
     if {
-        not (Process.yield_now(); flag) -> 53;
+        not (Process.yield_now();
+        flag) -> 53;
         _ -> 54
     }.
 
 pub yield_and_rhs(left: Bool, right: Bool): Int ->
     if {
-        left and (Process.yield_now(); right) -> 55;
+        left
+            and (Process.yield_now();
+            right) -> 55;
         _ -> 56
     }.
 
 pub yield_or_rhs(left: Bool, right: Bool): Int ->
     if {
-        left or (Process.yield_now(); right) -> 57;
+        left
+            or (Process.yield_now();
+            right) -> 57;
         _ -> 58
     }.
 
 pub yield_and_rhs_only(left: Bool, right: Bool): Int ->
     if {
-        left and (Process.yield_now(); right) -> 59
+        left
+            and (Process.yield_now();
+            right) -> 59
     }.
 
 pub yield_and_rhs_then_body(left: Bool, right: Bool): Int ->
     if {
-        left and (Process.yield_now(); right) -> (Process.yield_now(); 60);
+        left
+            and (Process.yield_now();
+            right) -> (Process.yield_now(); 60);
         _ -> 61
     }.
 
 pub yield_or_rhs_then_body(left: Bool, right: Bool): Int ->
     if {
-        left or (Process.yield_now(); right) -> (Process.yield_now(); 74);
+        left
+            or (Process.yield_now();
+            right) -> (Process.yield_now(); 74);
         _ -> 75
     }.
 
 pub yield_nested_and_rhs(first: Bool, second: Bool, third: Bool): Int ->
     if {
-        first and (second and (Process.yield_now(); third)) -> 62;
+        first
+            and (second
+                and (Process.yield_now();
+                third)) -> 62;
         _ -> 63
     }.
 
 pub checked_before_yield_rhs(divisor: Int, flag: Bool): Int ->
     if {
-        1 div divisor > 0 and (Process.yield_now(); flag) -> 64;
+        1 div divisor > 0
+            and (Process.yield_now();
+            flag) -> 64;
         _ -> 65
     }.
 
 pub yield_eager_right_condition(divisor: Int, value: Int): Int ->
     if {
-        1 div divisor > (Process.yield_now(); value) -> 68;
+        1 div divisor > (Process.yield_now();
+        value) -> 68;
         _ -> 69
     }.
 
 pub yield_eager_value(divisor: Int, value: Int): Int ->
-    1 div divisor + (Process.yield_now(); value).
+    1 div divisor + (Process.yield_now();
+    value).
 
 pub yield_unary_value(value: Int): Int ->
-    -(Process.yield_now(); value).
+    -(Process.yield_now();
+    value).
 
 pub yield_second_call_argument(divisor: Int, value: Int): Int ->
     add(1 div divisor, (Process.yield_now(); value)).
@@ -746,16 +776,20 @@ pub non_tail_two_calls(first: Bool, second: Bool): Int ->
     branch_yield(first) + branch_yield(second).
 
 pub call_then_direct_yield(flag: Bool, value: Int): Int ->
-    branch_yield(flag) + (Process.yield_now(); value).
+    branch_yield(flag) + (Process.yield_now();
+    value).
 
 pub call_then_direct_yield_completes(): Bool ->
-    branch_yield(false) + (Process.yield_now(); 3) == 10.
+    branch_yield(false) + (Process.yield_now();
+    3) == 10.
 
 pub call_then_direct_yield_suspends(): Bool ->
-    branch_yield(true) + (Process.yield_now(); 3) == 44.
+    branch_yield(true) + (Process.yield_now();
+    3) == 44.
 
 pub direct_yield_then_call(value: Int, flag: Bool): Int ->
-    (Process.yield_now(); value) + branch_yield(flag).
+    (Process.yield_now();
+    value) + branch_yield(flag).
 
 pub non_tail_eight_calls(
     a: Bool,

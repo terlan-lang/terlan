@@ -88,7 +88,9 @@ host_abi(): HostAbi ->
     HostAbi(
         valid = architecture != ""
             and object_format != ""
-            and (operating_system == "linux" or operating_system == "darwin" or operating_system == "windows"),
+            and (operating_system == "linux"
+                or operating_system == "darwin"
+                or operating_system == "windows"),
         object_format = object_format,
         architecture = architecture,
         operating_system = operating_system,
@@ -629,14 +631,14 @@ check_forged_abi_fields(
         [] -> true;
         [field | rest] ->
             check_native_mutation(
-    archive,
-    temporary,
-    root,
-    vm,
-    String.append("forged-", field),
-    field,
-    String.append("forged-", field),
-)
+                archive,
+                temporary,
+                root,
+                vm,
+                String.append("forged-", field),
+                field,
+                String.append("forged-", field),
+            )
                 and check_forged_abi_fields(archive, temporary, root, vm, rest)
     }.
 
@@ -694,12 +696,12 @@ check_negative_packages(archive: String, temporary: String, root: String, vm: St
         and renamed_json
         and stale_descriptor
         and check_forged_abi_fields(
-    archive,
-    temporary,
-    root,
-    vm,
-    ["object_format", "architecture", "operating_system", "calling_convention"],
-).
+            archive,
+            temporary,
+            root,
+            vm,
+            ["object_format", "architecture", "operating_system", "calling_convention"],
+        ).
 
 finish_temporary(temporary: String, passed: Bool): Bool ->
     case remove_all(temporary) {

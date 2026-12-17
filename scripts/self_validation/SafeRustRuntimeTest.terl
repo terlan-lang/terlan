@@ -17,11 +17,14 @@ pub repository_safe_rust_holds(root: String): Bool ->
     case {cargo, source, summaries} {
         {Ok(cargo_text), Ok(source_files), Ok(summary_files)} ->
             let bins = cargo_bin_paths(String.split(cargo_text, "\n"), false, root);
-            required_root_safe(root_path(root, "crates/terlan/src/runtime/native/mod.rs"), source_files)
+            required_root_safe(
+                root_path(root, "crates/terlan/src/runtime/native/mod.rs"),
+                source_files,
+            )
                 and required_root_safe(
-    root_path(root, "crates/terlan/src/runtime/native_boundary/mod.rs"),
-    source_files,
-)
+                    root_path(root, "crates/terlan/src/runtime/native_boundary/mod.rs"),
+                    source_files,
+                )
                 and required_roots_safe(bins, source_files)
                 and generated_boundaries_safe(summary_files);
         _ -> false
@@ -115,25 +118,25 @@ pub policy_requires_deny_on_audited_native_worker(): Bool ->
 @test
 pub policy_rejects_comment_before_attribute(): Bool ->
     not root_policy_holds(
-    "./crates/terlan/src/quality/main.rs",
-    "// unsafe policy follows\n#![forbid(unsafe_code)]\n",
-).
+        "./crates/terlan/src/quality/main.rs",
+        "// unsafe policy follows\n#![forbid(unsafe_code)]\n",
+    ).
 
 @test
 pub cargo_bin_parser_finds_only_bin_sections(): Bool ->
     cargo_bin_paths(
-    [
-        "[package]",
-        "path = \"ignored.rs\"",
-        "[[bin]]",
-        "name = \"terlc\"",
-        "path = \"src/compiler/main.rs\"",
-        "[features]",
-        "path = \"also-ignored.rs\"",
-    ],
-    false,
-    ".",
-) == ["crates/terlan/src/compiler/main.rs"].
+        [
+            "[package]",
+            "path = \"ignored.rs\"",
+            "[[bin]]",
+            "name = \"terlc\"",
+            "path = \"src/compiler/main.rs\"",
+            "[features]",
+            "path = \"also-ignored.rs\"",
+        ],
+        false,
+        ".",
+    ) == ["crates/terlan/src/compiler/main.rs"].
 
 pub main(): Unit ->
     if {

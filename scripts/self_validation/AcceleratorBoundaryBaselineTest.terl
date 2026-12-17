@@ -289,7 +289,10 @@ pub classification_contract_rejects_production_leaks(): Bool ->
     classification_is("Makefile", "build-gate")
         and classification_is("tools/check_cuda.py", "quality-tool")
         and classification_is("crates/terlan/src/quality/cuda.rs", "quality-gate")
-        and classification_is("crates/terlan/src/compiler/accelerator/aot/llvm_nvptx.rs", "backend-adapter")
+        and classification_is(
+            "crates/terlan/src/compiler/accelerator/aot/llvm_nvptx.rs",
+            "backend-adapter",
+        )
         and classification_is("crates/terlan/src/runtime/cuda_test.rs", "test-fixture")
         and classification_is_absent("crates/terlan/src/compiler/cuda.rs").
 

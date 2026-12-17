@@ -173,10 +173,11 @@ harness_case(compiler: String, root: String, output: String): Bool ->
         );
     Evidence.text(completion, "status") == "passed"
         and (case load(path) {
-    Some(report) ->
-        Evidence.test_report(report, test_names()) and Evidence.compiled_sources(report, source);
-    _ -> false
-}).
+            Some(report) ->
+                Evidence.test_report(report, test_names())
+                    and Evidence.compiled_sources(report, source);
+            _ -> false
+        }).
 
 row(id: String, status: String, reason: String): Json ->
     Json.object()
@@ -457,12 +458,12 @@ pub run(compiler: String, selector: String, output: String): Bool ->
         save(String.append(output, "/inputs.json"), inputs)
             and save(String.append(output, "/cases.json"), cases)
             and save(
-    String.append(output, "/diagnostics.json"),
-    if {
-        passed -> Json.array();
-        _ -> cases
-    },
-)
+                String.append(output, "/diagnostics.json"),
+                if {
+                    passed -> Json.array();
+                    _ -> cases
+                },
+            )
             and save(String.append(output, "/artifacts.json"), artifacts)
             and save(String.append(output, "/timings.json"), timings)
             and save(String.append(output, "/report.json"), report);

@@ -35,15 +35,15 @@ safe_root(root: String): Bool ->
     root != ""
         and root != "/"
         and OwnerStorage.command(
-    root,
-    "/bin/sh",
-    [
-        "-c",
-        "test \"$(/usr/bin/realpath -e -- \"$1\")\" = \"$1\" && test -d \"$1/target\" && test ! -L \"$1/target\" && test -d \"$1/target/publication-downloads\" && test ! -L \"$1/target/publication-downloads\"",
-        "publication-cache-root",
-        root,
-    ],
-).
+            root,
+            "/bin/sh",
+            [
+                "-c",
+                "test \"$(/usr/bin/realpath -e -- \"$1\")\" = \"$1\" && test -d \"$1/target\" && test ! -L \"$1/target\" && test -d \"$1/target/publication-downloads\" && test ! -L \"$1/target/publication-downloads\"",
+                "publication-cache-root",
+                root,
+            ],
+        ).
 
 generation(root: String, key: String): Result[Generation, String] ->
     let path = OwnerStorage.child(cache_root(root), key);
@@ -116,9 +116,9 @@ partial_suffix(value: String, index: Int): Bool ->
     if {
         index == 6 -> true;
         _ -> String.contains(
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-    value.utf8_slice(index, 1),
-)
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+            value.utf8_slice(index, 1),
+        )
             and partial_suffix(value, index + 1)
     }.
 

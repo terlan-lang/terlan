@@ -345,16 +345,16 @@ pub entry(): Bool ->
         "sleep" ->
             log("sleep")
                 and if {
-    mode() == "drift" -> write("drifted", "1");
-    mode() == "submit-waiting" -> write("published", "1");
-    _ -> true
-};
+                    mode() == "drift" -> write("drifted", "1");
+                    mode() == "submit-waiting" -> write("published", "1");
+                    _ -> true
+                };
         "make" ->
             log(arg(3))
                 and if {
-    mode() == "prepare-failed" -> false;
-    arg(3) == "publish-upload" or arg(3) == "publish-tag" -> write("published", "1");
-    _ -> arg(3) == "publish-prepare"
-};
+                    mode() == "prepare-failed" -> false;
+                    arg(3) == "publish-upload" or arg(3) == "publish-tag" -> write("published", "1");
+                    _ -> arg(3) == "publish-prepare"
+                };
         _ -> false
     }.

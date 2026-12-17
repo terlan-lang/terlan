@@ -235,7 +235,11 @@ pub cursor_is_bound_to_question_and_detects_storage_tampering(): Bool ->
             Err(reason) -> reason.code == "semantic.cursor.context";
             _ -> false
         };
-    let changed = File.write_text(context.store + "/query-cursors/" + id.utf8_slice(2, 64) + "/cursor.json", "{}") == Ok(Unit);
+    let changed =
+        File.write_text(
+            context.store + "/query-cursors/" + id.utf8_slice(2, 64) + "/cursor.json",
+            "{}",
+        ) == Ok(Unit);
     let corrupt =
         case run(context, entity, "references", 16_384, 5, cursor) {
             Err(reason) -> reason.code == "semantic.cursor.corrupt";
@@ -346,8 +350,10 @@ pub inferred_types_keep_nested_shadowed_bindings_distinct(): Bool ->
             and text(second_result, "status") == "complete"
             and text(first, "entity_id") != text(second, "entity_id")
             and Json.to_string(first_binding) != Json.to_string(second_binding)
-            and (text(first_type, "display_type") == "Int" and text(second_type, "display_type") == "Bool"
-    or text(first_type, "display_type") == "Bool" and text(second_type, "display_type") == "Int");
+            and (text(first_type, "display_type") == "Int"
+                and text(second_type, "display_type") == "Bool"
+                or text(first_type, "display_type") == "Bool"
+                    and text(second_type, "display_type") == "Int");
     let cleaned = clean(context);
     distinct and cleaned.
 

@@ -131,17 +131,17 @@ pub run(binary: String, directory: String): Json ->
                     and _saved == Ok(Unit)
                     and Hash.sha256_file(binary) == Ok(binary_digest)
                     and (case response(output.frames, 2) {
-    Some(message) ->
-        when {
-            Ok(edit) <- message.get("result");
-            Ok(changes) <- edit.get("changes");
-            Ok(edits) <- changes.get(uri)
-        } else {
-            _ -> false
-        };
-        edits_hold(edits);
-    None -> false
-});
+                        Some(message) ->
+                            when {
+                                Ok(edit) <- message.get("result");
+                                Ok(changes) <- edit.get("changes");
+                                Ok(edits) <- changes.get(uri)
+                            } else {
+                                _ -> false
+                            };
+                            edits_hold(edits);
+                        None -> false
+                    });
             result
                 .put(
                     "status",

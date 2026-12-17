@@ -85,7 +85,8 @@ ids_are_sorted_unique(symbols: Json, index: Int, count: Int, previous: String): 
             _ -> false
         };
         previous == ""
-            or String.compare(previous, id) == Lt and ids_are_sorted_unique(symbols, index + 1, count, id)
+            or String.compare(previous, id) == Lt
+                and ids_are_sorted_unique(symbols, index + 1, count, id)
     }.
 
 array_nonempty(value: Json, name: String): Bool ->

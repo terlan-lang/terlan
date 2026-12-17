@@ -174,12 +174,12 @@ pub case_result_constructors_match_both_shapes(): Bool ->
         };
     let failure =
         (when {
-    Err(reason) <- Err(Ready);
-    Ready <- reason
-} else {
-    _ -> 0
-};
-1);
+            Err(reason) <- Err(Ready);
+            Ready <- reason
+        } else {
+            _ -> 0
+        };
+        1);
     assert_equal(43, success + failure).
 
 @test

@@ -216,10 +216,10 @@ pub report_holds(report: Json): Bool ->
         {Some("terlan.cuda-package-execution.v2"), Some(execution), Some(resources)} ->
             json_false_field(resources, "device_pointer_exposed")
                 and (case json_string_field(execution, "status") {
-    Some("skip") -> true;
-    Some("passed") -> passed_execution_holds(execution);
-    _ -> false
-});
+                    Some("skip") -> true;
+                    Some("passed") -> passed_execution_holds(execution);
+                    _ -> false
+                });
         _ -> false
     }.
 
@@ -465,32 +465,32 @@ pub passed_report_requires_all_smoke_operations(): Bool ->
 @test
 pub passed_report_requires_exact_dtype_order(): Bool ->
     not report_text_holds(
-    String.replace(
-        valid_passed_report(),
-        "[\"bool\",\"f32\",\"f64\",\"i32\",\"i64\",\"u8\"]",
-        "[\"f32\",\"bool\",\"f64\",\"i32\",\"i64\",\"u8\"]",
-    ),
-).
+        String.replace(
+            valid_passed_report(),
+            "[\"bool\",\"f32\",\"f64\",\"i32\",\"i64\",\"u8\"]",
+            "[\"f32\",\"bool\",\"f64\",\"i32\",\"i64\",\"u8\"]",
+        ),
+    ).
 
 @test
 pub device_pointer_exposure_is_rejected(): Bool ->
     not report_text_holds(
-    String.replace(
-        valid_passed_report(),
-        "\"device_pointer_exposed\":false",
-        "\"device_pointer_exposed\":true",
-    ),
-).
+        String.replace(
+            valid_passed_report(),
+            "\"device_pointer_exposed\":false",
+            "\"device_pointer_exposed\":true",
+        ),
+    ).
 
 @test
 pub unknown_report_schema_is_rejected(): Bool ->
     not report_text_holds(
-    String.replace(
-        valid_passed_report(),
-        "terlan.cuda-package-execution.v2",
-        "terlan.cuda-package-execution.v3",
-    ),
-).
+        String.replace(
+            valid_passed_report(),
+            "terlan.cuda-package-execution.v2",
+            "terlan.cuda-package-execution.v3",
+        ),
+    ).
 
 @test
 pub ecosystem_dependency_roots_are_siblings_of_cuda_package(): Bool ->

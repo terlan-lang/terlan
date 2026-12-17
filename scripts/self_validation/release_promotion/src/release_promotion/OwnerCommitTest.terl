@@ -173,21 +173,36 @@ advance(root: String, phase: String): Bool ->
         };
         _ -> OwnerCommit.publish_file(root, staged(), owner.output, output)
             and if {
-    phase == "output" -> true;
-    phase == "corrupt-final" -> case File.write_text(OwnerStorage.child(root, owner.output), "corrupt") {
-        Ok(_written) -> true;
-        _ -> false
-    };
-    _ -> OwnerCommit.publish_file(root, second(), "target/quality/second.json", second_output)
-        and if {
-    phase == "second" -> true;
-    _ -> OwnerCommit.publish_file(root, third(), "target/quality/third.json", third_output)
-        and if {
-    phase == "third" -> true;
-    _ -> OwnerCommit.publish_file(root, native(), PreparationOwner.activity_path(owner), log)
-}
-}
-}
+                phase == "output" -> true;
+                phase == "corrupt-final" -> case File.write_text(OwnerStorage.child(root, owner.output), "corrupt") {
+                    Ok(_written) -> true;
+                    _ -> false
+                };
+                _ -> OwnerCommit.publish_file(
+                    root,
+                    second(),
+                    "target/quality/second.json",
+                    second_output,
+                )
+                    and if {
+                        phase == "second" -> true;
+                        _ -> OwnerCommit.publish_file(
+                            root,
+                            third(),
+                            "target/quality/third.json",
+                            third_output,
+                        )
+                            and if {
+                                phase == "third" -> true;
+                                _ -> OwnerCommit.publish_file(
+                                    root,
+                                    native(),
+                                    PreparationOwner.activity_path(owner),
+                                    log,
+                                )
+                            }
+                    }
+            }
     }.
 
 verify(root: String, phase: String): Bool ->
@@ -197,9 +212,9 @@ verify(root: String, phase: String): Bool ->
         Ok(calls) <- File.read_text(OwnerStorage.child(root, "calls"));
         true <-
             calls == if {
-    phase == "changed-input" or phase == "changed-input-fails" -> "run\nrun\n";
-    _ -> "run\n"
-};
+                phase == "changed-input" or phase == "changed-input-fails" -> "run\nrun\n";
+                _ -> "run\n"
+            };
         Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
         Some(outcome) <- OwnerStorage.text(ledger, "outcome")
     } else {

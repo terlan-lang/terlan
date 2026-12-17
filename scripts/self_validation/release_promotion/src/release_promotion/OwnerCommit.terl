@@ -156,10 +156,16 @@ pub publish_file(root: String, staged: String, destination: String, expected: Js
         Ok(_size) ->
             matches(root, staged, destination, expected)
                 and OwnerStorage.command(
-    root,
-    "/usr/bin/mv",
-    ["-f", "-T", "--", OwnerStorage.child(root, staged), OwnerStorage.child(root, destination)],
-)
+                    root,
+                    "/usr/bin/mv",
+                    [
+                        "-f",
+                        "-T",
+                        "--",
+                        OwnerStorage.child(root, staged),
+                        OwnerStorage.child(root, destination),
+                    ],
+                )
     }.
 
 ready(root: String, staged: String, destination: String, expected: Json): Bool ->
@@ -204,9 +210,9 @@ ready_all(root: String, values: List[Publication], expected: Json, index: Int): 
                 _ -> false
             };
             if {
-    value.directory -> OwnerDirectory.ready(root, value.staged, value.destination, output);
-    _ -> ready(root, value.staged, value.destination, output)
-}
+                value.directory -> OwnerDirectory.ready(root, value.staged, value.destination, output);
+                _ -> ready(root, value.staged, value.destination, output)
+            }
                 and ready_all(root, rest, expected, index + 1)
     }.
 
@@ -220,9 +226,9 @@ publish_all(root: String, values: List[Publication], expected: Json, index: Int)
                 _ -> false
             };
             if {
-    value.directory -> OwnerDirectory.publish(root, value.staged, value.destination, output);
-    _ -> publish_file(root, value.staged, value.destination, output)
-}
+                value.directory -> OwnerDirectory.publish(root, value.staged, value.destination, output);
+                _ -> publish_file(root, value.staged, value.destination, output)
+            }
                 and publish_all(root, rest, expected, index + 1)
     }.
 

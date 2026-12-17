@@ -72,7 +72,10 @@ empty_outcome(code: Json, success: Json, error: Json): Bool ->
 error_name(reason: String, offset: Int): Bool ->
     if {
         offset == reason.byte_size() -> offset > 0;
-        _ -> contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", reason.utf8_slice(offset, 1))
+        _ -> contains(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+            reason.utf8_slice(offset, 1),
+        )
             and error_name(reason, offset + 1)
     }.
 
@@ -161,12 +164,12 @@ compatible(previous: Event, event: Event): Bool ->
 transition(previous: Event, event: Event): Bool ->
     not terminal(previous.phase)
         and if {
-    event.phase == "spawned" -> previous.phase == "started" and event.child > 0;
-    event.phase == "spawn_failed" -> previous.phase == "started" and event.child == -1;
-    event.phase == "reaped" -> previous.phase == "spawned" and event.child == previous.child;
-    event.phase == "abandoned" -> event.child == previous.child;
-    _ -> false
-}.
+            event.phase == "spawned" -> previous.phase == "started" and event.child > 0;
+            event.phase == "spawn_failed" -> previous.phase == "started" and event.child == -1;
+            event.phase == "reaped" -> previous.phase == "spawned" and event.child == previous.child;
+            event.phase == "abandoned" -> event.child == previous.child;
+            _ -> false
+        }.
 
 save(inventory: ProcessInventory, event: Event, fresh: Bool): ProcessInventory ->
     let attempts = inventory.attempts;

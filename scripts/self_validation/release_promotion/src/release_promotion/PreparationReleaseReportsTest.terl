@@ -81,19 +81,25 @@ bound_parent(root: String): Bool ->
     count == 7
         and path_count(dependencies, "target/quality/tvm-managed-list-profile.json", 0, count) == 1
         and path_count(
-    dependencies,
-    String.concat(["target/quality/preparation/", identity.revision, "/managed-list-profile.json"]),
-    0,
-    count,
-) == 1
+            dependencies,
+            String.concat(
+                ["target/quality/preparation/", identity.revision, "/managed-list-profile.json"],
+            ),
+            0,
+            count,
+        ) == 1
         and path_count(
-    dependencies,
-    String.concat(
-        ["target/quality/preparation/", identity.revision, "/managed-list-profile.native.jsonl"],
-    ),
-    0,
-    count,
-) == 1.
+            dependencies,
+            String.concat(
+                [
+                    "target/quality/preparation/",
+                    identity.revision,
+                    "/managed-list-profile.native.jsonl",
+                ],
+            ),
+            0,
+            count,
+        ) == 1.
 
 exercise(root: String, origin: String, vm: String, image: String): Bool ->
     let aot = OwnerStorage.child(root, "target/quality/tvm-aot-release-closeout-report.json");

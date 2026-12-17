@@ -121,11 +121,11 @@ chronology_module(value: String): Bool ->
     let prior_segment = previous(segments, "");
     chronology_segment(final_segment)
         or digits_at(final_segment, 0)
-    and (prior_segment == "part"
-    or prior_segment == "phase"
-    or prior_segment == "step"
-    or prior_segment == "slice"
-    or prior_segment == "stage")
+            and (prior_segment == "part"
+                or prior_segment == "phase"
+                or prior_segment == "step"
+                or prior_segment == "slice"
+                or prior_segment == "stage")
         or three_digit_suffix(value).
 
 @pure

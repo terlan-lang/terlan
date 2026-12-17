@@ -130,9 +130,9 @@ pub identity(artifact: Json, module_name: String, payload: Json): Result[String,
     };
     Ok(
         "e:" + Hash.sha256_domain_framed(
-    "terlan.semantic.declaration-entity.v1",
-    [text(artifact, "source_name"), module_name, entity_kind, Json.to_string(clean)],
-),
+            "terlan.semantic.declaration-entity.v1",
+            [text(artifact, "source_name"), module_name, entity_kind, Json.to_string(clean)],
+        ),
     ).
 
 /**
@@ -262,7 +262,8 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
     when {
         true <-
             module_name(artifact) != ""
-                and (text(artifact, "status") == "checked" or text(artifact, "status") == "interface_only")
+                and (text(artifact, "status") == "checked"
+                    or text(artifact, "status") == "interface_only")
     } else {
         _ ->
             Err(

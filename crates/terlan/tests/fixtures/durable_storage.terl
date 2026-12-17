@@ -25,9 +25,9 @@ pub durable_replication_is_unsupported(): Bool ->
         and assert_equal(true, DistributedStorage.is_failure(rejected))
         and assert_equal("snapshot_missing", DistributedStorage.kind(missing))
         and assert_equal(
-    DistributedStorage.proof_sequence(before),
-    DistributedStorage.proof_sequence(unchanged),
-).
+            DistributedStorage.proof_sequence(before),
+            DistributedStorage.proof_sequence(unchanged),
+        ).
 
 pub local_storage_lifecycle(): Bool ->
     let policy = DistributedStorage.force_local();
@@ -93,7 +93,10 @@ pub local_storage_lifecycle(): Bool ->
         and assert_equal(2, DistributedStorage.retained_snapshots(compacted))
         and assert_equal("first", DistributedStorage.isolation_checkpoint_id(proof))
         and assert_equal(1, DistributedStorage.isolation_sequence(proof))
-        and assert_equal(DistributedStorage.checksum(view), DistributedStorage.isolation_checksum(proof))
+        and assert_equal(
+            DistributedStorage.checksum(view),
+            DistributedStorage.isolation_checksum(proof),
+        )
         and assert_equal(2, DistributedStorage.actual_schema(schema))
         and assert_equal(2, DistributedStorage.schema_version(schema_proof))
         and assert_equal(3, DistributedStorage.schema_sequence(schema_proof))
@@ -108,11 +111,11 @@ pub local_storage_lifecycle(): Bool ->
         and assert_equal(4, DistributedStorage.proof_sequence(observed))
         and assert_equal(1, DistributedStorage.checkpoint_schema(snapshot))
         and assert_equal(
-    1,
-    DistributedStorage.checkpoint_schema(
-        DistributedStorage.checkpoint("restored", 1, restored.export_snapshot()),
-    ),
-)
+            1,
+            DistributedStorage.checkpoint_schema(
+                DistributedStorage.checkpoint("restored", 1, restored.export_snapshot()),
+            ),
+        )
         and assert_equal(0, DistributedStorage.sequence(independent_open))
         and assert_equal("snapshot_missing", DistributedStorage.kind(independent_missing)).
 
@@ -397,9 +400,9 @@ pub corrupted_checkpoint_is_rejected(): Bool ->
         and assert_true(DistributedStorage.is_failure(corrupted))
         and assert_equal("repair_snapshot", DistributedStorage.recovery_action(corrupted))
         and assert_equal(
-    DistributedStorage.expected_checksum(corrupted),
-    DistributedStorage.checksum(corrupted),
-)
+            DistributedStorage.expected_checksum(corrupted),
+            DistributedStorage.checksum(corrupted),
+        )
         and assert_true(DistributedStorage.checksum(corrupted) > 0)
         and assert_equal(6, DistributedStorage.proof_sequence(sequence))
         and assert_equal("closed", DistributedStorage.kind(closed)).

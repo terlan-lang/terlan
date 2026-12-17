@@ -1149,9 +1149,9 @@ reduction_target(value: Int): Int ->
         value == 0 -> 0;
         _ -> let reduction = (value + 4) / 5;
         value - if {
-    reduction > 1 -> reduction;
-    _ -> 1
-}
+            reduction > 1 -> reduction;
+            _ -> 1
+        }
     }.
 
 @pure

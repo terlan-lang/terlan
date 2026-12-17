@@ -393,9 +393,9 @@ source_function_matches(selection: Selection, row: Json): Bool ->
         };
         let expected =
             count + if {
-    text(payload, "kind") == "method" -> 1;
-    _ -> 0
-};
+                text(payload, "kind") == "method" -> 1;
+                _ -> 0
+            };
         text(source, "function") == text(payload, "name") and arity.as_int() == Ok(expected)
     }.
 
@@ -453,7 +453,10 @@ function_matches(selection: Selection, row: Json): Bool ->
             and Json.to_string(arity) == Json.to_string(owner_arity)
             and text(source, "module") == module_name(selection.artifact)
             and text(source, "function") == text(selection.record, "owner_name")
-            and JsonRules.contains(["function", "const_function", "method"], text(selection.record, "owner_kind"))
+            and JsonRules.contains(
+                ["function", "const_function", "method"],
+                text(selection.record, "owner_kind"),
+            )
     }.
 
 pub core_functions(selection: Selection, maximum: Int): Result[Matches, Failure] ->

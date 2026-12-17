@@ -271,30 +271,42 @@ run_compiler_smokes(repository: String, extracted: String, compiler: String, vm:
         not run_ok(extracted, compiler, ["init", hello, "--profile", "web"]) -> false;
         not write_smoke_sources(extracted) -> false;
         not run_ok(
-    extracted,
-    compiler,
-    [
-        "--target-profile",
-        "js.browser",
-        "--out-dir",
-        child(hello, "_build"),
-        "build",
-        hello,
-        "--target",
-        "js.browser",
-    ],
-) -> false;
+            extracted,
+            compiler,
+            [
+                "--target-profile",
+                "js.browser",
+                "--out-dir",
+                child(hello, "_build"),
+                "build",
+                hello,
+                "--target",
+                "js.browser",
+            ],
+        ) -> false;
         not File.exists(child(web, "assets/hello.txt")) -> failure("browser", "web asset was omitted");
         not run_ok(extracted, compiler, ["serve", web, "--check-config"]) -> false;
-        not run_ok(extracted, compiler, ["--out-dir", vm_build, "build", vm_source, "--target", "terlan-vm"]) -> false;
+        not run_ok(
+            extracted,
+            compiler,
+            ["--out-dir", vm_build, "build", vm_source, "--target", "terlan-vm"],
+        ) -> false;
         _ -> case Directory.entries(child(vm_build, "vm")) {
             Err(_reason) -> failure("vm", "VM image directory is missing");
             Ok(paths) ->
                 case only_tvm(paths, []) {
                     [image | []] ->
                         if {
-                            not run_ok(extracted, vm, ["run", image, "--entry", "vm_release.Main.main", "--test-eval"]) -> false;
-                            not run_ok(extracted, compiler, ["test", test_source, "--name", "release_artifact_test"]) -> false;
+                            not run_ok(
+                                extracted,
+                                vm,
+                                ["run", image, "--entry", "vm_release.Main.main", "--test-eval"],
+                            ) -> false;
+                            not run_ok(
+                                extracted,
+                                compiler,
+                                ["test", test_source, "--name", "release_artifact_test"],
+                            ) -> false;
                             _ -> case run_output(repository, compiler, ["inspect", extracted, "--snapshot"]) {
                                 Some(output) -> inspect_valid(output.stdout);
                                 None -> false

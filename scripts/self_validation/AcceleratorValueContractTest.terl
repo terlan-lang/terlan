@@ -81,7 +81,13 @@ adapter_inventory_is_canonical(report: Json): Bool ->
         Ok(adapters) ->
             let count = array_length(adapters);
             object_array_contains_field(adapters, 0, count, "id", "rust-serde-codec-v1")
-                and object_array_contains_field(adapters, 0, count, "id", "terlan-package-declarations-v1")
+                and object_array_contains_field(
+                    adapters,
+                    0,
+                    count,
+                    "id",
+                    "terlan-package-declarations-v1",
+                )
                 and adapter_ids_are_canonical(adapters, 0, count);
         _ -> false
     }.
@@ -95,7 +101,7 @@ adapter_ids_are_canonical(adapters: Json, index: Int, count: Int): Bool ->
                 identifier == ""
                     or identifier == "rust-serde-codec-v1"
                     or identifier == "terlan-package-declarations-v1"
-    and adapter_ids_are_canonical(adapters, index + 1, count);
+                        and adapter_ids_are_canonical(adapters, index + 1, count);
             _ -> adapter_ids_are_canonical(adapters, index + 1, count)
         }
     }.

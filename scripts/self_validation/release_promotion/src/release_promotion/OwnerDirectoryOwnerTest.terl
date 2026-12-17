@@ -108,15 +108,15 @@ write(root: String, path: String, source: String): Bool ->
 fixture(root: String): Bool ->
     write(root, "input", "initial")
         and write(
-    root,
-    "producer.sh",
-    "set -eu\necho run >> calls\nmkdir \"$DIRECTORY_OUTPUT\"\nprintf '{\"schema\":\"directory.v1\"}\\n' > \"$DIRECTORY_OUTPUT/$1\"\ntest \"$(cat input)\" != fail\necho completed\n",
-)
+            root,
+            "producer.sh",
+            "set -eu\necho run >> calls\nmkdir \"$DIRECTORY_OUTPUT\"\nprintf '{\"schema\":\"directory.v1\"}\\n' > \"$DIRECTORY_OUTPUT/$1\"\ntest \"$(cat input)\" != fail\necho completed\n",
+        )
         and write(
-    root,
-    "consumer.sh",
-    "set -eu\necho run >> consumers\nprintf '{\"schema\":\"consumer.v1\"}\\n' > \"$CONSUMER_OUTPUT\"\necho completed\n",
-).
+            root,
+            "consumer.sh",
+            "set -eu\necho run >> consumers\nprintf '{\"schema\":\"consumer.v1\"}\\n' > \"$CONSUMER_OUTPUT\"\necho completed\n",
+        ).
 
 graph(root: String, name: String): Bool ->
     PreparationGraph.run_locked(

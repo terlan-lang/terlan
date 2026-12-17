@@ -21,9 +21,9 @@ text(value: Json, key: String): String ->
 pub module_entity(artifact: Json, module_name: String, snapshot: String): Json ->
     let id =
         "e:" + Hash.sha256_domain_framed(
-    "terlan.semantic.module-entity.v1",
-    [text(artifact, "source_name"), module_name],
-);
+            "terlan.semantic.module-entity.v1",
+            [text(artifact, "source_name"), module_name],
+        );
     let origin =
         Json.object()
             .put("path", Json.string(text(artifact, "source_name")))

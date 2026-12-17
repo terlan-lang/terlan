@@ -179,10 +179,10 @@ run(root: String): Bool ->
         and optional_formats(root)
         and bounds(root)
         and write(
-    root,
-    "producer.sh",
-    "set -eu\necho run >> calls\nprintf '{\"schema\":\"table-fixture.v1\"}\\n' > \"$JSON_OUTPUT\"\ncase $1 in wrong) printf 'name\\tstatus\\nwrong\\n' > \"$TABLE_OUTPUT\";; *) printf 'name\\tstatus\\nproof\\tpass\\n' > \"$TABLE_OUTPUT\";; esac\necho completed\n",
-)
+            root,
+            "producer.sh",
+            "set -eu\necho run >> calls\nprintf '{\"schema\":\"table-fixture.v1\"}\\n' > \"$JSON_OUTPUT\"\ncase $1 in wrong) printf 'name\\tstatus\\nwrong\\n' > \"$TABLE_OUTPUT\";; *) printf 'name\\tstatus\\nproof\\tpass\\n' > \"$TABLE_OUTPUT\";; esac\necho completed\n",
+        )
         and exercise(root).
 
 pub self_test(): Bool ->
@@ -205,6 +205,6 @@ pub self_test(): Bool ->
         );
     valid
         and (case cleaned {
-    Ok(_removed) -> true;
-    _ -> false
-}).
+            Ok(_removed) -> true;
+            _ -> false
+        }).

@@ -371,7 +371,8 @@ completed_isolation_named_at(values: Json, expected: String, index: Int, count: 
         _ -> case values.at(index) {
             Err(_reason) -> false;
             Ok(value) ->
-                string_field(value, "name") == expected and string_field(value, "status") == "completed"
+                string_field(value, "name") == expected
+                    and string_field(value, "status") == "completed"
                     or completed_isolation_named_at(values, expected, index + 1, count)
         }
     }.

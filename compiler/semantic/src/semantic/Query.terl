@@ -164,9 +164,9 @@ scan(
             };
             let next_bytes =
                 payload_bytes + Json.to_string(projected).byte_size() + if {
-    length > 0 -> 1;
-    _ -> 0
-};
+                    length > 0 -> 1;
+                    _ -> 0
+                };
             if {
                 next_bytes > maximum_payload and length == 0 -> Err(
                     Failure(
