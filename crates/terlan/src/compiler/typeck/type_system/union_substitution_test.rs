@@ -8,6 +8,32 @@ fn option(payload: Type) -> Type {
 }
 
 #[test]
+fn exact_union_members_preserve_independent_parameters_in_any_order() {
+    let expected = Type::Union(vec![Type::Bool, Type::Var(0), Type::Var(1)]);
+    let reversed = Type::Union(vec![Type::Var(1), Type::Var(0), Type::Bool]);
+    for actual in [&expected, &reversed, &Type::Var(1), &Type::Bool] {
+        let mut subst = HashMap::new();
+        unify(&expected, actual, &mut subst).unwrap();
+        assert!(subst.is_empty(), "{subst:?}");
+    }
+    let concrete = Type::Union(vec![Type::Bool, Type::Int]);
+    let extra = Type::Union(vec![Type::Int, Type::Binary]);
+    assert!(unify(&concrete, &extra, &mut HashMap::new()).is_err());
+}
+
+#[test]
+fn forwarding_a_boxed_union_does_not_specialize_its_parameters() {
+    let diagnostics = crate::terlan_typeck::test_support::check_syntax_output(
+        "module probe.Forward.
+         struct Box[T] { value: T }.
+         pub first[T](x: Box[Bool | T]): Box[Bool | T] -> x.
+         pub last[T](x: Box[T | Bool]): Box[T | Bool] -> x.
+         pub pair[T, U](x: Box[T | U]): Box[T | U] -> x.",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn substitutions_flatten_union_members_without_reordering_layouts() {
     let input = Type::Union(vec![Type::Var(1), Type::Binary]);
     let subst = HashMap::from([

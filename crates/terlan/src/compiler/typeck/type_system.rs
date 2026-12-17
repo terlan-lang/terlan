@@ -229,6 +229,9 @@ pub(super) fn unify(
         (Type::Placeholder, Type::Placeholder) => Ok(()),
         (Type::Term, _) => Ok(()),
         (_, Type::Never) => Ok(()),
+        // An existing alternative needs no inference. Trying a different
+        // member first can bind an independent generic to a concrete type.
+        (Type::Union(members), member) if members.contains(member) => Ok(()),
         (Type::Var(left_id), Type::Var(right_id)) if left_id == right_id => Ok(()),
         (Type::Var(id), rhs) => bind_var(*id, rhs.clone(), subst),
         (lhs, Type::Var(id)) => bind_var(*id, lhs.clone(), subst),
@@ -245,6 +248,9 @@ pub(super) fn unify(
         }
         (Type::Union(left), Type::Union(right)) => {
             for r in right {
+                if left.contains(r) {
+                    continue;
+                }
                 let mut trial_ok = false;
                 for l in left {
                     let mut trial_subst = subst.clone();
