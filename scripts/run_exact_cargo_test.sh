@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
-# Run one exact Cargo test gate and fail when the filter matches no tests.
+# Fail a focused Cargo test gate unless a selected test actually passed.
 #
 # Inputs:
 # - All command-line arguments after `cargo test`.
 #
 # Outputs:
 # - The original Cargo test output on stdout/stderr.
-# - Exit code 0 only when Cargo succeeds and at least one test group runs a
-#   non-zero number of tests.
+# - Exact selections also require every matching test to run.
 #
 # Transformation:
-# - Captures Cargo output, preserves it for the caller, and scans the stable
-#   `running N tests` lines emitted by Rust's test harness.
+# - Read completed libtest summaries. The initial count includes ignored tests.
 set -uo pipefail
 
 test_profile=${TERLAN_CARGO_TEST_PROFILE:-dev}
@@ -23,14 +21,25 @@ output=$(mktemp)
 trap 'rm -f "$output"' EXIT HUP INT TERM
 set +e
 cargo test --profile "$test_profile" "$@" 2>&1 | tee "$output"
-status=${PIPESTATUS[0]}
+status=("${PIPESTATUS[@]}")
 set -e
 
-if [ "$status" -ne 0 ]; then
-  exit "$status"
-fi
+if (( status[0] != 0 )); then exit "${status[0]}"; fi
+if (( status[1] != 0 )); then exit "${status[1]}"; fi
 
-if ! awk '/^running [0-9]+ tests?$/ { if ($2 + 0 > 0) found = 1 } END { exit found ? 0 : 1 }' "$output"; then
-  echo "exact cargo test matched zero tests: cargo test --profile $test_profile $*" >&2
+read -r passed ignored < <(awk '
+  /^test result: ok\. [0-9]+ passed; [0-9]+ failed; [0-9]+ ignored;/ {
+    passed += $4
+    ignored += $8
+  }
+  END { print passed + 0, ignored + 0 }
+' "$output")
+# Broad module filters include tests owned by separate opt-in gates.
+if (( ignored > 0 )) && { (( passed == 0 )) || [[ " $* " == *" --exact "* ]]; }; then
+  echo "exact cargo test skipped $ignored ignored test(s): cargo test --profile $test_profile $*" >&2
+  exit 1
+fi
+if (( passed == 0 )); then
+  echo "exact cargo test matched zero tests with a passing result: cargo test --profile $test_profile $*" >&2
   exit 1
 fi

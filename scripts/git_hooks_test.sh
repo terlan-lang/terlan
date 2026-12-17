@@ -560,7 +560,7 @@ cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
 #!/usr/bin/env bash
 if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
 printf 'cargo:%s\n' "$*" >> "$HOOK_ORDER_CALLS"
-printf 'running 1 test\n'
+printf 'running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n'
 CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo"
@@ -674,7 +674,7 @@ cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
 if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
 printf 'cargo:%s:tests=%s:builds=%s\n' "$*" \
   "${RUST_TEST_THREADS:-unset}" "${TERLAN_BUILD_JOBS:-unset}" >> "$HOOK_ORDER_CALLS"
-if [[ "${1:-}" == test ]]; then printf 'running 1 test\n'; fi
+if [[ "${1:-}" == test ]]; then printf 'running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n'; fi
 CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo"
@@ -708,7 +708,7 @@ cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
 #!/usr/bin/env bash
 if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
 printf 'cargo:%s\n' "$*" >> "$HOOK_ORDER_CALLS"
-if [[ "${1:-}" == test ]]; then printf 'running 1 test\n'; fi
+if [[ "${1:-}" == test ]]; then printf 'running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n'; fi
 CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo"
@@ -2354,9 +2354,12 @@ printf 'Compiling visible-fixture v0.0.0\n'
 case "$*" in
   *stream*)
     while [[ ! -f "$EXACT_CARGO_RELEASE" ]]; do sleep 0.01; done
-    printf 'running 1 test\n'
+    printf 'running 1 test\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n'
     ;;
   *empty*) printf 'running 0 tests\n' ;;
+  *incomplete*) printf 'running 1 test\n' ;;
+  *ignored*) printf 'running 1 test\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n' ;;
+  *mixed*) printf 'running 2 tests\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n' ;;
   *failure*) exit 31 ;;
 esac
 CARGO
@@ -2387,6 +2390,16 @@ if PATH="$temporary/exact-cargo/bin:$PATH" \
   echo 'Exact Cargo runner accepted an empty selection' >&2; exit 1
 fi
 grep -q 'matched zero tests' "$temporary/exact-cargo-empty.log"
+(
+  export PATH="$temporary/exact-cargo/bin:$PATH"
+  for selection in ignored incomplete mixed; do
+    if bash "$exact_cargo_test" "$selection" -- --exact > "$temporary/exact-$selection.log" 2>&1; then
+      echo "Exact Cargo runner accepted $selection results" >&2; exit 1
+    fi
+  done
+  grep -q 'skipped 1 ignored' "$temporary/exact-ignored.log"
+  bash "$exact_cargo_test" mixed > "$temporary/module-mixed.log"
+)
 if PATH="$temporary/exact-cargo/bin:$PATH" \
   bash "$exact_cargo_test" failure > "$temporary/exact-cargo-failure.log" 2>&1; then
   echo 'Exact Cargo runner ignored Cargo failure' >&2; exit 1
@@ -2425,7 +2438,7 @@ fi
 case "$3" in
   *.union) printf '%s\n' actual::tests:: ;;
   *.multicore) printf '%s\n' multicore_tsan_harness_test:: ;;
-  *.postgres) printf '%s\n' commands::db::live_test:: ;;
+  *.postgres) printf '%s\n' commands::db::live_test:: runtime::vm::postgres::libpq_worker::libpq_docker_gate_test:: ;;
 esac
 RESOLVER
   chmod +x "$orchestrator_path"
@@ -2444,6 +2457,7 @@ RESOLVER
   grep -Fq -- '--features validation-union -- --list' inventory-calls
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq -- --list' inventory-calls
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::' postgres-calls
+  grep -Fq -- 'libpq_docker_gate_test:: -- --include-ignored' postgres-calls
   grep -Fq -- '--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness multicore_tsan_harness_test::' postgres-calls
   test "$(wc -l < "${specialized_rust_tests}.postgres")" = 4
   test "$(wc -l < "${specialized_rust_tests}.multicore")" = 1

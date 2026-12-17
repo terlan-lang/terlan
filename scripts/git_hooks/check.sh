@@ -827,6 +827,10 @@ run_specialized_rust_test_owners() {
       echo "pre-commit: early changed Rust test owner ($profile): $filter"
       if [[ "$profile" == union ]]; then
         run_compiler_heavy_rust_tests "$filter" || return $?
+      elif [[ "$profile" == postgres && "$filter" == *::libpq_docker_gate_test::* ]]; then
+        # This module contains only opt-in tests against an isolated server.
+        bash scripts/run_exact_cargo_test.sh --locked -p terlan \
+          "${target[@]}" "$filter" -- --include-ignored || return $?
       else
         bash scripts/run_exact_cargo_test.sh --locked -p terlan \
           "${target[@]}" "$filter" || return $?
