@@ -253,6 +253,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             variants,
             body,
             native_type(Some(expected), &expected.contract_text(), constructors),
+            Some(constructors),
             |producer| {
                 infer_native_type_with_constructors(
                     producer,
@@ -279,7 +280,7 @@ fn lower_boundary_collection_value_with_recursive_element(
             .skip(1)
             .enumerate()
             .map(|(index, element)| {
-                let ty = tuple_element_type(element);
+                let ty = constructors.payload_type(tuple_element_type(element));
                 native_type(Some(ty), &ty.contract_text(), constructors)
                     .ok_or_else(|| {
                         format!(
@@ -335,7 +336,7 @@ fn lower_boundary_collection_value_with_recursive_element(
                     .map(|(item, element)| {
                         lower_typed_value(
                             item,
-                            tuple_element_type(element),
+                            constructors.payload_type(tuple_element_type(element)),
                             params,
                             param_types,
                             functions,
@@ -366,7 +367,7 @@ fn lower_boundary_collection_value_with_recursive_element(
                     .enumerate()
                     .skip(1)
                     .map(|(offset, element)| {
-                        let ty = tuple_element_type(element);
+                        let ty = constructors.payload_type(tuple_element_type(element));
                         let native = native_type(Some(ty), &ty.contract_text(), constructors)
                             .ok_or_else(|| {
                                 format!(
@@ -650,6 +651,7 @@ pub(super) fn projected_tuple<'a>(
     variants: &'a [CoreType],
     body: &CoreExpr,
     target: Option<NativeType>,
+    constructors: Option<&NativeConstructorLayouts>,
     infer: impl FnOnce(&CoreExpr) -> Option<NativeType>,
 ) -> Option<(&'a str, SemanticTypeId)> {
     let (producer, witness) = match body {
@@ -698,18 +700,16 @@ pub(super) fn projected_tuple<'a>(
         // A constructor stored in a local can lose its outer field labels.
         // Authenticate the full positional tuple, including the literal tag
         // and each nested payload layout, before projecting from that local.
-        if witness.is_some()
-            || !matches!(producer, CoreExpr::Var(_))
-            || !elements
-                .iter()
-                .any(|e| matches!(e, CoreTupleTypeElem::Field { .. }))
-        {
+        if witness.is_some() || !matches!(producer, CoreExpr::Var(_)) {
             return None;
         }
         let positional = CoreType::Tuple(
             elements
                 .iter()
-                .map(|e| CoreTupleTypeElem::Type(tuple_element_type(e).clone()))
+                .map(|e| {
+                    let ty = tuple_element_type(e);
+                    CoreTupleTypeElem::Type(constructors.map_or(ty, |c| c.payload_type(ty)).clone())
+                })
                 .collect(),
         );
         (raw_type(&positional) == actual).then_some(tag.as_str())

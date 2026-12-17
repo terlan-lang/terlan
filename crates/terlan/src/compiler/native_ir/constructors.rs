@@ -246,6 +246,26 @@ pub(super) fn native_constructor_layouts(
     Ok(layouts)
 }
 
+/// A checked tagged variant explicitly names its enclosing union in a field.
+pub(super) fn has_recursive_payload(owner: &str, body: &CoreType) -> bool {
+    let CoreType::Union(variants) = body else {
+        return false;
+    };
+    variants.iter().any(|variant| {
+        let CoreType::Tuple(fields) = variant else {
+            return false;
+        };
+        matches!(
+            fields.first(),
+            Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(_)))
+        ) && fields[1..].iter().any(|field| match field {
+            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                matches!(ty, CoreType::Named(name) if name == owner)
+            }
+        })
+    })
+}
+
 /// Builds qualified layouts once, then installs only consumer-local aliases.
 pub(super) fn native_application_constructor_layouts(
     cores: &mut [CoreModule],
@@ -259,6 +279,25 @@ pub(super) fn native_application_constructor_layouts(
         .map(|core| (core.module.as_str(), core.types.as_slice()))
         .collect::<Vec<_>>();
     let mut base = native_constructor_layouts(&constructor_modules, "")?;
+    for (module, types) in &type_modules {
+        for declaration in *types {
+            let Some(body @ CoreType::Union(_)) = &declaration.core_body else {
+                continue;
+            };
+            if !declaration.params.is_empty()
+                || matches!(
+                    declaration.visibility,
+                    crate::terlan_typeck::CoreVisibility::Opaque
+                )
+            {
+                continue;
+            }
+            let key = format!("{module}.{}", declaration.name);
+            if has_recursive_payload(&key, body) {
+                Arc::make_mut(&mut base.recursive_unions).insert(key, body.clone());
+            }
+        }
+    }
     install_struct_layouts(&type_modules, "", &mut base)?;
     install_structural_type_layouts(
         cores.iter().flat_map(|core| {

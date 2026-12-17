@@ -76,6 +76,7 @@ pub(super) fn tagged_union_constructor_plan(
     }
     let mut plans = vec![variant_plan(value.clone(), semantic, discriminant)];
     for (index, (pattern, field)) in patterns.iter().zip(fields).enumerate() {
+        let field = constructors.payload_type(field);
         let field_type = native_core_type(field)?;
         plans.push(pattern_plan(
             pattern,

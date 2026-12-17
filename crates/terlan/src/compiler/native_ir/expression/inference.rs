@@ -381,6 +381,7 @@ pub(super) fn infer_native_type_impl(
                     variants,
                     expr,
                     target,
+                    constructors,
                     |producer| infer_native_type_impl(producer, variables, functions, constructors),
                 )
                 .is_some()

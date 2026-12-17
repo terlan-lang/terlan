@@ -48,6 +48,30 @@ pub width(value: Viewport): Float ->
 }
 
 #[test]
+fn recursive_constructor_arguments_preserve_payload_types() {
+    let source = r#"
+module recursive_values.
+type Leaf = {Atom["leaf"], number: Int}.
+type Pair = {Atom["pair"], left: Tree, right: Tree}.
+type Tree = Leaf | Pair.
+type Other = {Atom["other"], number: Int}.
+pub build(): Tree ->
+    let branch = Pair(Leaf(1), Leaf(2));
+    Pair(left = branch, right = Pair(Leaf(3), Leaf(4))).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    for bad in ["Other(2)", "true", "Leaf(false)"] {
+        let invalid = source.replace("Leaf(2)", bad);
+        let errors = check_syntax_output(&invalid);
+        assert!(
+            errors.iter().any(|d| d.message.contains("expected")),
+            "{bad} {errors:?}"
+        );
+    }
+}
+
+#[test]
 fn constructor_arguments_expand_returned_callback_aliases() {
     let diagnostics = check_syntax_output(
         r#"

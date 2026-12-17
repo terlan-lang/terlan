@@ -5,6 +5,42 @@ use super::{
     CoreType, HashSet,
 };
 
+/// A recursive product stored in a local must keep its declared child
+/// layouts even when every child happens to be the same narrow variant.
+pub(super) fn type_recursive_children(
+    identity: &str,
+    args: &mut [CoreExpr],
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+) {
+    let Some((_, alias)) = find_alias(identity, module, imports, aliases) else {
+        return;
+    };
+    if !alias.recursive || !alias.params.is_empty() {
+        return;
+    }
+    let CoreType::Tuple(fields) = &alias.body else {
+        return;
+    };
+    for (field, arg) in fields.iter().skip(1).zip(args) {
+        let (CoreTupleTypeElem::Type(CoreType::Named(name))
+        | CoreTupleTypeElem::Field {
+            ty: CoreType::Named(name),
+            ..
+        }) = field
+        else {
+            continue;
+        };
+        if let Some(body) = super::recursive_union(name, &alias.module, &alias.imports, aliases) {
+            *arg = CoreExpr::Cast {
+                expr: Box::new(std::mem::replace(arg, CoreExpr::Int(0))),
+                target_type: body,
+            };
+        }
+    }
+}
+
 /// Materializes a generic struct with its nominal application and checked
 /// field witnesses, rather than the declaration's unresolved layout template.
 pub(super) fn explicit_struct_constructor(

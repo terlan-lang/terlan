@@ -145,6 +145,15 @@ fn expand_aliases(
                 parameters: &parameters,
                 defer_inferred_constructors,
             };
+            if expand_recursive
+                && parameters.is_empty()
+                && matches!(declaration.core_body, Some(CoreType::Union(_)))
+            {
+                let key = format!("{module}.{}", declaration.name);
+                if let Some(body) = recursive_union(&key, &module, &imports, &scope) {
+                    declaration.core_body = Some(body);
+                }
+            }
             // The Effect intrinsic survives pruning of its source `run`
             // declaration. Retain the same expanded generic schema used by its
             // operands so result inference can use the canonical type instead.
@@ -367,7 +376,7 @@ fn resolve(
         }
         CoreType::Named(name) => {
             if let Some((key, alias)) = find_alias(name, module, imports, aliases) {
-                if alias.recursive && !expand_recursive {
+                if alias.recursive && (!expand_recursive || visiting.contains(&key)) {
                     return CoreType::Named(key);
                 }
                 let cacheable = visiting.is_empty() && aliases.parameters.is_empty();
@@ -707,6 +716,9 @@ fn resolve_expr(
             if let Some(tag) =
                 transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
             {
+                if expand_recursive {
+                    constructors::type_recursive_children(identity, args, module, imports, aliases);
+                }
                 let target_type = (!type_args.is_empty()).then(|| {
                     resolve(
                         &CoreType::Apply {

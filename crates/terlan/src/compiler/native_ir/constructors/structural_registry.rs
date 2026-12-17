@@ -41,6 +41,10 @@ pub(in crate::compiler::native_ir) fn install_named_structural_type_layouts<'a>(
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
     for (identity, body) in types {
+        if layouts.recursive_unions.contains_key(&identity) {
+            install_type(body, layouts, &mut HashSet::new())?;
+            continue;
+        }
         if crate::compiler::native_ir::union_values::is_boxed(body) {
             continue;
         }
@@ -95,11 +99,18 @@ fn install_variant_layouts(
             }),
             _ => structural_constructor_fields(&variant, variants_type),
         };
-        let Some((discriminant, variant_count, fields)) = member else {
+        let Some((discriminant, variant_count, mut fields)) = member else {
             continue;
         };
         if layouts.has_variant(result, discriminant) {
             continue;
+        }
+        for (_, field) in &mut fields {
+            if let CoreType::Named(name) = field {
+                if let Some(body) = layouts.recursive_unions.get(name) {
+                    *field = body.clone();
+                }
+            }
         }
         let parameters = fields
             .iter()

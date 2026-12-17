@@ -371,8 +371,16 @@ fn unify_constructor_argument(
             Ok(())
         }
         Err(original) => {
-            let expected = expand_interface_global_aliases(&apply_subst(expected, subst), aliases);
-            let actual = expand_interface_global_aliases(&apply_subst(actual, subst), aliases);
+            let expected = apply_subst(expected, subst);
+            let actual = apply_subst(actual, subst);
+            // Recursive constructors can expose one more layer of their
+            // union than the parameter. Compare through the cycle boundary
+            // before expanding both sides and unrolling the cycle again.
+            if super::is_subtype_with_aliases(&actual, &expected, aliases) {
+                return Ok(());
+            }
+            let expected = expand_interface_global_aliases(&expected, aliases);
+            let actual = expand_interface_global_aliases(&actual, aliases);
             unify(&expected, &actual, subst).map_err(|_| original)
         }
     }

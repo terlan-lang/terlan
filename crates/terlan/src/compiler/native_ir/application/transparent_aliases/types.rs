@@ -1,5 +1,28 @@
 use super::*;
 
+/// Resolve one layer from the qualified owner. Nested references close at
+/// this alias, even when its variants were written with unqualified names.
+pub(super) fn recursive_union(
+    name: &str,
+    module: &str,
+    imports: &[String],
+    scope: &AliasScope<'_>,
+) -> Option<CoreType> {
+    let (key, alias) = find_alias(name, module, imports, scope)?;
+    if !alias.recursive || !alias.params.is_empty() || !matches!(alias.body, CoreType::Union(_)) {
+        return None;
+    }
+    let body = resolve(
+        &CoreType::Named(key.clone()),
+        module,
+        imports,
+        scope,
+        &mut HashSet::new(),
+        true,
+    );
+    crate::compiler::native_ir::constructors::has_recursive_payload(&key, &body).then_some(body)
+}
+
 pub(super) fn mark_recursive_aliases(aliases: &mut AliasInventory) {
     let graph = aliases
         .entries

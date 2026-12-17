@@ -2,6 +2,7 @@
 //! Module-local aliases and anonymous records stay with their owner.
 
 use super::{Arc, HashMap, HashSet, NativeConstructorLayout, NativeType};
+use crate::terlan_typeck::CoreType;
 
 type Identity = (String, usize);
 type Layout = Arc<NativeConstructorLayout>;
@@ -23,6 +24,7 @@ fn variant(layout: &Layout) -> Option<(NativeType, u32)> {
 pub(in crate::compiler::native_ir) struct NativeConstructorLayouts {
     shared: Option<Arc<Table>>,
     local: Table,
+    pub(super) recursive_unions: Arc<HashMap<String, CoreType>>,
 }
 
 impl NativeConstructorLayouts {
@@ -35,6 +37,18 @@ impl NativeConstructorLayouts {
         Self {
             shared: Some(Arc::new(self.local)),
             local: Table::default(),
+            recursive_unions: self.recursive_unions,
+        }
+    }
+
+    /// Resolve exactly one recursive field, only as the value or pattern descends.
+    pub(in crate::compiler::native_ir) fn payload_type<'a>(
+        &'a self,
+        ty: &'a CoreType,
+    ) -> &'a CoreType {
+        match ty {
+            CoreType::Named(name) => self.recursive_unions.get(name).unwrap_or(ty),
+            _ => ty,
         }
     }
 

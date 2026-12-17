@@ -1,0 +1,32 @@
+module tests.language.RecursiveUnionTest.
+
+type Leaf = {Atom["leaf"], number: Int}.
+
+type Pair = {Atom["pair"], left: Tree, right: Tree}.
+
+type Tree = Leaf | Pair.
+
+sum(tree: Tree): Int ->
+    case tree {
+        Leaf(n) -> n;
+        Pair(left, right) -> sum(left) + sum(right)
+    }.
+
+pair(left: Tree, right: Tree): Tree ->
+    Pair(left, right).
+
+@test
+pub literal_children(): Bool ->
+    sum(Pair(Leaf(1), Leaf(2))) == 3 and sum(Pair(Leaf(3), Pair(Leaf(4), Leaf(5)))) == 12.
+
+@test
+pub bound_children(): Bool ->
+    let left = Leaf(3);
+    let branch = Pair(Leaf(4), Leaf(5));
+    let tree = Pair(left, branch);
+    sum(tree) == 12 and sum(Pair(branch, left)) == 12.
+
+@test
+pub returned_children(): Bool ->
+    let branch = pair(Leaf(2), Leaf(3));
+    sum(pair(branch, branch)) == 10.
