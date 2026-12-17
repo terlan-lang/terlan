@@ -76,7 +76,7 @@ fn write_executable_evidence(root: &PathBuf) {
     write_file(
         root,
         "tests/language/VmServiceActorTest.terl",
-        "@test\npub agent_service_orders_state_and_discards_stale_replies(): Bool -> true.\n\
+        "@test\npub agent_service_orders_state_and_preserves_pending_replies(): Bool -> true.\n\
          @test\npub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): Bool -> true.\n\
          @test\npub monitored_child_crash_does_not_crash_the_watcher(): Bool -> true.\n\
          @test\npub task_result_monitor_and_cancel_execute_from_terlan(): Bool -> true.\n",

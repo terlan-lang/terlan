@@ -20,7 +20,7 @@ const SOURCE_IMPLEMENTED_MODULES: &[&str] = &[
 const EXECUTABLE_EVIDENCE: &[(&str, &str)] = &[
     (
         "tests/language/VmServiceActorTest.terl",
-        "agent_service_orders_state_and_discards_stale_replies",
+        "agent_service_orders_state_and_preserves_pending_replies",
     ),
     (
         "tests/language/VmServiceActorTest.terl",

@@ -48,11 +48,6 @@ struct ReplyRequest[T] {
     value: T,
 }.
 
-struct AwaitRequest[T] {
-    request_id: Int,
-    witness: T,
-}.
-
 receive_value[T](_witness: List[T]): T ->
     let message = Process.receive[T]();
     Message.unwrap[T](message).
@@ -64,17 +59,6 @@ send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
 send_reply_value[T](request: ReplyRequest[T]): Unit ->
     let reply = AgentReply(request.request_id, request.value);
     send_value(SendRequest {process: request.reply_to, value: reply}).
-
-await_reply_value[T](request: AwaitRequest[T]): T ->
-    let reply = receive_value(List[AgentReply[T]]());
-    case reply {
-        AgentReply(received_id, value) ->
-            if {
-                received_id == request.request_id -> value;
-                _ -> await_reply_value(request)
-            };
-        _unexpected -> await_reply_value(request)
-    }.
 
 @target.vm {process_mailbox: true}
 pub start[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
@@ -105,7 +89,7 @@ pub (agent: Agent[T]) get[T](request_id: Int): T ->
         {AgentTag, process, placeholder} ->
             let command = AgentCommand(AgentGet, request_id, reply_to, placeholder);
             let _sent = send_value(SendRequest {process: process, value: command});
-            await_reply_value(AwaitRequest {request_id: request_id, witness: placeholder})
+            await_reply[T](request_id, placeholder)
     }.
 
 @target.vm {process_mailbox: true}
@@ -141,7 +125,7 @@ pub (agent: Agent[T]) get_and_update[T](request_id: Int, value: T): T ->
         {AgentTag, process, _placeholder} ->
             let command = AgentCommand(AgentGetAndUpdate, request_id, reply_to, value);
             let _sent = send_value(SendRequest {process: process, value: command});
-            await_reply_value(AwaitRequest {request_id: request_id, witness: value})
+            await_reply[T](request_id, value)
     }.
 
 @target.vm {process_mailbox: true}
@@ -151,7 +135,7 @@ pub (agent: Agent[T]) stop[T](request_id: Int): Unit ->
         {AgentTag, process, placeholder} ->
             let command = AgentCommand(AgentStop, request_id, reply_to, placeholder);
             let _sent = send_value(SendRequest {process: process, value: command});
-            let _final_state = await_reply_value(AwaitRequest {request_id: request_id, witness: placeholder});
+            let _final_state = await_reply[T](request_id, placeholder);
             Unit
     }.
 
@@ -181,5 +165,17 @@ pub serve_state[T](state: T): Unit ->
 pub send_reply[T](reply_to: std.vm.Process[AgentReply[T]], request_id: Int, value: T): Unit ->
     send_reply_value(ReplyRequest {reply_to: reply_to, request_id: request_id, value: value}).
 
+/**
+ * Selects the first matching request without consuming other queued replies.
+ */
 pub await_reply[T](request_id: Int, witness: T): T ->
-    await_reply_value(AwaitRequest {request_id: request_id, witness: witness}).
+    let message =
+        Process.receive_where[AgentReply[T]](
+            (reply: AgentReply[T]) ->
+                case reply {
+                    AgentReply(received_id, _value) -> received_id == request_id
+                },
+        );
+    case message.unwrap() {
+        AgentReply(_id, value) -> value
+    }.

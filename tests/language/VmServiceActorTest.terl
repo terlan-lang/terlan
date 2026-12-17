@@ -2,7 +2,7 @@ module tests.language.VmServiceActorTest.
 
 import std.test.Test.{assert_equal}.
 import std.vm.Agent.{Agent, AgentCommand, AgentReply}.
-import std.vm.GenServer.{GenServerCommand, ServerRef}.
+import std.vm.GenServer.{GenServerCommand, GenServerReply, ServerRef}.
 import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.Task.{Task, TaskCommand}.
 import std.vm.{Agent, GenServer, Message, Process, Task}.
@@ -49,19 +49,22 @@ pub spawned_actor_parks_until_parent_sends(): Bool ->
     (assert_equal(73, value); true).
 
 @test
-pub agent_service_orders_state_and_discards_stale_replies(): Bool ->
+pub agent_service_orders_state_and_preserves_pending_replies(): Bool ->
     let entry = Process.entry[AgentCommand[Int]](37);
     let process = Process.spawn[AgentCommand[Int]](entry);
     let agent = Agent.start[Int](process, 10);
     let reply_to = Process.current[AgentReply[Int]]();
     Agent.request_get[Int](agent, 999, reply_to);
     let initial = Agent.get[Int](agent, 1);
+    _ <- Agent.send_reply[Int](reply_to, 999, -1);
+    let queued = Agent.await_reply[Int](999, 0);
     let _cast = Agent.cast[Int](agent, 11);
     let _queued = queue_updates(agent, 12, 42);
     let after_pressure = Agent.get[Int](agent, 2);
     let old = Agent.get_and_update[Int](agent, 3, 43);
     let final_value = Agent.get[Int](agent, 4);
     (Agent.stop[Int](agent, 5); assert_equal(10, initial)
+    and assert_equal(10, queued)
     and assert_equal(42, after_pressure)
     and assert_equal(42, old)
     and assert_equal(43, final_value)).
@@ -75,7 +78,11 @@ pub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): B
     let server = GenServer.start[Int](process, 0);
     let _monitored = GenServer.monitor[Int](server);
     let _linked = GenServer.relate_peer[Int](server);
+    let reply_to = Process.current[GenServerReply[Int]]();
+    _ <- GenServer.send_reply[Int](reply_to, 90, 43);
     let initial = GenServer.call[Int](server, 1, 10);
+    _ <- GenServer.send_reply[Int](reply_to, 90, -1);
+    let queued = GenServer.await_reply[Int](90, 0);
     let _cast = GenServer.cast[Int](server, 20);
     let _timeout = GenServer.timeout(1);
     let after_cast = GenServer.call[Int](server, 2, 21);
@@ -83,6 +90,7 @@ pub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): B
     rejected
         and accepted
         and assert_equal(0, initial)
+        and assert_equal(43, queued)
         and assert_equal(20, after_cast)
         and assert_equal(21, final_state).
 

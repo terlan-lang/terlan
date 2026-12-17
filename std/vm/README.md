@@ -136,6 +136,15 @@ This split keeps `std.vm` serious: application-level reliability policy remains
 source-visible, while the VM stays focused on the mechanics that require runtime
 ownership.
 
+## Waiting for replies
+
+`Task`, `Agent` and `GenServer` select the first reply matching the request ID
+and reply type. Waiting leaves other messages in their original order. Give
+each outstanding request in the same mailbox a distinct ID, even across
+different servers of the same type. A skipped reply remains available to
+`await_reply`. Reusing an ID while an earlier reply can still arrive may
+select that earlier reply.
+
 ## Integration Points
 
 - Terlan VM execution owns runtime behavior.

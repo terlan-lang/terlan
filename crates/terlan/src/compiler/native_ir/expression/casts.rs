@@ -76,7 +76,16 @@ pub(super) fn lower_cast(
     // spelling rather than allocating an equivalent second representation.
     let canonical_target =
         super::super::structured_case::canonical_control_type(target_type.clone(), constructors);
-    let target_type = &canonical_target;
+    // Message.wrap disappears during specialization. A contextual cast can
+    // still name Message[T], but a literal must be laid out using T itself.
+    let mut target_type = &canonical_target;
+    while let CoreType::Apply { constructor, args } = target_type {
+        let [payload] = args.as_slice() else { break };
+        if !super::super::standard_abi::message(constructor) {
+            break;
+        }
+        target_type = payload;
+    }
     // A checked conditional may join distinct constructor representations.
     // Apply its expected type to each result, never to the guard expressions.
     if let CoreExpr::If { clauses } = expr {

@@ -49,3 +49,39 @@ pub repeated_results_are_correlated_before_cancel(): Bool ->
     let second = Task.result[Int](task, 2);
     let _cancelled = Task.cancel[Int](task);
     assert_equal(42, first) and assert_equal(42, second).
+
+@test
+pub awaiting_one_reply_preserves_other_requests_in_order(): Bool ->
+    let owner = Process.current[TaskReply[Int]]();
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(1, 13)));
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(3, 21)));
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(2, 42)));
+    let selected = Task.await_reply[Int](2, 0);
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(4, 99)));
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(5, 100)));
+    let first = Process.receive[TaskReply[Int]]().unwrap();
+    let second = Process.receive[TaskReply[Int]]().unwrap();
+    assert_equal(42, selected)
+        and assert_equal(TaskReply(1, 13), first)
+        and assert_equal(TaskReply(3, 21), second).
+
+@test
+pub reply_for_another_task_survives_a_suspended_result(): Bool ->
+    let owner = Process.current[TaskReply[Int]]();
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(9, 17)));
+    let task = start_task();
+    let value = task.result(7);
+    _ <- task.cancel();
+    _ <- owner.send(Message.wrap[TaskReply[Int]](TaskReply(9, 0)));
+    let earlier = Task.await_reply[Int](9, 0);
+    assert_equal(42, value) and assert_equal(17, earlier).
+
+@test
+pub managed_replies_can_be_awaited_out_of_order(): Bool ->
+    let owner = Process.current[TaskReply[String]]();
+    _ <- owner.send(Message.wrap[TaskReply[String]](TaskReply(1, "first")));
+    _ <- owner.send(Message.wrap[TaskReply[String]](TaskReply(2, "second")));
+    let second = Task.await_reply[String](2, "");
+    _ <- owner.send(Message.wrap[TaskReply[String]](TaskReply(1, "late")));
+    let first = Task.await_reply[String](1, "");
+    assert_equal("second", second) and assert_equal("first", first).
