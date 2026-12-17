@@ -374,6 +374,75 @@ fn atom_parameter_accepts_singletons_and_only_all_atom_unions() {
 }
 
 #[test]
+fn nested_option_aliases_keep_payload_inference_directional() {
+    let node = |value| {
+        CoreType::Map(vec![CoreMapTypeField {
+            key: "related".into(),
+            operator: ":".into(),
+            readonly: false,
+            value,
+        }])
+    };
+    let option = |owner: &str, value| CoreType::Apply {
+        constructor: owner.into(),
+        args: vec![value],
+    };
+    let expanded = |tag: &str, ty| {
+        CoreType::Union(vec![
+            CoreType::AtomLiteral("none".into()),
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.into())),
+                CoreTupleTypeElem::Field {
+                    name: "value".into(),
+                    ty,
+                },
+            ]),
+        ])
+    };
+    let parameter = CoreType::Named("Output".into());
+    let params = ["Output".into()];
+    for (left, right) in [
+        (
+            option("Option", parameter.clone()),
+            expanded("some", CoreType::Int),
+        ),
+        (
+            expanded("some", parameter.clone()),
+            option("std.core.Option.Option", CoreType::Int),
+        ),
+    ] {
+        let mut values = HashMap::new();
+        unify(&node(left.clone()), &node(right), &params, &mut values).unwrap();
+        assert_eq!(values["Output"], CoreType::Int);
+        assert!(unify(
+            &node(left),
+            &node(expanded("some", CoreType::Bool)),
+            &params,
+            &mut values
+        )
+        .is_err());
+        assert_eq!(values["Output"], CoreType::Int);
+    }
+    for (left, right) in [
+        (
+            option("foreign.Option", CoreType::Int),
+            expanded("some", CoreType::Int),
+        ),
+        (
+            option("Option", CoreType::Int),
+            expanded("other", CoreType::Int),
+        ),
+        (
+            option("Option", CoreType::Int),
+            expanded("some", CoreType::String),
+        ),
+    ] {
+        assert!(unify(&left, &right, &[], &mut HashMap::new()).is_err());
+        assert!(unify(&right, &left, &[], &mut HashMap::new()).is_err());
+    }
+}
+
+#[test]
 fn option_argument_checks_variant_payload_and_owner() {
     let apply = |name: &str, value| CoreType::Apply {
         constructor: name.into(),

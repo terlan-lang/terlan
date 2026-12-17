@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::super::expression::structural_option_payload;
 use super::{computed_type_projection, contains_generic_parameter};
 use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
@@ -151,6 +152,21 @@ pub(in crate::compiler::native_ir) fn unify(
                 return Ok(());
             }
         }
+    }
+    // A provider head and an imported field may expose opposite sides of
+    // the same transparent alias. Unify their payloads in the original
+    // direction so only the template supplies generic binders.
+    if let (Some(left), Some(right)) = (
+        option_payload(template),
+        structural_option_payload(concrete),
+    ) {
+        return unify(left, right, generic_params, substitution);
+    }
+    if let (Some(left), Some(right)) = (
+        structural_option_payload(template),
+        option_payload(concrete),
+    ) {
+        return unify(left, right, generic_params, substitution);
     }
     if let (Some(payload), Some(variant)) = (option_payload(template), option_variant(concrete)) {
         return match variant {

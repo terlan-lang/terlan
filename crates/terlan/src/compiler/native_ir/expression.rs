@@ -77,7 +77,7 @@ pub(super) use free_variable_analysis::{free_variables, free_variables_with_bind
 use type_mapping::is_empty_list;
 pub(super) use type_mapping::{
     core_string_runtime_value, literal_collection_type, managed_semantic_contract, native_type,
-    normalize_recursive_managed_type, witnessed_collection_type,
+    normalize_recursive_managed_type, structural_option_payload, witnessed_collection_type,
 };
 
 mod expected_field;

@@ -188,7 +188,9 @@ fn closed_managed_type(core: &CoreType) -> bool {
 /// Imported interfaces may expand `Option[Nominal]` into its structural union
 /// while a local constructor expression retains the nominal `Apply` spelling.
 /// Both representations must own the same managed ABI identity.
-fn structural_option_payload(ty: &CoreType) -> Option<&CoreType> {
+pub(in crate::compiler::native_ir) fn structural_option_payload(
+    ty: &CoreType,
+) -> Option<&CoreType> {
     let CoreType::Union(variants) = ty else {
         return None;
     };

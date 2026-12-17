@@ -1,0 +1,71 @@
+module tests.language.TraitOutputTest.
+
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Ok, Result}.
+
+pub type Cell[X, Y] = {key: X, payload: Option[Y]}.
+
+pub struct Link[S, A, B] {
+    scope: S,
+    target: B,
+    key: A,
+}.
+
+pub struct Stage[S, A, B] {
+    scope: S,
+    sample: A,
+    output: B,
+}.
+
+pub trait Step[P, S, A, B] {
+    (p: P) stage(): Stage[S, A, B].
+}.
+
+pub impl Step[S, A, Cell[A, B]] for Link[S, A, B] {
+    (p: Link[S, A, B]) stage(): Stage[S, A, Cell[A, B]] ->
+        Stage {scope: p.scope, sample: p.key, output: {key: p.key, payload: Some(p.target)}}.
+}.
+
+pub impl Step[S, A, B] for Stage[S, A, B] {
+    (p: Stage[S, A, B]) stage(): Stage[S, A, B] ->
+        p.
+}.
+
+struct Reader {
+    scope: String,
+}.
+
+loaded[A, B](next: Stage[String, A, B]): (Int) -> Result[Cell[Int, B], String] ->
+    (key: Int) -> Ok({key: key, payload: Some(next.output)}).
+
+(reader: Reader) advance[Provider, A, B](
+    input: Cell[Int, A],
+    next: Step[Provider, String, A, B],
+): Result[Cell[Int, B], String] ->
+    let run = loaded(next.stage());
+    run(input.key).
+
+sample(): Cell[Int, Int] ->
+    {key: 1, payload: Some(7)}.
+
+@test
+pub nested_output(): Bool ->
+    let first = Link[String, Int, String](scope = "a", key = 7, target = "ok");
+    let reader = Reader(scope = "a");
+    let row = sample();
+    let second =
+        Stage[String, Cell[Int, String], Int](
+            scope = "a",
+            sample = {key: 7, payload: Some("ok")},
+            output = 99,
+        );
+    when {
+        Ok(result) <- reader.advance(row, first);
+        Some(cell) <- result.payload;
+        Some(item) <- cell.payload;
+        Ok(extended) <- reader.advance(result, second);
+        Some(final_value) <- extended.payload
+    } else {
+        _ -> false
+    };
+    final_value == 99 and cell.key == 7 and item == "ok" and result.key == 1.
