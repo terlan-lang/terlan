@@ -1,6 +1,8 @@
 //! Lexical literals and indirect calls shared by ordinary and suspending cases.
 
-use super::{core_expr_type, lowering::StructuredCaseEnvironment};
+use super::{
+    core_expr_type, core_expr_type_with_constructors, lowering::StructuredCaseEnvironment,
+};
 use crate::compiler::native_ir::{lower_expr_with_constructors, NativeExpr, NativeType};
 use crate::terlan_typeck::{CoreExpr, CoreType};
 use std::collections::HashMap;
@@ -39,7 +41,11 @@ pub(super) fn lower_plain(
         expr,
         CoreExpr::Tuple(_) | CoreExpr::List(_) | CoreExpr::ListCons { .. } | CoreExpr::Map(_)
     ) {
-        if let Some(core_type) = core_expr_type(expr, core_types, function_core_types) {
+        // A literal in a lifted closure can project from a captured generic
+        // struct. Recover those fields from the concrete constructor layout.
+        if let Some(core_type) =
+            core_expr_type_with_constructors(expr, core_types, function_core_types, constructors)
+        {
             if let Some(lowered) =
                 crate::compiler::native_ir::collection_values::lower_boundary_collection_value(
                     expr,
@@ -92,9 +98,10 @@ pub(super) fn lower_plain(
             result_type,
         });
     }
-    let checked_type = core_expr_type(expr, core_types, function_core_types)
-        .map(|ty| ty.contract_text())
-        .unwrap_or_else(|| "unknown".to_string());
+    let checked_type =
+        core_expr_type_with_constructors(expr, core_types, function_core_types, constructors)
+            .map(|ty| ty.contract_text())
+            .unwrap_or_else(|| "unknown".to_string());
     lower_expr_with_constructors(
         expr,
         params,

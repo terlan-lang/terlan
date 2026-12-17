@@ -1,0 +1,38 @@
+module tests.language.GenericClosureRecordTest.
+
+import std.collections.List.
+
+type Fragment = {text: String, values: List[Int]}.
+
+struct Builder {
+    build: (List[Int]) -> Fragment,
+}.
+
+struct Label[M] {
+    name: String,
+    source: Builder,
+    model: List[M],
+}.
+
+(source: Builder) render(values: List[Int]): Fragment ->
+    let build = source.build;
+    build(values).
+
+labelled[M](item: Label[M]): Builder ->
+    Builder(
+        build = (values: List[Int]) ->
+            let part = item.source.render(values);
+            {text: item.name + " = " + part.text, values: part.values},
+    ).
+
+@test
+pub captures_generic_fields_in_a_record_after_a_local_binding(): Bool ->
+    let source = Builder(build = (values: List[Int]) -> {text: "?", values: values});
+    let item = Label[String](name = "count", source = source, model = List[String]());
+    let result = labelled(item).render([1, 2]);
+    let inferred = Label(name = "other", source = source, model = List[Int]());
+    let other = labelled(inferred).render([2, 1]);
+    result.text == "count = ?"
+        and result.values == [1, 2]
+        and other.text == "other = ?"
+        and other.values == [2, 1].
