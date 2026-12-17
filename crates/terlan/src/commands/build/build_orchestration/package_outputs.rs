@@ -97,11 +97,12 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
             function: format!("{entry_module}.main"),
         }
     };
+    let environment = roots.native_artifact_environment();
     super::super::single_executable::write(
         &executable_path,
         &artifact_state.out_dir,
         entry,
-        &roots.native_artifact_environment,
+        &environment,
         state.incremental,
     )?;
 
@@ -109,7 +110,7 @@ pub(in crate::commands::build) fn write_terlan_vm_executable_package_outputs(
         project_dir,
         manifest,
         &roots.native_rust_dependencies,
-        &roots.native_artifact_environment,
+        &environment,
         roots.accelerator_closure.as_ref(),
     );
     metadata.executable = Some(BuildPackageExecutable {

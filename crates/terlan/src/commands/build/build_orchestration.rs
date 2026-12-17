@@ -471,7 +471,7 @@ pub(super) fn run_terlan_vm_file_build(
     if let Some(message) = reserved_project_artifact_build_error(&manifest) {
         return Err(BuildOneError::Message(message));
     }
-    let roots =
+    let mut roots =
         resolve_project_build_roots(&project_dir, &manifest).map_err(BuildOneError::Message)?;
     let canonical_source = source_path.canonicalize().map_err(|err| {
         BuildOneError::Message(format!(
@@ -487,8 +487,8 @@ pub(super) fn run_terlan_vm_file_build(
             package_path: Some(root.package_path.clone()),
         })
         .collect::<Vec<_>>();
-    if let Some(imports) = script_imports {
-        build_script_source_closure(&canonical_source, &source_roots, imports, state, policy)?;
+    let files = if let Some(imports) = script_imports {
+        build_script_source_closure(&canonical_source, &source_roots, imports, state, policy)?
     } else {
         let owning_root = roots
             .source_roots
@@ -521,13 +521,15 @@ pub(super) fn run_terlan_vm_file_build(
             policy,
             &entry_module,
         )?;
-    }
+        files
+    };
     if !state.no_emit {
+        roots.retain_native_providers(&files);
         let metadata = build_package_metadata_with_artifacts(
             &project_dir,
             &manifest,
             &roots.native_rust_dependencies,
-            &roots.native_artifact_environment,
+            &roots.native_artifact_environment(),
             roots.accelerator_closure.as_ref(),
         );
         write_package_metadata(&metadata, state).map_err(BuildOneError::Message)?;
@@ -568,29 +570,7 @@ fn build_standalone_script_source_closure(
         package_path: None,
     }];
     build_script_source_closure(&canonical_source, &source_roots, imports, state, policy)
-}
-
-/// Links a script with only the implementation modules its imports reach.
-fn build_script_source_closure(
-    canonical_source: &Path,
-    source_roots: &[source_roots::SourceRootBuildUnit],
-    imports: Vec<String>,
-    state: &CliState,
-    policy: crate::compiler::native_ir::NativeCodegenPolicy,
-) -> Result<(), BuildOneError> {
-    let files = source_root_import_closure(source_roots, imports, Some(state))
-        .map_err(BuildOneError::Message)?;
-    let (mut files, file_state) = prepare_selected_source_roots_build(source_roots, state, files)
-        .map_err(BuildOneError::Exit)?;
-    if !files.iter().any(|path| path == canonical_source) {
-        files.push(canonical_source.to_path_buf());
-    }
-    vm_artifact::build_vm_application_artifacts_with_entry(
-        &files,
-        &file_state,
-        policy,
-        &crate::formal_pipeline::script_module_name(canonical_source),
-    )
+        .map(|_| ())
 }
 
 /// Gives incremental standalone builds the same compiler-private cache root as
@@ -740,7 +720,7 @@ pub(super) fn run_terlan_vm_directory_build(
                 return ExitCode::from(1);
             }
         };
-        let roots = match resolve_project_build_roots(dir, &manifest) {
+        let mut roots = match resolve_project_build_roots(dir, &manifest) {
             Ok(roots) => roots,
             Err(message) => {
                 eprintln!("{message}");
@@ -762,13 +742,16 @@ pub(super) fn run_terlan_vm_directory_build(
                 .cache_dir
                 .get_or_insert_with(|| state.out_dir.join(".terlan"));
         }
-        let status = match manifest.artifact {
+        let mut files = match manifest.artifact {
             project_manifest::ProjectArtifactKind::WasmCore => {
-                run_wasm_core_source_roots_build(&source_roots, state)
+                return run_wasm_core_source_roots_build(&source_roots, state);
             }
             project_manifest::ProjectArtifactKind::TerlanVm
             | project_manifest::ProjectArtifactKind::Library => {
-                run_terlan_vm_source_roots_build(&source_roots, &artifact_state, policy)
+                match build_terlan_vm_source_roots(&source_roots, &artifact_state, policy) {
+                    Ok(files) => files,
+                    Err(status) => return status,
+                }
             }
             _ => {
                 if let Some(message) = reserved_project_artifact_build_error(&manifest) {
@@ -778,8 +761,8 @@ pub(super) fn run_terlan_vm_directory_build(
                 unreachable!("reserved artifact must return a diagnostic");
             }
         };
-        if status != ExitCode::SUCCESS || state.no_emit {
-            return status;
+        if state.no_emit {
+            return ExitCode::SUCCESS;
         }
         if manifest.artifact == project_manifest::ProjectArtifactKind::TerlanVm {
             let route_sources = match root_vm_service_route_sources(dir, &manifest) {
@@ -790,6 +773,22 @@ pub(super) fn run_terlan_vm_directory_build(
                 }
             };
             let vm_service = !route_sources.is_empty();
+            let has_main = project_main_module(&source_roots).is_some();
+            if vm_service && has_main && roots.has_native_dependencies() {
+                // A combined application has independent route entry points.
+                let entries = route_sources
+                    .iter()
+                    .map(|route| route.module.clone())
+                    .collect();
+                match source_root_import_closure(&source_roots, entries, Some(&artifact_state)) {
+                    Ok(routes) => files.extend(routes),
+                    Err(message) => {
+                        eprintln!("{message}");
+                        return ExitCode::from(1);
+                    }
+                }
+            }
+            roots.retain_native_providers(&files);
             // Discovery, packaging and release planning all need the checked
             // router. Keep their compiler products out of the published web
             // tree. Non-incremental builds start with a private empty cache.
@@ -845,7 +844,7 @@ pub(super) fn run_terlan_vm_directory_build(
                 &manifest,
                 &roots,
                 vm_service,
-                project_main_module(&source_roots).is_some(),
+                has_main,
                 &artifact_state,
                 state,
             ) {
@@ -861,11 +860,12 @@ pub(super) fn run_terlan_vm_directory_build(
                 }
             }
         } else if manifest.artifact == project_manifest::ProjectArtifactKind::Library {
+            roots.retain_native_providers(&files);
             let metadata = build_package_metadata_with_artifacts(
                 dir,
                 &manifest,
                 &roots.native_rust_dependencies,
-                &roots.native_artifact_environment,
+                &roots.native_artifact_environment(),
                 roots.accelerator_closure.as_ref(),
             );
             if let Err(message) = write_package_metadata(&metadata, state) {
@@ -873,12 +873,15 @@ pub(super) fn run_terlan_vm_directory_build(
                 return ExitCode::from(1);
             }
         }
-        return status;
+        return ExitCode::SUCCESS;
     }
 
     let source_roots = vec![source_roots::SourceRootBuildUnit {
         path: dir.to_path_buf(),
         package_path: None,
     }];
-    run_terlan_vm_source_roots_build(&source_roots, state, policy)
+    match build_terlan_vm_source_roots(&source_roots, state, policy) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(status) => status,
+    }
 }

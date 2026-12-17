@@ -23,12 +23,12 @@ pub(crate) fn resolve_project_test_dependencies(
     manifest: &project_manifest::ProjectManifest,
 ) -> Result<ResolvedProjectTestDependencies, String> {
     let roots = resolve_project_build_roots(project_dir, manifest)?;
+    let native_helper_environment = roots.native_artifact_environment();
     let source_roots = roots
         .source_roots
         .into_iter()
         .map(|root| root.path)
         .collect();
-    let native_helper_environment = roots.native_artifact_environment;
     let artifact_helpers = native_helper_environment
         .iter()
         .map(|(name, _)| name.as_str())

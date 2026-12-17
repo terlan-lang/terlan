@@ -55,24 +55,13 @@ pub(in crate::commands::build) fn directory_source_roots(
     }])
 }
 
-/// Emits VM artifacts for all files in source roots.
-///
-/// Inputs:
-/// - `source_roots`: resolved source roots with optional package-root checks.
-/// - `state`: global CLI state used by VM artifact emission.
-///
-/// Output:
-/// - CLI exit code representing source-root VM artifact emission.
-///
-/// Transformation:
-/// - Recursively discovers `.terl` files, validates manifest package-root
-///   layout when applicable, and emits each file through the same VM artifact
-///   path used by single-file builds.
-pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
+/// Return the exact files used for VM emission so packaging can select
+/// native providers without parsing the same transitive imports again.
+pub(in crate::commands::build) fn build_terlan_vm_source_roots(
     source_roots: &[source_roots::SourceRootBuildUnit],
     state: &CliState,
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
-) -> ExitCode {
+) -> Result<Vec<PathBuf>, ExitCode> {
     let entry_module = project_main_module(source_roots);
     let prepared = match entry_module.as_deref() {
         Some(entry) => prepare_source_roots_build_for_entry(source_roots, state, entry),
@@ -83,10 +72,7 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
             })
             .and_then(|files| prepare_selected_source_roots_build(source_roots, state, files)),
     };
-    let (files, directory_state) = match prepared {
-        Ok(prepared) => prepared,
-        Err(status) => return status,
-    };
+    let (files, directory_state) = prepared?;
     let result = if let Some(entry_module) = entry_module {
         vm_artifact::build_vm_application_artifacts_with_entry(
             &files,
@@ -97,10 +83,32 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
     } else {
         vm_artifact::build_vm_application_artifacts(&files, &directory_state, policy)
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => error.into_exit_code(),
+    result.map_err(BuildOneError::into_exit_code)?;
+    Ok(files)
+}
+
+/// Links a script with only the implementation modules its imports reach.
+pub(super) fn build_script_source_closure(
+    canonical_source: &Path,
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    imports: Vec<String>,
+    state: &CliState,
+    policy: crate::compiler::native_ir::NativeCodegenPolicy,
+) -> Result<Vec<PathBuf>, BuildOneError> {
+    let files = source_root_import_closure(source_roots, imports, Some(state))
+        .map_err(BuildOneError::Message)?;
+    let (mut files, file_state) = prepare_selected_source_roots_build(source_roots, state, files)
+        .map_err(BuildOneError::Exit)?;
+    if !files.iter().any(|path| path == canonical_source) {
+        files.push(canonical_source.to_path_buf());
     }
+    vm_artifact::build_vm_application_artifacts_with_entry(
+        &files,
+        &file_state,
+        policy,
+        &crate::formal_pipeline::script_module_name(canonical_source),
+    )?;
+    Ok(files)
 }
 
 /// Selects implementation sources reachable from one application entry.

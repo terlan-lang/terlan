@@ -560,3 +560,109 @@ fn build_command_rejects_cargo_dependency_metadata_before_emission() {
     assert_eq!(status, ExitCode::from(1));
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
+
+#[test]
+fn vm_entry_metadata_tracks_transitive_native_providers_across_edits() {
+    let dir = make_temp_dir("entry_native_helpers");
+    let app = dir.join("app");
+    let src = app.join("src/app");
+    let out = app.join("_build");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        app.join("terlan.toml"),
+        r#"
+[package]
+name = "app"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+[dependencies]
+provider = { path = "../provider" }
+provider_stub = { path = "../provider_stub" }
+"#,
+    )
+    .unwrap();
+    for name in ["provider", "provider_stub"] {
+        let root = dir.join(name);
+        let source = root.join("src").join(name);
+        fs::create_dir_all(&source).unwrap();
+        fs::write(
+            root.join("terlan.toml"),
+            format!(
+                r#"
+[package]
+name = "{name}"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+[native.rust]
+crate = "{name}_native"
+path = "native"
+helper = "{name}-helper"
+helper_env = "{}_TEST_HELPER"
+"#,
+                name.to_uppercase()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            source.join("Number.terl"),
+            format!("module {name}.Number.\npub answer(): Int -> 42.\n"),
+        )
+        .unwrap();
+    }
+    let script = app.join("Smoke.terls");
+    let main = src.join("Main.terl");
+    fs::write(
+        &script,
+        "import app.Helper.{answer}.\nassert_equal(answer(), 42).\n",
+    )
+    .unwrap();
+    fs::write(
+        &main,
+        "module app.Main.\nimport app.Helper.{answer}.\npub main(): Int -> answer().\n",
+    )
+    .unwrap();
+    for used in [false, true, false] {
+        let body = if used {
+            "import provider.Number.\npub answer(): Int -> Number.answer()."
+        } else {
+            "pub answer(): Int -> 42."
+        };
+        fs::write(
+            src.join("Helper.terl"),
+            format!("module app.Helper.\n{body}\n"),
+        )
+        .unwrap();
+        for entry in [&script, &main, &app] {
+            let status = run(
+                CliCommand {
+                    verb: Some("build".to_string()),
+                    args: vec![
+                        entry.display().to_string(),
+                        "--target".to_string(),
+                        "terlan-vm".to_string(),
+                    ],
+                },
+                CliState {
+                    out_dir: out.clone(),
+                    incremental: true,
+                    ..CliState::default()
+                },
+            );
+            assert_eq!(status, ExitCode::SUCCESS);
+            let metadata = fs::read_to_string(out.join(BUILD_PACKAGE_METADATA_FILE)).unwrap();
+            assert_eq!(
+                metadata.contains("PROVIDER_TEST_HELPER"),
+                used,
+                "{metadata}"
+            );
+            assert!(
+                !metadata.contains("PROVIDER_STUB_TEST_HELPER"),
+                "{metadata}"
+            );
+        }
+    }
+}

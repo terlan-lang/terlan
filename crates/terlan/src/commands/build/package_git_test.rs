@@ -57,12 +57,10 @@ fn package_fetch_locks_artifact_and_resolves_prebuilt_source_and_runtime() {
     let manifest = project_manifest::read_project_manifest(&project_manifest_path(&app))
         .expect("read consumer manifest");
     let roots = resolve_project_build_roots(&app, &manifest).expect("resolve artifact dependency");
-    assert_eq!(roots.native_artifact_environment.len(), 1);
-    assert_eq!(
-        roots.native_artifact_environment[0].0,
-        "TERLAN_NATIVE_BOUNDARY_HELPER_PATH"
-    );
-    assert!(roots.native_artifact_environment[0].1.is_file());
+    let environment = roots.native_artifact_environment();
+    assert_eq!(environment.len(), 1);
+    assert_eq!(environment[0].0, "TERLAN_NATIVE_BOUNDARY_HELPER_PATH");
+    assert!(environment[0].1.is_file());
     let dependency_root = roots
         .source_roots
         .iter()
@@ -72,6 +70,11 @@ fn package_fetch_locks_artifact_and_resolves_prebuilt_source_and_runtime() {
         .path
         .to_string_lossy()
         .contains("/artifacts/"));
+    let mut selected = roots.clone();
+    selected.retain_native_providers(&[dependency_root.path.join("remote_utils/Util.terl")]);
+    assert_eq!(selected.native_artifact_environment(), environment);
+    selected.retain_native_providers(&[app.join("src/app/Main.terl")]);
+    assert!(selected.native_artifact_environment().is_empty());
     let test_dependencies = resolve_project_test_dependencies(&app, &manifest)
         .expect("resolve artifact dependency for tests");
     assert_eq!(test_dependencies.native_helper_environment.len(), 1);

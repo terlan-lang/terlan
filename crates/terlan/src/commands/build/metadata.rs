@@ -238,7 +238,7 @@ pub(super) struct BuildPackageRustNativeDependency {
 pub(super) struct ProjectBuildRoots {
     pub(super) source_roots: Vec<ProjectSourceRoot>,
     pub(super) native_rust_dependencies: Vec<ProjectNativeRustDependency>,
-    pub(super) native_artifact_environment: Vec<(String, PathBuf)>,
+    pub(super) native_artifacts: Vec<ProjectNativeArtifact>,
     pub(super) accelerator_closure:
         Option<crate::compiler::accelerator::AcceleratorDependencyClosure>,
 }
@@ -257,8 +257,16 @@ pub(super) struct ProjectBuildRoots {
 ///   so package-root imports are validated before CoreIR/backend emission.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ProjectSourceRoot {
+    pub(super) package_dir: PathBuf,
     pub(super) path: PathBuf,
     pub(super) package_path: Vec<String>,
+}
+
+/// Keep verified bindings with their package until the entry closure is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ProjectNativeArtifact {
+    pub(super) package_dir: PathBuf,
+    pub(super) environment: Vec<(String, PathBuf)>,
 }
 
 /// Resolved Rust native helper metadata for a local dependency package.

@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::metadata::{
-    ProjectBuildRoots, ProjectDependencyOrigin, ProjectNativeRustDependency, ProjectSourceRoot,
+    ProjectBuildRoots, ProjectDependencyOrigin, ProjectNativeArtifact, ProjectNativeRustDependency,
+    ProjectSourceRoot,
 };
 use super::package_git::GitDependencyCache;
 use super::package_layout::source_package_path;
@@ -54,9 +55,43 @@ pub(super) fn resolve_project_source_roots(
     Ok(ProjectBuildRoots {
         source_roots: resolver.source_roots,
         native_rust_dependencies: resolver.native_rust_dependencies,
-        native_artifact_environment: resolver.native_artifact_environment,
+        native_artifacts: resolver.native_artifacts,
         accelerator_closure,
     })
+}
+
+impl ProjectBuildRoots {
+    pub(super) fn has_native_dependencies(&self) -> bool {
+        !self.native_rust_dependencies.is_empty() || !self.native_artifacts.is_empty()
+    }
+
+    /// Use the same source ownership as interface preparation. A namespace
+    /// prefix or a shared helper variable cannot identify a package reliably.
+    pub(super) fn retain_native_providers(&mut self, files: &[PathBuf]) {
+        if !self.has_native_dependencies() {
+            return;
+        }
+        let owners = files
+            .iter()
+            .filter_map(|file| {
+                self.source_roots
+                    .iter()
+                    .find(|root| file.starts_with(&root.path))
+                    .map(|root| &root.package_dir)
+            })
+            .collect::<BTreeSet<_>>();
+        self.native_rust_dependencies
+            .retain(|dep| owners.contains(&dep.package_dir));
+        self.native_artifacts
+            .retain(|artifact| owners.contains(&artifact.package_dir));
+    }
+
+    pub(super) fn native_artifact_environment(&self) -> Vec<(String, PathBuf)> {
+        self.native_artifacts
+            .iter()
+            .flat_map(|artifact| artifact.environment.iter().cloned())
+            .collect()
+    }
 }
 
 /// Rejects target-scoped external dependency metadata for the current build.
@@ -142,7 +177,7 @@ struct LocalDependencyResolver {
     visited: BTreeSet<PathBuf>,
     source_roots: Vec<ProjectSourceRoot>,
     native_rust_dependencies: Vec<ProjectNativeRustDependency>,
-    native_artifact_environment: Vec<(String, PathBuf)>,
+    native_artifacts: Vec<ProjectNativeArtifact>,
     accelerator_packages: Vec<crate::compiler::accelerator::AcceleratorPackageDescriptor>,
     git_cache: GitDependencyCache,
     lock_root: PathBuf,
@@ -155,7 +190,7 @@ impl LocalDependencyResolver {
             visited: BTreeSet::new(),
             source_roots: Vec::new(),
             native_rust_dependencies: Vec::new(),
-            native_artifact_environment: Vec::new(),
+            native_artifacts: Vec::new(),
             accelerator_packages: Vec::new(),
             git_cache,
             lock_root,
@@ -201,8 +236,12 @@ impl LocalDependencyResolver {
                 ),
                 project_manifest::ProjectDependencySource::Git { url, rev } => {
                     let resolved = self.git_cache.resolve(&dependency.alias, url, rev)?;
-                    self.native_artifact_environment
-                        .extend(resolved.artifact_environment);
+                    if !resolved.artifact_environment.is_empty() {
+                        self.native_artifacts.push(ProjectNativeArtifact {
+                            package_dir: resolved.package_dir.clone(),
+                            environment: resolved.artifact_environment,
+                        });
+                    }
                     (resolved.package_dir, ProjectDependencyOrigin::Git)
                 }
                 project_manifest::ProjectDependencySource::Registry { registry, version } => (
@@ -254,6 +293,7 @@ impl LocalDependencyResolver {
                 ));
             }
             self.source_roots.push(ProjectSourceRoot {
+                package_dir: project_dir.to_owned(),
                 path: source_root,
                 package_path: source_package_path(&manifest.package),
             });
