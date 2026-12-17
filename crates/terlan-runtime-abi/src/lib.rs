@@ -2,6 +2,10 @@
 
 //! Stable types shared by Terlan AOT images, the VM, and capability workers.
 
+/// Supervision transitions execute on the actor's owning shard. Both image
+/// producers and the VM use this namespace to distinguish them from worker calls.
+pub const SUPERVISION_OPERATION_PREFIX: &str = "std.vm.supervisor.";
+
 mod actor_state;
 mod adapter_error;
 mod boundary_error;

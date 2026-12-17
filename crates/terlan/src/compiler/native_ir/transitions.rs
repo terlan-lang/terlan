@@ -303,7 +303,7 @@ fn native_operation_transition(
         arguments[6] = CoreExpr::Int(arguments.len() as i64);
     }
     Some((
-        if operation.starts_with("std.vm.supervisor.") {
+        if operation.starts_with(terlan_runtime_abi::SUPERVISION_OPERATION_PREFIX) {
             NativeTransitionOperation::Supervision
         } else {
             NativeTransitionOperation::Capability

@@ -20,6 +20,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use terlan_runtime_abi::SUPERVISION_OPERATION_PREFIX;
+
 use crate::runtime::native_image::managed::{
     encode_binary_literal, encode_bytes_from_list_operation, encode_closure_allocation,
     encode_list_concat_operation, encode_list_empty_operation, encode_list_first_option_operation,
@@ -520,7 +522,7 @@ fn lower_native_capability(
         );
         arguments.push(NativeExpr::Param(index));
     }
-    let operation_kind = if operation.starts_with("std.vm.supervisor.") {
+    let operation_kind = if operation.starts_with(SUPERVISION_OPERATION_PREFIX) {
         NativeTransitionOperation::Supervision
     } else {
         NativeTransitionOperation::Capability

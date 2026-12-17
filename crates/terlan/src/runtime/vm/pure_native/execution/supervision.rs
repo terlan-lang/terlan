@@ -19,7 +19,7 @@ impl PureNativeBoundary {
         let request = self.capability_request_for_actor(context, &suspension)?;
         let operation = request
             .operation
-            .strip_prefix("std.vm.supervisor.")
+            .strip_prefix(terlan_runtime_abi::SUPERVISION_OPERATION_PREFIX)
             .ok_or("invalid supervision operation namespace")?;
         let args = request
             .package_arguments
