@@ -537,3 +537,44 @@ fn applied_parameter_substitutes_constructor_and_payload_only_when_bound() {
         }
     );
 }
+
+#[test]
+fn record_unification_binds_by_key_across_declaration_orders() {
+    let field = |key: &str, value| CoreMapTypeField {
+        key: key.into(),
+        operator: ":".into(),
+        readonly: false,
+        value,
+    };
+    let machine = |fields| CoreType::Apply {
+        constructor: "api.Machine".into(),
+        args: vec![CoreType::Map(fields)],
+    };
+    let expected = machine(vec![
+        field("data", CoreType::Named("Data".into())),
+        field("state", CoreType::Named("State".into())),
+    ]);
+    let params = ["Data".into(), "State".into()];
+    let data = field("data", CoreType::Int);
+    let state = field("state", CoreType::String);
+    let mut bindings = HashMap::new();
+    for fields in [
+        vec![state.clone(), data.clone()],
+        vec![data.clone(), state.clone()],
+    ] {
+        unify(&expected, &machine(fields), &params, &mut bindings).unwrap();
+        assert_eq!(bindings["Data"], CoreType::Int);
+        assert_eq!(bindings["State"], CoreType::String);
+    }
+
+    let mut optional = data.clone();
+    optional.operator = "?:".into();
+    for fields in [
+        vec![state.clone(), field("other", CoreType::Int)],
+        vec![state.clone(), optional],
+        vec![state.clone(), field("data", CoreType::Bool)],
+        vec![state.clone(), state],
+    ] {
+        assert!(unify(&expected, &machine(fields), &params, &mut bindings.clone()).is_err());
+    }
+}

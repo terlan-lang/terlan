@@ -334,11 +334,32 @@ pub(in crate::compiler::native_ir) fn unify(
             Ok(())
         }
         (CoreType::Map(left), CoreType::Map(right)) if left.len() == right.len() => {
-            for (left, right) in left.iter().zip(right) {
-                if left.key != right.key || left.operator != right.operator {
+            // Imported structural records can declare the same fields in a
+            // different order. Keep the common ordered case allocation-free.
+            let mut by_key = left
+                .iter()
+                .zip(right)
+                .any(|(a, b)| a.key != b.key)
+                .then(|| {
+                    right
+                        .iter()
+                        .map(|field| (field.key.as_str(), field))
+                        .collect::<HashMap<_, _>>()
+                });
+            for (left, positional) in left.iter().zip(right) {
+                let right = match &mut by_key {
+                    None => positional,
+                    Some(fields) => fields.remove(left.key.as_str()).ok_or_else(|| {
+                        format!(
+                            "error[native_ir.generic_unification]: missing map field `{}`",
+                            left.key
+                        )
+                    })?,
+                };
+                if left.operator != right.operator {
                     return Err(format!(
-                        "error[native_ir.generic_unification]: map field `{}` does not match `{}`",
-                        left.key, right.key
+                        "error[native_ir.generic_unification]: map field `{}` expects `{}`, got `{}`",
+                        left.key, left.operator, right.operator
                     ));
                 }
                 unify(&left.value, &right.value, generic_params, substitution)?;
