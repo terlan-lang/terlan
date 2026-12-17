@@ -1,5 +1,42 @@
 use super::*;
 
+#[test]
+fn failed_trait_receiver_does_not_invent_a_result_type() {
+    let source = r#"
+module probe.Chain.
+pub struct Caption { content: String }.
+pub struct Reading { value: Int }.
+pub struct Flag { set: Bool }.
+pub struct Selection { value: Int }.
+pub trait Measure[T] {
+    (value: T) measure(): Reading.
+}.
+pub impl Measure for Reading {
+    (value: Reading) measure(): Reading -> value.
+}.
+pub (value: Reading) matches(n: Int): Flag ->
+    Flag(set = value.value == n).
+pub select(value: Selection): Bool -> true.
+pub check(text: Caption): Bool -> select(text.measure().matches(3)).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0].message.contains("measure"),
+        "{diagnostics:?}"
+    );
+
+    // A real receiver still reports the incompatible result of matches.
+    let valid_receiver = source.replace("text: Caption", "text: Reading");
+    let errors = check_syntax_output(&valid_receiver);
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("Selection") && d.message.contains("Flag")),
+        "{errors:?}"
+    );
+}
+
 /// A selected import can be far from the mismatch. Named arguments and
 /// omitted defaults must not shift the highlighted expression.
 #[test]

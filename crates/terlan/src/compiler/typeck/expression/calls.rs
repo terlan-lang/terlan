@@ -106,13 +106,22 @@ pub(super) fn infer_syntax_call_expr(
             || super::construction::overloaded_module_member(arg, ctx)
     };
     let needs_context = expr.children.iter().skip(1).any(contextual);
-    let receiver_type = if needs_context {
-        syntax_call_receiver(expr)
-            .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors))
-    } else {
-        None
+    let infer_receiver = |subst: &mut HashMap<TypeVarId, Type>, errors: &mut Vec<String>| {
+        let before = errors.len();
+        let ty = syntax_call_receiver(expr)
+            .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors));
+        // Dynamic is also the recovery type for a failed call. Dispatching
+        // on it would let an unrelated provider determine the next result.
+        let failed = errors.len() > before && matches!(ty, Some(Type::Dynamic));
+        (ty, failed)
     };
+    let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
     let mut arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
+    let (receiver_type, failed) =
+        contextual_receiver.unwrap_or_else(|| infer_receiver(subst, errors));
+    if failed {
+        return Type::Dynamic;
+    }
     if needs_context {
         let parameters = callback_arguments::parameters(
             expr,
@@ -355,14 +364,11 @@ fn infer_syntax_call_with_arg_types(
     errors: &mut Vec<String>,
 ) -> Type {
     if expr.remote.is_none() {
-        if let Some(receiver) = syntax_call_receiver(expr) {
-            let receiver_type = inferred_receiver
-                .cloned()
-                .unwrap_or_else(|| infer_syntax_expr(receiver, locals, ctx, subst, errors));
+        if let Some(receiver_type) = inferred_receiver {
             if let Some(ty) = infer_syntax_primitive_receiver_method_call(
                 expr,
                 arg_types,
-                &receiver_type,
+                receiver_type,
                 ctx,
                 subst,
                 errors,
@@ -372,7 +378,7 @@ fn infer_syntax_call_with_arg_types(
             if let Some(ty) = infer_syntax_receiver_method_call(
                 expr,
                 arg_types,
-                &receiver_type,
+                receiver_type,
                 locals,
                 ctx,
                 subst,
@@ -383,7 +389,7 @@ fn infer_syntax_call_with_arg_types(
             if let Some(ty) = infer_syntax_trait_receiver_method_call(
                 expr,
                 arg_types,
-                &receiver_type,
+                receiver_type,
                 ctx,
                 subst,
                 errors,
