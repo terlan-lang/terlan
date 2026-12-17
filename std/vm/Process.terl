@@ -207,8 +207,28 @@ pub receive[T](): Message[T].
  * messages in order, and parks when no matching payload is available.
  */
 @target.vm {process_mailbox: true}
+pub receive_where[T](predicate: (T) -> Bool): Message[T] ->
+    select_message[T](current[T](), predicate, 0).
+
+select_message[T](actor: Process[T], predicate: (T) -> Bool, cursor: Int): Message[T] ->
+    let id = next_message_id[T](actor, cursor);
+    let candidate = inspect_message[T](actor, id);
+    if {
+        predicate(Message.unwrap[T](candidate)) -> accept_message[T](actor, id);
+        _ -> select_message[T](actor, predicate, id)
+    }.
+
+@target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub receive_where[T](predicate: (T) -> Bool): Message[T].
+next_message_id[T](actor: Process[T], cursor: Int): Int.
+
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+inspect_message[T](actor: Process[T], id: Int): Message[T].
+
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+accept_message[T](actor: Process[T], id: Int): Message[T].
 
 /**
  * Voluntarily yields the current process at an AOT continuation boundary.

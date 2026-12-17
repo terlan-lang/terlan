@@ -11,6 +11,7 @@ use crate::runtime::native_image::control::{
 };
 use crate::runtime::native_image::TvmBoundaryType;
 use crate::runtime::vm::actor::{VmActorRuntime, VmNativeTraceCall};
+use crate::runtime::vm::process::receive::{ReceiveAction, TypedReceive};
 use crate::runtime::vm::process::{VmExitReason, VmProcessId, VmProcessSource, VmProcessState};
 use crate::runtime::vm::scheduler::VmSchedulerClass;
 use crate::runtime::vm::ReplValue;
@@ -371,7 +372,7 @@ impl PureNativeBoundary {
         };
         let typed_transition = matches!(
             (&operation, arguments.len()),
-            (TvmTransitionOperation::Send, 5) | (TvmTransitionOperation::Receive, 3)
+            (TvmTransitionOperation::Send, 5) | (TvmTransitionOperation::Receive, 3 | 6)
         );
         let resident_recipient = matches!(
             operation,
@@ -388,17 +389,9 @@ impl PureNativeBoundary {
             effect_failure::service(backend, actors, context, &suspension)?;
             Some(Vec::new())
         } else if typed_transition {
-            let boundary_type = match operation {
-                TvmTransitionOperation::Send => {
-                    TvmBoundaryType::from_transition_words(&arguments[1..4])?
-                }
-                TvmTransitionOperation::Receive => {
-                    TvmBoundaryType::from_transition_words(arguments)?
-                }
-                _ => unreachable!("typed transition shape was checked"),
-            };
             match operation {
                 TvmTransitionOperation::Send => {
+                    let boundary_type = TvmBoundaryType::from_transition_words(&arguments[1..4])?;
                     let recipient = u64::try_from(arguments[0]).map_err(|_| {
                         "error[pure_native_transition_arguments]: Send recipient must be a positive process identity".to_string()
                     })?;
@@ -446,14 +439,20 @@ impl PureNativeBoundary {
                         "error[pure_native_backend_missing]: no active native execution backend"
                             .to_string()
                     })?;
+                    let receive = TypedReceive::decode(arguments)?;
+                    receive.check_owner(owner_id)?;
+                    let boundary_type = receive.payload;
                     let mut received_fragment = None;
                     let received = actors.service_native_receive_typed_message(
                         owner_id,
                         request_id,
                         continuation_id,
                         &boundary_type,
+                        receive.action,
                         |message| {
-                            received_fragment = message.managed_fragment;
+                            if !matches!(receive.action, ReceiveAction::Inspect(_)) {
+                                received_fragment = message.managed_fragment;
+                            }
                             backend.encode_transition_message(context, &boundary_type, message)
                         },
                     )?;

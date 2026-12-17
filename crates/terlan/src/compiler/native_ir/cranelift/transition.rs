@@ -9,6 +9,7 @@ pub(super) struct TransitionFlags {
     pub(super) sent: Value,
     pub(super) typed_sent: Value,
     pub(super) typed_received: Value,
+    selected: Value,
     pub(super) injected_input: Value,
     pub(super) one_argument: Value,
     pub(super) transitioned: Value,
@@ -24,6 +25,7 @@ pub(super) fn transition_status(operation: NativeTransitionOperation) -> i32 {
         NativeTransitionOperation::SendTyped => status::SEND_TYPED,
         NativeTransitionOperation::Receive => status::RECEIVE,
         NativeTransitionOperation::ReceiveTyped => status::RECEIVE_TYPED,
+        NativeTransitionOperation::ReceiveSelected => status::RECEIVE_SELECTED,
         NativeTransitionOperation::Spawn => status::SPAWN,
         NativeTransitionOperation::SpawnDetached => status::SPAWN_DETACHED,
         NativeTransitionOperation::Timer => status::TIMER,
@@ -76,7 +78,9 @@ pub(super) fn transition_flags(
     let debugged_or_effect = builder.ins().bor(debugged, yielded_or_sent);
     let timed_or_linked = builder.ins().bor(timed, linked);
     let effect_transition = builder.ins().bor(debugged_or_effect, timed_or_linked);
+    let selected = status_flag(builder, call_status, status::RECEIVE_SELECTED);
     let any_received = builder.ins().bor(received, typed_received);
+    let any_received = builder.ins().bor(any_received, selected);
     let received_or_spawned = builder.ins().bor(any_received, spawned);
     let received_spawned_or_identified = builder.ins().bor(received_or_spawned, identified);
     let relationship_removed = builder.ins().bor(unlinked, demonitored);
@@ -103,6 +107,7 @@ pub(super) fn transition_flags(
         sent,
         typed_sent,
         typed_received,
+        selected,
         injected_input,
         one_argument,
         transitioned,
@@ -139,7 +144,12 @@ pub(super) fn expected_value_count(
     let typed_receive_count = builder
         .ins()
         .imul_imm_s(typed_receive_count, TRANSITION_ARGUMENT_COUNTS.2 as i64);
+    let selected = builder
+        .ins()
+        .uextend(cranelift_codegen::ir::types::I64, flags.selected);
+    let selected = builder.ins().imul_imm_s(selected, 6);
     let transition_count = builder.ins().iadd(send_count, one_count);
+    let transition_count = builder.ins().iadd(transition_count, selected);
     let transition_count = builder.ins().iadd(transition_count, typed_receive_count);
     let expected = builder
         .ins()

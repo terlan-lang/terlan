@@ -46,8 +46,11 @@ impl PureNativeIoWait {
                 suspension.operation()
             ));
         }
-        let boundary_type = TvmBoundaryType::from_transition_words(suspension.arguments())
-            .map_err(|error| format!("error[pure_native_io.type]: {error}"))?;
+        let receive =
+            crate::runtime::vm::process::receive::TypedReceive::decode(suspension.arguments())
+                .map_err(|error| format!("error[pure_native_io.type]: {error}"))?;
+        receive.check_owner(owner.as_u64())?;
+        let boundary_type = receive.payload;
         Ok(Self {
             shard,
             epoch,

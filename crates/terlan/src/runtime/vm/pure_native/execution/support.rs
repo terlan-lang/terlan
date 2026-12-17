@@ -5,6 +5,7 @@ use crate::runtime::native_image::control::{
     TVM_SQL_CAPABILITY_TAG,
 };
 use crate::runtime::native_image::{TvmBoundaryType, TvmContinuationDescriptor};
+use crate::runtime::vm::process::receive::TypedReceive;
 use crate::runtime::vm::process::VmExitReason;
 use crate::runtime::vm::ReplValue;
 use crate::runtime::vm::VmRuntimeResult;
@@ -98,8 +99,8 @@ pub(super) fn validate_transition_continuation(
         return Ok(());
     }
     let injected_type =
-        if matches!(operation, TvmTransitionOperation::Receive) && arguments.len() == 3 {
-            TvmBoundaryType::from_transition_words(arguments)?
+        if matches!(operation, TvmTransitionOperation::Receive) && !arguments.is_empty() {
+            TypedReceive::decode(arguments)?.result()
         } else if matches!(
             operation,
             TvmTransitionOperation::Capability | TvmTransitionOperation::Supervision
@@ -132,8 +133,8 @@ pub(super) fn transition_capture_types(
 ) -> VmRuntimeResult<Vec<TvmBoundaryType>> {
     let injected = match operation {
         TvmTransitionOperation::Identity => Some(TvmBoundaryType::Int),
-        TvmTransitionOperation::Receive if arguments.len() == 3 => {
-            Some(TvmBoundaryType::from_transition_words(arguments)?)
+        TvmTransitionOperation::Receive if !arguments.is_empty() => {
+            Some(TypedReceive::decode(arguments)?.result())
         }
         TvmTransitionOperation::Receive
         | TvmTransitionOperation::Spawn

@@ -39,6 +39,7 @@ pub(super) fn frame_from_status(
         32 => (TvmTransitionOperation::ResourceRelease, 1),
         22 => (TvmTransitionOperation::Send, 5),
         23 => (TvmTransitionOperation::Receive, 3),
+        36 => (TvmTransitionOperation::Receive, 6),
         25 => (TvmTransitionOperation::Debug, 0),
         26 => (TvmTransitionOperation::Identity, 0),
         27 => (TvmTransitionOperation::FailureTyped, 1),

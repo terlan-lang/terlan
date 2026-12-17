@@ -343,7 +343,7 @@ fn native_transition_argument_contract_rejects_malformed_receive_before_parking(
     assert_eq!(
         validate_transition_arguments(&TvmTransitionOperation::Receive, &[1])
             .expect_err("Receive arguments must fail"),
-        "error[pure_native_transition_arguments]: Receive transition requires 0 scalar or 3 typed arguments, received 1 arguments"
+        "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, 3 typed or 6 selective arguments, received 1 arguments"
     );
 }
 
@@ -464,4 +464,98 @@ fn native_transition_argument_contract_rejects_malformed_scheduling_before_parki
             .expect_err("extra Scheduling class must fail"),
         "error[pure_native_transition_arguments]: Scheduling transition requires one class tag, received 2 arguments"
     );
+}
+
+#[test]
+fn selective_receive_rejects_invalid_cursors_and_foreign_mailboxes() {
+    use crate::runtime::native_image::control::{RECEIVE_ACCEPT, RECEIVE_INSPECT, RECEIVE_NEXT_ID};
+    use crate::runtime::native_image::TvmBoundaryType;
+    use crate::runtime::vm::process::receive::TypedReceive;
+
+    let [tag, lo, hi] = TvmBoundaryType::String.transition_words();
+    let frame = |mode, actor, id| [tag, lo, hi, mode, actor, id];
+    let cursor = TypedReceive::decode(&frame(RECEIVE_NEXT_ID, 9, 0)).unwrap();
+    assert!(cursor.check_owner(9).is_ok());
+    assert!(cursor.check_owner(8).is_err());
+    assert_eq!(cursor.result(), TvmBoundaryType::Int);
+    for mode in [RECEIVE_INSPECT, RECEIVE_ACCEPT] {
+        let read = TypedReceive::decode(&frame(mode, 9, 2)).unwrap();
+        assert_eq!(read.result(), TvmBoundaryType::String);
+        assert!(TypedReceive::decode(&frame(mode, 9, 0)).is_err());
+    }
+    for bad in [
+        frame(RECEIVE_NEXT_ID, 9, -1),
+        frame(RECEIVE_INSPECT, 0, 1),
+        frame(99, 9, 1),
+    ] {
+        assert!(validate_transition_arguments(&TvmTransitionOperation::Receive, &bad).is_err());
+    }
+}
+
+#[test]
+fn selective_receive_keeps_the_lease_and_accounting_until_commit() {
+    use crate::runtime::native_image::TvmBoundaryType;
+    use crate::runtime::vm::process::receive::ReceiveAction;
+
+    let mut actors = VmActorRuntime::default();
+    let owner = actors.spawn_root(VmProcessSource::new("native.Test", "scan", 0));
+    let ty = TvmBoundaryType::Int;
+    let first = actors
+        .send_typed(owner, owner, ReplValue::Int(1), ty.clone())
+        .unwrap();
+    let charge = |actors: &VmActorRuntime| {
+        actors
+            .processes()
+            .get(owner)
+            .unwrap()
+            .mailbox_accounted_bytes()
+            .unwrap()
+    };
+    let initial = charge(&actors);
+    let read = |actors: &mut VmActorRuntime, action| {
+        actors.service_native_receive_typed_message(
+            owner.as_u64(),
+            11,
+            12,
+            &ty,
+            action,
+            |message| match &message.payload {
+                ReplValue::Int(n) => Ok(*n),
+                _ => panic!("unexpected payload"),
+            },
+        )
+    };
+    let park = |actors: &mut VmActorRuntime| {
+        actors
+            .park_native_continuation(owner.as_u64(), 11, 12)
+            .unwrap()
+    };
+    park(&mut actors);
+    assert_eq!(read(&mut actors, ReceiveAction::Next(first)).unwrap(), None);
+    assert_eq!(actors.pending_native_continuation_count(), 1);
+    assert_eq!(charge(&actors), initial);
+    let second = actors
+        .send_typed(owner, owner, ReplValue::Int(2), ty.clone())
+        .unwrap();
+    assert_eq!(
+        read(&mut actors, ReceiveAction::Next(first)).unwrap(),
+        Some(second as i64)
+    );
+    let queued = charge(&actors);
+    park(&mut actors);
+    assert_eq!(
+        read(&mut actors, ReceiveAction::Inspect(second)).unwrap(),
+        Some(2)
+    );
+    assert_eq!(charge(&actors), queued);
+    park(&mut actors);
+    assert_eq!(
+        read(&mut actors, ReceiveAction::Accept(second)).unwrap(),
+        Some(2)
+    );
+    assert_eq!(charge(&actors), initial);
+    park(&mut actors);
+    assert!(read(&mut actors, ReceiveAction::Accept(second)).is_err());
+    assert_eq!(read(&mut actors, ReceiveAction::First).unwrap(), Some(1));
+    assert_eq!(charge(&actors), 0);
 }

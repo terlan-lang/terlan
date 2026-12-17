@@ -29,3 +29,45 @@ pub inline_actor_message(): Bool ->
             Message.wrap[Request]({reply: Process.current[Int](), delay: 1, value: 22}),
         );
     Message.unwrap[Int](Process.receive[Int]()) == 23.
+
+@test
+pub selective_receive_preserves_skipped_messages_in_order(): Bool ->
+    let me = Process.current[Int]();
+    _ <- Process.send[Int](me, Message.wrap[Int](1));
+    _ <- Process.send[Int](me, Message.wrap[Int](2));
+    _ <- Process.send[Int](me, Message.wrap[Int](3));
+    let threshold = 2;
+    let selected = Process.receive_where[Int]((value: Int) -> value >= threshold);
+    let first = Process.receive[Int]();
+    let last = Process.receive[Int]();
+    Message.unwrap[Int](selected) == 2
+        and Message.unwrap[Int](first) == 1
+        and Message.unwrap[Int](last) == 3.
+
+matches_after_yield(value: String): Bool ->
+    _ <- Process.yield_now();
+    value == "take".
+
+@test
+pub selective_receive_preserves_managed_payloads_and_other_types(): Bool ->
+    let text = Process.current[String]();
+    let number = Process.current[Int]();
+    _ <- Process.send[String](text, Message.wrap[String]("skip"));
+    _ <- Process.send[Int](number, Message.wrap[Int](7));
+    _ <- Process.send[String](text, Message.wrap[String]("take"));
+    let selected = Process.receive_where[String]((value: String) -> matches_after_yield(value));
+    let other = Process.receive[Int]();
+    let skipped = Process.receive[String]();
+    Message.unwrap[String](selected) == "take"
+        and Message.unwrap[Int](other) == 7
+        and Message.unwrap[String](skipped) == "skip".
+
+@test
+pub selective_receive_waits_for_a_later_match(): Bool ->
+    let worker = Process.entry[Request](811).spawn();
+    let me = Process.current[Int]();
+    _ <- Process.send[Int](me, Message.wrap[Int](1));
+    _ <- Process.send[Request](worker, Message.wrap[Request]({reply: me, delay: 2, value: 41}));
+    let selected = Process.receive_where[Int]((value: Int) -> value == 42);
+    let skipped = Process.receive[Int]();
+    Message.unwrap[Int](selected) == 42 and Message.unwrap[Int](skipped) == 1.

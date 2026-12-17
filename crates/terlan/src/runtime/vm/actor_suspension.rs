@@ -3,6 +3,7 @@ use super::super::resource::{
 };
 use super::{ReplValue, VmActorRuntime, ACTOR_OPERATION_REDUCTIONS};
 use crate::runtime::native_image::TvmBoundaryType;
+use crate::runtime::vm::process::receive::ReceiveAction;
 use crate::runtime::vm::process::{
     VmExitReason, VmMessage, VmProcessId, VmProcessSource, VmProcessState,
 };
@@ -298,6 +299,7 @@ impl VmActorRuntime {
             request_id,
             continuation_id,
             boundary_type,
+            ReceiveAction::First,
             |message| encode(&message.payload),
         )
     }
@@ -309,10 +311,48 @@ impl VmActorRuntime {
         request_id: u64,
         continuation_id: u64,
         boundary_type: &TvmBoundaryType,
+        action: ReceiveAction,
         mut encode: impl FnMut(&VmMessage) -> Result<i64, String>,
     ) -> Result<Option<i64>, String> {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
+        if matches!(action, ReceiveAction::Next(_) | ReceiveAction::Inspect(_)) {
+            let mut scanned = 0u64;
+            let result =
+                self.processes
+                    .with_process_control_mutator(owner, |process| match action {
+                        ReceiveAction::Next(cursor) => {
+                            let found = process.mailbox_after(cursor).find(|message| {
+                                scanned += 1;
+                                message.boundary_type.as_ref() == Some(boundary_type)
+                            });
+                            found
+                                .map(|message| {
+                                    i64::try_from(message.id).map_err(|_| {
+                                        "mailbox identity exceeds native Int".to_string()
+                                    })
+                                })
+                                .transpose()
+                        }
+                        ReceiveAction::Inspect(id) => {
+                            scanned = 1;
+                            let message = process
+                                .mailbox_after(id - 1)
+                                .next()
+                                .filter(|m| {
+                                    m.id == id && m.boundary_type.as_ref() == Some(boundary_type)
+                                })
+                                .ok_or("error[pure_native_receive]: stale mailbox candidate")?;
+                            encode(message).map(Some)
+                        }
+                        _ => unreachable!(),
+                    })??;
+            self.charge_receive_reductions(owner, scanned.max(ACTOR_OPERATION_REDUCTIONS));
+            if result.is_some() {
+                self.consume_native_continuation(owner, (request_id, continuation_id))?;
+            }
+            return Ok(result);
+        }
         let mut encoded = None;
         let mut conversion_error = None;
         let outcome = self.memory.selective_receive_message_with_scan(
@@ -320,6 +360,7 @@ impl VmActorRuntime {
             owner,
             |message| {
                 if conversion_error.is_some()
+                    || matches!(action, ReceiveAction::Accept(id) if message.id != id)
                     || message.boundary_type.as_ref() != Some(boundary_type)
                 {
                     return false;
@@ -344,6 +385,11 @@ impl VmActorRuntime {
             return Err(error);
         }
         let Some(message) = outcome.message else {
+            if matches!(action, ReceiveAction::Accept(_)) {
+                return Err(
+                    "error[pure_native_receive]: predicate consumed its mailbox candidate".into(),
+                );
+            }
             return Ok(None);
         };
         self.scheduler

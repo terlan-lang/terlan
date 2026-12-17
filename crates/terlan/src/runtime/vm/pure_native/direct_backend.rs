@@ -806,9 +806,9 @@ fn transition_injected_type(
     match operation {
         TvmTransitionOperation::Identity => Ok(Some(TvmBoundaryType::Int)),
         TvmTransitionOperation::Receive if arguments.is_empty() => Ok(Some(TvmBoundaryType::Int)),
-        TvmTransitionOperation::Receive => {
-            Ok(TvmBoundaryType::from_transition_words(arguments).map(Some)?)
-        }
+        TvmTransitionOperation::Receive => Ok(Some(
+            crate::runtime::vm::process::receive::TypedReceive::decode(arguments)?.result(),
+        )),
         TvmTransitionOperation::Spawn
         | TvmTransitionOperation::SpawnDetached
         | TvmTransitionOperation::Monitor

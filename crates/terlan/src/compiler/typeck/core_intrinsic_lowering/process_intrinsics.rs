@@ -37,6 +37,7 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
     if module != "std.vm.Process" {
         return None;
     }
+    let mut args = args;
     let (id, return_type) = match (function, args.len()) {
         ("entry", 1) => (
             CoreIntrinsicId::VmProcessEntry(value_type.clone()),
@@ -57,6 +58,18 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
             CoreIntrinsicId::VmProcessSendMessage(value_type),
             CoreType::Named("Unit".to_string()),
         ),
+        ("next_message_id" | "inspect_message" | "accept_message", 2) => {
+            let result = if function == "next_message_id" {
+                CoreType::Int
+            } else {
+                CoreType::Apply {
+                    constructor: "std.vm.Message.Message".into(),
+                    args: vec![value_type.clone()],
+                }
+            };
+            args.insert(0, CoreExpr::Atom(function.into()));
+            (CoreIntrinsicId::VmProcessReceiveMessage(value_type), result)
+        }
         ("receive", 0) => (
             CoreIntrinsicId::VmProcessReceiveMessage(value_type.clone()),
             CoreType::Apply {

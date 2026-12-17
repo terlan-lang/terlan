@@ -9,6 +9,7 @@ mod actor_ownership;
 mod identity;
 #[path = "process/parking.rs"]
 mod parking;
+pub(crate) mod receive;
 mod request_work;
 mod snapshot;
 use crate::service_foundation::RequestWorkScope;

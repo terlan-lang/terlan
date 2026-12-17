@@ -477,6 +477,24 @@ fn typed_receive_transition(
     call: &crate::terlan_typeck::CoreIntrinsicCall,
     native_type: NativeType,
 ) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
+    if let [CoreExpr::Atom(action), actor, cursor] = call.args.as_slice() {
+        use crate::runtime::native_image::control::{
+            RECEIVE_ACCEPT, RECEIVE_INSPECT, RECEIVE_NEXT_ID,
+        };
+        let (mode, result) = match action.as_str() {
+            "next_message_id" => (RECEIVE_NEXT_ID, NativeType::Int),
+            "inspect_message" => (RECEIVE_INSPECT, native_type),
+            "accept_message" => (RECEIVE_ACCEPT, native_type),
+            _ => return None,
+        };
+        let mut words = typed_transition_metadata(native_type);
+        words.extend([CoreExpr::Int(mode), actor.clone(), cursor.clone()]);
+        return Some((
+            NativeTransitionOperation::ReceiveSelected,
+            words,
+            Some(result),
+        ));
+    }
     call.args.is_empty().then(|| {
         (
             NativeTransitionOperation::ReceiveTyped,

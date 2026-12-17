@@ -317,6 +317,8 @@ pub(crate) enum NativeTransitionOperation {
     Capability,
     /// Actor-local supervision admission and inspection serviced by the VM.
     Supervision,
+    /// Typed receive with a cursor or a specific queued message identity.
+    ReceiveSelected,
 }
 
 /// Arithmetic and comparison operations in the native scalar profile.

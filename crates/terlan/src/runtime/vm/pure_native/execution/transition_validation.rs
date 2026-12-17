@@ -40,11 +40,11 @@ pub(crate) fn validate_transition_arguments(
         }
         TvmTransitionOperation::Send => Ok(()),
         TvmTransitionOperation::Receive if arguments.is_empty() => Ok(()),
-        TvmTransitionOperation::Receive if arguments.len() == 3 => {
-            Ok(TvmBoundaryType::from_transition_words(arguments).map(|_| ())?)
+        TvmTransitionOperation::Receive if matches!(arguments.len(), 3 | 6) => {
+            crate::runtime::vm::process::receive::TypedReceive::decode(arguments).map(|_| ())
         }
         TvmTransitionOperation::Receive => Err(format!(
-            "error[pure_native_transition_arguments]: Receive transition requires 0 scalar or 3 typed arguments, received {} arguments",
+            "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, 3 typed or 6 selective arguments, received {} arguments",
             arguments.len()
         )),
         TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached if arguments.len() != 1 => Err(format!(

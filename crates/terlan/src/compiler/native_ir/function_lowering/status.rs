@@ -36,3 +36,4 @@ pub(crate) const RESOURCE_RELEASE: i32 = 32;
 pub(crate) const PURE_TAIL_COMPONENT: i32 = 33;
 pub(crate) const SUSPENDING_TAIL_COMPONENT: i32 = 34;
 pub(crate) const SPAWN_DETACHED: i32 = 35;
+pub(crate) const RECEIVE_SELECTED: i32 = 36;
