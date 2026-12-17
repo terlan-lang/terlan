@@ -452,24 +452,7 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
             .map(|element| CoreType::List(Box::new(element)));
     }
     if let (CoreType::Tuple(left), CoreType::Tuple(right)) = (&expected, &found) {
-        let left_tag = left
-            .first()
-            .and_then(|element| match tuple_element_type(element) {
-                CoreType::AtomLiteral(tag) => Some(tag),
-                _ => None,
-            });
-        let right_tag = right
-            .first()
-            .and_then(|element| match tuple_element_type(element) {
-                CoreType::AtomLiteral(tag) => Some(tag),
-                _ => None,
-            });
-        // Products join field-by-field. Constructor variants only do so when
-        // their provider tag is identical; different tags remain alternatives
-        // of one closed union rather than becoming a product of unions.
-        if left.len() == right.len()
-            && ((left_tag.is_none() && right_tag.is_none()) || left_tag == right_tag)
-        {
+        if control_join::join_tuple_fields(left, right) {
             let elements = left
                 .iter()
                 .cloned()

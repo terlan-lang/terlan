@@ -48,6 +48,26 @@ fn single_payload(variant: &CoreType) -> Option<(&str, &CoreType)> {
     }
 }
 
+/// A nullary None in the first position of a product can look like a
+/// constructor tag. Its sibling must prove that this slot holds an Option.
+/// Keep distinct constructor tags as alternatives of the enclosing union.
+pub(super) fn join_tuple_fields(left: &[CoreTupleTypeElem], right: &[CoreTupleTypeElem]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    match (
+        left.first().map(tuple_element_type),
+        right.first().map(tuple_element_type),
+    ) {
+        (Some(CoreType::AtomLiteral(a)), Some(CoreType::AtomLiteral(b))) => a == b,
+        (Some(CoreType::AtomLiteral(tag)), Some(other))
+        | (Some(other), Some(CoreType::AtomLiteral(tag))) => {
+            tag == "none" && option_control_variant_tree(other)
+        }
+        _ => true,
+    }
+}
+
 pub(super) fn merge_control_tuple_elements(
     expected: CoreTupleTypeElem,
     found: CoreTupleTypeElem,
@@ -121,7 +141,7 @@ fn option_like_type(ty: &CoreType) -> bool {
 pub(super) fn option_control_variant_tree(ty: &CoreType) -> bool {
     match ty {
         CoreType::AtomLiteral(name) => name == "none",
-        CoreType::Tuple(_) => tagged_some_tuple(ty),
+        CoreType::Tuple(fields) => fields.len() == 2 && tagged_some_tuple(ty),
         CoreType::Union(variants) => {
             !variants.is_empty() && variants.iter().all(option_control_variant_tree)
         }

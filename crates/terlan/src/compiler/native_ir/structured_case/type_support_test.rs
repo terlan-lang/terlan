@@ -244,6 +244,64 @@ fn product_control_join_preserves_nested_option_identity() {
 }
 
 #[test]
+fn leading_option_joins_as_a_product_inside_a_nested_case_in_both_orders() {
+    use super::type_support::merge_control_types;
+    let none = CoreType::AtomLiteral("none".into());
+    let owner = CoreType::Named("data.Entry".into());
+    let entry = tagged("some", owner.clone());
+    let option = CoreType::Union(vec![none.clone(), entry.clone()]);
+    let history = CoreType::List(Box::new(owner));
+    let product = |first: CoreType| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(first),
+            CoreTupleTypeElem::Type(history.clone()),
+        ])
+    };
+    let empty = product(none.clone());
+    let present = product(entry);
+    let joined = product(option);
+    let canonical = |ty| canonical_control_type(ty, &NativeConstructorLayouts::new());
+    for (a, b) in [
+        (empty.clone(), present.clone()),
+        (present.clone(), empty.clone()),
+    ] {
+        let inner = merge_control_types(a.clone(), b.clone()).unwrap();
+        assert_eq!(canonical(inner.clone()), joined);
+        for (outer, nested) in [(a.clone(), inner.clone()), (inner, b.clone())] {
+            assert_eq!(
+                canonical(merge_control_types(outer, nested).unwrap()),
+                joined
+            );
+        }
+        let left = tagged("some", a);
+        let right = CoreType::Union(vec![none.clone(), tagged("some", b)]);
+        let result = canonical(merge_control_types(left, right).unwrap());
+        assert_eq!(
+            result,
+            CoreType::Union(vec![none.clone(), tagged("some", joined.clone())])
+        );
+    }
+    let foreign = product(tagged("some", CoreType::Named("other.Entry".into())));
+    assert!(merge_control_types(present, foreign).is_none());
+    let wrong = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(tagged("some", CoreType::Named("data.Entry".into()))),
+        CoreTupleTypeElem::Type(CoreType::List(Box::new(CoreType::String))),
+    ]);
+    assert!(merge_control_types(empty, wrong).is_none());
+}
+
+#[test]
+fn different_variant_tags_remain_correlated_when_joining_products() {
+    use super::type_support::merge_control_types;
+    let left = tagged("left", CoreType::Int);
+    let right = tagged("right", CoreType::String);
+    assert_eq!(
+        merge_control_types(left.clone(), right.clone()),
+        Some(CoreType::Union(vec![left, right]))
+    );
+}
+
+#[test]
 fn checked_union_recursively_covers_only_its_narrow_runtime_variants() {
     let some = tagged("some", CoreType::Int);
     let option = CoreType::Union(vec![CoreType::AtomLiteral("none".into()), some.clone()]);
