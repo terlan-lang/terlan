@@ -33,11 +33,12 @@ fn request_version(
     assert_eq!(request.sender, requester);
     assert_eq!(request.payload, ReplValue::Atom("version".to_string()));
 
-    let generation = code_server
-        .snapshot_for_binding(binding)
-        .expect("worker binding should remain inspectable")
-        .generation
-        .as_u64();
+    let observed = code_server
+        .process_binding(worker, MODULE)
+        .expect("unique binding")
+        .expect("worker binding should remain inspectable");
+    assert_eq!(&observed, binding);
+    let generation = observed.generation.as_u64();
     let generation_value = i64::try_from(generation).expect("test generation should fit Int");
     let payload = ReplValue::Tuple(vec![
         ReplValue::Atom("version".to_string()),
@@ -56,7 +57,7 @@ fn request_version(
     generation
 }
 
-/// Replaces OTP's version loop with mailbox-visible VM generation identity.
+/// Workers keep their bound generation across reloads.
 #[test]
 fn process_reports_its_bound_generation_across_module_reload() {
     let mut processes = VmProcessTable::default();
@@ -120,7 +121,7 @@ fn process_reports_its_bound_generation_across_module_reload() {
 
 /// Rejects forged and released bindings without changing code-server state.
 #[test]
-fn generation_inspection_rejects_unowned_bindings_without_mutation() {
+fn release_rejects_unowned_bindings_without_mutation() {
     let mut processes = VmProcessTable::default();
     let owner = processes.spawn_root(process_source("loop"));
     let unbound = processes.spawn_root(process_source("unbound"));
@@ -137,9 +138,10 @@ fn generation_inspection_rejects_unowned_bindings_without_mutation() {
     let snapshots_before = code_server.snapshots();
     let events_before = code_server.event_snapshots();
 
+    assert_eq!(code_server.process_binding(unbound, MODULE).unwrap(), None);
     assert_eq!(
         code_server
-            .snapshot_for_binding(&forged)
+            .release_process(&forged)
             .expect_err("unowned binding must fail"),
         format!(
             "process {} is not bound to generation 1 for module `{MODULE}`",
@@ -154,9 +156,10 @@ fn generation_inspection_rejects_unowned_bindings_without_mutation() {
         .expect("owned binding should release");
     let snapshots_after_release = code_server.snapshots();
     let events_after_release = code_server.event_snapshots();
+    assert_eq!(code_server.process_binding(owner, MODULE).unwrap(), None);
     assert_eq!(
         code_server
-            .snapshot_for_binding(&binding)
+            .release_process(&binding)
             .expect_err("released binding must fail"),
         format!(
             "process {} is not bound to generation 1 for module `{MODULE}`",

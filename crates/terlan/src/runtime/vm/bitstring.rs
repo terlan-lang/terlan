@@ -635,3 +635,7 @@ fn integer_fits(value: i64, bit_width: usize, signed: bool) -> bool {
 #[path = "bitstring_test.rs"]
 #[cfg(test)]
 mod bitstring_test;
+
+#[cfg(test)]
+#[path = "bs_bit_binaries_suite_parity_test.rs"]
+mod bs_bit_binaries_suite_parity_test;

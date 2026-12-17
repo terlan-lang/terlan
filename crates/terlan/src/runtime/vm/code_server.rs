@@ -884,22 +884,17 @@ fn ensure_live_process(processes: &VmProcessTable, pid: VmProcessId) -> Result<(
 
 vm_code_server_test_component! {
     #[path = "code_server_test.rs"]
-    #[cfg(test)]
-mod code_server_test;
-
+    mod code_server_test;
     #[path = "code_server_inspection_test.rs"]
-    #[cfg(test)]
-mod code_server_inspection_test;
-
+    mod code_server_inspection_test;
     #[path = "code_false_dependency_test.rs"]
-    #[cfg(test)]
-mod code_false_dependency_test;
-
+    mod code_false_dependency_test;
     #[path = "code_parallel_load_contract_test.rs"]
-    #[cfg(test)]
-mod code_parallel_load_contract_test;
-
+    mod code_parallel_load_contract_test;
     #[path = "multi_load_contract_test.rs"]
-    #[cfg(test)]
-mod multi_load_contract_test;
+    mod multi_load_contract_test;
+    #[path = "module_version_mailbox_parity_test.rs"]
+    mod module_version_mailbox_parity_test;
+    #[path = "staged_code_visibility_parity_test.rs"]
+    mod staged_code_visibility_parity_test;
 }

@@ -129,8 +129,10 @@ fn real_cargo_library_binary_and_integration_artifacts_follow_declared_ownership
         fs::create_dir_all(root.0.join(directory)).unwrap();
     }
     fs::write(root.0.join("Cargo.toml"), "[package]\nname = \"target-fixture\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[lib]\npath = \"library.rs\"\n[[bin]]\nname = \"explicit\"\npath = \"explicit.rs\"\nharness = true\n[[bin]]\nname = \"custom_bin\"\npath = \"custom_bin.rs\"\nharness = false\n[[test]]\nname = \"explicit_test\"\npath = \"explicit_test.rs\"\nharness = true\n[[test]]\nname = \"custom_test\"\npath = \"custom_test.rs\"\nharness = false\n[workspace]\n").unwrap();
+    let test = "#[test] fn guarded() { panic!(\"admission executed a test\"); }\n";
+    fs::write(root.0.join("library.rs"), test).unwrap();
+    let executable = format!("fn main() {{ panic!(\"admission executed a program\"); }}\n{test}");
     for path in [
-        "library.rs",
         "src/main.rs",
         "src/bin/nested/main.rs",
         "tests/nested/main.rs",
@@ -140,7 +142,7 @@ fn real_cargo_library_binary_and_integration_artifacts_follow_declared_ownership
         "custom_bin.rs",
         "custom_test.rs",
     ] {
-        fs::write(root.0.join(path), "fn main() { panic!(\"admission executed a program\"); }\n#[test] fn guarded() { panic!(\"admission executed a test\"); }\n").unwrap();
+        fs::write(root.0.join(path), &executable).unwrap();
     }
     let control = ProcessControl::new(Duration::from_secs(30));
     let output = control

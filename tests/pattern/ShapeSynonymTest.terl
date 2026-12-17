@@ -59,10 +59,13 @@ pub tagged_positive(value: {Atom["positive"], Int}): Int ->
 pub unwrap_positive(Positive(value): Int): Int ->
     value.
 
-pub assert_positive(input: Int): Int ->
-    case input {
-        Positive(value) -> value
-    }.
+pub positive_or_default(input: Int, fallback: Int): Int ->
+    when {
+        Positive(value) <- input
+    } else {
+        _ -> fallback
+    };
+    value.
 
 pub is_selected(value: Int): Bool ->
     value == 2 or value == 4.
@@ -152,8 +155,8 @@ pub guarded_shape_executes_through_function_head(): Bool ->
     assert_equal(9, unwrap_positive(9)).
 
 @test
-pub guarded_shape_executes_through_let_assertion(): Bool ->
-    assert_equal(9, assert_positive(9)).
+pub guarded_shape_binds_only_on_success(): Bool ->
+    assert_equal(9, positive_or_default(9, 42)) and assert_equal(42, positive_or_default(-1, 42)).
 
 @test
 pub guarded_shape_composes_with_comprehension_filter(): Bool ->

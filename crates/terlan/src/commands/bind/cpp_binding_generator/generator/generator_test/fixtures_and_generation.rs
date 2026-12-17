@@ -787,7 +787,7 @@ pub(super) fn compile_and_exercise_generated_cpp_adapter(
         "missing generated helper {}",
         helper.display()
     );
-    crate::commands::bind::cpp_binding_generator::execution_test::assert_generated_helper_replies(
+    crate::commands::bind::cpp_binding_generator::execution_test_support::assert_generated_helper_replies(
         &helper,
     );
     helper

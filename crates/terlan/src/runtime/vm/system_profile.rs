@@ -7,9 +7,9 @@ use super::{
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-#[path = "system_profile_test.rs"]
+#[path = "system_profile_test_support.rs"]
 #[cfg(test)]
-mod system_profile_test;
+mod system_profile_test_support;
 
 /// Immutable position in the scheduler transition stream.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

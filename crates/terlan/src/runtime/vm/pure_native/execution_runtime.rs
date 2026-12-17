@@ -444,9 +444,9 @@ impl PureNativeExecutionRuntime {
 }
 
 #[cfg(test)]
-#[path = "execution_runtime_access_test.rs"]
+#[path = "execution_runtime_access_test_support.rs"]
 #[cfg(test)]
-mod execution_runtime_access_test;
+mod execution_runtime_access_test_support;
 #[cfg(test)]
 #[path = "execution_runtime_actor_transfer_test.rs"]
 #[cfg(test)]

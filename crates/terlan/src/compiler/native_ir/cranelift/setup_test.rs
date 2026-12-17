@@ -8,16 +8,23 @@ use cranelift_module::{DataDescription, Linkage, Module};
 use super::super::NativeCodegenPolicy;
 use super::setup::{declare_image_data_in_func, declare_image_func_in_func, object_module_for_isa};
 
+#[cfg(target_arch = "aarch64")]
 #[test]
 fn image_local_function_calls_emit_on_windows_aarch64_coff() {
-    let isa = cranelift_codegen::isa::lookup_by_name("aarch64-pc-windows-msvc")
-        .expect("Windows AArch64 ISA");
-    let mut module = object_module_for_isa(
-        "windows_aarch64_image_call",
-        NativeCodegenPolicy::Development,
-        isa,
-    )
-    .expect("Windows AArch64 object module");
+    check_windows_image("aarch64-pc-windows-msvc");
+}
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn image_local_function_calls_emit_on_windows_x86_64_coff() {
+    check_windows_image("x86_64-pc-windows-msvc");
+}
+
+fn check_windows_image(target: &str) {
+    let isa = cranelift_codegen::isa::lookup_by_name(target).expect("Windows target ISA");
+    let mut module =
+        object_module_for_isa("windows_image_call", NativeCodegenPolicy::Development, isa)
+            .expect("Windows object module");
     let signature = module.make_signature();
     let callee = module
         .declare_function("image_callee", Linkage::Local, &signature)
@@ -55,11 +62,8 @@ fn image_local_function_calls_emit_on_windows_aarch64_coff() {
         .define_function(caller, &mut context)
         .expect("define image caller");
 
-    let object = module.finish().emit().expect("emit Windows AArch64 COFF");
-    assert!(
-        !object.is_empty(),
-        "Windows AArch64 object must not be empty"
-    );
+    let object = module.finish().emit().expect("emit Windows COFF");
+    assert!(!object.is_empty(), "Windows object must not be empty");
 }
 
 fn define_return_only_function(

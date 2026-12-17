@@ -10,6 +10,16 @@ pub(super) fn visit(
     stack: &mut Vec<PathBuf>,
     owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
 ) -> Result<(), String> {
+    visit_file(path, prefix, stack, owners, false)
+}
+
+fn visit_file(
+    path: &Path,
+    prefix: &str,
+    stack: &mut Vec<PathBuf>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+    explicit_path: bool,
+) -> Result<(), String> {
     let path = path
         .canonicalize()
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -26,10 +36,13 @@ pub(super) fn visit(
     let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let file = syn::parse_file(&source).map_err(|error| format!("{}: {error}", path.display()))?;
     let parent = path.parent().ok_or("Rust module has no parent")?;
-    let directory = if matches!(
-        path.file_name().and_then(|name| name.to_str()),
-        Some("lib.rs" | "main.rs" | "mod.rs")
-    ) {
+    // A module loaded via #[path] resolves its own child modules beside
+    // the selected file, even when that file is not named mod.rs.
+    let directory = if explicit_path
+        || matches!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("lib.rs" | "main.rs" | "mod.rs")
+        ) {
         parent.to_owned()
     } else {
         path.with_extension("")
@@ -72,6 +85,7 @@ fn items(
                         },
                         _ => None,
                     });
+                let explicit_path = explicit.is_some();
                 let path = explicit.unwrap_or_else(|| {
                     let flat = directory.join(format!("{name}.rs"));
                     if flat.exists() {
@@ -83,7 +97,7 @@ fn items(
                 // Inactive platform/generated modules need not exist. A changed
                 // file still fails closed if no compiled owner can be resolved.
                 if path.exists() {
-                    visit(&path, &nested, stack, owners)?;
+                    visit_file(&path, &nested, stack, owners, explicit_path)?;
                 }
             }
             Item::Macro(item) if item.mac.path.is_ident("include") => {

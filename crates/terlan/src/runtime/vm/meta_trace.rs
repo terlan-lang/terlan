@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use super::process::{VmProcessId, VmProcessLocation, VmProcessSource};
 
 #[cfg(test)]
-#[path = "meta_trace_test.rs"]
+#[path = "meta_trace_test_support.rs"]
 #[cfg(test)]
-mod meta_trace_test;
+mod meta_trace_test_support;
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct VmMetaTraceKey {

@@ -10,7 +10,7 @@ fn source(body: &str) -> String {
     )
 }
 
-/// Replaces OTP's before-load execution regression with explicit VM staging.
+/// Staging a module does not publish its exports.
 #[test]
 fn compiled_module_remains_invisible_until_explicit_publication() {
     let mut code_server = VmCodeServer::default();

@@ -2400,17 +2400,31 @@ fi
   specialized_rust_tests="$PWD/changed.txt"
   printf '%s\n' old/deleted_test.rs new/routes_test.rs \
     new/routes_test.rs crates/terlan/src/commands/db/live_test.rs > "$specialized_rust_tests"
+  mkdir -p crates/terlan/src/{quality,runtime/{native,vm}/postgres}
+  for path in crates/terlan/src/quality/multicore_tsan_harness_test.rs \
+    crates/terlan/src/runtime/native/postgres/libpq_test.rs \
+    crates/terlan/src/runtime/vm/postgres/libpq_worker_test.rs \
+    crates/terlan/src/runtime/vm/postgres/libpq_docker_gate_test.rs; do
+    touch "$path"
+    echo "$path" >> "$specialized_rust_tests"
+  done
   sed -n '/^run_specialized_rust_test_owners()/,/^}/p' \
     "$(dirname "$driver")/git_hooks/check.sh" > owners.sh
   source owners.sh
   orchestrator_path="$PWD/resolve"
   cat > "$orchestrator_path" <<'RESOLVER'
 #!/usr/bin/env bash
-[[ "$1" == --rust-test-owners && "$2" == crates/terlan/src/lib.rs ]] || exit 2
+[[ "$1" == --rust-test-owners ]] || exit 2
+if [[ "$3" == *.multicore ]]; then
+  [[ "$2" == crates/terlan/src/quality/multicore_tsan_harness.rs ]] || exit 2
+else
+  [[ "$2" == crates/terlan/src/lib.rs ]] || exit 2
+fi
 [[ -s "$4" ]] || exit 3
 [[ "${OWNER_RESOLVE_FAIL:-0}" == 0 ]] || exit 37
 case "$3" in
   *.union) printf '%s\n' actual::tests:: ;;
+  *.multicore) printf '%s\n' multicore_tsan_harness_test:: ;;
   *.postgres) printf '%s\n' commands::db::live_test:: ;;
 esac
 RESOLVER
@@ -2430,6 +2444,9 @@ RESOLVER
   grep -Fq -- '--features validation-union -- --list' inventory-calls
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq -- --list' inventory-calls
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::' postgres-calls
+  grep -Fq -- '--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness multicore_tsan_harness_test::' postgres-calls
+  test "$(wc -l < "${specialized_rust_tests}.postgres")" = 4
+  test "$(wc -l < "${specialized_rust_tests}.multicore")" = 1
   ! grep -q validation-union postgres-calls
   for failure in LIST RESOLVE TEST PG; do
     export "OWNER_${failure}_FAIL=1"
@@ -2466,7 +2483,7 @@ RESOLVER
   mv saved "$prepared_list"
   run_specialized_rust_test_owners
   cmp "$prepared_list" "${specialized_rust_tests}.union.inventory"
-  test "$(wc -l < inventory-calls)" = 1
+  test "$(wc -l < inventory-calls)" = 2
   grep -Fq -- '--features native-codegen,postgres-libpq -- --list' inventory-calls
   test ! -s calls
   grep -Fq 'commands::db::live_test::' postgres-calls

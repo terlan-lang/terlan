@@ -758,28 +758,39 @@ run_compiler_heavy_rust_tests() {
     run_terlan_rust_tests "$@"
 }
 run_specialized_rust_test_owners() {
-  local path profile filter inventory selectors changed prepared digest
+  local path profile filter inventory selectors changed prepared digest root
   local union_changes="${specialized_rust_tests}.union"
   local postgres_changes="${specialized_rust_tests}.postgres"
-  local features=()
+  local multicore_changes="${specialized_rust_tests}.multicore"
+  local target=()
   [[ -f "$specialized_rust_tests" ]] || return 0
   : > "$union_changes"
   : > "$postgres_changes"
+  : > "$multicore_changes"
   while IFS= read -r path; do
     [[ -n "$path" && -f "$path" ]] || continue
-    # This module explicitly excludes serve-runtime-bin (part of validation-union).
     case "$path" in
-      crates/terlan/src/commands/db/live_test.rs) printf '%s\n' "$path" >> "$postgres_changes" ;;
+      # serve-runtime-bin selects the unavailable libpq provider in validation-union.
+      crates/terlan/src/commands/db/live_test.rs|\
+      crates/terlan/src/runtime/native/postgres/libpq_test.rs|\
+      crates/terlan/src/runtime/vm/postgres/libpq_*_test.rs)
+        printf '%s\n' "$path" >> "$postgres_changes" ;;
+      crates/terlan/src/quality/multicore_tsan_harness_test.rs)
+        printf '%s\n' "$path" >> "$multicore_changes" ;;
       *) printf '%s\n' "$path" >> "$union_changes" ;;
     esac
   done < "$specialized_rust_tests"
-  for profile in union postgres; do
+  for profile in union postgres multicore; do
     changed="${specialized_rust_tests}.${profile}"
     [[ -s "$changed" ]] || continue
     ensure_orchestrator || return $?
+    root=crates/terlan/src/lib.rs
     case "$profile" in
-      union) features=(--features validation-union) ;;
-      postgres) features=(--no-default-features --features native-codegen,postgres-libpq) ;;
+      union) target=(--lib --features validation-union) ;;
+      postgres) target=(--lib --no-default-features --features native-codegen,postgres-libpq) ;;
+      multicore)
+        root=crates/terlan/src/quality/multicore_tsan_harness.rs
+        target=(--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness) ;;
     esac
     inventory="${changed}.inventory"
     selectors="${changed}.selectors"
@@ -799,10 +810,10 @@ run_specialized_rust_test_owners() {
         return 1
       fi
     else
-      cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan --lib \
-        "${features[@]}" -- --list > "$inventory" || return $?
+      cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan \
+        "${target[@]}" -- --list > "$inventory" || return $?
     fi
-    "$orchestrator_path" --rust-test-owners crates/terlan/src/lib.rs \
+    "$orchestrator_path" --rust-test-owners "$root" \
       "$changed" "$inventory" > "$selectors" || return $?
     # Keep owner discovery fail-closed. Required hosted library shards execute
     # the entire validation-union inventory, but exclude the live PostgreSQL tests.
@@ -817,8 +828,8 @@ run_specialized_rust_test_owners() {
       if [[ "$profile" == union ]]; then
         run_compiler_heavy_rust_tests "$filter" || return $?
       else
-        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-          "${features[@]}" "$filter" || return $?
+        bash scripts/run_exact_cargo_test.sh --locked -p terlan \
+          "${target[@]}" "$filter" || return $?
       fi
     done < "$selectors"
   done

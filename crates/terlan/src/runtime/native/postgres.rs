@@ -46,7 +46,7 @@ pub(crate) mod libpq;
 #[path = "postgres/row.rs"]
 mod row;
 #[cfg(test)]
-#[path = "postgres/postgres_test_support_test.rs"]
+#[path = "postgres/postgres_test_support.rs"]
 pub(crate) mod test_support;
 
 pub use config::{validate_config, Config};

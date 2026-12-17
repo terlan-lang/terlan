@@ -71,7 +71,7 @@ mod template_response_target_test;
 #[cfg(test)]
 mod template_response_test;
 #[cfg(test)]
-#[path = "http/test_support_test.rs"]
+#[path = "http/http_test_support.rs"]
 pub(crate) mod test_support;
 
 #[path = "http/protocol.rs"]

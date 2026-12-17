@@ -747,7 +747,7 @@ impl ActorHeap {
 }
 
 #[cfg(test)]
-#[path = "heap_support_test.rs"]
+#[path = "heap_test_support.rs"]
 mod heap_test_support;
 
 #[path = "heap/message_graph.rs"]

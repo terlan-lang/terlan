@@ -114,3 +114,20 @@ fn malformed_source_and_cycles_fail_closed() {
         .unwrap_err()
         .contains("cyclic"));
 }
+
+#[test]
+fn explicit_path_modules_resolve_children_beside_the_selected_file() {
+    let fixture = Fixture::new();
+    fixture.write("lib.rs", r#"#[path = "http/hooks.rs"] mod lifecycle;"#);
+    fixture.write("http/hooks.rs", "mod checks;");
+    fixture.write("http/checks.rs", "#[test] fn works() {}");
+    fixture.write("http/hooks/checks.rs", "#[test] fn unrelated() {}");
+    let inventory = "lifecycle::checks::works: test\n";
+    assert_eq!(
+        fixture.resolve(&["http/checks.rs"], inventory).unwrap(),
+        ["lifecycle::checks::"]
+    );
+    assert!(fixture
+        .resolve(&["http/hooks/checks.rs"], inventory)
+        .is_err());
+}

@@ -68,10 +68,9 @@ crates/terlan/src/runtime/vm/acme_worker.rs	implementation	910	900	1000	runtime-
 crates/terlan/src/runtime/vm/actor.rs	implementation	921	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/actor_directory.rs	implementation	965	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/capability_worker.rs	implementation	907	900	1000	runtime-structure	0.0.9
-crates/terlan/src/runtime/vm/code_server.rs	implementation	905	900	1000	runtime-structure	0.0.9
+crates/terlan/src/runtime/vm/code_server.rs	implementation	900	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/model_sync.rs	implementation	953	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/persistent_actor_telemetry.rs	implementation	984	900	1000	runtime-structure	0.0.9
-crates/terlan/src/runtime/vm/postgres/libpq_worker.rs	implementation	942	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/postgres/runtime.rs	implementation	952	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/pure_native.rs	implementation	966	900	1000	runtime-structure	0.0.9
 crates/terlan/src/runtime/vm/supervision.rs	implementation	916	900	1000	runtime-structure	0.0.9

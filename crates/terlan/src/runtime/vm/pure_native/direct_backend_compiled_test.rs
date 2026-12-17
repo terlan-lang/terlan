@@ -10,17 +10,17 @@ use crate::{CliCommand, CliState};
 
 use super::*;
 
-#[path = "direct_backend_compiled_branch_test.rs"]
+#[path = "direct_backend_compiled_branch_test_support.rs"]
 mod branches;
-#[path = "direct_backend_compiled_call_test.rs"]
+#[path = "direct_backend_compiled_call_test_support.rs"]
 mod calls;
-#[path = "direct_backend_compiled_condition_expr_test.rs"]
+#[path = "direct_backend_compiled_condition_expr_test_support.rs"]
 mod condition_expr;
-#[path = "direct_backend_compiled_condition_test.rs"]
+#[path = "direct_backend_compiled_condition_test_support.rs"]
 mod conditions;
-#[path = "direct_backend_compiled_multi_stage_test.rs"]
+#[path = "direct_backend_compiled_multi_stage_test_support.rs"]
 mod multi_stage;
-#[path = "direct_backend_compiled_tail_call_test.rs"]
+#[path = "direct_backend_compiled_tail_call_test_support.rs"]
 mod tail_calls;
 
 /// Each case shares immutable admitted code and starts with empty actor state.

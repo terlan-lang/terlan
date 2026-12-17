@@ -5,6 +5,7 @@
 #[path = "postgres/batch.rs"]
 mod batch;
 #[cfg(test)]
+#[path = "postgres/docker_fixture_test_support.rs"]
 pub(crate) mod docker_fixture_test;
 #[path = "postgres/inspection.rs"]
 #[cfg(test)]

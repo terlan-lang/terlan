@@ -1,7 +1,7 @@
 use super::super::actor::{VmActorReceive, VmActorRuntime};
 use super::super::bitstring::{VmBitString, VmBitStringEndian};
 use super::super::process::VmProcessSource;
-use super::ReplValue;
+use super::super::ReplValue;
 
 #[test]
 fn bs_bit_binaries_preserve_exact_small_large_and_asymmetric_lengths() {
