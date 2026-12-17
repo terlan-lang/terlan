@@ -1,0 +1,52 @@
+module dispatch.BatchTest.
+
+import dispatch.Batch.{Batch, advance, stage}.
+import dispatch.Contract.{Finish, Snapshot}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+struct Input {
+    valid: Bool,
+}.
+
+type Missing.
+
+type Broken.
+
+type ReadError = Missing | Broken.
+
+impl Finish[Int, ReadError] for Input {
+    (input: Input) finish(previous: Int, count: Int): Result[Snapshot[Int], ReadError] ->
+        if {
+            input.valid -> Ok(Snapshot(state = previous + count));
+            _ -> Err(Missing)
+        }.
+}.
+
+positive(item: Snapshot[Int]): Option[Int] ->
+    if {
+        item.state > 0 -> Some(item.state);
+        _ -> None
+    }.
+
+read(input: Input, seed: Int): String ->
+    let batch = Batch(worker = input);
+    when {
+        Ok([a, b, c]) <- batch.advance(Snapshot(state = seed));
+        Some(x) <- positive(a);
+        Some(y) <- positive(b);
+        Some(z) <- positive(c)
+    } else {
+        Err(reason) -> reason.stage();
+        _ -> "empty"
+    };
+    if {
+        x + y + z == 4 -> "ok";
+        _ -> "bad"
+    }.
+
+@test
+pub grouped_failures_keep_the_inferred_trait_payload(): Bool ->
+    read(Input(valid = true), 1) == "ok"
+        and read(Input(valid = true), 0) == "empty"
+        and read(Input(valid = false), 1) == "source".

@@ -1,0 +1,28 @@
+module dispatch.Batch.
+
+import dispatch.Contract.{Finish, Snapshot}.
+import std.core.Result.{Err, Ok, Result}.
+
+pub type Closed.
+
+pub type Rejected.
+
+pub type BatchFailure[E] = Closed | {Rejected, E}.
+
+pub (failure: BatchFailure[E]) stage[E](): String ->
+    case failure {
+        Closed -> "closed";
+        {Rejected, _reason} -> "source"
+    }.
+
+pub struct Batch[Worker] {
+    worker: Worker,
+}.
+
+pub (batch: Batch[W]) advance[W: Finish[S, E], S, E](
+    previous: Snapshot[S],
+): Result[List[Snapshot[S]], BatchFailure[E]] ->
+    case batch.worker.finish(previous.state, 1) {
+        Err(reason) -> Err({Rejected, reason});
+        Ok(next) -> Ok([previous, previous, next])
+    }.
