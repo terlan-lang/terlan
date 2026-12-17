@@ -595,10 +595,9 @@ pub(super) fn instantiated_result_type(
                         .is_some_and(|ty| contains_generic_parameter(ty, parameter))
             })
     };
-    // A parameter that occurs only in the result can require trait evidence.
-    // A partial cast here would bind the caller's pattern to a callee-local
-    // name, even when that name is nested in a tuple or constructor payload.
-    // Leave this call to generic specialization, which has the conformances.
+    // A partial result cast would bind a caller's pattern to a callee-local
+    // name. A parameter in an argument position still needs a witness from
+    // that argument, which may await trait resolution or field projection.
     for name in &signature.generic_params {
         let parameter = std::slice::from_ref(name);
         // An empty accumulator can otherwise turn a forwarded List[T] into
@@ -607,24 +606,17 @@ pub(super) fn instantiated_result_type(
         {
             values.remove(name);
         }
-        if !values.contains_key(name)
-            && contains_generic_parameter(&signature.result, parameter)
-            && !signature
+        if values.contains_key(name) || !contains_generic_parameter(&signature.result, parameter) {
+            continue;
+        }
+        // Keep symbolic list element context for collection constructors.
+        // An output-only variable still needs the monomorphizer's evidence.
+        let list_context = list_element(&signature.result).is_some()
+            && signature
                 .params
                 .iter()
-                .any(|ty| contains_generic_parameter(ty, parameter))
-        {
-            return None;
-        }
-    }
-    // A bare unbound result has no structural context to offer. Passing it
-    // to another generic call would bind that call to a callee-local name
-    // and freeze the name into a scrutinee cast before specialization.
-    if let CoreType::Named(name) = &signature.result {
-        if signature.generic_params.contains(name)
-            && !values.contains_key(name)
-            && !supplied(std::slice::from_ref(name))
-        {
+                .any(|ty| contains_generic_parameter(ty, parameter));
+        if !list_context && !supplied(parameter) {
             return None;
         }
     }

@@ -6,6 +6,22 @@ use super::super::expression::structural_option_payload;
 use super::{computed_type_projection, contains_generic_parameter};
 use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
+/// Keep nominal mismatches local even for records with large nested layouts.
+fn diagnostic_type(ty: &CoreType) -> String {
+    match ty {
+        CoreType::Struct { name, .. } => format!("Struct({name})"),
+        CoreType::Apply { constructor, args } => {
+            let arguments = args
+                .iter()
+                .map(diagnostic_type)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("Apply({constructor};{arguments})")
+        }
+        _ => ty.contract_text(),
+    }
+}
+
 pub(in crate::compiler::native_ir) fn unify(
     template: &CoreType,
     concrete: &CoreType,
@@ -79,8 +95,8 @@ pub(in crate::compiler::native_ir) fn unify(
                     if !equivalent_concrete_types(previous, concrete)
                         && !accepts_js_callable(previous, concrete) => Err(format!(
                     "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
-                    previous.contract_text(),
-                    concrete.contract_text()
+                    diagnostic_type(previous),
+                    diagnostic_type(concrete)
                 )),
                 Some(_) => Ok(()),
                 None => {
@@ -367,8 +383,8 @@ pub(in crate::compiler::native_ir) fn unify(
         _ if template == concrete => Ok(()),
         _ => Err(format!(
             "error[native_ir.generic_unification]: `{}` does not match `{}`",
-            template.contract_text(),
-            concrete.contract_text()
+            diagnostic_type(template),
+            diagnostic_type(concrete)
         )),
     }
 }

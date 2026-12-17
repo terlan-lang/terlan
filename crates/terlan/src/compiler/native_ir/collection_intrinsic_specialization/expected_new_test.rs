@@ -606,3 +606,101 @@ fn repeated_union_context_preserves_the_producers_tuple_layout() {
         }
     }
 }
+
+#[test]
+fn projected_constructor_waits_for_the_bound_receiver_result() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module projection.Consumer.
+import std.core.Option.{Some, None}.
+import std.core.Result.{Result, Ok}.
+import projection.Swarm.{Driver, PopulationModel, Replay, Panel, start, step, settle_panel}.
+struct Model { id: Int }.
+struct Snapshot { id: Int }.
+impl PopulationModel[Snapshot, String] for Model {
+    (owner: Model) initial(): Result[Snapshot, String] ->
+        Ok(Snapshot(id = owner.id)).
+}.
+pub check(): Bool ->
+    let driver = Driver(owner = Model(id = 9));
+    when {
+        Ok(start) <- driver.start();
+        Some(one) <- Replay(start);
+        Ok(two) <- one.step(driver);
+        Ok(three) <- two.step(driver);
+        Some(initial_panel) <- Panel(one.reference);
+        Some(after_two) <- initial_panel.settle_panel(three.reference)
+    } else { _ -> false };
+    after_two.source.state.id == 9.
+"#,
+        r#"
+module projection.Swarm.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+
+pub trait PopulationModel[Population, State, Failure] {
+    (owner: Population) initial(): Result[State, Failure].
+}.
+pub struct Swarm[Population, State] { owner: Population, state: State }.
+pub struct Driver[Population] { owner: Population }.
+pub (driver: Driver[Population]) start[Population: PopulationModel[State, Failure], State, Failure](): Result[Swarm[Population, State], Failure] ->
+    when { Ok(state) <- driver.owner.initial() } else { Err(error) -> Err(error) };
+    Ok(Swarm(owner = driver.owner, state = state)).
+pub struct Replay[Population, State] { reference: Swarm[Population, State] }.
+pub constructor Replay[Population, State] {
+    (first: Swarm[Population, State]): Option[Replay[Population, State]] ->
+        Some(Replay { reference: first })
+}.
+pub (item: Replay[P, S]) step[P: PopulationModel[S, F], S, F](driver: Driver[P]): Result[Replay[P, S], F] ->
+    when { Ok(state) <- driver.owner.initial() } else { Err(error) -> Err(error) };
+    Ok(Replay { reference: Swarm(owner = item.reference.owner, state = state) }).
+pub struct Panel[P, S] { source: Swarm[P, S] }.
+pub constructor Panel[P, S] {
+    (start: Swarm[P, S]): Option[Panel[P, S]] ->
+        Some(Panel { source: start })
+}.
+pub (panel: Panel[P, S]) settle_panel[P, S](current: Swarm[P, S]): Option[Panel[P, S]] ->
+    if { panel.source == current -> Some(panel); true -> None }.
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
+#[test]
+fn repeated_projected_arguments_require_the_same_owner_and_order() {
+    let named = |name: &str| CoreType::Named(name.into());
+    let applied = |name: &str, a: &str, b: &str| CoreType::Apply {
+        constructor: name.into(),
+        args: vec![named(a), named(b)],
+    };
+    let signature = FunctionSignature {
+        generic_params: vec!["Population".into(), "State".into()],
+        params: vec![
+            applied("Panel", "Population", "State"),
+            applied("Swarm", "Population", "State"),
+        ],
+        result: applied("Panel", "Population", "State"),
+    };
+    let instantiate = |receiver, projected| {
+        super::super::instantiated_result_type(&signature, &[], &[receiver, projected])
+    };
+    let panel = applied("Panel", "domain.Model", "domain.Snapshot");
+    let swarm = applied("Swarm", "domain.Model", "domain.Snapshot");
+    assert_eq!(instantiate(None, None), None);
+    assert_eq!(
+        instantiate(Some(panel.clone()), Some(swarm.clone())),
+        Some(panel.clone())
+    );
+    for invalid in [
+        applied("Swarm", "other.Model", "domain.Snapshot"),
+        applied("Swarm", "domain.Snapshot", "domain.Model"),
+    ] {
+        assert_eq!(instantiate(Some(panel.clone()), Some(invalid)), None);
+    }
+    let symbolic = applied("Swarm", "Population", "State");
+    assert_eq!(
+        instantiate(None, Some(symbolic)),
+        Some(signature.result.clone())
+    );
+}
