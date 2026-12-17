@@ -94,6 +94,44 @@ pub identity(task: Task[Int]): AsyncTask[Int] ->\n\
     );
 }
 
+#[test]
+fn renamed_default_type_keeps_associated_types_without_claiming_the_original_name() {
+    let mut interfaces = HashMap::new();
+    for (owner, extra) in [("first", ""), ("second", "pub type Detail.")] {
+        let provider = parse_interface_module_as_syntax_output(&format!(
+            "module {owner}.Item. pub opaque type Item. {extra}"
+        ))
+        .unwrap();
+        interfaces.insert(
+            format!("{owner}.Item"),
+            syntax_module_output_to_interface(&provider),
+        );
+    }
+    for imports in [
+        "import first.Item. import second.{Item as Alternative}.",
+        "import second.Item as Alternative. import first.Item.",
+    ] {
+        let consumer =
+            parse_module_as_syntax_output(&format!("module probe.Main. {imports}")).unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+        assert!(
+            resolved.diagnostics.is_empty(),
+            "{:?}",
+            resolved.diagnostics
+        );
+        assert_eq!(resolved.imported_types["Item"].source_module, "first.Item");
+        assert_eq!(
+            resolved.imported_types["Alternative"].source_module,
+            "second.Item"
+        );
+        assert_eq!(resolved.imported_types["Alternative"].source_name, "Item");
+        assert_eq!(
+            resolved.imported_types["Detail"].source_module,
+            "second.Item"
+        );
+    }
+}
+
 /// Verifies a default type import exposes its provider-owned type surface.
 ///
 /// A type module owns its variants, associated types, traits, and constants.

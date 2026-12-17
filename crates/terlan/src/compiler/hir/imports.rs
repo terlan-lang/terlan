@@ -54,17 +54,8 @@ pub(crate) fn resolve_syntax_import(
         }
 
         if let Some(default_import) = resolve_default_type_import(module_name, item, interfaces) {
-            let provider_module = default_import.source_module.clone();
-            // Wildcard expansion already binds the unaliased primary type.
-            if default_import.local_name != default_import.source_name {
-                if let Err(diagnostic) =
-                    insert_imported_type(default_import, item.span.into(), tables.types)
-                {
-                    tables.diagnostics.push(diagnostic);
-                }
-            }
-            if let Some(provider) = interfaces.get(&provider_module) {
-                resolve_wildcard_import(&provider_module, item, provider, tables);
+            if let Some(provider) = interfaces.get(&default_import.source_module) {
+                resolve_wildcard_import(&default_import.source_module, item, provider, tables);
             }
             continue;
         }
@@ -223,8 +214,15 @@ fn resolve_wildcard_import(
     type_names.extend(iface.opaque_types.iter().cloned());
 
     for name in type_names {
+        // A default import also exposes associated types. Rename only the
+        // selected type, without adding a second binding under its old name.
+        let local_name = if name == item.name {
+            item.as_alias.as_ref().unwrap_or(&name)
+        } else {
+            &name
+        };
         let imported = ImportedItem {
-            local_name: name.clone(),
+            local_name: local_name.clone(),
             source_module: module_name.to_string(),
             source_name: name,
             visibility: TypeVisibility::Public,
