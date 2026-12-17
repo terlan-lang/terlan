@@ -1,6 +1,13 @@
 //! Bounded generated-code ABI for managed closure allocation.
 
-use super::{ActorHeap, ManagedClosureDispatchTable, ManagedMemoryError};
+use std::borrow::Cow;
+
+use super::operation_abi::{immediate_variant, is_immediate_union_word};
+use super::{
+    ActorHeap, ManagedClosureDispatchTable, ManagedLayoutRegistry, ManagedMemoryError,
+    SemanticTypeId,
+};
+use crate::runtime::native_image::TvmBoundaryType;
 
 const MAGIC: &[u8; 8] = b"TVMCLA01";
 const VERSION: u16 = 1;
@@ -29,12 +36,31 @@ pub(crate) fn is_closure_allocation(encoded: &[u8]) -> bool {
 pub(crate) fn execute_closure_allocation(
     heap: &mut ActorHeap,
     dispatch: &ManagedClosureDispatchTable,
+    layouts: &ManagedLayoutRegistry,
     encoded: &[u8],
     capture_words: &[i64],
 ) -> Result<u64, ManagedMemoryError> {
     let callable_id = decode_closure_allocation(encoded)?;
     let descriptor = dispatch.closure_descriptor(callable_id)?;
-    heap.allocate_closure(&descriptor, capture_words)
+    if capture_words.len() != descriptor.captures().len() {
+        return Err(ManagedMemoryError::InvalidClosure);
+    }
+    // A resumed continuation may supply a nullary union as an atom. Closure
+    // descriptors trace these slots as references, so materialize the exact
+    // admitted variant on the receiving heap before publishing the closure.
+    let mut captures = Cow::Borrowed(capture_words);
+    for (index, (ty, &word)) in descriptor.captures().iter().zip(capture_words).enumerate() {
+        let TvmBoundaryType::Managed(identity) = ty else {
+            continue;
+        };
+        if !is_immediate_union_word(word) {
+            continue;
+        }
+        let variant = immediate_variant(layouts, SemanticTypeId::from_bytes(*identity), word)?;
+        let reference = heap.allocate_aggregate_ref(variant, &[])?;
+        captures.to_mut()[index] = i64::from_ne_bytes(reference.encoded_abi_word().to_ne_bytes());
+    }
+    heap.allocate_closure(&descriptor, &captures)
         .map(|closure| closure.encoded_abi_word())
 }
 

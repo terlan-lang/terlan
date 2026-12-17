@@ -99,7 +99,7 @@ pub(super) fn managed_allocate_inner(
             if super::super::is_closure_allocation(layout) {
                 let dispatch = closure_dispatch
                     .ok_or("managed closure allocation has no admitted image dispatch")?;
-                super::super::execute_closure_allocation(heap, dispatch, layout, fields)
+                super::super::execute_closure_allocation(heap, dispatch, layouts, layout, fields)
                     .map_err(|error| error.to_string())
             } else if super::super::is_managed_operation(layout) {
                 super::super::execute_managed_operation(

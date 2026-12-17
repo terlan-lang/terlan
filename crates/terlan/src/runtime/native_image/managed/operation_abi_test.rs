@@ -682,6 +682,69 @@ fn managed_value_equality_is_structural_and_checked() {
 }
 
 #[test]
+fn closure_captures_materialize_only_admitted_nullary_variants() {
+    use super::super::{
+        encode_closure_allocation, execute_closure_allocation, ManagedClosure,
+        ManagedClosureDispatchTable, ManagedClosureImageGeneration,
+    };
+    use crate::runtime::native_image::{TvmBoundaryType, TvmCallableDescriptor};
+
+    let layouts = registry();
+    let ty = semantic(STRING_OPTION);
+    let generation = ManagedClosureImageGeneration::new([7; 32]).unwrap();
+    let entry = TvmCallableDescriptor {
+        id: 21,
+        parameters: vec![],
+        results: vec![TvmBoundaryType::Int],
+        captures: vec![TvmBoundaryType::Managed(ty.bytes())],
+    };
+    let table = ManagedClosureDispatchTable::admit(generation, &[entry]).unwrap();
+    let encoded = encode_closure_allocation(21).unwrap();
+    let mut other = heap();
+    let mut heap = heap();
+    let allocate = |heap: &mut ActorHeap, word| {
+        execute_closure_allocation(heap, &table, &layouts, &encoded, &[word])
+    };
+    let none = i64::from(layouts.atom_index("none").unwrap().get());
+    let some = i64::from(layouts.atom_index("some").unwrap().get());
+    assert_eq!(
+        allocate(&mut heap, some),
+        Err(ManagedMemoryError::ManagedTypeMismatch)
+    );
+    let variant = super::immediate_variant(&layouts, ty, none).unwrap();
+    let foreign = other.allocate_aggregate_ref(variant, &[]).unwrap();
+    assert_eq!(
+        allocate(&mut heap, word(foreign)),
+        Err(ManagedMemoryError::CrossActorReference)
+    );
+    let closure = allocate(&mut heap, none).unwrap();
+    let closure_ty = table.closure_descriptor(21).unwrap().semantic_id();
+    let closure = heap
+        .validate_abi_reference(closure, closure_ty)
+        .unwrap()
+        .cast::<ManagedClosure>();
+    let call = heap
+        .prepare_closure_invocation(
+            closure,
+            &table,
+            generation,
+            &[],
+            &[],
+            &[TvmBoundaryType::Int],
+        )
+        .unwrap();
+    let stored = u64::from_ne_bytes(call.words()[0].to_ne_bytes());
+    let reference = heap.validate_abi_reference(stored, ty).unwrap();
+    assert_eq!(
+        layouts
+            .layout_for_reference(&heap, ty, reference)
+            .unwrap()
+            .variant_name(),
+        Some("None")
+    );
+}
+
+#[test]
 fn managed_value_equality_supports_immediate_zero_field_union_variants() {
     let layouts = registry();
     let mut heap = heap();

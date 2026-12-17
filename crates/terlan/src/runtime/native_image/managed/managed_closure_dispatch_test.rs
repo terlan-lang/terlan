@@ -53,11 +53,12 @@ fn admitted_closure_dispatch_prepends_owned_captures() {
 #[test]
 fn closure_allocation_abi_uses_only_admitted_callable_shape() {
     let mut heap = heap();
+    let layouts = ManagedLayoutRegistry::default();
     let table =
         ManagedClosureDispatchTable::admit(generation(8), &[callable(51)]).expect("dispatch table");
     let encoded = encode_closure_allocation(51).expect("closure ABI");
-    let word =
-        execute_closure_allocation(&mut heap, &table, &encoded, &[37]).expect("closure allocation");
+    let word = execute_closure_allocation(&mut heap, &table, &layouts, &encoded, &[37])
+        .expect("closure allocation");
     let closure = heap
         .validate_abi_reference(
             word,
@@ -74,11 +75,11 @@ fn closure_allocation_abi_uses_only_admitted_callable_shape() {
 
     let unknown = encode_closure_allocation(52).expect("unknown closure ABI");
     assert_eq!(
-        execute_closure_allocation(&mut heap, &table, &unknown, &[37]),
+        execute_closure_allocation(&mut heap, &table, &layouts, &unknown, &[37]),
         Err(ManagedMemoryError::UnknownClosureCallable)
     );
     assert_eq!(
-        execute_closure_allocation(&mut heap, &table, &encoded, &[]),
+        execute_closure_allocation(&mut heap, &table, &layouts, &encoded, &[]),
         Err(ManagedMemoryError::InvalidClosure)
     );
 }
