@@ -226,3 +226,61 @@ println("unreachable").
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn application_progress_reaches_parent_before_shard_exit_without_tracing() {
+    use std::fs;
+    use std::io::{BufRead, BufReader, Read};
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+
+    let dir = tempfile::tempdir().unwrap();
+    let stub = dir.path().join("progress-shard");
+    // The real child handles the saved request and produces the protocol frame.
+    // The wrapper cannot reach it until the parent acknowledges live progress.
+    fs::write(
+        &stub,
+        r#"#!/bin/sh
+set -eu
+cat >request
+printf 'progress TVMSHRS1\n' >&2
+left=200
+until test -f acknowledged; do
+    test "$left" -gt 0 || exit 73
+    left=$((left - 1))
+    sleep 0.025
+done
+printf 'public output\n'
+exec "$VM" "$@" <request
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o700)).unwrap();
+    let vm = env!("CARGO_BIN_EXE_terlan-vm");
+    let mut launcher = Command::new(vm)
+        .env_remove("TERLAN_NATIVE_ACTOR_TRACE")
+        .env("TERLAN_VM_RUNNER", &stub)
+        .env("VM", vm)
+        .current_dir(dir.path())
+        .args(["run", "missing.tvm"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(launcher.stderr.take().unwrap());
+    let mut diagnostic = String::new();
+    stderr.read_line(&mut diagnostic).unwrap();
+    assert_eq!(diagnostic, "progress TVMSHRS1\n");
+    assert!(launcher.try_wait().unwrap().is_none());
+    fs::write(dir.path().join("acknowledged"), []).unwrap();
+    stderr.read_to_string(&mut diagnostic).unwrap();
+    let result = launcher.wait_with_output().unwrap();
+    assert_eq!(result.status.code(), Some(1), "{diagnostic}");
+    assert_eq!(result.stdout, b"public output\n", "{diagnostic}");
+    assert_eq!(diagnostic.matches("progress TVMSHRS1").count(), 1);
+    assert!(
+        !diagnostic.contains("execution_shard.crash"),
+        "{diagnostic}"
+    );
+}

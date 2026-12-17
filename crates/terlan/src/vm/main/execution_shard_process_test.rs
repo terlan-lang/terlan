@@ -209,11 +209,27 @@ fn bounded_stderr_forwarding_preserves_bytes_and_enforces_limit() {
         read_bounded_with_forwarding(payload.as_slice(), payload.len(), true).unwrap(),
         payload
     );
-    assert!(
-        read_bounded_with_forwarding(payload.as_slice(), payload.len() - 1, false)
-            .unwrap_err()
-            .contains("output exceeded")
+    for forward in [true, false] {
+        assert!(
+            read_bounded_with_forwarding(payload.as_slice(), payload.len() - 1, forward)
+                .unwrap_err()
+                .contains("output exceeded")
+        );
+    }
+}
+
+#[test]
+fn live_stderr_preserves_split_scalars_and_rejects_invalid_utf8() {
+    let chunks = [0xe2].as_slice().chain([0x82, 0xac].as_slice());
+    assert_eq!(
+        read_bounded_with_forwarding(chunks, 3, true).unwrap(),
+        "€".as_bytes()
     );
+    for bytes in [[0xff], [0xe2]] {
+        assert!(read_bounded_with_forwarding(bytes.as_slice(), 1, true)
+            .unwrap_err()
+            .contains("UTF-8"));
+    }
 }
 
 #[test]

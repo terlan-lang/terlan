@@ -612,8 +612,12 @@ fn exchange_with_output(
         .take_stderr()
         .ok_or_else(|| "error[execution_shard.launch]: missing child stderr".to_string())?;
     let stdout_reader = thread::spawn(move || read_bounded(stdout, MAX_FRAME_BYTES + 14));
-    let forward_stderr =
-        allows_application_output && std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some();
+    // A run owns its diagnostic stream. Only stdout shares the response frame.
+    let forward_stderr = match application_output_policy {
+        ApplicationOutputPolicy::Return => true,
+        ApplicationOutputPolicy::Discard => std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some(),
+        ApplicationOutputPolicy::Reject => false,
+    };
     let stderr_reader = thread::spawn(move || {
         read_bounded_with_forwarding(stderr, MAX_FRAME_BYTES, forward_stderr)
     });
@@ -652,7 +656,9 @@ fn exchange_with_output(
     let stdout = join_reader(stdout_reader, "stdout")?;
     let stderr = join_reader(stderr_reader, "stderr")?;
     if !status.success() {
-        return Err(lifecycle.crash(render_crash(child_id, status, &stderr)));
+        // Forwarded bytes have already reached the caller, including on crashes.
+        let diagnostic = if forward_stderr { &[][..] } else { &stderr };
+        return Err(lifecycle.crash(render_crash(child_id, status, diagnostic)));
     }
     write_result.map_err(|error| lifecycle.crash(error))?;
     if !stderr.is_empty() && !allows_application_output {
@@ -706,8 +712,7 @@ fn exchange_with_output(
         }
         Err(error) => Err(error),
     };
-    // A failed application can still have printed diagnostics. Only release
-    // those after frame validation, and never for a test suite or probe.
+    // Release application stdout only after validating the result frame.
     if application_output_policy == ApplicationOutputPolicy::Return {
         for line in application_stdout.lines() {
             output(line);
@@ -765,10 +770,12 @@ fn read_bounded_with_forwarding(
     maximum: usize,
     forward: bool,
 ) -> Result<Vec<u8>, String> {
+    if !forward {
+        return read_bounded(input, maximum);
+    }
     let mut output = Vec::new();
     let mut buffer = [0_u8; 8 * 1024];
-    let mut total = 0usize;
-    let mut overflow = false;
+    let mut sent = 0;
     loop {
         let count = input
             .read(&mut buffer)
@@ -776,24 +783,35 @@ fn read_bounded_with_forwarding(
         if count == 0 {
             break;
         }
-        if forward {
-            let mut stderr = std::io::stderr().lock();
-            stderr
-                .write_all(&buffer[..count])
-                .and_then(|()| stderr.flush())
+        if count > maximum - output.len() {
+            // Drain the pipe so the child can finish and the owner can reap it.
+            std::io::copy(&mut input, &mut std::io::sink())
                 .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+            return Err(format!(
+                "error[execution_shard.capture]: output exceeded {maximum} bytes"
+            ));
         }
-        total = total.saturating_add(count);
-        let remaining = maximum.saturating_sub(output.len());
-        if remaining > 0 {
-            output.extend_from_slice(&buffer[..count.min(remaining)]);
-        }
-        overflow |= total > maximum;
+        output.extend_from_slice(&buffer[..count]);
+        // A pipe read can split a UTF-8 scalar. Hold only the incomplete suffix
+        // until its continuation arrives, without waiting for a newline or EOF.
+        let end = match std::str::from_utf8(&output[sent..]) {
+            Ok(_) => output.len(),
+            Err(error) if error.error_len().is_none() => sent + error.valid_up_to(),
+            Err(error) => {
+                return Err(format!(
+                    "error[execution_shard.protocol]: non-UTF-8 application stderr: {error}"
+                ))
+            }
+        };
+        let mut stderr = std::io::stderr().lock();
+        stderr
+            .write_all(&output[sent..end])
+            .and_then(|()| stderr.flush())
+            .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+        sent = end;
     }
-    if overflow {
-        return Err(format!(
-            "error[execution_shard.capture]: output exceeded {maximum} bytes"
-        ));
+    if sent != output.len() {
+        return Err("error[execution_shard.protocol]: incomplete UTF-8 application stderr".into());
     }
     Ok(output)
 }
