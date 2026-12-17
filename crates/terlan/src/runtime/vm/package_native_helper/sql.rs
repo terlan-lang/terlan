@@ -2,11 +2,13 @@
 
 use std::fmt;
 
+use super::sql_values::{result_ok, sql_error, sql_parameter};
+use crate::runtime::native_image::control::sql_error;
 use crate::runtime::vm::postgres::{VmPostgresDecodedValue, VmPostgresRow};
 use crate::runtime::vm::postgres_command::VmPostgresCommandClient;
 use crate::runtime::vm::pure_native::PureNativeCapabilityRequest;
 use crate::runtime::vm::VmRuntimeResult;
-use crate::terlan_native::{json, postgres};
+use crate::terlan_native::postgres;
 use crate::terlan_native_boundary::term::{NativeBoundaryReplyTerm, NativeBoundaryTerm};
 
 #[derive(Debug)]
@@ -64,7 +66,7 @@ fn execute(request: &PureNativeCapabilityRequest) -> VmRuntimeResult<NativeBound
     };
     if transaction_requirement != "autocommit_allowed" {
         return Ok(sql_error(
-            "transaction_required",
+            sql_error::TRANSACTION_REQUIRED,
             "typed SQL operation requires VM-managed transaction control",
         ));
     }
@@ -78,12 +80,11 @@ fn execute(request: &PureNativeCapabilityRequest) -> VmRuntimeResult<NativeBound
     let parameters = parameters
         .iter()
         .map(sql_parameter)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error: SqlCapabilityError| error.to_string())?;
+        .collect::<VmRuntimeResult<Vec<_>>>()?;
     let config = database_config().map_err(|error| error.to_string())?;
     let mut client = match VmPostgresCommandClient::connect(&config) {
         Ok(client) => client,
-        Err(error) => return Ok(sql_error("database_unavailable", &error)),
+        Err(error) => return Ok(sql_error(sql_error::DATABASE_UNAVAILABLE, &error)),
     };
     match cardinality.as_str() {
         "optional_one" => match client.query_one(statement, parameters) {
@@ -91,7 +92,7 @@ fn execute(request: &PureNativeCapabilityRequest) -> VmRuntimeResult<NativeBound
                 option_row(&mut client, row_type, row, &projection)
                     .map_err(|error| error.to_string())?,
             )),
-            Err(error) => Ok(sql_error("query_failed", &error)),
+            Err(error) => Ok(sql_error(sql_error::QUERY_FAILED, &error)),
         },
         "many_rows" => match client.query(statement, parameters) {
             Ok(rows) => Ok(result_ok(NativeBoundaryTerm::List(
@@ -100,11 +101,11 @@ fn execute(request: &PureNativeCapabilityRequest) -> VmRuntimeResult<NativeBound
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|error: SqlCapabilityError| error.to_string())?,
             ))),
-            Err(error) => Ok(sql_error("query_failed", &error)),
+            Err(error) => Ok(sql_error(sql_error::QUERY_FAILED, &error)),
         },
         "affected_rows" => match client.execute(statement, parameters) {
             Ok(affected) => Ok(result_ok(NativeBoundaryTerm::Int(affected))),
-            Err(error) => Ok(sql_error("query_failed", &error)),
+            Err(error) => Ok(sql_error(sql_error::QUERY_FAILED, &error)),
         },
         other => {
             Err(format!("error[sql.cardinality]: unsupported SQL cardinality `{other}`").into())
@@ -120,29 +121,6 @@ fn database_config() -> SqlCapabilityResult<postgres::Config> {
     postgres::validate_config(&config)
         .map_err(|error| format!("error[{}]: {}", error.code(), error.message()))?;
     Ok(config)
-}
-
-fn sql_parameter(term: &NativeBoundaryTerm) -> SqlCapabilityResult<json::Json> {
-    let value = match term {
-        NativeBoundaryTerm::Text(value) => serde_json::Value::String(value.clone()),
-        NativeBoundaryTerm::Int(value) => serde_json::Value::Number((*value).into()),
-        NativeBoundaryTerm::Bool(value) => serde_json::Value::Bool(*value),
-        NativeBoundaryTerm::Float(value) => serde_json::Number::from_f64(*value)
-            .map(serde_json::Value::Number)
-            .ok_or_else(|| "error[sql.parameter]: non-finite Float parameter".to_string())?,
-        NativeBoundaryTerm::Atom(value) => serde_json::Value::String(value.clone()),
-        NativeBoundaryTerm::Record { name, fields } if name == "None" && fields.is_empty() => {
-            serde_json::Value::Null
-        }
-        NativeBoundaryTerm::Record { name, fields } if name == "Some" => {
-            let Some((_, value)) = fields.first() else {
-                return Err("error[sql.parameter]: malformed Some parameter".into());
-            };
-            return sql_parameter(value);
-        }
-        _ => return Err("error[sql.parameter]: unsupported typed SQL parameter".into()),
-    };
-    Ok(json::Json::from_serde(value))
 }
 
 fn option_row(
@@ -201,35 +179,5 @@ fn decoded_term(value: VmPostgresDecodedValue) -> NativeBoundaryTerm {
         }
         VmPostgresDecodedValue::Int(value) => NativeBoundaryTerm::Int(value),
         VmPostgresDecodedValue::Bool(value) => NativeBoundaryTerm::Bool(value),
-    }
-}
-
-fn result_ok(value: NativeBoundaryTerm) -> NativeBoundaryTerm {
-    NativeBoundaryTerm::Record {
-        name: "Ok".to_string(),
-        fields: vec![("value".to_string(), value)],
-    }
-}
-
-fn sql_error(code: &str, message: &str) -> NativeBoundaryTerm {
-    eprintln!("terlan trusted SQL capability error[{code}]: {message}");
-    NativeBoundaryTerm::Record {
-        name: "Err".to_string(),
-        fields: vec![(
-            "reason".to_string(),
-            NativeBoundaryTerm::Record {
-                name: "Error".to_string(),
-                fields: vec![
-                    (
-                        "code".to_string(),
-                        NativeBoundaryTerm::Atom("unknown".to_string()),
-                    ),
-                    (
-                        "message".to_string(),
-                        NativeBoundaryTerm::Text(format!("{code}: {message}")),
-                    ),
-                ],
-            },
-        )],
     }
 }

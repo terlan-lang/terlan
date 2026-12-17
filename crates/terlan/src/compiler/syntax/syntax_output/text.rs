@@ -217,13 +217,18 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                 .join(", ")
         ),
         Expr::RawMacro {
+            target,
             name,
             type_args,
             raw,
             ..
         } => {
             let rendered_type_args = format_raw_macro_type_args(type_args);
-            format!("{}{} {{{}}}", name, rendered_type_args, raw)
+            let prefix = target
+                .as_deref()
+                .map(|target| format!("{}.", expr_to_output_text(target)))
+                .unwrap_or_default();
+            format!("{prefix}{}{} {{{}}}", name, rendered_type_args, raw)
         }
         _ => "terlan_interface_constructor".to_string(),
     }

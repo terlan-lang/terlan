@@ -471,6 +471,10 @@ pub enum CoreExpr {
     SqlQuery {
         row_type: String,
         bound_sql: String,
+        /// When set, the first operand is the session. Only the remaining
+        /// operands bind SQL parameters. All operands participate in IR walks.
+        #[serde(default)]
+        has_target: bool,
         parameters: Vec<CoreExpr>,
         query_kind: String,
         transaction_requirement: String,

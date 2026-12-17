@@ -516,8 +516,16 @@ checks this preservation, nesting, malformed delimiters and quotes, and complete
 input consumption. Tree-sitter balances nested payloads while retaining raw
 contents as opaque text.
 
-`sql[Row] { ... }` is the typed SQL form. Its result annotation is exactly one
-complete `TypeExpr`, including applied types such as `List[Row]`. Unlike custom
+Use `pool.sql[Row] { ... }` for a query on an existing PostgreSQL pool.
+Within a transaction, `connection.sql[Row] { ... }` uses that exact session,
+including uncommitted changes, savepoints and row locks. The transaction
+callback owns commit and rollback. Handles belong to the calling actor and
+expire when their owner or transaction ends. An explicit receiver never
+falls back to a database URL. Only interpolations bind SQL parameters.
+
+Standalone `sql[Row] { ... }` uses `TERLAN_DATABASE_URL` or `DATABASE_URL`.
+Each form takes exactly one complete `TypeExpr` as its result annotation,
+including applied types such as `List[Row]`. Unlike custom
 untyped macros, typed SQL permits whitespace before the payload. The shared
 corpus checks result types, escaped braces, and interpolation boundaries.
 `sql` remains an ordinary identifier in function calls, declarations, values,

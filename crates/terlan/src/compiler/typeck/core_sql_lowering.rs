@@ -16,19 +16,21 @@ use super::*;
 ///   type, and simple projection fields at the backend-neutral CoreIR boundary
 ///   without emitting backend code.
 pub fn sql_query_core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    let plan = crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.children.len())
-        .ok()
-        .flatten()?;
+    let plan =
+        crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.sql_parameter_count())
+            .ok()
+            .flatten()?;
     let parameters = expr
         .children
         .iter()
         .map(core_expr_from_syntax)
         .collect::<Option<Vec<_>>>()?;
-    debug_assert_eq!(parameters.len(), plan.parameter_count);
+    debug_assert_eq!(expr.sql_parameter_count(), plan.parameter_count);
 
     Some(CoreExpr::SqlQuery {
         row_type: plan.row_type,
         bound_sql: plan.bound_sql,
+        has_target: expr.has_sql_target(),
         parameters,
         query_kind: plan.query_kind.as_diagnostic_label().to_string(),
         transaction_requirement: plan

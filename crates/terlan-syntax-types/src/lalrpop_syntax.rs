@@ -326,6 +326,13 @@ impl LalrpopSyntaxNode {
                         vec![value, index],
                     )
                 }
+                LalrpopPostfixSyntax::Sql(query) => Self::branch(
+                    LalrpopSyntaxNodeKind::RawMacro,
+                    value.span.start,
+                    query.span.end,
+                    None,
+                    vec![value, query],
+                ),
                 LalrpopPostfixSyntax::Field { field, end } => {
                     let start = value.span.start;
                     Self::branch(
@@ -397,6 +404,8 @@ pub enum LalrpopPostfixSyntax {
         /// End of the closing bracket.
         end: usize,
     },
+    /// Typed SQL block evaluated on the preceding database resource.
+    Sql(LalrpopSyntaxNode),
     /// Adjacent field name and its end location.
     Field {
         /// Field spelling.

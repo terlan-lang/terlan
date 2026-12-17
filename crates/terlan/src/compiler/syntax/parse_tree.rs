@@ -544,6 +544,7 @@ pub enum Expr {
         span: Span,
         name: String,
         type_args: Vec<TypeExpr>,
+        target: Option<Box<Expr>>,
         interpolations: Vec<Expr>,
         raw: String,
     },

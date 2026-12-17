@@ -70,6 +70,12 @@ impl VmPostgresDispatcher {
         };
         let pending = completion.pending;
         let () = pending.payload;
+        if matches!(pending.projection, super::postgres::Projection::Typed) {
+            return Ok(Some((
+                pending.owner,
+                super::postgres::typed_reply(completion.reply),
+            )));
+        }
         let reply = helpers
             .postgres
             .complete(

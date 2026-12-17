@@ -6,8 +6,8 @@ use super::{
     PureNativeSuspension,
 };
 use crate::runtime::native_image::control::{
-    TvmControlFrame, TvmTransitionOperation, TVM_SQL_CAPABILITY_PREFIX_WORDS,
-    TVM_SQL_CAPABILITY_TAG,
+    TvmControlFrame, TvmTransitionOperation, TVM_SQL_CAPABILITY_TAG,
+    TVM_TARGETED_SQL_CAPABILITY_TAG,
 };
 use crate::runtime::native_image::TvmBoundaryType;
 use crate::runtime::vm::actor::{VmActorRuntime, VmNativeTraceCall};
@@ -24,6 +24,7 @@ mod dispatch;
 mod effect_failure;
 #[path = "execution/entry.rs"]
 mod entry;
+mod sql;
 mod supervision;
 pub(crate) use dispatch::dispatch_transition_operation;
 #[path = "execution/reply.rs"]
@@ -210,70 +211,11 @@ impl PureNativeBoundary {
                 result_type,
             });
         }
-        if arguments[0] == TVM_SQL_CAPABILITY_TAG {
-            let decode_string = |index: usize, label: &str| {
-                backend
-                    .decode_transition_value(context, &TvmBoundaryType::String, arguments[index])
-                    .and_then(|value| match value {
-                        ReplValue::String(value) => Ok(NativeBoundaryTerm::Text(value)),
-                        _ => Err(format!(
-                            "error[pure_native_capability_argument]: expected SQL {label} String"
-                        )),
-                    })
-            };
-            let mut sql_arguments = (4..=8)
-                .zip([
-                    "row type",
-                    "statement",
-                    "query kind",
-                    "transaction requirement",
-                    "cardinality",
-                ])
-                .map(|(index, label)| decode_string(index, label))
-                .collect::<Result<Vec<_>, _>>()?;
-            let projection_type = TvmBoundaryType::Managed(
-                crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
-                    "List(String)",
-                )
-                .map_err(|error| format!("error[pure_native_capability_argument]: {error}"))?
-                .bytes(),
-            );
-            sql_arguments.push(
-                backend
-                    .decode_transition_value(context, &projection_type, arguments[9])
-                    .and_then(|value| repl_value_to_boundary_term(value).map_err(String::from))?,
-            );
-            let parameter_count = usize::try_from(arguments[10]).map_err(|_| {
-                "error[pure_native_capability_arguments]: SQL parameter count must be nonnegative"
-                    .to_string()
-            })?;
-            for index in 0..parameter_count {
-                let offset = TVM_SQL_CAPABILITY_PREFIX_WORDS + index * 4;
-                let boundary_type =
-                    TvmBoundaryType::from_transition_words(&arguments[offset..offset + 3])?;
-                sql_arguments.push(
-                    backend
-                        .decode_transition_value(
-                            context,
-                            &boundary_type,
-                            arguments[offset + 3],
-                        )
-                        .and_then(|value| repl_value_to_boundary_term(value).map_err(String::from))
-                        .map_err(|error| {
-                            format!(
-                                "error[pure_native_capability_argument]: SQL parameter {} ({boundary_type:?}): {error}",
-                                index + 1
-                            )
-                        })?,
-                );
-            }
-            return Ok(PureNativeCapabilityRequest {
-                capability: "postgres".to_string(),
-                operation: "std.db.sql.query".to_string(),
-                arguments: sql_arguments,
-                package_arguments: None,
-                result_type,
-            });
+        if matches!(
+            arguments[0],
+            TVM_SQL_CAPABILITY_TAG | TVM_TARGETED_SQL_CAPABILITY_TAG
+        ) {
+            return sql::decode(backend, context, arguments, result_type);
         }
         let (capability, operation) = capability_identity(arguments[0])?;
         // Streaming calls share the actor's resource registry across suspensions.

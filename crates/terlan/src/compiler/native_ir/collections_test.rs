@@ -21,6 +21,7 @@ fn inventories_sql_projection_and_result_layouts() {
         row_type: "tasks.SavedTask".into(),
         bound_sql: "SELECT id, title FROM tasks WHERE id = $1".into(),
         parameters: vec![CoreExpr::Int(1)],
+        has_target: false,
         query_kind: "select".into(),
         transaction_requirement: "autocommit_allowed".into(),
         cardinality: "many_rows".into(),
@@ -32,6 +33,39 @@ fn inventories_sql_projection_and_result_layouts() {
     assert_eq!(
         managed_expression_collection_layouts([&query]).expect("SQL inventory"),
         managed_collection_layouts([&columns, &rows]).expect("projection and row schemas")
+    );
+}
+
+#[test]
+/// Affected-row writes must lower their empty projection with the inventoried layout.
+fn sql_write_preserves_empty_projection_layout() {
+    let result = CoreType::Apply {
+        constructor: "Result".into(),
+        args: vec![CoreType::Int, CoreType::Named("Error".into())],
+    };
+    let write = CoreExpr::SqlQuery {
+        row_type: "tasks.SavedTask".into(),
+        bound_sql: "DELETE FROM tasks WHERE id = $1".into(),
+        parameters: vec![CoreExpr::Int(1)],
+        has_target: false,
+        query_kind: "delete".into(),
+        transaction_requirement: "autocommit_allowed".into(),
+        cardinality: "affected_rows".into(),
+        result_type: result.contract_text(),
+        result_core_type: result,
+        projection_fields: vec![],
+    };
+    let (_, arguments, _) =
+        super::super::transitions::process_transition(&write).expect("SQL frame");
+    let projection = &arguments[super::super::transitions::SQL_CAPABILITY_PREFIX_WORDS - 2];
+    let CoreExpr::Cast { expr, target_type } = projection else {
+        panic!("missing column list type");
+    };
+    assert!(matches!(expr.as_ref(), CoreExpr::List(items) if items.is_empty()));
+    assert_eq!(target_type, &CoreType::List(Box::new(CoreType::String)));
+    assert_eq!(
+        managed_expression_collection_layouts([&write]).unwrap(),
+        managed_collection_layouts([target_type]).unwrap()
     );
 }
 

@@ -585,6 +585,7 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
         .with_arity(args.len()),
         Expr::RawMacro {
             span: macro_span,
+            target,
             name,
             type_args,
             interpolations,
@@ -594,10 +595,12 @@ fn expr_output_with_span(expr: &Expr, span: EbnfSourceSpan) -> SyntaxExprOutput 
             let mut output = expr_node!(
                 SyntaxExprKind::RawMacro,
                 Some(name.clone()),
+                target.as_ref().map(|_| ".".into()),
                 None,
-                None,
-                interpolations
-                    .iter()
+                target
+                    .as_deref()
+                    .into_iter()
+                    .chain(interpolations.iter())
                     .map(|expr| expr_output_with_span(expr, span))
                     .collect(),
                 Vec::new(),

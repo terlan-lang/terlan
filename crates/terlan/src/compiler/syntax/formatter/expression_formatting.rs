@@ -632,6 +632,7 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
             format_expr_delimited(&format!("?{name}("), ")", args, indent)
         }
         Expr::RawMacro {
+            target,
             name,
             type_args,
             raw,
@@ -649,7 +650,11 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                         .join(", ")
                 )
             };
-            format_raw_macro(name, &rendered_type_args, raw, indent)
+            let query = format_raw_macro(name, &rendered_type_args, raw, indent);
+            match target {
+                Some(target) => format!("{}.{}", format_postfix_base(target, 0), query),
+                None => query,
+            }
         }
         Expr::BinaryOp { op, left, right } if matches!(op, BinaryOp::And | BinaryOp::Or) => {
             format_boolean_chain(*op, left, right, indent)

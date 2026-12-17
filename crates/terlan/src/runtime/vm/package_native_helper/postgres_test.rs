@@ -281,3 +281,35 @@ fn connect_retires_unreachable_pool_and_row_but_keeps_open_transactions() {
     assert!(adapter.remote(7, &tx, &[Kind::Connection]).is_ok());
     assert!(adapter.remote(8, &other, &[Kind::Pool]).is_ok());
 }
+
+#[test]
+fn typed_query_reuses_owned_resource_and_validates_kind_and_lifetime() {
+    let mut adapter = Adapter::default();
+    let store = ResourceStore::default();
+    let connection = adapter.insert(7, Kind::Connection, remote(99)).unwrap();
+    let row = adapter.insert(7, Kind::Row, remote(101)).unwrap();
+    let mut call = request("typed_query", vec![connection.clone()]);
+    call.arguments = vec![
+        Term::Text("Item".into()),
+        Term::Text("SELECT id FROM items WHERE id = $1".into()),
+        Term::Text("select".into()),
+        Term::Text("autocommit_allowed".into()),
+        Term::Text("many_rows".into()),
+        Term::List(vec![Term::Text("id".into())]),
+        Term::Int(17),
+    ];
+    let projected = adapter.prepare(7, &call, &store).unwrap().unwrap();
+    assert_eq!(projected.arguments[0], remote(99));
+    assert_eq!(
+        projected.arguments[2],
+        Term::List(vec![Term::Text("17".into())])
+    );
+    assert!(adapter.prepare(8, &call, &store).is_err());
+    call.package_arguments = Some(vec![row]);
+    assert!(adapter.prepare(7, &call, &store).is_err());
+    call.package_arguments = Some(vec![connection.clone()]);
+    adapter
+        .prepare(7, &request("rollback", vec![connection]), &store)
+        .unwrap();
+    assert!(adapter.prepare(7, &call, &store).is_err());
+}

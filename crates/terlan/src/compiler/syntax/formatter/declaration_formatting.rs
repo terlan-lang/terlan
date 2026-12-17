@@ -122,13 +122,14 @@ pub(super) fn rewrite_type_refs_in_expr(expr: &mut Expr, replacements: &BTreeMap
         }
         Expr::RawMacro {
             type_args,
+            target,
             interpolations,
             ..
         } => {
             for ty in type_args {
                 rewrite_type_text(&mut ty.text, replacements);
             }
-            for interpolation in interpolations {
+            for interpolation in target.as_deref_mut().into_iter().chain(interpolations) {
                 rewrite_type_refs_in_expr(interpolation, replacements);
             }
         }

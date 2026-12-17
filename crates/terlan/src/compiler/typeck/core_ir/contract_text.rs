@@ -269,6 +269,7 @@ impl CoreExpr {
             CoreExpr::SqlQuery {
                 row_type,
                 bound_sql,
+                has_target,
                 parameters,
                 query_kind,
                 transaction_requirement,
@@ -277,9 +278,10 @@ impl CoreExpr {
                 projection_fields,
                 ..
             } => format!(
-                "SqlQuery(row_type={row_type};params=[{}];kind={query_kind};transaction={transaction_requirement};cardinality={cardinality};result={result_type};projection={};sql={bound_sql})",
+                "SqlQuery(row_type={row_type};{}params=[{}];kind={query_kind};transaction={transaction_requirement};cardinality={cardinality};result={result_type};projection={};sql={bound_sql})",
+                if *has_target { format!("target={};", parameters[0].contract_text()) } else { String::new() },
                 parameters
-                    .iter()
+                    .iter().skip(usize::from(*has_target))
                     .map(CoreExpr::contract_text)
                     .collect::<Vec<_>>()
                     .join(","),

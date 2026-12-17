@@ -179,3 +179,18 @@ fn unsupported_external_values_remain_vm_owned_and_do_not_leak_in_errors() {
         assert_eq!(request.package_arguments, original);
     }
 }
+
+#[test]
+fn targeted_sql_requires_a_receiver_even_for_zero_placeholders() {
+    use crate::runtime::native_image::control::{
+        TVM_SQL_CAPABILITY_PREFIX_WORDS, TVM_TARGETED_SQL_CAPABILITY_TAG,
+    };
+    let mut operands = vec![0; TVM_SQL_CAPABILITY_PREFIX_WORDS];
+    operands[0] = TVM_TARGETED_SQL_CAPABILITY_TAG;
+    assert!(validate_capability_arguments(&operands)
+        .unwrap_err()
+        .to_string()
+        .contains("missing SQL receiver"));
+    operands[TVM_SQL_CAPABILITY_PREFIX_WORDS - 1] = 1;
+    assert!(validate_capability_arguments(&operands).is_err());
+}

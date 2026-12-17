@@ -9,6 +9,7 @@ use super::{expression::native_type, NativeTransitionOperation, NativeType};
 pub(super) use crate::runtime::native_image::control::{
     TVM_SQL_CAPABILITY_PREFIX_WORDS as SQL_CAPABILITY_PREFIX_WORDS,
     TVM_SQL_CAPABILITY_TAG as SQL_CAPABILITY_TAG,
+    TVM_TARGETED_SQL_CAPABILITY_TAG as TARGETED_SQL_CAPABILITY_TAG,
 };
 
 pub(super) fn is_process_transition(expr: &CoreExpr) -> bool {
@@ -181,6 +182,7 @@ fn sql_query_transition(
         row_type,
         bound_sql,
         parameters,
+        has_target,
         query_kind,
         transaction_requirement,
         cardinality,
@@ -192,7 +194,12 @@ fn sql_query_transition(
         return None;
     };
     let result = native_type(Some(result_core_type), result_type)?;
-    let mut arguments = vec![CoreExpr::Int(SQL_CAPABILITY_TAG)];
+    let tag = if *has_target {
+        TARGETED_SQL_CAPABILITY_TAG
+    } else {
+        SQL_CAPABILITY_TAG
+    };
+    let mut arguments = vec![CoreExpr::Int(tag)];
     arguments.extend(typed_transition_metadata(result));
     arguments.extend([
         CoreExpr::Binary(format!("{row_type:?}")),
@@ -200,12 +207,16 @@ fn sql_query_transition(
         CoreExpr::Binary(format!("{query_kind:?}")),
         CoreExpr::Binary(format!("{transaction_requirement:?}")),
         CoreExpr::Binary(format!("{cardinality:?}")),
-        CoreExpr::List(
-            projection_fields
-                .iter()
-                .map(|field| CoreExpr::Binary(format!("{field:?}")))
-                .collect(),
-        ),
+        // Writes without RETURNING have no elements to infer the ABI list type from.
+        CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(
+                projection_fields
+                    .iter()
+                    .map(|field| CoreExpr::Binary(format!("{field:?}")))
+                    .collect(),
+            )),
+            target_type: CoreType::List(Box::new(CoreType::String)),
+        },
         CoreExpr::Int(parameters.len() as i64),
     ]);
     debug_assert_eq!(arguments.len(), SQL_CAPABILITY_PREFIX_WORDS);

@@ -2,7 +2,7 @@
 
 use crate::runtime::native_image::control::{
     tvm_fixed_capability_frame_words, TvmControlFrame, TvmTransitionOperation,
-    TVM_SQL_CAPABILITY_PREFIX_WORDS, TVM_SQL_CAPABILITY_TAG,
+    TVM_SQL_CAPABILITY_PREFIX_WORDS, TVM_SQL_CAPABILITY_TAG, TVM_TARGETED_SQL_CAPABILITY_TAG,
 };
 use crate::runtime::native_image::TvmBoundaryType;
 
@@ -73,7 +73,7 @@ pub(super) fn frame_from_status(
                                 .to_string()
                         })?
                 }
-                TVM_SQL_CAPABILITY_TAG => {
+                TVM_SQL_CAPABILITY_TAG | TVM_TARGETED_SQL_CAPABILITY_TAG => {
                     let parameter_count = transition_values
                         .get(TVM_SQL_CAPABILITY_PREFIX_WORDS - 1)
                         .copied()

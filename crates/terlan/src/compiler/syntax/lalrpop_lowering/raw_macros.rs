@@ -14,6 +14,17 @@ pub(super) fn lower(
     context: &LalrpopLoweringContext<'_>,
     node: &LalrpopSyntaxNode,
 ) -> LalrpopLoweringResult<Expr> {
+    let span = node.span;
+    let (target, node) = match node.children.as_slice() {
+        [] => (None, node),
+        [receiver, query] => (
+            Some(Box::new(super::expressions::lower_expression(
+                context, receiver,
+            )?)),
+            query,
+        ),
+        _ => return Err(context.error(node, "invalid raw macro receiver")),
+    };
     let source = context.text(node.span);
     let opening = payload_opening(source)
         .ok_or_else(|| context.error(node, "raw macro is missing its payload"))?;
@@ -37,7 +48,8 @@ pub(super) fn lower(
         Vec::new()
     };
     Ok(Expr::RawMacro {
-        span: node.span,
+        span,
+        target,
         name,
         type_args,
         interpolations,

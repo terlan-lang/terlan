@@ -669,7 +669,7 @@ fn lower_transition_arguments(
     environment: structured_case::StructuredCaseEnvironment<'_>,
 ) -> super::super::NativeIrResult<Vec<NativeExpr>> {
     let is_sql = region.operation == NativeTransitionOperation::Capability
-        && matches!(region.arguments.first(), Some(CoreExpr::Int(tag)) if *tag == super::super::transitions::SQL_CAPABILITY_TAG);
+        && matches!(region.arguments.first(), Some(CoreExpr::Int(tag)) if matches!(*tag, super::super::transitions::SQL_CAPABILITY_TAG | super::super::transitions::TARGETED_SQL_CAPABILITY_TAG));
     let lower = |argument: &CoreExpr| {
         structured_case::lower_lexical_expr(
             argument,

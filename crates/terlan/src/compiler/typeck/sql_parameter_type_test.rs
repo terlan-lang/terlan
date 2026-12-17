@@ -107,3 +107,37 @@ pub query(id: Int, invalid: List[Int]): Dynamic ->\n\
     );
     assert!(diagnostic.span.end > diagnostic.span.start);
 }
+
+#[test]
+fn sql_receiver_requires_a_postgres_resource_even_for_same_named_types() {
+    let diagnostics = check_syntax_output(
+        r#"module wrong_target.
+        pub opaque type Pool.
+        pub struct Item {id: Int}.
+        pub find(pool: Pool): Dynamic -> pool.sql[Item] {SELECT id FROM items}."#,
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("SQL receiver must be")),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn sql_target_uses_the_same_scalar_validation_and_slot_numbers() {
+    let source = r#"module app.Queries.
+        import std.db.Postgres.Connection.
+        pub struct Item {id: Int}.
+        pub find(tx: Connection, key: Int): Dynamic ->
+            tx.sql[Item] {SELECT id FROM items WHERE id = ${key}}."#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let diagnostics = check_syntax_output(&source.replace("key: Int", "key: List[Int]"));
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("SQL parameter 1 has non-bindable type")),
+        "{diagnostics:?}"
+    );
+}

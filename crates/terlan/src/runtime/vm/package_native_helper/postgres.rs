@@ -36,6 +36,7 @@ pub(super) struct Adapter {
 }
 #[derive(Clone, Copy)]
 pub(super) enum Projection {
+    Typed,
     Handle(Kind),
     Rows,
     OptionalRow,
@@ -94,6 +95,39 @@ impl Adapter {
             .package_arguments
             .as_deref()
             .ok_or("error[postgres.arguments]: database operation requires source arguments")?;
+        if operation == "typed_query" {
+            let [target] = args else {
+                return Err("error[postgres.arguments]: typed SQL requires one target".into());
+            };
+            let target = self.remote(owner, target, &[Kind::Pool, Kind::Connection])?;
+            let [row @ Term::Text(_), sql @ Term::Text(_), Term::Text(_), requirement @ Term::Text(_), cardinality @ Term::Text(_), projection @ Term::List(_), parameters @ ..] =
+                request.arguments.as_slice()
+            else {
+                return Err("error[postgres.arguments]: malformed typed SQL request".into());
+            };
+            let params = parameters
+                .iter()
+                .map(|param| {
+                    let value = super::sql_values::sql_parameter(param)?;
+                    json::stringify(&value).map(Term::Text).map_err(|_| {
+                        "error[postgres.arguments]: cannot encode SQL parameter".into()
+                    })
+                })
+                .collect::<VmRuntimeResult<Vec<_>>>()?;
+            return Ok(Some(Request {
+                operation: "runtime.postgres.typed_query".into(),
+                arguments: vec![
+                    target,
+                    sql.clone(),
+                    Term::List(params),
+                    requirement.clone(),
+                    cardinality.clone(),
+                    row.clone(),
+                    projection.clone(),
+                ],
+                projection: Projection::Typed,
+            }));
+        }
         if crate::std_native_packages::postgres::operation_arity(&request.operation)
             != Some(args.len())
         {
@@ -266,6 +300,23 @@ impl Adapter {
         self.resources.dispose_owner(owner);
     }
 }
+/// Keep SQL rows as boundary terms until the shard can restore nullable cells.
+pub(super) fn typed_reply(reply: Reply) -> Reply {
+    use super::sql_values;
+    use crate::runtime::native_image::control::sql_error;
+    Reply::Ok(match reply {
+        Reply::Ok(rows) => sql_values::result_ok(rows),
+        Reply::Error { code, message, .. } => {
+            let kind = match code.as_str() {
+                "postgres.transaction_required" => sql_error::TRANSACTION_REQUIRED,
+                "postgres.driver_unavailable" => sql_error::DATABASE_UNAVAILABLE,
+                _ => sql_error::QUERY_FAILED,
+            };
+            sql_values::sql_error(kind, &message)
+        }
+    })
+}
+
 fn source_handle(owner: u64, value: &ReplValue, expected_type: &str) -> VmRuntimeResult<Handle> {
     let ReplValue::Record { fields, .. } = value else {
         return Err("error[postgres.resource]: expected resource handle".into());

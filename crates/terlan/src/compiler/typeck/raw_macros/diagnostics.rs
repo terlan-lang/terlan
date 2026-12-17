@@ -40,18 +40,18 @@ pub(crate) fn raw_macro_resolution_message_for_expr(expr: &SyntaxExprOutput) -> 
             Ok(Some(analysis)) => (
                 format!(
                     "parsed {} SQL parameter expression(s); bound {} SQL parameter placeholder(s)",
-                    expr.children.len(),
+                    expr.sql_parameter_count(),
                     analysis.binding.parameter_count
                 ),
                 format!("row type argument count: {}", analysis.row_type_arg_count),
                 analysis
                     .row_type_arity_message()
                     .unwrap_or_else(|| "row type argument requirement satisfied".to_string()),
-                analysis.parameter_count_consistency_message(expr.children.len()),
+                analysis.parameter_count_consistency_message(expr.sql_parameter_count()),
                 analysis
                     .cardinality_requirement_message()
                     .unwrap_or_else(|| "SQL cardinality requirement satisfied".to_string()),
-                analysis.wrapper_lowering_readiness_message(expr.children.len()),
+                analysis.wrapper_lowering_readiness_message(expr.sql_parameter_count()),
                 sql_wrapper_plan_status_message(expr),
                 format!(
                     "wrapper result type: {}",
@@ -129,7 +129,7 @@ pub(crate) fn raw_macro_resolution_message_for_expr(expr: &SyntaxExprOutput) -> 
 ///   diagnostic reports the same payload that later backend wrapper emission
 ///   will consume.
 fn sql_wrapper_plan_status_message(expr: &SyntaxExprOutput) -> String {
-    match crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.children.len()) {
+    match crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.sql_parameter_count()) {
         Ok(Some(plan)) => format!(
             "SQL wrapper plan: ready row_type={}, params={}, projection_fields={}, bound_sql_bytes={}, result_type={}, cardinality={}, transaction_requirement={}",
             plan.row_type,
@@ -441,7 +441,7 @@ pub(crate) fn raw_macro_requires_resolution_diagnostic(expr: &SyntaxExprOutput) 
     }
 
     !matches!(
-        crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.children.len()),
+        crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.sql_parameter_count()),
         Ok(Some(_))
     )
 }

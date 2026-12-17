@@ -2,7 +2,7 @@
 
 use crate::runtime::native_image::control::{
     tvm_fixed_capability_frame_words, TvmTransitionOperation, TVM_SQL_CAPABILITY_PREFIX_WORDS,
-    TVM_SQL_CAPABILITY_TAG,
+    TVM_SQL_CAPABILITY_TAG, TVM_TARGETED_SQL_CAPABILITY_TAG,
 };
 use crate::runtime::native_image::{TvmBoundaryType, TvmContinuationDescriptor};
 use crate::runtime::vm::process::receive::TypedReceive;
@@ -197,7 +197,10 @@ pub(super) fn validate_capability_arguments(arguments: &[i64]) -> VmRuntimeResul
             ).into())
         };
     }
-    if arguments.first() == Some(&TVM_SQL_CAPABILITY_TAG) {
+    if matches!(
+        arguments.first(),
+        Some(&TVM_SQL_CAPABILITY_TAG | &TVM_TARGETED_SQL_CAPABILITY_TAG)
+    ) {
         if arguments.len() < TVM_SQL_CAPABILITY_PREFIX_WORDS {
             return Err(
                 "error[pure_native_capability_arguments]: SQL capability frame is truncated".into(),
@@ -208,6 +211,9 @@ pub(super) fn validate_capability_arguments(arguments: &[i64]) -> VmRuntimeResul
                 "error[pure_native_capability_arguments]: SQL parameter count must be nonnegative"
                     .to_string()
             })?;
+        if arguments[0] == TVM_TARGETED_SQL_CAPABILITY_TAG && parameter_count == 0 {
+            return Err("error[pure_native_capability_arguments]: missing SQL receiver".into());
+        }
         let expected = TVM_SQL_CAPABILITY_PREFIX_WORDS
             .checked_add(parameter_count.checked_mul(4).ok_or_else(|| {
                 "error[pure_native_capability_arguments]: SQL parameter count overflow".to_string()
@@ -472,6 +478,9 @@ pub(super) fn capability_identity(tag: i64) -> VmRuntimeResult<(String, String)>
             "filesystem".to_string(),
             "std.crypto.hash.audit_labeled_file_patterns".to_string(),
         )),
+        TVM_TARGETED_SQL_CAPABILITY_TAG => {
+            Ok(("postgres".into(), "std.db.postgres.typed_query".into()))
+        }
         TVM_SQL_CAPABILITY_TAG => Ok(("postgres".to_string(), "std.db.sql.query".to_string())),
         _ => Err(
             format!("error[pure_native_capability_arguments]: unknown capability tag {tag}").into(),

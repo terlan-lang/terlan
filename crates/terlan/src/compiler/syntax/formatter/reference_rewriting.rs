@@ -128,8 +128,12 @@ pub(super) fn collect_value_call_refs_from_expr(
                 collect_value_call_refs_from_expr(arg, counts);
             }
         }
-        Expr::RawMacro { interpolations, .. } => {
-            for interpolation in interpolations {
+        Expr::RawMacro {
+            target,
+            interpolations,
+            ..
+        } => {
+            for interpolation in target.as_deref().into_iter().chain(interpolations) {
                 collect_value_call_refs_from_expr(interpolation, counts);
             }
         }
@@ -816,8 +820,12 @@ pub(super) fn rewrite_value_call_refs_in_expr(
                 rewrite_value_call_refs_in_expr(arg, replacements);
             }
         }
-        Expr::RawMacro { interpolations, .. } => {
-            for interpolation in interpolations {
+        Expr::RawMacro {
+            target,
+            interpolations,
+            ..
+        } => {
+            for interpolation in target.as_deref_mut().into_iter().chain(interpolations) {
                 rewrite_value_call_refs_in_expr(interpolation, replacements);
             }
         }

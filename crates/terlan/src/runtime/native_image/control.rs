@@ -19,8 +19,18 @@ pub(crate) const RECEIVE_ACCEPT: i64 = 2;
 /// Stable generated-capability tag for compiler-known SQL forms.
 pub const TVM_SQL_CAPABILITY_TAG: i64 = 42;
 
+/// The first typed operand is an actor-owned pool or connection, never a bind value.
+pub const TVM_TARGETED_SQL_CAPABILITY_TAG: i64 = 71;
+
 /// SQL capability words before its dynamically typed parameter payload.
 pub const TVM_SQL_CAPABILITY_PREFIX_WORDS: usize = 11;
+
+/// Stable error codes returned by the typed SQL capability.
+pub(crate) mod sql_error {
+    pub(crate) const TRANSACTION_REQUIRED: &str = "transaction_required";
+    pub(crate) const DATABASE_UNAVAILABLE: &str = "database_unavailable";
+    pub(crate) const QUERY_FAILED: &str = "query_failed";
+}
 
 /// Returns the complete transition-word count for one fixed-arity capability.
 /// Variable package and SQL frames deliberately return `None` and are decoded

@@ -276,9 +276,15 @@ pub(super) fn collect_expr(expr: &CoreExpr, atoms: &mut BTreeSet<String>) {
                 .for_each(|arg| collect_expr(arg, atoms));
             collect_type(&intrinsic.return_type, atoms);
         }
-        CoreExpr::SqlQuery { parameters, .. } => parameters
-            .iter()
-            .for_each(|parameter| collect_expr(parameter, atoms)),
+        CoreExpr::SqlQuery { parameters, .. } => {
+            use crate::runtime::native_image::control::sql_error::*;
+            for code in [TRANSACTION_REQUIRED, DATABASE_UNAVAILABLE, QUERY_FAILED] {
+                collect_atom(code, atoms);
+            }
+            for parameter in parameters {
+                collect_expr(parameter, atoms);
+            }
+        }
         CoreExpr::Case { scrutinee, clauses } => {
             collect_expr(scrutinee, atoms);
             collect_clauses(clauses, atoms);

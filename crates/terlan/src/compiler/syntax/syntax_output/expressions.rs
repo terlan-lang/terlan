@@ -183,6 +183,21 @@ impl SyntaxExprOutput {
     }
 }
 
+impl SyntaxExprOutput {
+    /// A receiver precedes the interpolation children and never binds a placeholder.
+    pub(crate) fn has_sql_target(&self) -> bool {
+        self.kind == SyntaxExprKind::RawMacro
+            && self.text.as_deref() == Some("sql")
+            && self.operator.as_deref() == Some(".")
+    }
+
+    pub(crate) fn sql_parameter_count(&self) -> usize {
+        self.children
+            .len()
+            .saturating_sub(usize::from(self.has_sql_target()))
+    }
+}
+
 /// Clear positions throughout a temporary expression used for comparison.
 fn clear_expression_spans(expr: &mut SyntaxExprOutput) {
     expr.span = Default::default();

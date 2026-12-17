@@ -67,8 +67,8 @@ use helper_process::VmPackageNativeHelper;
     test,
     all(not(feature = "serve-runtime-bin"), feature = "postgres-libpq")
 ))]
-#[path = "package_native_helper/sql.rs"]
 mod sql;
+mod sql_values;
 #[path = "package_native_helper/support.rs"]
 mod support;
 use support::*;

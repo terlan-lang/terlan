@@ -81,6 +81,31 @@ fn execute_root(
         let postgres_progress = completion.is_some();
         if let Some(completion) = completion {
             let pending = completion.pending;
+            if matches!(pending.projection, postgres::Projection::Typed) {
+                let reply = postgres::typed_reply(completion.reply);
+                let payload = pending.payload;
+                if pending.owner == owner {
+                    execution = Some(shard.resume_capability_call(
+                        owner,
+                        payload.suspension,
+                        payload.wait,
+                        reply,
+                    )?);
+                } else if shard
+                    .resume_resident_capability_call(
+                        pending.owner,
+                        payload.suspension,
+                        payload.wait,
+                        reply,
+                    )
+                    .map_err(|error| {
+                        fail_resident_capability(shard, helpers, pending.owner, error)
+                    })?
+                {
+                    helpers.close_owner(pending.owner.as_u64());
+                }
+                continue;
+            }
             let value = helpers.postgres.complete(
                 pending.owner.as_u64(),
                 pending.projection,

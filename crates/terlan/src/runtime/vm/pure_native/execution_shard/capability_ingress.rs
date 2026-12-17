@@ -15,6 +15,8 @@ use crate::runtime::vm::ReplValue;
 use crate::terlan_native_boundary::term::{NativeBoundaryReplyTerm, NativeBoundaryTerm};
 
 use super::PureNativeExecutionShard;
+#[path = "sql_rows.rs"]
+mod sql_rows;
 
 /// One generated capability wait tied to an exact shard generation and continuation.
 #[derive(Clone, Debug, PartialEq)]
@@ -253,6 +255,17 @@ impl PureNativeExecutionShard {
     ) -> Result<PureNativeExecution, String> {
         let epoch = self.require_active_epoch("resume_capability_call")?;
         wait.validate(self.supervisor.shard_id(), epoch, owner, &suspension)?;
+        let mut reply = reply;
+        if matches!(
+            wait.request.operation.as_str(),
+            "std.db.sql.query" | "std.db.postgres.typed_query"
+        ) {
+            sql_rows::restore_options(
+                self.execution.managed_ref().layout_registry(),
+                &wait.request.result_type,
+                &mut reply,
+            );
+        }
         let value = match capability_reply_value(&wait.request.result_type, reply) {
             Ok(value) => value,
             Err(error) => {

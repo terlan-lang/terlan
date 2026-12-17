@@ -292,7 +292,8 @@ MulOp ::= "*" | "/" | "div" | "rem" .
 CmpOp ::= "==" | "!=" | ">=" | ">" | "<=" | "<" | "in" .
 PostfixExpr ::= PrimaryExpr PostfixTail .
 PostfixTail ::= [ PostfixSuffix PostfixTail ] .
-PostfixSuffix ::= FieldSuffix | IndexSuffix | FunCallSuffix .
+PostfixSuffix ::= FieldSuffix | IndexSuffix | FunCallSuffix | SqlSuffix .
+SqlSuffix ::= TightDot TypedSqlExpr .
 PrimaryExpr
   ::= BinaryLayout
    | AtomLiteralExpr

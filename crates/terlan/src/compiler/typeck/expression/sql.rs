@@ -38,8 +38,24 @@ pub(super) fn validate_sql_form_parameter_types(
         return true;
     }
     debug_assert_eq!(expr.children.len(), parameter_types.len());
+    let (parameters, parameter_types) = if expr.has_sql_target() {
+        let ([target, rest @ ..], [ty, types @ ..]) = (expr.children.as_slice(), parameter_types)
+        else {
+            errors.push("SQL receiver is missing".into());
+            return false;
+        };
+        let ty = expand_type_aliases(&apply_subst(ty, subst), ctx.aliases);
+        if !is_postgres_target(&ty, ctx) {
+            errors.push(spanned_expression_error(target.span.into(), format!(
+                "SQL receiver must be std.db.Postgres.Pool or std.db.Postgres.Connection, got {}", pretty_type(&ty))));
+            return false;
+        }
+        (rest, types)
+    } else {
+        (expr.children.as_slice(), parameter_types)
+    };
     let mut slots = Vec::with_capacity(parameter_types.len());
-    for (index, (parameter, inferred)) in expr.children.iter().zip(parameter_types).enumerate() {
+    for (index, (parameter, inferred)) in parameters.iter().zip(parameter_types).enumerate() {
         let resolved = expand_type_aliases(&apply_subst(inferred, subst), ctx.aliases);
         if let Some(slot) = sql_parameter_type(&resolved) {
             slots.push(slot);
@@ -68,6 +84,29 @@ pub(super) fn validate_sql_form_parameter_types(
         }
     }
     true
+}
+
+fn is_postgres_target(ty: &Type, ctx: &ExprInferContext) -> bool {
+    let Type::Named { module, name, args } = ty else {
+        return false;
+    };
+    if !args.is_empty() {
+        return false;
+    }
+    let (owner, name) = match module.as_deref() {
+        Some(owner) => (
+            ctx.module_aliases
+                .get(owner)
+                .map(String::as_str)
+                .unwrap_or(owner),
+            name.as_str(),
+        ),
+        None => match ctx.imported_type_names.get(name) {
+            Some(import) => (import.module.as_deref().unwrap_or(""), import.name.as_str()),
+            None => (ctx.current_module, name.as_str()),
+        },
+    };
+    owner == "std.db.Postgres" && matches!(name, "Pool" | "Connection")
 }
 
 /// Validates that a SQL form row type names a visible type.
@@ -472,9 +511,10 @@ pub(super) fn infer_sql_form_result_type(
     ctx: &ExprInferContext,
     _errors: &mut Vec<String>,
 ) -> Option<Type> {
-    let plan = crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.children.len())
-        .ok()
-        .flatten()?;
+    let plan =
+        crate::terlan_typeck::sql_forms::build_sql_wrapper_plan(expr, expr.sql_parameter_count())
+            .ok()
+            .flatten()?;
     let (parsed, resolved) = parse_sql_row_descriptor(&plan.row_type, ctx)?;
     if !sql_row_descriptor_is_supported(&resolved, ctx) {
         return None;

@@ -14,6 +14,41 @@ use super::atom_inventory::{
 };
 
 #[test]
+fn sql_atoms_do_not_depend_on_application_error_patterns() {
+    let mut atoms = BTreeSet::new();
+    let parameter = CoreExpr::Atom("bound_value".into());
+    collect_expr(&parameter, &mut atoms);
+    assert_eq!(atoms.len(), 1);
+    let result = CoreType::Apply {
+        constructor: "Result".into(),
+        args: vec![CoreType::Int, CoreType::Named("Error".into())],
+    };
+    let query = CoreExpr::SqlQuery {
+        row_type: "tasks.Task".into(),
+        bound_sql: "DELETE FROM tasks WHERE state = $1".into(),
+        parameters: vec![parameter],
+        has_target: false,
+        query_kind: "delete".into(),
+        transaction_requirement: "autocommit_allowed".into(),
+        cardinality: "affected_rows".into(),
+        result_type: result.contract_text(),
+        result_core_type: result,
+        projection_fields: vec![],
+    };
+    atoms.clear();
+    collect_expr(&query, &mut atoms);
+    assert_eq!(
+        atoms.into_iter().collect::<Vec<_>>(),
+        [
+            "bound_value",
+            "database_unavailable",
+            "query_failed",
+            "transaction_required"
+        ]
+    );
+}
+
+#[test]
 fn http_atoms_require_declared_types_or_linked_providers() {
     for (source, expected) in [
         ("module plain. pub value(): Int -> 1.", vec![]),

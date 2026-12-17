@@ -767,13 +767,14 @@ pub(super) fn collect_type_refs_from_expr(expr: &Expr, counts: &mut BTreeMap<Str
         }
         Expr::RawMacro {
             type_args,
+            target,
             interpolations,
             ..
         } => {
             for ty in type_args {
                 collect_type_refs_from_type_text(&ty.text, counts);
             }
-            for interpolation in interpolations {
+            for interpolation in target.as_deref().into_iter().chain(interpolations) {
                 collect_type_refs_from_expr(interpolation, counts);
             }
         }

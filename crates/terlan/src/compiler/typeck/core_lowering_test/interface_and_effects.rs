@@ -603,6 +603,7 @@ pub find_user(id: Int, active: Bool): Result[Option[UserRow], Error] ->\n\
         row_type,
         bound_sql,
         parameters,
+        has_target: false,
         query_kind,
         transaction_requirement,
         cardinality,
@@ -1107,4 +1108,28 @@ fn generic_receiver_keeps_renamed_binders_and_excludes_concrete_arguments() {
         .find(|function| function.name == "then")
         .unwrap();
     assert_eq!(method.generic_params, ["Value", "Via"]);
+}
+
+#[test]
+fn targeted_sql_preserves_the_receiver_outside_parameter_numbering() {
+    let source = r#"module sql_target.
+        pub struct Item { id: Int }.
+        pub find(pool: Pool, key: Int): Dynamic ->
+            pool.sql[Item] {SELECT id FROM items WHERE id = ${key}}."#;
+    let module = parse_module_as_syntax_output(source).unwrap();
+    let resolved = resolve_syntax_module_output(&module).module;
+    let core = lower_syntax_module_output_to_core(&module, &resolved);
+    let Some(CoreExpr::SqlQuery {
+        has_target: true,
+        bound_sql,
+        parameters,
+        ..
+    }) = &core.functions[0].clauses[0].body.core_expr
+    else {
+        panic!("missing targeted SQL")
+    };
+    assert_eq!(bound_sql, "SELECT id FROM items WHERE id = $1");
+    assert!(
+        matches!(parameters.as_slice(), [CoreExpr::Var(pool),CoreExpr::Var(key)] if pool=="pool" && key=="key")
+    );
 }

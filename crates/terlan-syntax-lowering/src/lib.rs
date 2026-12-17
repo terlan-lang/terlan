@@ -621,6 +621,12 @@ fn lower_postfix(source: &str, tail: &SyntaxNode, suffixes: &mut Vec<Postfix>) -
 fn lower_suffix(source: &str, suffix: &SyntaxNode) -> Result<Postfix> {
     let end = suffix.end;
     Ok(match rule(suffix) {
+        Some("SqlSuffix") => {
+            let query = rules(suffix)
+                .find(|node| rule(node) == Some("TypedSqlExpr"))
+                .ok_or_else(|| error(suffix, "missing SQL block"))?;
+            Postfix::Sql(leaf(source, query, Kind::RawMacro)?)
+        }
         Some("FieldSuffix") => {
             let name = rules(suffix)
                 .find(|child| rule(child) == Some("NameRef"))
