@@ -36,8 +36,18 @@ pub(super) fn check(
         JsRecordPayloadBound::Omittable => "a payload that permits JavaScript undefined",
         JsRecordPayloadBound::NoRequiredFields => "a JavaScript record with no required fields",
     };
+    // A concrete record failed the shape constraint after its key and
+    // payload were resolved. Keep that evidence across overload selection.
+    let failure = if kind == JsRecordPayloadBound::NoRequiredFields
+        && (matches!(argument, Type::Map(_))
+            || record_shape_bound::declared_shape(&argument, ctx).is_some())
+    {
+        "unproven_implication"
+    } else {
+        "unproven record payload"
+    };
     Err(format!(
-        "unproven record payload: `{operation}` requires {required}, found {}",
+        "{failure}: `{operation}` requires {required}, found {}",
         pretty_type(&argument)
     ))
 }

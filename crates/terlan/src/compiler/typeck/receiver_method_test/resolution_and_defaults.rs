@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn concrete_required_fields_survive_an_unrelated_argument_bound() {
+    let source = r#"module probe.Use.
+import probe.Service.{Service, titled as render, defaults as render}.
+pub invalid(value: Service[{ready: Bool}]): String -> value.render("item").
+"#;
+    let provider = r#"module probe.Service.
+import std.js.Record.{NoRequiredFields}.
+pub opaque type Service[E].
+pub (value: Service[E]) titled[T => {title: String}](item: T): String -> item.title.
+pub (value: Service[E]) defaults[E: NoRequiredFields[E]](item: String): String -> item.
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert!(
+        diagnostics[0].message.contains(
+            "`render` requires a JavaScript record with no required fields, found #{ready: Bool}"
+        ),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn record_key_overload_does_not_hide_the_argument_contract() {
     let source = r#"module probe.Use.
 import probe.Service.{Service, titled as render, by_key as render}.
