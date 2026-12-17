@@ -1,6 +1,109 @@
 use super::*;
 
 #[test]
+fn missing_event_key_precedes_unresolved_payload_evidence() {
+    let diagnostics = check_syntax_output(
+        r#"module probe.Events.
+import std.js.Record.{RawValue, FieldType, StringKey}.
+pub opaque type Events[E].
+pub (events: Events[E]) select_event[K, V: RawValue[V], E: FieldType[E, K, V] + StringKey[E, K]](key: K): Bool -> true.
+pub invalid(events: Events[{finish: String}]): Bool -> events.select_event("unknown").
+"#,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let message = &diagnostics[0].message;
+    assert!(
+        message.starts_with("unproven record key: `select_event`") && message.contains("finish"),
+        "{message}"
+    );
+}
+
+#[test]
+fn failed_receiver_bound_still_allows_valid_trait_dispatch() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module probe.Use.
+import probe.Service.{Service, titled as render}.
+pub trait Display[T] {
+    (value: T) render(item: Bool): String.
+}.
+pub impl Display for Service {
+    (value: Service) render(item: Bool): String -> "ok".
+}.
+pub valid(value: Service): String -> value.render(false).
+"#,
+        r#"module probe.Service.
+pub opaque type Service.
+pub (value: Service) titled[T => {title: String}](item: T): String -> item.title.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn overloaded_receiver_reports_the_failed_field_bound_at_the_argument() {
+    let source = r#"module probe.Use.
+import probe.Service.{Service, titled as render, numbered as render}.
+pub valid(value: Service): String -> value.render(4).
+pub invalid(value: Service): String -> value.render({name: "Ada"}).
+"#;
+    let provider = r#"module probe.Service.
+pub opaque type Service.
+pub (value: Service) titled[T => {title: String}](item: T): String -> item.title.
+pub (value: Service) numbered(item: Int): String -> "number".
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics[0];
+    assert!(
+        diagnostic
+            .message
+            .contains("unproven_implication: `render` requires field `title`"),
+        "{diagnostic:?}"
+    );
+    assert_eq!(
+        &source[diagnostic.span.start..diagnostic.span.end],
+        r#"{name: "Ada"}"#
+    );
+}
+
+#[test]
+fn unimported_trait_with_same_arity_does_not_hide_receiver_argument_error() {
+    let source = r#"module probe.Use.
+import probe.Service.{Service}.
+pub invalid(value: Service): Bool -> value.call(false).
+"#;
+    let provider = r#"module probe.Service.
+pub opaque type Service.
+pub trait Bridge[T] { (value: T) call(input: Int): Bool. }.
+pub (value: Service) call(input: Int): Bool -> true.
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics[0];
+    assert_eq!(diagnostic.message, "expected Int found Bool");
+    assert_eq!(&source[diagnostic.span.start..diagnostic.span.end], "false");
+}
+
+#[test]
+fn unrelated_trait_arity_preserves_receiver_argument_diagnostic() {
+    let diagnostics = check_syntax_output(
+        r#"module query_arity.
+pub type Query.
+pub type ProductField.
+pub type WarehouseField.
+pub trait Counts[T] { (value: T) count_distinct(): Int. }.
+pub (query: Query) count_distinct(field: ProductField): Int -> 0.
+pub probe(query: Query, other: WarehouseField): Int -> query.count_distinct(other).
+"#,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(
+        diagnostics[0].message,
+        "expected ProductField found warehouse_field"
+    );
+}
+
+#[test]
 fn exact_receiver_keeps_the_narrower_result_type() {
     let diagnostics = check_syntax_output_with_interface(
         r#"module overload.Consumer.

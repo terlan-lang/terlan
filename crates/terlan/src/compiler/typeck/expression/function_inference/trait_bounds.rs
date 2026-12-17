@@ -407,6 +407,13 @@ fn check_function_bounds_with_structural_subst(
         return Ok(());
     }
 
+    // A missing key leaves its projected field and payload types unresolved.
+    // Diagnose the key before those dependent bounds, regardless of binder order.
+    for bound in &scheme.bounds {
+        if is_js_record_string_key_bound(&bound.trait_name, ctx) {
+            record_string_key::check(bound, function_name.unwrap_or("expression"), ctx, subst)?;
+        }
+    }
     for bound in &scheme.bounds {
         if let Some(kind) = js_record_field_bound(&bound.trait_name, ctx) {
             record_field_type::check(
@@ -419,7 +426,6 @@ fn check_function_bounds_with_structural_subst(
             continue;
         }
         if is_js_record_string_key_bound(&bound.trait_name, ctx) {
-            record_string_key::check(bound, function_name.unwrap_or("expression"), ctx, subst)?;
             continue;
         }
         if let Some(payload) = js_record_payload_bound(&bound.trait_name, ctx) {

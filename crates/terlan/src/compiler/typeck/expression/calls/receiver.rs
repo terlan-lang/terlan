@@ -169,6 +169,7 @@ pub(super) fn infer_syntax_receiver_method_call(
         .any(|candidate| candidate.overload.is_some());
     let mut bound_error = None;
     let mut argument_error = None;
+    let mut argument_bound_error = None;
     let mut matching_receivers = 0;
     let mut named_errors = None;
     let source_arguments = SyntaxCallArguments {
@@ -414,15 +415,18 @@ pub(super) fn infer_syntax_receiver_method_call(
                 return Some(ty);
             }
             Err(failure) => {
-                // Slot zero is the receiver. A later failure means that
-                // receiver already matched. Retain the source argument only
-                // for a unique candidate, after all valid dispatch paths fail.
+                // Slot zero is the receiver. Keep later failures for diagnostics
+                // only after all overloads and valid trait dispatch paths fail.
                 let message = match failure {
                     CallFailure::Argument(index, message)
                         if index > 0 && !adapt_arrays && projected_result.is_none() =>
                     {
+                        // A failed bound reached the evidence check after the
+                        // argument types matched, unlike a simple type mismatch.
                         matching_receivers += 1;
-                        if matching_receivers == 1 {
+                        if message.starts_with("unproven_implication:") {
+                            argument_bound_error.get_or_insert((index - 1, candidate, message));
+                        } else if matching_receivers == 1 {
                             argument_error = Some((index - 1, candidate, message));
                         }
                         continue;
@@ -457,7 +461,9 @@ pub(super) fn infer_syntax_receiver_method_call(
         return Some(ty);
     }
 
-    if let Some(message) = bound_error {
+    if let Some(message) = bound_error.filter(|message| {
+        argument_bound_error.is_none() || !message.starts_with("unproven record payload:")
+    }) {
         errors.push(message);
         return Some(Type::Dynamic);
     }
@@ -487,7 +493,9 @@ pub(super) fn infer_syntax_receiver_method_call(
         return Some(ty);
     }
 
-    if let Some((slot, candidate, message)) = argument_error.filter(|_| matching_receivers == 1) {
+    if let Some((slot, candidate, message)) =
+        argument_bound_error.or_else(|| argument_error.filter(|_| matching_receivers == 1))
+    {
         let name = candidate.param_names.get(slot).map(String::as_str);
         errors.push(source_arguments.argument_error(slot, name, message));
         return Some(Type::Dynamic);
@@ -833,23 +841,12 @@ fn infer_trait_receiver_method_call(
         return Some(Type::Dynamic);
     }
 
-    // Canonical provider signatures are available for implicit dispatch.
-    // After a failed inference there is no receiver identity linking them to
-    // this call. Unrelated cached providers must not change the diagnostic.
-    if matches!(lookup_arg_types.first(), Some(Type::Dynamic)) {
-        visible_trait_names.retain(|name| {
-            !name.contains('.')
-                || ctx
-                    .current_bounds
-                    .iter()
-                    .any(|bound| bound.trait_name == *name)
-        });
-    }
+    visible_trait_names.retain(|name| {
+        bound_dispatch::can_explain_failure(ctx, name, method, lookup_arg_types.len())
+    });
     if visible_trait_names.len() == 1 {
-        errors.push(format!(
-            "no impl for trait method {}.{}",
-            visible_trait_names[0], method
-        ));
+        let owner = visible_trait_names[0];
+        errors.push(format!("no impl for trait method {owner}.{method}"));
         return Some(Type::Dynamic);
     }
     if !visible_trait_names.is_empty() {
