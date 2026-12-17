@@ -53,18 +53,21 @@ pub(super) fn specialize_callable_result(
     if generic_params.is_empty() {
         return result.clone();
     }
+    use super::super::super::generic_specialization::contains_generic_parameter;
+
     let mut substitution = HashMap::new();
     for (parameter, argument) in parameters.iter().zip(arguments) {
         let Some(argument) = argument else {
             continue;
         };
-        // The call has already been checked and its overload selected.
-        // A fixed parameter cannot bind a result variable. Unifying it here
-        // can discard valid bindings when the argument uses a nominal alias.
-        if !super::super::super::generic_specialization::contains_generic_parameter(
-            parameter,
-            generic_params,
-        ) {
+        // This call is already checked. For (Pair[L, R], List[R]) -> L,
+        // R may still be a trait projection here. Only parameters that can
+        // bind the result should participate in this preliminary inference.
+        if !generic_params.iter().any(|name| {
+            let binder = std::slice::from_ref(name);
+            contains_generic_parameter(parameter, binder)
+                && contains_generic_parameter(result, binder)
+        }) {
             continue;
         }
         if super::super::super::generic_specialization::unify(

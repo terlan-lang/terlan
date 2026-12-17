@@ -40,6 +40,31 @@ fn conditional_record_keys_match_quoted_and_unquoted_field_names() {
 }
 
 #[test]
+fn restored_record_arguments_keep_nested_applications() {
+    let mut templates = CallableTemplates::default();
+    let record = |ty| CoreType::Struct {
+        name: "app.Batch".into(),
+        fields: std::sync::Arc::from([field("items", CoreType::List(Box::new(ty)))]),
+    };
+    templates.nominal_types.insert(
+        "app.Batch".into(),
+        NominalTypeTemplate {
+            module: "app".into(),
+            params: vec!["T".into()],
+            transparent: true,
+            body: record(CoreType::Named("T".into())),
+        },
+    );
+    let applied = |ty| CoreType::Apply {
+        constructor: "app.Batch".into(),
+        args: vec![ty],
+    };
+    let expanded = CoreType::List(Box::new(record(record(CoreType::Int))));
+    let expected = CoreType::List(Box::new(applied(applied(CoreType::Int))));
+    assert_eq!(templates.nominal_inferred_type(expanded, "app"), expected);
+}
+
+#[test]
 fn nominal_field_projection_substitutes_generic_arguments() {
     let mut templates = CallableTemplates::default();
     templates.nominal_types.insert(

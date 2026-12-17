@@ -48,6 +48,30 @@ pub check(): Bool ->
 }
 
 #[test]
+fn unresolved_trait_argument_preserves_independent_receiver_result() {
+    let pair = |left, right| CoreType::Apply {
+        constructor: "projection.Pair".into(),
+        args: vec![left, right],
+    };
+    let left = CoreType::Named("L".into());
+    let right = CoreType::Named("R".into());
+    let projected = CoreType::Named("F".into());
+    let result = specialize_callable_result(
+        &[
+            pair(left.clone(), right.clone()),
+            CoreType::List(Box::new(right)),
+        ],
+        &left,
+        &["L".into(), "R".into()],
+        &[
+            Some(pair(CoreType::String, projected)),
+            Some(CoreType::List(Box::new(CoreType::Int))),
+        ],
+    );
+    assert_eq!(result, CoreType::String);
+}
+
+#[test]
 fn conflicting_generic_arguments_still_prevent_result_specialization() {
     let parameter = CoreType::Named("T".into());
     let result = specialize_callable_result(

@@ -124,7 +124,12 @@ impl CallableTemplates {
         };
         CoreType::Apply {
             constructor: identity.to_string(),
-            args,
+            // A field may bind a parameter to another expanded record. Preserve
+            // its arguments before the managed ABI erases its field layout.
+            args: args
+                .into_iter()
+                .map(|arg| self.nominal_inferred_type(arg, module))
+                .collect(),
         }
     }
 
@@ -133,13 +138,7 @@ impl CallableTemplates {
         match inferred {
             CoreType::Struct { ref name, .. } => {
                 let constructor = name.clone();
-                let restored =
-                    self.nominal_constructor_result(&constructor, inferred.clone(), module);
-                if restored != inferred {
-                    restored
-                } else {
-                    inferred
-                }
+                self.nominal_constructor_result(&constructor, inferred, module)
             }
             CoreType::Apply { constructor, args } => CoreType::Apply {
                 constructor,
