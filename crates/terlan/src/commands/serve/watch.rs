@@ -145,64 +145,48 @@ fn watch_web_package_for_reload(
         .collect::<BTreeSet<_>>();
     let watched_sources = Arc::new(source_paths);
     let cache_root = web_root.clone();
-    let mut watcher = match RecommendedWatcher::new(
-        move |result: notify::Result<Event>| match result {
-            Ok(event) if should_reload_for_event(&event) => {
-                if event.paths.iter().any(|path| path == &manifest_path) {
-                    super::manifest::invalidate_web_manifest_cache(&cache_root);
-                }
-                let _ = event_tx.send(event.paths);
+    let on_event = move |result: notify::Result<Event>| match result {
+        Ok(event) if should_reload_for_event(&event) => {
+            if event.paths.iter().any(|path| path == &manifest_path) {
+                super::manifest::invalidate_web_manifest_cache(&cache_root);
             }
-            Ok(_) => {}
-            Err(err) => eprintln!("error[serve_watch]: failed to watch package changes: {err}"),
-        },
-        Config::default(),
-    ) {
-        Ok(watcher) => watcher,
-        Err(err) => {
-            eprintln!("error[serve_watch]: failed to create package watcher: {err}");
-            return;
+            let _ = event_tx.send(event.paths);
         }
+        Ok(_) => {}
+        Err(err) => eprintln!("error[serve_watch]: failed to watch package changes: {err}"),
     };
-    if let Err(err) = watcher.watch(&web_root, RecursiveMode::Recursive) {
-        eprintln!(
-            "error[serve_watch]: failed to watch package directory `{}`: {err}",
-            web_root.display()
-        );
-        return;
-    }
+    let mut paths = vec![(web_root.clone(), RecursiveMode::Recursive)];
     for directory in source_directories {
-        if let Err(err) = watcher.watch(&directory, RecursiveMode::NonRecursive) {
-            eprintln!(
-                "error[serve_watch]: failed to watch handler source directory `{}`: {err}",
-                directory.display()
-            );
+        if !directory.starts_with(&web_root) {
+            paths.push((directory, RecursiveMode::NonRecursive));
         }
     }
     if let Some(project_root) = super::manifest::adjacent_project_root(&web_root) {
         for directory in ["src", "templates", "styles", ".terlan/generated-bindings"] {
             let path = project_root.join(directory);
             if path.is_dir() {
-                if let Err(err) = watcher.watch(&path, RecursiveMode::Recursive) {
-                    eprintln!(
-                        "error[serve_watch]: failed to watch development input `{}`: {err}",
-                        path.display()
-                    );
-                }
+                paths.push((path, RecursiveMode::Recursive));
             }
         }
         for file in ["terlan.toml", "terlan.lock", "package.json"] {
             let path = project_root.join(file);
             if path.is_file() {
-                if let Err(err) = watcher.watch(&path, RecursiveMode::NonRecursive) {
-                    eprintln!(
-                        "error[serve_watch]: failed to watch package input `{}`: {err}",
-                        path.display()
-                    );
-                }
+                paths.push((path, RecursiveMode::NonRecursive));
             }
         }
     }
+    let native = RecommendedWatcher::new(on_event.clone(), Config::default())
+        .and_then(|watcher| register_paths(watcher, &paths));
+    let _watcher = match recover_watch_limit(native, &paths, on_event, debounce_interval) {
+        Ok(watcher) => watcher,
+        Err(err) => {
+            eprintln!(
+                "error[serve_watch]: failed to watch package directory `{}`: {err}",
+                web_root.display()
+            );
+            return;
+        }
+    };
 
     let mut version = 0_u64;
     let debounce_interval = debounce_interval.max(Duration::from_millis(1));
@@ -225,6 +209,46 @@ fn watch_web_package_for_reload(
         }
         version = version.saturating_add(1);
         broadcast_reload(&reload_hub, version);
+    }
+}
+
+fn register_paths(
+    mut watcher: impl Watcher + 'static,
+    paths: &[(PathBuf, RecursiveMode)],
+) -> notify::Result<Box<dyn Watcher>> {
+    for (index, (path, mode)) in paths.iter().enumerate() {
+        if let Err(error) = watcher.watch(path, *mode) {
+            if index == 0 || matches!(error.kind, notify::ErrorKind::MaxFilesWatch) {
+                return Err(error);
+            }
+            eprintln!(
+                "error[serve_watch]: failed to watch input `{}`: {error}",
+                path.display()
+            );
+        }
+    }
+    Ok(Box::new(watcher))
+}
+
+/// A recursive native registration can exhaust the per-user watch quota
+/// halfway through a tree. Drop that partial registration and watch the
+/// complete input set with one content-aware poller, including same-size edits.
+fn recover_watch_limit(
+    native: notify::Result<Box<dyn Watcher>>,
+    paths: &[(PathBuf, RecursiveMode)],
+    on_event: impl notify::EventHandler,
+    debounce: Duration,
+) -> notify::Result<Box<dyn Watcher>> {
+    match native {
+        Err(error) if matches!(error.kind, notify::ErrorKind::MaxFilesWatch) => {
+            eprintln!("terlc serve: file watch limit reached, polling reload inputs");
+            let config = Config::default()
+                .with_follow_symlinks(false)
+                .with_compare_contents(true)
+                .with_poll_interval(debounce.max(Duration::from_millis(250)));
+            register_paths(notify::PollWatcher::new(on_event, config)?, paths)
+        }
+        result => result,
     }
 }
 

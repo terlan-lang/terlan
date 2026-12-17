@@ -110,3 +110,52 @@ fn broadcast_reload_removes_disconnected_subscribers() {
     assert_eq!(connected_rx.try_recv().expect("reload event"), 7);
     assert_eq!(hub.lock().expect("hub").len(), 1);
 }
+
+#[test]
+fn quota_exhaustion_preserves_recursive_and_external_input_changes() {
+    let dir = temp_dir("watch_quota");
+    let root = dir.join("web");
+    write_watched_package(&root);
+    let source = dir.join("external.terl");
+    fs::write(&source, "first").unwrap();
+    let paths = [
+        (root.clone(), RecursiveMode::Recursive),
+        (source.clone(), RecursiveMode::NonRecursive),
+    ];
+    let (tx, rx) = mpsc::channel();
+    let watcher = recover_watch_limit(
+        Err(notify::Error::new(notify::ErrorKind::MaxFilesWatch)),
+        &paths,
+        tx,
+        Duration::from_millis(10),
+    )
+    .unwrap();
+    let script = root.join("assets/js/modules/app.js");
+    fs::write(&script, "export const value = 2;\n").unwrap();
+    fs::write(&source, "other").unwrap();
+    let mut pending = BTreeSet::from([script, source]);
+    let start = std::time::Instant::now();
+    while !pending.is_empty() {
+        let remaining = Duration::from_secs(8).saturating_sub(start.elapsed());
+        let event = rx.recv_timeout(remaining).unwrap().unwrap();
+        if should_reload_for_event(&event) {
+            for path in event.paths {
+                pending.remove(&path);
+            }
+        }
+    }
+    drop(watcher);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn watcher_registration_does_not_hide_unrelated_failures() {
+    let (tx, _) = mpsc::channel();
+    let result = recover_watch_limit(
+        Err(notify::Error::new(notify::ErrorKind::PathNotFound)),
+        &[],
+        tx,
+        Duration::ZERO,
+    );
+    assert!(matches!(result,Err(error) if matches!(error.kind, notify::ErrorKind::PathNotFound)));
+}
