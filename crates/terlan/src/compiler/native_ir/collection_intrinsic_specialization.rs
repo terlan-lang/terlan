@@ -385,7 +385,7 @@ pub(super) fn specialize_expr(
                 .map(|argument| specialize_expr(argument, variables, functions, module))
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
-                specialize_parameter_arguments(args, signature, functions, module);
+                specialize_parameter_arguments(args, &argument_types, signature, functions, module);
             }
             if function == "IndexGet.get_at" && args.len() == 2 {
                 if let Some(element) = argument_types
@@ -484,7 +484,7 @@ pub(super) fn specialize_expr(
                 .map(|argument| specialize_expr(argument, variables, functions, module))
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
-                specialize_parameter_arguments(args, signature, functions, module);
+                specialize_parameter_arguments(args, &argument_types, signature, functions, module);
             }
             if owner.rsplit('.').next() == Some("__receiver__") {
                 if let Some(receiver) = argument_types.first().and_then(Option::as_ref) {

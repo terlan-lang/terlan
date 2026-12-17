@@ -42,3 +42,50 @@ pub suspended_helper_preserves_caller_locals(): Bool ->
     let next = append(first, Field(name = "id", kind = "Int", optional = true));
     first.output == "title: Column[String] by_title(String) String"
         and next.output == first.output + "id: Column[Int] Option[Int]".
+
+type Completed = {Atom["completed"], value: String}.
+
+type Retry = {Atom["retry"], delay: Int}.
+
+type Stopped.
+
+type Decision = Retry | Stopped.
+
+decide(stop: Bool): Decision ->
+    if {
+        stop -> Stopped;
+        _ -> Retry(7)
+    }.
+
+record(decision: Completed | Retry | Stopped): Int ->
+    _ <- Process.yield_now();
+    case decision {
+        Completed(output) ->
+            if {
+                output == "done" -> 0;
+                _ -> -1
+            };
+        Retry(delay) -> delay;
+        Stopped -> 1
+    }.
+
+forward(stop: Bool): Int ->
+    record(decide(stop)).
+
+deferred_decision(stop: Bool): Decision ->
+    _ <- Process.yield_now();
+    decide(stop).
+
+resume(stop: Bool): Int ->
+    let pending = decide(stop);
+    3 + record(pending).
+
+@test
+pub suspending_call_widens_tagged_union_before_capture(): Bool ->
+    forward(false) == 7
+        and forward(true) == 1
+        and resume(false) == 10
+        and resume(true) == 4
+        and record(deferred_decision(false)) == 7
+        and record(deferred_decision(true)) == 1
+        and record(Completed("done")) == 0.

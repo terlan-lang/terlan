@@ -310,6 +310,25 @@ pub(super) fn lower_cast(
     let target = native_type(Some(target_type), &target_type.contract_text())
         .ok_or_else(|| "error[native_ir.cast_target]: unsupported cast target".to_string())?;
     if source != target {
+        if let Some(value) = super::super::union_values::lower_widening(
+            source,
+            target_type,
+            target,
+            params,
+            constructors,
+            || {
+                lower_expr_with_constructors(
+                    expr,
+                    params,
+                    param_types,
+                    functions,
+                    function_types,
+                    constructors,
+                )
+            },
+        )? {
+            return Ok(value);
+        }
         return Err(format!(
             "error[native_ir.cast_check]: cast changes native representation from {source:?} to {target:?} for {expr:?} -> {}",
             target_type.contract_text()

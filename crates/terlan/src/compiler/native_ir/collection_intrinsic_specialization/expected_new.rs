@@ -70,16 +70,34 @@ pub(super) fn specialize_cast_contents(
 /// copying their declaration here would erase explicit types such as List[Binary].
 pub(super) fn specialize_parameter_arguments(
     args: &mut [CoreExpr],
+    actuals: &[Option<CoreType>],
     signature: &FunctionSignature,
     functions: &FunctionTypes,
     module: &str,
 ) {
-    for (argument, expected) in args.iter_mut().zip(&signature.params) {
+    for ((argument, actual), expected) in args.iter_mut().zip(actuals).zip(&signature.params) {
         if super::super::generic_specialization::contains_generic_parameter(
             expected,
             &signature.generic_params,
         ) {
             continue;
+        }
+        // A suspending callee captures the parameter with its declared
+        // union identity. Retain the producer's narrower identity inside
+        // the cast so lowering can remap discriminants before the call.
+        if let (Some(CoreType::Union(from)), CoreType::Union(to)) = (actual, expected) {
+            if from != to
+                && from.iter().all(|member| to.contains(member))
+                && !super::super::union_values::is_boxed(expected)
+                && to.iter().any(|member| matches!(member, CoreType::Tuple(_)))
+            {
+                let input = std::mem::replace(argument, CoreExpr::Atom("Unit".into()));
+                *argument = CoreExpr::Cast {
+                    expr: Box::new(input),
+                    target_type: expected.clone(),
+                };
+                continue;
+            }
         }
         specialize_expected_collection_new(argument, expected, functions, module);
         annotate_expected_structural_constructors(argument, expected);
