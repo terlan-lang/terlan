@@ -1,7 +1,7 @@
 schema=terlan.core_ir.v1
 module=phase_no_expressions
 source_kind=Module
-syntax_contract_fingerprint=fnv1a64:e80178e41165e95f
+syntax_contract_fingerprint=fnv1a64:8f70ed867ec7a61d
 export=UserId:type
 type=UserId visibility=Public params= body=Int body_core=Int
 termination_schema=terlan.core_termination.v1

@@ -223,6 +223,10 @@ pub(super) fn contextual_argument_types(
         }
     }
     trait_bounds::refine_record_field_types(&scheme, ctx, &mut trial, floor);
+    // The known arguments can select a trait implementation whose outputs
+    // determine the callback parameters. Use the same evidence as the final
+    // call check before falling back to Dynamic for unsolved parameters.
+    refine_call_local_trait_bounds(&scheme, ctx, &mut trial, floor);
 
     Some(
         scheme

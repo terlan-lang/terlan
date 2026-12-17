@@ -135,11 +135,11 @@ fn type_inventory_collects_nested_atom_literals_canonically() {
             ]),
             CoreType::Struct {
                 name: "State".to_owned(),
-                fields: vec![CoreStructTypeField {
+                fields: std::sync::Arc::from([CoreStructTypeField {
                     name: "value".to_owned(),
                     ty: CoreType::AtomLiteral("true".to_owned()),
                     is_private: false,
-                }],
+                }]),
             },
         ],
         return_type: Box::new(CoreType::Map(vec![CoreMapTypeField {

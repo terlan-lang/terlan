@@ -75,7 +75,7 @@ type Parameter = (usize, usize);
 pub(super) fn seed_profiles(
     candidates: &[Candidate<'_>],
     selected: &[bool],
-    constructor_layouts: &HashMap<String, super::super::constructors::NativeConstructorLayouts>,
+    constructor_layouts: &super::super::constructors::ApplicationLayouts,
     referenced_targets: &HashSet<u64>,
 ) -> Result<super::super::call_composition::DynamicCallProfiles, super::super::NativeIrError> {
     // A closure passed through a public AOT entry can name any admitted
@@ -501,31 +501,52 @@ pub(in crate::compiler::native_ir) fn walk_calls(
     });
 }
 
+/// Recursion during evaluation stops at lambda creation. Calls in its body
+/// are dependencies of the lifted callable and remain visible to walk_calls.
+pub(in crate::compiler::native_ir) fn walk_immediate_calls(
+    expr: &CoreExpr,
+    visit: &mut impl FnMut(&str, &[CoreExpr]),
+) {
+    walk_while(expr, &mut |expression| {
+        if let CoreExpr::Call { function, args, .. } = expression {
+            visit(function, args);
+        }
+        !matches!(expression, CoreExpr::Lam { .. })
+    });
+}
+
 /// Visits every expression, including guards, casts, and callable references.
 pub(in crate::compiler::native_ir) fn walk_expressions(
     expr: &CoreExpr,
     visit: &mut impl FnMut(&CoreExpr),
 ) {
-    visit(expr);
+    walk_while(expr, &mut |expression| {
+        visit(expression);
+        true
+    });
+}
+
+fn walk_while(expr: &CoreExpr, visit: &mut impl FnMut(&CoreExpr) -> bool) {
+    if !visit(expr) {
+        return;
+    }
     match expr {
         CoreExpr::Call { args, .. }
         | CoreExpr::RemoteCall { args, .. }
         | CoreExpr::ConstructorCall { args, .. }
         | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
-            args.iter()
-                .for_each(|argument| walk_expressions(argument, visit));
+            args.iter().for_each(|argument| walk_while(argument, visit));
         }
         CoreExpr::MutableReceiverCall { receiver, args, .. }
         | CoreExpr::FunctionCall {
             callee: receiver,
             args,
         } => {
-            walk_expressions(receiver, visit);
-            args.iter()
-                .for_each(|argument| walk_expressions(argument, visit));
+            walk_while(receiver, visit);
+            args.iter().for_each(|argument| walk_while(argument, visit));
         }
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
-            items.iter().for_each(|item| walk_expressions(item, visit));
+            items.iter().for_each(|item| walk_while(item, visit));
         }
         CoreExpr::ListCons { head, tail }
         | CoreExpr::Index {
@@ -537,51 +558,50 @@ pub(in crate::compiler::native_ir) fn walk_expressions(
             right: tail,
             ..
         } => {
-            walk_expressions(head, visit);
-            walk_expressions(tail, visit);
+            walk_while(head, visit);
+            walk_while(tail, visit);
         }
         CoreExpr::Map(fields) => fields
             .iter()
-            .for_each(|field| walk_expressions(&field.value, visit)),
+            .for_each(|field| walk_while(&field.value, visit)),
         CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
             fields
                 .iter()
-                .for_each(|field| walk_expressions(&field.value, visit))
+                .for_each(|field| walk_while(&field.value, visit))
         }
         CoreExpr::RecordUpdate { base, fields, .. } => {
-            walk_expressions(base, visit);
+            walk_while(base, visit);
             fields
                 .iter()
-                .for_each(|field| walk_expressions(&field.value, visit));
+                .for_each(|field| walk_while(&field.value, visit));
         }
         CoreExpr::FieldAccess { base, .. }
         | CoreExpr::RecordAccess { base, .. }
         | CoreExpr::Cast { expr: base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. } => walk_expressions(base, visit),
+        | CoreExpr::UnaryOp { operand: base, .. } => walk_while(base, visit),
         CoreExpr::Let { bindings, body } => {
             bindings
                 .iter()
-                .for_each(|binding| walk_expressions(&binding.value, visit));
-            walk_expressions(body, visit);
+                .for_each(|binding| walk_while(&binding.value, visit));
+            walk_while(body, visit);
         }
         CoreExpr::If { clauses } => clauses.iter().for_each(|clause| {
-            walk_expressions(&clause.condition, visit);
-            walk_expressions(&clause.body, visit);
+            walk_while(&clause.condition, visit);
+            walk_while(&clause.body, visit);
         }),
         CoreExpr::Case { scrutinee, clauses } => {
-            walk_expressions(scrutinee, visit);
+            walk_while(scrutinee, visit);
             clauses.iter().for_each(|clause| {
                 if let Some(guard) = &clause.guard {
-                    walk_expressions(guard, visit);
+                    walk_while(guard, visit);
                 }
-                walk_expressions(&clause.body, visit);
+                walk_while(&clause.body, visit);
             });
         }
-        CoreExpr::Lam { body, .. } => walk_expressions(body, visit),
+        CoreExpr::Lam { body, .. } => walk_while(body, visit),
         CoreExpr::ConstructorChain { args, record, .. } => {
-            args.iter()
-                .for_each(|argument| walk_expressions(argument, visit));
-            walk_expressions(record, visit);
+            args.iter().for_each(|argument| walk_while(argument, visit));
+            walk_while(record, visit);
         }
         CoreExpr::ListComprehension {
             expr,
@@ -589,13 +609,11 @@ pub(in crate::compiler::native_ir) fn walk_expressions(
             guards,
             ..
         } => {
-            walk_expressions(expr, visit);
+            walk_while(expr, visit);
             generators
                 .iter()
-                .for_each(|generator| walk_expressions(&generator.source, visit));
-            guards
-                .iter()
-                .for_each(|guard| walk_expressions(guard, visit));
+                .for_each(|generator| walk_while(&generator.source, visit));
+            guards.iter().for_each(|guard| walk_while(guard, visit));
         }
         CoreExpr::Try {
             body,
@@ -603,21 +621,21 @@ pub(in crate::compiler::native_ir) fn walk_expressions(
             catch_clauses,
             after_clause,
         } => {
-            walk_expressions(body, visit);
+            walk_while(body, visit);
             of_clauses.iter().chain(catch_clauses).for_each(|clause| {
                 if let Some(guard) = &clause.guard {
-                    walk_expressions(guard, visit);
+                    walk_while(guard, visit);
                 }
-                walk_expressions(&clause.body, visit);
+                walk_while(&clause.body, visit);
             });
             if let Some(after) = after_clause {
-                walk_expressions(&after.trigger, visit);
-                walk_expressions(&after.body, visit);
+                walk_while(&after.trigger, visit);
+                walk_while(&after.body, visit);
             }
         }
         CoreExpr::SqlQuery { parameters, .. } => parameters
             .iter()
-            .for_each(|parameter| walk_expressions(parameter, visit)),
+            .for_each(|parameter| walk_while(parameter, visit)),
         CoreExpr::Int(_)
         | CoreExpr::Float(_)
         | CoreExpr::Binary(_)

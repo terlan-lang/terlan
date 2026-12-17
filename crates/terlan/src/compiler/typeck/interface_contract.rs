@@ -156,7 +156,9 @@ pub(crate) fn check_module_interface_contract(
                     })
                 });
             if !matches {
-                report(format!("missing or incompatible public signature `{name}/{arity}` (including purity, receiver, bounds, and defaults)"));
+                report(format!(
+                    "missing or incompatible public signature `{name}/{arity}` (including purity, receiver, bounds, and defaults)"
+                ));
             }
         }
     }
@@ -551,10 +553,15 @@ pub(super) fn check_interface_annotations(
             SyntaxDeclarationPayload::Constructor {
                 params, clauses, ..
             } => {
-                generics.extend(params.iter().cloned());
                 for clause in clauses {
-                    annotations.extend(clause.params.iter().map(|param| &param.annotation));
-                    annotations.push(&clause.return_type);
+                    let binders = super::declarations::constructor_binders(params, clause);
+                    let types = clause
+                        .params
+                        .iter()
+                        .map(|p| &p.annotation)
+                        .chain(std::iter::once(&clause.return_type))
+                        .collect();
+                    validate_annotations(types, &binders, &names, &arities, &mut diagnostics);
                 }
             }
             SyntaxDeclarationPayload::Trait {
@@ -597,19 +604,11 @@ pub(super) fn check_interface_annotations(
                 generics.extend(head_vars.into_keys());
                 let root = split_named_type(&trait_ref.text)
                     .map_or(trait_ref.text.as_str(), |(name, _)| name);
-                let trait_signature = own.traits.get(root).or_else(|| {
-                    let imported = resolved.imported_traits.get(root)?;
-                    resolved
-                        .interface_map
-                        .get(&imported.source_module)?
-                        .traits
-                        .get(&imported.source_name)
-                });
                 for method in methods {
                     let mut method_generics = generics.clone();
-                    if let Some(signature) = trait_signature.and_then(|trait_| {
-                        find_trait_method(trait_, &method.name, &own, resolved, &mut HashSet::new())
-                    }) {
+                    if let Some(signature) =
+                        implementation_trait_method(root, &method.name, &own, resolved)
+                    {
                         method_generics.extend(signature.generic_params.iter().cloned());
                     }
                     let mut types = method
@@ -632,6 +631,24 @@ pub(super) fn check_interface_annotations(
         validate_annotations(annotations, &generics, &names, &arities, &mut diagnostics);
     }
     diagnostics
+}
+
+/// Keep the same set of inherited method binders in validation and CoreIR.
+pub(super) fn implementation_trait_method<'a>(
+    root: &str,
+    method: &str,
+    own: &'a ModuleInterface,
+    resolved: &'a ResolvedModule,
+) -> Option<&'a crate::terlan_hir::TraitMethodSignature> {
+    let signature = own.traits.get(root).or_else(|| {
+        let imported = resolved.imported_traits.get(root)?;
+        resolved
+            .interface_map
+            .get(&imported.source_module)?
+            .traits
+            .get(&imported.source_name)
+    })?;
+    find_trait_method(signature, method, own, resolved, &mut HashSet::new())
 }
 
 fn find_trait_method<'a>(

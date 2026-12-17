@@ -64,6 +64,41 @@ pub(super) fn parameters(
     if expr.remote.is_none() && (locals.contains_key(name) || builtin_call(name, arity).is_some()) {
         return None;
     }
+    // Named field initializers have no function symbol. Use their declared
+    // types before checking lambda bodies, in the caller's argument order.
+    if expr.remote.is_none()
+        && syntax_callee_is_var(expr)
+        && (!ctx.constructors.contains_key(name) || ctx.current_constructor_target == Some(name))
+        && ctx.struct_fields.contains_key(name)
+    {
+        let fields = &ctx.struct_fields[name];
+        let generic = ctx.struct_schemes.get(name);
+        let params = expr
+            .arg_names
+            .iter()
+            .map(|arg| {
+                let (field, _) = split_private_field_spelling(arg.as_deref()?);
+                match generic {
+                    Some(scheme) => scheme
+                        .fields
+                        .iter()
+                        .find(|(key, _)| key == field)
+                        .map(|(_, ty)| ty.clone()),
+                    None => fields.get(field).cloned(),
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let scheme = FunctionScheme {
+            params,
+            ret: Type::Dynamic,
+            generic_params: generic
+                .map(|s| s.generic_params.clone())
+                .unwrap_or_default(),
+            bounds: generic.map(|s| s.bounds.clone()).unwrap_or_default(),
+            skip_inference: Vec::new(),
+        };
+        return contextual_argument_types(&scheme, arguments, &expr.type_args, ctx, subst);
+    }
     let remote = match expr.remote.as_deref() {
         Some(module) => Some((module, name)),
         None => match ctx.function_imports.get(name) {

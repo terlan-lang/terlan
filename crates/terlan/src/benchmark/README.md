@@ -138,6 +138,5 @@ Important invariants:
 - `make tvm-native-optimizations-benchmark` pairs the existing actor runtime workloads
   with three-size owned-name versus packed atom-table and owned-fragment versus
   managed-reference string-join reports.
-  See `docs/compiler/NATIVE_OPTIMIZATIONS.md` for measurement scope and memory limits.
 - Keep large performance sweeps outside normal unit tests; release gates should
   validate shape and correctness, not depend on machine-specific timing.

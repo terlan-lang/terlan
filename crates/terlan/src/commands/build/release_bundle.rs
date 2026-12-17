@@ -87,8 +87,9 @@ pub(in crate::commands::build) fn write_release_bundle(
     project_dir: &Path,
     manifest: &ProjectManifest,
     state: &CliState,
+    route_workspace: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    let deploy_plan = semantic_deploy_plan_value(project_dir, manifest)?;
+    let deploy_plan = semantic_deploy_plan_value(project_dir, manifest, route_workspace)?;
     let release_root = state.out_dir.join(".terlan").join("release");
     let staging_root = state.out_dir.join(".terlan").join("release.staging");
     remove_existing(&staging_root)?;

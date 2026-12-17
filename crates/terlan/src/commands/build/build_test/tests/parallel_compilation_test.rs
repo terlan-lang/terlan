@@ -3,6 +3,16 @@ use super::*;
 /// Proves a multi-module closure compiles into one deterministic native image.
 #[test]
 fn parallel_frontend_compilation_preserves_one_application_link() {
+    check_incremental_application(false);
+}
+
+/// Exercise the global incremental flag together with the release command.
+#[test]
+fn incremental_release_reuses_siblings_and_matches_clean_optimized_image() {
+    check_incremental_application(true);
+}
+
+fn check_incremental_application(release: bool) {
     let root =
         crate::support::test_fs::TestDirectory::new("build", "parallel_frontend_application_link");
     let project = root.join("project");
@@ -34,9 +44,13 @@ fn parallel_frontend_compilation_preserves_one_application_link() {
         out_dir: out_dir.clone(),
         ..CliState::default()
     };
+    let mut args = vec![project.display().to_string()];
+    if release {
+        args.push("--release".to_string());
+    }
     let command = CliCommand {
         verb: Some("build".to_string()),
-        args: vec![project.display().to_string()],
+        args,
     };
 
     assert_eq!(run(command.clone(), state.clone()), ExitCode::SUCCESS);
@@ -94,15 +108,46 @@ fn parallel_frontend_compilation_preserves_one_application_link() {
         "module app.First.\n\npub one(): Int -> 41.\n",
     )
     .expect("edit first module implementation");
-    assert_eq!(run(command, state), ExitCode::SUCCESS);
-    assert_ne!(
-        fs::read(&image_path).expect("read changed native image"),
-        first_image
-    );
+    assert_eq!(run(command.clone(), state.clone()), ExitCode::SUCCESS);
+    let edited_image = fs::read(&image_path).expect("read changed native image");
+    assert_ne!(edited_image, first_image);
     let changed_units = native_unit_snapshots(&units_dir);
-    assert_eq!(changed_units.len(), 6);
-    for (identity, object) in first_units {
+    // Keep the previous generation and add exactly one new implementation.
+    assert_eq!(changed_units.len(), first_units.len() + 1);
+    for (identity, object) in &first_units {
+        assert_eq!(changed_units.get(identity), Some(object));
+    }
+
+    // Rebuild the edited sources into an independent cache. The complete live
+    // set must match the incremental objects, including both unchanged siblings.
+    let clean = root.join("clean");
+    let clean_state = CliState {
+        out_dir: clean.clone(),
+        ..state
+    };
+    assert_eq!(run(command, clean_state), ExitCode::SUCCESS);
+    let clean_units = native_unit_snapshots(&clean.join(".terlan/native-aot/units-v2/entries"));
+    assert_eq!(clean_units.len(), first_units.len());
+    assert_eq!(
+        clean_units
+            .keys()
+            .filter(|key| first_units.contains_key(*key))
+            .count(),
+        2
+    );
+    for (identity, object) in clean_units {
         assert_eq!(changed_units.get(&identity), Some(&object));
+    }
+    let clean_image = fs::read(clean.join(".terlan/application/vm/app_Main.tvm")).unwrap();
+    assert!(
+        edited_image == clean_image,
+        "edited image differs from clean build"
+    );
+    for output in [&out_dir, &clean] {
+        assert_eq!(
+            output.join(".terlan/release/manifest.json").is_file(),
+            release
+        );
     }
 }
 

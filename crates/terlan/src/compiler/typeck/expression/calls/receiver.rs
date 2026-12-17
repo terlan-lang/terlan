@@ -685,7 +685,7 @@ fn infer_trait_receiver_method_call(
 
     let mut success = None::<(Type, HashMap<TypeVarId, Type>, String, String, Vec<Type>)>;
     let mut matches = 0usize;
-    let visible_trait_names = visible_receiver_trait_names(method, ctx);
+    let mut visible_trait_names = visible_receiver_trait_names(method, ctx);
 
     // A receiver constrained by the enclosing callable's generic bounds has
     // an exact capability contract even when many concrete implementations
@@ -833,6 +833,18 @@ fn infer_trait_receiver_method_call(
         return Some(Type::Dynamic);
     }
 
+    // Canonical provider signatures are available for implicit dispatch.
+    // After a failed inference there is no receiver identity linking them to
+    // this call. Unrelated cached providers must not change the diagnostic.
+    if matches!(lookup_arg_types.first(), Some(Type::Dynamic)) {
+        visible_trait_names.retain(|name| {
+            !name.contains('.')
+                || ctx
+                    .current_bounds
+                    .iter()
+                    .any(|bound| bound.trait_name == *name)
+        });
+    }
     if visible_trait_names.len() == 1 {
         errors.push(format!(
             "no impl for trait method {}.{}",

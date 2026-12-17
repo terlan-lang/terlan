@@ -4,6 +4,34 @@ use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern};
 
 use super::*;
 
+/// Lower a prefix under the same checked type that later field projections
+/// and continuation captures will see. Recover it before binding the new name
+/// so a shadowing initializer still resolves its outer value.
+pub(super) fn lower_prefix_value(
+    expr: &CoreExpr,
+    native: NativeType,
+    vars: &HashMap<String, usize>,
+    types: &HashMap<String, NativeType>,
+    core_types: &HashMap<String, CoreType>,
+    environment: &YieldLoweringEnvironment<'_>,
+) -> Result<(NativeExpr, Option<CoreType>), String> {
+    use super::super::structured_case::{
+        lower_lexical_expr, lower_lexical_expr_as, StructuredCaseEnvironment,
+    };
+    let core = lexical_core_result_type(expr, native, core_types, environment);
+    let scope = StructuredCaseEnvironment {
+        functions: environment.functions,
+        function_types: environment.function_types,
+        function_core_types: environment.function_core_types,
+        constructors: environment.constructors,
+    };
+    let value = match &core {
+        Some(ty) => lower_lexical_expr_as(expr, ty, vars, types, core_types, scope)?,
+        None => lower_lexical_expr(expr, vars, types, core_types, scope)?,
+    };
+    Ok((value, core))
+}
+
 /// Lowers the first suspending let binding into a stable join continuation.
 ///
 /// Pure prefix bindings become entry locals, live lexical values become
@@ -48,43 +76,19 @@ pub(super) fn lower_suspending_let_binding(
                 .ok_or_else(|| {
                     format!("error[native_ir.let_prefix]: cannot infer native type for `{name}`")
                 })?;
-        let value_core_type =
-            lexical_core_result_type(&binding.value, value_type, &entry_core_types, environment)
-                .map(|core_type| {
-                    super::super::structured_case::canonical_control_type(
-                        core_type,
-                        environment.constructors,
-                    )
-                });
         require_eager_expression(
             &binding.value,
             environment.suspending_functions,
             "let prefix",
         )?;
-        let structured_environment = super::super::structured_case::StructuredCaseEnvironment {
-            functions: environment.functions,
-            function_types: environment.function_types,
-            function_core_types: environment.function_core_types,
-            constructors: environment.constructors,
-        };
-        let value = if let Some(value_core_type) = value_core_type.as_ref() {
-            super::super::structured_case::lower_lexical_expr_as(
-                &binding.value,
-                value_core_type,
-                &entry_vars,
-                &entry_types,
-                &entry_core_types,
-                structured_environment,
-            )?
-        } else {
-            super::super::structured_case::lower_lexical_expr(
-                &binding.value,
-                &entry_vars,
-                &entry_types,
-                &entry_core_types,
-                structured_environment,
-            )?
-        };
+        let (value, value_core_type) = lower_prefix_value(
+            &binding.value,
+            value_type,
+            &entry_vars,
+            &entry_types,
+            &entry_core_types,
+            environment,
+        )?;
         entry_names.retain(|entry| entry != name);
         entry_names.push(name.clone());
         entry_vars.insert(name.clone(), next_entry_local);

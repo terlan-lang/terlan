@@ -55,9 +55,6 @@ pub(super) fn emit_suspending_tail_call(
         pointer: transition_pointer,
         len_pointer: transition_len_pointer,
     } = transition;
-    let function_id = function_ids.get(function).copied().ok_or_else(|| {
-        format!("error[cranelift.tail_call]: native function {function} is unavailable")
-    })?;
     let argument_values = arguments
         .iter()
         .map(|argument| {
@@ -150,6 +147,9 @@ pub(super) fn emit_suspending_tail_call(
         builder.ins().jump(loop_header, &args);
         return Ok(());
     }
+    let function_id = function_ids.resolve(module, function)?.ok_or_else(|| {
+        format!("error[cranelift.tail_call]: native function {function} is unavailable")
+    })?;
     let function_ref = declare_image_func_in_func(module, function_id, builder.func);
     let call = builder.ins().call(function_ref, &args);
     let results = builder.inst_results(call).to_vec();

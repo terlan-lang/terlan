@@ -7,17 +7,7 @@ on:
       - "Cargo.toml"
       - "README.md"
       - "CHANGELOG.md"
-      - "crates/terl-docs/**"
-      - "crates/terlan/Cargo.toml"
-      - "crates/terlan/src/commands/build/web_toolchain.rs"
-      - "crates/terlan/src/commands/static_site/**"
-      - "crates/terlan/src/html/**"
       - "docs/**"
-      - "sites/terlan.io/**"
-      - "tools/web-toolchain/package.json"
-      - "tools/web-toolchain/package-lock.json"
-      - "tools/web-toolchain/css-bundle.mjs"
-      - ".github/CI.md"
       - ".github/actions/**"
       - ".github/workflows/docs.yml"
   push:
@@ -27,7 +17,6 @@ on:
       - "README.md"
       - "CHANGELOG.md"
       - "docs/**"
-      - ".github/CI.md"
       - ".github/workflows/docs.yml"
 
 permissions:
@@ -59,18 +48,5 @@ jobs:
         with:
           components: ""
 
-      - name: Install Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tools/web-toolchain/package-lock.json
-
-      - name: Install compiler-managed web toolchain
-        run: npm ci --prefix tools/web-toolchain
-
       - name: Markdown hygiene
         run: make docs-light-check
-
-      - name: Build terlan.io at root and project base paths
-        run: sites/terlan.io/scripts/check.sh

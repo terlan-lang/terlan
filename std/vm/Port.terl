@@ -12,6 +12,16 @@ import std.core.{Error, Result, Unit}.
 import std.vm.{Bytes, Timeout}.
 
 /**
+ * The command or environment entry is invalid.
+ */
+pub type InvalidCommand.
+
+/**
+ * The operating system could not start the requested process.
+ */
+pub type PortSpawnFailed.
+
+/**
  * EnvVar represents one environment variable assignment.
  *
  * Input: key and value strings supplied by a caller.

@@ -1,6 +1,6 @@
 //! Formal-pipeline entry for native VM artifact compilation.
 
-use crate::formal_pipeline::CheckedSyntaxModuleArtifacts;
+use crate::formal_pipeline::{CheckedSyntaxModuleArtifacts, InterfaceInputs, LinkInterfaces};
 use crate::terlan_typeck::CoreModule;
 use crate::validation::native_policy::NativePolicy;
 use crate::validation::target_profile::{TargetProfile, TargetProfileCheckOptions};
@@ -34,6 +34,14 @@ pub(super) fn compile_vm_module(
     path: &str,
     state: &CliState,
 ) -> Result<CompiledVmModule, BuildOneError> {
+    compile_vm_module_with_interfaces(path, state, &mut LinkInterfaces::default())
+}
+
+pub(super) fn compile_vm_module_with_interfaces(
+    path: &str,
+    state: &CliState,
+    summaries: &mut LinkInterfaces,
+) -> Result<CompiledVmModule, BuildOneError> {
     let source_text = crate::support::read_file(path)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
     let target_profile_options = TargetProfileCheckOptions {
@@ -45,14 +53,34 @@ pub(super) fn compile_vm_module(
         &source_text,
         state,
         target_profile_options,
-        None,
+        InterfaceInputs::linked(state.cache_dir.as_deref(), summaries),
     )?;
-    Ok(compact_compiled_module(
+    let module = compact_compiled_module(
         path.to_string(),
         source_text,
         compiled,
         checked_cache_reused,
-    ))
+    );
+    if state.trace_invalidation {
+        trace_checked_inputs(&module, checked_cache_reused)?;
+    }
+    Ok(module)
+}
+
+/// Distinguish a restored CoreIR payload from its reconstructed interface.
+/// Only emit hashes, never source text or serialized application data.
+fn trace_checked_inputs(module: &CompiledVmModule, restored: bool) -> Result<(), BuildOneError> {
+    use super::core_reuse::hash_serialized;
+    let core = &module.compiled.core;
+    eprintln!(
+        "terlc invalidation: vm.checked module={} restored={restored} core={} signatures={} interface={} debug={}",
+        core.module,
+        hash_serialized(core)?,
+        checked_cache::callable_identity(&core.interface)?,
+        hash_serialized(&core.interface_text())?,
+        module.native_debug.cache_identity()?,
+    );
+    Ok(())
 }
 
 /// Loads or compiles checked VM artifacts for test and build commands.
@@ -61,8 +89,15 @@ pub(crate) fn compile_checked_vm_artifacts(
     source: &str,
     state: &CliState,
     target_profile_options: TargetProfileCheckOptions,
+    summaries: &mut LinkInterfaces,
 ) -> Result<CheckedSyntaxModuleArtifacts, std::process::ExitCode> {
-    compile_checked_vm_artifacts_with_interfaces(path, source, state, target_profile_options, None)
+    compile_checked_vm_artifacts_with_interfaces(
+        path,
+        source,
+        state,
+        target_profile_options,
+        InterfaceInputs::linked(state.cache_dir.as_deref(), summaries),
+    )
 }
 
 /// Loads or compiles checked VM artifacts against an authoritative source graph.
@@ -71,15 +106,10 @@ pub(crate) fn compile_checked_vm_artifacts_with_interfaces(
     source: &str,
     state: &CliState,
     target_profile_options: TargetProfileCheckOptions,
-    source_graph: Option<&crate::formal_pipeline::interface_graph::SourceInterfaceGraph>,
+    inputs: InterfaceInputs<'_>,
 ) -> Result<CheckedSyntaxModuleArtifacts, std::process::ExitCode> {
-    match load_or_compile_checked_vm_artifacts(
-        path,
-        source,
-        state,
-        target_profile_options,
-        source_graph,
-    ) {
+    match load_or_compile_checked_vm_artifacts(path, source, state, target_profile_options, inputs)
+    {
         Ok((compiled, _)) => Ok(compiled),
         Err(BuildOneError::Message(message)) => {
             eprintln!("{message}");
@@ -117,7 +147,7 @@ fn load_or_compile_checked_vm_artifacts(
     source_text: &str,
     state: &CliState,
     target_profile_options: TargetProfileCheckOptions,
-    source_graph: Option<&crate::formal_pipeline::interface_graph::SourceInterfaceGraph>,
+    mut inputs: InterfaceInputs<'_>,
 ) -> Result<(CheckedSyntaxModuleArtifacts, bool), BuildOneError> {
     if state.incremental {
         if let Some(compiled) = checked_cache::load_checked_implementation(
@@ -125,7 +155,7 @@ fn load_or_compile_checked_vm_artifacts(
             source_text,
             state,
             target_profile_options,
-            source_graph,
+            &mut inputs,
         )? {
             checked_cache::publish_checked_dependency_manifest(
                 path,
@@ -142,7 +172,7 @@ fn load_or_compile_checked_vm_artifacts(
         path,
         source_text,
         state.diagnostic_format,
-        crate::formal_pipeline::InterfaceInputs::new(state.cache_dir.as_deref(), source_graph),
+        inputs,
         state.native_policy,
         TargetProfile::Vm,
         target_profile_options,

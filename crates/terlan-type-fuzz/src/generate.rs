@@ -12,6 +12,7 @@ const GENERATOR_V3: &str = "terlan.type-fuzz-generator.v3";
 const GENERATOR_V4: &str = "terlan.type-fuzz-generator.v4";
 const GENERATOR_V5: &str = "terlan.type-fuzz-generator.v5";
 const GENERATOR_V6: &str = "terlan.type-fuzz-generator.v6";
+const GENERATOR_V7: &str = "terlan.type-fuzz-generator.v7";
 
 #[derive(Clone, Copy)]
 enum GeneratorVersion {
@@ -21,6 +22,22 @@ enum GeneratorVersion {
     V4,
     V5,
     V6,
+    V7,
+}
+
+fn case_module(index: u32) -> String {
+    format!("case{index:06}_test")
+}
+
+impl GeneratedCase {
+    /// Keep replay inputs byte-identical for previously recorded generators.
+    pub(crate) fn entry_source(&self) -> String {
+        if self.manifest.generator == GENERATOR_V7 {
+            format!("{}.terl", case_module(self.manifest.case_index))
+        } else {
+            "CaseTest.terl".into()
+        }
+    }
 }
 
 impl GeneratorVersion {
@@ -32,6 +49,7 @@ impl GeneratorVersion {
             GENERATOR_V4 => Ok(Self::V4),
             GENERATOR_V5 => Ok(Self::V5),
             GENERATOR_V6 => Ok(Self::V6),
+            GENERATOR_V7 => Ok(Self::V7),
             _ => Err(format!("unsupported type fuzz generator `{value}`")),
         }
     }
@@ -44,6 +62,7 @@ impl GeneratorVersion {
             Self::V4 => GENERATOR_V4,
             Self::V5 => GENERATOR_V5,
             Self::V6 => GENERATOR_V6,
+            Self::V7 => GENERATOR_V7,
         }
     }
 
@@ -55,6 +74,7 @@ impl GeneratorVersion {
             Self::V4 => "v4",
             Self::V5 => "v5",
             Self::V6 => "v6",
+            Self::V7 => "v7",
         }
     }
 }
@@ -72,7 +92,7 @@ pub struct GenerationConfig<'a> {
 
 /// Generates one deterministic typed program and its replay manifest.
 pub fn generate(index: u32, config: &GenerationConfig<'_>) -> GeneratedCase {
-    generate_version(index, config, GeneratorVersion::V6)
+    generate_version(index, config, GeneratorVersion::V7)
 }
 
 pub(crate) fn generate_selected(
@@ -86,7 +106,7 @@ pub(crate) fn generate_selected(
     generate_family_version(
         index,
         config,
-        GeneratorVersion::V6,
+        GeneratorVersion::V7,
         Family::parse(name).expect("run validation accepts every selected family"),
     )
 }
@@ -166,8 +186,12 @@ fn generate_family_version(
         config.seed,
         config.max_depth
     );
-    let module = format!("type_fuzz.Case{index:06}");
-    let (rendered, support_sources, fixture) = family.render(index, number);
+    let module = if matches!(version, GeneratorVersion::V7) {
+        case_module(index)
+    } else {
+        format!("type_fuzz.Case{index:06}")
+    };
+    let (rendered, support_sources, fixture) = family.render(index, number, version);
     let expected_type = rendered.checked_type.source_name();
     let source = format!("module {module}.\n\n{}\n", rendered.source());
     let dependencies = if fixture.is_some() {
@@ -307,7 +331,7 @@ impl Family {
                 GeneratorVersion::V3 => 19,
                 GeneratorVersion::V4 => 20,
                 GeneratorVersion::V5 => 21,
-                GeneratorVersion::V6 => 22,
+                GeneratorVersion::V6 | GeneratorVersion::V7 => 22,
             },
         };
         match index % family_count {
@@ -386,6 +410,7 @@ impl Family {
         self,
         index: u32,
         value: i64,
+        version: GeneratorVersion,
     ) -> (
         GeneratedBody,
         Vec<crate::GeneratedSource>,
@@ -509,8 +534,8 @@ impl Family {
                 let (body, support) = module_cases::generic_field_receiver(index, value);
                 return (body, support, None);
             }
-            Self::GenericTraitPackage => {
-                let (body, support) = module_cases::generic_trait_package(index, value);
+            Self::GenericTraitPackage | Self::InterfaceCacheTransaction => {
+                let (body, support) = module_cases::generic_trait_package(index, value, matches!(version, GeneratorVersion::V7));
                 return (body, support, None);
             }
             Self::SuspensionCapture => suspension_cases::structured_capture(value),
@@ -518,10 +543,7 @@ impl Family {
                 let (body, fixture) = native_provider_cases::dual_provider();
                 return (body, Vec::new(), Some(fixture));
             }
-            Self::InterfaceCacheTransaction => {
-                let (body, support) = module_cases::generic_trait_package(index, value);
-                return (body, support, None);
-            }
+
         };
         (rendered, Vec::new(), None)
     }

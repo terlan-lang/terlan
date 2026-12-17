@@ -92,16 +92,6 @@ fn lower_with_layouts(cores: &mut [CoreModule], retain_direct_layouts: bool) -> 
     let mut pending = Vec::new();
     for core in cores.iter_mut() {
         for function in &mut core.functions {
-            let initializer = core.constructors.iter().find(|constructor| {
-                constructor
-                    .implementation
-                    .as_ref()
-                    .is_some_and(|implementation| implementation.function == function.name)
-                    && core.types.iter().any(|ty| {
-                        ty.name == constructor.name
-                            && matches!(ty.core_body, Some(CoreType::Struct { .. }))
-                    })
-            });
             let mut result = Ok(());
             for clause in &mut function.clauses {
                 let expressions = clause
@@ -112,11 +102,6 @@ fn lower_with_layouts(cores: &mut [CoreModule], retain_direct_layouts: bool) -> 
                 for expression in expressions {
                     visit_core_expr_mut(expression, &mut |expr| {
                         if result.is_err() {
-                            return;
-                        }
-                        if initializer.is_some_and(|initializer| {
-                            retain_initializer_type(expr, initializer, &core.module)
-                        }) {
                             return;
                         }
                         result = rewrite(
@@ -167,45 +152,6 @@ fn canonicalize_physical_tag(
     }
 }
 
-/// An internal struct initializer has the enclosing constructor's nominal
-/// application, not a second anonymous structural layout with the same fields.
-fn retain_initializer_type(
-    expr: &mut CoreExpr,
-    initializer: &CoreConstructorDecl,
-    module: &str,
-) -> bool {
-    let (inner, annotation) = match expr {
-        CoreExpr::Cast { expr, target_type } => (expr.as_mut(), Some(target_type)),
-        expr => (expr, None),
-    };
-    let CoreExpr::ConstructorCall {
-        constructor,
-        constructor_identity,
-        type_args,
-        ..
-    } = inner
-    else {
-        return false;
-    };
-    let qualified = format!("{module}.{}", initializer.name);
-    let identity = constructor_identity.as_deref().unwrap_or(constructor);
-    if identity != initializer.name && identity != qualified {
-        return false;
-    }
-    if let Some(CoreType::Apply { args, .. }) = &initializer.core_return_type {
-        if type_args.is_empty() {
-            type_args.clone_from(args);
-        }
-        if let Some(annotation) = annotation {
-            *annotation = CoreType::Apply {
-                constructor: qualified,
-                args: type_args.clone(),
-            };
-        }
-    }
-    true
-}
-
 fn rewrite(
     expr: &mut CoreExpr,
     module: &str,
@@ -239,6 +185,20 @@ fn rewrite(
         return Err(
             format!("error[native_ir.constructor_visibility]: `{identity}` is private").into(),
         );
+    }
+    if !type_args.is_empty() {
+        let declared = declarations[0]
+            .implementation
+            .as_ref()
+            .expect("source provider")
+            .generic_params
+            .len();
+        if type_args.len() != declared {
+            return Err(format!(
+                "error[native_ir.generic_arity]: `{identity}` expects {declared} type arguments, found {}",
+                type_args.len(),
+            ).into());
+        }
     }
     if adapters.insert((identity.clone(), arity)) {
         let mut matched = false;

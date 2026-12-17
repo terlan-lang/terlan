@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use crate::commands::build::vm_artifact::parallel_compile::{
-    bounded_worker_limit, run_indexed_bounded, ParallelTaskError,
+    bounded_worker_limit, run_indexed_bounded_with_state, run_indexed_with_worker_states,
+    ParallelTaskError,
 };
 use crate::terlan_typeck::{CoreImportKind, CoreModule};
 use crate::CliState;
@@ -72,21 +73,8 @@ pub(super) fn prepare_project_source_interface_closure(
     }
 
     let sources = SourceModuleIndex::new(sources).map_err(|error| error.to_string())?;
-    let mut load_imports = |module: &SourceModule| {
-        let path = module.path.to_string_lossy();
-        let source = crate::support::read_file(&path)?;
-        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
-            .map_err(|error| {
-                crate::formal_pipeline::render_source_parse_error(
-                    &path,
-                    &error,
-                    state.diagnostic_format,
-                )
-            })?;
-        Ok::<_, String>(syntax_module_dependencies(&syntax))
-    };
-    let selected_sources =
-        sources.transitive_closure(syntax_module_dependencies(&syntax), &mut load_imports)?;
+    let (selected_sources, inputs) =
+        focused_cache::reachable(&sources, syntax_module_dependencies(&syntax), state)?;
     // Reconcile only after successful discovery and closure validation.
     // A live sibling need not be imported by this test.
     let inventory = seen_sources.into_iter().map(|(name, _)| name).collect();
@@ -100,7 +88,7 @@ pub(super) fn prepare_project_source_interface_closure(
         let Some(files) = selected.remove(root) else {
             continue;
         };
-        crate::commands::build::prepare_source_interfaces(root, state, files)?;
+        crate::commands::build::prepare_frontier_sources(root, state, files, Some(&inputs))?;
     }
     if state.timings {
         eprintln!(
@@ -109,6 +97,7 @@ pub(super) fn prepare_project_source_interface_closure(
             crate::compiler_timings::memory_fields()
         );
     }
+    inputs.validate()?;
     let current =
         crate::commands::interface_cache::read_manifest(&context.cache_dir, &syntax.module_name)
             .is_some_and(|manifest| {
@@ -170,9 +159,11 @@ pub(super) fn compile_project_source_core_modules(
             crate::compiler_timings::memory_fields()
         );
     }
-    let result = run_indexed_bounded(&files_to_compile, bounded_worker_limit(), |file| {
-        compile_project_source_core_module(file, state)
-    });
+    let result = run_indexed_bounded_with_state(
+        &files_to_compile,
+        bounded_worker_limit(),
+        |file, summaries| compile_project_source_core_module(file, state, summaries),
+    );
     if state.timings {
         eprintln!(
             "terlc timing: test.project-complete.finish: modules={} elapsed={}ms {}",
@@ -197,6 +188,7 @@ pub(super) fn compile_project_source_core_closure(
     state: &CliState,
     active_tests: &[PathBuf],
     roots: &[&CoreModule],
+    summaries: crate::formal_pipeline::LinkInterfaces,
 ) -> Result<Vec<TestCompiledModule>, ExitCode> {
     let mut active_paths = BTreeSet::new();
     for active_test in active_tests {
@@ -255,6 +247,10 @@ pub(super) fn compile_project_source_core_closure(
         .collect::<VecDeque<_>>();
     let mut seen = BTreeSet::new();
     let mut modules = Vec::new();
+    // A frontier adds roots but does not end this link. Reuse only summaries
+    // whose current provider path and source still match on each lookup.
+    let worker_limit = bounded_worker_limit();
+    let mut workers = summaries.into_workers(worker_limit);
     while !pending.is_empty() {
         let mut frontier = Vec::new();
         while let Some(module) = pending.pop_front() {
@@ -274,7 +270,14 @@ pub(super) fn compile_project_source_core_closure(
             }
             frontier.push(source.clone());
         }
-        prepare_frontier_interfaces(&frontier, &source_index, state)?;
+        if frontier.is_empty() {
+            break;
+        }
+        let inputs = std::sync::Arc::new(prepare_frontier_interfaces(
+            &frontier,
+            &source_index,
+            state,
+        )?);
         let started = Instant::now();
         if state.timings {
             eprintln!(
@@ -284,9 +287,16 @@ pub(super) fn compile_project_source_core_closure(
                 crate::compiler_timings::memory_fields()
             );
         }
-        let result = run_indexed_bounded(&frontier, bounded_worker_limit(), |source| {
-            compile_project_source_core_module(&source.path, state)
-        });
+        let result = run_indexed_with_worker_states(
+            &frontier,
+            worker_limit,
+            &mut workers,
+            |source, summaries| {
+                summaries.with_frontier(&inputs, |summaries| {
+                    compile_project_source_core_module(&source.path, state, summaries)
+                })
+            },
+        );
         if state.timings {
             eprintln!(
                 "terlc timing: test.project-frontier.finish: modules={} elapsed={}ms {}",
@@ -303,6 +313,13 @@ pub(super) fn compile_project_source_core_closure(
                 return Err(ExitCode::from(1));
             }
         };
+        inputs.validate().map_err(|message| {
+            eprintln!("{message}");
+            ExitCode::from(1)
+        })?;
+        if state.timings {
+            inputs.report();
+        }
         for compiled in compiled {
             pending.extend(
                 compiled
@@ -318,6 +335,11 @@ pub(super) fn compile_project_source_core_closure(
                     .map(|import| import.module.clone()),
             );
             modules.push(compiled);
+        }
+    }
+    if state.timings {
+        for worker in &workers {
+            worker.report();
         }
     }
     modules.sort_by(|left, right| left.core.module.cmp(&right.core.module));
@@ -342,64 +364,61 @@ fn prepare_frontier_interfaces(
     frontier: &[SourceModule],
     sources: &SourceModuleIndex,
     state: &CliState,
-) -> Result<(), ExitCode> {
-    let mut load_imports = |module: &SourceModule| {
-        let path = module.path.to_string_lossy();
-        let source = crate::support::read_file(&path)?;
-        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
-            .map_err(|error| {
-                crate::formal_pipeline::render_source_parse_error(
-                    &path,
-                    &error,
-                    state.diagnostic_format,
-                )
-            })?;
-        Ok::<_, String>(syntax_module_dependencies(&syntax))
-    };
-    let selected = sources
-        .transitive_closure(
-            frontier
-                .iter()
-                .map(|source| source.identity.clone())
-                .collect(),
-            &mut load_imports,
-        )
-        .map_err(|message| {
-            eprintln!("focused test frontier closure failed: {message}");
-            ExitCode::from(1)
-        })?;
+) -> Result<crate::formal_pipeline::FrontierInputs, ExitCode> {
+    let (selected, mut inputs) = focused_cache::reachable(
+        sources,
+        frontier
+            .iter()
+            .map(|source| source.identity.clone())
+            .collect(),
+        state,
+    )
+    .map_err(|message| {
+        eprintln!("focused test frontier closure failed: {message}");
+        ExitCode::from(1)
+    })?;
     let mut by_root = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
     for source in selected {
         by_root.entry(source.root).or_default().push(source.path);
     }
     for (root, files) in by_root {
-        if let Err(message) = crate::commands::build::prepare_source_interfaces(&root, state, files)
+        if let Err(message) =
+            crate::commands::build::prepare_frontier_sources(&root, state, files, Some(&inputs))
         {
             eprintln!("focused test frontier interface preparation failed: {message}");
             return Err(ExitCode::from(1));
         }
     }
-    Ok(())
+    if let Some(cache_dir) = &state.cache_dir {
+        inputs.load_bundle(cache_dir);
+    }
+    Ok(inputs)
 }
 
 fn compile_project_source_core_module(
     file: &Path,
     state: &CliState,
+    summaries: &mut crate::formal_pipeline::LinkInterfaces,
 ) -> Result<TestCompiledModule, ExitCode> {
     let path = file.to_string_lossy().into_owned();
-    let source = match crate::support::read_file(&path) {
+    let source = match summaries.source(file).map_or_else(
+        || crate::support::read_file(&path),
+        |text| Ok(text.to_owned()),
+    ) {
         Ok(source) => source,
         Err(message) => {
             eprintln!("{message}");
             return Err(ExitCode::from(1));
         }
     };
-    let compiled = crate::commands::build::vm_artifact::compile_checked_vm_artifacts(
-        &path,
-        &source,
-        state,
-        test_target_profile_options(state, true),
-    )?;
+    let compiled =
+        crate::commands::build::vm_artifact::compile_checked_vm_artifacts_with_interfaces(
+            &path,
+            &source,
+            state,
+            test_target_profile_options(state, true),
+            crate::formal_pipeline::InterfaceInputs::linked(state.cache_dir.as_deref(), summaries),
+        )?;
     let native_debug =
         crate::commands::build::vm_artifact::native_debug::NativeDebugInput::capture_owned(
             path,
@@ -793,8 +812,8 @@ mod tests {
         let sources = SourceModuleIndex::new(frontier.clone()).expect("frontier source index");
 
         assert_eq!(
-            prepare_frontier_interfaces(&frontier, &sources, &state(&cache)),
-            Err(ExitCode::from(1))
+            prepare_frontier_interfaces(&frontier, &sources, &state(&cache)).err(),
+            Some(ExitCode::from(1))
         );
     }
 }

@@ -20,7 +20,7 @@ fn long_bodies_preserve_branch_order_and_spans_across_segments() {
 
 #[test]
 fn segment_boundaries_are_lossless_and_malformed_lists_are_rejected() {
-    for depth in [0, 31, 32, 33, 63, 64, 65, 95, 96, 97] {
+    for depth in [0, 23, 24, 25, 47, 48, 49, 71, 72, 73, 95, 96, 97] {
         let syntax = chain(depth);
         assert_eq!(Segments::split(syntax.clone()).restore().unwrap(), syntax);
     }
@@ -28,7 +28,7 @@ fn segment_boundaries_are_lossless_and_malformed_lists_are_rejected() {
     assert!(missing.levels[1].pop().is_some());
     assert!(missing.restore().is_none());
     let mut extra = Segments::split(chain(1));
-    extra.levels[0].push(Vec::new());
+    extra.levels[0].push(Expr::placeholder());
     assert!(extra.restore().is_none());
 }
 
@@ -36,7 +36,7 @@ fn segment_boundaries_are_lossless_and_malformed_lists_are_rejected() {
 fn disk_hit_reconstructs_the_same_bodies_and_invalidates_edits() {
     use super::super::{open, parse_with_status, CacheStatus};
     let root = tempfile::tempdir().unwrap();
-    let operands = vec!["true"; 125].join(" and ");
+    let operands = vec!["true"; 200].join(" and ");
     let source = format!("module fixture.Check.\npub check(): Bool -> {operands}.\n");
     let path = "fixture/Check.terl";
     let read = |source: &str| {
@@ -61,7 +61,7 @@ fn malformed_boundary_is_a_cache_miss() {
     let path = "fixture/Small.terl";
     let source = "module fixture.Small.\npub value(): Bool -> true.\n";
     let mut broken = Segments::split(chain(1));
-    broken.levels[0].push(Vec::new());
+    broken.levels[0].push(Expr::placeholder());
     cache
         .get_or_try_insert(path.as_bytes(), source.as_bytes(), || Ok::<_, ()>(broken))
         .unwrap();
@@ -70,4 +70,38 @@ fn malformed_boundary_is_a_cache_miss() {
         parse_with_status(Some(&cache), path, source).unwrap(),
         (expected, CacheStatus::Miss)
     );
+}
+
+#[test]
+fn nested_branch_and_field_chains_survive_a_fresh_process_cache() {
+    use super::super::{open, parse_with_status, CacheStatus};
+    let root = tempfile::tempdir().unwrap();
+    let operands = vec!["true"; 100].join(" and ");
+    let source = format!(
+        "module fixture.Nested.\npub struct Flag {{ value: Bool }}.\n\
+         pub choose(ok: Bool): Flag -> if {{ ok -> Flag {{ value: {operands} }}; \
+         _ -> Flag {{ value: false and ({operands}) }} }}.\n"
+    );
+    let expected = crate::terlan_syntax::parse_module_as_syntax_output(&source).unwrap();
+    let raw = serde_json::to_vec(&expected).unwrap();
+    assert!(serde_json::from_slice::<SyntaxModuleOutput>(&raw).is_err());
+    for status in [CacheStatus::Miss, CacheStatus::Hit] {
+        let cache = open(root.path()).unwrap();
+        let (actual, observed) =
+            parse_with_status(Some(&cache), "fixture/Nested.terl", &source).unwrap();
+        assert_eq!(observed, status);
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn refuses_overwriting_existing_syntax_at_an_attachment_point() {
+    let mut parts = Segments::split(chain(63));
+    let mut touched = false;
+    boundary(&mut parts.module, None, |expr| {
+        expr.text = Some("unexpected".into());
+        touched = true;
+    });
+    assert!(touched);
+    assert!(parts.restore().is_none());
 }

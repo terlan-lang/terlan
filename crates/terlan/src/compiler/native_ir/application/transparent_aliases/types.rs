@@ -1,7 +1,8 @@
 use super::*;
 
-pub(super) fn mark_recursive_aliases(aliases: &mut HashMap<String, Alias>) {
+pub(super) fn mark_recursive_aliases(aliases: &mut AliasInventory) {
     let graph = aliases
+        .entries
         .iter()
         .map(|(key, alias)| {
             let mut references = HashSet::new();
@@ -37,7 +38,7 @@ pub(super) fn mark_recursive_aliases(aliases: &mut HashMap<String, Alias>) {
         .cloned()
         .collect::<HashSet<_>>();
     for key in recursive {
-        if let Some(alias) = aliases.get_mut(&key) {
+        if let Some(alias) = aliases.entries.get_mut(&key) {
             alias.recursive = true;
         }
     }
@@ -81,7 +82,7 @@ pub(super) fn collect_alias_references(
             }
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in fields.iter() {
                 collect_alias_references(&field.ty, module, imports, aliases, references);
             }
         }
@@ -193,7 +194,7 @@ pub(super) fn find_alias<'a>(
     if scope.parameters.iter().any(|parameter| parameter == name) {
         return None;
     }
-    let aliases = scope.inventory;
+    let aliases = &scope.inventory.entries;
     if let Some(alias) = aliases.get(name) {
         return Some((name.to_string(), alias));
     }
@@ -218,38 +219,44 @@ pub(super) fn find_alias<'a>(
     if matches.len() == 1 {
         return matches.pop();
     }
-    let suffix = format!(".{name}");
-    let mut matches = aliases
-        .iter()
-        .filter(|(key, _)| key.ends_with(&suffix))
-        .map(|(key, alias)| (key.clone(), alias));
-    let first = matches.next()?;
-    matches.next().is_none().then_some(first)
+    let key = scope.inventory.suffixes.get(name)?.as_ref()?;
+    Some((key.clone(), aliases.get(key)?))
 }
 
 /// Reports whether an alias is a named arm of another transparent union.
 /// Variant aliases such as `Some[T]` must keep their existing contextual-union
 /// lowering instead of being deferred as standalone generic constructors.
 pub(super) fn alias_is_union_variant(identity: &str, scope: &AliasScope<'_>) -> bool {
-    scope.inventory.values().any(|owner| {
-        let CoreType::Union(variants) = &owner.body else {
-            return false;
-        };
-        let owner_scope = AliasScope {
-            inventory: scope.inventory,
-            parameters: &owner.params,
-            defer_inferred_constructors: false,
-        };
-        variants.iter().any(|variant| {
-            let name = match variant {
-                CoreType::Named(name) => name,
-                CoreType::Apply { constructor, .. } => constructor,
-                _ => return false,
-            };
-            find_alias(name, &owner.module, &owner.imports, &owner_scope)
-                .is_some_and(|(candidate, _)| candidate == identity)
+    scope
+        .inventory
+        .union_variants
+        .get_or_init(|| {
+            let mut variants = HashSet::new();
+            for owner in scope.inventory.entries.values() {
+                let CoreType::Union(arms) = &owner.body else {
+                    continue;
+                };
+                let owner_scope = AliasScope {
+                    inventory: scope.inventory,
+                    parameters: &owner.params,
+                    defer_inferred_constructors: false,
+                };
+                for arm in arms {
+                    let name = match arm {
+                        CoreType::Named(name) => name,
+                        CoreType::Apply { constructor, .. } => constructor,
+                        _ => continue,
+                    };
+                    if let Some((candidate, _)) =
+                        find_alias(name, &owner.module, &owner.imports, &owner_scope)
+                    {
+                        variants.insert(candidate);
+                    }
+                }
+            }
+            variants
         })
-    })
+        .contains(identity)
 }
 
 /// Reports whether an inferred constructor needs its declared result as a
@@ -258,7 +265,7 @@ pub(super) fn alias_is_union_variant(identity: &str, scope: &AliasScope<'_>) -> 
 /// boundaries: a `Process[Command[T]]` field does not make the enclosing
 /// `Task[T]` constructor contextual merely because `Command[T]` is generic.
 pub(super) fn alias_constructor_needs_context(identity: &str, scope: &AliasScope<'_>) -> bool {
-    let Some(alias) = scope.inventory.get(identity) else {
+    let Some(alias) = scope.inventory.entries.get(identity) else {
         return false;
     };
     let CoreType::Tuple(elements) = &alias.body else {
@@ -460,14 +467,7 @@ pub(super) fn substitute(ty: &CoreType, values: &HashMap<String, CoreType>) -> C
         ),
         CoreType::Struct { name, fields } => CoreType::Struct {
             name: name.clone(),
-            fields: fields
-                .iter()
-                .cloned()
-                .map(|mut field| {
-                    field.ty = substitute(&field.ty, values);
-                    field
-                })
-                .collect(),
+            fields: CoreStructTypeField::map_types(fields, |ty| substitute(ty, values)),
         },
         CoreType::Map(fields) => CoreType::Map(
             fields

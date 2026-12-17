@@ -91,3 +91,24 @@ pub (tensor: Tensor) read(): Int -> tensor.value * 5.
 "#,
     ]);
 }
+
+#[test]
+fn defaulted_local_calls_preserve_imported_receiver_identity() {
+    check_sources(&[
+        r#"
+module sample.Http.
+import sample.Routes.RouteSet.
+struct Filters { count: Int }.
+(filters: Filters) mount(port: Int): Int -> port - filters.count.
+routes(file: String = "", log: String = ""): RouteSet -> RouteSet(count = 3).
+pub check(): Bool ->
+    routes().mount(4) == 7 and routes("file").mount(4) == 7 and
+    routes(log = "log").mount(4) == 7 and routes("file", "log").mount(4) == 7.
+"#,
+        r#"
+module sample.Routes.
+pub struct RouteSet { count: Int }.
+pub (routes: RouteSet) mount(port: Int): Int -> port + routes.count.
+"#,
+    ]);
+}

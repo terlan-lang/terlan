@@ -111,7 +111,8 @@ impl Adapter {
                         offset,
                     });
                 }
-                if code.starts_with("capability")
+                if code == "resource_worker.resource_limit"
+                    || code.starts_with("capability")
                     || code.starts_with("dispatch.")
                     || code.starts_with("native_boundary.")
                     || code.starts_with("resource.")

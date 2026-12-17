@@ -67,10 +67,16 @@ pub(super) fn lower_pattern(
             Ok(Pattern::List(lower_patterns(context, &node.children)?))
         }
         Kind::PatternListCons | Kind::ListCons => {
-            require_children(context, node, 2)?;
+            let Some((tail, heads)) = node
+                .children
+                .split_last()
+                .filter(|(_, heads)| !heads.is_empty())
+            else {
+                return Err(context.error(node, "a list prefix requires a head and a tail"));
+            };
             Ok(Pattern::ListCons(
-                Box::new(lower_pattern(context, &node.children[0])?),
-                Box::new(lower_pattern(context, &node.children[1])?),
+                lower_patterns(context, heads)?,
+                Box::new(lower_pattern(context, tail)?),
             ))
         }
         Kind::PatternMap | Kind::Map => Ok(Pattern::Map(lower_fields(context, &node.children)?)),
@@ -310,25 +316,15 @@ fn lower_fields(
                 .first()
                 .ok_or_else(|| context.error(field, "expected a value for this pattern field"))?;
             let raw_key = field.text.clone().unwrap_or_default();
+            let decoded = unquote(&raw_key);
             Ok(MapField {
-                key: unquote(&raw_key).unwrap_or(raw_key),
+                quoted: decoded.is_some(),
+                key: decoded.unwrap_or(raw_key),
                 value: Box::new(lower_pattern(context, value)?),
                 required: true,
             })
         })
         .collect()
-}
-
-fn require_children(
-    context: &LalrpopLoweringContext<'_>,
-    node: &LalrpopSyntaxNode,
-    expected: usize,
-) -> LalrpopLoweringResult<()> {
-    if node.children.len() == expected {
-        Ok(())
-    } else {
-        Err(context.error(node, "this pattern is incomplete or malformed".to_string()))
-    }
 }
 
 fn parse_int(text: &str) -> Option<i64> {

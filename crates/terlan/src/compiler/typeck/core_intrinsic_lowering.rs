@@ -103,6 +103,10 @@ pub(crate) fn core_intrinsic_is_pure(module: &str, function: &str, arity: usize)
                 | CorePrimitiveIntrinsic::VmProcessSleep
                 | CorePrimitiveIntrinsic::VmProcessFail
                 | CorePrimitiveIntrinsic::VmProcessSchedule
+                | CorePrimitiveIntrinsic::VmPortOpen
+                | CorePrimitiveIntrinsic::VmPortWrite
+                | CorePrimitiveIntrinsic::VmPortRead
+                | CorePrimitiveIntrinsic::VmPortClose
         );
     }
     core_runtime_capability(module, function, arity).is_none() && !module.starts_with("std.")
@@ -580,6 +584,10 @@ pub(crate) fn core_primitive_intrinsic_effects(
         | CorePrimitiveIntrinsic::VmProcessSleep
         | CorePrimitiveIntrinsic::VmProcessFail
         | CorePrimitiveIntrinsic::VmProcessSchedule => core_vm_effect_execution_set(),
+        CorePrimitiveIntrinsic::VmPortOpen
+        | CorePrimitiveIntrinsic::VmPortWrite
+        | CorePrimitiveIntrinsic::VmPortRead
+        | CorePrimitiveIntrinsic::VmPortClose => core_io_effect_set(),
         _ => core_pure_effect_set(),
     }
 }
@@ -885,7 +893,7 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::VmPortOpen => CoreType::Apply {
             constructor: "Result".to_string(),
             args: vec![
-                CoreType::Named("Port".to_string()),
+                CoreType::Named("std.vm.Port.Port".to_string()),
                 CoreType::Named("Error".to_string()),
             ],
         },

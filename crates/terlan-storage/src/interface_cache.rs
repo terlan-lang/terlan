@@ -75,21 +75,47 @@ pub fn read_manifest(cache_dir: &Path, module: &str) -> Option<Manifest> {
              interface_hash, interface_doc_hash, dependencies FROM module_interfaces \
              WHERE module = ?1 AND source_hash IS NOT NULL",
             [module],
-            |row| {
-                Ok(Manifest {
-                    syntax_schema: row.get(0)?,
-                    syntax_algorithm: row.get(1)?,
-                    syntax_fingerprint: row.get(2)?,
-                    source_hash: decode_hash(row.get_ref(3)?.as_blob()?)?,
-                    interface_hash: decode_hash(row.get_ref(4)?.as_blob()?)?,
-                    interface_doc_hash: decode_hash(row.get_ref(5)?.as_blob()?)?,
-                    dependencies: decode_dependencies(row.get_ref(6)?.as_blob()?)?,
-                })
-            },
+            decode_manifest,
         )
         .optional()
         .ok()
         .flatten()
+}
+
+fn decode_manifest(row: &rusqlite::Row<'_>) -> rusqlite::Result<Manifest> {
+    Ok(Manifest {
+        syntax_schema: row.get(0)?,
+        syntax_algorithm: row.get(1)?,
+        syntax_fingerprint: row.get(2)?,
+        source_hash: decode_hash(row.get_ref(3)?.as_blob()?)?,
+        interface_hash: decode_hash(row.get_ref(4)?.as_blob()?)?,
+        interface_doc_hash: decode_hash(row.get_ref(5)?.as_blob()?)?,
+        dependencies: decode_dependencies(row.get_ref(6)?.as_blob()?)?,
+    })
+}
+
+/// Reuse a read-only connection during one serial source-root prepass.
+pub struct CheckedReader(Connection);
+
+impl CheckedReader {
+    /// Missing or incompatible storage disables reuse for this prepass.
+    pub fn open(dir: &Path) -> Option<Self> {
+        open_read_only(dir).map(Self)
+    }
+
+    /// Fetch a matching pair in one SQLite statement. Release the read
+    /// transaction before checking the next module or publishing changes.
+    pub fn read(&self, module: &str) -> Option<(Manifest, Vec<u8>)> {
+        self.0
+            .prepare_cached(
+                "SELECT syntax_schema, syntax_algorithm, syntax_fingerprint, source_hash, \
+             interface_hash, interface_doc_hash, dependencies, interface FROM module_interfaces \
+             WHERE module = ?1 AND source_hash IS NOT NULL",
+            )
+            .ok()?
+            .query_row([module], |row| Ok((decode_manifest(row)?, row.get(7)?)))
+            .ok()
+    }
 }
 
 /// Reads every module interface in deterministic module order.

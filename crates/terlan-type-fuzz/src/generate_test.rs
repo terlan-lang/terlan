@@ -80,12 +80,12 @@ fn generation_is_stable_and_covers_each_initial_family() {
     assert!(trait_case
         .support_sources
         .iter()
-        .any(|source| source.source.contains("Value implements Score[Value]")));
+        .any(|source| source.source.contains("pub impl Score for Value")));
     assert!(trait_case.support_sources.iter().any(|source| {
         source
             .source
-            .contains("pub score_with[T: Score[T]](value: T): Int")
-            && source.source.contains("Score.score(value)")
+            .contains("pub score_with[T: Score](value: T): Int")
+            && source.source.contains("value.score()")
     }));
     assert_eq!(
         trait_case
@@ -186,8 +186,8 @@ fn checked_oracle_is_encoded_in_identity_and_manifest() {
     );
     assert_eq!(native.manifest.oracle, Oracle::Native);
     assert!(native.manifest.case_id.ends_with("-onative"));
-    assert!(native.manifest.case_id.starts_with("v6-"));
-    assert_eq!(native.manifest.generator, GENERATOR_V6);
+    assert!(native.manifest.case_id.starts_with("v7-"));
+    assert_eq!(native.manifest.generator, GENERATOR_V7);
 }
 
 #[test]
@@ -232,9 +232,26 @@ fn recorded_generator_versions_retain_their_family_mapping() {
             .family,
         "scalar_unit"
     );
+    let recorded = regenerate(18, &config, GENERATOR_V6, "generic_trait_package").unwrap();
+    assert_eq!(recorded.entry_source(), "CaseTest.terl");
+    assert!(recorded.source.starts_with("module type_fuzz.Case000018."));
+    assert!(recorded.support_sources[0]
+        .source
+        .contains("Score.score(value)"));
+    let current = generate(18, &config);
+    assert_eq!(current.entry_source(), "case000018_test.terl");
+    assert!(current.source.starts_with("module case000018_test."));
     assert_eq!(
-        regenerate(22, &config, "terlan.type-fuzz-generator.v7", "scalar_unit").unwrap_err(),
-        "unsupported type fuzz generator `terlan.type-fuzz-generator.v7`"
+        current
+            .source
+            .matches("import type_fuzz.case000018.Left.")
+            .count(),
+        1
+    );
+    assert_eq!(current.expected.value, recorded.expected.value);
+    assert_eq!(
+        regenerate(22, &config, "terlan.type-fuzz-generator.v8", "scalar_unit").unwrap_err(),
+        "unsupported type fuzz generator `terlan.type-fuzz-generator.v8`"
     );
 }
 

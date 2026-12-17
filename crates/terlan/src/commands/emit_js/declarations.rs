@@ -226,7 +226,7 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
                 }
             }
             CoreType::Struct { fields, .. } => {
-                for field in fields {
+                for field in std::sync::Arc::make_mut(fields) {
                     rewrite(&mut field.ty, current, option_names, imports);
                 }
             }

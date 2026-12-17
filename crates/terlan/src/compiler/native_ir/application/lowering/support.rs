@@ -55,7 +55,24 @@ fn forwarded_named_profile(
 pub(super) fn trace_native_aot(started: Instant, phase: &str, detail: impl std::fmt::Display) {
     let verbose = std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some();
     let profile = std::env::var_os("TERLAN_NATIVE_AOT_PROFILE_TRACE").is_some();
-    if verbose || (profile && !matches!(phase, "profile-gap-uncomposed" | "profile-gap")) {
+    // Keep aggregate phase timings available with normal cache reuse. The
+    // detailed trace modes deliberately force fresh lowering.
+    let summary = matches!(
+        phase,
+        "analysis"
+            | "profile-order"
+            | "module-environments"
+            | "environment-keys"
+            | "recursive-profile-seeds"
+            | "dynamic-profile-seeds"
+            | "profile-phase"
+            | "profiles-converged"
+            | "profile-contracts-start"
+            | "profile-contracts-complete"
+            | "continuations-shared"
+    ) && crate::compiler_timings::native_enabled();
+    if summary || verbose || (profile && !matches!(phase, "profile-gap-uncomposed" | "profile-gap"))
+    {
         eprintln!(
             "terlc native-aot: {phase}: elapsed={}ms {detail}",
             started.elapsed().as_millis()

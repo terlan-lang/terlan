@@ -40,7 +40,7 @@ features = ["postgres"]
 registry_protocol = { path = "../registry-protocol" }
 
 [target.js.dependencies]
-angular_ts = { npm = "@angular-wave/angular.ts", version = "0.32.0" }
+date_tools = { npm = "@example/date-tools", version = "1.2.3" }
 
 [target.rust.dependencies]
 postgres = { cargo = "tokio-postgres", version = "0.7.13", features = ["runtime"] }

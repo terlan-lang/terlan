@@ -442,7 +442,7 @@ pub(super) fn render_native_helper(
     imports.dedup();
     let mut dispatch_chunks = Vec::new();
     let mut inline_match_arms = String::new();
-    if functions.len() <= 64 {
+    if functions.len() <= NATIVE_HELPER_FUNCTION_CHUNK_SIZE {
         for function in &functions {
             inline_match_arms.push_str(&render_multi_helper_match_arm(
                 manifest,

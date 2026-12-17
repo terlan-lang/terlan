@@ -65,16 +65,15 @@ pub(super) fn instantiate_function_scheme_from(
 }
 
 /// Associates a body-only inference variable with its declared generic parameter.
-pub(super) fn instantiate_function_body(
+pub(super) fn instantiate_function_body<'a>(
     scheme: &FunctionScheme,
-) -> (FunctionScheme, HashMap<TypeVarId, &str>) {
+    binders: &'a HashMap<String, TypeVarId>,
+) -> (FunctionScheme, HashMap<TypeVarId, &'a str>) {
     let mut remapped = HashMap::new();
     let body = remap_function_scheme(scheme, 0, &mut remapped);
-    let parameters = remapped
-        .into_iter()
-        .filter_map(|(declared, instantiated)| {
-            Some((instantiated, scheme.generic_params.get(declared)?.as_str()))
-        })
+    let parameters = binders
+        .iter()
+        .filter_map(|(name, declared)| Some((*remapped.get(declared)?, name.as_str())))
         .collect();
     (body, parameters)
 }
@@ -149,8 +148,12 @@ pub(super) fn instantiate_constructor_scheme(
     scheme: &ConstructorScheme,
     first_var: TypeVarId,
 ) -> ConstructorScheme {
-    let mut next_var = first_var;
-    let mut map: HashMap<TypeVarId, TypeVarId> = HashMap::new();
+    // An input callback may mention the last parameter first. Reserve the
+    // declared slots before walking parameters, just as for functions.
+    let mut map = (0..scheme.generic_params.len())
+        .map(|id| (id, first_var + id))
+        .collect::<HashMap<_, _>>();
+    let mut next_var = first_var + scheme.generic_params.len();
 
     let mut remap = |id: &TypeVarId| -> TypeVarId {
         if let Some(remapped) = map.get(id) {
@@ -164,6 +167,19 @@ pub(super) fn instantiate_constructor_scheme(
     };
 
     ConstructorScheme {
+        bounds: scheme
+            .bounds
+            .iter()
+            .map(|bound| FunctionBound {
+                trait_name: bound.trait_name.clone(),
+                trait_args: bound
+                    .trait_args
+                    .iter()
+                    .map(|arg| remap_type(arg, &mut remap))
+                    .collect(),
+            })
+            .collect(),
+        generic_params: scheme.generic_params.clone(),
         param_names: scheme.param_names.clone(),
         fixed_params: scheme
             .fixed_params

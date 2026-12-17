@@ -679,15 +679,12 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and workflow.contains("needs.reuse-validation.result == 'success'").
 
 @test
-pub documentation_builds_include_vm_execution_companions(): Bool ->
+pub documentation_workflow_checks_sources_without_site_deployment(): Bool ->
     when {
-        Ok(pages) <- read_text(".github/workflows/pages.yml");
-        Ok(docs) <- read_text(".github/workflows/docs.yml");
-        Ok(site) <- read_text("sites/terlan.io/scripts/check.sh")
+        Ok(docs) <- read_text(".github/workflows/docs.yml")
     } else {
         _ -> false
     };
-    let companions = "--bin terlc --bin terlan-vm --bin terlan-native-worker";
-    pages.contains(companions)
-        and site.contains(companions)
-        and docs.contains("run: sites/terlan.io/scripts/check.sh").
+    docs.contains("run: make docs-light-check")
+        and not docs.contains("sites/terlan.io/")
+        and not docs.contains("pages: write").

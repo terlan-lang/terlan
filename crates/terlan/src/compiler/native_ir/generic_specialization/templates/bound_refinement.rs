@@ -12,8 +12,8 @@ impl CallableTemplates {
             let CoreType::Apply { constructor, .. } = bound else {
                 continue;
             };
-            let required = substitute(bound, &template.generic_params, substitution);
             if constructor == js_binding_registry::METHOD_APPLICATION_BOUND {
+                let required = substitute(bound, &template.generic_params, substitution);
                 refine_typescript_application(&required, &template.generic_params, substitution);
                 continue;
             }
@@ -33,6 +33,28 @@ impl CallableTemplates {
                     },
                 );
                 continue;
+            }
+            // An empty collection supplies no element witness. Keep that
+            // parameter open until a unique conformance supplies its type.
+            let known = |values: &HashMap<String, CoreType>| {
+                if values.values().any(|ty| matches!(ty, CoreType::Never)) {
+                    let mut concrete = values.clone();
+                    concrete.retain(|_, ty| !matches!(ty, CoreType::Never));
+                    substitute(bound, &template.generic_params, &concrete)
+                } else {
+                    substitute(bound, &template.generic_params, values)
+                }
+            };
+            let required = known(substitution);
+            // The first argument is the implementation owner. Until it is
+            // known, a concrete impl may look unique solely because generic
+            // providers cannot yet instantiate their own parameters.
+            if let CoreType::Apply { args, .. } = &required {
+                if args.first().is_some_and(|owner| {
+                    contains_generic_parameter(owner, &template.generic_params)
+                }) {
+                    continue;
+                }
             }
             let Some(candidates) = self
                 .conformances
@@ -66,7 +88,9 @@ impl CallableTemplates {
                     let unresolved = template
                         .generic_params
                         .iter()
-                        .filter(|parameter| !substitution.contains_key(*parameter))
+                        .filter(|parameter| {
+                            matches!(substitution.get(*parameter), None | Some(CoreType::Never))
+                        })
                         .cloned()
                         .map(|parameter| (parameter, CoreType::Never))
                         .collect();
@@ -94,7 +118,7 @@ impl CallableTemplates {
                 // Keep the provider's full input when the call supplies only a
                 // variant. A failed or ambiguous candidate cannot affect its peers.
                 let widened = reconcile_variant_inputs(bound, &instantiated, &mut trial)
-                    .then(|| substitute(bound, &template.generic_params, &trial));
+                    .then(|| known(&trial));
                 if unify(
                     widened.as_ref().unwrap_or(&required),
                     &instantiated,

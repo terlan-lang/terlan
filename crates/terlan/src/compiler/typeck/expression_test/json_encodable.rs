@@ -61,3 +61,29 @@ pub encode(value: Tree): Json -> Json.encode(value).
         );
     }
 }
+
+#[test]
+fn constructor_requires_the_named_json_witness_at_each_call() {
+    let source = r#"
+module example.Encoded.
+import std.data.Json.
+import std.data.Json.JsonEncodable.
+pub struct Encoded[T] { original: T, encoded: Json }.
+pub constructor Encoded[T] {
+    (value: JsonEncodable[T]): Encoded[T] ->
+        Encoded { original: value, encoded: Json.encode(value) }
+}.
+pub good(): Encoded[Int] -> Encoded(3).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let diagnostics = check_syntax_output(&format!(
+        "{source}\npub bad(value: (Int) -> Int): Encoded[(Int) -> Int] -> Encoded(value)."
+    ));
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("has no JSON encoding")),
+        "{diagnostics:?}"
+    );
+}

@@ -305,6 +305,7 @@ fn public_doc_item<'a>(
         }),
         SyntaxDeclarationPayload::Function {
             name,
+            generic_params,
             params,
             return_type,
             is_public,
@@ -315,7 +316,13 @@ fn public_doc_item<'a>(
             name: format!("{}/{}", name, params.len()),
             signature: render_purity_marked_signature(
                 declaration_is_compiler_pure(declaration, known_pure),
-                render_function_signature(name, params, return_type, *is_public, *is_macro),
+                render_function_signature(
+                    &super::callable_name(name, generic_params),
+                    params,
+                    return_type,
+                    *is_public,
+                    *is_macro,
+                ),
             ),
             docs: &declaration.docs,
             detail_html: String::new(),
@@ -323,6 +330,7 @@ fn public_doc_item<'a>(
         SyntaxDeclarationPayload::Method {
             receiver,
             name,
+            generic_params,
             params,
             return_type,
             is_public,
@@ -332,7 +340,13 @@ fn public_doc_item<'a>(
             name: format!("{}.{}({})", receiver.annotation.text, name, params.len()),
             signature: render_purity_marked_signature(
                 declaration_is_compiler_pure(declaration, known_pure),
-                render_method_signature(receiver, name, params, return_type, *is_public),
+                render_method_signature(
+                    receiver,
+                    &super::callable_name(name, generic_params),
+                    params,
+                    return_type,
+                    *is_public,
+                ),
             ),
             docs: &declaration.docs,
             detail_html: String::new(),

@@ -53,7 +53,7 @@ fn nullary_union_cast_inference_requires_one_matching_empty_variant() {
 
     let ty = core_type_from_text("Atom[\"done\"] | {Atom[\"value\"], Int}").unwrap();
     let target = super::native_type(Some(&ty), "").unwrap();
-    let mut layouts = HashMap::new();
+    let mut layouts = super::NativeConstructorLayouts::new();
     install_structural_type_layouts([&ty], &mut layouts).unwrap();
     assert_eq!(
         infer_native_type_with_constructors(

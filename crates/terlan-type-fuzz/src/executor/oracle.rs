@@ -173,7 +173,9 @@ fn run_batch_with_environment(
     };
     let mut command = base_command(compiler);
     if oracle == Oracle::Native {
-        command.arg("--timings");
+        // Each oracle must execute the tests, even when warm planning can
+        // reuse a verified compiled image.
+        command.env("TERLAN_TEST_FORCE_RERUN", "1").arg("--timings");
     }
     command
         .arg(operation)
@@ -489,7 +491,7 @@ mod tests {
         let compiler = root.path().join("compiler");
         std::fs::write(
             &compiler,
-            "#!/bin/sh\nfor argument in \"$@\"; do [ \"$argument\" = test ] && exit 0; done\nexit 9\n",
+            "#!/bin/sh\n[ \"$TERLAN_TEST_FORCE_RERUN\" = 1 ] || exit 8\nfor argument in \"$@\"; do [ \"$argument\" = test ] && exit 0; done\nexit 9\n",
         )
         .expect("compiler");
         std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o700))

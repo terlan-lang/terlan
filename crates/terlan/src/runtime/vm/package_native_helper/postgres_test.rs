@@ -12,6 +12,51 @@ fn request(operation: &str, args: Vec<ReplValue>) -> PureNativeCapabilityRequest
     }
 }
 #[test]
+fn reclamation_preserves_other_owners_and_releases_only_unreachable_rows_and_json() {
+    let mut adapter = Adapter::default();
+    let mut json_store = ResourceStore::default();
+    let pool = adapter.insert(7, Kind::Pool, remote(100)).unwrap();
+    let connection = adapter.insert(7, Kind::Connection, remote(101)).unwrap();
+    let retained = adapter.insert(7, Kind::Row, remote(102)).unwrap();
+    let expired = adapter.insert(7, Kind::Row, remote(103)).unwrap();
+    let foreign = adapter.insert(8, Kind::Row, remote(104)).unwrap();
+    let mut insert = |owner| {
+        json_store
+            .insert_for_owner(owner, ResourceValue::Json(json::null()))
+            .unwrap()
+    };
+    let keep = insert(7);
+    let drop_json = insert(7);
+    let foreign_json = insert(8);
+    let mut read = adapter
+        .prepare(
+            7,
+            &request(
+                "query_one",
+                vec![
+                    pool.clone(),
+                    ReplValue::String("SELECT 1".into()),
+                    ReplValue::List(vec![]),
+                ],
+            ),
+            &json_store,
+        )
+        .unwrap()
+        .unwrap();
+    let row = source_handle(7, &retained, Kind::Row.name()).unwrap();
+    adapter.reclaim(7, &[keep.id, row.id].into(), &mut json_store, &mut read);
+    assert_eq!(read.arguments.last(), Some(&Term::List(vec![remote(103)])));
+    assert!(adapter.remote(7, &pool, &[Kind::Pool]).is_ok());
+    assert!(adapter.remote(7, &connection, &[Kind::Connection]).is_ok());
+    assert!(adapter.remote(7, &retained, &[Kind::Row]).is_ok());
+    assert!(adapter.remote(7, &expired, &[Kind::Row]).is_err());
+    assert!(adapter.remote(8, &foreign, &[Kind::Row]).is_ok());
+    assert!(json_store.json(keep).is_ok());
+    assert!(json_store.json(drop_json).is_err());
+    assert!(json_store.json(foreign_json).is_ok());
+}
+
+#[test]
 fn database_handles_reject_foreign_owner_wrong_kind_stale_and_closed_actor() {
     let mut adapter = Adapter::default();
     let pool = adapter.insert(7, Kind::Pool, remote(1)).unwrap();
@@ -202,4 +247,37 @@ fn terminal_transaction_reply_preserves_unit_representation() {
             .unwrap(),
         result_ok(ReplValue::Unit)
     );
+}
+
+#[test]
+fn connect_retires_unreachable_pool_and_row_but_keeps_open_transactions() {
+    let mut adapter = Adapter::default();
+    let mut store = ResourceStore::default();
+    let old = adapter.insert(7, Kind::Pool, remote(100)).unwrap();
+    let keep = adapter.insert(7, Kind::Pool, remote(101)).unwrap();
+    let row = adapter.insert(7, Kind::Row, remote(102)).unwrap();
+    let tx = adapter.insert(7, Kind::Connection, remote(103)).unwrap();
+    let other = adapter.insert(8, Kind::Pool, remote(104)).unwrap();
+    let config = ReplValue::Record {
+        name: "Config".into(),
+        fields: vec![(
+            "url".into(),
+            ReplValue::String("postgres://localhost/test".into()),
+        )],
+    };
+    let mut connect = adapter
+        .prepare(7, &request("connect", vec![config]), &store)
+        .unwrap()
+        .unwrap();
+    let id = source_handle(7, &keep, Kind::Pool.name()).unwrap().id;
+    adapter.reclaim(7, &[id].into(), &mut store, &mut connect);
+    assert_eq!(
+        connect.arguments.last(),
+        Some(&Term::List(vec![remote(100), remote(102)]))
+    );
+    assert!(adapter.remote(7, &old, &[Kind::Pool]).is_err());
+    assert!(adapter.remote(7, &row, &[Kind::Row]).is_err());
+    assert!(adapter.remote(7, &keep, &[Kind::Pool]).is_ok());
+    assert!(adapter.remote(7, &tx, &[Kind::Connection]).is_ok());
+    assert!(adapter.remote(8, &other, &[Kind::Pool]).is_ok());
 }

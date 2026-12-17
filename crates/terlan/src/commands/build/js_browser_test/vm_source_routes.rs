@@ -76,6 +76,7 @@ pub router(): Router ->
         &artifacts,
         None,
         false,
+        &root.path().join("compiler"),
     )
     .unwrap();
     let manifest: serde_json::Value =
@@ -152,19 +153,48 @@ pub router(): std.http.Router.Router -> Router().get("/dependency", home).
         .unwrap();
     artifact.manifest_path = Some("src/app/Http.terl".into());
 
-    let web = write_vm_service_package(
-        &project,
-        &project.join("_build"),
-        &["src".into()],
-        &[artifact],
-        None,
-        false,
-    )
-    .unwrap();
+    let workspace = root.path().join("compiler");
+    let build = || {
+        write_vm_service_package(
+            &project,
+            &project.join("_build"),
+            &["src".into()],
+            std::slice::from_ref(&artifact),
+            None,
+            true,
+            &workspace,
+        )
+        .unwrap()
+    };
+    let image = |web: &std::path::Path| {
+        assert!(!web.join(".terlan/serve-compiler").exists());
+        let objects = web.join(".terlan/serve-aot/native-aot");
+        let dirs = fs::read_dir(objects)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>();
+        assert_eq!(dirs.len(), 1);
+        let files = fs::read_dir(&dirs[0])
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].extension().unwrap(), "tvm");
+        fs::read(&files[0]).unwrap()
+    };
+    let first = image(&build());
+    assert!(first == image(&build()));
+    // Same router and same dependency signature, different handler body.
+    let path = shared.join("Pages.terl");
+    let pages = fs::read_to_string(&path).unwrap();
+    fs::write(&path, pages.replace("dependency", "updated")).unwrap();
+    let web = build();
+    assert!(first != image(&web));
+    fs::remove_dir_all(&workspace).unwrap();
     let wire = b"GET /dependency HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
     let response = String::from_utf8(handle_vm_stream_http1_request(&web, wire).unwrap()).unwrap();
     assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
-    assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "dependency");
+    assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "updated");
 }
 
 #[test]

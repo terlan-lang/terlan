@@ -222,7 +222,7 @@ fn core_type_from_syntax_struct_fields(
                 name.to_string(),
                 CoreType::Struct {
                     name: name.to_string(),
-                    fields,
+                    fields: fields.into(),
                 },
             )
         })

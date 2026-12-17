@@ -107,7 +107,7 @@ fn staging_contains_only_consumer_and_provider_sources() {
         PROVIDER_MANIFEST
     );
     assert!(consumer.join("src").is_dir());
-    assert!(consumer.join(ENTRY_SOURCE).is_file());
+    assert!(consumer.join(case.entry_source()).is_file());
     assert!(!consumer.join(".terlan").exists());
     assert!(!provider.join(".terlan").exists());
     for source in &case.support_sources {

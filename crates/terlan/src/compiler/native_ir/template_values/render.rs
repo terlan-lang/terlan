@@ -2,11 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::terlan_typeck::{
-    CoreExpr, CoreRecordExprField, CoreTemplateRenderPlan, CoreType, CoreTypeDecl,
-};
+use crate::terlan_typeck::{CoreExpr, CoreRecordExprField, CoreTemplateRenderPlan, CoreType};
 
-use super::{is_template_html_type, join_literal_fragments, managed_call};
+use super::{is_template_html_type, join_literal_fragments, managed_call, TemplateTypes};
 
 const CHILDREN_SLOT: &str = "children";
 
@@ -21,7 +19,7 @@ struct RenderValue {
 struct RenderTraversal<'a> {
     plan: &'a CoreTemplateRenderPlan,
     templates: &'a [CoreTemplateRenderPlan],
-    types: &'a [CoreTypeDecl],
+    types: &'a TemplateTypes<'a>,
     values: &'a BTreeMap<String, RenderValue>,
     stack: &'a mut Vec<String>,
     static_text: &'a mut String,
@@ -33,7 +31,7 @@ pub(super) fn render_template_instantiation(
     name: &str,
     fields: &[CoreRecordExprField],
     templates: &[CoreTemplateRenderPlan],
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<CoreExpr, String> {
     let plan = template_by_name(name, templates)?;
     let values = supplied_values(plan, fields)?;
@@ -44,7 +42,7 @@ pub(super) fn render_template_instantiation(
 fn render_plan(
     plan: &CoreTemplateRenderPlan,
     templates: &[CoreTemplateRenderPlan],
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
     values: &BTreeMap<String, RenderValue>,
     stack: &mut Vec<String>,
 ) -> Result<CoreExpr, String> {
@@ -237,7 +235,7 @@ fn render_component(
     component: &CoreTemplateRenderPlan,
     owner: &CoreTemplateRenderPlan,
     templates: &[CoreTemplateRenderPlan],
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
     owner_values: &BTreeMap<String, RenderValue>,
     stack: &mut Vec<String>,
 ) -> Result<CoreExpr, String> {
@@ -313,7 +311,7 @@ fn slot_value(
     slot: &crate::terlan_html::HtmlSlot,
     plan: &CoreTemplateRenderPlan,
     values: &BTreeMap<String, RenderValue>,
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<RenderValue, String> {
     if slot.path.is_empty() {
         let expression = plan
@@ -355,7 +353,7 @@ fn slot_value(
 fn project_inline_record_field(
     base: CoreExpr,
     field: &str,
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<CoreExpr, String> {
     if let CoreExpr::RecordConstruct { name, fields } = &base {
         return fields
@@ -372,17 +370,10 @@ fn project_inline_record_field(
         constructor, args, ..
     } = &base
     {
-        let fields = types
-            .iter()
-            .find(|decl| {
-                decl.name == *constructor
-                    || constructor.rsplit('.').next() == Some(decl.name.as_str())
-            })
-            .and_then(|decl| decl.core_body.as_ref())
-            .and_then(|body| match body {
-                CoreType::Struct { fields, .. } => Some(fields),
-                _ => None,
-            });
+        let fields = types.body(constructor).and_then(|body| match body {
+            CoreType::Struct { fields, .. } => Some(fields),
+            _ => None,
+        });
         if let Some(fields) = fields {
             let index = fields
                 .iter()
@@ -591,7 +582,7 @@ fn render_suffix(ty: &CoreType) -> Option<&'static str> {
 fn substitute_expression(
     expr: &CoreExpr,
     values: &BTreeMap<String, RenderValue>,
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<CoreExpr, String> {
     Ok(match expr {
         CoreExpr::Var(name) if values.contains_key(name) => values[name].expr.clone(),
@@ -671,7 +662,7 @@ fn substitute_expression(
 fn substitute_args(
     args: &[CoreExpr],
     values: &BTreeMap<String, RenderValue>,
-    types: &[CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<Vec<CoreExpr>, String> {
     args.iter()
         .map(|arg| substitute_expression(arg, values, types))
@@ -679,16 +670,14 @@ fn substitute_args(
 }
 
 /// Resolves one nested field type from checked struct declarations.
-fn field_type(base: &CoreType, field: &str, types: &[CoreTypeDecl]) -> Option<CoreType> {
+fn field_type(base: &CoreType, field: &str, types: &TemplateTypes<'_>) -> Option<CoreType> {
     match base {
         CoreType::Struct { fields, .. } => fields
             .iter()
             .find(|candidate| candidate.name == field)
             .map(|candidate| candidate.ty.clone()),
         CoreType::Named(name) => types
-            .iter()
-            .find(|decl| decl.name == *name || name.rsplit('.').next() == Some(&decl.name))
-            .and_then(|decl| decl.core_body.as_ref())
+            .body(name)
             .and_then(|body| field_type(body, field, types)),
         _ => None,
     }

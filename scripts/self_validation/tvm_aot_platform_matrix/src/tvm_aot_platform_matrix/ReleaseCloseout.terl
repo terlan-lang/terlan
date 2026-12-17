@@ -264,6 +264,10 @@ pub self_test(): Bool ->
     when {
         Some(makefile) <- repository_make_source(Environment.current_directory());
         true <- validate_makefile_contract(makefile);
+        false <-
+            validate_makefile_contract(
+                "AOT_RELEASE_LOCAL_GATES\nifeq ($(TERLAN_RUST_SUITE_ALREADY_RUN),1)",
+            );
         true <- valid_managed_profile(profile.put("correctness_verified", Json.bool(true)));
         false <- valid_managed_profile(profile.put("correctness_verified", Json.bool(false)));
         false <- valid_managed_profile(profile)

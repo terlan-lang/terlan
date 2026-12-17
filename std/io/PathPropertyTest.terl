@@ -27,7 +27,7 @@ pub generated_paths_render_idempotently_after_parse(): Bool ->
             [
                 "src/main.terl",
                 "std/io/Path.terl",
-                "docs/roadmap/ROADMAP_0_0_7.md",
+                "docs/language/function_heads.md",
                 "/tmp/terlan",
                 "/tmp/terlan/std/io",
             ],

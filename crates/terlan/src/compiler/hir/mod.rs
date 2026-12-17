@@ -18,7 +18,10 @@ mod naming;
 mod resolution;
 mod shapes;
 mod trait_parameters;
-pub(crate) use trait_parameters::{dependency_receiver_diagnostics, normalize_trait_parameters};
+pub(crate) use trait_parameters::{
+    dependency_receiver_diagnostics, first_order_trait, normalize_trait_parameters,
+    trait_application,
+};
 #[cfg(test)]
 #[path = "shapes_test.rs"]
 #[cfg(test)]
@@ -57,3 +60,4 @@ pub use resolution::{
     resolve_syntax_module_output, resolve_syntax_module_output_with_interfaces,
     syntax_module_output_to_interface,
 };
+pub(crate) use resolution::{resolve_type_imports, syntax_module_output_to_interface_with_traits};

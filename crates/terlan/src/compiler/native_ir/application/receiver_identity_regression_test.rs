@@ -3,6 +3,27 @@
 use crate::compiler::native_ir::source_constructor_test::check_sources;
 
 #[test]
+fn captured_callback_wins_over_an_unrelated_receiver_with_the_same_signature() {
+    check_sources(&[
+        r#"
+module callback_scope.Consumer.
+import callback_scope.Operands.{Operand}.
+wrap(combine: (Operand, Int) -> Int): (Operand) -> Int ->
+    (value: Operand) -> combine(value, 2).
+pub check(): Bool ->
+    let apply = wrap((left: Operand, right: Int) -> left.value + right);
+    let value = Operand(value = 3);
+    apply(value) == 5 and value.combine(2) == 6.
+"#,
+        r#"
+module callback_scope.Operands.
+pub struct Operand { value: Int }.
+pub (left: Operand) combine(right: Int): Int -> left.value * right.
+"#,
+    ]);
+}
+
+#[test]
 fn structural_generic_trait_receivers_execute_locally_and_across_modules() {
     check_sources(&[
         r#"

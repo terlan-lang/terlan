@@ -13,6 +13,7 @@ use crate::terlan_typeck::{
 /// Inputs:
 /// - `inputs`: exact parsed frontend inputs accepted by template typechecking.
 /// - `core`: checked module declarations used to type expression islands.
+/// - `resolved`: selected provider for each imported prop type.
 ///
 /// Output:
 /// - Deterministically ordered CoreIR render plans.
@@ -24,11 +25,21 @@ use crate::terlan_typeck::{
 pub(super) fn core_template_render_plans(
     inputs: Vec<crate::template_inputs::SyntaxTemplateFrontendInput>,
     core: &CoreModule,
+    resolved: &crate::terlan_hir::ResolvedModule,
 ) -> Result<Vec<CoreTemplateRenderPlan>, BoundaryError> {
     let mut plans = inputs
         .into_iter()
         .map(|input| {
-            let props = lower_props(&input)?;
+            let mut props = lower_props(&input)?;
+            // CoreIR imports also list providers of selected functions. One
+            // may export a namesake of this type without importing it here.
+            for prop in &mut props {
+                if let CoreType::Named(name) = &mut prop.ty {
+                    if let Some(item) = resolved.imported_types.get(name) {
+                        *name = format!("{}.{}", item.source_module, item.source_name);
+                    }
+                }
+            }
             let expressions = lower_expressions(&input, &props, core)?;
             Ok(CoreTemplateRenderPlan {
                 name: input.name,

@@ -738,7 +738,26 @@ pub(crate) fn parse_interface_constructor_schemes(
                         constructor_coverage_template(&body, &param_names, &coverage_aliases)
                     });
 
+            let constraints = signature
+                .parameter_bounds
+                .iter()
+                .map(|(_, bound)| bound.clone())
+                .collect::<Vec<_>>();
+            let mut bounds = parse_generic_bounds(&constraints, &vars, &alias_names)?;
+            for bound in &mut bounds {
+                if interface.traits.contains_key(&bound.trait_name) {
+                    bound.trait_name =
+                        crate::terlan_hir::public_type_path(&interface.module, &bound.trait_name);
+                }
+                for arg in &mut bound.trait_args {
+                    let expanded = expand_type_aliases(arg, &interface_aliases);
+                    let qualified = qualify_type_names(&expanded, &qualified_names);
+                    *arg = expand_interface_global_aliases(&qualified, global_aliases);
+                }
+            }
             Some(ConstructorScheme {
+                bounds,
+                generic_params: signature.type_params.clone(),
                 param_names,
                 min_arity: signature.min_arity,
                 fixed_params,

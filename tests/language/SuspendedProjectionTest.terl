@@ -1,0 +1,44 @@
+module tests.language.SuspendedProjectionTest.
+
+import std.vm.Process.
+
+struct Field {
+    name: String,
+    kind: String,
+    optional: Bool,
+}.
+
+struct Parts {
+    output: String,
+}.
+
+physical(name: String): String ->
+    _ <- Process.yield_now();
+    name.
+
+column(field: Field): String ->
+    let kind = "Column[" + field.kind + "]";
+    physical(field.name) + ": " + kind.
+
+predicate(field: Field, kind: String): String ->
+    " by_" + field.name + "(" + kind + ")".
+
+append(parts: Parts, field: Field): Parts ->
+    let kind =
+        if {
+            field.optional -> "Option[" + field.kind + "]";
+            _ -> field.kind
+        };
+    Parts(
+        output = parts.output + column(field) + if {
+            field.optional -> "";
+            _ -> predicate(field, kind)
+        } + " " + kind,
+    ).
+
+@test
+pub suspended_helper_preserves_caller_locals(): Bool ->
+    let first = append(Parts(output = ""), Field(name = "title", kind = "String", optional = false));
+    let next = append(first, Field(name = "id", kind = "Int", optional = true));
+    first.output == "title: Column[String] by_title(String) String"
+        and next.output == first.output + "id: Column[Int] Option[Int]".

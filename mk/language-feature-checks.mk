@@ -154,13 +154,7 @@ function-head-pattern-migration-docs-check: function-head-migration-diagnostic-p
 	$(TERLAN_QUALITY) function-head-pattern-migration-docs
 
 
-# Validates the function-head pattern 0.0.7 handoff across all migration checks
-function-head-pattern-0-0-7-handoff-check: function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-parameters-check function-head-pattern-migration-docs-check
-	$(TERLAN_QUALITY) function-head-pattern-handoff
-
-
-# Hardens function-head pattern parameters on top of the 0.0.7 handoff check
-function-head-pattern-parameters-hardening-check: function-head-pattern-0-0-7-handoff-check
+function-head-pattern-parameters-hardening-check: function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-parameters-check function-head-pattern-migration-docs-check
 
 
 # Checks function-head pattern parameter observability and grammar docs

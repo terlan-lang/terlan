@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -7,8 +7,10 @@ use crate::commands::artifacts::collect_syntax_template_frontend_inputs;
 use crate::terlan_html::{
     template_attribute_slot_kind, HtmlAttrValue, HtmlNode, HtmlSlot, TemplateAttributeSlotKind,
 };
-use crate::terlan_syntax::{SyntaxModuleOutput, SyntaxTemplatePropOutput};
-use crate::terlan_typeck::{core_expr_lowering::core_expr_from_syntax, CoreExpr};
+use crate::terlan_syntax::SyntaxModuleOutput;
+use crate::terlan_typeck::{
+    core_expr_lowering::core_expr_from_syntax, CoreExpr, CoreModule, CoreType,
+};
 
 use super::direct_helpers::is_direct_oxc_js_identifier;
 
@@ -176,10 +178,11 @@ pub(super) fn template_renderer_identifier(name: &str) -> Option<String> {
     is_direct_oxc_js_identifier(&identifier).then_some(identifier)
 }
 
-/// Emits the browser/shared-JS runtime and descriptors for external templates.
+/// Emits the browser/shared-JS runtime and descriptors for external and inline templates.
 pub(super) fn emit_template_runtime(
     module: &SyntaxModuleOutput,
     source_path: &Path,
+    core: &CoreModule,
 ) -> Result<String, String> {
     let collected = collect_syntax_template_frontend_inputs(module, source_path);
     if !collected.errors.is_empty() {
@@ -190,7 +193,12 @@ pub(super) fn emit_template_runtime(
             .collect::<Vec<_>>()
             .join("\n"));
     }
-    if collected.inputs.is_empty() {
+    let mut inline = core
+        .templates
+        .iter()
+        .filter(|plan| plan.name.starts_with("$inline_html_"))
+        .peekable();
+    if collected.inputs.is_empty() && inline.peek().is_none() {
         return Ok(String::new());
     }
 
@@ -209,11 +217,14 @@ pub(super) fn emit_template_runtime(
     for input in &inputs {
         let renderer = template_renderer_identifier(&input.name)
             .ok_or_else(|| format!("template `{}` cannot be emitted as JavaScript", input.name))?;
-        let prop_types = input
+        let trusted_props = input
             .props
             .iter()
-            .map(|prop| (prop.name.as_str(), prop))
-            .collect::<BTreeMap<_, _>>();
+            .filter_map(|prop| {
+                let ty = prop.annotation.text.trim();
+                (ty == "Html" || ty.ends_with(".Html")).then_some(prop.name.as_str())
+            })
+            .collect::<BTreeSet<_>>();
         let expressions = template_expression_js(&input.parsed.nodes)?;
         let expression_keys = expressions
             .iter()
@@ -222,7 +233,7 @@ pub(super) fn emit_template_runtime(
             .collect::<BTreeMap<_, _>>();
         let descriptor = template_nodes_descriptor(
             &input.parsed.nodes,
-            &prop_types,
+            &trusted_props,
             &expression_keys,
             &component_tags,
         );
@@ -255,6 +266,29 @@ pub(super) fn emit_template_runtime(
             "\nconst {descriptor_name} = {};\nfunction {renderer}(props) {{{prop_prelude} return __terlanRenderTemplateNodes({descriptor_name}, {render_props}); }}\n",
             serde_json::to_string(&descriptor)
                 .map_err(|error| format!("failed to encode template `{}`: {error}", input.name))?
+        ));
+    }
+    // Inline blocks already carry checked slots. Their expressions are
+    // evaluated by the caller and arrive as properties of the rendered block.
+    for plan in inline {
+        let renderer = template_renderer_identifier(&plan.name)
+            .ok_or_else(|| format!("invalid inline HTML renderer `{}`", plan.name))?;
+        let trusted = plan
+            .props
+            .iter()
+            .filter_map(|prop| {
+                matches!(&prop.ty, CoreType::Named(name) if name == "std.template.Template.Html")
+                    .then_some(prop.name.as_str())
+            })
+            .collect::<BTreeSet<_>>();
+        let nodes = template_nodes_descriptor(
+            &plan.template.nodes,
+            &trusted,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        output.push_str(&format!(
+            "\nconst {renderer}_nodes = {nodes};\nfunction {renderer}(props) {{ return __terlanRenderTemplateNodes({renderer}_nodes, props); }}\n"
         ));
     }
     let renderers = inputs
@@ -311,7 +345,7 @@ pub(super) fn emit_structured_artifact_runtime(
 
 fn template_nodes_descriptor(
     nodes: &[HtmlNode],
-    props: &BTreeMap<&str, &SyntaxTemplatePropOutput>,
+    props: &BTreeSet<&str>,
     expressions: &BTreeMap<String, String>,
     component_tags: &BTreeMap<String, String>,
 ) -> Value {
@@ -325,7 +359,7 @@ fn template_nodes_descriptor(
 
 fn template_node_descriptor(
     node: &HtmlNode,
-    props: &BTreeMap<&str, &SyntaxTemplatePropOutput>,
+    props: &BTreeSet<&str>,
     expressions: &BTreeMap<String, String>,
     component_tags: &BTreeMap<String, String>,
 ) -> Value {
@@ -437,18 +471,11 @@ fn collect_template_expression_sources(nodes: &[HtmlNode], sources: &mut Vec<Str
     }
 }
 
-fn template_slot_is_trusted(
-    slot: &HtmlSlot,
-    props: &BTreeMap<&str, &SyntaxTemplatePropOutput>,
-) -> bool {
+fn template_slot_is_trusted(slot: &HtmlSlot, props: &BTreeSet<&str>) -> bool {
     let Some(root) = slot.path.first() else {
         return false;
     };
-    root == "children"
-        || props.get(root.as_str()).is_some_and(|prop| {
-            let ty = prop.annotation.text.trim();
-            ty == "Html" || ty.ends_with(".Html")
-        })
+    root == "children" || props.contains(root.as_str())
 }
 
 fn attribute_kind_name(kind: TemplateAttributeSlotKind) -> &'static str {

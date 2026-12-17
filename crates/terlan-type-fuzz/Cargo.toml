@@ -15,5 +15,6 @@ workspace = true
 serde.workspace = true
 serde_json.workspace = true
 terlan-process-owner.workspace = true
+terlan-storage.workspace = true
 tempfile.workspace = true
 toml.workspace = true

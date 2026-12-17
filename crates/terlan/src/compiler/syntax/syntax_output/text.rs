@@ -155,7 +155,12 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
                     rendered_type_args,
                     args
                 ),
-                None if *is_fun_value => format!("{}({})", expr_to_output_text(callee), args),
+                None if *is_fun_value && matches!(callee.as_ref(), Expr::FieldAccess { .. }) => {
+                    format!(
+                        "({}){rendered_type_args}({args})",
+                        expr_to_output_text(callee)
+                    )
+                }
                 None => format!(
                     "{}{}({})",
                     expr_to_output_text(callee),
@@ -284,10 +289,14 @@ fn pattern_to_output_text(pattern: &Pattern) -> String {
                 .join(", ");
             format!("[{parts}]")
         }
-        Pattern::ListCons(head, tail) => {
+        Pattern::ListCons(heads, tail) => {
             format!(
                 "[{} | {}]",
-                pattern_to_output_text(head),
+                heads
+                    .iter()
+                    .map(pattern_to_output_text)
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 pattern_to_output_text(tail)
             )
         }

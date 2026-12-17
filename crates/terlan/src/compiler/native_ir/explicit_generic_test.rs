@@ -277,3 +277,110 @@ pub structural(): Bool ->
         false,
     );
 }
+
+#[test]
+fn forwarded_constructor_keeps_both_instantiated_callback_layouts() {
+    check_generic_execution(
+        r#"
+module probe.ScopeTest.
+pub struct Scope[I, O] {
+    open: (I) -> O,
+    close: (O) -> Bool,
+}.
+pub constructor Scope[I, O] {
+    (open: (I) -> O, close: (O) -> Bool): Scope[I, O] ->
+        Scope { open: open, close: close }
+}.
+open_int(n: Int): Int -> n + 1.
+open_bool(flag: Bool): Int -> if { flag -> 42; true -> 0 }.
+close_int(n: Int): Bool -> n == 42.
+pub (scope: Scope[I, O]) within[I, O](input: I): Bool ->
+    let open = scope.open;
+    let close = scope.close;
+    close(open(input)).
+pub verify(): Bool ->
+    let first = Scope(open_int, close_int);
+    let second = Scope[Bool, Int](open_bool, close_int);
+    first.within(41) and second.within(true).
+"#,
+        &["verify"],
+        false,
+    );
+}
+
+#[test]
+fn deferred_optional_argument_uses_the_selected_owners_state() {
+    check_generic_execution(
+        r#"
+module probe.PriorTest.
+import std.core.Option.{Option, Some, None}.
+
+pub trait Measure[T, State] {
+    (owner: T) measure(value: State): Int.
+}.
+pub struct Counter { base: Int }.
+pub impl Measure[Int] for Counter {
+    (owner: Counter) measure(value: Int): Int -> owner.base + value.
+}.
+pub struct Other { id: Int }.
+pub impl Measure[Bool] for Other {
+    (owner: Other) measure(value: Bool): Int -> if { value -> owner.id; true -> 0 }.
+}.
+pub struct Runner { fallback: Int }.
+pub struct Closed[S] { state: S }.
+pub struct Shadow { runner: Runner, counter: Counter, latest: Option[{Int, Closed[Int]}] }.
+
+pub (runner: Runner) execute[T: Measure[State], State](owner: T, previous: Option[Closed[State]]): Int ->
+    case previous {
+        None -> runner.fallback;
+        Some(item) -> owner.measure(item.state)
+    }.
+advance(shadow: Shadow): Int ->
+    let prior = case shadow.latest {
+        None -> None;
+        Some({_id, ledger}) -> Some(ledger)
+    };
+    shadow.runner.execute(shadow.counter, prior).
+pub check(): Bool ->
+    let runner = Runner(fallback = 5);
+    let counter = Counter(base = 2);
+    advance(Shadow(runner = runner, counter = counter, latest = None)) == 5
+        and advance(Shadow(runner = runner, counter = counter, latest = Some({3, Closed(state = 40)}))) == 42.
+"#,
+        &["check"],
+        false,
+    );
+}
+
+#[test]
+fn concrete_provider_does_not_preempt_a_generic_owner_argument() {
+    check_generic_execution(
+        r#"
+module probe.OwnerTest.
+import std.core.Result.{Ok, Result}.
+pub trait Source[P, V, F] {
+    (provider: P) get(): Result[V, F].
+}.
+pub struct Stored[Value] { value: Value }.
+pub impl Source[Value, Int] for Stored[Value] {
+    (provider: Stored[Value]) get(): Result[Value, Int] -> Ok(provider.value).
+}.
+pub struct Local { active: Bool }.
+pub impl Source[Int, String] for Local {
+    (provider: Local) get(): Result[Int, String] -> Ok(1).
+}.
+execute[P: Source[V, F], V, F](provider: P): Result[V, F] -> provider.get().
+stored(): Result[Stored[Int], String] -> Ok(Stored(value = 2)).
+pub verify(): Bool ->
+    when {
+        Ok(provider) <- stored();
+        Ok(first) <- execute(provider)
+    } else {
+        _ -> false
+    };
+    first == 2 and execute(Local(active = true)) == Ok(1).
+"#,
+        &["verify"],
+        false,
+    );
+}

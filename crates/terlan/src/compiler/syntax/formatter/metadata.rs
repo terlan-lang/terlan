@@ -252,17 +252,15 @@ fn format_import_item(item: &crate::terlan_syntax::parse_tree::ImportItem) -> St
 /// - Emits source path and ordered props, using an empty block when no props
 ///   exist.
 pub(super) fn format_template_decl(template: &TemplateDecl) -> String {
-    let mut out = format!(
-        "template {} from \"{}\"",
-        template.name,
-        escape_string(&template.source_path)
-    );
-    if template.props.is_empty() {
-        out.push_str(" {}.");
-        return out;
+    use crate::terlan_syntax::TemplateSource;
+    let mut out = format!("template {}", template.name);
+    if let TemplateSource::SourcePath(path) = &template.source {
+        out.push_str(&format!(" from \"{}\"", escape_string(path)));
     }
-
-    out.push_str(" {\n");
+    out.push_str(" {");
+    if !template.props.is_empty() {
+        out.push('\n');
+    }
     for prop in &template.props {
         out.push_str("    ");
         out.push_str(&prop.name);
@@ -275,7 +273,14 @@ pub(super) fn format_template_decl(template: &TemplateDecl) -> String {
         out.push(',');
         out.push('\n');
     }
-    out.push_str("}.");
+    out.push('}');
+    if let TemplateSource::InlineHtml { body, .. } = &template.source {
+        // Preserve internal whitespace, including whitespace-sensitive HTML.
+        out.push_str(" -> html { ");
+        out.push_str(body);
+        out.push_str(" }");
+    }
+    out.push('.');
     out
 }
 

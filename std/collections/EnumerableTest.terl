@@ -1,5 +1,6 @@
 module std.collections.EnumerableTest.
 
+import std.collections.Enumerable.{Enumerable}.
 import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
@@ -45,6 +46,13 @@ get_bob_or_zero(values: std.collections.Map[String, Int]): Int ->
         Some(value) -> value;
         None -> 0
     }.
+
+visit[C[_]: Enumerable](values: C[Int], cb: (Int) -> Unit): Unit ->
+    values.each(cb).
+
+@test
+pub bounded_list_each_visits_values(): Bool ->
+    assert_equal(Unit, visit[List](List(1, 2), ignore_int)).
 
 @test
 pub list_each_visits_values(): Bool ->

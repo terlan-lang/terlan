@@ -54,10 +54,14 @@ pub(super) fn qualify(
                 || provider.opaque_types.contains(&imported.source_name)
                 || (imported.source_module == "std.js.String"
                     && imported.source_name == "JsString")
-                || (local != &imported.source_name
-                    && imported_aliases
-                        .get(local)
-                        .is_some_and(|alias| !alias.is_opaque))
+                // A selected callback can share its leaf name with an unrelated
+                // alias linked by another module. Preserve the resolved provider
+                // so closure lifting gets the selected arrow signature.
+                || imported_aliases.get(local).is_some_and(|alias| {
+                    !alias.is_opaque
+                        && (local != &imported.source_name
+                            || matches!(alias.body, Type::Function { .. }))
+                })
                 || (!imported.source_module.starts_with("std.")
                     && provider.public_types.contains(&imported.source_name)))
             .then(|| {
@@ -89,6 +93,22 @@ pub(super) fn qualify(
     for declaration in &mut core.types {
         if let Some(body) = &mut declaration.core_body {
             qualify_type(body, &names, &singletons, &declaration.params);
+        }
+    }
+    // Native call adapters copy the source declaration's parameters, including
+    // the unpacked variadic element, independently of the constructor body.
+    for constructor in &mut core.constructors {
+        let Some(implementation) = &constructor.implementation else {
+            continue;
+        };
+        for ty in constructor
+            .params
+            .iter_mut()
+            .chain(constructor.vararg.iter_mut())
+            .filter_map(|param| param.core_ty.as_mut())
+            .chain(constructor.core_return_type.as_mut())
+        {
+            qualify_type(ty, &names, &singletons, &implementation.generic_params);
         }
     }
     for function in &mut core.functions {
@@ -227,7 +247,7 @@ fn expand_singletons(
             }
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in std::sync::Arc::make_mut(fields) {
                 expand_singletons(&mut field.ty, singletons, parameters);
             }
         }

@@ -172,6 +172,15 @@ pub home(): Response ->\n\
     );
 }
 
+#[test]
+fn template_owner_keeps_its_opaque_html_in_receiver_calls() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        include_str!("../../../../../std/template/Template.terl"),
+        "std/template/Template.terl",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
 /// Verifies TLS helper calls preserve imported union alias return types.
 ///
 /// Inputs:

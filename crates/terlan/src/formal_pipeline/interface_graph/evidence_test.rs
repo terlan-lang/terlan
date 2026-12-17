@@ -9,7 +9,8 @@ fn validates_missing_shadowed_edited_and_removed_providers() {
     let active = near.join("Use.terl");
     let name = "dep.Provider";
     let mut observed = Inputs::default();
-    observed.observe(name, provider(name, &active).as_ref());
+    let mut lookup = SourceLookup::new(&active);
+    observed.observe(name, provider(name, &mut lookup).as_ref());
     assert!(observed.providers_match(&active));
     for parent in [dir.path(), near.as_path()] {
         let folder = parent.join("dep");
@@ -17,13 +18,13 @@ fn validates_missing_shadowed_edited_and_removed_providers() {
         let path = folder.join("Provider.terl");
         std::fs::write(&path, "one").unwrap();
         assert!(!observed.providers_match(&active));
-        observed.observe(name, provider(name, &active).as_ref());
+        observed.observe(name, provider(name, &mut lookup).as_ref());
         assert!(observed.providers_match(&active));
     }
     let path = near.join("dep/Provider.terl");
     std::fs::write(&path, "two").unwrap();
     assert!(!observed.providers_match(&active));
-    observed.observe(name, provider(name, &active).as_ref());
+    observed.observe(name, provider(name, &mut lookup).as_ref());
     std::fs::remove_file(path).unwrap();
     assert!(!observed.providers_match(&active));
     observed.observe("../outside", None);

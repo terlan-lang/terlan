@@ -25,14 +25,31 @@ impl ManagedLayouts {
         module: &mut ObjectModule,
         natives: &[NativeModule],
     ) -> Result<Self, String> {
+        let bodies = natives.iter().flat_map(|native| {
+            native
+                .functions
+                .iter()
+                .map(|function| &function.body)
+                .chain(
+                    native
+                        .continuations
+                        .iter()
+                        .map(|continuation| &continuation.body),
+                )
+        });
+        Self::declare_bodies(module, natives, bodies)
+    }
+
+    /// Data symbols are object-local. Only bodies defined or inlined in this
+    /// unit need data, while admission and atom numbering remain image-wide.
+    pub(super) fn declare_bodies<'a>(
+        module: &mut ObjectModule,
+        natives: &[NativeModule],
+        bodies: impl Iterator<Item = &'a super::super::NativeExpr>,
+    ) -> Result<Self, String> {
         let mut layouts = Vec::<Arc<[u8]>>::new();
-        for native in natives {
-            for function in &native.functions {
-                function.body.collect_managed_encodings(&mut layouts);
-            }
-            for continuation in &native.continuations {
-                continuation.body.collect_managed_encodings(&mut layouts);
-            }
+        for body in bodies {
+            body.collect_managed_encodings(&mut layouts);
         }
         let admitted = natives
             .iter()

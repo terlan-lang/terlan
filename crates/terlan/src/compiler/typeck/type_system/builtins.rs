@@ -87,27 +87,12 @@ pub(crate) fn is_literal_atom(name: &str) -> bool {
     matches!(name, "ok" | "error" | "true" | "false" | "nil") || is_type_constructor_atom(name)
 }
 
-/// Widens literal element types inferred inside list literals.
-///
-/// Inputs:
-/// - `ty`: element type inferred from one list item.
-///
-/// Output:
-/// - A list-compatible element type.
-///
-/// Transformation:
-/// - Converts integer literals to `Int`, boolean atom literals to `Bool`, and
-///   other atom literals to `Atom`.
+/// Widen numeric and boolean literals, keeping nullary variants distinct
+/// until the caller can check every element against the declared union.
 pub(crate) fn widen_list_literal_element_type(ty: Type) -> Type {
     match ty {
         Type::LiteralInt(_) => Type::Int,
-        Type::LiteralAtom(atom) => {
-            if atom == "true" || atom == "false" {
-                Type::Bool
-            } else {
-                Type::Atom
-            }
-        }
+        Type::LiteralAtom(atom) if atom == "true" || atom == "false" => Type::Bool,
         other => other,
     }
 }

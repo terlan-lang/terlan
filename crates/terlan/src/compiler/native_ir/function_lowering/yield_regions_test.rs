@@ -97,7 +97,7 @@ fn unused_prefix_call_executes_without_becoming_a_continuation_capture() {
                 ("effect".to_string(), 0),
                 std::sync::Arc::new(CoreType::Named("Unit".to_string())),
             )]),
-            constructors: &HashMap::new(),
+            constructors: &Default::default(),
         },
     )
     .expect("preserve discarded call before yield");
@@ -294,7 +294,7 @@ fn yield_prefix_appends_after_the_highest_live_native_slot() {
             functions: &HashMap::new(),
             function_types: &HashMap::new(),
             function_core_types: &HashMap::new(),
-            constructors: &HashMap::new(),
+            constructors: &Default::default(),
         },
     )
     .expect("lower sparse native scope");

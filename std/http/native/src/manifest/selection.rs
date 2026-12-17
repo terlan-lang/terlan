@@ -55,13 +55,17 @@ impl<'a> RouteTable<'a> {
                     .map(|row| (None, row.method.as_str(), row.route.as_str())),
             )
             .collect();
-        if let Some(selected) = select_route(&candidates, method, path, |row| (row.1, row.2)) {
-            return selected.route.0;
+        let get = select_route(&candidates, "GET", path, |row| (row.1, row.2))?;
+        let socket = get.route.0?;
+        // Reserve the upgrade path ahead of broader HTTP fallbacks. An
+        // equally specific explicit method still belongs to the HTTP router.
+        if method != "GET"
+            && select_route(&candidates, method, path, |row| (row.1, row.2))
+                .is_some_and(|selected| selected.route.0.is_none() && selected.score >= get.score)
+        {
+            return None;
         }
-        // A reserved upgrade URL still rejects unsupported methods through the
-        // maintained handshake when no explicit HTTP method route handles them.
-        select_route(&candidates, "GET", path, |row| (row.1, row.2))
-            .and_then(|selected| selected.route.0)
+        Some(socket)
     }
 
     /// Selects the GET upgrade route using the shared route-pattern grammar.

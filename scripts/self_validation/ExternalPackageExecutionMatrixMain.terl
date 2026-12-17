@@ -396,7 +396,7 @@ rows_valid(rows: List[PolicyRow]): Bool ->
     }.
 
 load_policy(repository: String): Option[Policy] ->
-    let policy_path = child(repository, "docs/roadmap/ROADMAP_0_0_7_EXTERNAL_PACKAGE_EXECUTION_MATRIX.json");
+    let policy_path = child(repository, "scripts/self_validation/external_package_execution_matrix.json");
     when {
         Ok(source) <- read_text(policy_path);
         Ok(value) <- Json.parse(source);

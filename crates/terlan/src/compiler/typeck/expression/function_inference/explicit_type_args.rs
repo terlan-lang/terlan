@@ -261,8 +261,12 @@ pub(in crate::compiler::typeck::expression) fn parse_explicit_call_type_arg(
     type_arg: &SyntaxTypeOutput,
     ctx: &ExprInferContext<'_>,
 ) -> Result<Type, String> {
-    let mut vars = HashMap::new();
-    let mut next_var: TypeVarId = 0;
+    let mut vars = ctx
+        .current_type_parameters
+        .iter()
+        .map(|(&id, &name)| (name.to_owned(), id))
+        .collect::<HashMap<_, _>>();
+    let mut next_var = ctx.fresh_type_var_floor;
     let parsed = parse_type_expr(&type_arg.text, ctx.alias_names, &mut vars, &mut next_var)
         .ok_or_else(|| format!("cannot parse call type argument `{}`", type_arg.text))?;
     if is_bare_generic_alias_constructor(&parsed, ctx.aliases) {

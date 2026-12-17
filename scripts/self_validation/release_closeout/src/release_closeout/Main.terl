@@ -20,7 +20,6 @@ pub entry(): Bool ->
         "examples" -> Examples.check(root);
         "upgrade" -> Upgrade.check(root);
         "reference-apps" -> ReferenceApps.check(root);
-        "diagnostic-catalog" -> Diagnostics.diagnostic_catalog(root);
         "compatibility-baseline" -> Diagnostics.compatibility_baseline(root);
         "release-notes" -> Diagnostics.release_notes(root);
         "supply-chain" -> SupplyChain.provenance(root);

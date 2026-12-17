@@ -282,3 +282,81 @@ pub exists(email: String): Bool ->
         "sql[Row] {\n                SELECT id\n                FROM users\n                WHERE email = ${email}\n            }"
     ));
 }
+
+#[test]
+fn inline_template_round_trips_without_changing_markup() {
+    let source = r#"module templ.
+template Heading {title: String} -> html { <h1>{title}</h1> }.
+template Pre {} -> html { <pre>A  B
+   C</pre> }.
+"#;
+    let formatted = format_module(&parse_module(source).expect("inline templates"));
+    assert!(formatted
+        .contains("template Heading {\n    title: String,\n} -> html { <h1>{title}</h1> }."));
+    assert!(formatted.contains("template Pre {} -> html { <pre>A  B\n   C</pre> }."));
+    assert_eq!(format_module(&parse_module(&formatted).unwrap()), formatted);
+    for declaration in [
+        "template View {}.",
+        "template View {} -> 42.",
+        "template View from \"view.terl.html\" {} -> html { <b/> }.",
+        "template View { x: Int = 1, y: Int } -> html { <p>{x}</p> }.",
+    ] {
+        assert!(
+            parse_module(&format!("module templ.\n{declaration}")).is_err(),
+            "{declaration}"
+        );
+    }
+}
+
+/// Quoted keys are data, even when their spelling would be an invalid name.
+#[test]
+pub(super) fn formatter_preserves_quoted_keys_in_expressions_and_patterns() {
+    let source = r#"module demo.Responses.
+pub metadata(): Json -> Json.encode({responses: {"200": {description: "Accept this response"}, "503": {description: "Temporarily unavailable"}}}).
+pub small(): Json -> Json.encode({"when": 1, "x-key": 2, "a\"b": 3}).
+pub read(value: Value): Int -> case value { {"x-key": code} -> code; _ -> 0 }.
+"#;
+    let formatted = format_module(&parse_module(source).unwrap());
+    for key in ["200", "503", "when", "x-key", r#"a\"b"#] {
+        assert!(formatted.contains(&format!("\"{key}\":")), "{formatted}");
+    }
+    assert_eq!(formatted.matches("\"x-key\":").count(), 2);
+    assert_eq!(formatted, format_module(&parse_module(&formatted).unwrap()));
+}
+
+#[test]
+pub(super) fn constructor_clause_docs_round_trip_in_declaration_order() {
+    let source = r#"module demo.Count.
+pub struct Count { amount: Int }.
+pub constructor Count {
+    /** Start at zero. */
+    (): Count -> Count { amount: 0 };
+    /** Retain the supplied amount. */
+    (amount: Int): Count -> Count { amount: amount }
+}.
+"#;
+    let formatted = format_module(&parse_module(source).unwrap());
+    assert_eq!(formatted, format_module(&parse_module(&formatted).unwrap()));
+    let module = parse_module(&formatted).unwrap();
+    let crate::terlan_syntax::parse_tree::Decl::Constructor(constructor) = &module.declarations[1]
+    else {
+        panic!("missing constructor");
+    };
+    assert_eq!(constructor.clauses[0].docs, ["Start at zero."]);
+    assert_eq!(constructor.clauses[1].docs, ["Retain the supplied amount."]);
+}
+
+#[test]
+pub(super) fn grouped_nested_case_in_binding_is_stable_on_first_pass() {
+    let source = r#"module demo.Context.
+pub identity(context: Option[Context]): String ->
+    let actor = case context {
+        Some(value) -> case value.actor_id { Some(id) -> id; None -> "" };
+        None -> ""
+    };
+    actor.
+"#;
+    let formatted = format_module(&parse_module(source).unwrap());
+    assert!(formatted.contains("(when {"), "{formatted}");
+    assert_eq!(formatted, format_module(&parse_module(&formatted).unwrap()));
+}

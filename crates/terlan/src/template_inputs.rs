@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::terlan_syntax::{
     span::Span, SyntaxDeclarationPayload, SyntaxModuleOutput, SyntaxTemplatePropOutput,
+    TemplateSource,
 };
 
 /// Reserved template slot populated from an element's nested children.
@@ -70,7 +71,7 @@ pub(crate) struct SyntaxTemplateFrontendInputs {
     pub(crate) errors: Vec<SyntaxTemplateFrontendInputError>,
 }
 
-/// Loads and parses normalized external template frontend inputs.
+/// Loads typed templates from the enclosing module or an external file.
 ///
 /// Inputs:
 /// - `module`: formal syntax output containing template declarations.
@@ -93,13 +94,50 @@ pub(crate) fn collect_syntax_template_frontend_inputs(
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Template {
             name,
-            source_path,
+            source: template_source,
             props,
         } = &declaration.payload
         else {
             continue;
         };
 
+        let source_path = match template_source {
+            TemplateSource::SourcePath(path) => path,
+            TemplateSource::InlineHtml {
+                body,
+                span,
+                line,
+                column,
+            } => {
+                match crate::terlan_html::parse_inline_template(
+                    body,
+                    source_path,
+                    name,
+                    *line,
+                    *column,
+                ) {
+                    Ok(parsed) => inputs.push(SyntaxTemplateFrontendInput {
+                        name: name.clone(),
+                        source_path: source_path.display().to_string(),
+                        resolved_path: source_path.to_path_buf(),
+                        props: props.clone(),
+                        metadata: Default::default(),
+                        span: *span,
+                        parsed,
+                    }),
+                    Err(diagnostics) => errors.extend(diagnostics.into_iter().map(|diagnostic| {
+                        SyntaxTemplateFrontendInputError {
+                            span: *span,
+                            message: format!(
+                                "failed to parse inline template `{name}`: {}",
+                                diagnostic.message
+                            ),
+                        }
+                    })),
+                }
+                continue;
+            }
+        };
         let resolved_path = resolve_import_path(base_dir, source_path);
         let span = declaration.span.into();
         let source = match fs::read_to_string(&resolved_path) {

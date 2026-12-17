@@ -58,6 +58,47 @@ fn expect_failure(
     failure
 }
 
+/// Exercise the native driver before errors are projected into source atoms.
+#[test]
+#[ignore = "requires a local Docker daemon"]
+fn libpq_sqlstate_is_result_specific_and_bounded() {
+    let fixture = DockerPostgres::start().expect("start Docker Postgres fixture");
+    let mut worker = VmPostgresLibpqWorker::default();
+    let pool = register_pool(&mut worker, 1, &fixture.url(POSTGRES_PASSWORD));
+    let target = VmPostgresPool(100);
+    for (id, state, expected) in [
+        (2, "55P03", "postgres.sqlstate.55P03"),
+        (3, "23505", "postgres.sqlstate.23505"),
+        (4, "P0001", "postgres.query.result_status"),
+        (5, "23502", "postgres.sqlstate.23502"),
+        (6, "23503", "postgres.sqlstate.23503"),
+        (7, "23514", "postgres.sqlstate.23514"),
+        (8, "23P01", "postgres.sqlstate.23P01"),
+        (9, "40001", "postgres.sqlstate.40001"),
+        (10, "40P01", "postgres.sqlstate.40P01"),
+    ] {
+        let sql =
+            format!("DO $$ BEGIN RAISE EXCEPTION 'same text' USING ERRCODE = '{state}'; END $$");
+        expect_failure(query_one(&mut worker, id, target, pool, &sql), expected);
+    }
+    let failure = complete(
+        &mut worker,
+        request(
+            11,
+            VmPostgresDriverOperation::BatchExecute {
+                target: VmPostgresQueryTarget::Pool(target),
+                driver_target: VmPostgresDriverQueryTarget::Pool(pool),
+                sql: "CREATE TEMP TABLE probe (id int PRIMARY KEY); INSERT INTO probe VALUES (1), (1)".into(),
+            },
+        ),
+    );
+    expect_failure(failure, "postgres.sqlstate.23505");
+    assert!(matches!(
+        query_one(&mut worker, 12, target, pool, "SELECT 1 AS value"),
+        VmPostgresDriverCompletion::Rows { .. }
+    ));
+}
+
 #[test]
 #[ignore = "requires a local Docker daemon"]
 fn libpq_docker_gate_validates_success_failure_cancellation_and_cleanup() {
@@ -106,6 +147,27 @@ fn libpq_docker_gate_validates_success_failure_cancellation_and_cleanup() {
         ),
         VmPostgresDriverCompletion::Decoded(VmPostgresDecodedValue::Int(42))
     );
+    // The exact same command inserts two rows once and then matches both.
+    // Older libpq clients expose the count only through the server tag.
+    for (request_id, count) in [(23, 2), (24, 0)] {
+        assert_eq!(
+            complete(
+                &mut worker,
+                request(
+                    request_id,
+                    VmPostgresDriverOperation::Execute {
+                        target: VmPostgresQueryTarget::Pool(vm_pool),
+                        driver_target: VmPostgresDriverQueryTarget::Pool(driver_pool),
+                        sql: "MERGE INTO terlan_batch_probe AS t USING (VALUES (1), (2)) AS s(id) \
+                              ON t.value = s.id WHEN NOT MATCHED THEN INSERT (value) VALUES (s.id)"
+                            .to_string(),
+                        parameters: Vec::new(),
+                    },
+                ),
+            ),
+            VmPostgresDriverCompletion::AffectedRows(count)
+        );
+    }
     let rows = match query_one(
         &mut worker,
         2,

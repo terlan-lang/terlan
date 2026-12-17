@@ -5,6 +5,31 @@ use super::interface_conversion::{
 };
 use super::*;
 
+/// Bind imports for interface field expansion using ordinary import rules.
+/// Callable normalization leaves the exported type names and field tables
+/// unchanged. Borrow them from the consumer's current provider graph.
+pub(crate) fn resolve_type_imports(
+    module: &SyntaxModuleOutput,
+    interfaces: &HashMap<String, ModuleInterface>,
+) -> HashMap<String, ImportedItem> {
+    let mut types = HashMap::new();
+    let mut tables = ImportResolutionTables {
+        types: &mut types,
+        traits: &mut HashMap::new(),
+        constants: &mut HashMap::new(),
+        diagnostics: &mut Vec::new(),
+    };
+    for declaration in &module.declarations {
+        if let SyntaxDeclarationPayload::Import {
+            module_name, items, ..
+        } = &declaration.payload
+        {
+            resolve_syntax_import(module_name, items, interfaces, &mut tables);
+        }
+    }
+    types
+}
+
 /// Resolves syntax output using built-in interfaces only.
 ///
 /// Inputs: syntax-output module. Output: resolver result. Transformation:
@@ -217,7 +242,16 @@ pub fn resolve_syntax_module_output_with_interfaces(
 /// collects public/private types, type bodies, struct fields, traits,
 /// conformances, constructors, functions, overloads, docs, and module metadata.
 pub fn syntax_module_output_to_interface(module: &SyntaxModuleOutput) -> ModuleInterface {
-    let normalized = super::normalize_trait_parameters(module, &HashMap::new());
+    syntax_module_output_to_interface_with_traits(module, &HashMap::new())
+}
+
+/// Project the public interface using the same imported trait parameters as
+/// resolution. Keep the original source untouched for header diagnostics.
+pub(crate) fn syntax_module_output_to_interface_with_traits(
+    module: &SyntaxModuleOutput,
+    traits: &HashMap<String, ModuleInterface>,
+) -> ModuleInterface {
+    let normalized = super::normalize_trait_parameters(module, traits);
     let module = &normalized;
     if module.source_kind == SyntaxSourceKind::Module
         && crate::value_lifecycle::module_requires_value_lifecycle_pass(module, &HashMap::new())

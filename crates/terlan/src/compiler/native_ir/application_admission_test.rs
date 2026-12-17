@@ -983,3 +983,34 @@ fn specialized_bodies_retain_private_source_helpers_without_exposing_them() {
         );
     }
 }
+
+#[test]
+fn suspension_cycle_edges_stop_at_uninvoked_callbacks_only() {
+    use super::application::dynamic_targets::{walk_calls, walk_immediate_calls};
+    let call = |name: &str, args| CoreExpr::Call {
+        function: name.to_owned(),
+        type_args: Vec::new(),
+        args,
+    };
+    let body = call(
+        "handle",
+        vec![
+            call("prepare", Vec::new()),
+            CoreExpr::Lam {
+                parameter_types: Vec::new(),
+                params: Vec::new(),
+                body: Box::new(call("send", Vec::new())),
+            },
+            call("after_callback", Vec::new()),
+        ],
+    );
+    let mut immediate = Vec::new();
+    walk_immediate_calls(&body, &mut |name, _| immediate.push(name.to_owned()));
+    assert_eq!(immediate, ["handle", "prepare", "after_callback"]);
+    let mut dependencies = Vec::new();
+    walk_calls(&body, &mut |name, _| dependencies.push(name.to_owned()));
+    assert_eq!(
+        dependencies,
+        ["handle", "prepare", "send", "after_callback"]
+    );
+}

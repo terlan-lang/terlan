@@ -17,7 +17,7 @@ use super::native_packages::{
 fn imported_alias_resolution_can_canonicalize_a_nested_result_field() {
     let error = CoreType::Struct {
         name: "std.core.Error.Error".to_string(),
-        fields: vec![
+        fields: std::sync::Arc::from([
             CoreStructTypeField {
                 name: "code".to_string(),
                 ty: CoreType::Atom,
@@ -28,7 +28,7 @@ fn imported_alias_resolution_can_canonicalize_a_nested_result_field() {
                 ty: CoreType::String,
                 is_private: false,
             },
-        ],
+        ]),
     };
     let aliases = HashMap::from([(
         "std.core.Error.Error".to_string(),

@@ -68,11 +68,11 @@ mod tests {
     fn state() -> CoreType {
         CoreType::Struct {
             name: "model.State.State".into(),
-            fields: vec![CoreStructTypeField {
+            fields: std::sync::Arc::from([CoreStructTypeField {
                 name: "step".into(),
                 ty: CoreType::Int,
                 is_private: false,
-            }],
+            }]),
         }
     }
 

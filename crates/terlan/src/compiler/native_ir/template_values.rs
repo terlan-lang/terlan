@@ -1,5 +1,6 @@
 //! Compiler-owned lowering for typed HTML fragment values.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
@@ -8,7 +9,8 @@ use crate::runtime::native_image::managed::{
     ManagedTemplateValueKind,
 };
 use crate::terlan_typeck::{
-    CoreCaseClause, CoreExpr, CoreModule, CoreRecordExprField, CoreTemplateRenderPlan,
+    CoreCaseClause, CoreExpr, CoreModule, CoreRecordExprField, CoreTemplateRenderPlan, CoreType,
+    CoreTypeDecl,
 };
 
 use super::{NativeExpr, NativeType};
@@ -31,8 +33,49 @@ pub(super) fn is_managed_template_module(module: &str) -> bool {
     module == MANAGED_TEMPLATE_MODULE
 }
 
-/// Rewrites imported template fragment calls into target-owned managed operations.
+/// Index checked struct bodies once before per-module lowering runs in parallel.
+pub(super) fn application_types(cores: &[CoreModule]) -> HashMap<String, CoreType> {
+    let mut types = HashMap::new();
+    if cores.iter().any(|core| !core.templates.is_empty()) {
+        for core in cores {
+            for decl in &core.types {
+                if let Some(body @ CoreType::Struct { .. }) = &decl.core_body {
+                    types.insert(format!("{}.{}", core.module, decl.name), body.clone());
+                }
+            }
+        }
+    }
+    types
+}
+
+struct TemplateTypes<'a> {
+    local: &'a [CoreTypeDecl],
+    qualified: &'a HashMap<String, CoreType>,
+}
+
+impl TemplateTypes<'_> {
+    /// Look up a resolved identity without substituting another module's namesake.
+    fn body(&self, name: &str) -> Option<&CoreType> {
+        self.qualified.get(name).or_else(|| {
+            self.local
+                .iter()
+                .find(|decl| decl.name == name)?
+                .core_body
+                .as_ref()
+        })
+    }
+}
+
+#[cfg(test)]
 pub(super) fn lower_template_values(core: &mut CoreModule) -> Result<(), String> {
+    lower_with_types(core, &application_types(std::slice::from_ref(core)))
+}
+
+/// Rewrites imported template fragment calls into target-owned managed operations.
+pub(super) fn lower_with_types(
+    core: &mut CoreModule,
+    qualified: &HashMap<String, CoreType>,
+) -> Result<(), String> {
     if core.templates.is_empty()
         && !core
             .imports
@@ -41,12 +84,15 @@ pub(super) fn lower_template_values(core: &mut CoreModule) -> Result<(), String>
     {
         return Ok(());
     }
-    let templates = core.templates.clone();
-    let types = core.types.clone();
+    let templates = &core.templates;
+    let types = TemplateTypes {
+        local: &core.types,
+        qualified,
+    };
     for function in &mut core.functions {
         for clause in &mut function.clauses {
             if let Some(body) = &mut clause.body.core_expr {
-                *body = rewrite(body, &templates, &types)?;
+                *body = rewrite(body, templates, &types)?;
             }
         }
     }
@@ -156,7 +202,7 @@ fn core_string_literal(expr: &CoreExpr) -> Result<String, String> {
 fn rewrite(
     expr: &CoreExpr,
     templates: &[CoreTemplateRenderPlan],
-    types: &[crate::terlan_typeck::CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<CoreExpr, String> {
     let mut rewritten = expr.clone();
     rewrite_children(&mut rewritten, templates, types)?;
@@ -191,7 +237,7 @@ pub(super) fn managed_call(function: &str, args: Vec<CoreExpr>) -> CoreExpr {
 fn rewrite_children(
     expr: &mut CoreExpr,
     templates: &[CoreTemplateRenderPlan],
-    types: &[crate::terlan_typeck::CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<(), String> {
     match expr {
         CoreExpr::Tuple(items) | CoreExpr::List(items) | CoreExpr::Array(items) => {
@@ -300,7 +346,7 @@ fn rewrite_children(
 fn rewrite_many(
     expressions: &mut [CoreExpr],
     templates: &[CoreTemplateRenderPlan],
-    types: &[crate::terlan_typeck::CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<(), String> {
     for expression in expressions {
         *expression = rewrite(expression, templates, types)?;
@@ -312,7 +358,7 @@ fn rewrite_many(
 fn rewrite_fields(
     fields: &mut [CoreRecordExprField],
     templates: &[CoreTemplateRenderPlan],
-    types: &[crate::terlan_typeck::CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<(), String> {
     for field in fields {
         field.value = rewrite(&field.value, templates, types)?;
@@ -324,7 +370,7 @@ fn rewrite_fields(
 fn rewrite_clauses(
     clauses: &mut [CoreCaseClause],
     templates: &[CoreTemplateRenderPlan],
-    types: &[crate::terlan_typeck::CoreTypeDecl],
+    types: &TemplateTypes<'_>,
 ) -> Result<(), String> {
     for clause in clauses {
         if let Some(guard) = &mut clause.guard {

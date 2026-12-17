@@ -11,6 +11,8 @@ fn cold_preparation_does_not_replay_distribution_and_warm_repair_still_runs() {
         ("cold", "post-verification"),
         ("warm", "readiness"),
         ("warm", "distribution"),
+        ("cold", "release-first-party-grammar-check"),
+        ("warm", "release-first-party-grammar-check"),
         ("cold", "release-boundary-check"),
         ("warm", "release-boundary-check"),
         ("cold", "release-preflight"),
@@ -58,6 +60,7 @@ fn cold_preparation_does_not_replay_distribution_and_warm_repair_still_runs() {
         );
         if fault.is_empty() {
             assert_eq!(count("terlan-compiler-bootstrap"), 1, "{events}");
+            assert_eq!(count("release-first-party-grammar-check"), 1, "{events}");
             assert_eq!(count("release-version-metadata-check"), 1, "{events}");
             assert_eq!(count("readiness"), 1, "{events}");
             assert_eq!(count("distribution"), 1, "{events}");

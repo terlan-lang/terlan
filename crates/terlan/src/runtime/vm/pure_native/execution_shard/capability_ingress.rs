@@ -26,6 +26,7 @@ pub(crate) struct PureNativeCapabilityWait {
     continuation_id: u64,
     request: PureNativeCapabilityRequest,
     admitted_atoms: Vec<String>,
+    pub(crate) resource_roots: Option<std::collections::BTreeSet<u64>>,
     completion: VmShardEpochOperation,
 }
 
@@ -192,12 +193,19 @@ impl PureNativeExecutionShard {
         let epoch = self.require_active_epoch("begin_capability_call")?;
         self.ensure_owner_not_cancelled(owner)?;
         let request = {
-            let mut context = PureNativeExecutionContext::new(owner, &mut self.execution);
-            let request = self
-                .boundary
-                .capability_request_for_actor(&context, suspension)?;
-            context.collect_parked_owner_at_safepoint()?;
-            request
+            let context = PureNativeExecutionContext::new(owner, &mut self.execution);
+            self.boundary
+                .capability_request_for_actor(&context, suspension)?
+        };
+        let resource_roots = if matches!(
+            request.operation.as_str(),
+            "std.db.postgres.connect" | "std.db.postgres.query" | "std.db.postgres.query_one"
+        ) {
+            Some(self.execution.parked_resource_roots(owner.as_u64())?)
+        } else {
+            self.execution
+                .collect_parked_owner_at_safepoint(owner.as_u64())?;
+            None
         };
         let admitted_atoms = if matches!(
             request.operation.as_str(),
@@ -229,6 +237,7 @@ impl PureNativeExecutionShard {
             request_id: suspension.request_id(),
             continuation_id: suspension.continuation_id(),
             request,
+            resource_roots,
             admitted_atoms,
             completion,
         })

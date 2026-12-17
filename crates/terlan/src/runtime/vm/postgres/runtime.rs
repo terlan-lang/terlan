@@ -424,6 +424,24 @@ impl VmPostgresRuntime {
         })
     }
 
+    /// Discard a rejected or unreachable row owned by this actor.
+    #[cfg(all(feature = "postgres-libpq", not(feature = "serve-runtime-bin")))]
+    pub(crate) fn discard_row(
+        &mut self,
+        owner: VmProcessId,
+        row: VmPostgresRow,
+    ) -> Result<VmPostgresDriverControl, String> {
+        if self.rows.get(&row).map(|state| state.owner) != Some(owner) {
+            return Err("error[postgres.row]: cannot discard unowned row".into());
+        }
+        let state = self.rows.remove(&row).expect("row ownership checked");
+        self.cleanup.dropped_rows += 1;
+        Ok(VmPostgresDriverControl::DropRow {
+            row,
+            driver_row: state.driver_row,
+        })
+    }
+
     pub(crate) fn cleanup_owner(&mut self, owner: VmProcessId) -> Vec<VmPostgresDriverControl> {
         let mut controls = Vec::new();
         let mut transaction_connections = Vec::new();

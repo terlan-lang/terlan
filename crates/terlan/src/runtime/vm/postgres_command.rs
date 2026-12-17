@@ -189,6 +189,12 @@ impl VmPostgresCommandClient {
         }
     }
 
+    /// Release driver storage for rejected or unreachable rows.
+    #[cfg(all(feature = "postgres-libpq", not(feature = "serve-runtime-bin")))]
+    pub(crate) fn discard_rows(&mut self, rows: Vec<VmPostgresRow>) -> Result<(), String> {
+        self.runtime.discard_postgres_rows(self.owner, rows)
+    }
+
     /// Decodes one column using the concrete libpq type retained by the worker.
     pub(crate) fn decode_dynamic(
         &mut self,

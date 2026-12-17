@@ -35,7 +35,7 @@ mod pattern_types;
 #[path = "generic_specialization/primitive_receivers.rs"]
 mod primitive_receivers;
 mod propagation;
-mod stored_comparison;
+mod stored_record;
 mod templates;
 mod type_relation;
 #[path = "generic_specialization/type_substitution.rs"]
@@ -69,33 +69,46 @@ use type_substitution::substitute_function_types;
 #[path = "generic_specialization/module.rs"]
 mod module;
 use module::specialize_core;
+mod reuse;
+pub(super) use reuse::RewriteCache;
 
 pub(super) fn specialize_application_generics_with_budget(
     cores: &mut [CoreModule],
     budget: &mut super::specialization_budget::SpecializationBudget,
 ) -> Result<(), String> {
-    specialize_application_generics(cores, budget, false)
+    specialize_application_generics(cores, budget, false, None)
 }
 
-pub(super) fn specialize_application_generics_retaining_templates_with_budget(
-    cores: &mut [CoreModule],
-    budget: &mut super::specialization_budget::SpecializationBudget,
-) -> Result<(), String> {
-    specialize_application_generics(cores, budget, true)
-}
-
-fn specialize_application_generics(
+pub(super) fn specialize_application_generics(
     cores: &mut [CoreModule],
     budget: &mut super::specialization_budget::SpecializationBudget,
     retain_generic_templates: bool,
+    reuse: Option<&super::FunctionReuse>,
 ) -> Result<(), String> {
     materialize_nominal_parameters(cores);
     let templates = application_callable_templates(cores);
     if templates.functions.is_empty() {
         return Ok(());
     }
+    let mut cache = reuse.and_then(|reuse| reuse.generic.lock().ok());
+    let mut pass = cache
+        .as_deref_mut()
+        .and_then(|cache| cache.pass(cores, retain_generic_templates));
+    let initial_charges = budget.consumed();
     for core in cores.iter_mut() {
-        specialize_core(core, &templates, budget, retain_generic_templates)?;
+        specialize_core(
+            core,
+            &templates,
+            budget,
+            retain_generic_templates,
+            pass.as_mut(),
+        )?;
+    }
+    if let Some(pass) = pass {
+        pass.report(
+            retain_generic_templates,
+            budget.consumed() - initial_charges,
+        );
     }
     Ok(())
 }
@@ -147,10 +160,12 @@ pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTe
 pub(in crate::compiler::native_ir) fn materialize_nominal_parameters(cores: &mut [CoreModule]) {
     let nominal_parameters = nominal_parameter_catalog(cores);
     for core in cores.iter_mut() {
-        let mut scoped_parameters = nominal_parameters.clone();
+        let mut scoped_parameters = std::borrow::Cow::Borrowed(&nominal_parameters);
         for declaration in &core.types {
             if !declaration.params.is_empty() {
-                scoped_parameters.insert(declaration.name.clone(), declaration.parameter_names());
+                scoped_parameters
+                    .to_mut()
+                    .insert(declaration.name.clone(), declaration.parameter_names());
             }
         }
         for function in &mut core.functions {
@@ -254,7 +269,7 @@ fn rewrite_expr(
                     private_trait_witness(templates, module, function, &resolved, args.len())
                 {
                     let key = (resolved.clone(), vec![format!("arity:{}", args.len())]);
-                    let local = if let Some(local) = cache.entries.get(&key) {
+                    let local = if let Some(local) = cache.lookup(&key) {
                         local.clone()
                     } else {
                         let local = cache.admit(module, key, budget)?;
@@ -487,10 +502,18 @@ fn rewrite_expr(
                     .collect(),
             );
             if let Some(inlined) = inline_record_forwarder(template, args) {
-                *expr = inlined;
+                // Keep the instantiated layout when the constructor call
+                // disappears. Field names alone cannot distinguish owners.
+                *expr = match &template.core_return_type {
+                    Some(result @ CoreType::Apply { .. }) => CoreExpr::Cast {
+                        expr: Box::new(inlined),
+                        target_type: substitute(result, &template.generic_params, &substitution),
+                    },
+                    _ => inlined,
+                };
                 return Ok(());
             }
-            if let Some(name) = cache.entries.get(&key) {
+            if let Some(name) = cache.lookup(&key) {
                 *function = name.clone();
                 type_args.clear();
                 return Ok(());
@@ -741,23 +764,28 @@ fn rewrite_expr(
             guards,
             ..
         } => {
-            rewrite_expr(expr, variables, templates, cache, generated, module, budget)?;
+            let mut locals = variables.clone();
             for generator in generators {
+                let source = infer_type(&generator.source, &locals, templates, module);
                 rewrite_expr(
                     &mut generator.source,
-                    variables,
+                    &locals,
                     templates,
                     cache,
                     generated,
                     module,
                     budget,
                 )?;
+                super::collection_intrinsic_specialization::bind_generator(
+                    &generator.pattern,
+                    source.as_ref(),
+                    &mut locals,
+                );
             }
             for guard in guards {
-                rewrite_expr(
-                    guard, variables, templates, cache, generated, module, budget,
-                )?;
+                rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
             }
+            rewrite_expr(expr, &locals, templates, cache, generated, module, budget)?;
         }
         CoreExpr::SqlQuery { parameters, .. } => {
             for parameter in parameters {

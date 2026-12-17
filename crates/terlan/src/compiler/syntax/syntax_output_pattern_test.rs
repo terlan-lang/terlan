@@ -187,4 +187,38 @@ mod tests {
         assert_eq!(template_expr.fields[0].value.kind, SyntaxExprKind::Var);
         assert_eq!(template_expr.fields[0].value.text.as_deref(), Some("title"));
     }
+    #[test]
+    fn list_prefix_round_trips_and_lowers_to_nested_cons() {
+        use crate::terlan_syntax::parse_tree::{Decl, Expr};
+        use crate::terlan_syntax::{format_source_module, parse_module};
+        let project = |pattern: &str| {
+            format!(
+        "module prefixes. pub read(xs: List[Int]): Int -> case xs {{ {pattern} -> a; _ -> 0 }}."
+    )
+        };
+        let parse = |pattern: &str| {
+            let module = parse_module(&project(pattern)).unwrap();
+            let Decl::Function(function) = &module.declarations[0] else {
+                panic!("function")
+            };
+            let Expr::Case { clauses, .. } = &function.clauses[0].body else {
+                panic!("case")
+            };
+            pattern_output(&clauses[0].pattern)
+        };
+        assert_eq!(parse("[a, b | rest]"), parse("[a | [b | rest]]"));
+        for pattern in ["[a, b | rest]", "[a | [b | rest]]", "[a, b]", "[a | rest]"] {
+            let formatted = format_source_module(&project(pattern)).unwrap();
+            assert!(formatted.contains(pattern), "{formatted}");
+            assert_eq!(format_source_module(&formatted).unwrap(), formatted);
+        }
+        for pattern in [
+            "[a, b | ]",
+            "[a, | rest]",
+            "[| rest]",
+            "[a, b | rest | other]",
+        ] {
+            assert!(parse_module(&project(pattern)).is_err(), "{pattern}");
+        }
+    }
 }

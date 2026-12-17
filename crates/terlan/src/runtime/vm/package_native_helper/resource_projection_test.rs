@@ -183,6 +183,7 @@ fn package_errors_remain_typed_but_worker_loss_revokes_resources() {
         "capability_worker.operation_denied",
         "native_boundary.capability_denied",
         "resource.owner",
+        "resource_worker.resource_limit",
         "dispatch.contract",
         "dispatch.unknown_operation",
     ] {

@@ -208,6 +208,28 @@ fn uniquely_imported_nominal_inside_list_gets_application_identity() {
 }
 
 #[test]
+fn one_import_can_select_a_declaration_and_a_module() {
+    let mut cores = [
+        provider("package.Types"),
+        provider("package.Types.Classification"),
+        consumer(&["package.Types.Classification"]),
+        consumer(&["package.Types", "package.Types"]),
+    ];
+    qualify_application_nominal_types(&mut cores);
+    for (core, expected) in [
+        (&cores[2], "Classification"),
+        (&cores[3], "package.Types.Classification"),
+    ] {
+        assert_eq!(
+            core.functions[0].core_return_type,
+            Some(CoreType::List(Box::new(CoreType::Named(
+                expected.to_owned()
+            ))))
+        );
+    }
+}
+
+#[test]
 fn collapsed_module_default_nominals_get_one_application_identity() {
     let provider = checked_core("module package.Item.\n\npub struct Item { value: Int }.\n");
     let mut local = provider.clone();

@@ -3,6 +3,35 @@
 use super::super::source_constructor_test::check_sources;
 
 #[test]
+fn local_case_record_preserves_its_fields_across_composed_calls() {
+    check_sources(&[r#"module record_prefix.
+import std.collections.List.
+import std.core.String.
+import std.core.Result.{Result, Ok, Err}.
+type Primary.
+type ByProduct.
+type Target = Primary | ByProduct.
+type Key = {columns: String, values: List[String], changes: List[String]}.
+conflict(input: List[String], target: Target = Primary): Result[Key, String] ->
+    let key = case target {
+        Primary -> {names: ["id"], columns: "project, code"};
+        ByProduct -> {names: ["product"], columns: "project, product_code"}
+    };
+    let values = [field | name <- key.names, field <- input, field == name];
+    when { true <- values.length() == key.names.length() }
+    else { _ -> Err("missing") };
+    let changes = [field | field <- input, field != "id", [name | name <- key.names, name == field] == []];
+    Ok({columns: key.columns, values: values, changes: changes}).
+ok(target: Target, expected: String): Bool ->
+    case conflict(["id", "product", "name"], target) {
+        Ok(key) -> key.columns == expected and key.values.length() == 1 and key.changes.length() > 0;
+        Err(_) -> false
+    }.
+pub check(): Bool -> ok(Primary, "project, code") and ok(ByProduct, "project, product_code").
+"#]);
+}
+
+#[test]
 fn case_returns_box_nullary_variants_and_preserve_payloads_and_guards() {
     check_sources(&[
         r#"module case_boundary.
@@ -48,5 +77,25 @@ pub check(): Bool -> let callback = factory();
     read(callback(None)) == -1 and read(callback(Some(42))) == 42.
 "#,
         include_str!("../../../../../../std/core/Option.terl"),
+    ]);
+}
+
+#[test]
+fn local_case_record_preserves_list_and_string_layout_for_projection() {
+    check_sources(&[
+        r#"module case_record.
+import std.collections.List.
+type Primary.
+type Alternate.
+type Key = Primary | Alternate.
+fields(target: Key): List[String] ->
+    let chosen = case target {
+        Primary -> {names: ["id"], columns: "code"};
+        Alternate -> {names: ["sku"], columns: "product_code"}
+    };
+    chosen.names.
+pub check(): Bool -> fields(Primary) == ["id"] and fields(Alternate) == ["sku"].
+"#,
+        include_str!("../../../../../../std/collections/List.terl"),
     ]);
 }

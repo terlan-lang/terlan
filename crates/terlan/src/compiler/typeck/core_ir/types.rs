@@ -1,4 +1,4 @@
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 /// Backend-neutral type representation in CoreIR.
 ///
 /// Inputs:
@@ -30,7 +30,9 @@ pub enum CoreType {
     Tuple(Vec<CoreTupleTypeElem>),
     Struct {
         name: String,
-        fields: Vec<CoreStructTypeField>,
+        // Expanded nominal types recur throughout signatures and expressions.
+        // Clones share their layout until a pass edits a field.
+        fields: std::sync::Arc<[CoreStructTypeField]>,
     },
     Map(Vec<CoreMapTypeField>),
     Arrow {
@@ -54,7 +56,7 @@ impl CoreType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 /// Tuple element shape in CoreIR types.
 ///
 /// Inputs:
@@ -71,7 +73,7 @@ pub enum CoreTupleTypeElem {
     Field { name: String, ty: CoreType },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 /// CoreIR map type field.
 ///
 /// Inputs:
@@ -91,7 +93,7 @@ pub struct CoreMapTypeField {
     pub value: CoreType,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 /// CoreIR struct type field.
 ///
 /// Inputs:
@@ -110,6 +112,30 @@ pub struct CoreStructTypeField {
 }
 
 impl CoreStructTypeField {
+    /// Preserve the original layout when a normalization pass leaves all
+    /// field types unchanged. A failed pass cannot alter the input layout.
+    pub(crate) fn try_map_types<E>(
+        fields: &std::sync::Arc<[Self]>,
+        mut map: impl FnMut(&CoreType) -> Result<CoreType, E>,
+    ) -> Result<std::sync::Arc<[Self]>, E> {
+        let mut result = fields.clone();
+        for (index, field) in fields.iter().enumerate() {
+            let ty = map(&field.ty)?;
+            if ty != field.ty {
+                std::sync::Arc::make_mut(&mut result)[index].ty = ty;
+            }
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn map_types(
+        fields: &std::sync::Arc<[Self]>,
+        mut map: impl FnMut(&CoreType) -> CoreType,
+    ) -> std::sync::Arc<[Self]> {
+        Self::try_map_types(fields, |ty| Ok::<_, std::convert::Infallible>(map(ty)))
+            .unwrap_or_else(|never| match never {})
+    }
+
     /// Renders a typed Core struct field as deterministic contract text.
     ///
     /// Inputs:
@@ -653,61 +679,9 @@ fn is_tuple_type_field_name(name: &str) -> bool {
                 .all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
 }
 
-/// Extracts the canonical `Atom["name"]` singleton primitive payload.
-///
-/// Inputs:
-/// - `text`: normalized type annotation text.
-///
-/// Output:
-/// - `Some(String)` for canonical `Atom["name"]` type literals.
-/// - `None` for all other type expressions.
-///
-/// Transformation:
-/// - Parses only the language-neutral symbolic singleton syntax and unescapes
-///   the contained string literal without treating bare names as atoms.
-pub(crate) fn atom_type_literal_payload(text: &str) -> Option<String> {
-    let inner = text.trim().strip_prefix("Atom[")?.strip_suffix(']')?.trim();
-    parse_atom_string_literal(inner)
-}
-
-/// Parses a string payload used by `Atom["name"]`.
-///
-/// Inputs:
-/// - `text`: candidate string literal source including quotes.
-///
-/// Output:
-/// - `Some(String)` with the unescaped payload when the literal is non-empty.
-/// - `None` for non-string or empty atom payloads.
-///
-/// Transformation:
-/// - Performs the small escape handling needed by type-level atom primitives.
-fn parse_atom_string_literal(text: &str) -> Option<String> {
-    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
-    if inner.is_empty() {
-        return None;
-    }
-    let mut output = String::new();
-    let mut chars = inner.chars();
-    while let Some(ch) = chars.next() {
-        if ch == '\\' {
-            if let Some(escaped) = chars.next() {
-                match escaped {
-                    '"' => output.push('"'),
-                    '\\' => output.push('\\'),
-                    'n' => output.push('\n'),
-                    'r' => output.push('\r'),
-                    't' => output.push('\t'),
-                    other => output.push(other),
-                }
-            }
-        } else if ch == '"' {
-            return None;
-        } else {
-            output.push(ch);
-        }
-    }
-    Some(output)
-}
+#[path = "types/atom_literal.rs"]
+mod atom_literal;
+pub(crate) use atom_literal::atom_type_literal_payload;
 
 /// Converts an interface type body variant list into a Core type payload.
 ///

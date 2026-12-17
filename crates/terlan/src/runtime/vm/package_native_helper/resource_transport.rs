@@ -48,7 +48,69 @@ pub(super) struct Completion<T, P> {
 }
 struct Worker<T, P> {
     pump: VmCapabilityWorkerEventPump<Pending<T, P>>,
-    deadline: Option<Instant>,
+    budget: RequestBudget,
+    state: State<T, P>,
+}
+
+enum State<T, P> {
+    Idle,
+    Submitted {
+        deadline: Instant,
+        usage: RequestUse,
+    },
+    Rejected(Box<Pending<T, P>>),
+}
+
+/// A successful open must leave one request for its matching terminal call.
+/// The actor owns its worker exclusively and can park only one call at a time.
+#[derive(Clone, Copy)]
+pub(super) enum RequestUse {
+    Ordinary,
+    Open,
+    Finish,
+}
+
+struct RequestBudget {
+    remaining: u64,
+    reserved: u64,
+}
+
+impl RequestBudget {
+    fn new(limit: u64) -> Self {
+        Self {
+            remaining: limit,
+            reserved: 0,
+        }
+    }
+
+    fn admits(&self, usage: RequestUse) -> bool {
+        match usage {
+            RequestUse::Ordinary => self.remaining > self.reserved,
+            RequestUse::Open => self.remaining - self.reserved >= 2,
+            RequestUse::Finish => self.reserved > 0,
+        }
+    }
+
+    // Both successful and failed operations consume a worker request. A
+    // failed open creates no resource, and a terminal attempt consumes its
+    // handle even if the worker reports an error.
+    fn completed(&mut self, usage: RequestUse, successful: bool) {
+        self.remaining -= 1;
+        match usage {
+            RequestUse::Open if successful => self.reserved += 1,
+            RequestUse::Finish => self.reserved -= 1,
+            _ => {}
+        }
+    }
+}
+
+impl<T, P> Worker<T, P> {
+    fn register_waker(&self, waker: &Waker) {
+        match self.state {
+            State::Rejected(_) => waker.wake_by_ref(),
+            _ => self.pump.register_event_waker(waker),
+        }
+    }
 }
 impl<T, P> Drop for Worker<T, P> {
     fn drop(&mut self) {
@@ -104,10 +166,15 @@ impl<T, P> Workers<T, P> {
                     .allow(self.policy.capability)
                     .admit_worker_class(self.policy.worker_class)
                     .with_credit_limit(1)?;
+            let policy = match self.policy.request_limit {
+                Some(limit) => policy.with_max_requests(limit)?,
+                None => policy,
+            };
             let identity = VmCapabilityWorkerIdentity::new(
                 VmCapabilityWorkerId::new(format!("{}-{owner}", self.policy.identity))?,
                 VmCapabilityWorkerGeneration::new(1)?,
             );
+            let budget = RequestBudget::new(policy.request_limit());
             let client = VmCapabilityWorkerClient::spawn(identity, policy)?;
             let pool =
                 VmCapabilityWorkerPool::new(vec![VmCapabilityWorkerPoolSlot::new(client, 1)?])?;
@@ -115,7 +182,8 @@ impl<T, P> Workers<T, P> {
                 owner,
                 Some(Worker {
                     pump: VmCapabilityWorkerEventPump::new(pool),
-                    deadline: None,
+                    budget,
+                    state: State::Idle,
                 }),
             );
         }
@@ -129,11 +197,18 @@ impl<T, P> Workers<T, P> {
                     self.policy.error_code
                 )
             })?;
-        if worker.deadline.is_some() {
+        if !matches!(worker.state, State::Idle) {
             return Err(
                 "error[resource_worker.pending]: owner already has a pending resource request"
                     .into(),
             );
+        }
+        let usage = (self.policy.request_use)(operation);
+        if !worker.budget.admits(usage) {
+            // Return an ordinary typed failure to the parked continuation.
+            // In particular, transaction callbacks can still roll back.
+            worker.state = State::Rejected(Box::new(pending));
+            return Ok(());
         }
         worker
             .pump
@@ -145,12 +220,15 @@ impl<T, P> Workers<T, P> {
                 pending,
             )
             .map_err(|(error, _)| error)?;
-        worker.deadline = Some(Instant::now() + Duration::from_secs(30));
+        worker.state = State::Submitted {
+            deadline: Instant::now() + Duration::from_secs(30),
+            usage,
+        };
         Ok(())
     }
     pub(super) fn register_owner_waker(&self, owner: VmProcessId, waker: &Waker) {
         if let Some(Some(worker)) = self.owners.get(&owner.as_u64()) {
-            worker.pump.register_event_waker(waker);
+            worker.register_waker(waker);
         }
     }
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -159,9 +237,9 @@ impl<T, P> Workers<T, P> {
             .owners
             .values()
             .filter_map(Option::as_ref)
-            .filter(|worker| worker.deadline.is_some())
+            .filter(|worker| !matches!(worker.state, State::Idle))
         {
-            worker.pump.register_event_waker(waker);
+            worker.register_waker(waker);
         }
     }
     pub(super) fn poll(&mut self) -> VmRuntimeResult<Option<Completion<T, P>>> {
@@ -169,9 +247,20 @@ impl<T, P> Workers<T, P> {
             let Some(worker) = slot.as_mut() else {
                 continue;
             };
-            if worker
-                .deadline
-                .is_some_and(|deadline| deadline <= Instant::now())
+            match std::mem::replace(&mut worker.state, State::Idle) {
+                State::Rejected(pending) => {
+                    return Ok(Some(Completion {
+                        pending: *pending,
+                        reply: NativeBoundaryReplyTerm::Error {
+                            code: self.policy.capacity_error_code.into(),
+                            message: "worker request budget exhausted before dispatch".into(),
+                            offset: 0,
+                        },
+                    }));
+                }
+                state => worker.state = state,
+            }
+            if matches!(worker.state, State::Submitted { deadline, .. } if deadline <= Instant::now())
             {
                 let (pending, _) = worker.pump.shutdown();
                 // Dropping the transport kills and reaps the child, revoking every handle.
@@ -193,11 +282,19 @@ impl<T, P> Workers<T, P> {
                         payload,
                         ..
                     } => {
-                        worker.deadline = None;
+                        let State::Submitted { usage, .. } =
+                            std::mem::replace(&mut worker.state, State::Idle)
+                        else {
+                            return Err("error[resource_worker.pending]: completion without a submitted request".into());
+                        };
                         let mismatch =
                             context != payload.context || assignment.owner != payload.owner;
                         if mismatch {
                             *slot = None;
+                        } else {
+                            worker
+                                .budget
+                                .completed(usage, matches!(reply, NativeBoundaryReplyTerm::Ok(_)));
                         }
                         return Ok(Some(Completion {
                             reply: if mismatch {
@@ -230,7 +327,11 @@ impl<T, P> Workers<T, P> {
         self.owners
             .values()
             .filter_map(Option::as_ref)
-            .filter_map(|worker| worker.deadline)
+            .filter_map(|worker| match worker.state {
+                State::Idle => None,
+                State::Submitted { deadline, .. } => Some(deadline),
+                State::Rejected(_) => Some(Instant::now()),
+            })
             .min()
             .map(|deadline| deadline.saturating_duration_since(Instant::now()))
             .unwrap_or(Duration::from_secs(30))
@@ -247,6 +348,9 @@ impl<T, P> Workers<T, P> {
 }
 /// Closed worker policy selected by the host, not by source call arguments.
 pub(super) struct Policy {
+    /// Host-selected lifetime bound shared by admission and the child process.
+    pub(super) request_limit: Option<u64>,
+    pub(super) request_use: fn(&str) -> RequestUse,
     pub(super) capability: &'static str,
     pub(super) worker_class: &'static str,
     pub(super) identity: &'static str,

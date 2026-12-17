@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::runtime::native_image::managed::{ManagedAggregateDescriptor, SemanticTypeId};
 
 /// Closed value representations carried by `terlan-native-v2`.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum NativeType {
     Unit,
     Int,
@@ -46,7 +46,7 @@ impl NativeType {
 }
 
 /// One possible callee resume identity wrapped by a suspension-aware call.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct NativeCallResume {
     pub(crate) callee_continuation_id: u64,
     pub(crate) callee_capture_count: usize,
@@ -59,7 +59,7 @@ pub(crate) struct NativeCallResume {
 }
 
 /// One target-qualified resume edge of a dynamic closure call.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct NativeDynamicCallResume {
     pub(crate) callee_export_id: u64,
     pub(crate) callee_continuation_id: u64,
@@ -70,7 +70,7 @@ pub(crate) struct NativeDynamicCallResume {
 }
 
 /// Typed native expression independent from any code-generation backend.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
 pub(crate) enum NativeExpr {
     Unit,
     Int(i64),
@@ -82,22 +82,27 @@ pub(crate) enum NativeExpr {
     AtomLiteral(Arc<str>),
     /// One immutable typed sequence literal allocated in the current actor heap.
     ManagedLiteral {
+        #[serde(with = "encoded_bytes")]
         encoded: Arc<[u8]>,
     },
     /// One checked actor-heap operation executed through the bounded managed callback.
     ManagedOperation {
+        #[serde(with = "encoded_bytes")]
         encoded: Arc<[u8]>,
         args: Vec<NativeExpr>,
     },
     /// One image-local callable paired with captures owned by the actor heap.
     MakeClosure {
+        #[serde(with = "encoded_bytes")]
         encoded: Arc<[u8]>,
         captures: Vec<NativeExpr>,
     },
     Param(usize),
     /// One fixed algebraic constructor with its canonical runtime layout.
     Construct {
+        #[serde(with = "descriptor")]
         descriptor: Arc<ManagedAggregateDescriptor>,
+        #[serde(with = "encoded_bytes")]
         encoded_layout: Arc<[u8]>,
         fields: Vec<NativeExpr>,
     },
@@ -285,7 +290,7 @@ impl NativeExpr {
 }
 
 /// VM-owned operation emitted when native code suspends.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum NativeTransitionOperation {
     Debug,
     Identity,
@@ -315,7 +320,7 @@ pub(crate) enum NativeTransitionOperation {
 }
 
 /// Arithmetic and comparison operations in the native scalar profile.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum NativeBinaryOperator {
     Add,
     Subtract,
@@ -333,4 +338,51 @@ pub(crate) enum NativeBinaryOperator {
     LessThanOrEqual,
     GreaterThan,
     GreaterThanOrEqual,
+}
+
+// Persist descriptors through their checked runtime encoding. Decoding goes
+// through layout validation, never through private runtime representation.
+mod descriptor {
+    use super::*;
+    use crate::runtime::native_image::managed::{decode_aggregate_layout, encode_aggregate_layout};
+
+    pub(super) fn serialize<S: serde::Serializer>(
+        value: &ManagedAggregateDescriptor,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let encoded = encode_aggregate_layout(value)
+            .map_err(|_| serde::ser::Error::custom("invalid layout"))?;
+        encoded_bytes::serialize(&encoded, serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Arc<ManagedAggregateDescriptor>, D::Error> {
+        let encoded = encoded_bytes::deserialize(deserializer)?;
+        decode_aggregate_layout(&encoded)
+            .map(Arc::new)
+            .map_err(|_| serde::de::Error::custom("invalid layout"))
+    }
+}
+
+pub(super) mod encoded_bytes {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use serde::Deserialize;
+
+    pub(in crate::compiler::native_ir) fn serialize<S: serde::Serializer>(
+        value: &[u8],
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(value))
+    }
+
+    pub(in crate::compiler::native_ir) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Arc<[u8]>, D::Error> {
+        STANDARD
+            .decode(<&str>::deserialize(deserializer)?)
+            .map(Arc::from)
+            .map_err(serde::de::Error::custom)
+    }
 }

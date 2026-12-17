@@ -1,0 +1,98 @@
+module tests.InlineTemplateRuntimeTest.
+
+import std.http.Response.
+import std.template.Template.
+
+template Heading from "./inline-heading.terl.html" {
+    title: String,
+}.
+
+heading(title: String): Template.Html ->
+    html {
+        <h1>
+            {title}
+        </h1>
+    }.
+
+@test
+pub function_and_local_match_external_escaping(): Bool ->
+    let label = "<Title & text>";
+    let fragment =
+        html {
+            <h1>
+                {label}
+            </h1>
+        };
+    let expected = Heading(title = label);
+    heading(label).to_string() == expected.to_string()
+        and fragment.to_string() == expected.to_string().
+
+button(enabled: Bool, title: String, count: Int): Template.Html ->
+    html {
+        <button disabled={enabled} title={title}>
+            {count}
+        </button>
+    }.
+
+@test
+pub attributes_and_text_use_their_own_contexts(): Bool ->
+    button(true, "A&B", 42).to_string() == "<button disabled title=\"A&amp;B\">42</button>"
+        and button(false, "x", 0).to_string() == "<button title=\"x\">0</button>".
+
+@test
+pub literal_int_and_bool_keep_scalar_renderers(): Bool ->
+    let count = 42;
+    let fragment =
+        html {
+            <b>
+                {count}
+            </b>
+            <button disabled={true}>
+                {false}
+            </button>
+        };
+    fragment.to_string() == "<b>42</b><button disabled>false</button>".
+
+template InlineHeading {
+    title: String,
+} -> html { <h1>{title}</h1> }.
+
+template Score {
+    count: Int = 3,
+} -> html { <div><b>{(count + 1) * 2}</b></div> }.
+
+@test
+pub declared_inline_heading_matches_external(): Bool ->
+    let title = "<Title & text>";
+    InlineHeading(title = title).to_string() == Heading(title = title).to_string().
+
+@test
+pub nested_slot_expression_uses_declared_default(): Bool ->
+    Score().to_string() == "<div><b>8</b></div>".
+
+template Layout {
+    content: Template.Html,
+} -> html { <section>{content}</section> }.
+
+struct Letter {
+    recipient: String,
+}.
+
+(letter: Letter) html(content: Template.Html): String ->
+    letter.recipient + content.to_string().
+
+greeting(name: String): Template.Html ->
+    Heading(title = name).
+
+@test
+pub template_calls_resolve_at_http_and_layout_boundaries(): Bool ->
+    let name = "<Tom>";
+    Response.html(Heading(title = name)) == Response.html(greeting(name))
+        and Response.html(Layout(content = Heading(title = name))) == Response.html(Template.trusted("<section><h1>&lt;Tom&gt;</h1></section>")).
+
+@test
+pub receiver_accepts_a_direct_template_or_typed_helper(): Bool ->
+    let letter = Letter(recipient = "Reader");
+    let name = "<Tom>";
+    letter.html(Heading(title = name)) == letter.html(greeting(name))
+        and letter.html(greeting(name)) == "Reader<h1>&lt;Tom&gt;</h1>".

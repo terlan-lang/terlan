@@ -60,7 +60,7 @@ fn imported_generic_constructors_emit_relative_type_imports() {
     else {
         panic!("record");
     };
-    fields[0].ty = crate::terlan_typeck::CoreType::Apply {
+    std::sync::Arc::make_mut(fields)[0].ty = crate::terlan_typeck::CoreType::Apply {
         constructor: "app.host.Identity.Identity".into(),
         args: vec![crate::terlan_typeck::CoreType::Int],
     };
@@ -92,7 +92,7 @@ fn imported_nominal_types_emit_relative_type_imports() {
     else {
         panic!("record type");
     };
-    fields[0].ty = crate::terlan_typeck::CoreType::List(Box::new(
+    std::sync::Arc::make_mut(fields)[0].ty = crate::terlan_typeck::CoreType::List(Box::new(
         crate::terlan_typeck::CoreType::Named("app.geometry.Coordinates.Coordinate".into()),
     ));
     let declarations = declarations::emit_core_module_to_typescript_declarations(&artifacts.core);

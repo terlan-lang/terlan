@@ -82,7 +82,6 @@ impl SpecializationBudget {
     }
 
     /// Returns the number of expansions admitted for test and diagnostics use.
-    #[cfg(test)]
     pub(super) fn consumed(&self) -> usize {
         self.consumed
     }

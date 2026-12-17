@@ -278,3 +278,27 @@ fn websocket_reservation_preserves_explicit_http_methods_and_head() {
             .is_some());
     }
 }
+
+#[test]
+fn websocket_reservation_outranks_only_broader_http_fallbacks() {
+    let mut fixture = Fixture::default();
+    fixture.websockets.push(WebSocketRoute {
+        module: "app.Socket".into(),
+        route: "/socket/:id".into(),
+        protocol: "chat".into(),
+        source: None,
+    });
+    for method in ["POST", "HEAD"] {
+        fixture.add(2, method, "/*");
+        fixture.add(0, method, "/socket/status");
+    }
+    fixture.validate();
+    for method in ["POST", "HEAD"] {
+        let table = fixture.table();
+        assert!(table.websocket_for_method(method, "/socket/1").is_some());
+        assert!(table
+            .websocket_for_method(method, "/socket/status")
+            .is_none());
+        assert!(table.websocket_for_method(method, "/other").is_none());
+    }
+}

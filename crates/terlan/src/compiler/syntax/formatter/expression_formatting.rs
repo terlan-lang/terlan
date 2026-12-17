@@ -46,12 +46,24 @@ pub(super) fn format_constructor_pattern(items: &[Pattern]) -> Option<String> {
     Some(format!("{name}({args})"))
 }
 
+fn format_field_key(key: &str, quoted: bool) -> std::borrow::Cow<'_, str> {
+    if quoted {
+        super::quoted_string_literal(key).into()
+    } else {
+        key.into()
+    }
+}
+
 /// Formats a record pattern field.
 ///
 /// Inputs: parsed pattern field. Output: `key: pattern` text. Transformation:
 /// recursively formats the field pattern value.
 pub(super) fn format_record_pattern_field(field: &MapField) -> String {
-    format!("{}: {}", field.key, format_pattern(&field.value))
+    format!(
+        "{}: {}",
+        format_field_key(&field.key, field.quoted),
+        format_pattern(&field.value)
+    )
 }
 
 /// Formats a map pattern field.
@@ -59,7 +71,11 @@ pub(super) fn format_record_pattern_field(field: &MapField) -> String {
 /// Inputs: parsed map pattern field. Output: `key: pattern` text.
 /// Transformation: recursively formats the field pattern value.
 pub(super) fn format_map_field(field: &MapField) -> String {
-    format!("{}: {}", field.key, format_pattern(&field.value))
+    format!(
+        "{}: {}",
+        format_field_key(&field.key, field.quoted),
+        format_pattern(&field.value)
+    )
 }
 
 /// Formats a map expression field.
@@ -67,7 +83,11 @@ pub(super) fn format_map_field(field: &MapField) -> String {
 /// Inputs: parsed map expression field. Output: `key: expr` text.
 /// Transformation: recursively formats the value expression.
 pub(super) fn format_map_expr_field(field: &MapExprField) -> String {
-    format!("{}: {}", field.key, format_field_value(&field.value, 0))
+    format!(
+        "{}: {}",
+        format_field_key(&field.key, field.quoted),
+        format_field_value(&field.value, 0)
+    )
 }
 
 /// Formats a template or record construction field.
@@ -282,13 +302,21 @@ fn rendered_type_arguments(type_args: &[TypeExpr]) -> String {
 }
 
 pub(super) fn format_assignment_child(expr: &Expr, indent: usize) -> String {
-    let requires_group = matches!(expr, Expr::Let { .. } | Expr::Sequence(_));
-    let rendered = if requires_group {
-        format_expr(expr, 0)
-    } else {
-        format_expr(expr, indent)
-    };
-    parenthesize_if_needed(rendered, requires_group)
+    // A case pyramid may become a multi-statement when/else. Group it
+    // exactly as the equivalent parsed binding on the first formatting pass.
+    if let Expr::Case { .. } = expr {
+        if let Some(grouped) = super::grouped_cases::format_as_grouped_refutable_when(expr, indent)
+        {
+            return format!("({grouped})");
+        }
+    }
+    match expr {
+        Expr::Let { else_clauses, .. } if !else_clauses.is_empty() => {
+            format!("({})", format_expr(expr, indent))
+        }
+        Expr::Let { .. } | Expr::Sequence(_) => format!("({})", format_expr(expr, 0)),
+        _ => format_expr(expr, indent),
+    }
 }
 
 fn format_clause_body(expr: &Expr, indent: usize) -> String {
@@ -373,7 +401,7 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                         .map(|field| {
                             format!(
                                 "{}: {}",
-                                field.key,
+                                format_field_key(&field.key, field.quoted),
                                 format_field_value(&field.value, indent + 1)
                             )
                         })
@@ -402,7 +430,7 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
                     .map(|field| {
                         format!(
                             "{}: {}",
-                            field.key,
+                            format_field_key(&field.key, field.quoted),
                             format_field_value(&field.value, indent + 1)
                         )
                     })

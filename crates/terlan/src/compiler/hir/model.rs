@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::terlan_syntax::span::Span;
 use crate::terlan_syntax::SyntaxExprOutput;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Public module interface used by downstream resolver/typecheck phases.
 ///
 /// Inputs: syntax-output module or decoded interface-bundle payload. Output:
@@ -27,16 +27,20 @@ pub struct ModuleInterface {
     pub traits: HashMap<String, TraitSignature>,
     pub trait_conformances: Vec<TraitConformanceSignature>,
     pub constructors: HashMap<String, Vec<ConstructorSignature>>,
+    #[serde(with = "callables")]
     pub functions: HashMap<(String, usize), FunctionSignature>,
+    #[serde(with = "callables")]
     pub function_overloads: HashMap<(String, usize), Vec<FunctionSignature>>,
     pub constants: HashMap<String, ConstantSignature>,
+    #[serde(with = "callables")]
     pub const_functions: HashMap<(String, usize), ConstFunctionSignature>,
+    #[serde(with = "callables")]
     pub expression_macros: HashMap<(String, usize), ExpressionMacroSignature>,
     pub valued_unions: HashMap<String, ValuedUnionSignature>,
     pub associated_constants: HashMap<String, ConstantSignature>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing expression macro signature.
 pub struct ExpressionMacroSignature {
     pub name: String,
@@ -47,7 +51,7 @@ pub struct ExpressionMacroSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing constant signature.
 pub struct ConstantSignature {
     pub name: String,
@@ -58,7 +62,7 @@ pub struct ConstantSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing const function signature.
 pub struct ConstFunctionSignature {
     pub name: String,
@@ -70,7 +74,7 @@ pub struct ConstFunctionSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing valued union signature.
 pub struct ValuedUnionSignature {
     pub name: String,
@@ -78,7 +82,7 @@ pub struct ValuedUnionSignature {
     pub arms: Vec<ValuedUnionArmSignature>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing valued union arm signature.
 pub struct ValuedUnionArmSignature {
     pub name: String,
@@ -100,14 +104,14 @@ pub struct ValuedUnionArmSignature {
 /// - Drops source spans and default expressions so imported modules can type
 ///   check and expand included struct shape without depending on implementation
 ///   source text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StructFieldSignature {
     pub name: String,
     pub annotation: String,
     pub is_private: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// Shape signature exported through a module interface.
 ///
 /// Inputs: public parse-preserved `shape` declaration. Output: source-shaped
@@ -120,13 +124,14 @@ pub struct ShapeSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Constructor signature exported through a module interface.
 ///
 /// Inputs: syntax-output constructor clause. Output: callable constructor
 /// signature. Transformation: records fixed parameters, optional vararg,
 /// return type, body summary, arity policy, visibility, and docs.
 pub struct ConstructorSignature {
+    pub parameter_bounds: Vec<(usize, String)>,
     pub name: String,
     pub type_params: Vec<String>,
     pub params: Vec<ParamSignature>,
@@ -139,7 +144,7 @@ pub struct ConstructorSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Function or receiver-method signature exported through an interface.
 ///
 /// Inputs: syntax-output function or receiver-method signature. Output:
@@ -158,7 +163,7 @@ pub struct FunctionSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Trait signature exported through an interface.
 ///
 /// Inputs: public syntax-output trait declaration. Output: trait methods and
@@ -173,7 +178,7 @@ pub struct TraitSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Data describing trait constant signature.
 pub struct TraitConstantSignature {
     pub annotation: String,
@@ -182,7 +187,7 @@ pub struct TraitConstantSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Trait method signature exported through an interface.
 ///
 /// Inputs: syntax-output trait method declaration. Output: method signature.
@@ -199,7 +204,7 @@ pub struct TraitMethodSignature {
     pub docs: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 /// Trait conformance fact exported through an interface.
 ///
 /// Inputs: declaration-site `implements` or explicit impl declaration. Output:
@@ -214,7 +219,9 @@ pub struct TraitConformanceSignature {
     pub public: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 /// Source form that introduced a trait conformance.
 ///
 /// Inputs: syntax declaration kind. Output: implements or explicit-impl tag.
@@ -225,7 +232,7 @@ pub enum TraitConformanceSource {
     ExplicitImpl,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 /// Parameter signature used by HIR interfaces.
 ///
 /// Inputs: syntax-output parameter. Output: name, normalized annotation, and
@@ -326,4 +333,35 @@ pub struct Diagnostic {
 /// for future resolver metadata.
 pub struct ResolveResult {
     pub module: ResolvedModule,
+}
+
+// JSON object keys cannot preserve (name, arity) tuples. Store the overloads
+// as sorted entries so no name mangling or iteration order enters the cache.
+mod callables {
+    use super::HashMap;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    type Key = (String, usize);
+
+    pub(super) fn serialize<S: Serializer, V: Serialize>(
+        values: &HashMap<Key, V>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut entries = values.iter().collect::<Vec<_>>();
+        entries.sort_unstable_by_key(|(key, _)| *key);
+        entries.serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+        deserializer: D,
+    ) -> Result<HashMap<Key, V>, D::Error> {
+        let entries = Vec::<(Key, V)>::deserialize(deserializer)?;
+        let mut result = HashMap::with_capacity(entries.len());
+        for (key, value) in entries {
+            if result.insert(key, value).is_some() {
+                return Err(serde::de::Error::custom("duplicate callable identity"));
+            }
+        }
+        Ok(result)
+    }
 }

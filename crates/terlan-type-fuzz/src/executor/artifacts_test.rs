@@ -161,15 +161,7 @@ fn checked_multi_module_replay_compares_interface_facts() {
     options.rss_limit_bytes = 1 << 30;
     let case = generate(17, &options, "test");
     write_case(root.path(), &case).expect("multi-module artifacts");
-    let cache = root.path().join("src").join(".terlan");
-    fs::create_dir(&cache).expect("interface cache");
-    for support in &case.support_sources {
-        let module = interface_roundtrip::support_modules(std::slice::from_ref(support))
-            .expect("support module")
-            .remove(0);
-        fs::write(cache.join(format!("{module}.typi")), &support.source)
-            .expect("support interface");
-    }
+    interface_roundtrip::prepare_bundle(root.path(), &case);
     run_and_record(root.path(), &case, Path::new("/bin/true"))
         .expect("source and interface consumers");
     assert!(
@@ -177,10 +169,10 @@ fn checked_multi_module_replay_compares_interface_facts() {
             .expect("interface evidence")
             .contains("source_and_interface_consumers_accepted")
     );
-    let module = interface_roundtrip::support_modules(&case.support_sources)
-        .expect("support modules")
-        .remove(0);
-    fs::remove_file(cache.join(format!("{module}.typi"))).expect("remove interface");
+    fs::remove_file(terlan_storage::interface_cache::path(
+        &root.path().join("src/.terlan"),
+    ))
+    .unwrap();
     assert!(run_and_record(root.path(), &case, Path::new("/bin/true"))
         .unwrap_err()
         .contains("copy interface round-trip input"));
@@ -206,6 +198,7 @@ fn batched_interface_comparison_honors_deadlines_and_failures() {
     let case = generate(17, &options, "test");
     let directory = options.out_dir.join(&case.manifest.case_id);
     write_case(&directory, &case).expect("case artifacts");
+    interface_roundtrip::prepare_bundle(&directory, &case);
     let mut calls = 0;
     let mut elapsed = || {
         calls += 1;
@@ -232,14 +225,6 @@ fn batched_interface_comparison_honors_deadlines_and_failures() {
             "case \"$PWD\" in\n",
             "  *.interface-roundtrip-*) exit 1 ;;\n",
             "esac\n",
-            "find . -path '*/src/*' -name '*.terl' -type f | while read -r source; do\n",
-            "  module=$(sed -n 's/^module \\([^ ]*\\)\\.$/\\1/p' \"$source\")\n",
-            "  [ -n \"$module\" ] || continue\n",
-            "  project=${source%%/src/*}\n",
-            "  mkdir -p \"$project/.terlan\" \"$project/src/.terlan\"\n",
-            "  cp \"$source\" \"$project/.terlan/$module.typi\"\n",
-            "  cp \"$source\" \"$project/src/.terlan/$module.typi\"\n",
-            "done\n",
         ),
     )
     .expect("compiler fixture");
@@ -273,19 +258,12 @@ fn batched_package_comparison_honors_deadlines_and_failures() {
     let case = generate(17, &options, "test");
     let directory = options.out_dir.join(&case.manifest.case_id);
     write_case(&directory, &case).expect("case artifacts");
+    interface_roundtrip::prepare_bundle(&directory, &case);
     let compiler = root.path().join("compiler");
     fs::write(
         &compiler,
         concat!(
             "#!/bin/sh\n",
-            "find . -path '*/src/*' -name '*.terl' -type f | while read -r source; do\n",
-            "  module=$(sed -n 's/^module \\([^ ]*\\)\\.$/\\1/p' \"$source\")\n",
-            "  [ -n \"$module\" ] || continue\n",
-            "  project=${source%%/src/*}\n",
-            "  mkdir -p \"$project/.terlan\" \"$project/src/.terlan\"\n",
-            "  cp \"$source\" \"$project/.terlan/$module.typi\"\n",
-            "  cp \"$source\" \"$project/src/.terlan/$module.typi\"\n",
-            "done\n",
             "case \"$PWD\" in\n",
             "  *.package-roundtrip-*/consumer) exit 1 ;;\n",
             "esac\n",
@@ -410,7 +388,7 @@ fn replay_rejects_schema_and_source_drift() {
     let root = tempfile::tempdir().expect("temporary fuzz root");
     let case = generate(0, &test_options(5), "test");
     write_case(root.path(), &case).expect("write");
-    fs::write(root.path().join(CASE_SOURCE_FILE), "changed").expect("change source");
+    fs::write(root.path().join(case.entry_source()), "changed").expect("change source");
     assert!(verify_case(root.path(), &case)
         .unwrap_err()
         .contains("drifted"));
@@ -431,8 +409,8 @@ fn replay_rejects_schema_and_source_drift() {
     let manifest = fs::read_to_string(root.path().join("case.toml"))
         .expect("manifest")
         .replace(
-            "terlan.type-fuzz-generator.v6",
             "terlan.type-fuzz-generator.v7",
+            "terlan.type-fuzz-generator.v8",
         );
     fs::write(root.path().join("case.toml"), manifest).expect("future generator");
     assert!(replay(root.path(), Path::new("missing-compiler"))
@@ -464,7 +442,11 @@ fn corpus_check_replays_sorted_cases_and_rejects_invalid_roots() {
     write_case(&root.path().join("a-case"), &first).expect("first case");
     check_corpus(root.path(), Path::new("missing-compiler")).expect("valid corpus");
 
-    fs::write(root.path().join("z-case").join(CASE_SOURCE_FILE), "drifted").expect("corrupt case");
+    fs::write(
+        root.path().join("z-case").join(second.entry_source()),
+        "drifted",
+    )
+    .expect("corrupt case");
     assert!(check_corpus(root.path(), Path::new("missing-compiler"))
         .unwrap_err()
         .contains("drifted"));
@@ -496,11 +478,12 @@ fn disabled_oracle_run_can_be_replayed_offline() {
     };
     generate_run(&options, Path::new("missing-compiler"), "test").expect("generate run");
     let case = generate(1, &options, "test");
+    let entry = case.entry_source();
     let directory = root.path().join(case.manifest.case_id);
     let names = [
         PROJECT_MANIFEST_FILE,
         PROJECT_SOURCE_ROOT_MARKER,
-        CASE_SOURCE_FILE,
+        entry.as_str(),
         "replay.terl",
         "case.toml",
         "expected.json",
@@ -644,14 +627,7 @@ fn checked_cases_share_bounded_compiler_batches() {
                 "#!/bin/sh\n",
                 "printf 'launch\\n' >> {}\n",
                 "grep -R -q 'pub broken(' . && exit 1\n",
-                "find . -path '*/src/*' -name '*.terl' -type f | while read -r source; do\n",
-                "  module=$(sed -n 's/^module \\([^ ]*\\)\\.$/\\1/p' \"$source\")\n",
-                "  [ -n \"$module\" ] || continue\n",
-                "  project=${{source%%/src/*}}\n",
-                "  mkdir -p \"$project/.terlan\" \"$project/src/.terlan\"\n",
-                "  cp \"$source\" \"$project/.terlan/$module.typi\"\n",
-                "  cp \"$source\" \"$project/src/.terlan/$module.typi\"\n",
-                "done\n",
+                "mkdir -p src/.terlan; test -f src/.terlan/interfaces.typi || printf stable > src/.terlan/interfaces.typi\n",
             ),
             launches.display()
         ),
@@ -669,6 +645,7 @@ fn checked_cases_share_bounded_compiler_batches() {
         cpu_limit_ms: 5_000,
         ..RunOptions::default()
     };
+    interface_roundtrip::prepare_batch(&options);
     generate_run(&options, &compiler, "test").expect("batched run");
     assert_eq!(
         fs::read_to_string(launches)

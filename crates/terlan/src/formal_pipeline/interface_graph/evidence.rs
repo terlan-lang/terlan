@@ -4,6 +4,7 @@
 use super::{source_directory, SourceInterfaceGraph};
 use crate::commands::artifacts::collect_syntax_dependency_hashes;
 use crate::commands::interface_cache::read_all_interfaces;
+use crate::commands::source_libraries::SourceLookup;
 use crate::formal_pipeline::{interface_loading, EMBEDDED_STD_INTERFACES};
 use crate::terlan_hir::ModuleInterface;
 use crate::terlan_syntax::SyntaxModuleOutput;
@@ -46,8 +47,11 @@ fn embedded() -> Hash {
     })
 }
 
-pub(in crate::formal_pipeline) fn provider(name: &str, active: &Path) -> Option<(PathBuf, String)> {
-    let path = crate::commands::source_libraries::imported_std_source_path(name, active)?;
+pub(in crate::formal_pipeline) fn provider(
+    name: &str,
+    lookup: &mut SourceLookup<'_>,
+) -> Option<(PathBuf, String)> {
+    let path = lookup.resolve(name)?;
     let text = std::fs::read_to_string(&path).ok()?;
     Some((path, text))
 }
@@ -98,11 +102,12 @@ impl Inputs {
     }
 
     fn providers_match(&self, active: &Path) -> bool {
+        let mut lookup = SourceLookup::new(active);
         self.providers.iter().all(|(name, expected)| {
             // Replay module lookups, never paths supplied by the cache.
             name.split('.').all(|part| {
                 !part.is_empty() && part.chars().all(|c| c == '_' || c.is_alphanumeric())
-            }) && provider_digest(provider(name, active).as_ref()) == *expected
+            }) && provider_digest(provider(name, &mut lookup).as_ref()) == *expected
         })
     }
 }
@@ -133,6 +138,65 @@ impl Directory<'_> {
                     .iter()
                     .map(|(path, syntax)| (path.as_path(), syntax)),
             )
+    }
+
+    /// Resolve imported trait headers before comparing directory signatures.
+    /// A bare trait parameter and an omitted implementation owner are both
+    /// elaborated by HIR. Neither form can be inferred from a consumer alone.
+    pub(crate) fn trait_interfaces(&self) -> HashMap<String, ModuleInterface> {
+        let mut traits = HashMap::new();
+        let mut record = |syntax: &SyntaxModuleOutput| {
+            if syntax.declarations.iter().any(|decl| {
+                matches!(
+                    decl.payload,
+                    crate::terlan_syntax::SyntaxDeclarationPayload::Trait { .. }
+                )
+            }) {
+                traits.insert(
+                    syntax.module_name.clone(),
+                    crate::terlan_hir::syntax_module_output_to_interface(syntax),
+                );
+            }
+        };
+        // Only directly referenced standard providers can supply a name in
+        // the source signature. Respect shipped sources before embedded ones.
+        if let Some((first, _, _)) = self.local.first() {
+            let mut lookup = SourceLookup::new(first);
+            let required = self
+                .local
+                .iter()
+                .flat_map(|(_, _, syntax)| interface_loading::source_dependency_modules(syntax))
+                .filter(|name| name.starts_with("std."))
+                .collect::<BTreeSet<_>>();
+            for name in required {
+                let shipped = provider(&name, &mut lookup).and_then(|(path, text)| {
+                    crate::formal_pipeline::source_artifacts::parse(
+                        self.cache,
+                        &path.to_string_lossy(),
+                        &text,
+                    )
+                    .ok()
+                    .filter(|syntax| syntax.module_name == name)
+                });
+                if let Some(syntax) = shipped.or_else(|| {
+                    let embedded = EMBEDDED_STD_INTERFACES
+                        .iter()
+                        .find(|entry| entry.module == name && !entry.namespace)?;
+                    crate::formal_pipeline::source_artifacts::parse(
+                        self.cache,
+                        &format!("{name}.terl"),
+                        embedded.source,
+                    )
+                    .ok()
+                }) {
+                    record(&syntax);
+                }
+            }
+        }
+        for (_, syntax) in self.sources() {
+            record(syntax);
+        }
+        traits
     }
 
     fn collect(&self, inputs: &mut Inputs) -> SourceInterfaceGraph {

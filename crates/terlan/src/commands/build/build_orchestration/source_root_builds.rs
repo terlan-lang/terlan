@@ -22,13 +22,23 @@ static NEXT_BUILD_OUTPUT_TEMPORARY_ID: AtomicU64 = AtomicU64::new(0);
 pub(in crate::commands::build) fn terlan_vm_source_roots_for_directory(
     dir: &Path,
 ) -> Result<Vec<source_roots::SourceRootBuildUnit>, String> {
+    directory_source_roots(dir, resolve_project_build_roots)
+}
+
+pub(in crate::commands::build) fn directory_source_roots(
+    dir: &Path,
+    resolve: fn(
+        &Path,
+        &project_manifest::ProjectManifest,
+    ) -> Result<metadata::ProjectBuildRoots, String>,
+) -> Result<Vec<source_roots::SourceRootBuildUnit>, String> {
     let manifest_path = project_manifest_path(dir);
     if manifest_path.is_file() {
         let manifest = project_manifest::read_project_manifest(&manifest_path)?;
         if let Some(message) = reserved_project_artifact_build_error(&manifest) {
             return Err(message);
         }
-        let roots = resolve_project_build_roots(dir, &manifest)?;
+        let roots = resolve(dir, &manifest)?;
         return Ok(roots
             .source_roots
             .into_iter()
@@ -66,7 +76,7 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
     let entry_module = project_main_module(source_roots);
     let prepared = match entry_module.as_deref() {
         Some(entry) => prepare_source_roots_build_for_entry(source_roots, state, entry),
-        None => source_root_package_closure(source_roots)
+        None => source_root_package_closure(source_roots, Some(state))
             .map_err(|message| {
                 eprintln!("{message}");
                 ExitCode::from(1)
@@ -110,8 +120,9 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
 pub(in crate::commands::build) fn source_root_entry_closure(
     source_roots: &[source_roots::SourceRootBuildUnit],
     entry_module: &str,
+    state: Option<&CliState>,
 ) -> Result<Vec<PathBuf>, String> {
-    let selected = source_root_import_closure(source_roots, vec![entry_module.to_string()])?;
+    let selected = source_root_import_closure(source_roots, vec![entry_module.to_string()], state)?;
     if selected.is_empty() {
         return Err(format!(
             "application entry module `{entry_module}` is absent from configured source roots"
@@ -124,6 +135,7 @@ pub(in crate::commands::build) fn source_root_entry_closure(
 pub(in crate::commands::build) fn source_root_import_closure(
     source_roots: &[source_roots::SourceRootBuildUnit],
     initial_imports: Vec<String>,
+    state: Option<&CliState>,
 ) -> Result<Vec<PathBuf>, String> {
     let mut modules = Vec::new();
     for root in source_roots {
@@ -139,18 +151,44 @@ pub(in crate::commands::build) fn source_root_import_closure(
         }
     }
     let modules = SourceModuleIndex::new(modules).map_err(|error| error.to_string())?;
+    // Persist source declarations only. Each invocation rebuilds the index,
+    // resolves optional providers and rejects duplicate module identities.
+    let started = std::time::Instant::now();
+    let cache = state.and_then(source_roots::incremental_source_cache);
+    let mut scan = cache.as_ref().map(|cache| cache.scan());
+    let mut hits = 0usize;
     let selected = modules.transitive_closure(initial_imports, &mut |module| {
         let path = module.path.to_string_lossy();
         let source = crate::support::read_file(&path)?;
-        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
-            .map_err(|error| {
-                format!(
-                    "cannot parse reachable application module `{}`: {error:?}",
-                    module.identity
-                )
-            })?;
-        Ok(crate::commands::source_layout::syntax_module_source_provider_identities(&syntax))
+        let diagnostic = |error: crate::terlan_syntax::ebnf::EbnfCompileError| {
+            format!(
+                "cannot parse reachable application module `{}`: {error:?}",
+                module.identity
+            )
+        };
+        let Some(scan) = scan.as_mut() else {
+            let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
+                .map_err(diagnostic)?;
+            return Ok(
+                crate::commands::source_layout::syntax_module_source_provider_identities(&syntax),
+            );
+        };
+        let (imports, status) =
+            crate::formal_pipeline::FrontierInputs::cached_imports(scan, &module.path, &source)
+                .map_err(diagnostic)?;
+        hits += usize::from(status == terlan_source_cache::CacheStatus::Hit);
+        Ok(imports)
     })?;
+    if let Some(scan) = scan {
+        scan.finish();
+    }
+    if state.is_some_and(|state| state.timings) {
+        eprintln!(
+            "terlc timing: vm.import-closure: modules={} hits={hits} elapsed={}ms",
+            selected.len(),
+            started.elapsed().as_millis()
+        );
+    }
     Ok(selected.into_iter().map(|module| module.path).collect())
 }
 
@@ -168,6 +206,7 @@ pub(in crate::commands::build) fn source_root_import_closure(
 ///   plain-directory behavior of selecting every discovered source.
 pub(in crate::commands::build) fn source_root_package_closure(
     source_roots: &[source_roots::SourceRootBuildUnit],
+    state: Option<&CliState>,
 ) -> Result<Vec<PathBuf>, String> {
     let Some(root_package) = source_roots
         .last()
@@ -193,7 +232,7 @@ pub(in crate::commands::build) fn source_root_package_closure(
             );
         }
     }
-    source_root_import_closure(source_roots, initial_modules)
+    source_root_import_closure(source_roots, initial_modules, state)
 }
 
 /// Prepares only the project sources reachable from an executable entry.
@@ -202,10 +241,11 @@ pub(in crate::commands::build) fn prepare_source_roots_build_for_entry(
     state: &CliState,
     entry_module: &str,
 ) -> Result<(Vec<PathBuf>, CliState), ExitCode> {
-    let files = source_root_entry_closure(source_roots, entry_module).map_err(|message| {
-        eprintln!("{message}");
-        ExitCode::from(1)
-    })?;
+    let files =
+        source_root_entry_closure(source_roots, entry_module, Some(state)).map_err(|message| {
+            eprintln!("{message}");
+            ExitCode::from(1)
+        })?;
     prepare_selected_source_roots_build(source_roots, state, files)
 }
 

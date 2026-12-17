@@ -8,6 +8,11 @@ use super::invocation::AotHandlerInvocationStep;
 use super::{finish_immediate_step, AotHandlerRuntime, LocalImmediateShard};
 use crate::commands::serve::handler::request_materialization::vm_request_descriptor_owned;
 
+enum WaitPolicy {
+    HttpMailbox,
+    ChannelSetup,
+}
+
 impl AotHandlerRuntime {
     /// Executes a source HTTP export through protocol-owned suspend/resume.
     pub(in crate::commands::serve) async fn execute_suspendable_http_response(
@@ -18,7 +23,7 @@ impl AotHandlerRuntime {
     ) -> Result<ReplValue, String> {
         self.require_module(module)?;
         let step = self.begin_request_invocation(module, function, args)?;
-        Self::finish_suspendable_step(step)
+        Self::finish_suspendable_step(step, WaitPolicy::HttpMailbox)
             .await
             .map_err(Into::into)
     }
@@ -30,19 +35,31 @@ impl AotHandlerRuntime {
         args: Vec<ReplValue>,
     ) -> VmRuntimeResult<ReplValue> {
         let step = self.begin_callable_invocation(module, callable, args)?;
-        Self::finish_suspendable_step(step).await
+        Self::finish_suspendable_step(step, WaitPolicy::HttpMailbox).await
+    }
+
+    /// Setup must finish before the channel can deliver external events.
+    pub(in crate::commands::serve) async fn execute_channel_setup(
+        &self,
+        module: &str,
+        callable: &ReplValue,
+        args: Vec<ReplValue>,
+    ) -> VmRuntimeResult<ReplValue> {
+        let step = self.begin_callable_invocation(module, callable, args)?;
+        Self::finish_suspendable_step(step, WaitPolicy::ChannelSetup).await
     }
 
     async fn finish_suspendable_step(
         mut step: AotHandlerInvocationStep,
+        policy: WaitPolicy,
     ) -> VmRuntimeResult<ReplValue> {
         loop {
             step = match Self::advance_suspendable_step(step).await? {
                 AotHandlerInvocationStep::Complete(value) => return Ok(value),
-                // Ordinary HTTP receives wait on their actor mailbox. Channel callbacks
-                // use advance_suspendable_step directly and retain their external wakes.
+                // Only ordinary HTTP receives can use the actor mailbox here.
                 AotHandlerInvocationStep::Waiting(invocation)
-                    if invocation.has_protocol_owner() =>
+                    if matches!(policy, WaitPolicy::HttpMailbox)
+                        && invocation.has_protocol_owner() =>
                 {
                     invocation.resume_from_mailbox().await?
                 }

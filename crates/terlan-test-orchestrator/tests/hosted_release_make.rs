@@ -30,11 +30,15 @@ const GOALS: [&str; 10] = [
     "terlan-compiler-bootstrap",
 ];
 
-const LEAVES: [&str; 11] = [
+const LEAVES: [&str; 15] = [
     "compiler-bootstrap",
     "matrix-bootstrap",
     "repository-bootstrap",
     "self-test",
+    "ReleaseChecksumsTest.terl",
+    "ReleasePackageTest.terl",
+    "LinuxCompatibilityTest.terl",
+    "ReleaseCleanupTest.terl",
     "aggregate",
     "release-artifact-set",
     "multicore-release-self-test",
@@ -91,6 +95,9 @@ fn fixture() -> Fixture {
         r#"#!/bin/sh
 set -eu
 role=$1
+if [ "$role" = test ]; then
+  role=${2##*/}
+fi
 mkdir "seen/$role"
 case "$role" in
   compiler-bootstrap) ;;
@@ -115,6 +122,17 @@ case "$role" in
     test -d passed/self-test
     test -d passed/tsan-self-test
     ;;
+  ReleaseChecksumsTest.terl)
+    test -d passed/self-test
+    test "${3##*/}" = SelfTest.terl
+    ;;
+  ReleasePackageTest.terl)
+    test -d passed/ReleaseChecksumsTest.terl
+    test "$TERLAN_RELEASE_TEST_COMPILER" = "$PWD/worker"
+    ;;
+  LinuxCompatibilityTest.terl|ReleaseCleanupTest.terl)
+    test -d passed/ReleasePackageTest.terl
+    ;;
   self-test|tsan-self-test|multicore-release-self-test)
     test -d passed/matrix-bootstrap
     ;;
@@ -134,6 +152,7 @@ mkdir "passed/$role"
     let source = support::read_make_sources();
     let mut make = String::from(
         "TERLAN_TVM_CONTRACT_BOOTSTRAP := terlan-tvm-platform-matrix-bootstrap\n\
+         TERLAN_BOOTSTRAP_COMPILER := ./worker\n\
          TERLAN_TVM_CONTRACT_CHECK := ./worker\n\
          TERLAN_TVM_PLATFORM_MATRIX := ./worker\n\
          TERLAN_TVM_PLATFORM_MATRIX_IMAGE := target/verifier.tvm\n\

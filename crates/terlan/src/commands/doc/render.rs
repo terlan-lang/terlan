@@ -45,6 +45,7 @@ struct SyntaxTraitImplDocumentation<'a> {
 }
 
 pub(super) struct SyntaxCallableDocumentation<'a> {
+    pub(super) generic_params: &'a [String],
     pub(super) name: &'a str,
     pub(super) params: &'a [SyntaxParamOutput],
     pub(super) return_type: &'a SyntaxTypeOutput,
@@ -305,6 +306,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
         .filter_map(|decl| match &decl.payload {
             SyntaxDeclarationPayload::Function {
                 name,
+                generic_params,
                 params,
                 return_type,
                 is_public,
@@ -313,6 +315,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
             } if *is_public => Some((
                 decl.docs.as_slice(),
                 name,
+                generic_params,
                 params,
                 return_type,
                 is_public,
@@ -324,12 +327,15 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
         .collect();
     if !functions.is_empty() {
         out.push_str("## Functions\n\n");
-        for (docs, name, params, return_type, is_public, is_macro, is_pure) in functions {
+        for (docs, name, generic_params, params, return_type, is_public, is_macro, is_pure) in
+            functions
+        {
             render_syntax_function_decl_docs_markdown(
                 &mut out,
                 docs,
                 SyntaxCallableDocumentation {
                     name,
+                    generic_params,
                     params,
                     return_type,
                     is_public: *is_public,
@@ -347,6 +353,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
             SyntaxDeclarationPayload::Method {
                 receiver,
                 name,
+                generic_params,
                 params,
                 return_type,
                 is_public,
@@ -355,6 +362,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
                 decl.docs.as_slice(),
                 receiver,
                 name,
+                generic_params,
                 params,
                 return_type,
                 is_public,
@@ -365,13 +373,16 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
         .collect();
     if !methods.is_empty() {
         out.push_str("## Receiver Methods\n\n");
-        for (docs, receiver, name, params, return_type, is_public, is_pure) in methods {
+        for (docs, receiver, name, generic_params, params, return_type, is_public, is_pure) in
+            methods
+        {
             render_syntax_method_decl_docs_markdown(
                 &mut out,
                 docs,
                 receiver,
                 SyntaxCallableDocumentation {
                     name,
+                    generic_params,
                     params,
                     return_type,
                     is_public: *is_public,
@@ -529,6 +540,7 @@ fn render_syntax_declaration_doc_json(
         ),
         SyntaxDeclarationPayload::Function {
             name,
+            generic_params,
             params,
             return_type,
             is_public,
@@ -540,12 +552,19 @@ fn render_syntax_declaration_doc_json(
             *is_public,
             render_purity_marked_signature(
                 declaration_is_compiler_pure(declaration, known_pure),
-                render_function_signature(name, params, return_type, *is_public, *is_macro),
+                render_function_signature(
+                    &callable_name(name, generic_params),
+                    params,
+                    return_type,
+                    *is_public,
+                    *is_macro,
+                ),
             ),
         ),
         SyntaxDeclarationPayload::Method {
             receiver,
             name,
+            generic_params,
             params,
             return_type,
             is_public,
@@ -556,7 +575,13 @@ fn render_syntax_declaration_doc_json(
             *is_public,
             render_purity_marked_signature(
                 declaration_is_compiler_pure(declaration, known_pure),
-                render_method_signature(receiver, name, params, return_type, *is_public),
+                render_method_signature(
+                    receiver,
+                    &callable_name(name, generic_params),
+                    params,
+                    return_type,
+                    *is_public,
+                ),
             ),
         ),
         SyntaxDeclarationPayload::Trait {
@@ -644,13 +669,18 @@ fn render_syntax_declaration_doc_json(
     Some(rendered)
 }
 
+/// Include declaration-specific type parameters in signatures while keeping lookup names stable.
+fn callable_name(name: &str, generic_params: &[String]) -> String {
+    if generic_params.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}[{}]", generic_params.join(", "))
+    }
+}
+
 /// Render the receiver in its declared position for every documentation format.
 fn impl_method_signature(method: &SyntaxImplMethodOutput) -> String {
-    let name = if method.generic_params.is_empty() {
-        method.name.clone()
-    } else {
-        format!("{}[{}]", method.name, method.generic_params.join(", "))
-    };
+    let name = callable_name(&method.name, &method.generic_params);
     if method.has_receiver {
         if let Some((receiver, params)) = method.params.split_first() {
             return render_method_signature(receiver, &name, params, &method.return_type, false);
@@ -941,6 +971,7 @@ fn render_syntax_function_decl_docs_markdown(
 ) {
     let SyntaxCallableDocumentation {
         name,
+        generic_params,
         params,
         return_type,
         is_public,
@@ -951,7 +982,13 @@ fn render_syntax_function_decl_docs_markdown(
     out.push_str("```terlan\n");
     out.push_str(&render_purity_marked_signature(
         is_pure,
-        render_function_signature(name, params, return_type, is_public, is_macro),
+        render_function_signature(
+            &callable_name(name, generic_params),
+            params,
+            return_type,
+            is_public,
+            is_macro,
+        ),
     ));
     out.push_str("\n```\n\n");
 }

@@ -338,9 +338,12 @@ pub(super) fn lower_constructor(
     let children = without_annotations(node);
     let parameter_count = metadata_count(node, "params");
     let (name, is_public, _, _) = declaration_identity(node);
-    let clauses = children[parameter_count..]
+    let clause_nodes = &children[parameter_count..];
+    let docs_by_clause = super::data::member_docs(context, node, clause_nodes);
+    let clauses = clause_nodes
         .iter()
-        .map(|clause| {
+        .zip(docs_by_clause)
+        .map(|(clause, docs)| {
             let count = metadata_count(clause, "params");
             let params = clause.children[..count]
                 .iter()
@@ -348,6 +351,7 @@ pub(super) fn lower_constructor(
                 .collect::<LalrpopLoweringResult<Vec<_>>>()?;
             validate_constructor_parameters(context, clause, &params)?;
             Ok(ConstructorClause {
+                docs,
                 params,
                 return_type: context.type_expression(&clause.children[count]),
                 body: context.expression(&clause.children[count + 1])?,

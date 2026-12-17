@@ -59,6 +59,52 @@ fn selected_transparent_alias_uses_provider_identity_in_core_signatures() {
 }
 
 #[test]
+fn selected_callback_alias_keeps_its_provider_across_name_collisions() {
+    use crate::terlan_hir::{
+        resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    };
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+
+    let interfaces = [
+        "module std.http.Router.\npub type Handler = (String) -> String.\n",
+        "module fixture.Commands.\npub type Handler[S] = (S, List[String]) -> Int.\n",
+    ]
+    .map(|source| {
+        let provider = parse_module_as_syntax_output(source).unwrap();
+        (
+            provider.module_name.clone(),
+            syntax_module_output_to_interface(&provider),
+        )
+    })
+    .into_iter()
+    .collect();
+    let consumer = parse_module_as_syntax_output(
+        r#"module fixture.Consumer.
+import std.http.Router.Handler.
+import fixture.Commands.
+pub struct Route { handler: Handler, name: String }.
+pub constructor Route {
+    (handler: Handler): Route -> Route {handler: handler, name: ""}
+}.
+pub keep(value: Handler): Handler -> value.
+"#,
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+    let core = super::super::lower_syntax_module_output_to_core(&consumer, &resolved);
+    let keep = core.functions.iter().find(|f| f.name == "keep").unwrap();
+    let callback = CoreType::Named("std.http.Router.Handler".into());
+    assert_eq!(keep.params[0].core_ty, Some(callback.clone()));
+    let route = core
+        .constructors
+        .iter()
+        .find(|c| c.name == "Route")
+        .unwrap();
+    assert_eq!(route.params[0].core_ty, Some(callback.clone()));
+    assert_eq!(keep.core_return_type, Some(callback));
+}
+
+#[test]
 fn unrenamed_standard_alias_keeps_structural_core_identity() {
     let provider = crate::terlan_syntax::parse_module_as_syntax_output(
         "module std.core.Option.\npub type None.\npub type Some[T] = {Atom[\"some\"], T}.\npub type Option[T] = None | Some[T].\n",

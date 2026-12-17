@@ -91,8 +91,11 @@ pub(super) fn member_arity(expr: &SyntaxExprOutput) -> Option<usize> {
     })
 }
 
+pub(super) mod inline_html;
+
 #[derive(Default)]
 pub(crate) struct ReceiverCalls {
+    html: inline_html::Blocks,
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
     member_arities: HashMap<MemberSite, Option<usize>>,
     trait_providers: HashMap<CallSite, Option<String>>,

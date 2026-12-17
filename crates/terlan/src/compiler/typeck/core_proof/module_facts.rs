@@ -171,8 +171,12 @@ pub(crate) fn merge_core_imports(imports: &mut Vec<CoreImport>, extra: Vec<CoreI
 ///   visibility. Negative facts remain type-checking evidence and are omitted
 ///   because they have no executable implementation body.
 pub(crate) fn core_syntax_trait_conformances(
+    module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> Vec<CoreTraitConformance> {
+    use super::super::interface_contract::{receiver_parameters, signature_type_names};
+
+    let mut names = None;
     let mut conformances = resolved
         .interface
         .trait_conformances
@@ -180,6 +184,18 @@ pub(crate) fn core_syntax_trait_conformances(
         .filter(|conformance| !conformance.is_negative)
         .map(|conformance| CoreTraitConformance {
             trait_ref: normalize_trait_type_text(&conformance.trait_ref),
+            generic_params: {
+                // A concrete owner can implement a trait over a generic input.
+                // Keep those binders before aliases lose their source spelling.
+                let names = names.get_or_insert_with(|| signature_type_names(module, resolved));
+                let mut params = conformance
+                    .generic_params
+                    .iter()
+                    .map(|param| normalize_type_param_name(param))
+                    .collect::<Vec<_>>();
+                params.extend(receiver_parameters(&conformance.trait_ref, names, &params));
+                params
+            },
             for_type: normalize_trait_type_text(&conformance.for_type),
             source: match conformance.source {
                 crate::terlan_hir::TraitConformanceSource::Implements => {
@@ -197,6 +213,7 @@ pub(crate) fn core_syntax_trait_conformances(
         left.trait_ref
             .cmp(&right.trait_ref)
             .then_with(|| left.for_type.cmp(&right.for_type))
+            .then_with(|| left.generic_params.cmp(&right.generic_params))
             .then_with(|| format!("{:?}", left.source).cmp(&format!("{:?}", right.source)))
             .then_with(|| left.public.cmp(&right.public))
     });

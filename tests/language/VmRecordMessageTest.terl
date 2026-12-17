@@ -1,0 +1,31 @@
+module tests.language.VmRecordMessageTest.
+
+import std.vm.Process.{Process}.
+import std.vm.{Message, Process}.
+
+type Request = {reply: Process[Int], delay: Int, value: Int}.
+
+/**
+ * Project the payload on both sides of a suspension.
+ */
+pub spawn_811(): Unit ->
+    let task = Message.unwrap[Request](Process.receive[Request]());
+    _ <- Process.sleep(Process.timer(task.delay));
+    Process.send[Int](task.reply, Message.wrap[Int](task.value + 1)).
+
+@test
+pub local_actor_message(): Bool ->
+    let worker = Process.entry[Request](811).spawn();
+    let task = {reply: Process.current[Int](), delay: 1, value: 41};
+    _ <- Process.send[Request](worker, Message.wrap[Request](task));
+    Message.unwrap[Int](Process.receive[Int]()) == 42.
+
+@test
+pub inline_actor_message(): Bool ->
+    let worker = Process.entry[Request](811).spawn();
+    _ <-
+        Process.send[Request](
+            worker,
+            Message.wrap[Request]({reply: Process.current[Int](), delay: 1, value: 22}),
+        );
+    Message.unwrap[Int](Process.receive[Int]()) == 23.

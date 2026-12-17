@@ -12,7 +12,7 @@ mod helpers;
 mod source_values;
 mod validation;
 
-pub(super) use evaluated::discover_web_route_manifest_from_sources;
+pub(super) use evaluated::{discover_in_workspace, discover_web_route_manifest_from_sources};
 pub(super) use terlan_http_native::manifest::Routes as WebRouteManifestRows;
 
 use helpers::{route_source_context, source_span_for_expr, WebRouteSourceContext};

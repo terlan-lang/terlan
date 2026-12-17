@@ -154,6 +154,12 @@ pub(super) fn process_transition(
                 None,
             ))
         }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortOpen) => {
+            fixed_transition(call, 69, 1, None)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortClose) => {
+            fixed_transition(call, 70, 1, None)
+        }
         CoreIntrinsicId::Runtime(capability) => capability_transition(call, capability),
         CoreIntrinsicId::NativeOperation {
             operation,
@@ -360,14 +366,27 @@ fn capability_transition(
         CoreRuntimeCapability::HashAuditLabeledFilePatterns => (57, 3),
         CoreRuntimeCapability::GitSourceTreeIdentity => (53, 1),
     };
+    fixed_transition(call, tag, arity, Some(capability))
+}
+
+fn fixed_transition(
+    call: &crate::terlan_typeck::CoreIntrinsicCall,
+    tag: i64,
+    arity: usize,
+    capability: Option<&CoreRuntimeCapability>,
+) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
     let result = native_type(Some(&call.return_type), &call.return_type.contract_text())?;
     (call.args.len() == arity).then(|| {
         let mut arguments = vec![CoreExpr::Int(tag)];
         arguments.extend(typed_transition_metadata(result));
         arguments.extend(
-            call.args.iter().enumerate().map(|(index, argument)| {
-                capability_collection_argument(capability, index, argument)
-            }),
+            call.args
+                .iter()
+                .enumerate()
+                .map(|(index, argument)| match capability {
+                    Some(capability) => capability_collection_argument(capability, index, argument),
+                    None => argument.clone(),
+                }),
         );
         (
             NativeTransitionOperation::Capability,

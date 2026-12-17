@@ -126,7 +126,7 @@ where
             self.context.clone(),
             Some(self.work.clone()),
             self.runtime
-                .execute_suspendable_callable(&self.router_module, callback, args),
+                .execute_channel_setup(&self.router_module, callback, args),
         )
         .await
         .map_err(|error| self.callback_error(event, error))?;

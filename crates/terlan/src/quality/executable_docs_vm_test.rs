@@ -74,44 +74,24 @@ fn classifies_non_module_blocks_as_fragments() {
     assert!(!blocks[0].is_project_level_module());
 }
 
-/// Verifies the active 0.0.7 roadmap is part of executable-doc inventory.
-///
-/// Inputs:
-/// - A synthetic checkout root with README/changelog docs plus sibling
-///   roadmap and release-notes files.
-///
-/// Output:
-/// - Markdown inventory includes active release docs and the sibling roadmap
-///   paths.
-///
-/// Transformation:
-/// - Keeps the active roadmap covered without sweeping historical baseline
-///   roadmaps into the executable-doc gate.
+/// Only source examples shipped in the checkout belong to this gate.
 #[test]
-fn collect_markdown_files_includes_active_roadmap() {
-    let workspace = unique_temp_root("terlan_executable_docs_vm_roadmap_workspace");
+fn collect_markdown_files_stays_inside_repository() {
+    let workspace = unique_temp_root("terlan_executable_docs_workspace");
     let root = workspace.join("terlan");
-    fs::create_dir_all(root.join("docs")).expect("create repo docs");
-    fs::create_dir_all(workspace.join("docs/roadmap")).expect("create roadmap docs");
-    fs::write(root.join("README.md"), "# Readme\n").expect("write readme");
-    fs::write(root.join("CHANGELOG.md"), "# Changelog\n").expect("write changelog");
-    fs::write(
-        workspace.join("docs/roadmap/ROADMAP_0_0_7.md"),
-        "# Roadmap\n",
-    )
-    .expect("write roadmap");
-    fs::write(
-        workspace.join("docs/roadmap/RELEASE_NOTES_0_0_7.md"),
-        "# Release notes\n",
-    )
-    .expect("write release notes");
-
-    let files = collect_markdown_files(&root).expect("collect markdown files");
-
-    assert!(files.contains(&PathBuf::from("README.md")));
-    assert!(files.contains(&PathBuf::from("CHANGELOG.md")));
-    assert!(files.contains(&PathBuf::from("../docs/roadmap/ROADMAP_0_0_7.md")));
-    assert!(files.contains(&PathBuf::from("../docs/roadmap/RELEASE_NOTES_0_0_7.md")));
+    fs::create_dir_all(root.join("docs")).unwrap();
+    fs::create_dir_all(workspace.join("docs")).unwrap();
+    fs::write(workspace.join("docs/private.md"), "# Internal").unwrap();
+    for file in ["README.md", "CHANGELOG.md", "docs/guide.md"] {
+        fs::write(root.join(file), "# Public").unwrap();
+    }
+    let mut files = collect_markdown_files(&root).expect("collect markdown files");
+    files.sort();
+    assert_eq!(
+        files,
+        ["CHANGELOG.md", "README.md", "docs/guide.md"].map(PathBuf::from)
+    );
+    fs::remove_dir_all(workspace).unwrap();
 }
 
 /// Verifies browser and project examples are classified separately from pure

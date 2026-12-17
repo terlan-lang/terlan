@@ -24,16 +24,8 @@ release-reference-app-suite-check: terlan-release-closeout-bootstrap
 	@rg -q '"cleanup_status": "pass"' target/quality/release-reference-app-suite-report.json
 
 
-# Runs the release closeout "diagnostic-catalog" lane and checks its pass/cleanup report.
-release-diagnostic-catalog-check: terlan-release-closeout-bootstrap
-	TERLAN_RELEASE_CLOSEOUT_ROOT=$(CURDIR) $(TERLAN_RELEASE_CLOSEOUT) diagnostic-catalog
-	test -s target/quality/release-diagnostic-catalog-report.json
-	@rg -q '"decision": "pass"' target/quality/release-diagnostic-catalog-report.json
-	@rg -q '"cleanup_status": "pass"' target/quality/release-diagnostic-catalog-report.json
-
-
 # Runs the release closeout "compatibility-baseline" lane and checks its pass report.
-release-compatibility-baseline-check: release-diagnostic-catalog-check
+release-compatibility-baseline-check: release-example-projects-check
 	TERLAN_RELEASE_CLOSEOUT_ROOT=$(CURDIR) $(TERLAN_RELEASE_CLOSEOUT) compatibility-baseline
 	test -s target/quality/release-compatibility-baseline-report.json
 	@rg -q '"decision": "pass"' target/quality/release-compatibility-baseline-report.json

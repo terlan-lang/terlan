@@ -26,6 +26,16 @@ pub(crate) fn infer_syntax_fun_expr_with_parameters(
             let mut clause_locals = locals.clone();
             let mut clause_subst = subst.clone();
             let mut variables = HashMap::new();
+            // Lambda annotations can refer to the enclosing callable's
+            // parameters. Reuse their instantiated identities, including
+            // parameters introduced by a generic receiver.
+            if clause.parameter_types.iter().any(Option::is_some) {
+                variables.extend(
+                    ctx.current_type_parameters
+                        .iter()
+                        .map(|(&id, &name)| (name.to_owned(), id)),
+                );
+            }
             let mut next_variable =
                 next_function_type_var(&locals.values().cloned().collect::<Vec<_>>(), subst)
                     .max(ctx.fresh_type_var_floor)

@@ -9,6 +9,16 @@ pub(crate) fn core_typed_receiver_intrinsic(
 ) -> Option<CorePrimitiveIntrinsic> {
     let module = match receiver {
         CoreType::Atom | CoreType::AtomLiteral(_) => "std.core.Atom",
+        CoreType::Named(name) | CoreType::Struct { name, .. }
+            if name == "std.vm.Port.Command" && function == "open" =>
+        {
+            "std.vm.Port"
+        }
+        CoreType::Named(name)
+            if name == "std.vm.Port.Port" && matches!(function, "close" | "read" | "write") =>
+        {
+            "std.vm.Port"
+        }
         CoreType::String => "std.core.String",
         CoreType::Int => "std.core.Int",
         CoreType::Float => "std.core.Float",

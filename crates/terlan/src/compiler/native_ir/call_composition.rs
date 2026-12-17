@@ -189,7 +189,7 @@ pub(super) struct ComposedCallProfile {
 }
 
 /// The bounded ABI metadata needed to call a shared continuation body.
-#[derive(Clone, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq, serde::Serialize)]
 pub(super) struct ComposedContinuationProfile {
     pub(super) id: u64,
     pub(super) source_span: Option<Span>,

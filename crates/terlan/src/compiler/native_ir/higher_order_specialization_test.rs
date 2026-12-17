@@ -11,6 +11,21 @@ use crate::{
 use super::{higher_order_specialization::specialize_higher_order_helpers, NativeModule};
 
 #[test]
+fn recursive_forwarding_through_public_function_values_preserves_suspension() {
+    super::source_constructor_test::check_sources(&[r#"
+module recursive_callback_profiles.
+import std.collections.List.
+pub send(handlers: List[(Int, (Int) -> Int) -> Int], entry: Int): Int ->
+    when { [handle | rest] <- handlers } else { _ -> entry };
+    handle(entry, (record: Int) -> send(rest, record)).
+pub forward(entry: Int, next: (Int) -> Int): Int -> next(entry + 1).
+pub stop(entry: Int, _next: (Int) -> Int): Int -> entry.
+pub check(): Bool ->
+    send([forward, forward], 1) == 3 and send([forward, stop, forward], 1) == 2.
+"#]);
+}
+
+#[test]
 fn pure_closure_factories_register_zero_capture_and_captured_callback_profiles() {
     super::source_constructor_test::check_sources(&[r#"
 module factory_callback_profiles.
@@ -49,6 +64,20 @@ pub check(): Bool ->
     let values = [apply(1, (value: Int) -> value + offset), apply(2, (value: Int) -> value * 2)];
     let pairs = [{apply(value, (item: Int) -> item + offset), value} | value <- [1, 2]];
     values == [11, 4] and pairs == [{11, 1}, {12, 2}].
+"#]);
+}
+
+#[test]
+fn private_helper_names_can_be_shadowed_by_local_values_and_callbacks() {
+    super::source_constructor_test::check_sources(&[r#"
+module higher_order_shadowing.
+operand(render: (Int) -> Int): Int -> render(2).
+select_update(operand: Int): Int -> operand + 1.
+pub invoke(operand: (Int) -> Int): Int -> operand(3).
+pub check(): Bool ->
+    let first = operand((x: Int) -> x + 7);
+    let operand = select_update(4);
+    first == 9 and operand == 5 and invoke((x: Int) -> x * 2) == 6.
 "#]);
 }
 
@@ -200,6 +229,44 @@ fn higher_order_specialization_budget_fails_before_native_linking() {
 }
 
 #[test]
+fn nested_recursive_helpers_reuse_each_forwarded_callback_context() {
+    let mut core = core(
+        r#"
+module forwarded_context.
+deliver(left: Int, visit: (Int) -> Bool, seen: Int): Int ->
+    if {
+        left == 0 -> seen;
+        visit(seen) -> deliver(left - 1, visit, seen + 1);
+        _ -> seen
+    }.
+fetch(start: Int, end: Int, size: Int, visit: (Int) -> Bool, seen: Int, step: Int): Int ->
+    if {
+        start == end -> seen;
+        _ -> fetch(start + step, end, size, visit, deliver(size, visit, seen), step)
+    }.
+pub count(limit: Int): Int -> fetch(0, 3, 4, ((n: Int) -> n < limit), 0, 1).
+"#,
+    );
+    let mut budget = super::specialization_budget::SpecializationBudget::default();
+    super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
+        &mut core,
+        &mut budget,
+        &Default::default(),
+    )
+    .expect("preserve recursion for context specialization");
+    super::higher_order_context::specialize_higher_order_contexts(&mut core, &mut budget)
+        .expect("specialize the forwarded closure");
+    for prefix in ["$aot_hof_context_fetch_6_", "$aot_hof_context_deliver_3_"] {
+        let count = core
+            .functions
+            .iter()
+            .filter(|function| function.name.starts_with(prefix))
+            .count();
+        assert_eq!(count, 1, "expected one context for {prefix}");
+    }
+}
+
+#[test]
 fn recursive_higher_order_helpers_receive_distinct_finite_callsite_contexts() {
     let mut core = core(
         "module higher_order_context.\n\n\
@@ -324,18 +391,25 @@ pub answer(): Int -> twice(factory(10)).
 
 #[test]
 fn returned_handlers_own_zero_argument_callback_parameters() {
-    super::source_constructor_test::check_sources(&[r#"
+    for construction in [
+        "Endpoint {handle: (() -> access())}",
+        "Endpoint(handle = () -> access())",
+    ] {
+        let source = r#"
 module captured_provider.
 pub struct Endpoint { handle: () -> String }.
 provider(): String -> "first".
-endpoint(access: () -> String): Endpoint -> Endpoint {handle: (() -> access())}.
+endpoint(access: () -> String): Endpoint -> CONSTRUCTION.
 pub check(): Bool ->
     let first = endpoint(provider);
     let second = endpoint(() -> "second");
     let first_handler = first.handle;
     let second_handler = second.handle;
     first_handler() == "first" and second_handler() == "second" and first_handler() == "first".
-"#]);
+"#
+        .replace("CONSTRUCTION", construction);
+        super::source_constructor_test::check_sources(&[&source]);
+    }
 }
 
 #[test]

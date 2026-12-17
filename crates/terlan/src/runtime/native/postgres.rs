@@ -4,6 +4,9 @@
 //! and deterministic row decoding. Live socket execution belongs to the VM
 //! Postgres driver worker; this compatibility surface must not create an
 //! independent async runtime.
+/// Lifetime handle allocation bound shared by the driver and its supervisor.
+pub(crate) const WORKER_RESOURCE_LIMIT: usize = 4_096;
+
 /// Finite source-visible error atoms shared by compiler inventory and worker projection.
 pub const SOURCE_ERROR_CODES: &[&str] = &[
     "postgres.operation",
@@ -19,6 +22,15 @@ pub const SOURCE_ERROR_CODES: &[&str] = &[
     "postgres.cancelled",
     "postgres.timed_out",
     "postgres.indeterminate",
+    // Only known server diagnostics can become source atoms.
+    "postgres.sqlstate.23502",
+    "postgres.sqlstate.23503",
+    "postgres.sqlstate.23505",
+    "postgres.sqlstate.23514",
+    "postgres.sqlstate.23P01",
+    "postgres.sqlstate.40001",
+    "postgres.sqlstate.40P01",
+    "postgres.sqlstate.55P03",
 ];
 
 use crate::terlan_native::json as json_adapter;

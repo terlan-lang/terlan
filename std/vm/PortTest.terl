@@ -1,0 +1,74 @@
+/**
+ * Verify process ownership using a live POSIX child and signal zero.
+ */
+module std.vm.PortTest.
+
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.Process.
+import std.time.Clock.
+import std.vm.Port.
+import std.vm.Port.{InvalidCommand, PortSpawnFailed}.
+
+ready(path: String, attempts: Int): Bool ->
+    if {
+        File.exists(path) -> true;
+        attempts == 0 -> false;
+        _ -> Clock.sleep_ms(10) and ready(path, attempts - 1)
+    }.
+
+status(pid: String): Int ->
+    case Process.command("/bin/kill").with_arguments(["-0", pid]).run() {
+        Ok(output) -> output.status;
+        Err(_) -> -1
+    }.
+
+lifetime(path: String): Bool ->
+    let args =
+        [
+            "-c",
+            "printf %s $$ > \"$PORT_READY.tmp\" && mv \"$PORT_READY.tmp\" \"$PORT_READY\" && exec sleep 45",
+        ];
+    when {
+        Ok(port) <- Port.command("/bin/sh", args, [Port.env("PORT_READY", path)]).open()
+    } else {
+        _ -> false
+    };
+    let pid =
+        if {
+            ready(path, 200) -> case File.read_text(path) {
+                Ok(text) -> text;
+                _ -> ""
+            };
+            _ -> ""
+        };
+    let running = pid != "" and status(pid) == 0;
+    _ <- port.close();
+    running and status(pid) == 1.
+
+/**
+ * A successful close must reap the child before this actor exits.
+ */
+@test
+pub port_close_reaps_child(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-port-test.")
+    } else {
+        _ -> false
+    };
+    let stopped = lifetime(root + "/pid");
+    let cleaned = Directory.remove_all(root);
+    stopped and cleaned == Ok(Unit).
+
+/**
+ * Invalid descriptors and failed launches have distinct error codes.
+ */
+@test
+pub port_open_reports_typed_errors(): Bool ->
+    let invalid = Port.command("", [], []).open();
+    let missing = Port.command("/missing/terlan-port-executable", [], []).open();
+    case {invalid, missing} {
+        {Err(first), Err(second)} ->
+            first.code == InvalidCommand and second.code == PortSpawnFailed;
+        _ -> false
+    }.

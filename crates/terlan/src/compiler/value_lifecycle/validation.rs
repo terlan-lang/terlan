@@ -365,7 +365,8 @@ pub(super) fn validate_forbidden_constant_contexts(
                 ..
             }
             | SyntaxDeclarationPayload::Template {
-                source_path: path, ..
+                source: crate::terlan_syntax::TemplateSource::SourcePath(path),
+                ..
             } => {
                 if let Some(name) = referenced_constant_name(path, &names) {
                     diagnostics.push(forbidden_constant_context(

@@ -105,12 +105,10 @@ pub(super) fn infer_constructor_schemes(
     let mut last_named_errors = Vec::new();
 
     for scheme in schemes {
-        let instantiated = instantiate_constructor_scheme(
-            scheme,
-            next_constructor_type_var(args, subst)
-                .max(ctx.fresh_type_var_floor)
-                .max(ctx.next_inference_var.get()),
-        );
+        let first_var = next_constructor_type_var(args, subst)
+            .max(ctx.fresh_type_var_floor)
+            .max(ctx.next_inference_var.get());
+        let instantiated = instantiate_constructor_scheme(scheme, first_var);
         ctx.reserve_fresh_types(
             instantiated
                 .fixed_params
@@ -128,11 +126,28 @@ pub(super) fn infer_constructor_schemes(
                 .chain(instantiated.vararg.iter().cloned())
                 .collect(),
             ret: instantiated.ret.clone(),
-            generic_params: Vec::new(),
-            bounds: Vec::new(),
+            generic_params: instantiated.generic_params.clone(),
+            bounds: instantiated.bounds.clone(),
+        };
+        // Constructor type arguments name the owner's binders. Clause-local
+        // trait witnesses are inferred from values and checked below.
+        let owner;
+        let explicit_scheme = if !call.type_args.is_empty() && !scheme.bounds.is_empty() {
+            owner = super::FunctionScheme {
+                skip_inference: Vec::new(),
+                params: (first_var..first_var + scheme.generic_params.len())
+                    .map(Type::Var)
+                    .collect(),
+                ret: Type::Dynamic,
+                generic_params: scheme.generic_params.clone(),
+                bounds: Vec::new(),
+            };
+            &owner
+        } else {
+            &function_scheme
         };
         if let Err(message) = super::expression::bind_explicit_call_type_args(
-            &function_scheme,
+            explicit_scheme,
             Some(name),
             &call.type_args,
             ctx,
@@ -207,6 +222,15 @@ pub(super) fn infer_constructor_schemes(
 
         match result {
             Ok(ty) => {
+                if let Err(message) = super::expression::check_function_bounds(
+                    &function_scheme,
+                    Some(name),
+                    ctx,
+                    &trial_subst,
+                ) {
+                    last_error = Some(message);
+                    continue;
+                }
                 *subst = trial_subst;
                 return Some(ty);
             }
@@ -469,6 +493,8 @@ pub(crate) fn alias_constructor_schemes(
         _ => None,
     };
     Some(vec![ConstructorScheme {
+        bounds: Vec::new(),
+        generic_params: Vec::new(),
         param_names,
         min_arity: fixed_params.len(),
         fixed_params,

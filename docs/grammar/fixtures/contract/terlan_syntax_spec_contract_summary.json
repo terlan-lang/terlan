@@ -107,7 +107,7 @@
     {
       "expr_id": "rule:ListPattern/expr",
       "id": "rule:ListPattern",
-      "kind": "alternation",
+      "kind": "sequence",
       "name": "ListPattern"
     },
     {
@@ -147,5 +147,5 @@
       "name": "TypeRef"
     }
   ],
-  "rule_count": 295
+  "rule_count": 296
 }

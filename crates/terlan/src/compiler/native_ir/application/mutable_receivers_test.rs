@@ -3,6 +3,31 @@ use std::collections::HashMap;
 use super::{receiver_types_match, resolve_expr, ReceiverTarget};
 use crate::terlan_typeck::{CoreExpr, CoreType};
 
+#[test]
+fn receiver_scan_keeps_commands_and_nested_unresolved_calls() {
+    let results = super::FunctionResults {
+        qualified: &HashMap::new(),
+        local: HashMap::from([(("local".into(), 1), CoreType::Int)]),
+    };
+    let mutable = std::collections::HashSet::from([("change", 1)]);
+    let call = |name: &str| CoreExpr::Call {
+        function: name.into(),
+        args: vec![CoreExpr::Var("data".into())],
+        type_args: vec![],
+    };
+    let scan = |expr| super::needs_resolution(&expr, &results, &mutable);
+    assert!(!scan(call("local")));
+    assert!(!scan(call("app.Provider.read")));
+    assert!(scan(call("app.Provider.change")));
+    assert!(scan(CoreExpr::Tuple(vec![call("local"), call("pending")])));
+    assert!(scan(CoreExpr::RemoteCall {
+        module: "__receiver__".into(),
+        function: "read".into(),
+        type_args: vec![],
+        args: vec![CoreExpr::Var("data".into())],
+    }));
+}
+
 #[path = "receiver_defaults_test.rs"]
 mod receiver_defaults_test;
 #[path = "receiver_identity_regression_test.rs"]
@@ -393,7 +418,7 @@ fn generic_receiver_matches_preserved_struct_storage() {
 
     let storage = CoreType::Struct {
         name: "pkg.Transition.Transition".into(),
-        fields: vec![
+        fields: std::sync::Arc::from([
             CoreStructTypeField {
                 name: "current".into(),
                 ty: CoreType::Named("HandlerState".into()),
@@ -404,7 +429,7 @@ fn generic_receiver_matches_preserved_struct_storage() {
                 ty: CoreType::Named("Emitted".into()),
                 is_private: false,
             },
-        ],
+        ]),
     };
     let target = ReceiverTarget {
         module: "pkg.Transition".into(),
@@ -430,7 +455,7 @@ fn generic_receiver_matches_preserved_struct_storage() {
     };
     let actual = CoreType::Struct {
         name: "pkg.Transition.Transition".into(),
-        fields: vec![
+        fields: std::sync::Arc::from([
             CoreStructTypeField {
                 name: "current".into(),
                 ty: CoreType::Named("pkg.Handlers.First".into()),
@@ -441,7 +466,7 @@ fn generic_receiver_matches_preserved_struct_storage() {
                 ty: CoreType::Int,
                 is_private: false,
             },
-        ],
+        ]),
     };
 
     assert!(!super::receiver_signature_matches(
@@ -505,7 +530,7 @@ fn opaque_receiver_matches_its_expanded_struct_name() {
     let expected = CoreType::Named("Json".to_string());
     let actual = CoreType::Struct {
         name: "std.data.Json.Json".to_string(),
-        fields: Vec::new(),
+        fields: Default::default(),
     };
 
     assert!(receiver_types_match(&expected, &actual));
@@ -516,7 +541,7 @@ fn distinct_qualified_receiver_names_do_not_match_by_leaf() {
     let expected = CoreType::Named("std.alpha.Value".to_string());
     let actual = CoreType::Struct {
         name: "std.beta.Value".to_string(),
-        fields: Vec::new(),
+        fields: Default::default(),
     };
 
     assert!(!receiver_types_match(&expected, &actual));

@@ -3,10 +3,11 @@ use super::*;
 #[test]
 fn every_case_artifact_publish_failure_is_attributed() {
     let case = generate(0, &test_options(5), "test");
+    let entry = case.entry_source();
     for name in [
         PROJECT_MANIFEST_FILE,
         PROJECT_SOURCE_ROOT_MARKER,
-        CASE_SOURCE_FILE,
+        entry.as_str(),
         "replay.terl",
         "case.toml",
         "expected.json",
@@ -88,7 +89,7 @@ fn run_and_replay_attribute_nested_failures() {
 
     let case = generate(0, &test_options(5), "test");
     write_case(root.path(), &case).expect("case artifacts");
-    fs::remove_file(root.path().join(CASE_SOURCE_FILE)).expect("remove replay source");
+    fs::remove_file(root.path().join(case.entry_source())).expect("remove replay source");
     assert!(verify_case(root.path(), &case)
         .unwrap_err()
         .contains("read replay artifact"));

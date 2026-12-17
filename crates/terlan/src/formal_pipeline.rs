@@ -44,7 +44,7 @@ pub(crate) use interface_loading::{
     load_embedded_std_interfaces, load_external_interfaces_for_module,
     load_required_standard_interfaces,
 };
-pub(crate) use interface_loading::{source_dependency_modules, LinkInterfaces};
+pub(crate) use interface_loading::{source_dependency_modules, FrontierInputs, LinkInterfaces};
 
 /// Checked artifacts produced by the formal compile pipeline.
 ///
@@ -388,6 +388,27 @@ impl<'a> InterfaceInputs<'a> {
         }
     }
 
+    /// Use the same provider lookup for checked-cache validation and compilation.
+    pub(crate) fn load(
+        &mut self,
+        path: &str,
+        syntax: &SyntaxModuleOutput,
+    ) -> HashMap<String, ModuleInterface> {
+        match self.source_graph {
+            Some(graph) => graph.interfaces.clone(),
+            None => interface_loading::load_module_interfaces(
+                path,
+                self.cache_dir,
+                syntax,
+                self.linked.as_deref_mut(),
+            ),
+        }
+    }
+
+    pub(crate) fn graph(&self) -> Option<&'a interface_graph::SourceInterfaceGraph> {
+        self.source_graph
+    }
+
     pub(crate) fn linked(cache_dir: Option<&'a Path>, summaries: &'a mut LinkInterfaces) -> Self {
         Self {
             cache_dir,
@@ -423,11 +444,8 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         }
     };
     let path: &str = &path;
-    let InterfaceInputs {
-        cache_dir,
-        source_graph: supplied_interfaces,
-        linked,
-    } = interfaces;
+    let mut inputs = interfaces;
+    let cache_dir = inputs.cache_dir;
     let mut timings = phase_timings::FormalPipelineTimings::new(path);
     let mut result = CompileSyntaxModuleThroughPhasesResult {
         resolved_imports: Vec::new(),
@@ -506,16 +524,13 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         "parse"
     });
 
-    let mut interfaces = supplied_interfaces.map_or_else(
-        || interface_loading::load_module_interfaces(path, cache_dir, &syntax_output, linked),
-        |graph| graph.interfaces.clone(),
-    );
+    let mut interfaces = inputs.load(path, &syntax_output);
     let dependency_diagnostics = interface_dependencies::check_interface_dependencies(
         Path::new(path),
         &syntax_output,
         cache_dir,
         &mut interfaces,
-        supplied_interfaces,
+        inputs.graph(),
     );
     timings.mark("interfaces");
     let (mut syntax_output, macro_expansion_diagnostics) =
@@ -673,8 +688,8 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         });
         timings.mark("core-lowering");
         core.source.source_path = Some(path.to_string());
-        match templates::core_template_render_plans(checked_template_inputs, &core) {
-            Ok(templates) => core.templates = templates,
+        match templates::core_template_render_plans(checked_template_inputs, &core, &resolved) {
+            Ok(templates) => core.templates.extend(templates),
             Err(message) => {
                 let message = message.to_string();
                 crate::support::emit_diagnostic(

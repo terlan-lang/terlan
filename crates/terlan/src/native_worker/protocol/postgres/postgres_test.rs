@@ -105,3 +105,57 @@ fn compiler_free_worker_returns_explicit_driver_unavailable() {
         matches!(executor.execute(7, "runtime.postgres.connect", &[CapabilityValue::Text("postgres://localhost/test".into())]), Err(NativeBoundaryReplyTerm::Error { code, .. }) if code == "postgres.driver_unavailable")
     );
 }
+
+#[cfg(all(feature = "postgres-libpq", not(feature = "serve-runtime-bin")))]
+#[test]
+fn connect_reclaims_only_validated_owner_pools_without_permitting_read_revocation() {
+    use CapabilityValue::{List, Text};
+    let mut executor = PostgresExecutor::default();
+    let url = Text("postgres://localhost/test".into());
+    let connect = "runtime.postgres.connect";
+    let pool = executor
+        .execute(7, connect, std::slice::from_ref(&url))
+        .unwrap();
+    let foreign = executor
+        .execute(8, connect, std::slice::from_ref(&url))
+        .unwrap();
+    // No server is needed. Empty SQL reaches validation only with a live pool.
+    let check = |executor: &mut PostgresExecutor, owner, pool: CapabilityValue| match executor
+        .execute(
+            owner,
+            "runtime.postgres.execute",
+            &[pool, Text(" ".into()), List(vec![])],
+        ) {
+        Err(NativeBoundaryReplyTerm::Error { code, .. }) => code,
+        _ => panic!("expected a typed failure"),
+    };
+    for invalid in [foreign.clone(), pool.clone()] {
+        assert!(executor
+            .execute(
+                7,
+                connect,
+                &[url.clone(), List(vec![pool.clone(), invalid])]
+            )
+            .is_err());
+        assert_eq!(check(&mut executor, 7, pool.clone()), "postgres.sql.empty");
+    }
+    assert!(executor
+        .execute(
+            7,
+            "runtime.postgres.query",
+            &[
+                pool.clone(),
+                Text(" ".into()),
+                List(vec![]),
+                List(vec![pool.clone()])
+            ]
+        )
+        .is_err());
+    assert_eq!(check(&mut executor, 7, pool.clone()), "postgres.sql.empty");
+    let next = executor
+        .execute(7, connect, &[url, List(vec![pool.clone()])])
+        .unwrap();
+    assert_eq!(check(&mut executor, 7, pool), "resource.stale_handle");
+    assert_eq!(check(&mut executor, 7, next), "postgres.sql.empty");
+    assert_eq!(check(&mut executor, 8, foreign), "postgres.sql.empty");
+}

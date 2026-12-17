@@ -188,18 +188,25 @@ pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                 .ok_or_else(|| error(node, "missing impl method"))?,
         ),
         Some("TemplateDecl") => {
-            let values = rules(node)
+            let mut values = rules(child(node, "TemplateProps")?)
                 .filter(|part| rule(part) == Some("TemplateProp"))
                 .map(|part| struct_field(source, part))
-                .collect::<Result<_>>()?;
+                .collect::<Result<Vec<_>>>()?;
+            let name = spelling(source, child(node, "TypeName")?)?;
+            let identity =
+                if let Some(body) = rules(node).find(|part| rule(part) == Some("HtmlBlockExpr")) {
+                    values.push(lower_expression(source, body)?);
+                    name.to_string()
+                } else {
+                    format!(
+                        "{name} from {}",
+                        spelling(source, child(node, "StringLiteral")?)?
+                    )
+                };
             Ok(branch(
                 node,
                 Kind::TemplateDeclaration,
-                Some(format!(
-                    "{} from {}",
-                    spelling(source, child(node, "TypeName")?)?,
-                    spelling(source, child(node, "StringLiteral")?)?
-                )),
+                Some(identity),
                 values,
             ))
         }

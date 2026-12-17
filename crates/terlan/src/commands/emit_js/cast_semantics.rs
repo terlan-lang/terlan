@@ -452,9 +452,9 @@ fn prepare_expr(
                     .find(|entry| entry.key == *field && entry.operator == ":")
                     .map(|entry| entry.value),
                 CoreType::Struct { fields, .. } => fields
-                    .into_iter()
+                    .iter()
                     .find(|entry| entry.name == *field)
-                    .map(|entry| entry.ty),
+                    .map(|entry| entry.ty.clone()),
                 _ => None,
             }
         }

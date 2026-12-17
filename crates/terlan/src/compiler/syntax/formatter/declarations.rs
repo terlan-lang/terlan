@@ -354,6 +354,11 @@ pub(super) fn format_constructor_decl(decl: &ConstructorDecl) -> String {
     }
     out.push_str(" {\n");
     for (index, clause) in decl.clauses.iter().enumerate() {
+        let docs = format_docs(&clause.docs, 1);
+        if !docs.is_empty() {
+            out.push_str(&docs);
+            out.push('\n');
+        }
         out.push_str("    (");
         out.push_str(
             &clause

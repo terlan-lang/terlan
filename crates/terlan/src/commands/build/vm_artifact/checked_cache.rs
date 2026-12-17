@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+mod records;
 
 use crate::commands::artifacts::{
     collect_syntax_dependency_hashes, fingerprint, DependencyManifest,
@@ -23,9 +23,9 @@ use super::super::BuildOneError;
 use super::artifact_cache_retention::{Budget, CacheFamily, RetainedCache};
 use super::native_cache;
 
-const CHECKED_CACHE_SCHEMA: &str = "terlan-checked-implementation-v2";
+const CHECKED_CACHE_SCHEMA: &str = "terlan-checked-implementation-v4";
 const CHECKED_CACHE_BACKEND: &str = "terlan-frontend-v1";
-const CHECKED_CACHE_FILE: &str = "checked.json";
+const CHECKED_CACHE_FILE: &str = "checked.jsonl";
 const CHECKED_CACHE_TARGET: &str = "terlan-vm";
 const MAX_CHECKED_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -72,25 +72,6 @@ pub(super) fn shared_checked_cache_root(cache_dir: &Path, source_path: &Path) ->
     repository.join(".terlan/compiler-cache")
 }
 
-/// Lossless compiler-private implementation payload retained between builds.
-#[derive(Debug, Serialize, Deserialize)]
-struct CheckedImplementationCache {
-    /// Cache schema used to reject incompatible compiler payloads.
-    schema: String,
-    /// Exact compiler identity that produced the checked representation.
-    compiler: String,
-    /// Native policy used by target-profile validation.
-    native_policy: String,
-    /// Cryptographic identity of the implementation source bytes.
-    source_sha256: String,
-    /// Deterministic interface and dependency manifest for this implementation.
-    dependency_manifest: String,
-    /// Complete checked syntax contract used by debug and backend stages.
-    syntax_output: crate::terlan_syntax::SyntaxModuleOutput,
-    /// Complete backend-neutral implementation CoreIR.
-    core: crate::terlan_typeck::CoreModule,
-}
-
 /// Loads one checked implementation only when every semantic input is current.
 ///
 /// Inputs:
@@ -113,7 +94,7 @@ pub(super) fn load_checked_implementation(
     source: &str,
     state: &CliState,
     target_profile_options: TargetProfileCheckOptions,
-    source_graph: Option<&crate::formal_pipeline::interface_graph::SourceInterfaceGraph>,
+    inputs: &mut crate::formal_pipeline::InterfaceInputs<'_>,
 ) -> Result<Option<CheckedSyntaxModuleArtifacts>, BuildOneError> {
     let Some(cache_dir) = state.cache_dir.as_deref() else {
         return Ok(None);
@@ -141,7 +122,7 @@ pub(super) fn load_checked_implementation(
             source,
             state,
             target_profile_options,
-            source_graph,
+            inputs,
             &source_sha256,
             &bytes,
         )
@@ -170,14 +151,12 @@ fn decode_checked_entry(
     source: &str,
     state: &CliState,
     target_profile_options: TargetProfileCheckOptions,
-    source_graph: Option<&crate::formal_pipeline::interface_graph::SourceInterfaceGraph>,
+    inputs: &mut crate::formal_pipeline::InterfaceInputs<'_>,
     source_sha256: &str,
     bytes: &[u8],
 ) -> Option<CheckedSyntaxModuleArtifacts> {
     let cache_dir = state.cache_dir.as_deref()?;
-    let mut cached =
-        crate::support::deserialize_json_with_depth_limit::<CheckedImplementationCache>(bytes)
-            .ok()?;
+    let (cached, mut core) = records::decode(bytes)?;
     if cached.schema != CHECKED_CACHE_SCHEMA
         || cached.compiler != compiler_identity()
         || cached.native_policy != compilation_policy_identity(state)
@@ -191,7 +170,7 @@ fn decode_checked_entry(
     let manifest = DependencyManifest::decode(&cached.dependency_manifest)?;
     if script_identity(Path::new(path)).is_some_and(|name| name != manifest.module)
         || manifest.module != cached.syntax_output.module_name
-        || manifest.module != cached.core.module
+        || manifest.module != core.module
         || manifest.source_hash != fingerprint(source.as_bytes())
     {
         return None;
@@ -200,41 +179,30 @@ fn decode_checked_entry(
         if !low_memory_dependencies_are_current(&manifest, cache_dir, Path::new(path)) {
             return None;
         }
-        cached.core.interface =
-            load_low_memory_interface(&manifest, &cached.syntax_output, cache_dir)?;
-        cached.core.source.source_path = Some(path.to_string());
-        if !target_profile_checks_with_options(
-            &cached.core,
-            state.target_profile,
-            target_profile_options,
-        )
-        .is_empty()
+        core.interface = load_low_memory_interface(&manifest, &cached.syntax_output, cache_dir)?;
+        if callable_identity(&core.interface).ok()? != cached.callable_identity {
+            return None;
+        }
+        core.source.source_path = Some(path.to_string());
+        if !target_profile_checks_with_options(&core, state.target_profile, target_profile_options)
+            .is_empty()
         {
             return None;
         }
         return Some(CheckedSyntaxModuleArtifacts {
             syntax_output: cached.syntax_output,
             interfaces: Default::default(),
-            core: cached.core,
+            core,
         });
     }
     let interface = syntax_module_output_to_interface(&cached.syntax_output);
-    let mut interfaces = source_graph.map_or_else(
-        || {
-            crate::formal_pipeline::load_external_interfaces_for_module(
-                path,
-                Some(cache_dir),
-                &cached.syntax_output,
-            )
-        },
-        |graph| graph.interfaces.clone(),
-    );
+    let mut interfaces = inputs.load(path, &cached.syntax_output);
     if crate::formal_pipeline::interface_dependencies::check_interface_dependencies(
         Path::new(path),
         &cached.syntax_output,
         Some(cache_dir),
         &mut interfaces,
-        source_graph,
+        inputs.graph(),
     )
     .iter()
     .any(|diagnostic| {
@@ -245,26 +213,25 @@ fn decode_checked_entry(
     }) {
         return None;
     }
-    cached.core.interface = interface;
-    if manifest.interface_hash
-        != fingerprint(
-            cached
-                .core
-                .interface
-                .to_terlan_interface_type_text()
-                .as_bytes(),
+    // The manifest covers the public API. Private functions can also need
+    // an imported trait's receiver slot, which syntax alone cannot recover.
+    let matches_checked = |candidate: &ModuleInterface| {
+        interface_matches_manifest(candidate, &manifest)
+            && callable_identity(candidate).is_ok_and(|id| id == cached.callable_identity)
+    };
+    core.interface = if matches_checked(&interface) {
+        interface
+    } else {
+        let resolved = crate::terlan_hir::resolve_syntax_module_output_with_interfaces(
+            &cached.syntax_output,
+            &interfaces,
         )
-        || manifest.interface_doc_hash
-            != fingerprint(
-                cached
-                    .core
-                    .interface
-                    .to_terlan_interface_doc_text()
-                    .as_bytes(),
-            )
-    {
-        return None;
-    }
+        .module;
+        if !resolved.diagnostics.is_empty() || !matches_checked(&resolved.interface) {
+            return None;
+        }
+        resolved.interface
+    };
     let dependencies = collect_syntax_dependency_hashes(
         &cached.syntax_output,
         &interfaces,
@@ -274,20 +241,16 @@ fn decode_checked_entry(
     if dependencies != manifest.dependencies {
         return None;
     }
-    cached.core.source.source_path = Some(path.to_string());
-    if !target_profile_checks_with_options(
-        &cached.core,
-        state.target_profile,
-        target_profile_options,
-    )
-    .is_empty()
+    core.source.source_path = Some(path.to_string());
+    if !target_profile_checks_with_options(&core, state.target_profile, target_profile_options)
+        .is_empty()
     {
         return None;
     }
     Some(CheckedSyntaxModuleArtifacts {
         syntax_output: cached.syntax_output,
         interfaces,
-        core: cached.core,
+        core,
     })
 }
 
@@ -364,6 +327,13 @@ fn interface_matches_manifest(
             == fingerprint(interface.to_terlan_interface_doc_text().as_bytes())
 }
 
+/// Match the callable projection used by the checked native image key.
+pub(super) fn callable_identity(interface: &ModuleInterface) -> Result<String, BuildOneError> {
+    super::core_reuse::hash_serialized(&crate::terlan_typeck::core_interface::lower_core_functions(
+        interface,
+    ))
+}
+
 /// Publishes one complete checked implementation and dependency manifest.
 pub(super) fn publish_checked_implementation(
     path: &str,
@@ -382,26 +352,21 @@ pub(super) fn publish_checked_implementation(
     let source_sha256 = native_cache::sha256_hex(source.as_bytes());
     let source_path = Path::new(path);
     let (identity, _) = checked_cache_location(cache_dir, source_path, &source_sha256, state);
-    let cached = CheckedImplementationCache {
+    let header = records::Header {
         schema: CHECKED_CACHE_SCHEMA.to_string(),
         compiler: compiler_identity(),
         native_policy: compilation_policy_identity(state),
         source_sha256,
         dependency_manifest: dependency_manifest.encode(),
-        syntax_output: syntax_output.clone(),
-        core: core.clone(),
+        callable_identity: callable_identity(&core.interface)?,
+        declaration_count: syntax_output.declarations.len(),
+        syntax_output: records::module_header(syntax_output),
     };
-    let bytes = serde_json::to_vec(&cached).map_err(|error| {
-        BuildOneError::Message(format!(
-            "error[build.checked_cache_encode]: cannot encode checked implementation: {error}"
-        ))
-    })?;
-    if bytes.len() as u64 > MAX_CHECKED_CACHE_BYTES {
-        return Err(BuildOneError::Message(
-            "error[build.checked_cache_size]: checked implementation exceeds its 64 MiB limit"
-                .into(),
-        ));
-    }
+    let Some(bytes) = records::encode(&header, core, &syntax_output.declarations)? else {
+        // An indivisible record exceeds the checked reader's nesting limit.
+        // The source remains valid but must be checked again on the next build.
+        return Ok(());
+    };
     let cache = RetainedCache::open(
         &retention_root(cache_dir, source_path, &identity),
         CacheFamily::CheckedImplementations,

@@ -365,11 +365,11 @@ fn map_receiver_reached_through_struct_field_becomes_typed_intrinsic() {
     };
     let index_type = CoreType::Struct {
         name: "app.GroupIndex".to_string(),
-        fields: vec![CoreStructTypeField {
+        fields: std::sync::Arc::from([CoreStructTypeField {
             name: "groups".to_string(),
             ty: map_type.clone(),
             is_private: false,
-        }],
+        }]),
     };
     let mut expression = CoreExpr::RemoteCall {
         type_args: Vec::new(),
@@ -508,7 +508,7 @@ fn empty_collections_in_struct_binding_inherit_consumer_field_types() {
     let list_type = CoreType::List(Box::new(CoreType::String));
     let index_type = CoreType::Struct {
         name: "app.GroupIndex".to_string(),
-        fields: vec![
+        fields: std::sync::Arc::from([
             CoreStructTypeField {
                 name: "groups".to_string(),
                 ty: map_type.clone(),
@@ -519,7 +519,7 @@ fn empty_collections_in_struct_binding_inherit_consumer_field_types() {
                 ty: list_type.clone(),
                 is_private: false,
             },
-        ],
+        ]),
     };
     let empty = |id, return_type| {
         CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {

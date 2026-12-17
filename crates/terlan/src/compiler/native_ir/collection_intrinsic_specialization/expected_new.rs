@@ -183,7 +183,7 @@ pub(super) fn specialize_expected_collection_new(
             if let CoreType::Struct { fields, .. } = expected {
                 // Specialize before call composition lifts earlier arguments
                 // into locals across a later suspending constructor argument.
-                for (argument, field) in args.iter_mut().zip(fields) {
+                for (argument, field) in args.iter_mut().zip(fields.iter()) {
                     specialize_expected_collection_new(argument, &field.ty, functions, module);
                     annotate_expected_structural_constructors(argument, &field.ty);
                 }
@@ -309,6 +309,7 @@ pub(super) fn specialize_expected_collection_new(
         }
         CoreExpr::Let { bindings, body } => {
             specialize_expected_collection_new(body, expected, functions, module);
+            seed_list_head(bindings, body, expected, functions, module);
             seed_list_builders(bindings, body, expected, functions, module);
         }
         CoreExpr::If { clauses } => {
@@ -365,6 +366,41 @@ fn union_list(ty: &CoreType) -> bool {
             ) && args.len() == 1
         }
         _ => false,
+    }
+}
+
+/// A stored branch can infer only a subset of a union. Materialize its
+/// constructors in the declared list element layout before lowering the let.
+/// Stop at the nearest binder, including destructuring that shadows a local.
+fn seed_list_head(
+    bindings: &mut [CoreLetBinding],
+    body: &CoreExpr,
+    expected: &CoreType,
+    functions: &FunctionTypes,
+    module: &str,
+) {
+    let CoreExpr::ListCons { head, .. } = body else {
+        return;
+    };
+    let CoreExpr::Var(name) = head.as_ref() else {
+        return;
+    };
+    let Some(element) = list_element(expected).filter(|_| union_list(expected)) else {
+        return;
+    };
+    for binding in bindings.iter_mut().rev() {
+        if matches!(&binding.pattern, CorePattern::Var(bound) if bound == name) {
+            if matches!(binding.value, CoreExpr::Case { .. } | CoreExpr::If { .. }) {
+                specialize_expected_collection_new(&mut binding.value, element, functions, module);
+                annotate_expected_structural_constructors(&mut binding.value, element);
+            }
+            break;
+        }
+        if super::super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
+            .contains(name)
+        {
+            break;
+        }
     }
 }
 
@@ -605,8 +641,16 @@ pub(super) fn specialize_collection_new_bindings(
     functions: &FunctionTypes,
     module: &str,
 ) {
+    // This speculative scope is consumed only by later variable bindings.
+    // The main pass will specialize each initializer in its real scope.
+    let Some(last) = bindings
+        .iter()
+        .rposition(|binding| matches!(binding.pattern, CorePattern::Var(_)))
+    else {
+        return;
+    };
     let mut variables = variables.clone();
-    for index in 0..bindings.len() {
+    for index in 0..=last {
         let inferred = empty_mutation::infer_binding_use(
             &bindings[index],
             &bindings[index + 1..],
@@ -629,6 +673,9 @@ pub(super) fn specialize_collection_new_bindings(
             }
             specialize_expected_collection_new(&mut binding.value, &inferred, functions, module);
             annotate_expected_structural_constructors(&mut binding.value, &inferred);
+        }
+        if index == last {
+            break;
         }
         let ty = specialize_expr(&mut binding.value.clone(), &variables, functions, module);
         for name in
@@ -660,45 +707,36 @@ fn expected_call_argument_type(
     functions: &FunctionTypes,
     module: &str,
 ) -> Option<CoreType> {
-    let (signature, args, type_args) = match expr {
+    let (owner, function, args, type_args) = match expr {
         CoreExpr::Call {
             function,
             args,
             type_args,
-        } => (
-            function_signature(functions, module, function, args.len()),
-            args,
-            type_args,
-        ),
+        } => (None, function, args, type_args),
         CoreExpr::RemoteCall {
             module: owner,
             function,
             args,
             type_args,
-        } => (
-            functions.get(&(owner.clone(), function.clone(), args.len())),
-            args,
-            type_args,
-        ),
+        } => (Some(owner), function, args, type_args),
         CoreExpr::Cast { expr, .. } => {
             return expected_call_argument_type(name, record, expr, variables, functions, module);
         }
         _ => return None,
     };
-    let signature = signature?;
-    let argument_types = args
-        .iter()
-        .map(|argument| {
-            // The fresh binding has no witness yet. Other arguments and explicit
-            // type arguments determine its instantiated parameter using the same
-            // unifier as call-result inference.
-            if matches!(argument, CoreExpr::Var(argument) if argument == name) {
-                None
-            } else {
-                specialize_expr(&mut argument.clone(), variables, functions, module)
-            }
-        })
-        .collect::<Vec<_>>();
+    // A use search crosses unrelated calls. Avoid resolving providers until
+    // an argument could actually supply a witness for the requested binding.
+    if !args.iter().any(|argument| {
+        matches!(argument, CoreExpr::Var(local) if local == name)
+            || (record && list_contains_local(argument, name))
+    }) {
+        return None;
+    }
+    let signature = match owner {
+        Some(owner) => functions.get(&(owner.clone(), function.clone(), args.len())),
+        None => function_signature(functions, module, function, args.len()),
+    }?;
+    let mut argument_types = None;
     args.iter()
         .zip(&signature.params)
         .find_map(|(argument, expected)| {
@@ -706,10 +744,32 @@ fn expected_call_argument_type(
             if !element && !matches!(argument, CoreExpr::Var(argument) if argument == name) {
                 return None;
             }
-            let mut parameter_signature = signature.clone();
-            parameter_signature.result = expected.clone();
-            let expected =
-                instantiated_result_type(&parameter_signature, type_args, &argument_types)?;
+            // Only a matching generic parameter needs sibling witnesses.
+            // Computing them eagerly recursively specialized unrelated calls.
+            let expected = if super::super::generic_specialization::contains_generic_parameter(
+                expected,
+                &signature.generic_params,
+            ) {
+                let argument_types = argument_types.get_or_insert_with(|| {
+                    args.iter()
+                        .map(|argument| {
+                            // The fresh binding has no witness yet. Other arguments and explicit
+                            // type arguments determine its instantiated parameter using the same
+                            // unifier as call-result inference.
+                            if matches!(argument, CoreExpr::Var(argument) if argument == name) {
+                                None
+                            } else {
+                                specialize_expr(&mut argument.clone(), variables, functions, module)
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let mut parameter_signature = signature.clone();
+                parameter_signature.result = expected.clone();
+                instantiated_result_type(&parameter_signature, type_args, argument_types)?
+            } else {
+                expected.clone()
+            };
             let expected = if element {
                 let field = list_element(&expected)?;
                 if !matches!(field, CoreType::Map(_)) {

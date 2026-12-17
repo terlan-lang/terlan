@@ -78,3 +78,50 @@ fn scalar_literals_do_not_cover_open_payloads() {
             .is_empty());
     }
 }
+
+#[test]
+fn matching_result_tags_does_not_expand_bound_error_payloads() {
+    let errors = Type::Union(
+        (0..16)
+            .map(|i| Type::LiteralAtom(format!("e{i}")))
+            .collect(),
+    );
+    let tagged = |name: &str, ty| {
+        Type::Tuple(vec![
+            Type::LiteralAtom(constructor_pattern_atom_name(name)),
+            ty,
+        ])
+    };
+    let result = Type::Union(vec![tagged("Ok", Type::Int), tagged("Err", errors)]);
+    let binding = SyntaxPatternOutput {
+        kind: SyntaxPatternKind::Var,
+        text: Some("err".into()),
+        ..true_pattern()
+    };
+    let err = SyntaxPatternOutput {
+        kind: SyntaxPatternKind::Constructor,
+        text: Some("Err".into()),
+        arity: 1,
+        children: vec![binding],
+        ..true_pattern()
+    };
+    let pattern = SyntaxPatternOutput {
+        kind: SyntaxPatternKind::Tuple,
+        text: None,
+        arity: 4,
+        children: vec![err; 4],
+        ..true_pattern()
+    };
+    let aliases = HashMap::new();
+    let remaining =
+        subtract_finite_pattern(vec![Type::Tuple(vec![result; 4])], &pattern, &aliases).unwrap();
+    assert!(!remaining.is_empty());
+    let wildcard = SyntaxPatternOutput {
+        kind: SyntaxPatternKind::Wildcard,
+        text: None,
+        ..true_pattern()
+    };
+    assert!(subtract_finite_pattern(remaining, &wildcard, &aliases)
+        .unwrap()
+        .is_empty());
+}

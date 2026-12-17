@@ -1158,3 +1158,120 @@ pub demo(): Option[String] ->\n\
         diagnostics
     );
 }
+
+/// A private conformance must not shadow a generic provider from another module.
+#[test]
+pub(super) fn private_impl_coexists_with_imported_generic_provider() {
+    let source = r#"
+module demo.Source.
+pub trait Source[Provider, Value, Failure] {
+    (provider: Provider) get(): Value.
+}.
+"#;
+    let runner = r#"
+module demo.Runner.
+import demo.Source.Source.
+pub execute[Provider: Source[Value, Failure], Value, Failure](provider: Provider): Value ->
+    provider.get().
+"#;
+    let stored = r#"
+module demo.Stored.
+import demo.Source.Source.
+pub struct Stored[Value] { value: Value }.
+pub impl Source[Value, Bool] for Stored[Value] {
+    (provider: Stored[Value]) get(): Value -> provider.value.
+}.
+"#;
+    let consumer = r#"
+module demo.Consumer.
+import demo.Source.Source.
+import demo.Stored.Stored.
+import demo.Runner.execute.
+type Local.
+impl Source[Int, String] for Local {
+    (provider: Local) get(): Int -> 1.
+}.
+pub verify(): Bool ->
+    execute(Stored(value = 2)) == 2 and execute(Local) == 1
+        and execute[Stored[Int], Int, Bool](Stored(value = 3)) == 3.
+"#;
+    let interfaces = [source, runner, stored];
+    let diagnostics = check_syntax_output_with_interfaces(consumer, &interfaces);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let grouped = runner.replace("demo.Source.Source.", "demo.Source.{Source}.");
+    let diagnostics = check_syntax_output_with_interfaces(consumer, &[source, &grouped, stored]);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let local = consumer.replace(
+        "import demo.Runner.execute.",
+        "pub execute[Provider: Source[Value, Failure], Value, Failure](provider: Provider): Value -> provider.get().",
+    );
+    let diagnostics = check_syntax_output_with_interfaces(&local, &interfaces);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let invalid = consumer.replace("Int, Bool]", "Int, String]");
+    let diagnostics = check_syntax_output_with_interfaces(&invalid, &interfaces);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("expected trait bound")),
+        "{diagnostics:#?}"
+    );
+}
+
+/// Matching Stored[V] must not bind V to the already inferred strategy failure.
+#[test]
+pub(super) fn generic_provider_variables_do_not_alias_other_bound_outputs() {
+    let contract = r#"
+module pipeline.Contracts.
+pub trait Open[S, State, Value, Failure] {
+    (strategy: S) open(value: Value): State.
+}.
+pub trait Source[P, Value, Failure] {
+    (provider: P) get(): Value.
+}.
+"#;
+    let stored = r#"
+module pipeline.Stored.
+import pipeline.Contracts.Source.
+pub struct Stored[V] { value: V }.
+pub impl Source[V, Bool] for Stored[V] {
+    (provider: Stored[V]) get(): V -> provider.value.
+}.
+"#;
+    let consumer = r#"
+module pipeline.Consumer.
+import pipeline.Contracts.{Open, Source}.
+import pipeline.Stored.Stored.
+type Local.
+impl Open[Int, Int, String] for Local {
+    (strategy: Local) open(value: Int): Int -> value.
+}.
+execute[S: Open[State, V, SF], State, P: Source[V, PF], V, PF, SF](strategy: S, provider: P): State ->
+    strategy.open(provider.get()).
+pub run(): Int -> execute(Local, Stored(value = 2)).
+"#;
+    for params in ["V, PF, SF", "V, SF, PF"] {
+        let diagnostics = check_syntax_output_with_interfaces(
+            &consumer.replace("V, PF, SF", params),
+            &[contract, stored],
+        );
+        assert!(diagnostics.is_empty(), "{params}: {diagnostics:#?}");
+    }
+}
+
+#[test]
+fn trait_default_body_is_checked_without_local_implementations() {
+    let diagnostics = check_syntax_output(
+        r#"
+module defaults.Invalid.
+pub trait Driver[D] {
+    (driver: D) mailer(): String -> 1.
+}.
+"#,
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.message.contains("expected Binary") && d.message.contains("found 1")),
+        "{diagnostics:#?}"
+    );
+}

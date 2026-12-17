@@ -23,6 +23,7 @@ pub(crate) use command_capture::{
     ToolCommandError,
 };
 mod pipe_scope;
+pub(super) mod port;
 mod response;
 pub(super) mod stream;
 use framed::FrameSignal;

@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn zero_argument_constructor_keeps_owner_type_in_callback_list() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"module names.Events.
+import std.collections.List.
+import std.core.{Error, Result, Unit}.
+pub struct Dispatcher[T] { #entries: List[(T) -> Result[Unit, Error]] }.
+pub constructor Dispatcher[T] {
+    (): Dispatcher[T] -> Dispatcher { #entries: List[(T) -> Result[Unit, Error]]() }
+}.
+"#,
+        "std/collections/List.terl",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn callback_annotation_cannot_specialize_an_implicit_receiver_parameter() {
+    let diagnostics = check_syntax_output(
+        r#"module names.Decoder.
+trait Decode[Codec, Value] {
+    (codec: Codec) decode(): Value.
+}.
+struct Decoder[T] { value: T }.
+impl Decode[Int] for Decoder[T] {
+    (codec: Decoder[T]) decode(): Int -> 1.
+}.
+process[Codec, Value](codec: Decode[Codec, Value], action: (Value) -> String): String ->
+    action(codec.decode()).
+struct Endpoint[Input] { decoder: Decoder[Input] }.
+pub (endpoint: Endpoint[Input]) handle(action: (Input) -> String): String ->
+    process(endpoint.decoder, (value: Input) -> action(value)).
+"#,
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            matches!(diagnostic.severity, DiagSeverity::Error)
+                && diagnostic.message.contains("expected trait bound")
+                && diagnostic.message.contains("Decode")
+        }),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn signatures_reject_unknown_and_unimported_types() {
     for (name, source) in [
         ("Nope", "pub f(value: Nope): Int -> value + 1."),

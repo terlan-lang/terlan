@@ -367,33 +367,14 @@ pub(super) fn lower_owned_expr_with_yields(
                         "error[native_ir.control_prefix]: cannot infer native type for `{name}`"
                     )
                 })?;
-                let value_core_type = lexical_core_result_type(
+                let (value, value_core_type) = lower_prefix_value(
                     &binding.value,
                     value_type,
+                    &entry_vars,
+                    &entry_types,
                     &entry_core_types,
                     environment,
-                )
-                .map(|core_type| {
-                    super::structured_case::canonical_control_type(core_type, constructors)
-                });
-                let value = if let Some(value_core_type) = value_core_type.as_ref() {
-                    super::structured_case::lower_lexical_expr_as(
-                        &binding.value,
-                        value_core_type,
-                        &entry_vars,
-                        &entry_types,
-                        &entry_core_types,
-                        structured_environment,
-                    )?
-                } else {
-                    super::structured_case::lower_lexical_expr(
-                        &binding.value,
-                        &entry_vars,
-                        &entry_types,
-                        &entry_core_types,
-                        structured_environment,
-                    )?
-                };
+                )?;
                 entry_names.retain(|entry| entry != name);
                 entry_names.push(name.clone());
                 entry_vars.insert(name.clone(), next_entry_local);
@@ -992,5 +973,5 @@ mod let_binding;
 mod yield_lowering;
 
 use gated_call::lower_gated_prepared_call;
-use let_binding::lower_suspending_let_binding;
+use let_binding::{lower_prefix_value, lower_suspending_let_binding};
 use yield_lowering::lower_prepared_yield;

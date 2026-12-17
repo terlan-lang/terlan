@@ -150,8 +150,10 @@ fn collect_pattern_names<'a>(pattern: &'a Pattern, names: &mut Vec<&'a str>) {
             names.push(alias);
             collect_pattern_names(pattern, names);
         }
-        Pattern::ListCons(head, tail) => {
-            collect_pattern_names(head, names);
+        Pattern::ListCons(heads, tail) => {
+            for head in heads {
+                collect_pattern_names(head, names);
+            }
             collect_pattern_names(tail, names);
         }
         Pattern::Map(fields) | Pattern::Record { fields, .. } => {

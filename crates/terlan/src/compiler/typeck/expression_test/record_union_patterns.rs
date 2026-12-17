@@ -129,3 +129,27 @@ pub check(value: InvalidPage | Unavailable): Bool -> case value {{
         );
     }
 }
+
+#[test]
+fn record_union_patterns_resolve_local_struct_despite_unrelated_atom() {
+    let source = r#"
+module fixture.WriteRequests.
+pub type Scalar.
+pub struct Minimum { value: Int }.
+pub type Rule = Scalar | Minimum.
+pub struct Field { rule: Rule }.
+pub direct(rule: Rule): Int -> case rule {
+    Scalar -> 0;
+    Minimum { value: bound } -> bound
+}.
+pub minimum(field: Field): Int -> case field.rule {
+    Scalar -> 0;
+    Minimum { value: bound } -> bound
+}.
+"#;
+    let other = "module fixture.Inserts. pub type Minimum.";
+    for interfaces in [[source, other], [other, source]] {
+        let diagnostics = check_syntax_output_with_interfaces(source, &interfaces);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+}

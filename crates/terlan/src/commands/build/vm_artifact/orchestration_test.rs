@@ -5,6 +5,20 @@ use crate::CliCommand;
 use std::process::ExitCode;
 
 #[test]
+fn serve_debug_paths_agree_across_discovery_and_packaging() {
+    let cwd = std::env::current_dir().unwrap();
+    let source = "src/app/Http.terl";
+    let full = cwd.join(source);
+    for root in [std::path::Path::new("."), cwd.as_path()] {
+        for path in [source, full.to_str().unwrap()] {
+            assert_eq!(stable_serve_debug_source_path(root, path), source);
+        }
+    }
+    let dependency = "../shared/src/app/Http.terl";
+    assert_eq!(stable_serve_debug_source_path(&cwd, dependency), dependency);
+}
+
+#[test]
 fn implicit_application_entry_skips_helper_only_modules_in_both_build_modes() {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("app")).unwrap();

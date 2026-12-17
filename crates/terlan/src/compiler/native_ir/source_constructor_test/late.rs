@@ -651,3 +651,70 @@ pub constructor Packet {
 "#,
     ]);
 }
+
+#[test]
+fn positional_delegation_runs_the_other_constructor_before_field_initialization() {
+    check_sources(&[
+        r#"
+module example.Consumer.
+import example.Provider.Envelope.
+pub check(): Bool ->
+    let value = Envelope(37);
+    value.data == 37 and value.count == 6 and Envelope(42, 8).count == 9.
+"#,
+        r#"
+module example.Provider.
+pub struct Envelope[T] { data: T, count: Int }.
+pub constructor Envelope[T] {
+    (data: T): Envelope[T] -> Envelope(data, 5);
+    (data: T, count: Int): Envelope[T] -> Envelope(count = count + 1, data = data)
+}.
+"#,
+    ]);
+}
+
+#[test]
+fn explicit_constructor_arguments_follow_binders_before_callback_results() {
+    check_sources(&[
+        r#"
+module example.Consumer.
+import example.Provider.Target.
+pub struct Row { number: Int }.
+read(n: Int): Row -> Row(number = n + 1).
+pub check(): Bool ->
+    let target = Target[String, Bool, Row](read, "scope", true);
+    let decode = target.read;
+    target.enabled and target.scope == "scope" and decode(41).number == 42.
+"#,
+        r#"
+module example.Provider.
+pub struct Target[S, K, R] { read: (Int) -> R, scope: S, enabled: K }.
+pub constructor Target[S, K, R] {
+    (read: (Int) -> R, scope: S, enabled: K): Target[S, K, R] ->
+        Target {read: read, scope: scope, enabled: enabled}
+}.
+"#,
+    ]);
+}
+
+#[test]
+fn stored_branches_keep_mixed_union_layout_in_struct_fields() {
+    check_sources(&[r#"
+module stored_branch.
+pub type ValueReady = {Atom["value_ready"], value: Int}.
+pub type RetryAt = {Atom["retry_at"], time: Int}.
+pub type Closed.
+pub type Status = ValueReady | RetryAt | Closed.
+pub struct Entry { state: Status }.
+entry(tag: Int): Entry ->
+    let state = case tag { 1 -> RetryAt(9); 2 -> ValueReady(7); _ -> Closed };
+    Entry(state = state).
+named_entry(ready: Bool): Entry ->
+    let state = if { ready -> ValueReady(4); _ -> Closed };
+    Entry {state: state}.
+pub check(): Bool ->
+    entry(0).state == Closed and entry(1).state == RetryAt(9)
+        and entry(2).state == ValueReady(7) and named_entry(true).state == ValueReady(4)
+        and named_entry(false).state == Closed.
+"#]);
+}

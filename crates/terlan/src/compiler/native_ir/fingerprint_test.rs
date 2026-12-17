@@ -33,3 +33,17 @@ fn native_module_fingerprint_is_deterministic_and_content_sensitive() {
     assert_ne!(first.fingerprint_sha256(), changed.fingerprint_sha256());
     assert_eq!(first.fingerprint_sha256().len(), 64);
 }
+
+#[test]
+fn layout_fingerprint_preserves_entry_and_table_boundaries() {
+    let mut original = module(NativeExpr::Int(1));
+    original.managed_layouts = vec![vec![1].into(), vec![2, 3].into()];
+    let mut changed = original.clone();
+    changed.managed_layouts = vec![vec![1, 2].into(), vec![3].into()];
+    assert_ne!(original.fingerprint_sha256(), changed.fingerprint_sha256());
+    changed = original.clone();
+    changed
+        .managed_collections
+        .push(changed.managed_layouts.pop().unwrap());
+    assert_ne!(original.fingerprint_sha256(), changed.fingerprint_sha256());
+}

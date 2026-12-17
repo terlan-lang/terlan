@@ -545,6 +545,20 @@ pub(super) fn collect_syntax_constructor_signatures(
                     .filter(|param| !param.is_varargs && !param.has_default)
                     .count();
                 ConstructorSignature {
+                    parameter_bounds: clause
+                        .parameter_bounds
+                        .iter()
+                        .map(|(index, bound)| {
+                            (
+                                *index,
+                                qualify_syntax_type_text_with_binders(
+                                    bound,
+                                    imported_type_refs,
+                                    type_params,
+                                ),
+                            )
+                        })
+                        .collect(),
                     name: name.clone(),
                     type_params: type_params.clone(),
                     params,

@@ -71,13 +71,16 @@ impl VmCapabilityWorkerPolicy {
     }
 
     /// Replaces the default lifetime request limit with a positive bound.
-    #[cfg(test)]
     pub(crate) fn with_max_requests(mut self, maximum: u64) -> Result<Self, String> {
         if maximum == 0 {
             return Err("capability-worker request limit must be positive".to_string());
         }
         self.max_requests = maximum;
         Ok(self)
+    }
+
+    pub(crate) fn request_limit(&self) -> u64 {
+        self.max_requests
     }
 
     /// Replaces the default concurrent request-credit limit.

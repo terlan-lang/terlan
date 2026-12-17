@@ -2,6 +2,19 @@ use super::super::format_source_module;
 use crate::terlan_syntax::parse_module;
 
 #[test]
+fn grouped_field_call_keeps_projection_distinct_from_method_dispatch() {
+    let source = r#"
+module reader_dispatch.
+pub invoke(reader: Reader): Int -> (reader.seek)(1).
+pub dispatch(reader: Reader): Int -> reader.seek(1).
+"#;
+    let formatted = format_source_module(source).expect("format field and method calls");
+    assert!(formatted.contains("(reader.seek)(1)."), "{formatted}");
+    assert!(formatted.contains("    reader.seek(1)."), "{formatted}");
+    assert_eq!(format_source_module(&formatted).unwrap(), formatted);
+}
+
+#[test]
 fn formatter_wraps_long_calls_with_one_argument_per_line() {
     let output = format_source_module(
         r#"

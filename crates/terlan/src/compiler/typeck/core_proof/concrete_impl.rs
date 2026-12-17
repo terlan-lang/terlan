@@ -1,5 +1,8 @@
 //! Preserve concrete trait bodies and canonical call identities for static selection.
 
+use super::super::interface_contract::{
+    implementation_trait_method, receiver_parameters, signature_type_names,
+};
 use super::*;
 
 #[cfg(test)]
@@ -16,6 +19,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
 ) -> Vec<CoreFunction> {
     let mut functions = Vec::new();
     let type_refs = trait_type_refs(resolved);
+    let mut names = None;
     for (index, declaration) in module.declarations.iter().enumerate() {
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
@@ -38,8 +42,33 @@ pub(crate) fn core_syntax_concrete_impl_functions(
         let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
         let trait_name = canonical_trait_name(head, resolved);
         for method in methods {
+            let mut parameters = method.generic_params.clone();
+            // The implementation can omit binders supplied by the trait,
+            // including callback outputs absent from the receiver itself.
+            if let Some(signature) =
+                implementation_trait_method(head, &method.name, &resolved.interface, resolved)
+                    .filter(|signature| !signature.generic_params.is_empty())
+            {
+                let names = names.get_or_insert_with(|| signature_type_names(module, resolved));
+                let free = method
+                    .params
+                    .iter()
+                    .map(|param| &param.annotation)
+                    .chain(std::iter::once(&method.return_type))
+                    .flat_map(|annotation| {
+                        receiver_parameters(&annotation.text, names, &method.generic_params)
+                    })
+                    .collect::<HashSet<_>>();
+                parameters.extend(
+                    signature
+                        .generic_params
+                        .iter()
+                        .filter(|name| free.contains(&normalize_type_param_name(name)))
+                        .cloned(),
+                );
+            }
             let Some(generic_bounds) =
-                core_generic_bounds_from_texts(&method.generic_bounds, &method.generic_params)
+                core_generic_bounds_from_texts(&method.generic_bounds, &parameters)
             else {
                 continue;
             };
@@ -73,7 +102,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                 trait_method: Some(identity),
                 arity: method.params.len(),
                 public: *is_public,
-                generic_params: method.generic_params.clone(),
+                generic_params: parameters,
                 generic_bounds,
                 native_operation: None,
                 params: method

@@ -5,7 +5,6 @@ use super::artifacts::atomic_write;
 use super::{interface_roundtrip, oracle};
 use crate::{GeneratedCase, Oracle};
 
-const ENTRY_SOURCE: &str = "CaseTest.terl";
 const PROJECT_MANIFEST: &str = "terlan.toml";
 const ROUNDTRIP_ARTIFACT: &str = "package-roundtrip.json";
 const CONSUMER_MANIFEST: &str = concat!(
@@ -53,7 +52,7 @@ pub(super) fn run(
     let result = oracle::run(
         compiler,
         case.manifest.oracle,
-        &consumer.join(ENTRY_SOURCE),
+        &consumer.join(case.entry_source()),
         timeout_ms,
         rss_limit_bytes,
         cpu_limit_ms,
@@ -110,8 +109,8 @@ fn populate(
         "provider manifest",
     )?;
     copy(
-        &directory.join(ENTRY_SOURCE),
-        &consumer.join(ENTRY_SOURCE),
+        &directory.join(case.entry_source()),
+        &consumer.join(case.entry_source()),
         "consumer entry",
     )?;
     for source in &case.support_sources {

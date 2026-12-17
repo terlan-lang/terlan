@@ -7,6 +7,7 @@ use terlan_runtime_abi::{BoundaryError, ErrorDomain, NativeValue};
 #[derive(Debug, PartialEq, Eq)]
 pub struct SelectedRoute<'a, T> {
     pub route: &'a T,
+    pub score: super::RouteScore,
     pub params: Vec<(String, String)>,
 }
 
@@ -48,6 +49,7 @@ pub(crate) fn select_route_exact<'a, T>(
                     matched.score,
                     SelectedRoute {
                         route,
+                        score: matched.score,
                         params: matched.params,
                     },
                 )

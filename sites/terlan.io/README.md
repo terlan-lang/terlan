@@ -61,11 +61,8 @@ logic belongs in Terlan scripts compiled for `js.browser`. A future narrow
 run generated Terlan modules; it should bind stable Playwright test operations
 rather than mirror the entire TypeScript API.
 
-Search ranking policy lives in
-`../../crates/terl-docs/terlan/src/terl_docs/Search.terl` and is executable
-through the Terlan VM as well as emittable for `js.browser`. The browser adapter
-is registered as an AngularTS directive and bundled by `terlc static --docs`
-through the compiler-managed web toolchain selected by the exact
-`[target.js.dependencies]` entry. It owns normalization, index loading, and DOM
-updates until those browser calls are supported by the release JS emitter.
-This is an explicit adapter boundary, not a second ranking implementation.
+The Terlan VM and the browser share the ranking policy in
+`../../crates/terl-docs/terlan/src/terl_docs/Search.terl`.
+The static site includes the generated `search-policy.js` module.
+The browser adapter in `search.js` loads the index, normalizes the query
+and renders matching documents.

@@ -193,3 +193,28 @@ fn missing_method_on_opaque_result_points_to_the_call() {
         .iter()
         .any(|d| d.message.contains("field access requires struct receiver")));
 }
+
+#[test]
+fn imported_receiver_reports_missing_key_on_the_supplied_record() {
+    let provider = r#"
+module fixtures.Storage.
+pub type Key = {tenant: String, depot: String}.
+pub struct Item { id: Int }.
+pub (item: Item) attach(key: Key): Int -> item.id.
+"#;
+    let source = r#"
+module example.
+import fixtures.Storage.{Item, attach}.
+pub assign(item: Item): Int -> item.attach({project: "demo", code: "cup"}).
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    let diagnostic = diagnostics
+        .iter()
+        .find(|d| d.message.contains("missing required map field `tenant`"))
+        .unwrap_or_else(|| panic!("{diagnostics:?}"));
+    assert!(diagnostic.message.contains("project") && diagnostic.message.contains("code"));
+    assert_eq!(
+        &source[diagnostic.span.start..diagnostic.span.end],
+        r#"{project: "demo", code: "cup"}"#
+    );
+}

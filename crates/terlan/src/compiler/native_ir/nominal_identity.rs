@@ -14,7 +14,8 @@ use crate::terlan_typeck::{
 struct NominalScope<'a> {
     module: &'a str,
     local: &'a HashSet<String>,
-    imported: &'a HashMap<String, String>,
+    imported: &'a HashMap<String, Option<String>>,
+    defaults: &'a HashMap<String, String>,
     parameters: &'a [String],
 }
 
@@ -42,86 +43,89 @@ pub(crate) fn qualify_application_nominal_types(cores: &mut [CoreModule]) {
         .iter()
         .map(|core| (core.module.clone(), nominal_declarations(core, true)))
         .collect::<Vec<_>>();
-    let declared = providers
-        .iter()
-        .flat_map(|(module, names)| names.iter().map(move |name| format!("{module}.{name}")))
-        .collect::<HashSet<_>>();
-    let imported = cores
-        .iter()
-        .map(|core| {
-            let mut candidates = HashMap::<String, HashSet<String>>::new();
-            for import in core.imports.iter().filter(|import| {
-                matches!(
-                    import.kind,
-                    CoreImportKind::Module | CoreImportKind::TypeModule
-                )
-            }) {
-                for (provider, declarations) in &providers {
-                    for declaration in declarations {
-                        if import.module == *provider
-                            || import.module == format!("{provider}.{declaration}")
-                        {
-                            let module_name = provider.rsplit('.').next().expect("module name");
-                            let mut names =
-                                vec![declaration.clone(), format!("{module_name}.{declaration}")];
-                            if module_name == declaration {
-                                names.push(provider.clone());
-                            }
-                            for name in names {
-                                candidates
-                                    .entry(name)
-                                    .or_default()
-                                    .insert(format!("{provider}.{declaration}"));
-                            }
-                        }
+    // An import can name a module, a declaration, or both. Index both
+    // spellings and keep every matching provider for ambiguity checks.
+    let mut exports = HashMap::<String, Vec<(&str, &str)>>::new();
+    let mut defaults = HashMap::new();
+    for (provider, declarations) in &providers {
+        let primary = provider.rsplit('.').next().expect("module name");
+        for declaration in declarations {
+            let qualified = format!("{provider}.{declaration}");
+            exports
+                .entry(provider.clone())
+                .or_default()
+                .push((provider, declaration));
+            exports
+                .entry(qualified.clone())
+                .or_default()
+                .push((provider, declaration));
+            if primary == declaration {
+                defaults.insert(provider.clone(), qualified);
+            }
+        }
+    }
+    // A parent's exact declaration wins over an implicit module default.
+    for (provider, declarations) in &providers {
+        for declaration in declarations {
+            defaults.remove(&format!("{provider}.{declaration}"));
+        }
+    }
+    for core in cores {
+        // A present None masks the shared fallback for ambiguous imports
+        // and local aliases. Repeated imports of the same identity agree.
+        let mut imported = HashMap::<String, Option<String>>::new();
+        for import in core.imports.iter().filter(|import| {
+            matches!(
+                import.kind,
+                CoreImportKind::Module | CoreImportKind::TypeModule
+            )
+        }) {
+            let Some(matches) = exports.get(&import.module) else {
+                continue;
+            };
+            for &(provider, declaration) in matches {
+                let short = provider.rsplit('.').next().expect("module name");
+                let qualified = format!("{provider}.{declaration}");
+                let mut add = |name: String| {
+                    let entry = imported
+                        .entry(name.clone())
+                        .or_insert_with(|| Some(defaults.get(&name).unwrap_or(&qualified).clone()));
+                    if entry.as_ref() != Some(&qualified) {
+                        *entry = None;
                     }
+                };
+                add(declaration.to_owned());
+                add(format!("{short}.{declaration}"));
+                if short == declaration {
+                    add(provider.to_owned());
                 }
             }
-            // Fully qualified references may use a module's default nominal
-            // without an import. Preserve an exact declaration if a parent
-            // module owns that same qualified name.
-            for (provider, declarations) in &providers {
-                let primary = provider.rsplit('.').next().expect("module name");
-                if declarations.contains(primary) && !declared.contains(provider) {
-                    candidates
-                        .entry(provider.clone())
-                        .or_default()
-                        .insert(format!("{provider}.{primary}"));
-                }
-            }
-            // Imports describe entire modules, including implicit script
-            // imports. Leave local aliases available for expansion even
-            // when a provider exports a nominal with the same short name.
-            for declaration in &core.types {
-                candidates.remove(&declaration.name);
-            }
-            candidates
-                .into_iter()
-                .filter_map(|(name, candidates)| {
-                    (candidates.len() == 1)
-                        .then(|| (name, candidates.into_iter().next().expect("one candidate")))
-                })
-                .collect::<HashMap<_, _>>()
-        })
-        .collect::<Vec<_>>();
-    for (core, imported) in cores.iter_mut().zip(&imported) {
-        qualify_nominal_types(core, imported);
+        }
+        for declaration in &core.types {
+            imported.insert(declaration.name.clone(), None);
+        }
+        qualify_nominal_types(core, &imported, &defaults);
     }
 }
 
 /// Qualifies every checked reference to a struct owned by this module.
 #[cfg(test)]
 pub(super) fn qualify_local_nominal_types(core: &mut CoreModule) {
-    qualify_nominal_types(core, &HashMap::new());
+    qualify_nominal_types(core, &HashMap::new(), &HashMap::new());
 }
 
-fn qualify_nominal_types(core: &mut CoreModule, imported: &HashMap<String, String>) {
+fn qualify_nominal_types(
+    core: &mut CoreModule,
+    imported: &HashMap<String, Option<String>>,
+    defaults: &HashMap<String, String>,
+) {
     let local = nominal_declarations(core, false);
     let module = core.module.clone();
     let scope = NominalScope {
         module: &module,
         local: &local,
         imported,
+        defaults,
         parameters: &[],
     };
     for declaration in &mut core.types {
@@ -132,6 +136,12 @@ fn qualify_nominal_types(core: &mut CoreModule, imported: &HashMap<String, Strin
         };
         if let Some(body) = &mut declaration.core_body {
             qualify_type(body, &scope);
+        }
+    }
+    // A template prop follows the same import and shadowing rules as a parameter.
+    for template in &mut core.templates {
+        for prop in &mut template.props {
+            qualify_type(&mut prop.ty, &scope);
         }
     }
     for declaration in &mut core.constructors {
@@ -205,7 +215,11 @@ fn qualify_name(name: &mut String, scope: &NominalScope<'_>) {
     {
         let local = scope.module.rsplit('.').next().expect("module name");
         *name = format!("{}.{}", scope.module, local);
-    } else if let Some(canonical) = scope.imported.get(name) {
+    } else if let Some(canonical) = scope
+        .imported
+        .get(name)
+        .map_or_else(|| scope.defaults.get(name), Option::as_ref)
+    {
         *name = canonical.clone();
     }
     // Compiler-owned collections have one established ABI spelling, whether

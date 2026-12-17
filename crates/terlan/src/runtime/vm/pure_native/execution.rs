@@ -277,7 +277,7 @@ impl PureNativeBoundary {
         let (capability, operation) = capability_identity(arguments[0])?;
         // Streaming calls share the actor's resource registry across suspensions.
         // Retain the typed request for direct_std instead of using stateless dispatch.
-        if matches!(arguments[0], 67 | 68) {
+        if matches!(arguments[0], 67..=70) {
             let ty = fixed_capability_argument_type(arguments[0], 0)?;
             let value = backend.decode_transition_value(context, &ty, arguments[4])?;
             return Ok(PureNativeCapabilityRequest {
@@ -891,6 +891,8 @@ fn fixed_capability_argument_type(
         (22, 0) => managed_capability_type("Named(std.system.Process.Command)"),
         (31, 0) => managed_capability_type("Named(std.system.Process.BatchRequest)"),
         (48, 0) => managed_capability_type("Named(std.system.Process.FramedRequest)"),
+        (69, 0) => managed_capability_type("Named(std.vm.Port.Command)"),
+        (70, 0) => managed_capability_type("Named(std.vm.Port.Port)"),
         (67, 0) => managed_capability_type("Named(std.system.Process.StreamRequest)"),
         (68, 0) => managed_capability_type("Named(std.system.Process.StreamAction)"),
         (54, 0) => managed_capability_type("List(Named(std.io.File.CopyPlan))"),

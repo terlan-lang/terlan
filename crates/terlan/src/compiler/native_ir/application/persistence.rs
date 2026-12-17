@@ -110,7 +110,7 @@ fn fingerprint(state: &CoreType, layouts: &HashMap<String, CoreType>) -> Result<
                 }
             }
             CoreType::Struct { fields, .. } => {
-                for field in fields {
+                for field in fields.iter() {
                     if field.name.starts_with("$native_") {
                         return Err(
                             "error[native_ir.persistence_binding]: native resource in state".into(),
@@ -148,11 +148,11 @@ mod tests {
         let mut layouts = HashMap::new();
         let record = |ty| CoreType::Struct {
             name: "app.Item".into(),
-            fields: vec![CoreStructTypeField {
+            fields: std::sync::Arc::from([CoreStructTypeField {
                 name: "id".into(),
                 ty,
                 is_private: false,
-            }],
+            }]),
         };
         layouts.insert(managed_semantic_contract(&state), record(CoreType::Int));
         let first = fingerprint(&container, &layouts).unwrap();

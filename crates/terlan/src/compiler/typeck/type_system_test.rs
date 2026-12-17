@@ -462,3 +462,24 @@ fn effect_bearing_callable_does_not_satisfy_pure_arrow() {
         diagnostic.message.contains("EmptyEffects") && diagnostic.message.contains("BrokerEffect")
     }));
 }
+
+#[test]
+fn record_unification_requires_presence_only_for_required_parameters() {
+    let record = |required| {
+        Type::Map(vec![MapFieldType {
+            key: "id".into(),
+            value: Type::Int,
+            required,
+            readonly: false,
+        }])
+    };
+    let empty = Type::Map(vec![]);
+    let optional = record(false);
+    let required = record(true);
+    for actual in [&empty, &required] {
+        unify(&optional, actual, &mut HashMap::new()).expect("optional parameter field");
+    }
+    for actual in [&empty, &optional] {
+        assert!(unify(&required, actual, &mut HashMap::new()).is_err());
+    }
+}

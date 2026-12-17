@@ -35,8 +35,8 @@ pub fn sql_raw_block_end(chars: &[char], start: usize) -> Option<usize> {
 ///   string; `None` when ordinary SQL text begins at `start`.
 ///
 /// Transformation:
-/// - Identifies regions where Terlan `${...}` syntax is SQL data rather than a
-///   parameter interpolation. Statement parsing remains owned by `sqlparser`.
+/// - Identifies regions where Terlan treats `${...}` as literal text.
+///   The application's selected verifier package parses the statement.
 pub fn sql_opaque_region_end(chars: &[char], start: usize) -> Option<usize> {
     let current = *chars.get(start)?;
     let next = chars.get(start + 1).copied();

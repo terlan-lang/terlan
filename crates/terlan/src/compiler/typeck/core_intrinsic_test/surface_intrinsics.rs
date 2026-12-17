@@ -929,3 +929,57 @@ fn timer_sleep_receiver_requires_exact_standard_type_and_arity() {
     assert_eq!(core_typed_receiver_intrinsic(&timer, "sleep", 2), None);
     assert_eq!(core_typed_receiver_intrinsic(&timer, "fail", 1), None);
 }
+
+#[test]
+fn port_receivers_require_exact_owners_and_are_effectful() {
+    use crate::terlan_typeck::core_intrinsic_lowering::core_intrinsic_is_pure;
+    let command = CoreType::Named("std.vm.Port.Command".into());
+    let port = CoreType::Named("std.vm.Port.Port".into());
+    for (receiver, other, method, arity, intrinsic) in [
+        (
+            &command,
+            &port,
+            "open",
+            1,
+            CorePrimitiveIntrinsic::VmPortOpen,
+        ),
+        (
+            &port,
+            &command,
+            "close",
+            1,
+            CorePrimitiveIntrinsic::VmPortClose,
+        ),
+        (
+            &port,
+            &command,
+            "write",
+            2,
+            CorePrimitiveIntrinsic::VmPortWrite,
+        ),
+        (
+            &port,
+            &command,
+            "read",
+            3,
+            CorePrimitiveIntrinsic::VmPortRead,
+        ),
+    ] {
+        assert_eq!(
+            core_typed_receiver_intrinsic(receiver, method, arity),
+            Some(intrinsic)
+        );
+        assert_eq!(core_typed_receiver_intrinsic(other, method, arity), None);
+        assert_eq!(
+            core_typed_receiver_intrinsic(receiver, method, arity + 1),
+            None
+        );
+        for name in ["Command", "Port", "app.Command", "app.Port"] {
+            assert_eq!(
+                core_typed_receiver_intrinsic(&CoreType::Named(name.into()), method, arity),
+                None
+            );
+        }
+        assert!(!core_intrinsic_is_pure("std.vm.Port", method, arity));
+    }
+}

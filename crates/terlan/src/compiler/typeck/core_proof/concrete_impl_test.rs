@@ -36,6 +36,54 @@ fn lower(source: &str) -> CoreModule {
 }
 
 #[test]
+fn concrete_trait_receiver_inherits_only_free_parameters_after_method_parameters() {
+    let core = lower(
+        r#"
+module receiver_fold.
+pub struct Key { id: Int }.
+pub struct Bag[V] { key: Key, value: V }.
+pub trait Fold[C[_]] {
+    (values: C[Item]) fold[Item, Acc](initial: Acc, combine: (Acc, Key, Item) -> Acc): Acc.
+}.
+pub impl Fold for Bag {
+    (values: Bag[Item]) fold[Acc](initial: Acc, combine: (Acc, Key, Item) -> Acc): Acc ->
+        combine(initial, values.key, values.value).
+}.
+"#,
+    );
+    let method = core
+        .functions
+        .iter()
+        .find(|f| f.trait_method.is_some())
+        .unwrap();
+    assert_eq!(method.generic_params, ["Acc", "Item"]);
+}
+
+#[test]
+fn inherited_method_parameters_include_implicit_callback_outputs() {
+    let core = lower(
+        r#"
+module receiver_map.
+pub trait Transform[C[_]] {
+    (values: C[Item]) map[Item, Output](f: (Item) -> Output): C[Output].
+}.
+pub trait Derived[C[_]] extends Transform[C] { (values: C[Item]) size[Item](): Int. }.
+pub impl Derived for List {
+    (values: List[Item]) size(): Int -> 0.
+    (values: List[Item]) map(f: (Item) -> Output): List[Output] -> [].
+}.
+"#,
+    );
+    let method = core
+        .functions
+        .iter()
+        .find(|f| f.name.ends_with("_map"))
+        .unwrap();
+
+    assert_eq!(method.generic_params, ["Item", "Output"]);
+}
+
+#[test]
 fn concrete_receiver_impl_preserves_method_generics_and_bounds() {
     let core = lower(
         r#"
@@ -45,7 +93,7 @@ pub trait Inspect[Filter] { (filter: Filter) inspect(): Bool. }.
 pub trait Configure[Receiver] {
     (receiver: Receiver) configure[Filter: Inspect[Filter]](filter: Filter): Bool.
 }.
-pub impl Configure[Host] for Host {
+pub impl Configure for Host {
     (receiver: Host) configure[Filter: Inspect[Filter]](filter: Filter): Bool -> filter.inspect().
 }.
 "#,
@@ -72,7 +120,9 @@ pub impl Configure[Host] for Host {
 
 #[test]
 fn generic_trait_qualification_preserves_proof_model_requirement() {
-    let core = lower("module generic_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. pub compare[A: Eq[A]](left: A, right: A): Bool -> Eq.equal(left, right).");
+    let core = lower(
+        "module generic_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. pub compare[A: Eq[A]](left: A, right: A): Bool -> Eq.equal(left, right).",
+    );
     let function = core
         .functions
         .iter()
@@ -97,7 +147,9 @@ fn generic_trait_qualification_preserves_proof_model_requirement() {
 
 #[test]
 fn concrete_trait_rewrite_refreshes_preservation_target() {
-    let core = lower("module concrete_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. impl Eq[Int] for Int { equal(left: Int, right: Int): Bool -> left == right. }. pub compare(left: Int, right: Int): Bool -> Eq[Int].equal(left, right).");
+    let core = lower(
+        "module concrete_dispatch. pub trait Eq[A] { equal(left: A, right: A): Bool. }. impl Eq[Int] for Int { equal(left: Int, right: Int): Bool -> left == right. }. pub compare(left: Int, right: Int): Bool -> Eq[Int].equal(left, right).",
+    );
     let function = core
         .functions
         .iter()
@@ -117,7 +169,9 @@ fn concrete_trait_rewrite_refreshes_preservation_target() {
 /// A function generic remains the selected trait argument beside a namesake type.
 #[test]
 fn concrete_trait_rewrite_preserves_function_generic_binder() {
-    let core = lower("module binder_collision. pub opaque type State. pub trait Identity[T] { identity(value: T): T. }. pub apply[State: Identity[State]](value: State): State -> Identity[State].identity(value).");
+    let core = lower(
+        "module binder_collision. pub opaque type State. pub trait Identity[T] { identity(value: T): T. }. pub apply[State: Identity[State]](value: State): State -> Identity[State].identity(value).",
+    );
     let function = core
         .functions
         .iter()

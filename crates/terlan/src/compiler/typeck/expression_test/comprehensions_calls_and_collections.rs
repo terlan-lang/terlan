@@ -992,3 +992,55 @@ pub count(): Int ->\n\
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
+
+#[test]
+fn implicit_struct_callbacks_receive_named_field_types_in_source_order() {
+    let source = r#"
+module fixture.Callbacks.
+struct Selection { scope: String }.
+struct Reader {
+    counted: (Selection, Int) -> Int,
+    seek: (Selection, String) -> String,
+}.
+reader(url: String): Reader ->
+    Reader(seek = (query, cursor) -> query.scope + cursor,
+           counted = (query, page) -> if { query.scope == url -> page; _ -> 0 }).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let invalid = source.replace("query.scope + cursor", "query.missing + cursor");
+    assert!(!check_syntax_output(&invalid).is_empty());
+}
+
+#[test]
+fn list_literals_check_every_nullary_variant_against_the_closed_domain() {
+    let source = r#"module fixture.Fields.
+import std.collections.List.
+type Quantity.
+type Description.
+type WarehouseLabel.
+type ProductField = Quantity | Description.
+accept(fields: List[ProductField]): Bool -> true.
+pub check(): Bool -> accept([Quantity, Description]).
+"#;
+    let check = |program: &str| {
+        check_syntax_output_with_std_interfaces(program, "std/collections/List.terl")
+    };
+    for items in [
+        "",
+        "Quantity",
+        "Description, Quantity",
+        "Quantity, Quantity",
+    ] {
+        let diagnostics = check(&source.replace("Quantity, Description", items));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+    for items in [
+        "WarehouseLabel",
+        "Quantity, WarehouseLabel",
+        "WarehouseLabel, Description",
+    ] {
+        let diagnostics = check(&source.replace("Quantity, Description", items));
+        assert!(!diagnostics.is_empty(), "accepted [{items}]");
+    }
+}

@@ -1,0 +1,21 @@
+module dispatch.NominalAliasTest.
+
+import dispatch.Closed.{Closed, current}.
+import dispatch.Direction.{Direction, name as direction_name}.
+import dispatch.Mode.{Mode, name as mode_name}.
+import std.core.Option.Some.
+
+identity[T](value: T): T ->
+    value.
+
+@test
+pub renamed_receivers_keep_their_declaring_module(): Bool ->
+    when {
+        Some(stored) <- Closed(Mode.SECOND, 1)
+    } else {
+        _ -> false
+    };
+    Mode.FIRST.mode_name() == "first"
+        and identity(Direction.LEFT).direction_name() == "left"
+        and stored.current().mode_name() == "second"
+        and Direction.RIGHT.direction_name() == "right".

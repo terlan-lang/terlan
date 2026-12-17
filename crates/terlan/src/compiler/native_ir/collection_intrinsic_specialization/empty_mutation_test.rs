@@ -299,3 +299,68 @@ fn similarly_named_custom_mutators_cannot_retype_an_initializer() {
         );
     }
 }
+
+#[test]
+fn record_witness_can_follow_a_list_beyond_the_last_direct_use() {
+    let binding = CoreLetBinding {
+        pattern: CorePattern::Var("row".into()),
+        value: CoreExpr::Map(vec![]),
+    };
+    let later = [
+        CoreLetBinding {
+            pattern: CorePattern::Var("state".into()),
+            value: CoreExpr::List(vec![CoreExpr::Var("row".into())]),
+        },
+        CoreLetBinding {
+            pattern: CorePattern::Var("value".into()),
+            value: CoreExpr::Int(5),
+        },
+    ];
+    let (call, mut functions) = consumer_fixture();
+    let record = CoreType::Map(vec![]);
+    let signature = functions.values_mut().next().unwrap();
+    signature.generic_params.clear();
+    signature.params = vec![CoreType::List(Box::new(record.clone())), CoreType::Int];
+    signature.result = CoreType::Int;
+    assert_eq!(
+        infer_binding_use(
+            &binding,
+            &later,
+            &call,
+            &HashMap::new(),
+            &functions,
+            "fixture"
+        ),
+        Some(record)
+    );
+}
+
+#[test]
+fn last_use_in_an_initializer_sees_preceding_operand_bindings() {
+    let binding = CoreLetBinding {
+        pattern: CorePattern::Var("state".into()),
+        value: CoreExpr::Var("unknown_producer".into()),
+    };
+    let (call, functions) = consumer_fixture();
+    let later = [
+        CoreLetBinding {
+            pattern: CorePattern::Var("value".into()),
+            value: CoreExpr::Int(5),
+        },
+        CoreLetBinding {
+            pattern: CorePattern::Var("result".into()),
+            value: call,
+        },
+    ];
+    assert_eq!(
+        infer_binding_use(
+            &binding,
+            &later,
+            &CoreExpr::Var("result".into()),
+            &HashMap::new(),
+            &functions,
+            "fixture"
+        ),
+        Some(CoreType::List(Box::new(CoreType::Int)))
+    );
+}

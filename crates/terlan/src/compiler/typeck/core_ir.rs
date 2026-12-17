@@ -662,6 +662,9 @@ pub enum CoreTraitConformanceSource {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CoreTraitConformance {
     pub trait_ref: String,
+    /// Explicit and inherited binders of the complete implementation head.
+    #[serde(default)]
+    pub generic_params: Vec<String>,
     pub for_type: String,
     pub source: CoreTraitConformanceSource,
     pub public: bool,

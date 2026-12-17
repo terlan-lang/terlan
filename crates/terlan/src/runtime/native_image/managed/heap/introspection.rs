@@ -8,6 +8,49 @@ use super::super::{ActorHeap, ManagedMemoryError, TvmRef};
 use super::read_reference;
 
 impl ActorHeap {
+    /// Read opaque handle identities from the compacted heap. The collector
+    /// already traced nested aggregates, closures, lists and mailbox roots.
+    pub(crate) fn live_resource_ids(
+        &self,
+        layouts: &super::super::ManagedLayoutRegistry,
+    ) -> Result<BTreeSet<u64>, String> {
+        use super::super::ManagedFieldValue;
+        let mut ids = BTreeSet::new();
+        for (offset, object) in &self.objects.entries {
+            let descriptor = &object.descriptor;
+            let Some(layout) = layouts
+                .layouts(descriptor.semantic_id())
+                .iter()
+                .find(|layout| {
+                    layout.managed().fingerprint() == descriptor.fingerprint()
+                        && layout
+                            .fields()
+                            .iter()
+                            .any(|field| field.name() == Some("$native_id"))
+                })
+            else {
+                continue;
+            };
+            let reference = self
+                .reference_for_offset(*offset)
+                .map_err(|e| e.to_string())?;
+            let value = self
+                .read_aggregate(reference, layout)
+                .map_err(|e| e.to_string())?;
+            for (index, field) in layout.fields().iter().enumerate() {
+                if field.name() == Some("$native_id") {
+                    let ManagedFieldValue::Int(id) =
+                        value.field(index).map_err(|e| e.to_string())?
+                    else {
+                        return Err("invalid native resource identity".into());
+                    };
+                    ids.insert(id as u64);
+                }
+            }
+        }
+        Ok(ids)
+    }
+
     /// Returns bytes owned directly by one live managed object.
     ///
     /// The result includes the object's fixed payload and any immutable

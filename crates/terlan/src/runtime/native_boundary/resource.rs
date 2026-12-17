@@ -30,6 +30,8 @@ pub enum ResourceKind {
     NativeVector,
     /// Actor-owned bounded child output stream.
     ProcessStream,
+    /// A process controlled through std.vm.Port.
+    ProcessPort,
 }
 
 /// Adapter-owned opaque resource value.
@@ -51,6 +53,8 @@ pub enum ResourceValue {
     NativeVector(vector::NativeVector),
     /// A running child and its bounded pipe reader.
     ProcessStream(super::dispatch::ProcessStream),
+    /// An actor-owned process group.
+    ProcessPort(super::dispatch::ProcessPort),
 }
 
 impl ResourceValue {
@@ -74,6 +78,7 @@ impl ResourceValue {
             Self::PostgresRow(_) => ResourceKind::PostgresRow,
             Self::NativeVector(_) => ResourceKind::NativeVector,
             Self::ProcessStream(_) => ResourceKind::ProcessStream,
+            Self::ProcessPort(_) => ResourceKind::ProcessPort,
         }
     }
 }

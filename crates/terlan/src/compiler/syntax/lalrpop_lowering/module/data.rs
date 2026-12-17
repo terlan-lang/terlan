@@ -179,7 +179,7 @@ pub(super) fn lower_type(
             .get(parameter_count)
             .ok_or_else(|| context.error(node, "valued union base type is missing"))?;
         let arm_nodes = &children[parameter_count + 1..];
-        let arm_docs = struct_field_docs(context, node, arm_nodes);
+        let arm_docs = member_docs(context, node, arm_nodes);
         let valued_arms =
             arm_nodes
                 .iter()
@@ -272,7 +272,7 @@ pub(super) fn lower_type(
     let variant_docs = if variant_nodes.is_empty() {
         vec![Vec::new(); variants.len()]
     } else {
-        struct_field_docs(context, node, variant_nodes)
+        member_docs(context, node, variant_nodes)
     };
     Ok(Decl::Type(TypeDecl {
         name,
@@ -300,7 +300,7 @@ pub(super) fn lower_struct(
     let implement_count = metadata_count(node, "implements");
     let field_start = parameter_count + include_count + implement_count;
     let field_nodes = &children[field_start..];
-    let field_docs = struct_field_docs(context, node, field_nodes);
+    let field_docs = member_docs(context, node, field_nodes);
     let fields = field_nodes
         .iter()
         .zip(field_docs)
@@ -357,11 +357,42 @@ pub(super) fn lower_template(
     docs: Vec<String>,
 ) -> LalrpopLoweringResult<Decl> {
     let identity = node.text.as_deref().unwrap_or_default();
-    let (name, path) = identity
-        .split_once(" from ")
-        .ok_or_else(|| context.error(node, "template source path is missing"))?;
-    let props = node
-        .children
+    use crate::terlan_syntax::{Span, TemplateSource};
+    let (name, source, fields) = match node.children.split_last() {
+        Some((block, fields)) if block.kind == Kind::RawMacro => {
+            let text = context.text(block.span);
+            let start = text
+                .find('{')
+                .ok_or_else(|| context.error(block, "missing HTML body"))?
+                + 1;
+            let end = text
+                .rfind('}')
+                .filter(|end| *end >= start)
+                .ok_or_else(|| context.error(block, "unterminated HTML body"))?;
+            let raw = &text[start..end];
+            let body = raw.trim();
+            let offset = block.span.start + start + raw.len() - raw.trim_start().len();
+            let prefix = &context.source[..offset];
+            let source = TemplateSource::InlineHtml {
+                body: body.to_owned(),
+                span: Span::new(offset, offset + body.len()),
+                line: 1 + prefix.bytes().filter(|byte| *byte == b'\n').count() as u64,
+                column: prefix.rsplit('\n').next().unwrap_or_default().len(),
+            };
+            (identity, source, fields)
+        }
+        _ => {
+            let (name, path) = identity
+                .split_once(" from ")
+                .ok_or_else(|| context.error(node, "template source path is missing"))?;
+            (
+                name,
+                TemplateSource::SourcePath(unquote(path).unwrap_or_else(|| path.to_string())),
+                node.children.as_slice(),
+            )
+        }
+    };
+    let props = fields
         .iter()
         .map(|field| {
             let lowered = lower_struct_field(context, field, Vec::new())?;
@@ -382,7 +413,7 @@ pub(super) fn lower_template(
     }
     Ok(Decl::Template(TemplateDecl {
         name: name.to_string(),
-        source_path: unquote(path).unwrap_or_else(|| path.to_string()),
+        source,
         props,
         docs,
         span: node.span,
@@ -432,7 +463,7 @@ pub(super) fn lower_trait(
     let mut methods = Vec::new();
     let mut constants = Vec::new();
     let members = &children[parameter_count + super_count..];
-    let member_docs = struct_field_docs(context, node, members);
+    let member_docs = member_docs(context, node, members);
     for (member, docs) in members.iter().zip(member_docs) {
         match member.kind {
             Kind::ConstantDeclaration => {
@@ -619,7 +650,7 @@ pub(super) fn lower_trait_impl(
     let mut methods = Vec::new();
     let mut constants = Vec::new();
     let members = &children[member_start..];
-    let member_docs = struct_field_docs(context, node, members);
+    let member_docs = member_docs(context, node, members);
     for (member, docs) in members.iter().zip(member_docs) {
         if member.kind == Kind::FunctionDeclaration {
             let lowered = callables::lower_function(context, member, docs)?;
@@ -846,7 +877,7 @@ fn text_nodes(context: &LalrpopLoweringContext<'_>, nodes: &[LalrpopSyntaxNode])
     nodes.iter().map(|node| context.type_text(node)).collect()
 }
 
-fn struct_field_docs(
+pub(super) fn member_docs(
     context: &LalrpopLoweringContext<'_>,
     owner: &LalrpopSyntaxNode,
     fields: &[LalrpopSyntaxNode],

@@ -326,6 +326,19 @@ int32_t terlan_libpq_result_column_count(
   return TERLAN_LIBPQ_OK;
 }
 
+/** Copy the server diagnostic before the worker releases this result. */
+int32_t terlan_libpq_result_select_sqlstate(TerlanLibpqResult *result) {
+  if (result == NULL || result->result == NULL) {
+    return TERLAN_LIBPQ_INVALID_ARGUMENT;
+  }
+  const char *state = PQresultErrorField(result->result, PG_DIAG_SQLSTATE);
+  if (state == NULL || strlen(state) != 5) {
+    return TERLAN_LIBPQ_DRIVER_ERROR;
+  }
+  result->selected_null = false;
+  return copy_scratch(&result->scratch, &result->scratch_length, state, 5);
+}
+
 int32_t terlan_libpq_result_select_column_name(
     TerlanLibpqResult *result,
     int64_t column) {
@@ -413,15 +426,37 @@ int32_t terlan_libpq_result_affected_rows(
     return TERLAN_LIBPQ_INVALID_ARGUMENT;
   }
   const char *text = PQcmdTuples(result->result);
-  if (text == NULL || text[0] == '\0') {
-    *out_count = 0;
-    return TERLAN_LIBPQ_OK;
-  }
-  char *end = NULL;
-  long long value = strtoll(text, &end, 10);
-  if (end == text || *end != '\0') {
+  if (text == NULL) {
     return TERLAN_LIBPQ_DRIVER_ERROR;
   }
-  *out_count = (int64_t)value;
+  if (text[0] == '\0') {
+    // Pre-15 libpq does not recognize MERGE in PQcmdTuples. Read the
+    // original server command tag. Never reissue a completed statement.
+    const char *tag = PQcmdStatus(result->result);
+    if (tag == NULL || tag[0] == '\0') {
+      return TERLAN_LIBPQ_DRIVER_ERROR;
+    }
+    if (strncmp(tag, "MERGE", 5) != 0) {
+      // Commands such as CREATE TABLE have no row count.
+      *out_count = 0;
+      return TERLAN_LIBPQ_OK;
+    }
+    if (tag[5] != ' ' || tag[6] == '\0') {
+      return TERLAN_LIBPQ_DRIVER_ERROR;
+    }
+    text = tag + 6;
+  }
+  int64_t value = 0;
+  for (; *text != '\0'; ++text) {
+    if (*text < '0' || *text > '9') {
+      return TERLAN_LIBPQ_DRIVER_ERROR;
+    }
+    const int digit = *text - '0';
+    if (value > (INT64_MAX - digit) / 10) {
+      return TERLAN_LIBPQ_DRIVER_ERROR;
+    }
+    value = value * 10 + digit;
+  }
+  *out_count = value;
   return TERLAN_LIBPQ_OK;
 }

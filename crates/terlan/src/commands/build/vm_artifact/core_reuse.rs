@@ -29,6 +29,7 @@ const MAX_STAMP_BYTES: u64 = 4 * 1024 * 1024;
 /// One replaceable stamp per output identity avoids retaining each source edit.
 pub(super) struct CoreReuse {
     identity: String,
+    pub(super) ir: super::native_image::IrReuse,
     stamp_path: PathBuf,
     native_cache_root: PathBuf,
     image_stem: String,
@@ -80,6 +81,20 @@ pub(super) fn hash_serialized(value: &impl Serialize) -> Result<String, BuildOne
         .collect())
 }
 
+/// CoreModule skips the HIR interface in serde. Native selected-import
+/// resolution consumes its signatures in addition to the checked bodies.
+pub(super) fn checked_modules_digest<'a>(
+    cores: impl Iterator<Item = &'a CoreModule>,
+) -> Result<String, BuildOneError> {
+    let mut modules = Vec::new();
+    for core in cores {
+        let signatures =
+            crate::terlan_typeck::core_interface::lower_core_functions(&core.interface);
+        modules.push(hash_serialized(&(core, signatures, core.interface_text()))?);
+    }
+    hash_serialized(&modules)
+}
+
 impl CoreReuse {
     /// Cache admission is optional; all failures retain the normal compiler path.
     pub(super) fn for_input(
@@ -121,15 +136,10 @@ impl CoreReuse {
         let adapter = NativeAdapterAbiContract::current()
             .cache_identity(&target.triple, &target.calling_convention)
             .map_err(|error| BuildOneError::Message(error.into()))?;
-        let mut modules = Vec::with_capacity(cores.len());
-        for core in cores {
-            // CoreModule deliberately omits its HIR interface from serde. Native
-            // selected-import resolution additionally consumes these signatures.
-            let signatures =
-                crate::terlan_typeck::core_interface::lower_core_functions(&core.interface);
-            modules.push(hash_serialized(&(core, signatures, core.interface_text()))?);
-        }
-        let identity = hash_serialized(&(
+        // The full image depends on every admitted dependency and all physical
+        // coordinates, even when a source-only edit leaves executable IR intact.
+        let modules = checked_modules_digest(cores.iter().copied())?;
+        let context = hash_serialized(&(
             SCHEMA,
             env!("CARGO_PKG_VERSION"),
             env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
@@ -148,9 +158,8 @@ impl CoreReuse {
             native_linker_cache_identity()?,
             image_stem,
             roots,
-            modules,
-            debug_identities,
         ))?;
+        let identity = hash_serialized(&(&context, modules, debug_identities))?;
         let slot = hash_serialized(&(image_stem, roots))?;
         let application = roots
             .first()
@@ -161,6 +170,10 @@ impl CoreReuse {
             .clone();
         Ok(Self {
             identity,
+            ir: super::native_image::IrReuse {
+                path: native_cache_root.join(format!("native-ir-{slot}.zst")),
+                context,
+            },
             stamp_path: native_cache_root.join(format!("core-reuse-{slot}.json")),
             native_cache_root: native_cache_root.to_path_buf(),
             image_stem: image_stem.to_string(),

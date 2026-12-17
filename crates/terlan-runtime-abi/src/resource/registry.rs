@@ -170,6 +170,20 @@ impl<T> ResourceRegistry<T> {
         Ok(())
     }
 
+    /// Borrow only the resources owned by this process when tracing dependencies.
+    pub fn values_for_owner(&self, owner: u64) -> impl Iterator<Item = &T> {
+        self.resources
+            .values()
+            .filter_map(move |slot| (slot.owner_process_id == owner).then_some(&slot.value))
+    }
+
+    /// Retain resources belonging to one owner according to a liveness test.
+    /// Entries owned by other processes never reach the predicate.
+    pub fn retain_for_owner(&mut self, owner: u64, mut keep: impl FnMut(u64, &T) -> bool) {
+        self.resources
+            .retain(|&id, slot| slot.owner_process_id != owner || keep(id, &slot.value));
+    }
+
     /// Disposes every resource owned by one completed VM process.
     pub fn dispose_owner(&mut self, owner_process_id: u64) -> usize {
         let before = self.resources.len();

@@ -64,7 +64,18 @@ pub(super) fn infer_syntax_local_call(
             ) {
                 return Type::Dynamic;
             }
-            if let Some(scheme) = parse_symbol_scheme(symbol) {
+            // Omitted arguments change the call arity, not the declaration.
+            // Re-parsing an imported result name without its type environment
+            // can turn it into a free variable and select an unrelated method.
+            let checked = ctx
+                .signatures
+                .get(&(function_name.to_string(), symbol.arity))
+                .map(Vec::as_slice);
+            let scheme = match checked {
+                Some([scheme]) if !symbol.receiver_method => Some(scheme.clone()),
+                _ => parse_symbol_scheme(symbol),
+            };
+            if let Some(scheme) = scheme {
                 let effective_arg_types = complete_defaulted_local_call_arg_types(
                     arg_types,
                     arg_names,

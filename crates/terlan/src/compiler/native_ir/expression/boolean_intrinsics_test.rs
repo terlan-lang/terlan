@@ -36,7 +36,7 @@ fn boolean_intrinsics_bind_operands_once_and_rebase_nested_locals() {
         &HashMap::from([("outer".to_string(), NativeType::Bool)]),
         &HashMap::from([(("left".to_string(), 0), 10)]),
         &HashMap::from([(("left".to_string(), 0), NativeType::Bool)]),
-        &HashMap::new(),
+        &Default::default(),
     )
     .expect("lower conversion operand");
     let NativeExpr::Let { bindings, body } = lowered else {
@@ -81,7 +81,7 @@ fn boolean_intrinsics_reject_invalid_arity() {
                 &HashMap::new(),
                 &HashMap::new(),
                 &HashMap::new(),
-                &HashMap::new(),
+                &Default::default(),
             )
             .expect_err("invalid Boolean arity");
             assert_eq!(

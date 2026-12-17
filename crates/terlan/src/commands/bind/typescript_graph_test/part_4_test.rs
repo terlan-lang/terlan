@@ -1,6 +1,45 @@
 use super::*;
 
 #[test]
+fn concrete_record_alias_preserves_object_evidence_without_a_type_binder() {
+    let (_directory, options, bindings) = fixture(&[(
+        "Root.d.ts",
+        r#"
+        export interface Options<T extends object> { component: T; }
+        export type Fixed = Options<Record<string, unknown>>;
+        "#,
+    )]);
+    for (name, subject, expected) in [
+        (
+            "fixture.sdk.Options",
+            "T",
+            &["std.js.Record.ObjectLike[T]"][..],
+        ),
+        (
+            "fixture.sdk.Fixed",
+            "std.js.Record[std.js.Unknown]",
+            &[][..],
+        ),
+    ] {
+        let output = module(&bindings, name);
+        let constructor = member(output, "construct");
+        assert_eq!(constructor["object_bounds"], serde_json::json!([subject]));
+        assert_eq!(constructor["parameters"][0]["type"], subject);
+        for (file, function) in [("source", "construct"), ("test", "construct_typechecks")] {
+            let source =
+                std::fs::read_to_string(options.output.join(output[file].as_str().unwrap()))
+                    .unwrap();
+            assert_generated_bounds(&source, function, expected);
+            if expected.is_empty() {
+                assert!(generated_function(&source, function)
+                    .generic_params
+                    .is_empty());
+            }
+        }
+    }
+}
+
+#[test]
 fn conditional_policy_views_keep_the_shared_fields_and_keyed_payload() {
     let (_directory, options, bindings) = fixture(&[(
         "Root.d.ts",

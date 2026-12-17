@@ -243,6 +243,9 @@ impl Application for CompiledApplication<'_> {
         path: &str,
     ) -> Result<Option<terlan_http_native::routing::Admission>, String> {
         use super::handler::{self, MatchedWebPackageRoute as Route};
+        if path == super::RELOAD_ENDPOINT {
+            return Ok(None);
+        }
         let lookup = |owner: &handler::WebPackageHandler| {
             let runtime =
                 super::handler_cache::cached_vm_handler_runtime_for_request(self.0, owner)?;

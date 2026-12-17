@@ -8,13 +8,12 @@ import std.core.String.
 
 pub is_source(path: String): Bool ->
     not String.starts_with(path, "compiler/self_host/")
-        and not String.starts_with(path, "docs/roadmap/evidence/")
         and not String.starts_with(path, "tests/fixtures/")
         and not String.starts_with(path, "tests/test_model/negative/")
         and not String.starts_with(path, "docs/grammar/fixtures/")
         and (String.ends_with(path, ".terl")
-    or String.ends_with(path, ".terli")
-    or String.ends_with(path, ".terls")).
+            or String.ends_with(path, ".terli")
+            or String.ends_with(path, ".terls")).
 
 pub sources(paths: List[String]): List[String] ->
     case paths {

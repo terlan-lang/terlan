@@ -145,13 +145,11 @@ This ID is emitted by the stale syntax lint when legacy alias order remains in a
 file that was already migrated once by tool output. It is advisory and appears
 once per file in strict mode only.
 
-## Release Closeout Proof
+## Checking the migration guide
 
-The `function-head-pattern-migration-docs-check` gate is the
-markdown snapshot assertion for migration docs sections and link targets. It
-also checks the CLI
-diagnostic-to-doc-id round-trip, the changelog/release-note anchor, the README
-quickstart migration example, and the legacy-only codebase release-note example.
+The `function-head-pattern-migration-docs-check` gate checks each diagnostic
+anchor, its explanation and the README quickstart migration example. The
+markdown snapshot assertion protects the CLI diagnostic-to-doc-id round-trip.
 The `function-head-migration-lint-check` gate writes
 `target/quality/function-head-pattern-migration-manifest.json` so future
 codemods and editor actions reuse the same migration IDs and docs anchors as the

@@ -17,7 +17,6 @@ mod editor_report_selector;
 mod executable_docs_vm;
 mod function_head_migration_diagnostic_policy;
 mod function_head_migration_lint;
-mod function_head_pattern_handoff;
 mod function_head_pattern_migration_assist;
 mod function_head_pattern_migration_benchmark;
 mod function_head_pattern_migration_docs;

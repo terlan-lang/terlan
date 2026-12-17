@@ -1,6 +1,5 @@
 //! Ratatui renderer for the local Terlan VM dashboard.
-//! This retained experiment is not wired into the CLI yet; integration is tracked
-//! in `docs/roadmap/ROADMAP_0_11_0.md`.
+//! This experimental renderer has no CLI entry point.
 //!
 //! Inputs:
 //! - Validated VM instrumentation dashboard configuration.

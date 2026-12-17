@@ -63,7 +63,7 @@ pub(crate) struct NativeModule {
 }
 
 /// One compiler-generated resume entry with pointer-free stable identity.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NativeContinuation {
     pub(crate) id: u64,
     /// Checked source declaration that caused this generated resume entry.
@@ -80,7 +80,7 @@ pub(crate) struct NativeContinuation {
 }
 
 /// One native function and its stable dispatch id.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NativeFunction {
     pub(crate) export_id: u64,
     pub(crate) name: String,

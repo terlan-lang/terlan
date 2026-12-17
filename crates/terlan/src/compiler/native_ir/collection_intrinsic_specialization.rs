@@ -16,6 +16,7 @@ pub(super) use expected_constructors::{
 mod comprehension;
 mod record;
 mod task_intrinsics;
+pub(super) use comprehension::bind_generator;
 use comprehension::specialize_comprehension;
 mod expected_new;
 pub(super) use expected_new::contextual_tuple_elements;
@@ -104,51 +105,63 @@ fn specialize_collection_intrinsic_results_selected(
             }
         }
     }
-    crate::compiler_workers::for_each_mut("native-collection-specialization", cores, 16, |core| {
+    // Signatures are fixed for this pass. A generated module may contain
+    // most of the work, so let workers claim disjoint functions individually.
+    let mut tasks = Vec::new();
+    for core in cores {
         for function in &mut core.functions {
-            if selected.is_some_and(|selected| {
-                !selected.contains(&(core.module.clone(), function.name.clone(), function.arity))
+            if selected.is_none_or(|selected| {
+                selected.contains(&(core.module.clone(), function.name.clone(), function.arity))
             }) {
-                continue;
-            }
-            let parameter_types = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Vec<_>>();
-            let parameter_variables = function
-                .params
-                .iter()
-                .filter_map(|parameter| {
-                    parameter
-                        .core_ty
-                        .clone()
-                        .map(|ty| (parameter.name.clone(), ty))
-                })
-                .collect::<HashMap<_, _>>();
-            for clause in &mut function.clauses {
-                let mut variables = parameter_variables.clone();
-                for (pattern, ty) in clause.core_patterns.iter().zip(&parameter_types) {
-                    if let (Some(pattern), Some(ty)) = (pattern, ty) {
-                        bind_pattern(pattern, ty, &mut variables);
-                    }
-                }
-                if let Some(body) = clause.body.core_expr.as_mut() {
-                    if let Some(return_type) = function.core_return_type.as_ref() {
-                        specialize_expected_collection_new(
-                            body,
-                            return_type,
-                            &function_types,
-                            &core.module,
-                        );
-                        annotate_expected_structural_constructors(body, return_type);
-                    }
-                    specialize_expr(body, &variables, &function_types, &core.module);
-                }
+                tasks.push((core.module.as_str(), function));
             }
         }
-        Ok(())
-    })
+    }
+    let count = crate::compiler_workers::limit(tasks.len(), 16);
+    let pending = std::sync::Mutex::new(tasks.into_iter());
+    crate::compiler_workers::for_each_mut(
+        "native-collection-specialization",
+        &mut vec![(); count],
+        count,
+        |_| {
+            loop {
+                let Some((module, function)) = pending.lock().unwrap().next() else {
+                    break;
+                };
+                let parameter_variables = function
+                    .params
+                    .iter()
+                    .filter_map(|parameter| {
+                        parameter
+                            .core_ty
+                            .clone()
+                            .map(|ty| (parameter.name.clone(), ty))
+                    })
+                    .collect::<HashMap<_, _>>();
+                for clause in &mut function.clauses {
+                    let mut variables = parameter_variables.clone();
+                    for (pattern, parameter) in clause.core_patterns.iter().zip(&function.params) {
+                        if let (Some(pattern), Some(ty)) = (pattern, &parameter.core_ty) {
+                            bind_pattern(pattern, ty, &mut variables);
+                        }
+                    }
+                    if let Some(body) = clause.body.core_expr.as_mut() {
+                        if let Some(return_type) = function.core_return_type.as_ref() {
+                            specialize_expected_collection_new(
+                                body,
+                                return_type,
+                                &function_types,
+                                module,
+                            );
+                            annotate_expected_structural_constructors(body, return_type);
+                        }
+                        specialize_expr(body, &variables, &function_types, module);
+                    }
+                }
+            }
+            Ok(())
+        },
+    )
 }
 
 pub(super) fn specialize_expr(
@@ -169,6 +182,23 @@ pub(super) fn specialize_expr(
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
         CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Var(_) => specialize_variable(expr, variables),
+        // A callback can supply the only witness for a collection element.
+        // Use the exact overload picked before this pass so a case scrutinee
+        // never captures the writer's type parameter as a local type name.
+        CoreExpr::RemoteFunRef {
+            module: owner,
+            function,
+            arity,
+        } => {
+            let signature = functions.get(&(owner.clone(), function.clone(), *arity))?;
+            signature
+                .generic_params
+                .is_empty()
+                .then(|| CoreType::Arrow {
+                    params: signature.params.clone(),
+                    return_type: Box::new(signature.result.clone()),
+                })
+        }
         CoreExpr::Lam {
             params,
             parameter_types,

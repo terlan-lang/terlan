@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use crate::terlan_syntax::{
-    SyntaxDeclarationPayload, SyntaxExprKind, SyntaxExprOutput, SyntaxModuleOutput,
+    SyntaxDeclarationPayload, SyntaxExprFieldOutput, SyntaxExprKind, SyntaxExprOutput,
+    SyntaxModuleOutput,
 };
 
 use super::super::{CoreConstructorDecl, ResolvedModule};
@@ -101,15 +102,10 @@ pub(super) fn materialize_default_call_arguments(
                 .map(|constructor| (None, constructor.name.clone())),
             _ => None,
         };
-        let mut scoped = None;
-        if let Some(key) = active_initializer {
-            if let Some(initializer) = initializers.get(&key) {
-                let mut local = signatures.clone();
-                local.insert(key, initializer.clone());
-                scoped = Some(local);
-            }
-        }
-        let signatures = scoped.as_ref().unwrap_or(&signatures);
+        let initializer = active_initializer.as_ref().and_then(|key| {
+            let fields = initializers.get(key)?.first()?;
+            Some((key.1.as_str(), fields.as_slice()))
+        });
         let callables = match &mut declaration.payload {
             SyntaxDeclarationPayload::Function {
                 params, clauses, ..
@@ -126,14 +122,14 @@ pub(super) fn materialize_default_call_arguments(
         for (params, clauses) in callables {
             for param in params {
                 if let Some(default) = &mut param.default {
-                    materialize_expression(default, signatures);
+                    materialize_expression(default, &signatures, initializer);
                 }
             }
             for clause in clauses {
                 if let Some(guard) = &mut clause.guard {
-                    materialize_expression(guard, signatures);
+                    materialize_expression(guard, &signatures, initializer);
                 }
-                materialize_expression(&mut clause.body, signatures);
+                materialize_expression(&mut clause.body, &signatures, initializer);
             }
         }
     }
@@ -230,25 +226,29 @@ fn same_signature(left: &[DefaultParameter], right: &[DefaultParameter]) -> bool
         })
 }
 
-fn materialize_expression(expr: &mut SyntaxExprOutput, signatures: &SignatureMap) {
+fn materialize_expression(
+    expr: &mut SyntaxExprOutput,
+    signatures: &SignatureMap,
+    initializer: Option<(&str, &[DefaultParameter])>,
+) {
     for child in &mut expr.children {
-        materialize_expression(child, signatures);
+        materialize_expression(child, signatures, initializer);
     }
     for guard in expr.let_guards.iter_mut().flatten() {
-        materialize_expression(guard, signatures);
+        materialize_expression(guard, signatures, initializer);
     }
     for field in &mut expr.fields {
-        materialize_expression(&mut field.value, signatures);
+        materialize_expression(&mut field.value, signatures, initializer);
     }
     for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
         if let Some(guard) = &mut clause.guard {
-            materialize_expression(guard, signatures);
+            materialize_expression(guard, signatures, initializer);
         }
-        materialize_expression(&mut clause.body, signatures);
+        materialize_expression(&mut clause.body, signatures, initializer);
     }
     if let Some(after) = &mut expr.try_after {
-        materialize_expression(&mut after.trigger, signatures);
-        materialize_expression(&mut after.body, signatures);
+        materialize_expression(&mut after.trigger, signatures, initializer);
+        materialize_expression(&mut after.body, signatures, initializer);
     }
 
     if expr.kind != SyntaxExprKind::Call {
@@ -263,6 +263,33 @@ fn materialize_expression(expr: &mut SyntaxExprOutput, signatures: &SignatureMap
     let Some(function) = callee.text.as_ref() else {
         return;
     };
+    // Named owner fields and calls to another constructor must remain
+    // distinguishable after Core drops argument labels. Materialize fields
+    // in declaration order just as for a braced struct initializer.
+    if let Some((owner, fields)) = initializer {
+        if expr.remote.is_none()
+            && function == owner
+            && (args.is_empty() || expr.arg_names.iter().any(Option::is_some))
+        {
+            if let Some(values) = expand_arguments(args, &expr.arg_names, fields) {
+                expr.kind = SyntaxExprKind::RecordConstruct;
+                expr.text = Some(owner.to_owned());
+                expr.children.clear();
+                expr.arg_names.clear();
+                expr.arity = values.len();
+                expr.fields = fields
+                    .iter()
+                    .zip(values)
+                    .map(|(field, value)| SyntaxExprFieldOutput {
+                        key: field.name.clone(),
+                        required: true,
+                        value: Box::new(value),
+                    })
+                    .collect();
+            }
+            return;
+        }
+    }
     let key = (expr.remote.clone(), function.clone());
     let Some(candidates) = signatures.get(&key) else {
         return;

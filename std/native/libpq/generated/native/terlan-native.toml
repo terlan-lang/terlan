@@ -159,6 +159,13 @@ returns = "Int"
 blocking = "fast"
 resource = "borrowed_handle"
 
+[functions."terlan_libpq.Driver.select_sqlstate"]
+operation = "postgres.libpq.result.select_sqlstate"
+arity = 1
+returns = "Unit"
+blocking = "fast"
+resource = "mutable_handle"
+
 [functions."terlan_libpq.Driver.select_column_name"]
 operation = "postgres.libpq.result.select_column_name"
 arity = 2

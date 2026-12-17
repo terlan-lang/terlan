@@ -8,7 +8,7 @@ pub(crate) use implementation::dependency_receiver_diagnostics;
 #[cfg(test)]
 mod implementation_test;
 
-pub(super) fn first_order_trait(parameters: &[String]) -> bool {
+pub(crate) fn first_order_trait(parameters: &[String]) -> bool {
     !parameters.is_empty()
         && parameters.iter().all(|parameter| {
             !parameter.is_empty()
@@ -20,7 +20,7 @@ pub(super) fn first_order_trait(parameters: &[String]) -> bool {
 
 /// Split a parsed type application using lexer tokens so nested type arguments
 /// and punctuation inside atom/string literals cannot become separators.
-pub(super) fn trait_application(text: &str) -> Option<(&str, Vec<&str>)> {
+pub(crate) fn trait_application(text: &str) -> Option<(&str, Vec<&str>)> {
     use crate::terlan_syntax::TokenKind;
     let (head, inner) = text.split_once('[')?;
     let inner = inner.strip_suffix(']')?;
@@ -66,6 +66,28 @@ fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, usi
     traits
 }
 
+/// A named witness relates an argument to an existing type parameter.
+fn named_trait_parameter(
+    annotation: &mut String,
+    generics: &[String],
+    traits: &HashMap<String, usize>,
+) -> Option<String> {
+    // Avoid lexing ordinary generic data types for every loaded interface.
+    if generics.is_empty() || !traits.contains_key(annotation.split_once('[')?.0.trim()) {
+        return None;
+    }
+    let (head, arguments) = trait_application(annotation)?;
+    if traits.get(head) != Some(&arguments.len())
+        || generics.iter().any(|name| name == head)
+        || !generics.iter().any(|name| name == arguments[0])
+    {
+        return None;
+    }
+    let bound = format!("{head}[{}]", arguments.join(", "));
+    *annotation = arguments[0].to_owned();
+    Some(bound)
+}
+
 fn parameter(
     annotation: &mut String,
     generic_params: &mut Vec<String>,
@@ -80,24 +102,18 @@ fn parameter(
     {
         return;
     }
-    let trait_name = annotation.trim().to_string();
+
     // An explicitly named witness preserves relationships with other inputs
     // and the result. The first trait argument is the parameter's concrete
     // type; remaining arguments retain their declared relationships.
-    if let Some((head, arguments)) = trait_application(&trait_name) {
-        let argument = arguments[0];
-        if traits.get(head) == Some(&arguments.len())
-            && generic_params.iter().any(|name| name == argument)
-        {
-            let bound = format!("{head}[{}]", arguments.join(", "));
-            if !bounds.contains(&bound) {
-                bounds.push(bound);
-            }
-            *annotation = argument.to_string();
-            return;
+    if let Some(bound) = named_trait_parameter(annotation, generic_params, traits) {
+        if !bounds.contains(&bound) {
+            bounds.push(bound);
         }
+        return;
     }
-    if traits.get(&trait_name) != Some(&1) {
+    let trait_name = annotation.trim();
+    if traits.get(trait_name) != Some(&1) {
         return;
     }
     let mut ordinal = 0;
@@ -111,6 +127,35 @@ fn parameter(
     bounds.push(format!("{trait_name}[{name}]"));
     generic_params.push(name.clone());
     *annotation = name;
+}
+
+/// An unnamed witness is local to one constructor clause. Its constraint
+/// travels with the parameter, without adding a binder to the public type.
+fn constructor_parameters<'a>(
+    annotations: impl Iterator<Item = &'a mut String>,
+    owner: &[String],
+    result: &str,
+    bounds: &mut Vec<(usize, String)>,
+    traits: &HashMap<String, usize>,
+) {
+    let mut annotations = annotations.collect::<Vec<_>>();
+    if !annotations
+        .iter()
+        .any(|text| traits.contains_key(text.split('[').next().unwrap_or_default().trim()))
+    {
+        return;
+    }
+    let mut binders = owner.to_vec();
+    let mut occupied = result.to_owned();
+    for text in &annotations {
+        occupied.push(' ');
+        occupied.push_str(text);
+    }
+    for (index, text) in annotations.iter_mut().enumerate() {
+        let mut constraints = Vec::new();
+        parameter(text, &mut binders, &mut constraints, traits, &occupied);
+        bounds.extend(constraints.into_iter().map(|bound| (index, bound)));
+    }
 }
 
 fn syntax_parameters(
@@ -174,6 +219,22 @@ pub(super) fn normalize_trait_parameters_for_resolution(
     implementation::normalize_declarations(&mut normalized, interfaces, diagnostics);
     for declaration in &mut normalized.declarations {
         match &mut declaration.payload {
+            SyntaxDeclarationPayload::Constructor {
+                params, clauses, ..
+            } => {
+                for clause in clauses {
+                    constructor_parameters(
+                        clause
+                            .params
+                            .iter_mut()
+                            .map(|param| &mut param.annotation.text),
+                        params,
+                        &clause.return_type.text,
+                        &mut clause.parameter_bounds,
+                        &traits,
+                    );
+                }
+            }
             SyntaxDeclarationPayload::Function {
                 params,
                 generic_params,
@@ -237,17 +298,41 @@ pub(super) fn normalize_trait_parameter_interfaces(
     implementation::normalize_interfaces(interfaces);
     let traits = catalog(interfaces);
     for interface in interfaces.values_mut() {
-        let mut visible = traits.clone();
+        let mut visible = std::borrow::Cow::Borrowed(&traits);
         for (name, signature) in &interface.traits {
             if first_order_trait(&signature.type_params) {
-                visible.insert(name.clone(), signature.type_params.len());
+                visible
+                    .to_mut()
+                    .insert(name.clone(), signature.type_params.len());
             }
+        }
+        for signature in interface.constructors.values_mut().flatten() {
+            constructor_parameters(
+                signature
+                    .params
+                    .iter_mut()
+                    .chain(&mut signature.vararg)
+                    .map(|param| &mut param.annotation),
+                &signature.type_params,
+                &signature.return_type,
+                &mut signature.parameter_bounds,
+                &visible,
+            );
         }
         for function in interface
             .functions
             .values_mut()
             .chain(interface.function_overloads.values_mut().flatten())
         {
+            if !function.params.iter().any(|p| {
+                let text = p.annotation.trim();
+                visible.contains_key(text)
+                    || text
+                        .split_once('[')
+                        .is_some_and(|(head, _)| visible.contains_key(head.trim()))
+            }) {
+                continue;
+            }
             let occupied = format!(
                 "{} {}",
                 function
@@ -269,7 +354,7 @@ pub(super) fn normalize_trait_parameter_interfaces(
             }
         }
         for signature in interface.traits.values_mut() {
-            let mut scoped_traits = visible.clone();
+            let mut scoped_traits = visible.as_ref().clone();
             for name in &signature.type_params {
                 scoped_traits.remove(name.split('[').next().unwrap_or(name));
             }
@@ -418,6 +503,54 @@ pub keep[Read[_, _], S, V](value: Read[S, V]): Read[S, V] -> value.
         )
         .unwrap();
         assert_eq!(source, normalize_trait_parameters(&source, &HashMap::new()));
+    }
+
+    #[test]
+    fn constructor_trait_witnesses_are_clause_local_and_checked() {
+        let source = crate::terlan_syntax::parse_module_as_syntax_output(
+            r#"
+module witness.Example.
+pub trait Policy[T] { (value: T) accepts(): Bool. }.
+pub struct Selection { flag: Bool }.
+pub constructor Selection {
+    (first: Policy, second: Policy): Selection ->
+        Selection { flag: first.accepts() and second.accepts() }
+}.
+pub invalid(): Selection -> Selection(1, 2).
+"#,
+        )
+        .unwrap();
+        let normalized = normalize_trait_parameters(&source, &HashMap::new());
+        let SyntaxDeclarationPayload::Constructor {
+            params, clauses, ..
+        } = &normalized.declarations[2].payload
+        else {
+            panic!("constructor")
+        };
+        assert!(params.is_empty());
+        assert_eq!(clauses[0].parameter_bounds.len(), 2);
+        assert_ne!(
+            clauses[0].params[0].annotation.text,
+            clauses[0].params[1].annotation.text
+        );
+        assert_eq!(
+            normalized,
+            normalize_trait_parameters(&normalized, &HashMap::new())
+        );
+        let public = syntax_module_output_to_interface(&normalized).to_terlan_interface_type_text();
+        assert!(
+            public.contains("first: Policy") && public.contains("second: Policy"),
+            "{public}"
+        );
+        assert!(!public.contains("InferredTraitArgument"), "{public}");
+        let resolved = resolve_syntax_module_output(&source).module;
+        let diagnostics = crate::terlan_typeck::type_check_syntax_module_output(&source, &resolved);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.message.contains("trait bound") && d.message.contains("Policy")),
+            "{diagnostics:#?}"
+        );
     }
 
     #[test]

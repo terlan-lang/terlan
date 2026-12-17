@@ -9,13 +9,13 @@ const MAX_SAVED_PROJECTIONS: usize = 32;
 /// The actor heap cannot relocate values until the generated slice returns.
 /// Keep only a bounded number of reads and never share them across entries.
 pub(super) struct ExpressionScope<'a> {
-    ids: &'a [FuncId],
+    ids: FunctionIds<'a>,
     layouts: &'a ManagedLayouts,
     reads: Vec<(Value, Arc<[u8]>, Value)>,
 }
 
 impl<'a> ExpressionScope<'a> {
-    pub(super) fn new(ids: &'a [FuncId], layouts: &'a ManagedLayouts) -> Self {
+    pub(super) fn new(ids: FunctionIds<'a>, layouts: &'a ManagedLayouts) -> Self {
         Self {
             ids,
             layouts,
@@ -161,7 +161,7 @@ pub(super) fn emit_expr(
             )
         }
         NativeExpr::Call { function, args } => {
-            let function_id = function_ids.get(*function).copied().ok_or_else(|| {
+            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
                 format!("error[cranelift.call]: native function {function} is unavailable")
             })?;
             let mut args = args

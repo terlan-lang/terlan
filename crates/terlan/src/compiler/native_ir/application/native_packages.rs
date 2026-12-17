@@ -87,7 +87,7 @@ pub(super) fn native_package_aliases(cores: &[CoreModule]) -> HashMap<String, (S
                 let body = if opaque {
                     Some(CoreType::Struct {
                         name: canonical.clone(),
-                        fields: vec![
+                        fields: std::sync::Arc::from([
                             CoreStructTypeField {
                                 name: "$native_owner".to_string(),
                                 ty: CoreType::String,
@@ -108,7 +108,7 @@ pub(super) fn native_package_aliases(cores: &[CoreModule]) -> HashMap<String, (S
                                 ty: CoreType::String,
                                 is_private: true,
                             },
-                        ],
+                        ]),
                     })
                 } else {
                     declaration.core_body.clone()
@@ -327,16 +327,9 @@ pub(super) fn resolve_imported_native_package_type(
         ),
         CoreType::Struct { name, fields } => CoreType::Struct {
             name: name.clone(),
-            fields: fields
-                .iter()
-                .cloned()
-                .map(|mut field| {
-                    field.ty = resolve_imported_native_package_type(
-                        &field.ty, module, imports, aliases, visiting,
-                    )?;
-                    Ok(field)
-                })
-                .collect::<Result<Vec<_>, String>>()?,
+            fields: CoreStructTypeField::try_map_types(fields, |ty| {
+                resolve_imported_native_package_type(ty, module, imports, aliases, visiting)
+            })?,
         },
         CoreType::Map(fields) => CoreType::Map(
             fields

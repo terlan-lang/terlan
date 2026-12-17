@@ -713,6 +713,33 @@
         "detail": null
       },
       {
+        "id": "function.result_select_sqlstate",
+        "c_name": "terlan_libpq_result_select_sqlstate",
+        "kind": "function",
+        "status": "bind",
+        "ownership": null,
+        "destructor_symbol": null,
+        "thread_safety": null,
+        "returns": "int32_t",
+        "error_model": "status_code",
+        "success_code": 0,
+        "parameters": [
+          {
+            "name": "result",
+            "c_type": "TerlanLibpqResult *",
+            "direction": "input",
+            "ownership": "borrowed_call",
+            "borrowed_array": null,
+            "input_array": null,
+            "fixed": null
+          }
+        ],
+        "variadic": false,
+        "callback": false,
+        "unsupported_shape": null,
+        "detail": null
+      },
+      {
         "id": "function.result_select_column_name",
         "c_name": "terlan_libpq_result_select_column_name",
         "kind": "function",
@@ -1439,6 +1466,28 @@
           "blocking": "fast",
           "resource": "borrowed_handle",
           "documentation": "Returns field count.",
+          "dispatcher": null,
+          "generated_smoke": "package_owned"
+        },
+        {
+          "name": "select_sqlstate",
+          "adapter_name": null,
+          "visibility": "public",
+          "operation": "postgres.libpq.result.select_sqlstate",
+          "c_symbol": "function.result_select_sqlstate",
+          "role": "mutable_method",
+          "args": [
+            {
+              "name": "result",
+              "ty": "QueryResult",
+              "abi_ty": null,
+              "default": null
+            }
+          ],
+          "returns": "Unit",
+          "blocking": "fast",
+          "resource": "mutable_handle",
+          "documentation": "Copies the five-byte SQLSTATE into adapter scratch storage.",
           "dispatcher": null,
           "generated_smoke": "package_owned"
         },

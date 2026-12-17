@@ -2,6 +2,7 @@ use super::*;
 
 mod comprehension_lifts;
 mod constructor_functions;
+pub(super) mod trait_defaults;
 mod trait_types;
 pub(super) use constructor_functions::canonicalize_physical_atom;
 #[path = "core_lowering/default_arguments.rs"]
@@ -83,7 +84,9 @@ pub fn lower_syntax_module_output_to_core(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> CoreModule {
-    let normalized = crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    let mut normalized =
+        crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    trait_defaults::providers(&mut normalized);
     let module = &normalized;
     let (macro_expanded_module, _) = super::expand_syntax_raw_macros(module.clone());
     let (mut prepared_module, _) = super::prepare_syntax_constants_with_interfaces(
@@ -91,6 +94,7 @@ pub fn lower_syntax_module_output_to_core(
         &resolved.interface_map,
     );
     let mut core = lower_resolved_module_to_core(resolved);
+    trait_defaults::materialize(&mut prepared_module, resolved);
     constructor_functions::materialize(&mut prepared_module, &mut core.constructors);
     let mut import_maps =
         super::collect_syntax_import_maps(&prepared_module, &resolved.interface_map);
@@ -105,11 +109,16 @@ pub fn lower_syntax_module_output_to_core(
     // `std.http.{Request}`), while its constructor belongs to std.http.Request.
     // Use the resolver's identity before named/default argument expansion;
     // otherwise the selected-import rewrite hides the matching signature.
+    // Implicit struct constructors also need the provider's field order
+    // before Core drops the named argument labels.
     for (local, imported) in &resolved.imported_types {
         if resolved
             .interface_map
             .get(&imported.source_module)
-            .is_some_and(|interface| interface.constructors.contains_key(&imported.source_name))
+            .is_some_and(|interface| {
+                interface.constructors.contains_key(&imported.source_name)
+                    || interface.struct_fields.contains_key(&imported.source_name)
+            })
         {
             import_maps.function_imports.insert(
                 local.clone(),
@@ -254,7 +263,7 @@ pub fn lower_syntax_module_output_to_core(
         core_resolved_executable_modules(module, resolved),
     );
     merge_core_imports(&mut core.imports, core_resolved_imported_modules(resolved));
-    core.trait_conformances = core_syntax_trait_conformances(resolved);
+    core.trait_conformances = core_syntax_trait_conformances(module, resolved);
     let syntax_types = core_syntax_type_representations(module);
     for type_decl in &mut core.types {
         if let Some((params, core_body)) = syntax_types.get(&type_decl.name) {
@@ -315,6 +324,7 @@ pub fn lower_syntax_module_output_to_core(
         &core.constructors,
         &core.trait_types,
     );
+    core.templates = super::checked_receiver_calls::inline_html::plans();
     core.binding_identities = binding_identities;
     core.termination = analyze_core_termination(&core);
     core

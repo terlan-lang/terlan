@@ -161,9 +161,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	vm-sql-macro-validation-check \
 	vm-in-memory-stream-check \
 	http-runtime-stack-check \
-	angular-ts-terlan-integration-check \
-	angular-ts-namespace-generation-check \
-	angular-ts-terlan-app-ownership-check \
 	changelog-public-scope-check \
 	rust-code-quality-adversarial-check \
 	release-version-metadata-check \
@@ -388,7 +385,7 @@ node-security-audit-check:
 .PHONY: compiler-purity-metadata-check
 .PHONY: comprehension-guards-source-check comprehension-guards-rust-check
 .PHONY: syntax-parser-check lean-proof-parser-shape-check lean-proof-native-boundary-check lean-proof-track-check lean-proof-smoke-check lean-proof-feature-binding-check lean-proof-snapshot-consistency-check lean-proof-counterexample-check lean-proof-track-gap-hygiene-check lean-proof-feature-cull-check proof-repro-check proof_repro_check lean-proof-track-pr-gate lean-proof-track-regression-check lean-proof-track-runtime-check lean-proof-track-release-closeout-check lean-proof-templates-routes-check lean-proof-concurrency-check lean-proof-collections-check lean-proof-wasm-bridge-check lean-proof-db-sql-check lean-proof-std-package-check lean-proof-semantic-kernels-check release-artifacts-closeout-check proof-readiness-release-mode-check release-evidence-compose release-evidence-refresh release-preflight release-check publish-evidence-refresh publish-evidence-check publish-evidence-plan-check publish-evidence-refresh-plan-check aot-developer-hot-reload-check
-.PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-0-0-7-handoff-check function-head-pattern-parameters-hardening-check
+.PHONY: function-head-pattern-parameters-check function-head-migration-diagnostic-policy-check function-head-migration-lint-check function-head-pattern-migration-assist-check function-head-pattern-migration-benchmark-check function-head-pattern-migration-docs-check function-head-pattern-parameters-hardening-check
 .PHONY: syntax-contract-check syntax-contract-artifacts syntax-contract-artifacts-check shape-implications-check
 .PHONY: shape-synonyms-check
 .PHONY: wasm-coreir-lowering-check wasm-runtime-exec-check wasm-contract-discovery-check
@@ -826,7 +823,7 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	test -s $(TERLAN_RELEASE_PROMOTION_IMAGE)
 endif
 
-.PHONY: terlan-release-closeout-bootstrap release-example-projects-check release-project-upgrade-matrix-check release-reference-app-suite-check release-diagnostic-catalog-check release-compatibility-baseline-check release-notes-accuracy-check release-supply-chain-provenance-check release-security-hardening-check release-support-bundle-check release-performance-baseline-check release-adversarial-corpus-check release-mutation-check release-fault-injection-check release-readiness-attestation-check release-readiness-attestation-refresh release-staged-distribution-verification-check release-staged-distribution-verification-refresh
+.PHONY: terlan-release-closeout-bootstrap release-example-projects-check release-project-upgrade-matrix-check release-reference-app-suite-check release-compatibility-baseline-check release-notes-accuracy-check release-supply-chain-provenance-check release-security-hardening-check release-support-bundle-check release-performance-baseline-check release-adversarial-corpus-check release-mutation-check release-fault-injection-check release-readiness-attestation-check release-readiness-attestation-refresh release-staged-distribution-verification-check release-staged-distribution-verification-refresh
 ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 # Verifies the already-sealed release closeout image exists.
 terlan-release-closeout-bootstrap:

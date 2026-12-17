@@ -826,6 +826,9 @@ fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> 
         CoreIntrinsicId::VmProcessReceiveMessage(_) => Some(CoreProductivityBoundary::Receive),
         CoreIntrinsicId::VmProcessAcquireResource(_)
         | CoreIntrinsicId::NativeOperation { .. }
+        | CoreIntrinsicId::Primitive(
+            CorePrimitiveIntrinsic::VmPortOpen | CorePrimitiveIntrinsic::VmPortClose,
+        )
         | CoreIntrinsicId::Runtime(_) => Some(CoreProductivityBoundary::AsyncCapability),
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessYield) => {
             Some(CoreProductivityBoundary::Yield)

@@ -190,6 +190,7 @@ pub struct ConstructorDecl {
 /// One constructor clause body and signature.
 #[derive(Debug, Clone)]
 pub struct ConstructorClause {
+    pub docs: Vec<String>,
     pub params: Vec<ConstructorParam>,
     pub return_type: TypeExpr,
     pub body: Expr,
@@ -266,11 +267,24 @@ pub struct TypeExpr {
     pub span: Span,
 }
 
-/// Template declaration linking a template name to a source asset.
+/// A declaration owns its HTML body or refers to a separate file.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TemplateSource {
+    SourcePath(String),
+    InlineHtml {
+        body: String,
+        span: Span,
+        line: u64,
+        column: usize,
+    },
+}
+
+/// A typed template declaration.
 #[derive(Debug, Clone)]
 pub struct TemplateDecl {
     pub name: String,
-    pub source_path: String,
+    pub source: TemplateSource,
     pub props: Vec<TemplatePropDecl>,
     pub docs: Vec<String>,
     pub span: Span,
@@ -342,6 +356,8 @@ pub struct ShapeDecl {
 #[derive(Debug, Clone)]
 pub struct MapField {
     pub key: String,
+    /// Retain the source spelling category independently of the decoded key.
+    pub quoted: bool,
     pub value: Box<Pattern>,
     pub required: bool,
 }
@@ -350,6 +366,8 @@ pub struct MapField {
 #[derive(Debug, Clone)]
 pub struct MapExprField {
     pub key: String,
+    /// Retain the source spelling category independently of the decoded key.
+    pub quoted: bool,
     pub value: Box<Expr>,
     pub required: bool,
 }
@@ -393,7 +411,7 @@ pub enum Pattern {
         pattern: Box<Pattern>,
     },
     List(Vec<Pattern>),
-    ListCons(Box<Pattern>, Box<Pattern>),
+    ListCons(Vec<Pattern>, Box<Pattern>),
     Map(Vec<MapField>),
     Record {
         name: String,

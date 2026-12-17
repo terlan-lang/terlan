@@ -32,13 +32,34 @@ pub(super) fn infer_syntax_html_block(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
+    let mut slots = Vec::new();
     for node in &expr.html_nodes {
-        check_syntax_html_node(node, locals, ctx, subst, errors);
+        check_syntax_html_node(node, locals, ctx, subst, errors, &mut slots);
     }
+    super::checked_receiver_calls::inline_html::record(expr, slots.into_iter().collect());
     Type::Named {
         module: None,
         name: "Html".to_string(),
         args: vec![Type::Dynamic],
+    }
+}
+
+/// Keep the concrete rendering category selected during HTML checking.
+fn render_type(ty: &Type) -> Option<super::CoreType> {
+    use super::CoreType;
+    match ty {
+        Type::Binary => Some(CoreType::String),
+        Type::Int | Type::LiteralInt(_) => Some(CoreType::Int),
+        Type::Bool | Type::LiteralBool(_) => Some(CoreType::Bool),
+        Type::Named {
+            module: None,
+            name,
+            args,
+        } if name == "Html" && args.len() == 1 => {
+            Some(CoreType::Named("std.template.Template.Html".into()))
+        }
+        Type::List(item) => Some(CoreType::List(Box::new(render_type(item)?))),
+        _ => None,
     }
 }
 
@@ -61,11 +82,17 @@ fn check_syntax_html_node(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
+    slots: &mut Vec<Option<super::CoreType>>,
 ) {
     match node {
         SyntaxHtmlNodeOutput::Text { .. } => {}
         SyntaxHtmlNodeOutput::Expr { expr } => {
             let child_type = infer_syntax_html_child_expr(expr, locals, ctx, subst, errors);
+            slots.push(if expr.kind == SyntaxExprKind::ListComprehension {
+                None
+            } else {
+                render_type(&super::apply_subst(&child_type, subst))
+            });
             if !is_renderable_html_child_type(&child_type, ctx.aliases) {
                 errors.push("expression is not renderable as HTML".to_string());
             }
@@ -85,15 +112,15 @@ fn check_syntax_html_node(
                 return;
             }
             for attr in &element.attrs {
-                check_syntax_html_attr(attr, locals, ctx, subst, errors);
+                check_syntax_html_attr(attr, locals, ctx, subst, errors, slots);
             }
             for child in &element.children {
-                check_syntax_html_node(child, locals, ctx, subst, errors);
+                check_syntax_html_node(child, locals, ctx, subst, errors, slots);
             }
         }
         SyntaxHtmlNodeOutput::NamedSlot { slot } => {
             for child in &slot.children {
-                check_syntax_html_node(child, locals, ctx, subst, errors);
+                check_syntax_html_node(child, locals, ctx, subst, errors, slots);
             }
         }
     }
@@ -176,9 +203,13 @@ fn check_syntax_html_attr(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
+    slots: &mut Vec<Option<super::CoreType>>,
 ) {
     let actual = syntax_html_attr_type(attr, locals, ctx, subst, errors);
     let actual = widen_html_attr_type(actual);
+    if matches!(attr.value, Some(SyntaxHtmlAttrValueOutput::Expr { .. })) {
+        slots.push(render_type(&super::apply_subst(&actual, subst)));
+    }
 
     let Some(expected) = standard_html_attr_type(&attr.name) else {
         return;
@@ -237,6 +268,7 @@ fn syntax_html_attr_type(
 fn widen_html_attr_type(ty: Type) -> Type {
     match ty {
         Type::LiteralInt(_) => Type::Int,
+        Type::LiteralBool(_) => Type::Bool,
         Type::LiteralAtom(_) => Type::Atom,
         other => other,
     }
@@ -453,15 +485,22 @@ fn is_renderable_html_child_type(ty: &Type, aliases: &HashMap<String, TypeAlias>
             .iter()
             .all(|item| is_renderable_html_child_type(item, aliases));
     }
-    matches!(ty, Type::Binary | Type::Int | Type::Bool | Type::Dynamic)
-        || matches!(
-            ty,
-            Type::Named {
-                module: None,
-                name,
-                args,
-            } if name == "Html" && args.len() == 1
-        )
+    matches!(
+        ty,
+        Type::Binary
+            | Type::Int
+            | Type::LiteralInt(_)
+            | Type::Bool
+            | Type::LiteralBool(_)
+            | Type::Dynamic
+    ) || matches!(
+        ty,
+        Type::Named {
+            module: None,
+            name,
+            args,
+        } if name == "Html" && args.len() == 1
+    )
 }
 
 /// Returns whether a type is an HTML expression value.

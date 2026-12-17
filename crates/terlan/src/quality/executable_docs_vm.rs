@@ -12,8 +12,6 @@ const DOC_ROOTS: &[&str] = &[
     "README.md",
     "CHANGELOG.md",
     "docs",
-    "../docs/roadmap/ROADMAP_0_0_7.md",
-    "../docs/roadmap/RELEASE_NOTES_0_0_7.md",
     "std",
     "editors",
     "tree-sitter-terlan",

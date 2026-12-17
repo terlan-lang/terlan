@@ -253,6 +253,15 @@ while IFS= read -r path; do
   if [[ "$path" == tests/fixtures/* \
     || "$path" == docs/grammar/fixtures/* \
     || "$path" == compiler/self_host/* ]]; then continue; fi
+  # The proof oracle checks that this source fails with the specified type mismatch.
+  if [[ "$path" == proofs/lean/counterexamples/fixtures/terlc/typed-coreir-return-type-preservation.terl ]]; then
+    case "$scope" in
+      complete|checks)
+        TERLAN_LEAN_COUNTEREXAMPLE_TERLC="$terlc" run_terlc test scripts/self_validation/LeanProofCounterexampleTest.terl
+        ;;
+    esac
+    continue
+  fi
   # The typed negative-API owner compiles these fixtures expecting their
   # declared diagnostic. Running them as ordinary tests reverses that contract.
   if [[ "$path" == tests/std/negative/* ]]; then

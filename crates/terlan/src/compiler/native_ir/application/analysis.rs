@@ -2,36 +2,6 @@
 
 use super::*;
 
-/// Adds layouts inferred from raw Core expressions without overriding an
-/// authoritative constructor/type layout already installed for the same
-/// semantic variant. Expression scans lack constructor-field context and can
-/// otherwise reintroduce a narrow `Some(T)` field after NativeIR lowering has
-/// correctly selected `Option[T]`. Their synthesized display name may differ
-/// from the declared constructor name, so semantic identity and discriminant
-/// own deduplication.
-pub(super) fn merge_expression_managed_layouts(
-    layouts: &mut Vec<Arc<[u8]>>,
-    additions: Vec<Arc<[u8]>>,
-) -> Result<(), super::super::NativeIrError> {
-    for addition in additions {
-        let candidate = crate::runtime::native_image::managed::decode_aggregate_layout(&addition)
-            .map_err(|error| format!("error[native_ir.managed_layout]: {error}"))?;
-        let already_authoritative = layouts.iter().any(|encoded| {
-            crate::runtime::native_image::managed::decode_aggregate_layout(encoded)
-                .ok()
-                .is_some_and(|existing| {
-                    existing.managed().semantic_id() == candidate.managed().semantic_id()
-                        && existing.kind() == candidate.kind()
-                        && existing.discriminant() == candidate.discriminant()
-                })
-        });
-        if !already_authoritative {
-            layouts.push(addition);
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn merge_dynamic_call_profile(
     profiles: &mut super::super::call_composition::DynamicCallProfiles,
     signature: super::super::call_composition::DynamicCallSignature,
@@ -318,7 +288,7 @@ pub(super) fn recursive_reduction_profile(
     candidates: &[Candidate<'_>],
     composable: &HashSet<usize>,
     candidate_to_native: &HashMap<usize, usize>,
-    constructor_layouts: &HashMap<String, super::super::constructors::NativeConstructorLayouts>,
+    constructor_layouts: &super::super::constructors::ApplicationLayouts,
 ) -> Option<ComposedCallProfile> {
     let component = component?;
     if component.iter().any(|member| !composable.contains(member)) {
@@ -405,70 +375,82 @@ pub(super) fn application_resolvers(
     candidates: &[Candidate<'_>],
     selected: &[bool],
 ) -> HashMap<String, HashMap<CallIdentity, usize>> {
+    // Index declarations once. Copying every public symbol into every module
+    // also expanded the suspension, callable-shape and reuse tables.
+    let mut owners = HashMap::<&str, Vec<usize>>::new();
+    let mut qualified = HashMap::<String, Vec<usize>>::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        if selected[index] {
+            let owner = candidate.core.module.as_str();
+            owners.entry(owner).or_default().push(index);
+            qualified
+                .entry(format!("{owner}.{}", candidate.function.name))
+                .or_default()
+                .push(index);
+        }
+    }
     cores
         .iter()
         .map(|core| {
-            let source_modules = core
+            let mut bindings = HashMap::<CallIdentity, Option<usize>>::new();
+            let mut bind = |name: &str, index: usize| {
+                let key = (name.to_owned(), candidates[index].function.arity);
+                bindings
+                    .entry(key)
+                    .and_modify(|slot| {
+                        if *slot != Some(index) {
+                            *slot = None;
+                        }
+                    })
+                    .or_insert(Some(index));
+            };
+            // Module imports and individual imports both introduce short
+            // names. Repeated imports of the same declaration are harmless.
+            for import in core
+                .imports
+                .iter()
+                .filter(|i| i.kind == CoreImportKind::Module)
+            {
+                for &index in owners
+                    .get(import.module.as_str())
+                    .into_iter()
+                    .chain(qualified.get(&import.module))
+                    .flatten()
+                {
+                    let candidate = &candidates[index];
+                    if candidate.function.public && candidate.core.module != core.module {
+                        bind(&candidate.function.name, index);
+                    }
+                }
+            }
+
+            let sources = core
                 .functions
                 .iter()
-                .filter_map(|function| {
-                    function
-                        .source
-                        .as_ref()
-                        .map(|source| source.module.as_str())
-                })
+                .filter_map(|f| f.source.as_ref().map(|s| s.module.as_str()))
                 .collect::<HashSet<_>>();
-            let mut resolved = HashMap::<CallIdentity, Option<usize>>::new();
-            let mut local_identities = HashSet::new();
-            for (index, candidate) in candidates.iter().enumerate() {
-                if !selected[index] || candidate.core.module != core.module {
-                    continue;
+            // Keep all arities of a referenced name. Function values acquire
+            // their arity from the receiving slot, sometimes after lifting.
+            for name in qualified_uses(core) {
+                for &index in qualified.get(&name).into_iter().flatten() {
+                    let candidate = &candidates[index];
+                    if candidate.function.public || sources.contains(candidate.core.module.as_str())
+                    {
+                        bind(&name, index);
+                    }
                 }
-                let identity = (candidate.function.name.clone(), candidate.function.arity);
-                local_identities.insert(identity.clone());
-                resolved.insert(identity, Some(index));
-                // Generic clones qualify local calls to preserve source identity.
-                let qualified = (
-                    format!("{}.{}", core.module, candidate.function.name),
-                    candidate.function.arity,
+            }
+
+            // Local bindings take precedence, even over ambiguous imports.
+            for &index in owners.get(core.module.as_str()).into_iter().flatten() {
+                let f = candidates[index].function;
+                bindings.insert((f.name.clone(), f.arity), Some(index));
+                bindings.insert(
+                    (format!("{}.{}", core.module, f.name), f.arity),
+                    Some(index),
                 );
-                local_identities.insert(qualified.clone());
-                resolved.insert(qualified, Some(index));
             }
-            for (index, candidate) in candidates.iter().enumerate() {
-                if !selected[index]
-                    || (!candidate.function.public
-                        && !source_modules.contains(candidate.core.module.as_str()))
-                    || candidate.core.module == core.module
-                {
-                    continue;
-                }
-                let mut identities = vec![(
-                    format!("{}.{}", candidate.core.module, candidate.function.name),
-                    candidate.function.arity,
-                )];
-                // Admission already checked each body's original declaration authority.
-                // Private source helpers are visible here only by qualified identity.
-                if candidate.function.public && imports_function(core, candidate) {
-                    identities.push((candidate.function.name.clone(), candidate.function.arity));
-                }
-                for identity in identities {
-                    if local_identities.contains(&identity) {
-                        continue;
-                    }
-                    match resolved.entry(identity) {
-                        std::collections::hash_map::Entry::Vacant(entry) => {
-                            entry.insert(Some(index));
-                        }
-                        std::collections::hash_map::Entry::Occupied(mut entry) => {
-                            if entry.get().is_some_and(|existing| existing != index) {
-                                entry.insert(None);
-                            }
-                        }
-                    }
-                }
-            }
-            let resolved = resolved
+            let resolved = bindings
                 .into_iter()
                 .filter_map(|(identity, index)| index.map(|index| (identity, index)))
                 .collect();
@@ -477,13 +459,36 @@ pub(super) fn application_resolvers(
         .collect()
 }
 
-pub(super) fn imports_function(core: &CoreModule, candidate: &Candidate<'_>) -> bool {
-    core.imports.iter().any(|import| {
-        import.kind == CoreImportKind::Module
-            && (import.module == candidate.core.module
-                || import.module
-                    == format!("{}.{}", candidate.core.module, candidate.function.name))
-    })
+fn qualified_uses(core: &CoreModule) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for clause in core.functions.iter().flat_map(|f| &f.clauses) {
+        let guard = clause.guard.as_ref().and_then(|g| g.core_expr.as_ref());
+        for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
+            super::dynamic_targets::walk_expressions(expr, &mut |expr| match expr {
+                CoreExpr::Call { function: name, .. } | CoreExpr::Var(name)
+                    if name.contains('.') =>
+                {
+                    names.insert(name.clone());
+                }
+                CoreExpr::RemoteFunRef {
+                    module, function, ..
+                }
+                | CoreExpr::RemoteCall {
+                    module, function, ..
+                } => {
+                    names.insert(format!("{module}.{function}"));
+                }
+                CoreExpr::MutableReceiverCall {
+                    target: Some(target),
+                    ..
+                } => {
+                    names.insert(format!("{}.{}", target.module, target.function));
+                }
+                _ => {}
+            });
+        }
+    }
+    names
 }
 
 pub(super) fn application_suspending(
@@ -506,7 +511,7 @@ pub(super) fn application_suspending(
                 .and_then(|clause| clause.body.core_expr.as_ref())
             {
                 let resolver = &resolvers[&candidate.core.module];
-                super::dynamic_targets::walk_calls(body, &mut |function, args| {
+                super::dynamic_targets::walk_immediate_calls(body, &mut |function, args| {
                     if let Some(target) = resolver.get(&(function.to_string(), args.len())) {
                         calls.push(*target);
                     }

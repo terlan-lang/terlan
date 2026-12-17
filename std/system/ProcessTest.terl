@@ -294,3 +294,13 @@ pub stream_drains_a_mebibyte_of_binary_data_in_bounded_chunks(): Bool ->
     let passed = count_zeroes(stream, 0);
     let closed = stream.close();
     passed and closed == Ok(Unit).
+
+@test
+pub child_working_directory_is_scoped_to_the_command(): Bool ->
+    let original = Process.command("/bin/pwd");
+    let child = original.with_working_directory("/");
+    case child.run() {
+        Ok(output) ->
+            original.working_directory == None and output.status == 0 and output.stdout == "/\n";
+        Err(_reason) -> false
+    }.

@@ -1,10 +1,17 @@
 //! Behavioral coverage for verified reuse before native application lowering.
 
 use super::super::native_debug::NativeDebugInput;
+use super::super::native_image::OperationSites;
 use super::super::native_image::{
     compile_owned_rooted_native_application_image, compile_rooted_native_application_image,
 };
 use super::*;
+
+fn projected_identity(mut core: CoreModule) -> String {
+    core.binding_identities = Default::default();
+    OperationSites::extract(std::slice::from_mut(&mut core));
+    checked_modules_digest([&core].into_iter()).unwrap()
+}
 
 fn checked(source: &str) -> crate::formal_pipeline::CheckedSyntaxModuleArtifacts {
     let state = crate::CliState::default();
@@ -285,4 +292,128 @@ fn checked_reuse_requires_incremental_mode_and_executable_roots() {
         };
         assert!(CoreReuse::for_input(directory.path(), "reuse", &cores, &input).is_none());
     }
+}
+
+#[test]
+#[cfg(feature = "native-codegen")]
+fn a_comment_reuses_checked_ir_and_rebuilds_current_debug_metadata() {
+    check_relocation(SOURCE, &format!("{SOURCE}\n// source hash changes\n"));
+}
+
+#[test]
+#[cfg(feature = "native-codegen")]
+fn moved_suspensions_reuse_ir_and_encode_current_debug_offsets() {
+    let source = "module reuse. import std.vm.Process. pub main(): Int -> let _a = Process.yield_now(); let _b = Process.yield_now(); 7.";
+    let edited = format!("// λ\n{}", source.replace("let _b =", "// β\nlet _b ="));
+    check_relocation(source, &edited);
+}
+
+#[cfg(feature = "native-codegen")]
+fn check_relocation(original: &str, edited: &str) {
+    let directory = tempfile::tempdir().unwrap();
+    let cache = directory.path().join("cache");
+    let output = directory.path().join("output");
+    fs::create_dir_all(&output).unwrap();
+    let compile = |source: &str, incremental| {
+        let checked = checked(source);
+        let roots = roots();
+        let debug = [NativeDebugInput::capture(
+            "reuse.terl",
+            source,
+            &checked.core,
+            &checked.syntax_output,
+        )];
+        let input = RootedNativeApplicationInput {
+            roots: &roots,
+            debug_inputs: &debug,
+            policy: NativeCodegenPolicy::Development,
+            incremental,
+        };
+        let reuse = CoreReuse::for_input(&cache, "reuse", &[&checked.core], &input);
+        let image = compile_owned_rooted_native_application_image(
+            &output,
+            &cache,
+            "reuse",
+            vec![checked.core],
+            input,
+        )
+        .unwrap()
+        .unwrap();
+        (reuse, fs::read(output.join(image.image_name)).unwrap())
+    };
+    let (initial, before) = compile(original, true);
+    let initial = initial.unwrap();
+    let saved = fs::read(&initial.ir.path).unwrap();
+    let (after, actual) = compile(edited, true);
+    let after = after.unwrap();
+    assert_ne!(initial.identity, after.identity);
+    assert_eq!(
+        projected_identity(checked(original).core),
+        projected_identity(checked(edited).core)
+    );
+    assert_eq!(saved, fs::read(&after.ir.path).unwrap());
+    assert_ne!(before, actual, "debug metadata must reflect the edit");
+    let (_, clean) = compile(edited, false);
+    assert_eq!(actual, clean);
+}
+
+#[test]
+fn script_entry_extent_only_invalidates_debug_records() {
+    let dir = tempfile::tempdir().unwrap();
+    let make = |core: &CoreModule| {
+        CoreReuse::prepare(
+            dir.path(),
+            "reuse",
+            &[core],
+            &roots(),
+            &[],
+            NativeCodegenPolicy::Development,
+        )
+        .unwrap()
+    };
+    let mut core = checked(SOURCE).core;
+    core.source.source_path = Some("Reuse.terls".into());
+    let mut provenance = core.functions[0].source_declaration(&core.module);
+    provenance.declaration_span = Some(crate::terlan_syntax::span::Span { start: 14, end: 35 });
+    core.functions[0].source = Some(provenance);
+    let first = make(&core);
+    let original = projected_identity(core.clone());
+    core.functions[0]
+        .source
+        .as_mut()
+        .unwrap()
+        .declaration_span
+        .as_mut()
+        .unwrap()
+        .end += 8;
+    let edited = make(&core);
+    assert_ne!(first.identity, edited.identity);
+    assert_eq!(original, projected_identity(core));
+}
+
+#[test]
+fn frontend_witness_changes_invalidate_the_image_but_do_not_retype_the_lowering() {
+    let source =
+        "module reuse. import std.vm.Process. pub main(): Int -> let _a = Process.yield_now(); 7.";
+    let original = checked(source).core;
+    let mut resolved = original.clone();
+    // A checked witness can describe the source call before receiver or
+    // overload resolution. Keep this input in the full image stamp.
+    let evidence = resolved.functions[0].clauses[0]
+        .body
+        .checked_preservation_evidence
+        .as_mut()
+        .unwrap();
+    evidence.target = format!("BeforeResolution({})", evidence.target);
+    assert_ne!(
+        checked_modules_digest([&original].into_iter()).unwrap(),
+        checked_modules_digest([&resolved].into_iter()).unwrap()
+    );
+    assert_eq!(
+        projected_identity(original),
+        projected_identity(resolved.clone())
+    );
+    let actual = projected_identity(resolved);
+    let changed = checked(&source.replace("; 7.", "; 8.")).core;
+    assert_ne!(actual, projected_identity(changed));
 }

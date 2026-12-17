@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 use crate::terlan_typeck::{
@@ -15,7 +13,7 @@ mod computed;
 
 /// Returns the empty constructor table used by structural index tests.
 fn layouts() -> super::constructors::NativeConstructorLayouts {
-    HashMap::new()
+    Default::default()
 }
 
 /// Builds one indexed local tuple whose identity never escapes.

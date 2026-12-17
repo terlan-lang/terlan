@@ -39,6 +39,7 @@ pub(super) fn retain(
         return Ok(());
     }
     let mut pending = Vec::new();
+    let is_template = |name: &str| templates.contains_key(name);
     for core in cores.iter_mut() {
         for function in &mut core.functions {
             for ty in function
@@ -47,7 +48,7 @@ pub(super) fn retain(
                 .filter_map(|parameter| parameter.core_ty.as_ref())
                 .chain(function.core_return_type.iter())
             {
-                collect(ty, &mut pending);
+                collect(ty, &mut pending, &is_template);
             }
             for clause in &mut function.clauses {
                 for expression in clause
@@ -57,13 +58,17 @@ pub(super) fn retain(
                     .chain(clause.body.core_expr.as_mut())
                 {
                     visit_core_expr_mut(expression, &mut |expr| match expr {
-                        CoreExpr::Cast { target_type, .. } => collect(target_type, &mut pending),
-                        CoreExpr::Intrinsic(call) => collect(&call.return_type, &mut pending),
+                        CoreExpr::Cast { target_type, .. } => {
+                            collect(target_type, &mut pending, &is_template)
+                        }
+                        CoreExpr::Intrinsic(call) => {
+                            collect(&call.return_type, &mut pending, &is_template)
+                        }
                         CoreExpr::Lam {
                             parameter_types, ..
                         } => {
                             for ty in parameter_types.iter().flatten() {
-                                collect(ty, &mut pending);
+                                collect(ty, &mut pending, &is_template);
                             }
                         }
                         _ => {}
@@ -112,8 +117,8 @@ pub(super) fn retain(
             continue;
         };
         *name = canonical.clone();
-        for field in fields {
-            collect(&field.ty, &mut pending);
+        for field in fields.iter() {
+            collect(&field.ty, &mut pending, &is_template);
         }
         declaration.name = canonical;
         declaration.params.clear();
@@ -161,29 +166,33 @@ fn contains_parameter(ty: &CoreType, parameters: &[String]) -> bool {
     }
 }
 
-fn collect(ty: &CoreType, pending: &mut Vec<CoreType>) {
+fn collect(ty: &CoreType, pending: &mut Vec<CoreType>, is_template: &impl Fn(&str) -> bool) {
     match ty {
-        CoreType::Apply { args, .. } => {
-            pending.push(ty.clone());
+        CoreType::Apply { constructor, args } => {
+            // Only generic struct declarations can produce retained instances.
+            // Nested arguments still contribute their own reachable layouts.
+            if is_template(constructor) {
+                pending.push(ty.clone());
+            }
             for arg in args {
-                collect(arg, pending);
+                collect(arg, pending, is_template);
             }
         }
-        CoreType::List(element) => collect(element, pending),
+        CoreType::List(element) => collect(element, pending, is_template),
         CoreType::Tuple(elements) => {
             for element in elements {
                 let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = element;
-                collect(ty, pending);
+                collect(ty, pending, is_template);
             }
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
-                collect(&field.ty, pending);
+            for field in fields.iter() {
+                collect(&field.ty, pending, is_template);
             }
         }
         CoreType::Map(fields) => {
             for field in fields {
-                collect(&field.value, pending);
+                collect(&field.value, pending, is_template);
             }
         }
         CoreType::Arrow {
@@ -191,13 +200,13 @@ fn collect(ty: &CoreType, pending: &mut Vec<CoreType>) {
             return_type,
         } => {
             for parameter in params {
-                collect(parameter, pending);
+                collect(parameter, pending, is_template);
             }
-            collect(return_type, pending);
+            collect(return_type, pending, is_template);
         }
         CoreType::Union(variants) => {
             for variant in variants {
-                collect(variant, pending);
+                collect(variant, pending, is_template);
             }
         }
         _ => {}

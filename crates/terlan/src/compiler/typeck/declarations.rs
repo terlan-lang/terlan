@@ -109,7 +109,7 @@ pub(super) fn check_syntax_module_functions(
                         continue;
                     }
                 };
-                let Some(scheme) = function_decl_to_scheme(
+                let Some((scheme, binders)) = function_decl_with_binders(
                     &params
                         .iter()
                         .map(|param| param.annotation.text.clone())
@@ -171,6 +171,7 @@ pub(super) fn check_syntax_module_functions(
                         params,
                         clauses,
                         scheme: &scheme,
+                        binders: &binders,
                         fallback_span: declaration.span.into(),
                         requires_pure_body: declaration_has_marker_annotation(
                             declaration,
@@ -237,7 +238,7 @@ pub(super) fn check_syntax_module_functions(
                 let mut receiver_first_params = Vec::with_capacity(params.len() + 1);
                 receiver_first_params.push(receiver.as_ref().clone());
                 receiver_first_params.extend(params.iter().cloned());
-                let Some(scheme) = function_decl_to_scheme(
+                let Some((scheme, binders)) = function_decl_with_binders(
                     &receiver_first_params
                         .iter()
                         .map(|param| param.annotation.text.clone())
@@ -290,6 +291,7 @@ pub(super) fn check_syntax_module_functions(
                         params: &receiver_first_params,
                         clauses: &receiver_method_clauses_with_bindings(receiver, params, clauses),
                         scheme: &scheme,
+                        binders: &binders,
                         fallback_span: declaration.span.into(),
                         requires_pure_body: declaration_has_marker_annotation(
                             declaration,
@@ -421,6 +423,22 @@ fn check_syntax_param_defaults(
     }
 }
 
+/// Only the constructor body and its helpers bind implicit witnesses. The
+/// owner and its explicit type-argument list are shared by all clauses.
+pub(super) fn constructor_binders(
+    owner: &[String],
+    clause: &SyntaxConstructorClauseOutput,
+) -> Vec<String> {
+    let mut binders = owner.to_vec();
+    for (index, _) in &clause.parameter_bounds {
+        let witness = &clause.params[*index].annotation.text;
+        if !binders.contains(witness) {
+            binders.push(witness.clone());
+        }
+    }
+    binders
+}
+
 /// Checks explicit constructor clause bodies.
 ///
 /// Inputs:
@@ -471,7 +489,24 @@ fn check_syntax_constructor_clauses(
             locals.insert(param.name.clone(), ty);
         }
 
-        let constructor_expr_ctx = expr_ctx_with_current_constructor(expr_ctx, constructor_name);
+        let mut constructor_expr_ctx =
+            expr_ctx_with_current_constructor(expr_ctx, constructor_name);
+        // Even a zero-argument constructor can mention its owner parameters
+        // in a nested explicit type argument, e.g. List[(T) -> Bool]().
+        let names = constructor_binders(&scheme.generic_params, clause)
+            .iter()
+            .map(|name| normalize_type_param_name(name))
+            .collect::<Vec<_>>();
+        let parameters = names
+            .iter()
+            .map(String::as_str)
+            .enumerate()
+            .collect::<HashMap<_, _>>();
+        constructor_expr_ctx.current_type_parameters = &parameters;
+        constructor_expr_ctx.fresh_type_var_floor = constructor_expr_ctx
+            .fresh_type_var_floor
+            .max(parameters.len());
+        constructor_expr_ctx.current_bounds = &scheme.bounds;
         let mut local_errors = Vec::new();
         let expected_return = expand_interface_global_aliases(&scheme.ret, aliases);
         let inferred = infer_syntax_expr_with_expected(
@@ -884,6 +919,7 @@ struct CallableDeclaration<'a> {
     params: &'a [SyntaxParamOutput],
     clauses: &'a [SyntaxFunctionClauseOutput],
     scheme: &'a FunctionScheme,
+    binders: &'a HashMap<String, TypeVarId>,
     fallback_span: Span,
     requires_pure_body: bool,
     requires_trait_purity: bool,

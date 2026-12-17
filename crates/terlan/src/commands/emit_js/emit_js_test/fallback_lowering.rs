@@ -237,50 +237,6 @@ pub unquoted(value: Int): Int ->
     );
 }
 
-/// Verifies that inline HTML blocks stay outside the direct JS backend
-/// subset until HTML rendering semantics are selected for `emit-js`.
-///
-/// Inputs:
-/// - A checked Terlan module with a public function returning an
-///   `html { ... }` block.
-///
-/// Output:
-/// - Assertions over direct-AST rejection and fallback JavaScript source.
-///
-/// Transformation:
-/// - Compiles source through the formal pipeline, verifies the direct Oxc
-///   AST emitter declines the runtime-boundary HTML block body, then
-///   checks the command-facing facade preserves the JS stub fallback.
-#[test]
-pub(super) fn emit_core_module_with_oxc_codegen_falls_back_for_html_block_expr() {
-    let source = "\
-module js_core_html_block_fallback.
-
-pub view(): Html ->
-    html { <main>Hello</main> }.
-";
-    let artifacts = compile_syntax_module_through_phases_with_profile(
-        "js_core_html_block_fallback.terl",
-        source,
-        DiagnosticFormat::default(),
-        None,
-        NativePolicy::default(),
-        TargetProfile::JsShared,
-    )
-    .expect("compile source to CoreIR");
-
-    assert!(oxc_backend::emit_core_module_with_direct_oxc_ast(&artifacts.core).is_none());
-
-    let js = oxc_backend::emit_core_module_with_oxc_codegen(&artifacts.core)
-        .expect("fallback Oxc backend emits bootstrap JS");
-
-    assert!(js.contains("export function view()"));
-    assert!(
-        js.contains("throw new Error(\"Terlan JS backend stub\")"),
-        "{js}"
-    );
-}
-
 /// Verifies that direct Oxc AST lowering handles tuple and list literals.
 ///
 /// Inputs:

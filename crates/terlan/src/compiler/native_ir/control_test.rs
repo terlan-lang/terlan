@@ -115,7 +115,7 @@ fn control_prefix_recovers_dynamic_callback_result_type_from_core_signature() {
 fn list_concat_preserves_concrete_capture_type_across_polymorphic_intrinsic() {
     let payload = CoreType::Struct {
         name: "release.Payload".to_string(),
-        fields: vec![
+        fields: std::sync::Arc::from([
             CoreStructTypeField {
                 name: "source".to_string(),
                 ty: CoreType::String,
@@ -126,7 +126,7 @@ fn list_concat_preserves_concrete_capture_type_across_polymorphic_intrinsic() {
                 ty: CoreType::String,
                 is_private: false,
             },
-        ],
+        ]),
     };
     let payloads = CoreType::List(Box::new(payload));
     let semantic = SemanticTypeId::from_canonical(&payloads.contract_text())
@@ -157,7 +157,7 @@ fn list_concat_preserves_concrete_capture_type_across_polymorphic_intrinsic() {
             &expression,
             &native_variables,
             &HashMap::new(),
-            &HashMap::new(),
+            &Default::default(),
         ),
         Some(NativeType::ManagedRef(semantic)),
     );

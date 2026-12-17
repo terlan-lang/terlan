@@ -8,15 +8,20 @@ pub(in crate::commands::build::js_browser) fn discover_web_route_manifest_from_s
     sources: &[WebRouteSourceArtifact],
 ) -> Result<WebRouteManifestRows, String> {
     let workspace = tempfile::tempdir().map_err(|error| error.to_string())?;
+    discover_in_workspace(sources, workspace.path())
+}
+
+pub(in crate::commands::build::js_browser) fn discover_in_workspace(
+    sources: &[WebRouteSourceArtifact],
+    workspace: &Path,
+) -> Result<WebRouteManifestRows, String> {
     let mut rows = WebRouteManifestRows::default();
     for artifact in sources {
         let text = fs::read_to_string(&artifact.source_path).map_err(|error| error.to_string())?;
         let syntax = parse_module_as_syntax_output(&text)
             .map_err(|error| format!("error[web_router]: {error:?}"))?;
         let context = route_source_context(artifact, &text);
-        if let Some(websocket) =
-            websocket_from_source(artifact, &syntax, &context, workspace.path())?
-        {
+        if let Some(websocket) = websocket_from_source(artifact, &syntax, &context, workspace)? {
             rows.websockets.push(websocket);
         }
         let Some(body) =
@@ -41,7 +46,7 @@ pub(in crate::commands::build::js_browser) fn discover_web_route_manifest_from_s
         let source = source_span_for_expr(&context, body);
         let mut evaluated = with_router_file(
             Path::new(&artifact.source_path),
-            workspace.path(),
+            workspace,
             |module, router, exports| {
                 if module != artifact.module {
                     return Err(format!(

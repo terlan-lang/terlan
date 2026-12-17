@@ -8,6 +8,16 @@ fn collection_work_budget(limits: super::HeapLimits) -> usize {
 }
 
 impl ManagedExecutionRuntime {
+    /// External resources can grow independently of the managed heap threshold.
+    pub(crate) fn collect_resource_roots<'a>(
+        &mut self,
+        owner: u64,
+        captures: impl Iterator<Item = &'a mut PendingManagedCaptures>,
+    ) -> Result<std::collections::BTreeSet<u64>, String> {
+        self.hibernate_owner_with_continuation_stack(owner, &mut captures.collect::<Vec<_>>())?;
+        self.heap_ref(owner)?.live_resource_ids(&self.layouts)
+    }
+
     /// Collects one actor while retaining every frame in its VM-owned
     /// completion stack as a precise root set.
     pub(crate) fn collect_owner_with_continuation_stack<'a>(

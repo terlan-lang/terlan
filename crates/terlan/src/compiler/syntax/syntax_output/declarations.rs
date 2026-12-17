@@ -186,7 +186,7 @@ pub(super) fn declaration_payload(
         },
         Decl::Template(decl) => SyntaxDeclarationPayload::Template {
             name: decl.name.clone(),
-            source_path: decl.source_path.clone(),
+            source: decl.source.clone(),
             props: decl
                 .props
                 .iter()
@@ -411,6 +411,8 @@ fn constructor_param_output(param: &ConstructorParam) -> SyntaxConstructorParamO
 fn constructor_clause_output(clause: &ConstructorClause) -> SyntaxConstructorClauseOutput {
     let span: EbnfSourceSpan = clause.span.into();
     SyntaxConstructorClauseOutput {
+        docs: clause.docs.clone(),
+        parameter_bounds: Vec::new(),
         params: clause.params.iter().map(constructor_param_output).collect(),
         return_type: type_output(&clause.return_type),
         body: expr_output_with_span(&clause.body, span),

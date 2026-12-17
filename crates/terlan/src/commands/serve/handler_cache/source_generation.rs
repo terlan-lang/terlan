@@ -160,6 +160,53 @@ fn compile_source_candidate(
     source: String,
     checksum: String,
 ) -> ServeResult<HandlerCacheEntry> {
+    compile_source_in_workspace(
+        web_root,
+        web_root,
+        source_path,
+        expected_module,
+        source,
+        checksum,
+    )
+}
+
+/// Publish only the selected, validated handler image and generation metadata.
+/// Compiler scratch data and other cached generations stay outside the package.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(in crate::commands::serve) fn package_source_generation(
+    web_root: &Path,
+    workspace: &Path,
+    source_path: &Path,
+    expected_module: &str,
+) -> ServeResult<()> {
+    let source = fs::read_to_string(source_path).map_err(|error| {
+        format!(
+            "error[serve.aot.source]: failed to read `{}`: {error}",
+            source_path.display()
+        )
+    })?;
+    let checksum = format!("source-fnv1a64:{:016x}", fingerprint(source.as_bytes()));
+    let entry = compile_source_in_workspace(
+        web_root,
+        workspace,
+        source_path,
+        expected_module,
+        source,
+        checksum,
+    )?;
+    persist_generation_batch(web_root, &[entry.persisted])?;
+    Ok(())
+}
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+fn compile_source_in_workspace(
+    web_root: &Path,
+    workspace: &Path,
+    source_path: &Path,
+    expected_module: &str,
+    source: String,
+    checksum: String,
+) -> ServeResult<HandlerCacheEntry> {
     let syntax = crate::formal_pipeline::parse_source_as_syntax_output(
         &source_path.to_string_lossy(),
         &source,
@@ -177,19 +224,19 @@ fn compile_source_candidate(
         ).into());
     }
     let compiled = crate::commands::build::vm_artifact::compile_serve_application(
-        web_root,
+        workspace,
         source_path,
         expected_module,
     )?;
     let compatibility = compatibility_for_core(&compiled.core)?;
-    let image = compiled.image;
+    let mut image = compiled.image;
     let canonical_image = image.path.canonicalize().map_err(|error| {
         format!(
             "error[serve.aot.runtime_generation]: canonicalize image `{}`: {error}",
             image.path.display()
         )
     })?;
-    let image_root = web_root
+    let image_root = workspace
         .join(".terlan")
         .join("serve-aot")
         .canonicalize()
@@ -206,6 +253,25 @@ fn compile_source_candidate(
                 image_root.display()
             )
         })?;
+    if workspace != web_root {
+        let target = web_root.join(".terlan/serve-aot").join(&portable_image);
+        let parent = target
+            .parent()
+            .ok_or("error[serve.aot.runtime_generation]: invalid image path")?;
+        fs::create_dir_all(parent).map_err(|error| {
+            format!(
+                "error[serve.aot.runtime_generation]: create `{}`: {error}",
+                parent.display()
+            )
+        })?;
+        fs::copy(&canonical_image, &target).map_err(|error| {
+            format!(
+                "error[serve.aot.runtime_generation]: stage `{}`: {error}",
+                target.display()
+            )
+        })?;
+        image.path = target;
+    }
     let image_sha256 = crate::support::sha256sum_file(&image.path)?;
     let image_bytes = image
         .path

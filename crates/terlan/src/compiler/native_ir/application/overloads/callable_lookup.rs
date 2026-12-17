@@ -58,6 +58,15 @@ pub(super) fn specialize_callable_result(
         let Some(argument) = argument else {
             continue;
         };
+        // The call has already been checked and its overload selected.
+        // A fixed parameter cannot bind a result variable. Unifying it here
+        // can discard valid bindings when the argument uses a nominal alias.
+        if !super::super::super::generic_specialization::contains_generic_parameter(
+            parameter,
+            generic_params,
+        ) {
+            continue;
+        }
         if super::super::super::generic_specialization::unify(
             parameter,
             argument,
@@ -72,62 +81,150 @@ pub(super) fn specialize_callable_result(
     super::super::super::generic_specialization::substitute(result, generic_params, &substitution)
 }
 
-/// Finds a local or already-qualified overload group.
+/// Bare names cannot match a qualified path. Probe exact owners directly
+/// before considering the alternate spelling of a default nominal.
+fn lookup<'a, T>(
+    current_module: &str,
+    function: &str,
+    arity: usize,
+    table: &'a HashMap<OverloadKey, T>,
+) -> Option<&'a T> {
+    if let Some(local) = table.get(&(current_module.to_string(), function.to_string(), arity)) {
+        return Some(local);
+    }
+    let (module, method) = function.rsplit_once('.')?;
+    if let Some(exact) = table.get(&(module.to_string(), method.to_string(), arity)) {
+        return Some(exact);
+    }
+    let canonical = canonical_callable_path(function);
+    table.iter().find_map(|((owner, name, count), value)| {
+        (*count == arity
+            && (name == method || name.contains('.'))
+            && canonical_callable_path(&format!("{owner}.{name}")) == canonical)
+            .then_some(value)
+    })
+}
+
 pub(super) fn local_overload_candidates<'a>(
     current_module: &str,
     function: &str,
     arity: usize,
     groups: &'a HashMap<OverloadKey, Vec<OverloadCandidate>>,
 ) -> Option<&'a [OverloadCandidate]> {
-    if let Some(candidates) = groups.get(&(current_module.to_string(), function.to_string(), arity))
-    {
-        return Some(candidates);
-    }
-    groups
-        .iter()
-        .find_map(|((module, name, candidate_arity), candidates)| {
-            (*candidate_arity == arity
-                && canonical_callable_path(&format!("{module}.{name}"))
-                    == canonical_callable_path(function))
-            .then_some(candidates.as_slice())
-        })
+    lookup(current_module, function, arity, groups).map(Vec::as_slice)
 }
 
-/// Looks up a non-overloaded local or qualified call result.
-pub(super) fn lookup_call_return(
+pub(super) fn lookup_signature<'a>(
     current_module: &str,
     function: &str,
     arity: usize,
-    arguments: &[Option<CoreType>],
+    returns: &'a CallableSignatures,
+) -> Option<&'a CallableSignature> {
+    lookup(current_module, function, arity, returns)
+}
+
+/// A function passed by name is a value, not a call. Its arity comes from
+/// the selected parameter. Keep existing local evidence and leave generic
+/// or overloaded callbacks for contextual specialization.
+pub(super) fn retain_callback_types(
+    parameters: &[CoreType],
+    args: &[CoreExpr],
+    types: &mut [Option<CoreType>],
+    current_module: &str,
+    environment: &HashMap<String, CoreType>,
     returns: &CallableSignatures,
-) -> Option<CoreType> {
-    returns
-        .get(&(current_module.to_string(), function.to_string(), arity))
-        .map(|signature| {
-            specialize_callable_result(
-                &signature.parameters,
-                &signature.result,
-                &signature.generic_params,
-                arguments,
-            )
-        })
-        .or_else(|| {
-            returns
-                .iter()
-                .find_map(|((module, name, candidate_arity), signature)| {
-                    (*candidate_arity == arity
-                        && canonical_callable_path(&format!("{module}.{name}"))
-                            == canonical_callable_path(function))
-                    .then(|| {
-                        specialize_callable_result(
-                            &signature.parameters,
-                            &signature.result,
-                            &signature.generic_params,
-                            arguments,
-                        )
-                    })
-                })
-        })
+) {
+    for ((expected, arg), actual) in parameters.iter().zip(args).zip(types) {
+        if actual.is_some() {
+            continue;
+        }
+        let CoreType::Arrow { params, .. } = expected else {
+            continue;
+        };
+        let signature = match arg {
+            CoreExpr::Var(name) if !environment.contains_key(name) => {
+                lookup_signature(current_module, name, params.len(), returns)
+            }
+            CoreExpr::RemoteFunRef {
+                module,
+                function,
+                arity,
+            } if *arity == params.len() => returns.get(&(module.clone(), function.clone(), *arity)),
+            _ => None,
+        };
+        if let Some(signature) = signature.filter(|s| s.generic_params.is_empty()) {
+            *actual = Some(CoreType::Arrow {
+                params: signature.parameters.clone(),
+                return_type: Box::new(signature.result.clone()),
+            });
+        }
+    }
+}
+
+/// A qualified function value retains its source name and arity in Core.
+/// Resolve it before generic inference looks up the renamed declarations.
+/// Sibling arguments can fix the callback inputs even when its output is
+/// the only source of a type parameter for the enclosing call.
+pub(super) fn resolve_call_result(
+    signature: Option<&CallableSignature>,
+    args: &mut [CoreExpr],
+    types: &mut [Option<CoreType>],
+    current_module: &str,
+    groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
+    aliases: &AliasBodies,
+) -> NativeIrResult<Option<CoreType>> {
+    let Some(signature) = signature else {
+        return Ok(None);
+    };
+    for (index, (arg, expected)) in args.iter_mut().zip(&signature.parameters).enumerate() {
+        let CoreExpr::RemoteFunRef {
+            module,
+            function,
+            arity,
+        } = arg
+        else {
+            continue;
+        };
+        let Some(candidates) = groups.get(&(module.clone(), function.clone(), *arity)) else {
+            continue;
+        };
+        let CoreType::Arrow { params, .. } = specialize_callable_result(
+            &signature.parameters,
+            expected,
+            &signature.generic_params,
+            types,
+        ) else {
+            continue;
+        };
+        if params.len() != *arity {
+            continue;
+        }
+        let inputs = params
+            .into_iter()
+            .map(|ty| {
+                (!crate::compiler::native_ir::generic_specialization::contains_generic_parameter(
+                    &ty,
+                    &signature.generic_params,
+                ))
+                .then_some(ty)
+            })
+            .collect::<Vec<_>>();
+        let selected = select_candidate(candidates, &inputs, function, current_module, aliases)?;
+        module.clone_from(&selected.module);
+        function.clone_from(&selected.internal_name);
+        if selected.generic_params.is_empty() {
+            types[index] = Some(CoreType::Arrow {
+                params: selected.parameters.clone(),
+                return_type: Box::new(selected.result.clone()),
+            });
+        }
+    }
+    Ok(Some(specialize_callable_result(
+        &signature.parameters,
+        &signature.result,
+        &signature.generic_params,
+        types,
+    )))
 }
 
 /// Collapses only a repeated default nominal segment in a qualified callable

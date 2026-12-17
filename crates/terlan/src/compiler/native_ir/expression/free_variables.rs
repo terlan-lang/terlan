@@ -44,7 +44,8 @@ pub(in crate::compiler::native_ir) fn free_variables_with_bindings<'a>(
     free
 }
 
-enum FreeRead<'a> {
+/// A value or direct call whose name is not bound in the enclosing scope.
+pub(in crate::compiler::native_ir) enum FreeRead<'a> {
     Value(&'a str),
     Call(&'a str, usize),
 }
@@ -57,6 +58,20 @@ pub(in crate::compiler::native_ir) fn visit_free_calls(
     expr: &CoreExpr,
     mut visit: impl FnMut(&str, usize),
 ) {
+    visit_free_reads(function, clause, expr, |read| {
+        if let FreeRead::Call(name, arity) = read {
+            visit(name, arity);
+        }
+    });
+}
+
+/// Visits unbound calls and values together, including nested lexical scopes.
+pub(in crate::compiler::native_ir) fn visit_free_reads(
+    function: &CoreFunction,
+    clause: &CoreFunctionClause,
+    expr: &CoreExpr,
+    mut visit: impl FnMut(FreeRead<'_>),
+) {
     let mut bound = function
         .params
         .iter()
@@ -65,11 +80,7 @@ pub(in crate::compiler::native_ir) fn visit_free_calls(
     for pattern in clause.core_patterns.iter().flatten() {
         bind_pattern(pattern, &mut bound);
     }
-    collect_free_variables(expr, &mut bound, &mut |read| {
-        if let FreeRead::Call(name, arity) = read {
-            visit(name, arity);
-        }
-    });
+    collect_free_variables(expr, &mut bound, &mut visit);
 }
 
 /// Returns every lexical name introduced by a checked binding pattern.

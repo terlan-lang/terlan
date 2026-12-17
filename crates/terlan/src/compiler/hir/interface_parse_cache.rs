@@ -53,6 +53,26 @@ struct InterfaceCache {
     hash: RandomState,
     requests: AtomicU64,
     attempts: AtomicU64,
+    timings: CacheTimings,
+}
+
+/// Cumulative worker time. Keep clocks and atomic updates off the default path.
+#[derive(Default)]
+struct CacheTimings {
+    stripe_hash: AtomicU64,
+    lock_wait: AtomicU64,
+    lookup: AtomicU64,
+    clone: AtomicU64,
+}
+
+fn measure<T>(enabled: bool, total: &AtomicU64, f: impl FnOnce() -> T) -> T {
+    if !enabled {
+        return f();
+    }
+    let start = Instant::now();
+    let result = f();
+    total.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    result
 }
 
 impl InterfaceCache {
@@ -65,6 +85,7 @@ impl InterfaceCache {
             hash: RandomState::new(),
             requests: AtomicU64::new(0),
             attempts: AtomicU64::new(0),
+            timings: CacheTimings::default(),
         }
     }
 
@@ -72,21 +93,28 @@ impl InterfaceCache {
     /// bytes without holding the resident-map lock during parsing or cloning.
     fn parse_at(&self, source: &str, now: Instant, parse: impl FnOnce(&str) -> Parsed) -> Parsed {
         self.requests.fetch_add(1, Ordering::Relaxed);
-        let stripe = self.hash.hash_one(source) as usize % PARSE_STRIPES;
+        let trace = crate::compiler_timings::frontend_enabled();
+        let timings = &self.timings;
+        let stripe = measure(trace, &timings.stripe_hash, || self.hash.hash_one(source)) as usize
+            % PARSE_STRIPES;
         // A panicking parser mutates no stripe state and publishes no result.
         // Recovering this unit lock permits a later request to retry safely.
-        let stripe = self.stripes[stripe]
-            .lock()
+        let stripe = measure(trace, &timings.lock_wait, || self.stripes[stripe].lock())
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let resident_lock = || {
+            measure(trace, &timings.lock_wait, || self.resident.lock())
+                .expect("interface cache inventory")
+        };
         {
-            let mut resident = self.resident.lock().expect("interface cache inventory");
-            if let Some(entry) = resident.entries.get_mut(source) {
+            let mut resident = resident_lock();
+            let entries = &mut resident.entries;
+            if let Some(entry) = measure(trace, &timings.lookup, move || entries.get_mut(source)) {
                 if now.saturating_duration_since(entry.used) <= self.budget.idle {
                     entry.used = now;
                     let parsed = Arc::clone(&entry.parsed);
                     drop(resident);
                     drop(stripe);
-                    return (*parsed).clone();
+                    return measure(trace, &timings.clone, || (*parsed).clone());
                 }
             }
         }
@@ -95,7 +123,7 @@ impl InterfaceCache {
         // Cache capacity is not a language limit. Oversized interfaces remain
         // valid but are not retained in this process-local acceleration cache.
         if source.len() <= self.budget.source_bytes {
-            let mut resident = self.resident.lock().expect("interface cache inventory");
+            let mut resident = resident_lock();
             let expired = resident
                 .entries
                 .iter()
@@ -128,7 +156,7 @@ impl InterfaceCache {
             );
         }
         drop(stripe);
-        (*parsed).clone()
+        measure(trace, &timings.clone, || (*parsed).clone())
     }
 }
 
@@ -161,6 +189,14 @@ pub(crate) fn parse_interface_text(source: &str) -> Parsed {
 /// Attempts include invalid input and failed/panicking parses, not only success.
 pub(crate) fn interface_parse_counts() -> (u64, u64) {
     CACHE.get().map_or((0, 0), |cache| {
+        if crate::compiler_timings::frontend_enabled() {
+            let micros = |value: &AtomicU64| value.load(Ordering::Relaxed) / 1000;
+            let timings = &cache.timings;
+            eprintln!(
+                "terlc timing: frontend.interface-cache: stripe_hash_us={} lock_wait_us={} lookup_us={} clone_us={}",
+                micros(&timings.stripe_hash), micros(&timings.lock_wait), micros(&timings.lookup), micros(&timings.clone)
+            );
+        }
         (
             cache.requests.load(Ordering::Relaxed),
             cache.attempts.load(Ordering::Relaxed),

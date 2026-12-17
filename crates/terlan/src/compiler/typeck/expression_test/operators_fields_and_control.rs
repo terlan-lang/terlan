@@ -2,6 +2,31 @@ use super::*;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
 #[test]
+fn grouped_field_call_bypasses_same_named_trait_method() {
+    let source = r#"
+module reader_dispatch.
+trait Read[Provider] {
+    (reader: Provider) seek(cursor: Int): Bool.
+}.
+struct Reader { seek: (Int) -> Int }.
+impl Read for Reader {
+    (reader: Reader) seek(cursor: Int): Bool -> (reader.seek)(cursor) == 1.
+}.
+pub invoke(reader: Reader): Int -> (reader.seek)(1).
+pub dispatch(reader: Reader): Bool -> reader.seek(1).
+"#;
+    let diagnostics = check_syntax_output(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+    let invalid = source.replace("(reader.seek)(1)", "(reader.seek)(cursor = 1)");
+    assert!(check_syntax_output(&invalid).iter().any(|diagnostic| {
+        diagnostic
+            .message
+            .contains("function-valued fields do not accept named arguments")
+    }));
+}
+
+#[test]
 fn field_calls_require_callable_field_types() {
     let valid = check_syntax_output(
         "module callable_field. struct Handler { callback: (Int) -> String }. pub call(handler: Handler): String -> handler.callback(7).",

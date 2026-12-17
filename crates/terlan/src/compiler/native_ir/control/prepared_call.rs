@@ -196,24 +196,18 @@ pub(super) fn lower_prepared_call(
             )
                 })?;
         require_eager_expression(&binding.value, suspending_functions, "composed call prefix")?;
-        let value = super::super::structured_case::lower_lexical_expr(
+        let (value, value_core_type) = lower_prefix_value(
             &binding.value,
+            value_type,
             &entry_vars,
             &entry_types,
             &entry_core_types,
-            super::super::structured_case::StructuredCaseEnvironment {
-                functions,
-                function_types,
-                function_core_types,
-                constructors,
-            },
+            environment,
         )?;
         entry_bindings.push(value);
         entry_vars.insert(name.clone(), next_entry_local);
         entry_types.insert(name.clone(), value_type);
-        if let Some(core_type) =
-            lexical_core_result_type(&binding.value, value_type, &entry_core_types, environment)
-        {
+        if let Some(core_type) = value_core_type {
             entry_core_types.insert(name.clone(), core_type);
         }
         next_entry_local = next_entry_local.saturating_add(1);

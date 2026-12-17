@@ -26,18 +26,19 @@ pub(super) fn run(
         .tempdir_in(directory)
         .map_err(|error| format!("create interface cache transaction: {error}"))?;
     stage(workspace.path(), case)?;
-    let source = workspace.path().join("CaseTest.terl");
+    // Directory checks publish the transactional interface bundle.
+    let source = workspace.path().join("src");
     let initial = check(compiler, &source, timeout_ms, rss_limit_bytes, cpu_limit_ms);
     require(&initial, "passed", "initial interface build")?;
-    let before = interface_state(workspace.path())?;
-    if before.is_empty() {
+    let before = interface_state(&source)?;
+    if !before.contains_key(&terlan_storage::interface_cache::path(Path::new(".terlan"))) {
         return Err("initial interface build produced no cache state".into());
     }
 
     mutate(workspace.path(), case)?;
     let failed = check(compiler, &source, timeout_ms, rss_limit_bytes, cpu_limit_ms);
     require(&failed, "failed", "invalid interface build")?;
-    let after = interface_state(workspace.path())?;
+    let after = interface_state(&source)?;
     if after != before {
         return Err("failed interface build changed the previous cache generation".into());
     }
@@ -90,7 +91,7 @@ fn require(result: &OracleResult, expected: &str, phase: &str) -> Result<(), Str
 fn stage(workspace: &Path, case: &GeneratedCase) -> Result<(), String> {
     fs::write(workspace.join("terlan.toml"), &case.project)
         .map_err(|error| format!("stage cache transaction manifest: {error}"))?;
-    fs::write(workspace.join("CaseTest.terl"), &case.source)
+    fs::write(workspace.join(case.entry_source()), &case.source)
         .map_err(|error| format!("stage cache transaction entry: {error}"))?;
     stage_sources(workspace, case)
 }
@@ -215,10 +216,10 @@ mod tests {
         let counter = root.join(format!("counter-{mode}"));
         let second = match mode {
             "unexpected-pass" => "exit 0",
-            "corrupt" => "printf corrupt > .terlan/demo.typi; exit 1",
-            "after-cache-error" => "ln -s missing .terlan/bad.typi; exit 1",
+            "corrupt" => "printf corrupt > src/.terlan/interfaces.typi; exit 1",
+            "after-cache-error" => "ln -s missing src/.terlan/bad.typi; exit 1",
             "recovery-stage-error" => concat!(
-                "last=$(find src -type f | sort | tail -1); ",
+                "last=$(find src -name '*.terl' -type f | sort | tail -1); ",
                 "rm -f \"$last\"; mkdir \"$last\"; exit 1"
             ),
             _ => "exit 1",
@@ -231,15 +232,11 @@ mod tests {
         let first = if mode == "initial-fail" {
             "exit 1"
         } else if mode == "no-cache" {
-            "mkdir -p .terlan; exit 0"
+            "mkdir -p src/.terlan; exit 0"
         } else if mode == "before-cache-error" {
-            "mkdir -p .terlan; ln -s missing .terlan/bad.typi; exit 0"
+            "mkdir -p src/.terlan; ln -s missing src/.terlan/bad.typi; exit 0"
         } else {
-            concat!(
-                "mkdir -p .terlan; ",
-                "printf stable > .terlan/demo.typi; ",
-                "printf stable > .terlan/demo.typi.hash; exit 0"
-            )
+            "mkdir -p src/.terlan; printf stable > src/.terlan/interfaces.typi; exit 0"
         };
         fs::write(
             &script,
@@ -257,20 +254,7 @@ mod tests {
     #[cfg(unix)]
     fn permissive_compiler(root: &Path) -> PathBuf {
         let script = root.join("permissive-compiler");
-        fs::write(
-            &script,
-            concat!(
-                "#!/bin/sh\n",
-                "find . -path '*/src/*' -name '*.terl' -type f | while read -r source; do\n",
-                "  module=$(sed -n 's/^module \\([^ ]*\\)\\.$/\\1/p' \"$source\")\n",
-                "  test -n \"$module\" || continue\n",
-                "  project=${source%%/src/*}\n",
-                "  mkdir -p \"$project/.terlan\" \"$project/src/.terlan\"\n",
-                "  cp \"$source\" \"$project/.terlan/$module.typi\"\n",
-                "  cp \"$source\" \"$project/src/.terlan/$module.typi\"\n",
-                "done\n",
-            ),
-        )
+        fs::write(&script, "#!/bin/sh\nmkdir -p src/.terlan; test -f src/.terlan/interfaces.typi || printf stable > src/.terlan/interfaces.typi\n")
         .expect("permissive compiler");
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))
             .expect("permissive compiler permissions");
@@ -390,7 +374,7 @@ mod tests {
             .contains("stage cache transaction manifest"));
 
         let blocked = tempfile::tempdir().expect("blocked entry root");
-        fs::create_dir(blocked.path().join("CaseTest.terl")).expect("block entry");
+        fs::create_dir(blocked.path().join(case.entry_source())).expect("block entry");
         assert!(stage(blocked.path(), &case)
             .unwrap_err()
             .contains("stage cache transaction entry"));
@@ -456,6 +440,7 @@ mod tests {
         let replay_root = tempfile::tempdir().expect("replay root");
         let case = cache_case(Oracle::Check);
         super::super::artifacts::write_case(replay_root.path(), &case).expect("replay case");
+        super::super::interface_roundtrip::prepare_bundle(replay_root.path(), &case);
         assert!(super::super::artifacts::replay(
             replay_root.path(),
             &permissive_compiler(replay_root.path()),
@@ -470,6 +455,7 @@ mod tests {
             out_dir: batch_root.path().join("cases"),
             ..RunOptions::default()
         };
+        super::super::interface_roundtrip::prepare_batch(&options);
         let error = super::super::artifacts::generate_run(
             &options,
             &permissive_compiler(batch_root.path()),

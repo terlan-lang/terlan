@@ -22,13 +22,16 @@ terlc build
 terlc build path/to/module.terl
 terlc build path/to/project
 terlc build path/to/project --release
+terlc --incremental build path/to/project --release
 ```
 
 Development builds are the default. They use fast Cranelift code generation
 and independently reusable module objects so an implementation-only edit can
 rebuild one module before the final application link. `--release` selects
-speed-optimized Cranelift lowering, emits one whole-application object, and
-enables native-linker optimization. Cranelift objects do not carry LLVM IR, so
+speed-optimized Cranelift lowering and native-linker optimization. A regular
+release build emits one whole-application object. Adding the global
+`--incremental` option allows optimized module objects to be reused across
+edits and preserves the release bundle format. Cranelift objects do not carry LLVM IR, so
 the release path does not claim an external LLVM LTO stage. Development and
 release policy identities are included in object, image, and warm-reuse cache
 keys and can never share a cached native image.
@@ -69,8 +72,7 @@ The application-code path does not generate Rust or invoke `rustc`; Cranelift
 object emission occurs in the compiler process. Native objects and descriptor
 objects are content-addressed compiler cache entries and are not runtime
 artifacts. Application images remain under `.terlan/application/vm` while library
-images remain under `vm`. The single-executable format and worker lifecycle are
-specified in `docs/runtime/SINGLE_EXECUTABLE_SPEC.md`.
+images remain under `vm`.
 
 `terlan-package-build.json` is a manifest-backed package/build metadata file,
 not a debug map and not a package-manager lockfile. It records the package name,

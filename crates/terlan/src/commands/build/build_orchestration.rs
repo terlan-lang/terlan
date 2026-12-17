@@ -193,7 +193,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         eprintln!("terlc build --declarations requires --target js");
         return ExitCode::from(2);
     }
-    if args.native_codegen_policy == crate::compiler::native_ir::NativeCodegenPolicy::Release
+    if args.native_codegen_policy.is_release()
         && args.target_explicit
         && args.target != BuildTarget::TerlanVm
     {
@@ -208,9 +208,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    if args.native_codegen_policy == crate::compiler::native_ir::NativeCodegenPolicy::Release
-        && target != BuildTarget::TerlanVm
-    {
+    if args.native_codegen_policy.is_release() && target != BuildTarget::TerlanVm {
         eprintln!("terlc build --release currently requires --target terlan-vm");
         return ExitCode::from(2);
     }
@@ -381,9 +379,9 @@ pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>
 
     let source_roots = terlan_vm_source_roots_for_directory(path)?;
     if let Some(entry_module) = project_main_module(&source_roots) {
-        return source_root_entry_closure(&source_roots, &entry_module);
+        return source_root_entry_closure(&source_roots, &entry_module, None);
     }
-    source_root_package_closure(&source_roots)
+    source_root_package_closure(&source_roots, None)
 }
 
 /// Runs the Terlan VM artifact build.
@@ -417,10 +415,11 @@ pub(super) fn run_terlan_vm_build(args: &BuildArgs, state: &CliState) -> ExitCod
             }
         }
     }
+    let policy = args.native_codegen_policy.for_build(state.incremental);
     if source_path.is_dir() {
-        return run_terlan_vm_directory_build(source_path, state, args.native_codegen_policy);
+        return run_terlan_vm_directory_build(source_path, state, policy);
     }
-    match run_terlan_vm_file_build(source_path, state, args.native_codegen_policy) {
+    match run_terlan_vm_file_build(source_path, state, policy) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => err.into_exit_code(),
     }
@@ -579,8 +578,8 @@ fn build_script_source_closure(
     state: &CliState,
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
 ) -> Result<(), BuildOneError> {
-    let files =
-        source_root_import_closure(source_roots, imports).map_err(BuildOneError::Message)?;
+    let files = source_root_import_closure(source_roots, imports, Some(state))
+        .map_err(BuildOneError::Message)?;
     let (mut files, file_state) = prepare_selected_source_roots_build(source_roots, state, files)
         .map_err(BuildOneError::Exit)?;
     if !files.iter().any(|path| path == canonical_source) {
@@ -791,7 +790,31 @@ pub(super) fn run_terlan_vm_directory_build(
                 }
             };
             let vm_service = !route_sources.is_empty();
-            if vm_service {
+            // Discovery, packaging and release planning all need the checked
+            // router. Keep their compiler products out of the published web
+            // tree. Non-incremental builds start with a private empty cache.
+            let scratch;
+            let route_cache;
+            let workspace = if !vm_service {
+                None
+            } else if state.incremental {
+                route_cache = artifact_state
+                    .cache_dir
+                    .as_ref()
+                    .expect("VM cache root")
+                    .join("routes");
+                Some(route_cache.as_path())
+            } else {
+                scratch = match tempfile::tempdir_in(&artifact_state.out_dir) {
+                    Ok(scratch) => scratch,
+                    Err(error) => {
+                        eprintln!("cannot create service compiler workspace: {error}");
+                        return ExitCode::from(1);
+                    }
+                };
+                Some(scratch.path())
+            };
+            if let Some(workspace) = workspace {
                 let browser_static_assets = match manifest
                     .web_assets
                     .as_ref()
@@ -811,6 +834,7 @@ pub(super) fn run_terlan_vm_directory_build(
                     &route_sources,
                     browser_static_assets.as_ref(),
                     state.incremental,
+                    workspace,
                 ) {
                     eprintln!("{message}");
                     return ExitCode::from(1);
@@ -828,9 +852,9 @@ pub(super) fn run_terlan_vm_directory_build(
                 eprintln!("{message}");
                 return ExitCode::from(1);
             }
-            if policy == crate::compiler::native_ir::NativeCodegenPolicy::Release {
+            if policy.is_release() {
                 if let Err(message) =
-                    super::release_bundle::write_release_bundle(dir, &manifest, state)
+                    super::release_bundle::write_release_bundle(dir, &manifest, state, workspace)
                 {
                     eprintln!("{message}");
                     return ExitCode::from(1);

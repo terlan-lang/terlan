@@ -420,7 +420,10 @@ pub(crate) fn prewarm_dynamic_handler_sources(web_root: &Path) -> Result<(), Str
     let project_root = manifest::adjacent_project_root(web_root).ok_or_else(|| {
         "error[serve_runtime]: dynamic handlers require an adjacent project root".to_string()
     })?;
-    prepare_dynamic_handler_sources(web_root, &project_root, true)
+    visit_dynamic_handlers(web_root, |handler| {
+        cached_vm_handler_for_manifest(web_root, &project_root, handler)?.initialize_router()?;
+        Ok(())
+    })
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -433,15 +436,34 @@ pub(crate) fn prewarm_dynamic_handler_sources(web_root: &Path) -> Result<(), Str
 pub(crate) fn prewarm_dynamic_handler_sources_from_project(
     web_root: &Path,
     project_root: &Path,
+    workspace: &Path,
 ) -> Result<(), String> {
-    handler_cache::install_source_compiler();
-    prepare_dynamic_handler_sources(web_root, project_root, false)
+    // Packaging has a new staging directory even when a running development
+    // server already has this source loaded. Never use its live generation.
+    let mut prepared = std::collections::BTreeSet::new();
+    visit_dynamic_handlers(web_root, |handler| {
+        let source = handler.source.as_ref().ok_or_else(|| {
+            format!(
+                "error[serve_runtime]: dynamic handler `{}.{}/{}` is missing source metadata",
+                handler.module, handler.function, handler.arity
+            )
+        })?;
+        let path = source_path_from_manifest(project_root, &source.path).ok_or_else(|| {
+            format!(
+                "error[serve.aot.source_path]: dynamic handler source path `{}` is unsafe",
+                source.path
+            )
+        })?;
+        if prepared.insert((path.clone(), handler.module.clone())) {
+            handler_cache::package_source_generation(web_root, workspace, &path, &handler.module)?;
+        }
+        Ok(())
+    })
 }
 
-fn prepare_dynamic_handler_sources(
+fn visit_dynamic_handlers(
     web_root: &Path,
-    project_root: &Path,
-    runtime_startup: bool,
+    mut prepare: impl FnMut(&super::handler::WebPackageHandler) -> Result<(), String>,
 ) -> Result<(), String> {
     let manifest = manifest::read_web_manifest(web_root).map_err(|message| {
         format!(
@@ -449,13 +471,6 @@ fn prepare_dynamic_handler_sources(
             web_root.join("manifest.json").display()
         )
     })?;
-    let prepare = |handler: &super::handler::WebPackageHandler| -> Result<(), String> {
-        let runtime = cached_vm_handler_for_manifest(web_root, project_root, handler)?;
-        if runtime_startup {
-            runtime.initialize_router()?;
-        }
-        Ok(())
-    };
     for handler in &manifest.handlers {
         prepare(handler)?;
     }

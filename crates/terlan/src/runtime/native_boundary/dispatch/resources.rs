@@ -215,19 +215,19 @@ fn execute_resource_dispatch(
     if operation.starts_with("std.random.random.") {
         return random::dispatch(store, caller_process_id, operation, args);
     }
-    if matches!(
-        operation,
-        "std.system.process.run"
-            | "std.system.process.run_many"
-            | "std.system.process.run_length_framed"
-            | "std.system.process.open_stream"
-            | "std.system.process.stream_step"
-    ) {
+    if super::is_process_operation(operation) {
+        if operation == "std.vm.port.close" {
+            let handle = expect_bridge_handle(operation, args, 0)?;
+            return super::process::port::close(store, caller_process_id, handle);
+        }
         let decoded = args
             .iter()
             .map(|argument| decode_owned_bridge_value(operation, argument))
             .collect::<Result<Vec<_>, _>>()?;
         let result = match operation {
+            "std.vm.port.open" => {
+                return super::process::port::open(store, caller_process_id, &decoded)
+            }
             "std.system.process.open_stream" | "std.system.process.stream_step" => {
                 super::process::stream::dispatch(
                     store,

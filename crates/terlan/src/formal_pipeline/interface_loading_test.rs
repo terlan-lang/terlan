@@ -337,8 +337,20 @@ fn linked_summaries_follow_current_source_and_closure() {
     assert!(linked
         .lookup("std.fixture.Entry", "elsewhere.terl", api)
         .is_none());
+    let mut workers = linked.into_workers(2);
+    let [first, second] = workers.as_mut_slice() else {
+        unreachable!()
+    };
+    let path = entry.to_string_lossy();
+    assert!(first.lookup("std.fixture.Entry", &path, api).is_some());
+    assert!(first
+        .lookup("std.fixture.Entry", "elsewhere.terl", api)
+        .is_none());
+    assert!(first.lookup("std.fixture.Entry", &path, "edited").is_none());
     std::fs::write(&entry, api.replace("Value", "Other")).unwrap();
-    let changed = load(&mut linked);
+    let changed = load(first);
+    assert!(second.lookup("std.fixture.Entry", &path, api).is_some());
+    let mut linked = workers.pop().unwrap();
     assert!(changed.contains_key("std.fixture.Other"));
     assert!(!changed.contains_key("std.fixture.Value"));
     for broken in ["invalid", "module std.fixture.Wrong."] {
@@ -379,4 +391,162 @@ fn linked_struct_includes_expand_against_each_graph() {
             [field, "tail"]
         );
     }
+}
+
+#[test]
+fn shared_raw_provider_reexpands_in_each_consumers_graph() {
+    let dir = tempfile::tempdir().unwrap();
+    let sources = dir.path().join("std/fixture");
+    std::fs::create_dir_all(&sources).unwrap();
+    let child = sources.join("Child.terl");
+    let source = "module std.fixture.Child. import std.fixture.Base.{Base}. pub struct Child includes Base { tail: Int }.";
+    std::fs::write(&child, source).unwrap();
+    let mut inputs = FrontierInputs::default();
+    inputs.capture(&child, source.to_owned());
+    let inputs = std::sync::Arc::new(inputs);
+    for field in ["left", "right"] {
+        std::fs::write(
+            sources.join("Base.terl"),
+            format!("module std.fixture.Base. pub struct Base {{ {field}: Int }}."),
+        )
+        .unwrap();
+        let mut interfaces = HashMap::new();
+        let mut session = LinkInterfaces::default();
+        session.with_frontier(&inputs, |worker| {
+            assert!(worker
+                .raw_provider(&child.to_string_lossy(), source)
+                .is_some());
+            assert!(worker
+                .raw_provider(&child.to_string_lossy(), "edited")
+                .is_none());
+            load_reachable_interfaces(
+                &dir.path().join("std/caller.terl").to_string_lossy(),
+                BTreeSet::from(["std.fixture.Child".into()]),
+                &mut interfaces,
+                None,
+                Some(worker),
+                None,
+            );
+        });
+        assert_eq!(
+            interfaces["std.fixture.Child"].struct_fields["Child"]
+                .iter()
+                .map(|f| f.name.as_str())
+                .collect::<Vec<_>>(),
+            [field, "tail"]
+        );
+    }
+    inputs.validate().unwrap();
+    std::fs::write(&child, "changed").unwrap();
+    assert!(inputs.validate().is_err());
+}
+
+#[test]
+fn provider_field_expansion_matches_resolution_for_imports_and_diagnostics() {
+    use crate::terlan_hir::{
+        resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
+    };
+    use crate::terlan_syntax::parse_module_as_syntax_output as parse;
+    use crate::terlan_typeck::{expand_interface_includes, expand_syntax_includes};
+
+    let base = parse("module fixture.Base. pub struct Token { id: Int }. pub struct Base { token: Token }. struct Hidden { secret: Int }. pub struct Extra { n: Int }.").unwrap();
+    let interfaces = HashMap::from([(
+        base.module_name.clone(),
+        syntax_module_output_to_interface(&base),
+    )]);
+    for (import, parents, valid) in [
+        ("fixture.Base.{Base as Parent}", "Parent", true),
+        ("fixture.Base.{*}", "Base, Extra", true),
+        ("fixture.Base.{Extra}", "Base", true),
+        ("fixture.Base", "Base", true),
+        ("fixture.Base.{Hidden}", "Hidden", false),
+        ("fixture.Base.{Base}", "Missing", false),
+        ("fixture.Base.{Base}", "Base, Base", false),
+        ("fixture.Base.{Base}", "Child", false),
+    ] {
+        let source = format!("module fixture.Child. import {import}. pub struct Child includes {parents} {{ extra: Int }}.");
+        let syntax = parse(&source).unwrap();
+        let full = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces);
+        let (expected, errors) = expand_syntax_includes(syntax.clone(), &full.module);
+        let (actual, diagnostics) = expand_interface_includes(syntax, &interfaces);
+        assert_eq!(actual, expected, "{source}");
+        assert_eq!(diagnostics.is_empty(), valid, "{source}: {diagnostics:?}");
+        assert_eq!(diagnostics.len(), errors.len());
+        for (a, b) in diagnostics.iter().zip(&errors) {
+            assert_eq!(
+                (a.span, std::mem::discriminant(&a.severity), &a.message),
+                (b.span, std::mem::discriminant(&b.severity), &b.message)
+            );
+        }
+        if valid {
+            let interface = syntax_module_output_to_interface(&actual);
+            let fields = &interface.struct_fields["Child"];
+            assert_eq!(fields[0].annotation, "fixture.Base.Token");
+            assert_eq!(fields.last().unwrap().name, "extra");
+        }
+    }
+}
+
+#[test]
+fn provider_expansion_reaches_fixed_point_with_reverse_ordered_parents() {
+    use crate::terlan_syntax::parse_module_as_syntax_output as parse;
+    let sources = [
+        "module fixture.A. import fixture.B.{B}. pub struct A includes B { leaf: Bool }.",
+        "module fixture.B. import fixture.C.{C}. pub struct B includes C { middle: Int }.",
+        "module fixture.C. pub struct C { root: String }.",
+    ]
+    .into_iter()
+    .map(|text| {
+        let syntax = parse(text).unwrap();
+        (syntax.module_name.clone(), syntax)
+    })
+    .collect::<BTreeMap<_, _>>();
+    let mut interfaces = sources
+        .iter()
+        .map(|(name, syntax)| (name.clone(), syntax_module_output_to_interface(syntax)))
+        .collect::<HashMap<_, _>>();
+    expand_source_interface_includes(&sources, &mut interfaces);
+    let fields = &interfaces["fixture.A"].struct_fields["A"];
+    assert_eq!(
+        fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+        ["root", "middle", "leaf"]
+    );
+}
+
+#[test]
+fn interface_bundle_snapshot_matches_disk_and_refreshes_on_next_compile() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let publish = |field: &str| {
+        let source = format!("module fixture.Base. pub struct Base {{ {field}: Int }}.");
+        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(&source).unwrap();
+        crate::commands::interface_cache::publish_fixture(
+            root.join("fixture.Base.typi"),
+            syntax_module_output_to_interface(&syntax).to_terlan_interface_text(),
+        )
+        .unwrap();
+    };
+    let snapshot = || {
+        let mut inputs = FrontierInputs::default();
+        inputs.load_bundle(root);
+        std::sync::Arc::new(inputs)
+    };
+    let read = |session: Option<&LinkInterfaces>| {
+        let map = load_adjacent_and_cached_interfaces("unused/Caller.terl", Some(root), session);
+        map["fixture.Base"].to_terlan_interface_text()
+    };
+    publish("first");
+    let prior = snapshot();
+    let original = read(None);
+    let mut worker = LinkInterfaces::default();
+    worker.with_frontier(&prior, |session| {
+        assert_eq!(read(Some(session)), original);
+        publish("second");
+        assert_eq!(read(Some(session)), original);
+        assert_ne!(read(None), original);
+    });
+    worker.with_frontier(&snapshot(), |session| {
+        assert_eq!(read(Some(session)), read(None));
+        assert_ne!(read(Some(session)), original);
+    });
 }

@@ -54,8 +54,12 @@ pub(super) struct NativeConstructorLayout {
     pub(super) encoded_layout: Arc<[u8]>,
 }
 
-/// Constructor identities resolved for one application module.
-pub(super) type NativeConstructorLayouts = HashMap<(String, usize), Arc<NativeConstructorLayout>>;
+mod layouts;
+pub(super) use layouts::{LayoutMap, NativeConstructorLayouts};
+
+/// All consumers start with the same qualified layouts. Only a consumer
+/// admitting local records or short constructor names needs a private map.
+pub(super) type ApplicationLayouts = HashMap<String, Arc<NativeConstructorLayouts>>;
 
 /// Builds deterministic fixed-constructor layouts visible from one module.
 pub(super) fn native_constructor_layouts(
@@ -139,7 +143,7 @@ pub(super) fn native_constructor_layouts(
         })?;
     }
     let mut discriminants = HashMap::<(String, String), u32>::new();
-    let mut layouts = HashMap::new();
+    let mut layouts = NativeConstructorLayouts::new();
     for (module, declaration, canonical, result, parameters, is_record, source_position) in variants
     {
         let group = (module.clone(), canonical.clone());
@@ -245,7 +249,7 @@ pub(super) fn native_constructor_layouts(
 /// Builds qualified layouts once, then installs only consumer-local aliases.
 pub(super) fn native_application_constructor_layouts(
     cores: &mut [CoreModule],
-) -> Result<HashMap<String, NativeConstructorLayouts>, String> {
+) -> Result<ApplicationLayouts, String> {
     let constructor_modules = cores
         .iter()
         .map(|core| (core.module.as_str(), core.constructors.as_slice()))
@@ -285,18 +289,24 @@ pub(super) fn native_application_constructor_layouts(
         }),
         &mut base,
     )?;
-    cores
+    let base = Arc::new(base.freeze());
+    let mut modules = cores
         .iter_mut()
-        .map(|core| {
-            let mut layouts = base.clone();
-            records::install_local_record_layouts(core, &mut layouts)?;
+        .map(|core| (core, Arc::clone(&base)))
+        .collect::<Vec<_>>();
+    crate::compiler_workers::for_each_mut(
+        "native-layouts",
+        &mut modules,
+        16,
+        |(core, layouts)| {
+            records::install_local_record_layouts(core, layouts)?;
             for declaration in &core.constructors {
                 let qualified = (
                     format!("{}.{}", core.module, declaration.name),
                     declaration.min_arity,
                 );
                 if let Some(layout) = base.get(&qualified) {
-                    layouts.insert(
+                    Arc::make_mut(layouts).insert(
                         (declaration.name.clone(), declaration.min_arity),
                         layout.clone(),
                     );
@@ -310,12 +320,17 @@ pub(super) fn native_application_constructor_layouts(
                     continue;
                 };
                 if let Some(layout) = base.get(&(name.clone(), fields.len())) {
-                    layouts.insert((declaration.name.clone(), fields.len()), layout.clone());
+                    Arc::make_mut(layouts)
+                        .insert((declaration.name.clone(), fields.len()), layout.clone());
                 }
             }
-            Ok((core.module.clone(), layouts))
-        })
-        .collect()
+            Ok(())
+        },
+    )?;
+    Ok(modules
+        .into_iter()
+        .map(|(core, layouts)| (core.module.clone(), layouts))
+        .collect())
 }
 
 /// Resolves and lowers one checked fixed-constructor call.

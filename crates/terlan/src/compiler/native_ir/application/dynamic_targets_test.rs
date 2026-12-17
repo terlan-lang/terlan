@@ -127,3 +127,98 @@ pub factory(): (Int) -> Int -> read.
         .referenced
         .is_empty());
 }
+
+#[test]
+fn sparse_resolvers_preserve_imports_and_lifted_callback_visibility() {
+    use crate::compiler::native_ir::source_constructor_test::checked_source_cores;
+    use crate::terlan_typeck::{CoreFunctionSource, CoreImport, CoreImportKind};
+
+    let mut cores = checked_source_cores(&[
+        "module sample.Owner.\npub run(): Int -> 1.\npub local(): Int -> 2.",
+        "module sample.Left.\npub named(): Int -> 3.\npub local(): Int -> 4.\nprivate_helper(): Int -> 5.",
+        "module sample.Right.\npub named(): Int -> 6.\npub other(): Int -> 7.\nprivate_helper(): Int -> 8.",
+        "module sample.Unrelated.\npub unused(): Int -> 9.",
+    ]);
+    let owner = &mut cores[0];
+    for module in [
+        "sample.Left",
+        "sample.Left.local",
+        "sample.Right.named",
+        "sample.Right.named",
+    ] {
+        owner.imports.push(CoreImport {
+            module: module.into(),
+            kind: CoreImportKind::Module,
+        });
+    }
+    let run = owner
+        .functions
+        .iter_mut()
+        .find(|f| f.name == "run")
+        .unwrap();
+    run.source = Some(CoreFunctionSource {
+        module: "sample.Left".into(),
+        function: "original".into(),
+        arity: 0,
+        declaration_span: None,
+    });
+    // Model the references that survive specialization and closure lifting.
+    run.clauses[0].body.core_expr = Some(CoreExpr::Lam {
+        params: vec![],
+        parameter_types: vec![],
+        body: Box::new(CoreExpr::Tuple(vec![
+            CoreExpr::Call {
+                function: "sample.Left.private_helper".into(),
+                type_args: vec![],
+                args: vec![],
+            },
+            CoreExpr::Var("sample.Right.private_helper".into()),
+            CoreExpr::Var("sample.Left.named".into()),
+            CoreExpr::RemoteFunRef {
+                module: "sample.Right".into(),
+                function: "other".into(),
+                arity: 0,
+            },
+        ])),
+    });
+    let candidates = cores
+        .iter()
+        .flat_map(|core| {
+            core.functions
+                .iter()
+                .map(move |function| Candidate { core, function })
+        })
+        .collect::<Vec<_>>();
+    let modules = cores.iter().collect::<Vec<_>>();
+    let mut selected = vec![true; candidates.len()];
+    let resolve = |selected: &[bool]| {
+        super::super::application_resolvers(&modules, &candidates, selected)
+            .remove("sample.Owner")
+            .unwrap()
+    };
+    let bindings = resolve(&selected);
+    let owner_of = |name: &str| {
+        bindings
+            .get(&(name.into(), 0))
+            .map(|&i| candidates[i].core.module.as_str())
+    };
+    assert_eq!(owner_of("local"), Some("sample.Owner"));
+    assert_eq!(owner_of("named"), None);
+    assert_eq!(owner_of("other"), None);
+    assert_eq!(owner_of("sample.Right.other"), Some("sample.Right"));
+    assert_eq!(owner_of("sample.Left.named"), Some("sample.Left"));
+    assert_eq!(owner_of("sample.Left.private_helper"), Some("sample.Left"));
+    assert_eq!(owner_of("sample.Right.private_helper"), None);
+    assert_eq!(owner_of("sample.Unrelated.unused"), None);
+    let left = candidates
+        .iter()
+        .position(|c| c.core.module == "sample.Left" && c.function.name == "named")
+        .unwrap();
+    selected[left] = false;
+    let remaining = resolve(&selected);
+    assert_eq!(
+        candidates[remaining[&("named".into(), 0)]].core.module,
+        "sample.Right"
+    );
+    assert!(!remaining.contains_key(&("sample.Left.named".into(), 0)));
+}

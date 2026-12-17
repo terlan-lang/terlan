@@ -61,14 +61,6 @@ pub(super) fn return_from_synchronous_completion(
                 .find(|(candidate, _)| *candidate == completion_function)
         })
         .copied();
-    let completion_id = function_ids
-        .get(completion_function)
-        .copied()
-        .ok_or_else(|| {
-            format!(
-                "error[cranelift.call_then]: completion function {completion_function} is unavailable"
-            )
-        })?;
     let mut completion_args = values
         .iter()
         .map(|value| {
@@ -143,6 +135,13 @@ pub(super) fn return_from_synchronous_completion(
         builder.ins().jump(tail.loop_header, &arguments);
         return Ok(());
     }
+    let completion_id = function_ids
+        .resolve(module, completion_function)?
+        .ok_or_else(|| {
+            format!(
+                "error[cranelift.call_then]: completion function {completion_function} is unavailable"
+            )
+        })?;
     let completion_ref = declare_image_func_in_func(module, completion_id, builder.func);
     let completion_call = builder.ins().call(completion_ref, &completion_args);
     let completion_results = builder.inst_results(completion_call).to_vec();

@@ -24,7 +24,7 @@ pub enum ManagedProductKind {
 }
 
 /// Closed aggregate shape carried by the managed allocation ABI.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ManagedAggregateKind {
     /// Ordered heterogeneous positional product.
     Tuple,

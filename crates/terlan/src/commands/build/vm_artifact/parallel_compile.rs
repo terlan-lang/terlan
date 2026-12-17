@@ -7,7 +7,7 @@ use std::time::Instant;
 use crate::CliState;
 
 use super::super::BuildOneError;
-use super::compile::{compile_vm_module, CompiledVmModule};
+use super::compile::{compile_vm_module_with_interfaces, CompiledVmModule};
 
 /// Maximum number of frontend workers admitted by one application build.
 const MAX_FRONTEND_WORKERS: usize = 8;
@@ -39,22 +39,66 @@ pub(super) fn compile_vm_modules(
     paths: &[PathBuf],
     state: &CliState,
 ) -> Result<Vec<CompiledVmModule>, BuildOneError> {
-    let worker_limit = bounded_worker_limit();
-    match run_indexed_bounded(paths, worker_limit, |path| {
-        let started = Instant::now();
-        if state.timings {
-            eprintln!("terlc timing: vm.frontend.start: {}", path.display());
+    // Every worker sees the same prepared interface generation. Checked
+    // publications during this pass are inputs to subsequent builds only.
+    let mut snapshot = crate::formal_pipeline::FrontierInputs::default();
+    let started = Instant::now();
+    snapshot.set_provider_cache(super::super::source_roots::incremental_source_cache(state));
+    if let Some(dir) = state.cache_dir.as_deref() {
+        snapshot.load_bundle(dir);
+    }
+    for path in paths {
+        // Leave read diagnostics to the indexed workers in source order.
+        if let Ok(source) = std::fs::read_to_string(path) {
+            snapshot.capture(path, source);
         }
-        let result = compile_vm_module(&path.to_string_lossy(), state);
-        if state.timings {
-            eprintln!(
-                "terlc timing: vm.frontend.finish: {}: {}ms",
-                path.display(),
-                started.elapsed().as_millis()
-            );
-        }
-        result
-    }) {
+    }
+    if state.timings {
+        eprintln!(
+            "terlc timing: vm.frontend-snapshot: modules={} elapsed={}ms",
+            paths.len(),
+            started.elapsed().as_millis()
+        );
+    }
+    let snapshot = std::sync::Arc::new(snapshot);
+    let modules = compile_frontier(paths, state, &snapshot, &mut Vec::new())?;
+    snapshot.validate().map_err(BuildOneError::Message)?;
+    if state.timings {
+        snapshot.report();
+    }
+    Ok(modules)
+}
+
+/// A dependency walk may discover several batches. Keep one immutable
+/// interface generation and bounded worker-local state for the whole walk.
+pub(super) fn compile_frontier(
+    paths: &[PathBuf],
+    state: &CliState,
+    snapshot: &std::sync::Arc<crate::formal_pipeline::FrontierInputs>,
+    workers: &mut Vec<crate::formal_pipeline::LinkInterfaces>,
+) -> Result<Vec<CompiledVmModule>, BuildOneError> {
+    match run_indexed_with_worker_states(
+        paths,
+        bounded_worker_limit(),
+        workers,
+        |path, summaries: &mut crate::formal_pipeline::LinkInterfaces| {
+            let started = Instant::now();
+            if state.timings {
+                eprintln!("terlc timing: vm.frontend.start: {}", path.display());
+            }
+            let result = summaries.with_frontier(snapshot, |worker| {
+                compile_vm_module_with_interfaces(&path.to_string_lossy(), state, worker)
+            });
+            if state.timings {
+                eprintln!(
+                    "terlc timing: vm.frontend.finish: {}: {}ms",
+                    path.display(),
+                    started.elapsed().as_millis()
+                );
+            }
+            result
+        },
+    ) {
         Ok(modules) => Ok(modules),
         Err(ParallelTaskError::Task(error)) => Err(error),
         Err(ParallelTaskError::WorkerPanicked) => Err(BuildOneError::Message(
@@ -97,14 +141,52 @@ where
     E: Send,
     F: Fn(&I) -> Result<O, E> + Sync,
 {
+    run_indexed_bounded_with_state(inputs, worker_limit, |input, _: &mut ()| operation(input))
+}
+
+/// One private state per scoped worker. No state survives the input batch.
+pub(crate) fn run_indexed_bounded_with_state<I, O, E, F, S>(
+    inputs: &[I],
+    worker_limit: usize,
+    operation: F,
+) -> Result<Vec<O>, ParallelTaskError<E>>
+where
+    I: Sync,
+    O: Send,
+    E: Send,
+    S: Default + Send,
+    F: Fn(&I, &mut S) -> Result<O, E> + Sync,
+{
+    run_indexed_with_worker_states(inputs, worker_limit, &mut Vec::new(), operation)
+}
+
+/// Retain private state across the successive frontiers of a single traversal.
+/// Each scoped thread has exclusive access to its own slot until all join.
+/// Keep idle slots when the frontier shrinks, bounded by the peak worker count.
+pub(crate) fn run_indexed_with_worker_states<I, O, E, F, S>(
+    inputs: &[I],
+    worker_limit: usize,
+    states: &mut Vec<S>,
+    operation: F,
+) -> Result<Vec<O>, ParallelTaskError<E>>
+where
+    I: Sync,
+    O: Send,
+    E: Send,
+    S: Default + Send,
+    F: Fn(&I, &mut S) -> Result<O, E> + Sync,
+{
     if inputs.is_empty() {
         return Ok(Vec::new());
     }
     let worker_count = worker_limit.max(1).min(inputs.len());
+    if states.len() < worker_count {
+        states.resize_with(worker_count, S::default);
+    }
     let first_failure = AtomicUsize::new(usize::MAX);
     std::thread::scope(|scope| {
         let mut workers = Vec::with_capacity(worker_count);
-        for worker_index in 0..worker_count {
+        for (worker_index, state) in states[..worker_count].iter_mut().enumerate() {
             let operation = &operation;
             let first_failure = &first_failure;
             let worker = crate::compiler_workers::spawn_scoped(
@@ -116,7 +198,7 @@ where
                         if index > first_failure.load(Ordering::Acquire) {
                             break;
                         }
-                        let outcome = operation(&inputs[index]);
+                        let outcome = operation(&inputs[index], state);
                         let failed = outcome.is_err();
                         outcomes.push((index, outcome));
                         if failed {

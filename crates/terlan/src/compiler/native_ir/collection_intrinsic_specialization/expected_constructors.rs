@@ -126,7 +126,8 @@ fn structural_constructor_matches(constructor: &str, expected: &CoreType) -> boo
                 } => atom,
                 _ => return false,
             };
-            (name == "Err" && atom == "error") || name.eq_ignore_ascii_case(atom)
+            (name == "Err" && atom == "error")
+                || crate::terlan_syntax::type_name_to_atom_payload(name) == *atom
         }),
         _ => false,
     }

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreImportKind, CoreModule};
 
 use super::{
-    constructors::NativeConstructorLayouts, native_return_type, native_type,
+    constructors::ApplicationLayouts, native_return_type, native_type,
     scalar_replacement::scalar_replace_fixed_aggregates, NativeExpr, NativeModule, NativeType,
 };
 
@@ -65,7 +65,7 @@ pub(super) fn reject_ambiguous_source_import_calls(cores: &[CoreModule]) -> Resu
 /// closed and unambiguous before NativeIR lowering begins.
 pub(super) fn validate_core_application(
     cores: &[CoreModule],
-    constructor_layouts: &HashMap<String, NativeConstructorLayouts>,
+    constructor_layouts: &ApplicationLayouts,
 ) -> Result<(), String> {
     reject_duplicate_modules(cores)?;
     for core in cores {

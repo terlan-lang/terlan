@@ -5,9 +5,11 @@ use serde_json::{json, Value};
 
 use crate::terlan_quality::QualityResult;
 
-const BASELINE_PATH: &str = "benchmarks/roadmap/function_head_pattern_migration_bench.latest.json";
+const BASELINE_PATH: &str =
+    "benchmarks/baselines/function_head_pattern_migration_bench.latest.json";
 const COMMAND_SOURCE: &str = "crates/terlan/src/commands/migrate/mod.rs";
 const COMMAND_TEST_SOURCE: &str = "crates/terlan/src/commands/migrate/migrate_test.rs";
+#[cfg(test)]
 const MAKEFILE: &str = "Makefile";
 const REPORT_PATH: &str = "target/quality/function-head-pattern-migration-benchmark-report.json";
 
@@ -108,7 +110,7 @@ pub struct FunctionHeadPatternMigrationBenchmarkSummary {
 /// Runs the deterministic migration benchmark contract gate.
 ///
 /// Inputs:
-/// - `root`: repository root containing `benchmarks/roadmap/` and `Makefile`.
+/// - `root`: repository root containing `benchmarks/baselines/` and `Makefile`.
 ///
 /// Output:
 /// - Success summary and generated report when checked baselines, command
@@ -124,7 +126,7 @@ pub fn run_function_head_pattern_migration_benchmark(
     let baseline = read_required_file(root, BASELINE_PATH)?;
     let command = read_required_file(root, COMMAND_SOURCE)?;
     let command_tests = read_required_file(root, COMMAND_TEST_SOURCE)?;
-    let makefile = read_required_file(root, MAKEFILE)?;
+    let makefile = crate::quality::support::read_make_graph(root)?;
 
     let diagnostics = validate_function_head_pattern_migration_benchmark(
         &baseline,

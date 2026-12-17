@@ -94,6 +94,7 @@ pub(super) fn write_vm_service_package(
     route_sources: &[WebRouteSourceArtifact],
     static_assets: Option<&BrowserStaticAssetConfig>,
     incremental: bool,
+    workspace: &Path,
 ) -> Result<PathBuf, String> {
     let web_root = build_root.join("web");
     let staging_root = build_root.join("web.staging");
@@ -140,11 +141,12 @@ pub(super) fn write_vm_service_package(
         )?;
     }
     copy_vm_service_template_dependencies(project_dir, &staging_root, source_roots)?;
-    let routes = discover_web_route_manifest_from_sources(route_sources)?;
+    let routes = routes::discover_in_workspace(route_sources, workspace)?;
     manifest::write_vm_service_manifest(&staging_root, assets, routes, None, incremental)?;
     crate::commands::serve::prewarm_dynamic_handler_sources_from_project(
         &staging_root,
         project_dir,
+        workspace,
     )?;
     remove_transient_vm_service_build_state(&staging_root)?;
     remove_generated_web_root(&web_root)?;
@@ -198,7 +200,7 @@ fn copy_vm_service_template_dependencies(
             let source_parent = source_path.parent().unwrap_or(project_dir);
             for declaration in syntax.declarations {
                 let SyntaxDeclarationPayload::Template {
-                    source_path: template_source_path,
+                    source: crate::terlan_syntax::TemplateSource::SourcePath(template_source_path),
                     ..
                 } = declaration.payload
                 else {

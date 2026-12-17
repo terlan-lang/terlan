@@ -34,6 +34,13 @@ const CHECK_PREFIX: &str = concat!(
 
 pub(crate) fn read_manifest(cache_dir: &Path, module: &str) -> Option<DependencyManifest> {
     let stored = terlan_storage::interface_cache::read_manifest(cache_dir, module)?;
+    decode_manifest(module, stored)
+}
+
+pub(crate) fn decode_manifest(
+    module: &str,
+    stored: terlan_storage::interface_cache::Manifest,
+) -> Option<DependencyManifest> {
     let mut syntax_contract_identity = syntax_contract_identity_from_fingerprint(
         stored
             .syntax_fingerprint

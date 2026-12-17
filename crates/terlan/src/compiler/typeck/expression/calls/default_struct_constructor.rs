@@ -19,6 +19,7 @@ use super::*;
 ///   declared field type.
 pub(super) fn infer_default_struct_constructor_call(
     function_name: &str,
+    type_args: &[SyntaxTypeOutput],
     arg_types: &[Type],
     arg_names: &[Option<String>],
     ctx: &ExprInferContext,
@@ -41,9 +42,14 @@ pub(super) fn infer_default_struct_constructor_call(
         .filter_map(|(ty, name)| name.as_ref().map(|name| (name.clone(), ty.clone())))
         .collect::<Vec<_>>();
     if named_arguments.len() == arg_types.len() {
-        if let Some(inferred) =
-            infer_generic_struct_construction(function_name, &named_arguments, ctx, subst, errors)
-        {
+        if let Some(inferred) = infer_generic_struct_construction(
+            function_name,
+            type_args,
+            &named_arguments,
+            ctx,
+            subst,
+            errors,
+        ) {
             return Some(inferred);
         }
     }

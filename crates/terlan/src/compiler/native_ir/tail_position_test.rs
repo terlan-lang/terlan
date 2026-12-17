@@ -1394,13 +1394,16 @@ fn split_module_units_embed_mutual_dispatch_without_cross_unit_recursive_calls()
     let mut modules = split_mutual_countdown_modules();
     lower_recursive_tail_calls(&mut modules);
     let policy = super::NativeCodegenPolicy::Development;
-    let even = super::emit_native_module_object_with_policy("split_tail", &modules, 0, policy)
+    let plan = super::NativeUnitPlan::new(&modules).unwrap();
+    let even = plan
+        .emit_module("split_tail", 0, policy)
         .expect("emit even module unit");
-    let odd = super::emit_native_module_object_with_policy("split_tail", &modules, 1, policy)
+    let odd = plan
+        .emit_module("split_tail", 1, policy)
         .expect("emit odd module unit");
-    let dispatch =
-        super::emit_native_application_dispatch_object_with_policy("split_tail", &modules, policy)
-            .expect("emit split application dispatch");
+    let dispatch = plan
+        .emit_dispatch("split_tail", policy)
+        .expect("emit split application dispatch");
     let component = [("app.TailEven", "even", 2), ("app.TailOdd", "odd", 2)];
     assert_defined_component_has_no_recursive_relocation(
         &even,

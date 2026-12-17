@@ -391,6 +391,8 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         }
         P::VmProcessSendAtom => LoweringCoverage::native("Intrinsic.vm.process.send_atom"),
         P::VmProcessReceiveAtom => LoweringCoverage::native("Intrinsic.vm.process.receive_atom"),
+        P::VmPortOpen => LoweringCoverage::native("Intrinsic.vm.port.open"),
+        P::VmPortClose => LoweringCoverage::native("Intrinsic.vm.port.close"),
         P::VmProcessSleep => LoweringCoverage::native("Intrinsic.vm.process.sleep"),
         P::VmProcessFail => LoweringCoverage::native("Intrinsic.vm.process.fail"),
         P::VmProcessSchedule => LoweringCoverage::native("Intrinsic.vm.process.schedule"),
@@ -551,10 +553,8 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         | P::VmTcpReceive
         | P::VmTcpClose
         | P::VmTcpCloseListener
-        | P::VmPortOpen
         | P::VmPortWrite
-        | P::VmPortRead
-        | P::VmPortClose => {
+        | P::VmPortRead => {
             LoweringCoverage::rejected("Intrinsic.primitive", "native_ir.unsupported_intrinsic")
         }
     }

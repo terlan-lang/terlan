@@ -389,7 +389,7 @@ async fn implementation_request_returns_same_document_impl_method_location() -> 
 
     write_lsp_message(
             &mut client_to_server,
-            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/implementation-protocol.terl","languageId":"terlan","version":1,"text":"module implementation_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/implementation-protocol.terl","languageId":"terlan","version":1,"text":"module implementation_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
         )
         .await?;
     let open_message = timeout(
@@ -487,7 +487,7 @@ async fn references_request_excludes_trait_and_impl_method_declarations() -> std
 
     write_lsp_message(
             &mut client_to_server,
-            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/references-method-protocol.terl","languageId":"terlan","version":1,"text":"module references_method_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/references-method-protocol.terl","languageId":"terlan","version":1,"text":"module references_method_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
         )
         .await?;
     let open_message = timeout(

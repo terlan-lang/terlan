@@ -1,0 +1,32 @@
+module tests.language.ListPrefixTest.
+
+import std.collections.List.{List}.
+import std.core.Option.{None, Option, Some}.
+
+pair(items: List[Int]): Option[{Int, Int, List[Int]}] ->
+    case items {
+        [first, second | tail] -> Some({first, second, tail});
+        _ -> None
+    }.
+
+@test
+pub prefix_preserves_order_and_typed_tail(): Bool ->
+    pair([1, 2]) == Some({1, 2, []}) and pair([1, 2, 3, 4]) == Some({1, 2, [3, 4]}).
+
+@test
+pub short_lists_use_fallback(): Bool ->
+    pair([]) == None and pair([1]) == None.
+
+row(values: List[Int]): Option[List[Int]] ->
+    when {
+        [1, _, _, _, _, _, _, 0 | remaining] <- values
+    } else {
+        _ -> None
+    };
+    Some(remaining).
+
+@test
+pub prefix_in_when_checks_every_element(): Bool ->
+    row([1, 2, 3, 4, 5, 6, 7, 0, 9]) == Some([9])
+        and row([1, 2, 3, 4, 5, 6, 7]) == None
+        and row([1, 2, 3, 4, 5, 6, 7, 1]) == None.

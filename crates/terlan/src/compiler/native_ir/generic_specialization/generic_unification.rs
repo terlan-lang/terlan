@@ -325,7 +325,7 @@ pub(in crate::compiler::native_ir) fn unify(
         ) if canonical_nominal_name(left_name) == canonical_nominal_name(right_name)
             && left.len() == right.len() =>
         {
-            for (left, right) in left.iter().zip(right) {
+            for (left, right) in left.iter().zip(right.iter()) {
                 if left.name != right.name || left.is_private != right.is_private {
                     return Err(format!(
                         "error[native_ir.generic_unification]: struct field `{}` does not match `{}`",
@@ -645,14 +645,9 @@ pub(in crate::compiler::native_ir) fn substitute(
         ),
         CoreType::Struct { name, fields } => CoreType::Struct {
             name: name.clone(),
-            fields: fields
-                .iter()
-                .map(|field| CoreStructTypeField {
-                    name: field.name.clone(),
-                    ty: substitute(&field.ty, generic_params, values),
-                    is_private: field.is_private,
-                })
-                .collect(),
+            fields: CoreStructTypeField::map_types(fields, |ty| {
+                substitute(ty, generic_params, values)
+            }),
         },
         CoreType::Map(fields) => CoreType::Map(
             fields

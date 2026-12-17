@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::terlan_typeck::{
     core_type_from_text, CoreExpr, CoreIntrinsicId, CoreModule, CorePattern, CoreRecordExprField,
-    CoreTupleTypeElem, CoreType,
+    CoreStructTypeField, CoreTupleTypeElem, CoreType,
 };
 
 #[cfg(test)]
@@ -26,11 +26,43 @@ struct Alias {
     params: Vec<String>,
     body: CoreType,
     recursive: bool,
+    // Only top-level, binder-free requests are independent of the caller.
+    // Keep recursive expansion and the later storage pass separate.
+    resolved: [std::sync::OnceLock<CoreType>; 2],
     record_pattern_keys: Option<Vec<String>>,
 }
 
+/// Keep ambiguous suffixes unresolved, including multi-segment suffixes.
+/// Build the index once per pass from the same declarations as the resolver.
+struct AliasInventory {
+    entries: HashMap<String, Alias>,
+    suffixes: HashMap<String, Option<String>>,
+    union_variants: std::sync::OnceLock<HashSet<String>>,
+}
+
+impl AliasInventory {
+    fn new(entries: HashMap<String, Alias>) -> Self {
+        let mut suffixes = HashMap::new();
+        for key in entries.keys() {
+            for (index, _) in key.match_indices('.') {
+                suffixes
+                    .entry(key[index + 1..].to_string())
+                    .and_modify(|entry| *entry = None)
+                    .or_insert_with(|| Some(key.clone()));
+            }
+        }
+        let mut inventory = Self {
+            entries,
+            suffixes,
+            union_variants: Default::default(),
+        };
+        mark_recursive_aliases(&mut inventory);
+        inventory
+    }
+}
+
 struct AliasScope<'a> {
-    inventory: &'a HashMap<String, Alias>,
+    inventory: &'a AliasInventory,
     parameters: &'a [String],
     defer_inferred_constructors: bool,
 }
@@ -60,7 +92,7 @@ fn expand_aliases(
     expand_recursive: bool,
     defer_inferred_constructors: bool,
 ) -> Result<(), String> {
-    let mut aliases = cores
+    let aliases = cores
         .iter()
         .flat_map(|core| {
             let imports = core
@@ -91,12 +123,13 @@ fn expand_aliases(
                         record_pattern_keys: record_pattern_keys(core, &declaration.name, &body),
                         body,
                         recursive: false,
+                        resolved: Default::default(),
                     },
                 ))
             })
         })
         .collect::<HashMap<_, _>>();
-    mark_recursive_aliases(&mut aliases);
+    let aliases = AliasInventory::new(aliases);
     let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
     crate::compiler_workers::for_each_mut("native-alias-expansion", cores, 16, |core| {
         let module = core.module.clone();
@@ -128,16 +161,16 @@ fn expand_aliases(
                 }
             }
             if let Some(CoreType::Struct { fields, .. }) = &mut declaration.core_body {
-                for field in fields {
-                    field.ty = resolve(
-                        &field.ty,
+                *fields = CoreStructTypeField::map_types(fields, |ty| {
+                    resolve(
+                        ty,
                         &module,
                         &imports,
                         &scope,
                         &mut HashSet::new(),
                         expand_recursive,
-                    );
-                }
+                    )
+                });
             }
         }
         let scope = AliasScope {
@@ -195,23 +228,20 @@ fn expand_aliases(
                 defer_inferred_constructors,
             };
             for bound in &mut function.generic_bounds {
-                if matches!(bound, CoreType::Apply { constructor, .. }
-                    if matches!(constructor.as_str(),
-                        crate::support::js_binding_registry::METHOD_APPLICATION_BOUND
-                            | crate::support::js_binding_registry::RECORD_CONDITIONAL_FIELD_TYPE_BOUND
-                            | crate::support::js_binding_registry::RECORD_FIELD_TYPE_BOUND
-                            | crate::support::js_binding_registry::RECORD_PROPERTY_TYPE_BOUND
-                            | crate::support::js_binding_registry::RECORD_RECORD_PROPERTY_TYPE_BOUND
-                            | crate::support::js_binding_registry::RECORD_KEY_DEPENDENT_FIELD_BOUND))
-                {
-                    *bound = resolve(
-                        bound,
-                        &module,
-                        &imports,
-                        &scope,
-                        &mut HashSet::new(),
-                        expand_recursive,
-                    );
+                // Conformance arguments already use expanded aliases. Resolve
+                // the required arguments in the caller's lexical scope too,
+                // keeping the trait identity separate from type aliases.
+                if let CoreType::Apply { args, .. } = bound {
+                    for argument in args {
+                        *argument = resolve(
+                            argument,
+                            &module,
+                            &imports,
+                            &scope,
+                            &mut HashSet::new(),
+                            expand_recursive,
+                        );
+                    }
                 }
             }
             for parameter in &mut function.params {
@@ -340,15 +370,25 @@ fn resolve(
                 if alias.recursive && !expand_recursive {
                     return CoreType::Named(key);
                 }
+                let cacheable = visiting.is_empty() && aliases.parameters.is_empty();
                 if alias.params.is_empty() && visiting.insert(key.clone()) {
-                    let resolved = resolve(
-                        &alias.body,
-                        &alias.module,
-                        &alias.imports,
-                        aliases,
-                        visiting,
-                        expand_recursive,
-                    );
+                    let mut expand = || {
+                        resolve(
+                            &alias.body,
+                            &alias.module,
+                            &alias.imports,
+                            aliases,
+                            visiting,
+                            expand_recursive,
+                        )
+                    };
+                    let resolved = if cacheable {
+                        alias.resolved[usize::from(expand_recursive)]
+                            .get_or_init(expand)
+                            .clone()
+                    } else {
+                        expand()
+                    };
                     visiting.remove(&key);
                     return resolved;
                 }
@@ -384,21 +424,9 @@ fn resolve(
         ),
         CoreType::Struct { name, fields } => CoreType::Struct {
             name: name.clone(),
-            fields: fields
-                .iter()
-                .cloned()
-                .map(|mut field| {
-                    field.ty = resolve(
-                        &field.ty,
-                        module,
-                        imports,
-                        aliases,
-                        visiting,
-                        expand_recursive,
-                    );
-                    field
-                })
-                .collect(),
+            fields: CoreStructTypeField::map_types(fields, |ty| {
+                resolve(ty, module, imports, aliases, visiting, expand_recursive)
+            }),
         },
         CoreType::Map(fields) => CoreType::Map(
             fields

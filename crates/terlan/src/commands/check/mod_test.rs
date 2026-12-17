@@ -280,7 +280,7 @@ fn ordinary_directory_check_publishes_incremental_core_cache() {
                 .flatten()
                 .flatten()
         })
-        .map(|entry| entry.path().join("checked.json"))
+        .map(|entry| entry.path().join("checked.jsonl"))
         .collect::<Vec<_>>();
     assert_eq!(checked_entries.len(), 1);
     let modified = std::fs::metadata(&checked_entries[0])
@@ -297,6 +297,118 @@ fn ordinary_directory_check_publishes_incremental_core_cache() {
         "unchanged default checks must not republish checked CoreIR"
     );
     std::fs::remove_dir_all(root).expect("remove check fixture");
+}
+
+/// Directory scans must fingerprint the resolved implementation owner even
+/// when the trait is declared after its consumers or in another package.
+#[test]
+fn directory_preserves_imported_trait_owner_across_unchanged_checks() {
+    for external in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let deps = dir.path().join("deps");
+        let cache = dir.path().join("cache");
+        let roots = if external {
+            vec![deps.clone()]
+        } else {
+            Vec::new()
+        };
+        let provider = if external { &deps } else { &src };
+        std::fs::create_dir_all(src.join("demo")).unwrap();
+        std::fs::create_dir_all(provider.join("demo")).unwrap();
+        let contract = provider.join("demo/Rules.terl");
+        let declaration =
+            "module demo.Rules.\npub trait Validate[T] { (value: T) validate(): Bool. }.\n";
+        std::fs::write(&contract, declaration).unwrap();
+        let implementation = src.join("demo/Interval.terl");
+        let valid = r#"module demo.Interval.
+import demo.Rules.Validate.
+pub struct Interval { low: Int, high: Int }.
+pub impl Validate for Interval {
+    (value: Interval) validate(): Bool -> value.low <= value.high.
+}.
+"#;
+        std::fs::write(&implementation, valid).unwrap();
+        std::fs::write(
+            src.join("demo/Consumer.terl"),
+            r#"module demo.Consumer.
+import demo.Interval.Interval.
+pub read(value: Interval): Int -> value.high.
+"#,
+        )
+        .unwrap();
+        let check = || {
+            super::directory::run_check_dir(
+                src.to_str().unwrap(),
+                CliState {
+                    incremental: true,
+                    cache_dir: Some(cache.clone()),
+                    ..CliState::default()
+                },
+                None,
+                Some(&roots),
+            )
+        };
+        let published = || {
+            crate::commands::interface_cache::read_manifest(&cache, "demo.Interval")
+                .expect("publishing the same declaration must preserve its checked manifest")
+        };
+        assert_eq!(check(), std::process::ExitCode::SUCCESS);
+        let first = published();
+        for _ in 0..2 {
+            assert_eq!(check(), std::process::ExitCode::SUCCESS);
+            assert_eq!(published(), first);
+        }
+        std::fs::write(&contract, declaration.replace("Bool", "Int")).unwrap();
+        assert_ne!(check(), std::process::ExitCode::SUCCESS);
+        std::fs::write(&contract, declaration).unwrap();
+        assert_eq!(check(), std::process::ExitCode::SUCCESS);
+        std::fs::write(
+            &implementation,
+            valid.replace("Validate for", "Validate[Interval] for"),
+        )
+        .unwrap();
+        assert_ne!(check(), std::process::ExitCode::SUCCESS);
+    }
+}
+
+#[test]
+fn directory_preserves_bare_standard_trait_parameter_on_a_warm_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    let cache = dir.path().join("cache");
+    std::fs::create_dir_all(src.join("demo")).unwrap();
+    std::fs::write(
+        src.join("demo/Client.terl"),
+        r#"module demo.Client.
+import std.data.Json.JsonEncodable.
+pub available(value: JsonEncodable): Bool -> true.
+"#,
+    )
+    .unwrap();
+    let check = || {
+        assert_eq!(
+            super::directory::run_check_dir(
+                src.to_str().unwrap(),
+                CliState {
+                    incremental: true,
+                    cache_dir: Some(cache.clone()),
+                    ..CliState::default()
+                },
+                None,
+                Some(&[])
+            ),
+            std::process::ExitCode::SUCCESS
+        );
+        let interface =
+            crate::commands::interface_cache::read_interface(&cache, "demo.Client").unwrap();
+        let manifest =
+            crate::commands::interface_cache::read_manifest(&cache, "demo.Client").unwrap();
+        (interface, manifest)
+    };
+    let first = check();
+    assert_eq!(check(), first);
+    assert_eq!(check(), first);
 }
 
 /// Reusing an unchanged consumer must never hide removal of its provider.

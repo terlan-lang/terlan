@@ -9,6 +9,21 @@ use crate::terlan_hir::{
 use crate::terlan_syntax::{parse_module_as_syntax_output, Span};
 
 #[test]
+fn unit_in_a_variant_is_independent_of_the_union_parameter() {
+    let source = r#"
+module example.Choice.
+pub type Stopped = {Atom["stopped"], marker: Unit}.
+pub type Ready[T] = {Atom["ready"], value: T}.
+pub type Choice[T] = Ready[T] | Stopped.
+pub stop[T](): Choice[T] -> Stopped(Unit).
+"#;
+    let errors = check_syntax_output(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    let invalid = source.replace("Stopped(Unit)", "Stopped(42)");
+    assert!(!check_syntax_output(&invalid).is_empty());
+}
+
+#[test]
 fn bare_builtin_struct_conflict_is_reported_once_at_the_declaration() {
     for name in ["Term", "Int"] {
         let source = format!(

@@ -60,7 +60,7 @@ pub(crate) fn emit_core_module_with_template_runtime(
     let runtime_source = format!(
         "{}\n{}\n{}",
         bindings,
-        template_runtime::emit_template_runtime(syntax, source_path)?,
+        template_runtime::emit_template_runtime(syntax, source_path, core)?,
         template_runtime::emit_structured_artifact_runtime(syntax, source_path)?
     );
     if runtime_source.is_empty() {

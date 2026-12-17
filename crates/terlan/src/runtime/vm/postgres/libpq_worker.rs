@@ -610,7 +610,7 @@ impl VmPostgresLibpqWorker {
                         if status == COMMAND_OK || status == TUPLES_OK {
                             None
                         } else {
-                            Some(connection.result_error())
+                            Some(connection.result_error(result))
                         }
                     } else {
                         Some(postgres::PostgresError::new(
@@ -724,7 +724,7 @@ impl VmPostgresLibpqWorker {
             PendingTask::Prepare { .. } if status == COMMAND_OK => {
                 Ok(VmPostgresDriverCompletion::Unit)
             }
-            _ => Err(connection.result_error()),
+            _ => Err(connection.result_error(result)),
         }
     }
 

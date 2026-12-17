@@ -230,13 +230,17 @@ fn checked_retention_recovers_only_its_own_payload_scratch() {
     )
     .unwrap();
     cache
-        .publish(&key(1), "checked.json", b"verified payload", b"manifest")
+        .publish(&key(1), "checked.jsonl", b"verified payload", b"manifest")
         .unwrap();
     assert!(cache
         .publish(&key(1), "module.o", b"wrong family", b"manifest")
         .is_err());
     let path = cache.path(&key(1)).unwrap();
-    fs::write(path.join(".checked.json.999.1.tmp"), b"interrupted payload").unwrap();
+    fs::write(
+        path.join(".checked.jsonl.999.1.tmp"),
+        b"interrupted payload",
+    )
+    .unwrap();
     drop(cache);
     let cache = RetainedCache::open(
         &root,
@@ -246,10 +250,10 @@ fn checked_retention_recovers_only_its_own_payload_scratch() {
     )
     .unwrap();
     assert_eq!(
-        fs::read(path.join("checked.json")).unwrap(),
+        fs::read(path.join("checked.jsonl")).unwrap(),
         b"verified payload"
     );
-    assert!(!path.join(".checked.json.999.1.tmp").exists());
+    assert!(!path.join(".checked.jsonl.999.1.tmp").exists());
     drop(cache);
     root.close();
 }

@@ -99,7 +99,7 @@ pub(super) fn emit_suspending_body(
             ..
         } => {
             let callee_suspending = function_suspending.get(*function).copied().unwrap_or(false);
-            let function_id = function_ids.get(*function).copied().ok_or_else(|| {
+            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
                 format!("error[cranelift.call_then]: native function {function} is unavailable")
             })?;
             let mut call_args = args

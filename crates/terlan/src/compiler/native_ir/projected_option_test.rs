@@ -1,6 +1,39 @@
 //! Contextual option construction from nested nominal projections.
 
 #[test]
+fn suspended_nullable_guard_uses_the_same_layout_on_both_paths() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module projected_option.Guard.
+import std.core.Option.{Option, None, Some}.
+import std.core.Result.{Result, Err, Ok}.
+import std.vm.Process.
+
+read(value: Int): Result[Int, Int] ->
+    let _yielded = Process.yield_now();
+    if { value > 0 -> Ok(value); _ -> Err(1) }.
+
+decode(value: Int): Result[Option[Int], Int] ->
+    when {
+        Ok(decoded) <- if {
+            value == 0 -> Ok(None);
+            _ -> case read(value) {
+                Ok(item) -> Ok(Some(item));
+                Err(reason) -> Err(reason)
+            }
+        }
+    } else { _ -> Err(2) };
+    Ok(decoded).
+
+pub check(): Bool ->
+    decode(0) == Ok(None) and decode(3) == Ok(Some(3)) and decode(-1) == Err(2).
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+}
+
+#[test]
 fn projected_integer_option_lowers_inside_composed_result_control() {
     super::source_constructor_test::check_sources(&[
         r#"
@@ -168,6 +201,46 @@ lookup(xs: List[Float]): Float ->
 
 pub check(): Bool ->
     lookup([]) == 100.0 and lookup([2.0, 3.0]) == 5.0 and lookup([2.0]) == -1.0.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+    ]);
+}
+
+#[test]
+fn stored_optional_list_head_uses_imported_union_layout() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module probe.Slots.
+import std.core.Option.{Option, Some, None}.
+import std.collections.List.
+import probe.Action.{Action, Chosen}.
+
+members(items: List[Int]): List[Option[Action]] ->
+    case items {
+        [] -> [];
+        [item | rest] ->
+            let slot = case selected(item) {
+                None -> None;
+                Some(id) -> Some({Chosen, id})
+            };
+            [slot | members(rest)]
+    }.
+
+selected(item: Int): Option[Int] ->
+    if { item == 0 -> None; _ -> Some(item) }.
+
+pub check(): Bool ->
+    case members([1, 0, 2]) {
+        [Some(_first), None, Some(_last)] -> true;
+        _ -> false
+    }.
+"#,
+        r#"
+module probe.Action.
+pub type Empty.
+pub type Chosen.
+pub type Other.
+pub type Action = Empty | {Chosen, Int} | {Other, Int}.
 "#,
         include_str!("../../../../../std/core/Option.terl"),
     ]);

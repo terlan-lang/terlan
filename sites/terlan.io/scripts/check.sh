@@ -42,7 +42,7 @@ check_build() {
   test -f "${out_dir}/blog/tags/compiler/index.html"
   test -f "${out_dir}/blog/tags/documentation/index.html"
   test -f "${out_dir}/blog/authors/terlan-team/index.html"
-  test ! -e "${out_dir}/blog/search-roadmap/index.html"
+  test ! -e "${out_dir}/blog/search-preview/index.html"
   test ! -e "${out_dir}/search-notes/index.html"
   test ! -e "${out_dir}/blog/compiler-notes/index.html"
   test ! -e "${out_dir}/upcoming/index.html"
@@ -60,7 +60,8 @@ check_build() {
   rg -F "<base href=\"${base_path}\">" \
     "${out_dir}/docs/getting-started/index.html" >/dev/null
   rg -F 'data-terl-docs-search' "${out_dir}/docs/getting-started/index.html" >/dev/null
-  rg -F 'angular-ts' "${out_dir}/assets/terl-docs/search.js" >/dev/null
+  cmp "${repo_root}/crates/terl-docs/src/search.js" "${out_dir}/assets/terl-docs/search.js"
+  cmp "${repo_root}/crates/terl-docs/src/search-policy.js" "${out_dir}/assets/terl-docs/search-policy.js"
   rg -F 'data-slot="command-input"' "${out_dir}/docs/getting-started/index.html" >/dev/null
   rg -F 'class="docs-navigation"' \
     "${out_dir}/docs/getting-started/index.html" >/dev/null
@@ -95,7 +96,7 @@ check_build() {
     "${out_dir}/blog/archive/index.html" >/dev/null
   rg -F 'blog/authors/terlan-team/' \
     "${out_dir}/blog-collections.json" >/dev/null
-  if rg -F 'Search roadmap notes' "${out_dir}/search-index.json" >/dev/null; then
+  if rg -F 'Search preview' "${out_dir}/search-index.json" >/dev/null; then
     echo "draft leaked into production search index" >&2
     return 1
   fi
@@ -116,13 +117,13 @@ preview_dir="${check_root}/preview"
   --docs \
   --preview \
   --base-path "/"
-test -f "${preview_dir}/blog/search-roadmap/index.html"
+test -f "${preview_dir}/blog/search-preview/index.html"
 test -f "${preview_dir}/search-notes/index.html"
 test -f "${preview_dir}/blog/compiler-notes/index.html"
 test -f "${preview_dir}/upcoming/index.html"
 test -f "${preview_dir}/blog/tags/search/index.html"
 test -f "${preview_dir}/blog/tags/release/index.html"
-rg -F 'Search roadmap notes' "${preview_dir}/search-index.json" >/dev/null
+rg -F 'Search preview' "${preview_dir}/search-index.json" >/dev/null
 rg -F '"draft": true' "${preview_dir}/blog-index.json" >/dev/null
 rg -F 'Compiler notes for the next release' "${preview_dir}/blog-index.json" >/dev/null
 "${terlc}" static check \
@@ -131,13 +132,13 @@ rg -F 'Compiler notes for the next release' "${preview_dir}/blog-index.json" >/d
   --docs \
   --as-of "2026-08-16" \
   --base-path "/"
-test ! -e "${preview_dir}/blog/search-roadmap/index.html"
+test ! -e "${preview_dir}/blog/search-preview/index.html"
 test ! -e "${preview_dir}/search-notes/index.html"
 test ! -e "${preview_dir}/blog/compiler-notes/index.html"
 test ! -e "${preview_dir}/upcoming/index.html"
 test ! -e "${preview_dir}/blog/tags/search/index.html"
 test ! -e "${preview_dir}/blog/tags/release/index.html"
-if rg -F 'Search roadmap notes' "${preview_dir}/search-index.json" >/dev/null; then
+if rg -F 'Search preview' "${preview_dir}/search-index.json" >/dev/null; then
   echo "draft remained after preview output was rebuilt for production" >&2
   exit 1
 fi

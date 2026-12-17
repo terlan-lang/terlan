@@ -76,7 +76,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
             }
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in fields.iter() {
                 inventory_type(&field.ty, layouts)?;
             }
         }

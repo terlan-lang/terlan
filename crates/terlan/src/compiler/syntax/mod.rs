@@ -16,6 +16,7 @@ mod lalrpop_projection;
 pub mod lalrpop_syntax;
 pub mod lexer;
 mod parse_tree;
+pub use parse_tree::TemplateSource;
 mod parser;
 mod parser_contract;
 #[cfg(test)]

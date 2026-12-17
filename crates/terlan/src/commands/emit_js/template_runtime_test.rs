@@ -220,3 +220,49 @@ process.stdout.write(JSON.stringify({ some, none, unsafeUrl, unsafeHtml }));
         );
     }
 }
+
+#[test]
+fn inline_html_emits_an_executable_renderer_with_escaped_slots() {
+    let source = r#"module page.
+pub view(title: String): Html -> html { <main>{title}</main> }.
+"#;
+    let path = std::path::Path::new("page.terl");
+    let compiled = compile_syntax_module_through_phases_with_profile(
+        "page.terl",
+        source,
+        DiagnosticFormat::default(),
+        None,
+        NativePolicy::default(),
+        TargetProfile::JsShared,
+    )
+    .expect("check inline HTML");
+    let js = crate::commands::emit_js::emit_core_module_with_template_runtime(
+        &compiled.core,
+        &compiled.syntax_output,
+        path,
+        TargetProfile::JsShared,
+        None,
+    )
+    .expect("emit inline HTML")
+    .expect("direct JS template lowering");
+    crate::commands::emit_js::validate_js_module_with_oxc(&js).unwrap();
+    assert!(
+        js.contains("function __terlan_template_$inline_html_"),
+        "{js}"
+    );
+    let output = match Command::new("node")
+        .args(["--input-type=module", "--eval"])
+        .arg(format!("{js}\nprocess.stdout.write(view('<Hello>'));"))
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => panic!("execute inline HTML: {error}"),
+    };
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, b"<main>&lt;Hello&gt;</main>");
+}

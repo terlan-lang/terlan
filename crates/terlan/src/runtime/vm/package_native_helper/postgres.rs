@@ -51,6 +51,36 @@ pub(super) struct Request {
     pub(super) projection: Projection,
 }
 impl Adapter {
+    /// Only a connect has no pool or transaction argument. At that safepoint
+    /// a dead pool can be retired even if a live row still needs its client.
+    pub(super) fn reclaim(
+        &mut self,
+        owner: u64,
+        live: &std::collections::BTreeSet<u64>,
+        json_store: &mut ResourceStore,
+        request: &mut Request,
+    ) {
+        json_store.retain_for_owner(owner, |id, value| {
+            !matches!(value, ResourceValue::Json(_)) || live.contains(&id)
+        });
+        let connecting = request.operation == "runtime.postgres.connect";
+        let mut dropped = Vec::new();
+        self.resources.retain_for_owner(owner, |id, resource| {
+            let collect = resource.kind == Kind::Row || (connecting && resource.kind == Kind::Pool);
+            if !collect || live.contains(&id) {
+                return true;
+            }
+            dropped.push(Term::Handle {
+                id: resource.remote.id,
+                generation: resource.remote.generation,
+            });
+            false
+        });
+        if !dropped.is_empty() {
+            request.arguments.push(Term::List(dropped));
+        }
+    }
+
     pub(super) fn prepare(
         &mut self,
         owner: u64,

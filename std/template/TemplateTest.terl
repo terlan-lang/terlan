@@ -22,7 +22,8 @@ pub trusted_and_empty_fragments_are_stable(): Bool ->
 @test
 pub join_concatenates_trusted_fragments(): Bool ->
     let fragments = List(Template.trusted("<p>"), Template.trusted("Ada"), Template.trusted("</p>"));
-    assert_equal(Template.trusted("<p>Ada</p>"), fragments.join()).
+    assert_equal(Template.trusted("<p>Ada</p>"), fragments.join())
+        and assert_equal(fragments.join(), Template.join(fragments)).
 
 @test
 pub trusted_bytes_are_preserved(): Bool ->

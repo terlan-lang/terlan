@@ -20,21 +20,6 @@ pub(super) fn collect_conformances(
     cores: &[CoreModule],
 ) -> HashMap<String, Vec<GenericConformance>> {
     let aliases = conformance_aliases(cores);
-    let nominal_parameters = cores
-        .iter()
-        .flat_map(|core| {
-            core.types.iter().flat_map(|declaration| {
-                let parameters = declaration.parameter_names();
-                [
-                    (
-                        format!("{}.{}", core.module, declaration.name),
-                        parameters.clone(),
-                    ),
-                    (declaration.name.clone(), parameters),
-                ]
-            })
-        })
-        .collect::<HashMap<_, _>>();
     let mut catalog = HashMap::<String, Vec<GenericConformance>>::new();
     for core in cores {
         let local_types = core
@@ -48,24 +33,25 @@ pub(super) fn collect_conformances(
             else {
                 continue;
             };
+            // Implementation binders stay lexical even when another linked
+            // module exports an alias with the same leaf name. Block expansion
+            // through nested aliases too, after their parameters are replaced.
+            let mut blocked: HashSet<_> = conformance.generic_params.iter().cloned().collect();
             instance.visit_names_mut(&mut |name| {
-                if !name.contains('.') && local_types.contains(name.as_str()) {
+                if !name.contains('.')
+                    && !blocked.contains(name)
+                    && local_types.contains(name.as_str())
+                {
                     *name = format!("{}.{}", core.module, name);
                 }
             });
-            instance = expand_conformance_aliases(&instance, &aliases, &mut HashSet::new());
+            instance = expand_conformance_aliases(&instance, &aliases, &mut blocked);
             let CoreType::Apply { constructor, .. } = &instance else {
                 continue;
             };
-            let generic_params = conformance_generic_params(
-                &conformance.for_type,
-                &core.module,
-                &local_types,
-                &nominal_parameters,
-            );
             let candidate = GenericConformance {
                 instance: instance.clone(),
-                generic_params,
+                generic_params: conformance.generic_params.clone(),
             };
             for key in [
                 constructor.clone(),
@@ -118,7 +104,7 @@ fn conformance_aliases(cores: &[CoreModule]) -> HashMap<String, ConformanceAlias
 fn expand_conformance_aliases(
     ty: &CoreType,
     aliases: &HashMap<String, ConformanceAlias>,
-    active: &mut HashSet<String>,
+    blocked: &mut HashSet<String>,
 ) -> CoreType {
     let (name, args) = match ty {
         CoreType::Named(name) => (Some(name.as_str()), &[][..]),
@@ -127,7 +113,7 @@ fn expand_conformance_aliases(
     };
     if let Some(name) = name {
         if let Some(alias) = aliases.get(name) {
-            if alias.params.len() == args.len() && active.insert(name.to_string()) {
+            if alias.params.len() == args.len() && blocked.insert(name.to_string()) {
                 let values = alias
                     .params
                     .iter()
@@ -135,8 +121,8 @@ fn expand_conformance_aliases(
                     .zip(args.iter().cloned())
                     .collect();
                 let body = super::substitute(&alias.body, &alias.params, &values);
-                let expanded = expand_conformance_aliases(&body, aliases, active);
-                active.remove(name);
+                let expanded = expand_conformance_aliases(&body, aliases, blocked);
+                blocked.remove(name);
                 return expanded;
             }
         }
@@ -146,13 +132,13 @@ fn expand_conformance_aliases(
             constructor: constructor.clone(),
             args: args
                 .iter()
-                .map(|arg| expand_conformance_aliases(arg, aliases, active))
+                .map(|arg| expand_conformance_aliases(arg, aliases, blocked))
                 .collect(),
         },
         CoreType::Union(items) => CoreType::Union(
             items
                 .iter()
-                .map(|item| expand_conformance_aliases(item, aliases, active))
+                .map(|item| expand_conformance_aliases(item, aliases, blocked))
                 .collect(),
         ),
         CoreType::Tuple(items) => CoreType::Tuple(
@@ -160,17 +146,17 @@ fn expand_conformance_aliases(
                 .iter()
                 .map(|item| match item {
                     CoreTupleTypeElem::Type(ty) => {
-                        CoreTupleTypeElem::Type(expand_conformance_aliases(ty, aliases, active))
+                        CoreTupleTypeElem::Type(expand_conformance_aliases(ty, aliases, blocked))
                     }
                     CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
                         name: name.clone(),
-                        ty: expand_conformance_aliases(ty, aliases, active),
+                        ty: expand_conformance_aliases(ty, aliases, blocked),
                     },
                 })
                 .collect(),
         ),
         CoreType::List(item) => {
-            CoreType::List(Box::new(expand_conformance_aliases(item, aliases, active)))
+            CoreType::List(Box::new(expand_conformance_aliases(item, aliases, blocked)))
         }
         _ => ty.clone(),
     }
@@ -202,41 +188,6 @@ pub(in crate::compiler::native_ir) fn nominal_parameter_catalog(
                 })
         })
         .collect()
-}
-
-fn conformance_generic_params(
-    for_type: &str,
-    module: &str,
-    local_types: &HashSet<&str>,
-    nominal_parameters: &HashMap<String, Vec<String>>,
-) -> Vec<String> {
-    let Some(mut owner) = crate::terlan_typeck::core_type_from_text(for_type) else {
-        return Vec::new();
-    };
-    owner.visit_names_mut(&mut |name| {
-        if !name.contains('.') && local_types.contains(name.as_str()) {
-            *name = format!("{module}.{name}");
-        }
-    });
-    match owner {
-        CoreType::Apply { constructor, args } => nominal_parameters
-            .get(&constructor)
-            .or_else(|| {
-                nominal_parameters.get(constructor.rsplit('.').next().unwrap_or(&constructor))
-            })
-            .into_iter()
-            .flatten()
-            .zip(args)
-            .filter_map(|(parameter, argument)| match argument {
-                CoreType::Named(name) if &name == parameter => Some(name),
-                _ => None,
-            })
-            .collect(),
-        CoreType::Named(name) if name.len() == 1 && name.as_bytes()[0].is_ascii_uppercase() => {
-            vec![name]
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// Canonical declaration order shared by contextual inference and instantiation.
@@ -331,7 +282,7 @@ fn collect_nominal_parameters(
             collect_nominal_parameters(element, nominal_parameters, inherited)
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in fields.iter() {
                 collect_nominal_parameters(&field.ty, nominal_parameters, inherited);
             }
         }
@@ -388,7 +339,7 @@ pub(in crate::compiler::native_ir) fn collect_implicit_generic_params(
         }
         CoreType::List(element) => collect_implicit_generic_params(element, names),
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in fields.iter() {
                 collect_implicit_generic_params(&field.ty, names);
             }
         }

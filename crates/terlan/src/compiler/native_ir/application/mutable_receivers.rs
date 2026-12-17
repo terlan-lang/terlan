@@ -62,9 +62,18 @@ pub(in crate::compiler::native_ir) struct ReceiverTarget {
 pub(crate) fn resolve_typed_mutable_receiver_calls(
     cores: &mut [CoreModule],
 ) -> super::super::NativeIrResult<()> {
-    let targets = receiver_targets(cores);
     let types = nominal_types(cores);
+    let targets = collect_targets(cores, &types);
+    // The binding rewrite can also act on already qualified commands.
+    // Include registry aliases, which share the same target metadata.
+    let mutable = targets
+        .iter()
+        .filter(|(_, candidates)| candidates.iter().any(|target| target.mutable))
+        .map(|((name, arity), _)| (name.as_str(), *arity))
+        .collect::<HashSet<_>>();
     let qualified_results = function_results(cores);
+    let mut visited = 0;
+    let mut resolved = 0;
     for core in cores {
         let mut local_results = HashMap::new();
         for function in &core.functions {
@@ -82,31 +91,77 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
         };
         let module = core.module.clone();
         for function in &mut core.functions {
-            let variables = function
-                .params
-                .iter()
-                .filter_map(|parameter| {
-                    parameter
-                        .core_ty
-                        .clone()
-                        .map(|ty| (parameter.name.clone(), ty))
-                })
-                .collect::<HashMap<_, _>>();
+            let variables = std::cell::OnceCell::new();
             for clause in &mut function.clauses {
-                if let Some(guard) = clause
+                for expression in clause
                     .guard
-                    .as_mut()
-                    .and_then(|summary| summary.core_expr.as_mut())
+                    .iter_mut()
+                    .chain(std::iter::once(&mut clause.body))
                 {
-                    resolve_expr(guard, &module, &variables, &results, &targets, &types)?;
-                }
-                if let Some(body) = clause.body.core_expr.as_mut() {
-                    resolve_expr(body, &module, &variables, &results, &targets, &types)?;
+                    let Some(expr) = &mut expression.core_expr else {
+                        continue;
+                    };
+                    visited += 1;
+                    if !needs_resolution(expr, &results, &mutable) {
+                        continue;
+                    }
+                    resolved += 1;
+                    let variables = variables.get_or_init(|| {
+                        function
+                            .params
+                            .iter()
+                            .filter_map(|parameter| {
+                                Some((parameter.name.clone(), parameter.core_ty.clone()?))
+                            })
+                            .collect::<HashMap<_, _>>()
+                    });
+                    resolve_expr(expr, &module, variables, &results, &targets, &types)?;
                 }
             }
         }
     }
+    if crate::compiler_timings::native_enabled() {
+        eprintln!(
+            "terlc native-aot: receiver-resolution: expressions={visited} revisited={resolved}"
+        );
+    }
     Ok(())
+}
+
+/// Skip lexical type reconstruction only when neither dispatch nor receiver
+/// rebinding can change the tree. Rescan after each specialization pass:
+/// generated callbacks and newly qualified commands may introduce new work.
+fn needs_resolution(
+    expr: &CoreExpr,
+    functions: &FunctionResults<'_>,
+    mutable: &HashSet<(&str, usize)>,
+) -> bool {
+    let mut needed = false;
+    super::dynamic_targets::walk_expressions(expr, &mut |item| {
+        needed = needed
+            || match item {
+                CoreExpr::MutableReceiverCall { .. } => true,
+                CoreExpr::RemoteCall {
+                    module,
+                    function,
+                    args,
+                    ..
+                } => module == "__receiver__" || mutable.contains(&(function.as_str(), args.len())),
+                CoreExpr::Call { function, args, .. } if !args.is_empty() => {
+                    match function.rsplit_once('.') {
+                        Some((owner, method)) => {
+                            owner == "__receiver__" || mutable.contains(&(method, args.len()))
+                        }
+                        None => {
+                            mutable.contains(&(function.as_str(), args.len()))
+                                || !functions.contains_key(&(function.clone(), args.len()))
+                        }
+                    }
+                }
+                _ => false,
+            };
+    });
+    needed
 }
 
 fn nominal_types(cores: &[CoreModule]) -> NominalTypes {
@@ -139,123 +194,14 @@ pub(in crate::compiler::native_ir) type ReceiverTargets =
 
 /// Collects declared methods without interpreting standard-library module names.
 pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> ReceiverTargets {
-    let mut targets = HashMap::<(String, usize), Vec<ReceiverTarget>>::new();
-    let types = nominal_types(cores);
-    let mut preferred_callers = HashMap::<String, HashSet<String>>::new();
-    for core in cores {
-        preferred_callers
-            .entry(core.module.clone())
-            .or_default()
-            .insert(core.module.clone());
-        for import in &core.imports {
-            if matches!(
-                import.kind,
-                crate::terlan_typeck::CoreImportKind::Module
-                    | crate::terlan_typeck::CoreImportKind::TypeModule
-            ) {
-                preferred_callers
-                    .entry(import.module.clone())
-                    .or_default()
-                    .insert(core.module.clone());
-            }
-        }
-    }
-    let preferred_callers = preferred_callers
-        .into_iter()
-        .map(|(module, callers)| (module, Arc::new(callers)))
-        .collect::<HashMap<_, _>>();
-    let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
-    let registry = crate::support::js_binding_registry::registry().ok();
-    for core in cores {
-        for function in &core.functions {
-            let method = if function.receiver_method {
-                &function.name
-            } else if let Some(identity) = &function.trait_method {
-                &identity.method
-            } else {
-                continue;
-            };
-            let method = source_receiver_method_name(method);
-            let Some(receiver) = function.params.first().and_then(|parameter| {
-                parameter
-                    .core_ty
-                    .clone()
-                    .or_else(|| core_type_from_text(&parameter.ty))
-            }) else {
-                continue;
-            };
-            let receiver_storage = receiver_storage_type(&receiver, &types);
-            let target = ReceiverTarget {
-                module: core.module.clone(),
-                function: function.name.clone(),
-                receiver,
-                receiver_storage,
-                result: function
-                    .core_return_type
-                    .clone()
-                    .or_else(|| core_type_from_text(&function.return_type)),
-                public: function.public,
-                trait_fallback: !function.receiver_method,
-                scope_preferred_by: preferred_callers
-                    .get(&core.module)
-                    .cloned()
-                    .unwrap_or_default(),
-                mutable: function.receiver_mutable,
-                command: function.receiver_command,
-                generic_params:
-                    super::super::generic_specialization::generic_parameters_with_nominals(
-                        function,
-                        &nominal_parameters,
-                    ),
-                callback_parameters: function
-                    .params
-                    .iter()
-                    .skip(1)
-                    .enumerate()
-                    .filter_map(|(index, parameter)| {
-                        let ty = parameter.core_ty.clone()
-                            .or_else(|| core_type_from_text(&parameter.ty))?;
-                        let CoreType::Arrow { params, .. } = ty else {
-                            return None;
-                        };
-                        Some((index, params))
-                    })
-                    .collect(),
-                field_type_bounds: function
-                    .generic_bounds
-                    .iter()
-                    .filter(|bound| matches!(bound, CoreType::Apply { constructor, .. }
-                        if crate::support::js_binding_registry::RecordFieldBound::from_canonical_name(constructor).is_some()))
-                    .cloned()
-                    .collect(),
-                field_key_parameters: function.params.iter().enumerate().filter_map(|(index, parameter)| {
-                    let ty = parameter.core_ty.as_ref()?;
-                    let CoreType::Named(name) = ty else {
-                        return None;
-                    };
-                    super::super::generic_specialization::record_key_parameter(function, ty)
-                        .then(|| (index, name.clone()))
-                }).collect(),
-            };
-            let alias = registry
-                .filter(|_| function.receiver_method)
-                .and_then(|registry| {
-                    registry.receiver_method_alias(&core.module, method, function.arity)
-                });
-            for name in std::iter::once(method).chain(alias) {
-                let candidates = targets
-                    .entry((name.to_owned(), function.arity))
-                    .or_default();
-                if !candidates.contains(&target) {
-                    candidates.push(target.clone());
-                }
-            }
-        }
-    }
-    targets
+    collect_targets(cores, &nominal_types(cores))
 }
 
-fn source_receiver_method_name(internal_name: &str) -> &str {
+#[path = "mutable_receivers/catalog.rs"]
+mod catalog;
+use catalog::collect_targets;
+
+pub(in crate::compiler::native_ir) fn source_receiver_method_name(internal_name: &str) -> &str {
     let Some((source_name, overload_index)) = internal_name.rsplit_once("__terlan_overload_")
     else {
         return internal_name;
@@ -268,6 +214,12 @@ fn source_receiver_method_name(internal_name: &str) -> &str {
     } else {
         internal_name
     }
+}
+
+// A lexical callback uses the same Core call syntax as a free function until
+// specialization. Its first argument is never an implicit receiver.
+fn local_callback(locals: &HashMap<String, CoreType>, name: &str, arity: usize) -> bool {
+    matches!(locals.get(name), Some(CoreType::Arrow { params, .. }) if params.len() == arity)
 }
 
 fn binding_receiver(
@@ -285,6 +237,9 @@ fn binding_receiver(
             ..
         } => (owner.as_str(), function.as_str(), args.first()?, args.len()),
         CoreExpr::Call { function, args, .. } => {
+            if local_callback(locals, function, args.len()) {
+                return None;
+            }
             let (owner, function) = function.rsplit_once('.').unwrap_or((module, function));
             (owner, function, args.first()?, args.len())
         }
@@ -665,24 +620,30 @@ fn resolve_expr(
             for argument in args.iter_mut() {
                 resolve_expr(argument, module, variables, functions, targets, types)?;
             }
+            // A qualified call or a known local function is already resolved.
+            // Inferring its first argument can traverse an entire producer tree.
+            if function.contains('.')
+                || local_callback(variables, function, args.len())
+                || functions.contains_key(&(function.clone(), args.len()))
+            {
+                return Ok(());
+            }
             let Some(receiver_type) = args.first().and_then(|receiver| {
                 infer_core_type(receiver, variables, functions, targets, types, module)
             }) else {
                 return Ok(());
             };
-            if !function.contains('.') && !functions.contains_key(&(function.clone(), args.len())) {
-                let target = receiver_call_target(
-                    function,
-                    &args[1..],
-                    type_args,
-                    &receiver_type,
-                    module,
-                    targets,
-                    types,
-                );
-                if let Some((target, _)) = target {
-                    *function = callable_identity(target, module);
-                }
+            let target = receiver_call_target(
+                function,
+                &args[1..],
+                type_args,
+                &receiver_type,
+                module,
+                targets,
+                types,
+            );
+            if let Some((target, _)) = target {
+                *function = callable_identity(target, module);
             }
         }
         CoreExpr::RemoteCall { args, .. }

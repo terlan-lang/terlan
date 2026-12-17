@@ -3,6 +3,37 @@
 use super::*;
 
 #[test]
+fn nested_trait_output_specializes_through_a_forwarded_provider() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module batch.Consumer.
+import batch.Contract.{Batch, forward}.
+import std.core.Option.{Option, Some, None}.
+type Reader.
+impl Batch[String, Option[Int]] for Reader {
+    (reader: Reader) load(keys: List[String]): List[Option[Int]] ->
+        case keys { [] -> []; _ -> [Some(7), None] }.
+}.
+pub check(): Bool ->
+    forward(["a", "b"], Reader) == [Some(7), None]
+        and forward([], Reader) == [].
+"#,
+        r#"
+module batch.Contract.
+import std.core.Option.Option.
+pub trait Batch[P, Key, Output] {
+    (provider: P) load(keys: List[Key]): List[Output].
+}.
+fetch[P, Key, Output](keys: List[Key], provider: Batch[P, Key, Output]): List[Output] ->
+    provider.load(keys).
+pub forward[P, Key, Value](keys: List[Key], provider: Batch[P, Key, Option[Value]]): List[Option[Value]] ->
+    fetch(keys, provider).
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+    ]);
+}
+
+#[test]
 fn bare_atom_and_same_tagged_tuple_preserve_distinct_union_variants() {
     for union in ["MissingField | FieldDetail", "FieldDetail | MissingField"] {
         let provider = format!(
@@ -75,6 +106,7 @@ pub type Problem = MissingField | FieldDetail.
 #[test]
 fn only_the_qualified_standard_list_uses_builtin_storage() {
     let inventory = HashMap::new();
+    let inventory = AliasInventory::new(inventory);
     let scope = AliasScope {
         inventory: &inventory,
         parameters: &[],
@@ -130,10 +162,12 @@ fn generic_parameters_shadow_aliases_without_hiding_qualified_references() {
             params: Vec::new(),
             body: CoreType::Int,
             recursive: false,
+            resolved: Default::default(),
             record_pattern_keys: None,
         },
     )]);
     let parameters = vec!["Events".into()];
+    let inventory = AliasInventory::new(inventory);
     let scope = AliasScope {
         inventory: &inventory,
         parameters: &parameters,
@@ -178,6 +212,7 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
             .concat(),
         ),
         recursive: false,
+        resolved: Default::default(),
         record_pattern_keys: None,
     };
     let inventory = HashMap::from([
@@ -192,6 +227,7 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
                     CoreType::AtomLiteral("cancel".into()),
                 ]),
                 recursive: false,
+                resolved: Default::default(),
                 record_pattern_keys: None,
             },
         ),
@@ -273,11 +309,13 @@ fn inferred_generic_alias_constructors_wait_for_specialization() {
                     },
                 ]),
                 recursive: false,
+                resolved: Default::default(),
                 record_pattern_keys: None,
             },
         ),
     ]);
     let parameters = vec!["T".into()];
+    let inventory = AliasInventory::new(inventory);
     let deferred_scope = AliasScope {
         inventory: &inventory,
         parameters: &parameters,
@@ -450,7 +488,7 @@ pub direct(value: String | Bool): String | Bool -> value.
 
 #[test]
 fn later_alias_passes_do_not_unroll_recursive_storage_again() {
-    let mut aliases = HashMap::from([
+    let aliases = HashMap::from([
         (
             "app.Tree".to_string(),
             Alias {
@@ -462,6 +500,7 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
                     CoreType::List(Box::new(CoreType::Named("app.Branch".to_string()))),
                 ]),
                 recursive: false,
+                resolved: Default::default(),
                 record_pattern_keys: None,
             },
         ),
@@ -475,12 +514,13 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
                     "app.Tree".to_string(),
                 ))]),
                 recursive: false,
+                resolved: Default::default(),
                 record_pattern_keys: None,
             },
         ),
     ]);
-    mark_recursive_aliases(&mut aliases);
-    assert!(aliases.values().all(|alias| alias.recursive));
+    let aliases = AliasInventory::new(aliases);
+    assert!(aliases.entries.values().all(|alias| alias.recursive));
     let scope = AliasScope {
         inventory: &aliases,
         parameters: &[],
@@ -653,4 +693,118 @@ pub check(): Bool -> check_forward() and case target() {
 "#,
         include_str!("../../../../../../std/core/Result.terl"),
     ]);
+}
+
+#[test]
+fn tagged_record_locals_keep_their_payloads_in_mixed_lists() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"module tagged_keys.Consumer.
+import tagged_keys.Keys.{Key, PartKey, DepotKey, labels}.
+typed(item: Key, place: Key): List[String] -> labels([place, item, item]).
+pub check(): Bool ->
+    let item = PartKey({project: "p", code: "a"});
+    let place = DepotKey({tenant: "t", depot: "z"});
+    labels([place, item, item]) == ["t/z", "p/a", "p/a"]
+        and typed(item, place) == ["t/z", "p/a", "p/a"].
+"#,
+        r#"module tagged_keys.Keys.
+pub type PartKey = {Atom["part_key"], key: {project: String, code: String}}.
+pub type DepotKey = {Atom["depot_key"], key: {tenant: String, depot: String}}.
+pub type Key = PartKey | DepotKey.
+describe(key: Key): String ->
+    case key {
+        PartKey(item) -> item.project + "/" + item.code;
+        DepotKey(place) -> place.tenant + "/" + place.depot
+    }.
+pub labels(keys: List[Key]): List[String] -> [describe(key) | key <- keys].
+"#,
+    ]);
+}
+
+#[test]
+fn shared_struct_fields_detach_on_write_and_preserve_wire_format() {
+    let ty = CoreType::Struct {
+        name: "app.Record".into(),
+        fields: std::sync::Arc::from([CoreStructTypeField {
+            name: "nested".into(),
+            ty: CoreType::Named("app.Value".into()),
+            is_private: true,
+        }]),
+    };
+    let before = serde_json::to_value(&ty).unwrap();
+    assert_eq!(
+        before,
+        serde_json::json!({"Struct":{"name":"app.Record","fields":[
+            {"name":"nested","ty":{"Named":"app.Value"},"is_private":true}
+        ]}})
+    );
+    assert_eq!(
+        serde_json::from_value::<CoreType>(before.clone()).unwrap(),
+        ty
+    );
+    let CoreType::Struct { fields, .. } = &ty else {
+        unreachable!()
+    };
+    let unchanged = CoreStructTypeField::map_types(fields, Clone::clone);
+    assert!(std::sync::Arc::ptr_eq(fields, &unchanged));
+    let mut other = ty.clone();
+    let CoreType::Struct { fields: copy, .. } = &other else {
+        unreachable!()
+    };
+    assert!(std::sync::Arc::ptr_eq(fields, copy));
+    other.visit_names_mut(&mut |name| *name = format!("new.{name}"));
+    let CoreType::Struct { fields: copy, .. } = &other else {
+        unreachable!()
+    };
+    assert!(!std::sync::Arc::ptr_eq(fields, copy));
+    assert_eq!(copy[0].ty, CoreType::Named("new.app.Value".into()));
+    assert_eq!(serde_json::to_value(&ty).unwrap(), before);
+}
+
+#[test]
+fn indexed_aliases_preserve_ambiguity_imports_and_shadowing_after_reuse() {
+    let alias = |module: &str, body| Alias {
+        module: module.into(),
+        imports: vec![],
+        params: vec![],
+        body,
+        recursive: false,
+        resolved: Default::default(),
+        record_pattern_keys: None,
+    };
+    let inventory = AliasInventory::new(HashMap::from([
+        ("app.First.Value".into(), alias("app.First", CoreType::Int)),
+        (
+            "app.Second.Value".into(),
+            alias("app.Second", CoreType::Bool),
+        ),
+        (
+            "app.First.Wrapper".into(),
+            alias("app.First", CoreType::Named("Value".into())),
+        ),
+    ]));
+    let lookup = |name: &str, imports: &[String], parameters: &[String]| {
+        let scope = AliasScope {
+            inventory: &inventory,
+            parameters,
+            defer_inferred_constructors: false,
+        };
+        resolve(
+            &CoreType::Named(name.into()),
+            "client",
+            imports,
+            &scope,
+            &mut HashSet::new(),
+            true,
+        )
+    };
+    assert_eq!(lookup("Value", &[], &[]), CoreType::Named("Value".into()));
+    assert_eq!(lookup("Value", &["app.Second".into()], &[]), CoreType::Bool);
+    assert_eq!(lookup("First.Value", &[], &[]), CoreType::Int);
+    assert_eq!(lookup("Wrapper", &[], &[]), CoreType::Int);
+    assert_eq!(
+        lookup("Wrapper", &[], &["Value".into()]),
+        CoreType::Named("Value".into())
+    );
+    assert_eq!(lookup("Wrapper", &[], &[]), CoreType::Int);
 }

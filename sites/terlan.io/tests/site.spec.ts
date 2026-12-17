@@ -17,14 +17,16 @@ test("renders the documentation shell with angular.css components", async ({ pag
 });
 
 test("searches the generated local index through the Terlan policy", async ({ page }) => {
-  const clientResponse = page.waitForResponse((response) =>
-    response.url().endsWith("/assets/terl-docs/search.js"),
-  );
-  await page.goto("/docs/");
-  await expect((await clientResponse).ok()).toBe(true);
-
-  const searchForm = page.getByRole("search");
-  await expect(searchForm).toHaveAttribute("data-search-runtime", "angular-ts");
+  const [client, policy, index] = await Promise.all([
+    page.waitForResponse("**/assets/terl-docs/search.js"),
+    page.waitForResponse("**/assets/terl-docs/search-policy.js"),
+    page.waitForResponse("**/search-index.json"),
+    page.goto("/docs/"),
+  ]);
+  for (const response of [client, policy, index]) {
+    expect(response.ok()).toBe(true);
+    await response.finished();
+  }
 
   const search = page.getByRole("searchbox", { name: "Search documentation" });
   await search.fill("language modules");
@@ -57,15 +59,15 @@ test("redirects route aliases to the canonical documentation page", async ({ pag
 });
 
 test("does not publish draft or scheduled posts past the production cutoff", async ({ page }) => {
-  const response = await page.goto("/blog/search-roadmap/");
+  const response = await page.goto("/blog/search-preview/");
 
   expect(response?.status()).toBe(404);
   await page.goto("/docs/");
   const search = page.getByRole("searchbox", { name: "Search documentation" });
-  await search.fill("Search roadmap notes");
+  await search.fill("Search preview");
   await expect(
     page.locator("[data-terl-docs-search-results]").getByRole("link", {
-      name: "Search roadmap notes",
+      name: "Search preview",
     }),
   ).toHaveCount(0);
 

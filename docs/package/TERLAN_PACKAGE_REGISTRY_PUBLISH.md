@@ -1,11 +1,5 @@
 # Terlan Package Registry Publish Contract
 
-The first hosted implementation of this contract is the Terlan-authored module
-registry used as Terlan Cloud's mandatory reference customer. Registry product
-gates live in `../../docs/roadmap/ROADMAP_MODULE_REGISTRY.md`; deployment and
-Hetzner operations gates live in
-`../../docs/roadmap/ROADMAP_CLOUD_IMPLEMENTATION_PLAN.md`.
-
 Terlan package publication is a promotion of a sealed package archive. It is
 not a rebuild from the workspace. The package registry receives immutable
 artifacts that were already produced, checked, hashed, and attested by the

@@ -24,7 +24,6 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     # Blocked release lines exceed the duplicate-family budget of 34.
-    # Revisit after the coordinated migrations in PR_UPGRADE_DEFERRALS.md.
     ignore:
       - dependency-name: base64
         versions: [">=0.23, <0.24"]

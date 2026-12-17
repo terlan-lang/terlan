@@ -154,6 +154,14 @@ Returns field count.
 - NativeBoundary operation: `postgres.libpq.result.column_count`
 - Ownership: `borrowed_handle`
 
+## `select_sqlstate`
+
+Copies the five-byte SQLSTATE into adapter scratch storage.
+
+- C symbol: `terlan_libpq_result_select_sqlstate`
+- NativeBoundary operation: `postgres.libpq.result.select_sqlstate`
+- Ownership: `mutable_handle`
+
 ## `select_column_name`
 
 Selects and copies one field name into adapter scratch storage.

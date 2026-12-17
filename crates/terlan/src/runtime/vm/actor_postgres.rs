@@ -282,6 +282,20 @@ impl VmActorRuntime {
             .map_err(|error| format!("error[{}]: {}", error.code(), error.message()))
     }
 
+    /// Drop rejected or unreachable rows, leaving the transaction open.
+    #[cfg(all(feature = "postgres-libpq", not(feature = "serve-runtime-bin")))]
+    pub(crate) fn discard_postgres_rows(
+        &mut self,
+        owner: VmProcessId,
+        rows: Vec<VmPostgresRow>,
+    ) -> Result<(), String> {
+        for row in rows {
+            let control = self.postgres.discard_row(owner, row)?;
+            self.postgres_controls.push_back(control);
+        }
+        self.drive_postgres_controls().map(|_| ())
+    }
+
     pub(crate) fn drive_postgres_controls(&mut self) -> Result<usize, String> {
         let mut processed = 0;
         let mut first_error = None;

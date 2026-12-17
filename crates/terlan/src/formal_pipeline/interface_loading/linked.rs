@@ -1,7 +1,179 @@
 //! Reuse source-derived summaries during one source link. Each provider still
-//! resolves and reads its own sources and checks its own dependency closure.
+//! resolves its own sources and checks its own dependency closure.
 
 use super::*;
+use std::path::PathBuf;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc,
+};
+
+/// One immutable generation between serial interface preparation and the
+/// worker join. Never retain the bundle across checked publications.
+#[derive(Default)]
+pub(crate) struct FrontierInputs {
+    sources: BTreeMap<PathBuf, CapturedSource>,
+    bytes: usize,
+    bundle: Option<(PathBuf, HashMap<String, ModuleInterface>)>,
+    source_hits: AtomicUsize,
+    provider_parses: AtomicUsize,
+    provider_hits: AtomicUsize,
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    provider_cache: Option<DiskSourceCache>,
+    provider_requests: AtomicUsize,
+    bundle_hits: AtomicUsize,
+    bundle_load: std::time::Duration,
+    clone_micros: AtomicUsize,
+}
+
+struct CapturedSource {
+    text: String,
+    provider: OnceLock<Option<Box<RawProvider>>>,
+}
+
+/// Only the syntactic summary is shared. An included struct must still be
+/// expanded against the providers selected by each individual consumer.
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+pub(super) struct RawProvider {
+    pub(super) interface: ModuleInterface,
+    pub(super) includes: Option<SyntaxModuleOutput>,
+}
+
+impl RawProvider {
+    fn from_syntax(syntax: SyntaxModuleOutput) -> Self {
+        Self {
+            interface: syntax_module_output_to_interface(&syntax),
+            includes: has_includes(&syntax).then_some(syntax),
+        }
+    }
+}
+
+// Keep imports and the exact, unexpanded source interface together. Both
+// depend solely on source bytes, path and the source cache's frontend revision.
+// Expanded macros, inherited fields and provider choices remain graph-local.
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+struct ProviderEntry {
+    imports: Vec<String>,
+    provider: RawProvider,
+}
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+fn provider_entry(
+    scan: &mut terlan_source_cache::DiskSourceScan<'_>,
+    path: &Path,
+    source: &str,
+) -> crate::terlan_syntax::ebnf::EbnfCompileResult<(ProviderEntry, terlan_source_cache::CacheStatus)>
+{
+    let mut key = b"build-provider-v1\0".to_vec();
+    key.extend_from_slice(path.as_os_str().as_encoded_bytes());
+    scan.get_or_try_insert(&key, source.as_bytes(), || {
+        let syntax = super::super::parse_source_as_syntax_output(&path.to_string_lossy(), source)?;
+        let imports =
+            crate::commands::source_layout::syntax_module_source_provider_identities(&syntax);
+        Ok(ProviderEntry {
+            imports,
+            provider: RawProvider::from_syntax(syntax),
+        })
+    })
+}
+
+impl FrontierInputs {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    pub(crate) fn set_provider_cache(&mut self, cache: Option<DiskSourceCache>) {
+        self.provider_cache = cache;
+    }
+
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    pub(crate) fn cached_imports(
+        scan: &mut terlan_source_cache::DiskSourceScan<'_>,
+        path: &Path,
+        source: &str,
+    ) -> crate::terlan_syntax::ebnf::EbnfCompileResult<(
+        Vec<String>,
+        terlan_source_cache::CacheStatus,
+    )> {
+        let (entry, status) = provider_entry(scan, path, source)?;
+        Ok((entry.imports, status))
+    }
+
+    fn prepare_provider(&self, path: &str, source: &str) -> Option<Box<RawProvider>> {
+        #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+        if let Some(cache) = &self.provider_cache {
+            let mut scan = cache.scan();
+            let (entry, status) = provider_entry(&mut scan, Path::new(path), source).ok()?;
+            // The import scan already touched every hit in source order.
+            // Persist a miss for builds without a preceding import scan.
+            if status == terlan_source_cache::CacheStatus::Miss {
+                scan.finish();
+            }
+            match status {
+                terlan_source_cache::CacheStatus::Hit => &self.provider_hits,
+                terlan_source_cache::CacheStatus::Miss => &self.provider_parses,
+            }
+            .fetch_add(1, Ordering::Relaxed);
+            return Some(Box::new(entry.provider));
+        }
+        self.provider_parses.fetch_add(1, Ordering::Relaxed);
+        let syntax = super::super::parse_source_as_syntax_output(path, source).ok()?;
+        Some(Box::new(RawProvider::from_syntax(syntax)))
+    }
+
+    pub(crate) fn capture(&mut self, path: &Path, text: String) {
+        if self.sources.len() < 4096 && text.len() <= 64 * 1024 * 1024 - self.bytes {
+            self.bytes += text.len();
+            self.sources.insert(
+                path.to_owned(),
+                CapturedSource {
+                    text,
+                    provider: OnceLock::new(),
+                },
+            );
+        }
+    }
+
+    pub(crate) fn source(&self, path: &Path) -> Option<&str> {
+        let text = self.sources.get(path)?;
+        self.source_hits.fetch_add(1, Ordering::Relaxed);
+        Some(&text.text)
+    }
+
+    pub(crate) fn load_bundle(&mut self, dir: &Path) {
+        let started = std::time::Instant::now();
+        let mut interfaces = HashMap::new();
+        load_interfaces_from_dir(dir, &mut interfaces);
+        self.bundle = Some((dir.to_owned(), interfaces));
+        self.bundle_load = started.elapsed();
+    }
+
+    /// Do not accept a graph assembled while an input was edited or removed.
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        for (path, text) in &self.sources {
+            if std::fs::read(path).as_deref().ok() != Some(text.text.as_bytes()) {
+                return Err(format!(
+                    "project source changed during compilation: {}",
+                    path.display()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn report(&self) {
+        eprintln!(
+            "terlc timing: frontend.provider-snapshot: requests={} parses={} source_cache_hits={}",
+            self.provider_requests.load(Ordering::Relaxed),
+            self.provider_parses.load(Ordering::Relaxed),
+            self.provider_hits.load(Ordering::Relaxed)
+        );
+        eprintln!(
+            "terlc timing: test.frontier-inputs: sources={} bytes={} source_hits={} bundle_load_us={} bundle_hits={} worker_clone_us={}",
+            self.sources.len(), self.bytes, self.source_hits.load(Ordering::Relaxed),
+            self.bundle_load.as_micros(), self.bundle_hits.load(Ordering::Relaxed),
+            self.clone_micros.load(Ordering::Relaxed)
+        );
+    }
+}
 
 struct Entry {
     path: String,
@@ -9,20 +181,86 @@ struct Entry {
     interface: ModuleInterface,
 }
 
-/// At most one unexpanded summary per module, scoped to a single link.
-/// Bound the retained source inventory independently of the syntax cache.
+/// A link owns a bounded set of unexpanded summaries. Project workers also
+/// borrow the same immutable snapshot of their test roots' dependencies.
 #[derive(Default)]
 pub(crate) struct LinkInterfaces {
+    frontier: Option<Arc<FrontierInputs>>,
+    inherited: Option<Arc<HashMap<String, Entry>>>,
+    collecting_roots: bool,
     entries: HashMap<String, Entry>,
     capabilities: Option<BTreeSet<String>>,
     source_bytes: usize,
     hits: usize,
+    inherited_hits: usize,
     misses: usize,
 }
 
 impl LinkInterfaces {
     const MAX_ENTRIES: usize = 256;
+    const MAX_ROOT_ENTRIES: usize = 4096;
     const MAX_SOURCE_BYTES: usize = 16 * 1024 * 1024;
+
+    pub(crate) fn project_roots() -> Self {
+        Self {
+            collecting_roots: true,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn into_workers(self, count: usize) -> Vec<Self> {
+        let inherited = Arc::new(self.entries);
+        (0..count)
+            .map(|_| Self {
+                inherited: Some(Arc::clone(&inherited)),
+                capabilities: self.capabilities.clone(),
+                ..Self::default()
+            })
+            .collect()
+    }
+
+    pub(crate) fn with_frontier<T>(
+        &mut self,
+        inputs: &Arc<FrontierInputs>,
+        run: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.frontier = Some(Arc::clone(inputs));
+        let result = run(self);
+        self.frontier = None;
+        result
+    }
+
+    pub(crate) fn source(&self, path: &Path) -> Option<&str> {
+        self.frontier.as_ref()?.source(path)
+    }
+
+    pub(super) fn raw_provider(&self, path: &str, source: &str) -> Option<&RawProvider> {
+        let inputs = self.frontier.as_ref()?;
+        let entry = inputs.sources.get(Path::new(path))?;
+        if entry.text != source {
+            return None;
+        }
+        inputs.provider_requests.fetch_add(1, Ordering::Relaxed);
+        entry
+            .provider
+            .get_or_init(|| inputs.prepare_provider(path, source))
+            .as_deref()
+    }
+
+    pub(super) fn bundle(&self, dir: &Path) -> Option<HashMap<String, ModuleInterface>> {
+        let inputs = self.frontier.as_ref()?;
+        let (root, interfaces) = inputs.bundle.as_ref()?;
+        if root != dir {
+            return None;
+        }
+        let started = std::time::Instant::now();
+        let copy = interfaces.clone();
+        inputs.bundle_hits.fetch_add(1, Ordering::Relaxed);
+        inputs
+            .clone_micros
+            .fetch_add(started.elapsed().as_micros() as usize, Ordering::Relaxed);
+        Some(copy)
+    }
 
     pub(super) fn capabilities(&mut self) -> &BTreeSet<String> {
         // Only the immutable embedded catalog determines these names.
@@ -42,6 +280,12 @@ impl LinkInterfaces {
                 return Some(entry.interface.clone());
             }
         }
+        if let Some(entry) = self.inherited.as_ref().and_then(|root| root.get(name)) {
+            if entry.path == path && entry.source == source {
+                self.inherited_hits += 1;
+                return Some(entry.interface.clone());
+            }
+        }
         self.misses += 1;
         None
     }
@@ -50,8 +294,12 @@ impl LinkInterfaces {
         if let Some(old) = self.entries.remove(&interface.module) {
             self.source_bytes -= old.source.len();
         }
-        if self.entries.len() >= Self::MAX_ENTRIES
-            || source.len() > Self::MAX_SOURCE_BYTES - self.source_bytes
+        let limit = if self.collecting_roots {
+            Self::MAX_ROOT_ENTRIES
+        } else {
+            Self::MAX_ENTRIES
+        };
+        if self.entries.len() >= limit || source.len() > Self::MAX_SOURCE_BYTES - self.source_bytes
         {
             return;
         }
@@ -69,12 +317,48 @@ impl LinkInterfaces {
     pub(crate) fn report(&self) {
         if crate::compiler_timings::frontend_enabled() {
             eprintln!(
-                "frontend linked_interfaces hits={} misses={} entries={} source_bytes={}",
+                "frontend linked_interfaces hits={} misses={} entries={} source_bytes={} inherited_hits={}",
                 self.hits,
                 self.misses,
                 self.entries.len(),
-                self.source_bytes
+                self.source_bytes,
+                self.inherited_hits
             );
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshots_are_scoped_to_one_frontier_and_exact_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let path = root.join("Provider.terl");
+        std::fs::write(&path, "first").unwrap();
+        let mut inputs = FrontierInputs::default();
+        inputs.capture(&path, "first".to_owned());
+        inputs.load_bundle(root);
+        let inputs = Arc::new(inputs);
+        let mut worker = LinkInterfaces::default();
+        worker.with_frontier(&inputs, |session| {
+            assert_eq!(session.source(&path), Some("first"));
+            assert_eq!(session.source(&root.join("nested/Provider.terl")), None);
+            assert!(session.bundle(root).is_some());
+            assert!(session.bundle(&root.join("other")).is_none());
+        });
+        assert!(worker.source(&path).is_none());
+        assert!(worker.bundle(root).is_none());
+        inputs.validate().unwrap();
+        std::fs::write(&path, "other").unwrap();
+        assert!(inputs.validate().is_err());
+        std::fs::remove_file(&path).unwrap();
+        assert!(inputs.validate().is_err());
+    }
+}
+
+#[cfg(test)]
+#[path = "provider_cache_test.rs"]
+mod provider_cache_tests;

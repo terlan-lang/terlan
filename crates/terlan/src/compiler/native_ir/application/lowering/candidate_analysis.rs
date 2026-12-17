@@ -193,10 +193,7 @@ pub(super) fn seed_recursive_profiles(
     suspending: &HashSet<usize>,
     composable_candidates: &HashSet<usize>,
     candidate_to_native: &HashMap<usize, usize>,
-    constructor_layouts: &HashMap<
-        String,
-        crate::compiler::native_ir::constructors::NativeConstructorLayouts,
-    >,
+    constructor_layouts: &crate::compiler::native_ir::constructors::ApplicationLayouts,
     started: Instant,
 ) -> RecursiveProfileSeeds {
     let recursive_components = (0..candidates.len())

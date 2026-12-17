@@ -22,7 +22,23 @@ mod package_registry;
 mod panic_boundary;
 mod platform_dispatch;
 mod process;
+pub use process::port::ProcessPort;
 pub use process::stream::ProcessStream;
+
+/// Operations using the VM process capability and its worker admission policy.
+pub(crate) fn is_process_operation(operation: &str) -> bool {
+    matches!(
+        operation,
+        "std.system.process.run"
+            | "std.system.process.run_many"
+            | "std.system.process.run_length_framed"
+            | "std.system.process.open_stream"
+            | "std.system.process.stream_step"
+            | "std.vm.port.open"
+            | "std.vm.port.close"
+    )
+}
+
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use process::{
     capture_optional_tool_command, capture_tool_command, capture_tool_command_with_launch,

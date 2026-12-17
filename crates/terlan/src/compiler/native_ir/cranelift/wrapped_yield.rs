@@ -15,7 +15,7 @@ pub(super) struct WrappedCallYield<'a> {
     pub(super) caller_value_start: usize,
     pub(super) values: &'a [NativeExpr],
     pub(super) params: &'a [Value],
-    pub(super) function_ids: &'a [FuncId],
+    pub(super) function_ids: FunctionIds<'a>,
     pub(super) managed_layouts: &'a ManagedLayouts,
     pub(super) error_block: Block,
 }

@@ -167,9 +167,23 @@ impl DriverConnection {
             .map_err(|error| map_error("postgres.cancel", error))
     }
 
-    pub(crate) fn result_error(&mut self) -> PostgresError {
+    /// Read SQLSTATE from this specific result before draining the next one.
+    pub(crate) fn result_error(&mut self, mut result: DriverResult) -> PostgresError {
+        let code = result
+            .inner
+            .select_sqlstate()
+            .and_then(|()| result.inner.value_bytes())
+            .ok()
+            .and_then(|bytes| decode_bytes(&bytes).ok())
+            .and_then(|state| {
+                super::SOURCE_ERROR_CODES
+                    .iter()
+                    .copied()
+                    .find(|code| code.strip_prefix("postgres.sqlstate.") == Some(state.as_str()))
+            })
+            .unwrap_or("postgres.query.result_status");
         self.driver_error(
-            "postgres.query.result_status",
+            code,
             CAbiError {
                 operation: "postgres.libpq.result.status",
                 status: -1,

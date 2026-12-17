@@ -692,7 +692,27 @@ pub(super) fn projected_tuple<'a>(
                     left.is_some() && left == raw_type(tuple_element_type(right))
                 })
         });
-        (labels_only || raw_type(variant) == actual).then_some(tag.as_str())
+        if labels_only || raw_type(variant) == actual {
+            return Some(tag.as_str());
+        }
+        // A constructor stored in a local can lose its outer field labels.
+        // Authenticate the full positional tuple, including the literal tag
+        // and each nested payload layout, before projecting from that local.
+        if witness.is_some()
+            || !matches!(producer, CoreExpr::Var(_))
+            || !elements
+                .iter()
+                .any(|e| matches!(e, CoreTupleTypeElem::Field { .. }))
+        {
+            return None;
+        }
+        let positional = CoreType::Tuple(
+            elements
+                .iter()
+                .map(|e| CoreTupleTypeElem::Type(tuple_element_type(e).clone()))
+                .collect(),
+        );
+        (raw_type(&positional) == actual).then_some(tag.as_str())
     });
     let tag = matching.next()?;
     let same_tag = |ty: &&CoreType| {

@@ -267,7 +267,10 @@ pub(crate) fn collect_syntax_dependency_hashes(
         }
 
         for declaration in &module.declarations {
-            let SyntaxDeclarationPayload::Template { source_path, .. } = &declaration.payload
+            let SyntaxDeclarationPayload::Template {
+                source: crate::terlan_syntax::TemplateSource::SourcePath(source_path),
+                ..
+            } = &declaration.payload
             else {
                 continue;
             };

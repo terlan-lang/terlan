@@ -33,7 +33,3 @@ It rewrites the selected declaration and references by source span, checks
 the candidate with the same compiler, and checks that the renamed binding
 resolves with the expected number of references. A successful response contains
 the candidate source and its SHA-256 digest on stdout for review.
-
-This is a scoped reference for semantic query and candidate verification. The
-[M2 transaction milestone](../../docs/roadmap/ROADMAP_LLM_NATIVE_COMPILER.md#m2-verified-semantic-rename-transactions)
-tracks isolated preparation, workspace-wide rename, and verified publication.

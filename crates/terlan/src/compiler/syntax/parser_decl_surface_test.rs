@@ -299,7 +299,12 @@ template Page from "./templates/page.terl.html" {
         match &module.declarations[0] {
             Decl::Template(template) => {
                 assert_eq!(template.name, "Page");
-                assert_eq!(template.source_path, "./templates/page.terl.html");
+                assert_eq!(
+                    template.source,
+                    crate::terlan_syntax::TemplateSource::SourcePath(
+                        "./templates/page.terl.html".into()
+                    )
+                );
                 assert_eq!(template.props.len(), 2);
                 assert_eq!(template.props[0].name, "title");
                 assert_eq!(template.props[0].annotation.text, "Text");

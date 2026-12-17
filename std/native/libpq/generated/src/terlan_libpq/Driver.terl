@@ -128,6 +128,12 @@ pub (result: QueryResult) row_count(): Int.
 pub (result: QueryResult) column_count(): Int.
 
 /**
+ * Copies the five-byte SQLSTATE into adapter scratch storage.
+ */
+@compiler.native {postgres.libpq.result.select_sqlstate}
+pub (result: QueryResult) select_sqlstate(): Unit.
+
+/**
  * Selects and copies one field name into adapter scratch storage.
  */
 @compiler.native {postgres.libpq.result.select_column_name}

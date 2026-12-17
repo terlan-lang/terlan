@@ -29,18 +29,25 @@ pub(super) fn infer_binding_use(
     let inference = UseInference {
         name,
         record: matches!(binding.value, CoreExpr::Map(_)),
-        collection: empty_collection(&binding.value, functions, module).or_else(|| {
-            specialize_expr(&mut binding.value.clone(), variables, functions, module)
-                .filter(super::super::super::empty_list_values::is_bottom_list)
-                .map(|_| Collection::BottomList)
-        }),
+        branch: matches!(binding.value, CoreExpr::Case { .. } | CoreExpr::If { .. }),
+        collection: empty_collection(&binding.value, functions, module),
         functions,
         module,
     };
     if matches!(inference.collection, Some(Collection::BottomList)) {
         return None;
     }
-    inference.sequence(later, body, variables)
+    let witness = inference.sequence(later, body, variables)?;
+    // Only an actual witness could pin a polymorphic bottom list. Do not
+    // recursively specialize a cloned initializer merely to discard it.
+    if inference.collection.is_none()
+        && specialize_expr(&mut binding.value.clone(), variables, functions, module)
+            .as_ref()
+            .is_some_and(super::super::super::empty_list_values::is_bottom_list)
+    {
+        return None;
+    }
+    Some(witness)
 }
 
 fn empty_collection(
@@ -106,18 +113,83 @@ fn generic_collection_result(signature: &FunctionSignature) -> Option<Collection
 struct UseInference<'a> {
     name: &'a str,
     record: bool,
+    branch: bool,
     collection: Option<Collection>,
     functions: &'a FunctionTypes,
     module: &'a str,
 }
 
 impl UseInference<'_> {
+    fn union_field(&self, expr: &CoreExpr) -> Option<CoreType> {
+        let is_local = |arg: &CoreExpr| matches!(arg, CoreExpr::Var(name) if name == self.name);
+        let declaration = |name: &str| {
+            let (owner, local) = name.rsplit_once('.').unwrap_or((self.module, name));
+            self.functions
+                .get(&(owner.to_owned(), nominal_type_key(local), 0))
+        };
+        let (signature, field) = match expr {
+            CoreExpr::ConstructorCall {
+                constructor,
+                constructor_identity,
+                args,
+                ..
+            } => {
+                let index = args.iter().position(is_local)?;
+                let signature =
+                    declaration(constructor_identity.as_deref().unwrap_or(constructor))?;
+                let CoreType::Struct { fields, .. } = &signature.result else {
+                    return None;
+                };
+                if fields.len() != args.len() {
+                    return None;
+                }
+                (signature, &fields[index].ty)
+            }
+            CoreExpr::RecordConstruct { name, fields }
+            | CoreExpr::TemplateInstantiate { name, fields } => {
+                let key = &fields.iter().find(|field| is_local(&field.value))?.key;
+                let signature = declaration(name)?;
+                (signature, named_field_type(&signature.result, key)?)
+            }
+            _ => return None,
+        };
+        (matches!(field, CoreType::Union(_))
+            && !super::super::super::generic_specialization::contains_generic_parameter(
+                field,
+                &signature.generic_params,
+            ))
+        .then(|| field.clone())
+    }
+
     fn sequence(
         &self,
         bindings: &[CoreLetBinding],
         body: &CoreExpr,
         variables: &HashMap<String, CoreType>,
     ) -> Option<CoreType> {
+        // Every witness must mention the local. A shadowing occurrence is
+        // harmless here; the lexical checks below still decide binding identity.
+        // Keep the whole suffix available when following a record via a list.
+        let mentions = |expr: &CoreExpr| {
+            let mut found = false;
+            super::super::super::application::dynamic_targets::walk_expressions(
+                expr,
+                &mut |node| {
+                    found |= matches!(node, CoreExpr::Var(name) if name == self.name);
+                },
+            );
+            found
+        };
+        let last = if mentions(body) {
+            bindings.len()
+        } else {
+            bindings
+                .iter()
+                .rposition(|binding| mentions(&binding.value))?
+        };
+        if bindings.is_empty() {
+            return self.expression(body, variables);
+        }
         let mut variables = variables.clone();
         for (index, binding) in bindings.iter().enumerate() {
             // A local record can reach a parameter through a let-bound list.
@@ -127,6 +199,7 @@ impl UseInference<'_> {
                     let consumer = UseInference {
                         name: list,
                         record: false,
+                        branch: false,
                         collection: None,
                         functions: self.functions,
                         module: self.module,
@@ -142,6 +215,9 @@ impl UseInference<'_> {
             }
             if let Some(ty) = self.expression(&binding.value, &variables) {
                 return Some(ty);
+            }
+            if index == last {
+                return None;
             }
             let names =
                 super::super::super::expression::free_variable_analysis::pattern_bound_names(
@@ -171,6 +247,13 @@ impl UseInference<'_> {
         expr: &CoreExpr,
         variables: &HashMap<String, CoreType>,
     ) -> Option<CoreType> {
+        // A fresh branch stored in a struct needs the field's complete tagged
+        // union before its alternatives are assigned native discriminants.
+        if self.branch {
+            if let Some(ty) = self.union_field(expr) {
+                return Some(ty);
+            }
+        }
         // A read-only list consumer must not pin a fresh empty value's layout:
         // List[Never] can be used independently at multiple element types.
         // Actual mutations still select the binding's concrete element type.
@@ -199,6 +282,9 @@ impl UseInference<'_> {
             | CoreExpr::RemoteCall { args, .. }
             | CoreExpr::Tuple(args)
             | CoreExpr::List(args) => {
+                return args.iter().find_map(|arg| self.expression(arg, variables));
+            }
+            CoreExpr::ConstructorCall { args, .. } if self.branch => {
                 return args.iter().find_map(|arg| self.expression(arg, variables));
             }
             CoreExpr::If { clauses } => {

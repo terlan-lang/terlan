@@ -442,8 +442,16 @@ fn submit_postgres(
     owner: VmProcessId,
     suspension: PureNativeSuspension,
     wait: PureNativeCapabilityWait,
-    request: postgres::Request,
+    mut request: postgres::Request,
 ) -> VmRuntimeResult<()> {
+    if let Some(live) = &wait.resource_roots {
+        helpers.postgres.reclaim(
+            owner.as_u64(),
+            live,
+            &mut helpers.direct_std_resources,
+            &mut request,
+        );
+    }
     let mut context = wait.worker_context()?;
     context.capability = VmCapabilityId::new("postgres")?;
     helpers.postgres_workers.submit(

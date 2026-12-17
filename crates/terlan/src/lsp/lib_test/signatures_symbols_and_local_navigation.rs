@@ -269,7 +269,7 @@ pub(super) fn document_symbols_include_representative_outline_tree() {
 module symbols.Full.
 
 pub trait Show[T] {
-  show(value: T): String.
+  (value: T) show(): String.
 }.
 
 pub struct User {
@@ -293,8 +293,8 @@ helper(value: Int): Int ->
 pub (user: User) display(): String ->
   user.name.
 
-pub impl Show[User] for User {
-  show(value: User): String ->
+pub impl Show for User {
+  (value: User) show(): String ->
     value.name.
 }.
 ",
@@ -332,12 +332,7 @@ pub impl Show[User] for User {
                 SymbolKind::METHOD,
                 0
             ),
-            (
-                "Show[User] for User",
-                Some("pub impl"),
-                SymbolKind::INTERFACE,
-                1
-            ),
+            ("Show for User", Some("pub impl"), SymbolKind::INTERFACE, 1),
         ]
     );
 
@@ -543,15 +538,15 @@ pub(super) fn definition_locations_resolve_same_document_impl_method_reference()
 module impl_method_definitions.
 
 pub trait Show[T] {
-  show(value: T): String.
+  (value: T) show(): String.
 }.
 
 pub struct User {
   name: String
 }.
 
-pub impl Show[User] for User {
-  show(value: User): String ->
+pub impl Show for User {
+  (value: User) show(): String ->
     value.name.
 }.
 
@@ -570,8 +565,8 @@ pub caller(value: User): String ->
 
     assert_eq!(locations.len(), 1);
     assert_eq!(locations[0].uri, uri);
-    assert_eq!(locations[0].range.start, Position::new(11, 2));
-    assert_eq!(locations[0].range.end, Position::new(11, 6));
+    assert_eq!(locations[0].range.start, Position::new(11, 16));
+    assert_eq!(locations[0].range.end, Position::new(11, 20));
 }
 
 /// Verifies field definitions remain navigable from field access.

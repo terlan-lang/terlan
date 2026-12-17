@@ -5,6 +5,88 @@ use crate::{
 };
 
 #[test]
+fn fixed_alias_does_not_erase_projected_list_element_types() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module projection.Alias.
+import std.core.Result.{Result, Ok}.
+struct Session { value: Int }.
+type PooledSession = Session.
+constructor PooledSession {
+    (n: Int): PooledSession -> Session { value: n }
+}.
+struct Mapper { id: Int }.
+struct Query { id: Int }.
+struct Column[T] { value: T }.
+column_id(): Column[Int] -> Column { value: 42 }.
+create[T](storage: Session, field: Column[T]): Result[List[T], Int] ->
+    Ok([field.value, field.value]).
+(mapper: Mapper) find_many(keys: List[Int]): Bool -> keys == [mapper.id, mapper.id].
+(query: Query) find_many(keys: List[Int]): Bool -> keys == [query.id].
+pub check(): Bool ->
+    let storage = PooledSession(1);
+    when {
+        Ok([first, second]) <- create(storage, column_id());
+        Ok([third, fourth]) <- create[Int](storage, column_id())
+    } else { _ -> false };
+    Mapper { id: first }.find_many([second, second])
+        and Query { id: third }.find_many([fourth]).
+"#]);
+}
+
+#[test]
+fn conflicting_generic_arguments_still_prevent_result_specialization() {
+    let parameter = CoreType::Named("T".into());
+    let result = specialize_callable_result(
+        &[parameter.clone(), parameter.clone()],
+        &parameter,
+        &["T".into()],
+        &[Some(CoreType::Int), Some(CoreType::String)],
+    );
+    assert_eq!(result, parameter);
+}
+
+#[test]
+fn remote_writer_reference_supplies_generic_result_after_overload_renaming() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module probe.Caller.
+import probe.Writer.
+insert[T, S, K, Stored](rows: List[T], write: (S, K, List[T]) -> List[Stored], storage: S, scope: K): List[Stored] ->
+    write(storage, scope, rows).
+pub check(): Bool ->
+    when { [first] <- insert([2], Writer.store, 3, "x") } else { _ -> false };
+    first == 5.
+"#,
+        r#"
+module probe.Writer.
+pub type Stored.
+pub struct Hooks { value: Int }.
+pub store(storage: Int, scope: String, drafts: List[Int]): List[Int] -> [storage + n | n <- drafts].
+pub (hooks: Hooks) store(storage: Int, drafts: List[Int]): List[Int] -> [hooks.value].
+pub store[T](storage: Int, scope: String, drafts: List[Int], project: (Int) -> T): List[T] ->
+    [project(n) | n <- drafts].
+"#,
+    ]);
+}
+
+#[test]
+fn projected_generic_record_selects_receiver_in_comprehension() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module projection.Receivers.
+import std.core.Result.{Result, Ok}.
+struct First { value: Int }.
+struct Second { value: Int }.
+(draft: First) relate(parent: Int): Int -> draft.value + parent.
+(draft: Second) relate(parent: Int): Int -> draft.value - parent.
+pairs[P, T](parent: P, draft: T): Result[List[{parent: P, draft: T}], Int] ->
+    Ok([{parent: parent, draft: draft}]).
+pub check(): Bool ->
+    when { Ok(rows) <- pairs(2, Second { value: 5 }) } else { _ -> false };
+    [row.draft.relate(row.parent) | row <- rows] == [3].
+"#]);
+}
+
+#[test]
 fn concrete_imported_string_rule_executes_through_intermediate_module() {
     super::super::super::source_constructor_test::check_sources(&[
         r#"module rules.Application.
@@ -1260,4 +1342,30 @@ fn template_argument_exposes_the_html_facade_before_rendering() {
         ty,
         Some(CoreType::Named("std.template.Template.Html".into()))
     );
+}
+
+#[test]
+fn generic_receivers_preserve_intrinsic_and_record_arguments_through_overloads() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module samples.Letters.
+import std.core.{String}.
+struct Batch[T] { #first: T, #rest: List[T] }.
+constructor Batch[T] {
+    (first: T, ...rest: T): Batch[T] -> Batch { #first: first, #rest: rest }
+}.
+struct Entry[T] { value: T }.
+struct Counter { value: Int }.
+(batch: Batch[T]) including[T](values: List[T]): Batch[T] ->
+    Batch { #first: batch.#first, #rest: values }.
+(number: Counter) including(values: List[Int]): Counter -> number.
+(batch: Batch[T]) sample(seed: Int): Entry[T] -> Entry { value: batch.#first }.
+(number: Counter) sample(seed: Int): Entry[Int] -> Entry { value: number.value }.
+(entry: Entry[String]) matches(text: String): Bool -> entry.value == text.
+(number: Counter) matches(text: String): Bool -> false.
+letters(text: String): Bool ->
+    when { [first | rest] <- text.characters() } else { _ -> false };
+    let local = Batch { #rest: rest, #first: first };
+    local.sample(1).matches("a") and Batch(first).including(rest).sample(2).matches("a").
+pub check(): Bool -> letters("abc").
+"#]);
 }

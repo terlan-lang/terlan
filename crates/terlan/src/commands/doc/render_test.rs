@@ -327,6 +327,43 @@ pub impl not JsonEncode[SecretKey].
     assert!(!html.contains("JsonEncode&#32;for&#32;SecretKey"));
 }
 
+/// Each overload owns its generic parameters. Lookup keys stay unqualified.
+#[test]
+fn renders_overload_specific_generic_parameters() {
+    let source = r#"module overload_docs.
+pub struct Query { id: Int }.
+pub identity[V](value: V): V -> value.
+pub (q: Query) load(): Int -> q.id.
+pub (q: Query) load[Item](item: Item): Item -> item.
+pub (q: Query) load[A, B](first: A, second: B): B -> second.
+"#;
+    let module =
+        crate::terlan_syntax::parse_module_as_syntax_output(source).expect("parse overloads");
+    let markdown = render_syntax_module_docs_markdown(&module);
+    let html = render_syntax_module_docs_html(&module);
+    let json: serde_json::Value = serde_json::from_str(&render_syntax_module_docs_json(&module))
+        .expect("parse module documentation");
+    for (name, signature) in [
+        ("identity", "identity[V](value: V): V."),
+        ("load", "load(): Int."),
+        ("load", "load[Item](item: Item): Item."),
+        ("load", "load[A, B](first: A, second: B): B."),
+    ] {
+        assert!(markdown.contains(signature), "{markdown}");
+        assert!(
+            html.contains(&super::support::sanitize_html_text(signature)),
+            "{html}"
+        );
+        assert!(
+            json["declarations"].as_array().unwrap().iter().any(|item| {
+                item["name"] == name && item["signature"].as_str().unwrap().ends_with(signature)
+            }),
+            "{json}"
+        );
+    }
+    assert!(markdown.contains("### `Query.load(2)`"));
+}
+
 /// Verifies generic impl implications retain their source form in every
 /// public documentation format.
 #[test]

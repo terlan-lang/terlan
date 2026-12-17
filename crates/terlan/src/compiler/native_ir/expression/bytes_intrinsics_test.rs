@@ -21,7 +21,7 @@ fn bytes_from_empty_list_uses_the_byte_list_semantic() {
         &HashMap::new(),
         &HashMap::new(),
         &HashMap::new(),
-        &HashMap::new(),
+        &Default::default(),
     )
     .expect("lower bytes from empty list");
     let NativeExpr::ManagedOperation { args, .. } = lowered else {

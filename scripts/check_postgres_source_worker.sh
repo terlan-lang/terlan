@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 terlc="${TERLC:-${repo_root}/target/debug/terlc}"
 fixture_name="terlan-postgres-source-$$-${RANDOM}"
-trap 'docker rm --force "${fixture_name}" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm --force --volumes "${fixture_name}" >/dev/null 2>&1 || true' EXIT
 
 test -x "${terlc}"
 test -x "$(dirname "${terlc}")/terlan-native-worker"

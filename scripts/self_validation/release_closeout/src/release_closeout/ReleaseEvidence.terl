@@ -112,12 +112,12 @@ pub support_bundle(root: String): Bool ->
     let fixture_path = Support.child(fixture_directory, "installed-project.json");
     let fixture_written =
         (when {
-    Ok(Unit) <- Directory.create_all(fixture_directory);
-    Ok(Unit) <- File.write_text(fixture_path, first_source)
-} else {
-    _ -> false
-};
-true);
+            Ok(Unit) <- Directory.create_all(fixture_directory);
+            Ok(Unit) <- File.write_text(fixture_path, first_source)
+        } else {
+            _ -> false
+        };
+        true);
     let commands = [first_result, second_result, malformed_result];
     let cleaned = Support.cleanup(candidate, true);
     let passed =
@@ -164,15 +164,7 @@ true);
             .put(
                 "provenance_coverage",
                 Support.string_array(
-                    [
-                        "compiler",
-                        "vm",
-                        "lsp",
-                        "stdlib",
-                        "package-manifest",
-                        "diagnostic-catalog",
-                        "release-checksums",
-                    ],
+                    ["compiler", "vm", "lsp", "stdlib", "package-manifest", "release-checksums"],
                 ),
             )
             .put("deterministic_sha256", Json.string(Hash.sha256(first_source)))
@@ -400,13 +392,13 @@ performance_with_metrics(root: String, metrics: HostMetrics): Bool ->
     let raw_path = Support.child(raw_directory, "installed-benchmark-result.json");
     let copied =
         (when {
-    Ok(source) <- File.read_text(result_path);
-    Ok(Unit) <- Directory.create_all(raw_directory);
-    Ok(Unit) <- File.write_text(raw_path, Support.clean_output(source, root, candidate.temporary))
-} else {
-    _ -> false
-};
-true);
+            Ok(source) <- File.read_text(result_path);
+            Ok(Unit) <- Directory.create_all(raw_directory);
+            Ok(Unit) <- File.write_text(raw_path, Support.clean_output(source, root, candidate.temporary))
+        } else {
+            _ -> false
+        };
+        true);
     let cleaned = Support.cleanup(candidate, true);
     let passed = valid and copied and cleaned;
     let report =
@@ -696,7 +688,7 @@ mutation_manifest_valid(source: String): Bool ->
                 "parser-token\tparser\trelease-adversarial-corpus-check\tcompiler",
                 "type-annotation\ttypechecker\trelease-adversarial-corpus-check\tcompiler",
                 "formatter-whitespace\tformatter\tterlan-fmt-check\ttooling",
-                "diagnostic-id\tdiagnostics\trelease-diagnostic-catalog-check\tcompiler",
+                "diagnostic-id\tdiagnostics\trelease-example-projects-check\tcompiler",
                 "vm-image-magic\tvm\trelease-adversarial-corpus-check\tvm",
                 "http-route-method\thttp\tvm-web-security-policy-check\thttp",
                 "package-checksum\tpackage\tpackage-cache-integrity-check\tpackages",
@@ -768,7 +760,7 @@ pub mutation(root: String): Bool ->
                     [
                         "release-adversarial-corpus-check",
                         "terlan-fmt-check",
-                        "release-diagnostic-catalog-check",
+                        "release-example-projects-check",
                         "vm-web-security-policy-check",
                         "package-cache-integrity-check",
                         "release-supply-chain-provenance-check",

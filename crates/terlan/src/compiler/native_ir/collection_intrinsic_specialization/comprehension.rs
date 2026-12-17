@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_typeck::{CoreExpr, CoreListComprehensionGenerator, CoreTupleTypeElem, CoreType};
+use crate::terlan_typeck::{
+    CoreExpr, CoreListComprehensionGenerator, CorePattern, CoreTupleTypeElem, CoreType,
+};
 
 use super::{
     bind_pattern, list_element, map_elements, set_element, specialize_expr, FunctionTypes,
@@ -20,14 +22,13 @@ pub(super) fn specialize_comprehension(
     let mut scoped = variables.clone();
     for generator in generators {
         let source_type = specialize_expr(&mut generator.source, &scoped, functions, module)?;
-        let element = comprehension_element_type(&source_type)?;
+        bind_generator(&generator.pattern, Some(&source_type), &mut scoped)?;
         if !matches!(generator.source, CoreExpr::Cast { .. }) {
             generator.source = CoreExpr::Cast {
                 expr: Box::new(generator.source.clone()),
                 target_type: source_type,
             };
         }
-        bind_pattern(&generator.pattern, &element, &mut scoped);
     }
     for guard in guards {
         let ty = specialize_expr(guard, &scoped, functions, module).or_else(|| {
@@ -71,6 +72,21 @@ pub(super) fn specialize_comprehension(
         },
         None => result,
     })
+}
+
+/// Bind only after visiting the source, which can read an outer variable of
+/// the same name. An unknown element still shadows that outer variable.
+pub(in crate::compiler::native_ir) fn bind_generator(
+    pattern: &CorePattern,
+    source: Option<&CoreType>,
+    locals: &mut HashMap<String, CoreType>,
+) -> Option<()> {
+    for name in super::super::expression::free_variable_analysis::pattern_bound_names(pattern) {
+        locals.remove(&name);
+    }
+    let element = comprehension_element_type(source?)?;
+    bind_pattern(pattern, &element, locals);
+    Some(())
 }
 
 fn comprehension_element_type(source: &CoreType) -> Option<CoreType> {

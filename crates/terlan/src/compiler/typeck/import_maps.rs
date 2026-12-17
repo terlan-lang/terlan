@@ -695,15 +695,10 @@ pub(super) fn collect_syntax_type_aliases(
     module: &SyntaxModuleOutput,
 ) -> HashMap<String, TypeAlias> {
     let mut aliases = HashMap::new();
-    let mut alias_names = module
-        .declarations
-        .iter()
-        .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::Type { name, .. }
-            | SyntaxDeclarationPayload::Struct { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect::<HashSet<String>>();
+    let mut alias_names = super::collect_syntax_type_names(module);
+    // Alias bodies share the signature prelude. Otherwise Unit can acquire
+    // the same variable ID as the first parameter of an enclosing union.
+    alias_names.extend(super::primitive_type_names());
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Import { items, .. } = &declaration.payload else {
             continue;

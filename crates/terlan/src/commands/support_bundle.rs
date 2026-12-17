@@ -130,12 +130,6 @@ fn write_bundle(arguments: &Arguments) -> Result<PathBuf, SupportBundleError> {
     let stdlib_manifest = installed_stdlib_manifest(installed_root, share_root.as_deref())
         .map(|path| file_evidence(&path, "stdlib-manifest"))
         .transpose()?;
-    let diagnostic_catalog = share_root
-        .as_deref()
-        .map(|root| root.join("docs/release/DIAGNOSTIC_CATALOG_0_0_8.json"))
-        .map(|path| optional_file_evidence(&path, "diagnostic-catalog"))
-        .transpose()?
-        .flatten();
     let release_checksums =
         optional_file_evidence(&installed_root.join("SHA256SUMS"), "release-checksums")?;
     let diagnostic = arguments
@@ -164,7 +158,6 @@ fn write_bundle(arguments: &Arguments) -> Result<PathBuf, SupportBundleError> {
         "package_manifest": package_manifest,
         "package_resolution": package_lock,
         "stdlib": stdlib_manifest,
-        "diagnostic_catalog": diagnostic_catalog,
         "release_checksums": release_checksums,
         "diagnostic": diagnostic,
         "runtime_snapshot": {

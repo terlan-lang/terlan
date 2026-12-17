@@ -484,8 +484,13 @@ pub(crate) fn format_pattern(pattern: &Pattern) -> String {
                 .join(", ");
             format!("[{}]", parts)
         }
-        Pattern::ListCons(head, tail) => {
-            format!("[{} | {}]", format_pattern(head), format_pattern(tail))
+        Pattern::ListCons(heads, tail) => {
+            let prefix = heads
+                .iter()
+                .map(format_pattern)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("[{prefix} | {}]", format_pattern(tail))
         }
         Pattern::Map(fields) => {
             if fields.is_empty() {

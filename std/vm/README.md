@@ -70,10 +70,16 @@ The private value stores an optional non-negative millisecond count. Finite
 construction returns `None` for a negative duration, and a negative elapsed
 count never wakes a timeout. Deadline checks compare counts directly, including
 at the largest `Int`, without clock reads or sleeps.
-This value model does not schedule timers or make the still-unlowered `Tcp`
-and `Port` operations executable. Those operations need separate resource and
-cancellation integration; production HTTP currently uses package-owned native
-transport adapters instead.
+This value model does not schedule timers. Native lowering for TCP and
+port byte I/O remains unavailable.
+
+Use `Port.command(executable, arguments, environment).open()` in trusted
+VM scripts to start a child. The opening actor owns its opaque handle.
+Call `port.close()` to stop and reap the child before continuing. Actor
+exit also releases outstanding ports. The VM owns the process group on
+Linux and macOS. Invalid commands and launch failures return
+`InvalidCommand` and `PortSpawnFailed` respectively in `Error.code`.
+Run `terlc test std/vm/PortTest.terl` on a POSIX host to check the lifecycle.
 
 For bounded one-shot child commands with live output, use
 [`std.system.Process`](../system/Process.terl) on Linux or macOS.

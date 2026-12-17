@@ -30,7 +30,8 @@ fn constructors() -> NativeConstructorLayouts {
     );
     let result = super::native_type(Some(&core_type), &core_type.contract_text())
         .expect("Memory.Layout semantic identity");
-    HashMap::from([(
+    let mut layouts = NativeConstructorLayouts::new();
+    layouts.insert(
         ("std.core.Memory.Layout".to_string(), 3),
         Arc::new(NativeConstructorLayout {
             parameter_core_types: vec![None; 3],
@@ -40,7 +41,8 @@ fn constructors() -> NativeConstructorLayouts {
             descriptor,
             encoded_layout,
         }),
-    )])
+    );
+    layouts
 }
 
 #[test]

@@ -10,12 +10,13 @@ use crate::terlan_hir::{
     load_interfaces_from_dir, syntax_module_output_to_interface, ModuleInterface,
 };
 use crate::terlan_syntax::SyntaxModuleOutput;
+use crate::terlan_typeck::has_struct_includes as has_includes;
 
 use super::interface_graph::evidence;
 use super::EMBEDDED_STD_INTERFACES;
 #[path = "interface_loading/linked.rs"]
 mod linked;
-pub(crate) use linked::LinkInterfaces;
+pub(crate) use linked::{FrontierInputs, LinkInterfaces};
 
 /// Loads the complete inventory for release-interface regression fixtures.
 #[cfg(test)]
@@ -23,7 +24,7 @@ pub(crate) fn load_external_interfaces(
     path: &str,
     cache_dir: Option<&Path>,
 ) -> HashMap<String, ModuleInterface> {
-    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
+    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir, None);
     load_embedded_std_interfaces(&mut interfaces, None);
     interfaces
 }
@@ -43,7 +44,9 @@ pub(super) fn load_module_interfaces(
     module: &SyntaxModuleOutput,
     linked: Option<&mut LinkInterfaces>,
 ) -> HashMap<String, ModuleInterface> {
-    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir);
+    let mut timing = super::phase_timings::FormalPipelineTimings::new(path);
+    let mut interfaces = load_adjacent_and_cached_interfaces(path, cache_dir, linked.as_deref());
+    timing.mark("interface-bundles");
     let mut required = source_dependency_modules(module);
     required.extend(
         EMBEDDED_STD_INTERFACES
@@ -52,6 +55,7 @@ pub(super) fn load_module_interfaces(
             .map(|entry| entry.module.to_string()),
     );
     load_reachable_interfaces(path, required, &mut interfaces, None, linked, None);
+    timing.mark("interface-providers");
     interfaces
 }
 
@@ -75,6 +79,7 @@ pub(super) fn load_reachable_interfaces(
     linked: Option<&mut LinkInterfaces>,
     inputs: Option<&mut evidence::Inputs>,
 ) {
+    let started = crate::compiler_timings::frontend_enabled().then(std::time::Instant::now);
     let sources = load_reachable_sources(
         path,
         required,
@@ -84,7 +89,14 @@ pub(super) fn load_reachable_interfaces(
         BTreeSet::new(),
         inputs,
     );
+    let traversal = started.map(|start| start.elapsed());
     expand_source_interface_includes(&sources, interfaces);
+    if let (Some(start), Some(traversal)) = (started, traversal) {
+        eprintln!(
+            "terlc timing: frontend.provider-graph: {path}: traversal_us={} include_us={} included_modules={} interfaces={}",
+            traversal.as_micros(), (start.elapsed() - traversal).as_micros(), sources.len(), interfaces.len()
+        );
+    }
 }
 
 /// Load providers outside the supplied inventory. The caller seeds `visited`
@@ -104,17 +116,39 @@ pub(super) fn load_reachable_sources(
     } else {
         required.extend(receiver_capability_modules(cache));
     }
+    let mut lookup = crate::commands::source_libraries::SourceLookup::new(Path::new(path));
     let mut source_modules = BTreeMap::new();
     while let Some(module_name) = required.pop_first() {
         if !visited.insert(module_name.clone()) {
             continue;
         }
+        // Resolve per consumer even when another root supplied the same module.
+        let source = lookup.resolve(&module_name).and_then(|path| {
+            let text = linked
+                .as_deref()
+                .and_then(|session| session.source(&path))
+                .map(str::to_owned)
+                .or_else(|| std::fs::read_to_string(&path).ok())?;
+            Some((path, text))
+        });
         let mut load = |path: &str, source: &str| {
             if let Some(summary) = linked
                 .as_deref_mut()
                 .and_then(|session| session.lookup(&module_name, path, source))
             {
                 return Some(summary);
+            }
+            if let Some(provider) = linked
+                .as_deref()
+                .and_then(|session| session.raw_provider(path, source))
+            {
+                if provider.interface.module != module_name {
+                    return None;
+                }
+                if let Some(syntax) = &provider.includes {
+                    source_modules.insert(module_name.clone(), syntax.clone());
+                }
+                return Some(provider.interface.clone());
             }
             let syntax = super::source_artifacts::parse(cache, path, source).ok()?;
             if syntax.module_name != module_name {
@@ -129,7 +163,6 @@ pub(super) fn load_reachable_sources(
             }
             Some(interface)
         };
-        let source = evidence::provider(&module_name, Path::new(path));
         if let Some(inputs) = inputs.as_deref_mut() {
             inputs.observe(&module_name, source.as_ref());
         }
@@ -179,12 +212,19 @@ pub(crate) fn source_dependency_modules(module: &SyntaxModuleOutput) -> BTreeSet
 fn load_adjacent_and_cached_interfaces(
     path: &str,
     cache_dir: Option<&Path>,
+    linked: Option<&LinkInterfaces>,
 ) -> HashMap<String, ModuleInterface> {
-    let mut interfaces = HashMap::new();
     let current = Path::new(path);
-    if let Some(cache_dir) = cache_dir {
-        load_interfaces_from_dir(cache_dir, &mut interfaces);
-    }
+    let mut interfaces = match cache_dir {
+        Some(dir) => linked
+            .and_then(|session| session.bundle(dir))
+            .unwrap_or_else(|| {
+                let mut interfaces = HashMap::new();
+                load_interfaces_from_dir(dir, &mut interfaces);
+                interfaces
+            }),
+        None => HashMap::new(),
+    };
     load_interfaces_from_dir(
         current
             .parent()
@@ -229,16 +269,6 @@ pub(crate) fn load_embedded_std_interfaces(
     }
 }
 
-fn has_includes(syntax: &SyntaxModuleOutput) -> bool {
-    syntax.declarations.iter().any(|declaration| {
-        matches!(
-            &declaration.payload,
-            crate::terlan_syntax::SyntaxDeclarationPayload::Struct { includes, .. }
-                if !includes.is_empty()
-        )
-    })
-}
-
 /// Expands inherited public struct fields after every source interface in the
 /// reachable closure is available.
 fn expand_source_interface_includes(
@@ -256,10 +286,8 @@ fn expand_source_interface_includes(
     for _ in 0..=included.len() {
         let mut changed = false;
         for (name, syntax) in &included {
-            let resolved =
-                crate::terlan_hir::resolve_syntax_module_output_with_interfaces(syntax, interfaces);
             let (expanded, diagnostics) =
-                crate::terlan_typeck::expand_syntax_includes((*syntax).clone(), &resolved.module);
+                crate::terlan_typeck::expand_interface_includes((*syntax).clone(), interfaces);
             if !diagnostics.is_empty() {
                 continue;
             }

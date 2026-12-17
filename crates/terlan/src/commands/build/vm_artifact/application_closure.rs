@@ -1,12 +1,12 @@
 //! Native source evaluation follows resolved imports, not every project target.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use crate::CliState;
 
 use super::super::BuildOneError;
-use super::compile::{compile_vm_module, CompiledVmModule};
+use super::compile::CompiledVmModule;
 
 /// Compiles the selected application entry and its project-local import closure.
 ///
@@ -19,6 +19,11 @@ pub(super) fn compile_application_closure(
     state: &CliState,
 ) -> Result<Vec<CompiledVmModule>, BuildOneError> {
     let mut sources = BTreeMap::new();
+    let mut snapshot = crate::formal_pipeline::FrontierInputs::default();
+    snapshot.set_provider_cache(super::super::source_roots::incremental_source_cache(state));
+    if let Some(dir) = state.cache_dir.as_deref() {
+        snapshot.load_bundle(dir);
+    }
     for path in paths {
         let path_text = path.to_string_lossy();
         let text = crate::support::read_file(&path_text)
@@ -31,6 +36,7 @@ pub(super) fn compile_application_closure(
                     state.diagnostic_format,
                 ))
             })?;
+        snapshot.capture(path, text);
         if sources.insert(syntax.module_name.clone(), path).is_some() {
             return Err(BuildOneError::Message(format!(
                 "duplicate application module `{}`",
@@ -43,28 +49,44 @@ pub(super) fn compile_application_closure(
             "application entry module `{entry}` was not found"
         )));
     }
-    let mut pending = VecDeque::from([entry.to_owned()]);
+    let snapshot = std::sync::Arc::new(snapshot);
+    let mut pending = vec![entry.to_owned()];
     let mut seen = BTreeSet::new();
     let mut modules = Vec::new();
-    while let Some(name) = pending.pop_front() {
-        if !seen.insert(name.clone()) {
-            continue;
+    let mut workers = Vec::new();
+    while !pending.is_empty() {
+        // Only checked imports extend the closure. In particular, unrelated
+        // browser modules must never be admitted to the native frontend.
+        let paths = pending
+            .drain(..)
+            .filter(|name| seen.insert(name.clone()))
+            .filter_map(|name| sources.get(&name).map(|path| (*path).clone()))
+            .collect::<Vec<_>>();
+        if paths.is_empty() {
+            break;
         }
-        let Some(path) = sources.get(&name) else {
-            // Standard-library implementations are loaded by the shared std closure.
-            continue;
-        };
-        let module = compile_vm_module(&path.to_string_lossy(), state)?;
-        // Native target checking has already rejected non-module asset imports.
-        pending.extend(
-            module
-                .compiled
-                .core
-                .imports
-                .iter()
-                .map(|import| import.module.clone()),
+        for module in
+            super::parallel_compile::compile_frontier(&paths, state, &snapshot, &mut workers)?
+        {
+            pending.extend(
+                module
+                    .compiled
+                    .core
+                    .imports
+                    .iter()
+                    .map(|import| import.module.clone()),
+            );
+            modules.push(module);
+        }
+    }
+    snapshot.validate().map_err(BuildOneError::Message)?;
+    if crate::compiler_timings::native_enabled() {
+        eprintln!(
+            "terlc native-aot: service.closure: entry={entry} modules={} sources={}",
+            modules.len(),
+            sources.len()
         );
-        modules.push(module);
+        snapshot.report();
     }
     modules.sort_by(|left, right| left.compiled.core.module.cmp(&right.compiled.core.module));
     Ok(modules)

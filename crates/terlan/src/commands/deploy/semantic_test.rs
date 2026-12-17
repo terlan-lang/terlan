@@ -157,3 +157,17 @@ pub router(): Router ->
     let error = plan(root.path()).unwrap_err();
     assert!(error.contains("deploy.health_route"), "{error}");
 }
+
+#[test]
+fn deployment_keeps_target_metadata_while_evaluating_local_imports() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/deploy-plan-v2");
+    let result = plan(&root).expect("evaluate local handlers without target package managers");
+    assert_eq!(result["routes"][0]["path"], "/health");
+    let kinds = result["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|dep| dep["source"]["kind"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(kinds, ["path", "npm", "cargo"]);
+}

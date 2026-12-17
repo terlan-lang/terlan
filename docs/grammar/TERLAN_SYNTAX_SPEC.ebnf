@@ -129,7 +129,8 @@ ModulePath ::= ModulePathRoot { TightDot ModulePathSegment } .
 ModulePathRoot ::= LocalName | "true" | "false" | "not" | "quote" | "unquote" .
 ModulePathSegment ::= ModulePathRoot | UpperIdent | "template" .
 
-TemplateDecl ::= "template" TypeName "from" StringLiteral "{" [ TemplateProp { "," TemplateProp } [ "," ] ] "}" .
+TemplateDecl ::= "template" TypeName ( "from" StringLiteral TemplateProps | TemplateProps "->" HtmlBlockExpr ) .
+TemplateProps ::= "{" [ TemplateProp { "," TemplateProp } [ "," ] ] "}" .
 TemplateProp ::= StructFieldName ":" TypeExpr [ "=" AssignmentExpr ] .
 ShapeDecl ::= [ "pub" ] "shape" TypeName "(" [ PatternList ] ")" "=" Pattern [ "where" Expr ] .
 ConfigStart ::= ? start of a configuration declaration ? .
@@ -365,7 +366,7 @@ BinaryLayoutField ::= BinaryLayoutKey ":" TypeExpr .
 BinaryLayoutKey ::= NameRef | "template" | StringLiteral | "_" .
 
 Pattern ::= PrimaryPattern .
-ListPattern ::= "[" "]" | "[" Pattern { "," Pattern } [ "," ] "]" | "[" Pattern "|" Pattern "]" .
+ListPattern ::= "[" [ Pattern { "," Pattern } [ "," | "|" Pattern ] ] "]" .
 PrimaryPattern
   ::= BinaryLayout
    | "_"

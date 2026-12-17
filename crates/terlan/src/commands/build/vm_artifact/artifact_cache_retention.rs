@@ -26,14 +26,15 @@ impl CacheFamily {
     fn payload_names(self) -> &'static [&'static str] {
         match self {
             Self::NativeObjects => &["module.o", "module.obj"],
-            Self::CheckedImplementations => &["checked.json"],
+            // Retire prior generations under the same storage budget.
+            Self::CheckedImplementations => &["checked.jsonl", "checked.json"],
         }
     }
 
     fn temporary_prefixes(self) -> &'static [&'static str] {
         match self {
             Self::NativeObjects => &[".module.o.", ".module.obj.", ".manifest.v1."],
-            Self::CheckedImplementations => &[".checked.json.", ".manifest.v1."],
+            Self::CheckedImplementations => &[".checked.jsonl.", ".checked.json.", ".manifest.v1."],
         }
     }
 }

@@ -427,20 +427,6 @@ pub(super) fn run_compiler_and_runtime_command(
                 Err(message) => failure(message),
             }
         }
-        Some("function-head-pattern-handoff") => {
-            match run_function_head_pattern_handoff(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[function-head-pattern-handoff] {} gates and {} closure rows recorded; report written to {}.",
-                        summary.required_gate_count,
-                        summary.closure_matrix_row_count,
-                        summary.report_path
-                    );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
-            }
-        }
         Some("operator-coverage-100") => match run_operator_coverage_100(Path::new(".")) {
             Ok(summary) => {
                 println!(

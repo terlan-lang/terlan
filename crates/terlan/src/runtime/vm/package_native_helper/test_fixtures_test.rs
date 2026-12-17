@@ -176,7 +176,8 @@ fn http_fixture_is_unavailable_to_application_helpers() {
             "query_string",
             "headers",
             "cookies",
-            "body_file_path"
+            "body_file_path",
+            "context"
         ]
     );
     assert_eq!(

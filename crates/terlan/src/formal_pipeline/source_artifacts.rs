@@ -10,7 +10,7 @@ use segments::Segments;
 /// Opens the bounded shared syntax store for this exact frontend and build policy.
 pub(crate) fn open(directory: &Path) -> Option<DiskSourceCache> {
     let revision = concat!(
-        "syntax-segments-v1:",
+        "syntax-segments-v2:",
         env!("CARGO_PKG_VERSION"),
         ":",
         env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
@@ -20,7 +20,9 @@ pub(crate) fn open(directory: &Path) -> Option<DiskSourceCache> {
     DiskSourceCache::open(
         &directory.join("source-artifacts.sqlite3"),
         revision.as_bytes(),
-        2048,
+        // Large dependency graphs contain thousands of small modules. Bound
+        // the key index separately from the compressed payload budget.
+        8192,
         64 * 1024 * 1024,
     )
 }

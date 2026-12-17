@@ -2,7 +2,7 @@
   "schema": "terlan-cloud-deploy-plan-v2",
   "generated_by": {
     "tool": "terlc",
-    "version": "0.0.7",
+    "version": "0.0.11",
     "experimental": true
   },
   "release": {
@@ -110,7 +110,7 @@
     {
       "module": "terlan.registry.Http",
       "path": "src/terlan/registry/Http.terl",
-      "sha256": "97003f0640e7fdbcc909052ab7405cd6228c82816e1621f9adf0bf39120aa98d"
+      "sha256": "0305d8a17f2423f5092369542d37203711613791ceaa62089ff7fbe22c4ae024"
     },
     {
       "module": "terlan.registry.Main",
@@ -132,12 +132,12 @@
       }
     },
     {
-      "alias": "angular_ts",
+      "alias": "date_tools",
       "scope": "target.js",
       "source": {
         "kind": "npm",
-        "package": "@angular-wave/angular.ts",
-        "version": "0.32.0"
+        "package": "@example/date-tools",
+        "version": "1.2.3"
       }
     },
     {

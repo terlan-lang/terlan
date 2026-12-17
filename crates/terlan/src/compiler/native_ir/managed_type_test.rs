@@ -149,7 +149,7 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
 
     let structure = CoreType::Struct {
         name: "projection.Pair".to_owned(),
-        fields: Vec::new(),
+        fields: Default::default(),
     };
     let struct_expected =
         SemanticTypeId::from_canonical("Named(projection.Pair)").expect("struct semantic");
@@ -179,11 +179,11 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
         args: vec![
             CoreType::Struct {
                 name: "sample.State".to_string(),
-                fields: vec![],
+                fields: std::sync::Arc::from([]),
             },
             CoreType::Struct {
                 name: "sample.Observation".to_string(),
-                fields: vec![],
+                fields: std::sync::Arc::from([]),
             },
         ],
     };
@@ -259,11 +259,11 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
                 name: "value".to_string(),
                 ty: CoreType::Struct {
                     name: "app.Quantity".to_string(),
-                    fields: vec![crate::terlan_typeck::CoreStructTypeField {
+                    fields: std::sync::Arc::from([crate::terlan_typeck::CoreStructTypeField {
                         name: "units".to_string(),
                         ty: CoreType::Int,
                         is_private: false,
-                    }],
+                    }]),
                 },
             },
         ]),
@@ -310,7 +310,7 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
 fn managed_semantics_collapse_repeated_recursive_union_unrolling() {
     let leaf = CoreType::Struct {
         name: "example.Leaf".to_string(),
-        fields: Vec::new(),
+        fields: Default::default(),
     };
     let once = CoreType::Union(vec![
         leaf.clone(),
@@ -459,7 +459,7 @@ fn empty_string_comparisons_read_the_dynamic_operand_once() {
             &types,
             &HashMap::new(),
             &HashMap::new(),
-            &HashMap::new(),
+            &Default::default(),
         )
     };
     let value = || CoreExpr::Var("value".into());
@@ -524,7 +524,7 @@ fn managed_content_equality_is_not_lowered_as_pointer_identity() {
         &variables,
         &HashMap::new(),
         &HashMap::new(),
-        &HashMap::new(),
+        &Default::default(),
     )
     .expect("managed equality lowering");
     assert!(matches!(lowered, NativeExpr::ManagedOperation { .. }));

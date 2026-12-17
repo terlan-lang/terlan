@@ -827,3 +827,24 @@ pub unwrap(input: Success[Int]): Int ->\n\
         core.contract_text()
     );
 }
+
+#[test]
+fn same_name_module_and_type_imports_resolve_named_constructor_arguments() {
+    for imports in [
+        "import std.time.Date.\nimport std.time.Date.Date.",
+        "import std.time.Date.{Date, new, parse_iso}.",
+    ] {
+        let syntax = parse_module_as_syntax_output(&format!(
+            "module calendar.Probe.\n{imports}\npub epoch(): Date -> Date(year = 1970, month = 1, day = 1)."
+        )).expect("parse date constructor");
+        let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+        assert!(diagnostics.is_empty(), "{imports}: {diagnostics:?}");
+        let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+        assert_eq!(
+            core.metadata.unresolved_constructor_call_candidate_count, 0,
+            "{imports}"
+        );
+    }
+}

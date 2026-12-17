@@ -5,10 +5,10 @@ import ci.TerlanStyle.
 @test
 pub changed_sources_are_the_only_selected_paths(): Bool ->
     TerlanStyle.select(
-    ["README.md", "std/core/Int.terl", "scripts/check.terls", "src/api.terli"],
-    ["std/core/Bool.terl"],
-    false,
-) == ["std/core/Int.terl", "scripts/check.terls", "src/api.terli"]
+        ["README.md", "std/core/Int.terl", "scripts/check.terls", "src/api.terli"],
+        ["std/core/Bool.terl"],
+        false,
+    ) == ["std/core/Int.terl", "scripts/check.terls", "src/api.terli"]
         and TerlanStyle.required(["std/core/Int.terl"], false)
         and not TerlanStyle.required(["README.md"], false)
         and TerlanStyle.is_source("src/value.terl")
@@ -37,14 +37,11 @@ pub global_style_paths_are_split_into_bounded_batches(): Bool ->
         and TerlanStyle.batch(["one.terl"], 0) == {[], ["one.terl"]}.
 
 @test
-pub archived_evidence_keeps_its_recorded_source_bytes(): Bool ->
-    let captured = "docs/roadmap/evidence/llm-native/M1/snapshot/source.terl";
-    let invalid = "docs/roadmap/evidence/parser/rejected.terls";
-    let live = "docs/examples/Current.terl";
-    let neighboring = "docs/roadmap/evidence-tools/Check.terls";
-    TerlanStyle.select([captured, invalid, live, neighboring], [], false) == [live, neighboring]
-        and TerlanStyle.select([], [captured, invalid, live, neighboring], true) == [live, neighboring]
-        and not TerlanStyle.required([captured, invalid], false).
+pub documentation_examples_are_checked(): Bool ->
+    let sources = ["docs/examples/Current.terl", "docs/examples/Run.terls"];
+    TerlanStyle.select(sources, [], false) == sources
+        and TerlanStyle.select([], sources, true) == sources
+        and TerlanStyle.required(sources, false).
 
 @test
 pub parser_and_runtime_fixtures_keep_their_specialized_owners(): Bool ->

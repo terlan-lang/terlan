@@ -35,6 +35,7 @@ mod lambda;
 ///   and child expressions, without backend lowering or rendered summary text.
 pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     match expr.kind {
+        SyntaxExprKind::HtmlBlock => super::checked_receiver_calls::inline_html::lower(expr),
         SyntaxExprKind::Int => expr
             .text
             .as_ref()
@@ -130,7 +131,6 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
         | SyntaxExprKind::Call
         | SyntaxExprKind::Case
         | SyntaxExprKind::Macro
-        | SyntaxExprKind::HtmlBlock
         | SyntaxExprKind::Quote
         | SyntaxExprKind::Unquote => None,
     }

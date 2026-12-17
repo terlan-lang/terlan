@@ -16,12 +16,19 @@ pub(in crate::compiler::typeck) fn resolve_coverage_pattern(
     }
     if pattern.kind == SyntaxPatternKind::Record {
         if let Some(name) = pattern.text.as_ref() {
-            let (module, resolved_name) = if let Some(imported) = ctx.imported_type_names.get(name)
-            {
-                (imported.module.clone(), imported.name.clone())
-            } else {
-                super::split_module_name(name)
+            let (module, resolved_name) = match ctx.imported_type_names.get(name) {
+                Some(imported) => (imported.module.clone(), imported.name.clone()),
+                None => super::split_module_name(name),
             };
+            // Local entries in imported_type_names deliberately have no module.
+            // Resolve them through their own project interface before consulting
+            // global short names, which may collide with sibling exports.
+            let module = module.or_else(|| {
+                ctx.interface_map
+                    .get(ctx.current_module)
+                    .filter(|interface| interface.struct_fields.contains_key(&resolved_name))
+                    .map(|_| ctx.current_module.to_owned())
+            });
             let args = ctx
                 .struct_schemes
                 .get(name)

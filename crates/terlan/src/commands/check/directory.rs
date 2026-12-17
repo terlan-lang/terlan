@@ -313,35 +313,6 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
 
-        let interface = syntax_module_output_to_interface(&syntax_output);
-        let interface_text = interface.to_terlan_interface_text();
-        let interface_type_hash = fingerprint(interface.to_terlan_interface_type_text().as_bytes());
-        if state.trace_invalidation {
-            let previous =
-                crate::commands::interface_cache::read_interface(&cache_dir, &module_name)
-                    .unwrap_or_default();
-            previous_interfaces.insert(module_name.clone(), previous);
-        }
-        new_interfaces.insert(module_name.clone(), interface_text);
-
-        let previous_manifest =
-            crate::commands::interface_cache::read_manifest(&cache_dir, &module_name);
-        if previous_manifest
-            .as_ref()
-            .is_none_or(|manifest| manifest.interface_hash != interface_type_hash)
-        {
-            changed_interfaces.insert(module_name.clone());
-        }
-        let source_hash = fingerprint(source.as_bytes());
-        if previous_manifest.as_ref().is_none_or(|manifest| {
-            manifest.source_hash != source_hash
-                || manifest.syntax_contract_identity != syntax_contract_identity
-        }) {
-            changed_sources.insert(module_name.clone());
-        } else if let Some(manifest) = previous_manifest {
-            previous_dependencies.insert(module_name.clone(), manifest.dependencies);
-        }
-
         parsed_modules.push((file.clone(), source, syntax_output));
     }
 
@@ -359,6 +330,78 @@ pub(crate) fn run_check_dir(
                 return ExitCode::from(1);
             }
         };
+
+    let dependencies = match super::dependencies::inventory(
+        dir,
+        resolved_roots,
+        syntax_cache.as_ref(),
+        state.timings,
+    ) {
+        Ok(dependencies) => dependencies,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    };
+    if !super::dependencies::valid_receivers(
+        parsed_modules.iter().map(|(_, _, syntax)| syntax),
+        &dependencies.sources,
+        &state,
+    ) {
+        return ExitCode::from(1);
+    }
+    let has_dependencies = !dependencies.sources.is_empty();
+    let inventory = evidence::Directory {
+        local: &parsed_modules,
+        dependencies: &dependencies.sources,
+        cache_dir: &cache_dir,
+        cache: syntax_cache.as_ref(),
+        identity: (local.finish(), dependencies.identity),
+    };
+    let traits = inventory.trait_interfaces();
+    let reader = terlan_storage::interface_cache::CheckedReader::open(&cache_dir);
+    for (_, source, syntax_output) in &parsed_modules {
+        let module_name = &syntax_output.module_name;
+        let interface = syntax_module_output_to_interface_with_traits(syntax_output, &traits);
+        let interface_text = interface.to_terlan_interface_text();
+        let interface_type_hash = fingerprint(interface.to_terlan_interface_type_text().as_bytes());
+        let previous_manifest = reader
+            .as_ref()
+            .and_then(|reader| reader.read(module_name))
+            .and_then(|(stored, text)| {
+                // Replacing different interface bytes clears their manifest.
+                // Never accept that old manifest for the current scan.
+                let replaced = text != interface_text.as_bytes();
+                if state.trace_invalidation {
+                    previous_interfaces.insert(
+                        module_name.clone(),
+                        String::from_utf8(text).unwrap_or_default(),
+                    );
+                }
+                if replaced {
+                    changed_sources.insert(module_name.clone());
+                }
+                crate::commands::interface_cache::decode_manifest(module_name, stored)
+            });
+        new_interfaces.insert(module_name.clone(), interface_text);
+        if previous_manifest
+            .as_ref()
+            .is_none_or(|manifest| manifest.interface_hash != interface_type_hash)
+        {
+            changed_interfaces.insert(module_name.clone());
+        }
+        let source_hash = fingerprint(source.as_bytes());
+        if previous_manifest.as_ref().is_none_or(|manifest| {
+            manifest.source_hash != source_hash
+                || manifest.syntax_contract_identity != syntax_contract_identity
+        }) {
+            changed_sources.insert(module_name.clone());
+        } else if let Some(manifest) = previous_manifest {
+            previous_dependencies.insert(module_name.clone(), manifest.dependencies);
+        }
+    }
+    drop(reader);
+    drop(traits);
 
     let mut modules_to_check = changed_sources.clone();
     if !state.incremental {
@@ -398,33 +441,6 @@ pub(crate) fn run_check_dir(
         return ExitCode::from(1);
     }
 
-    let dependencies = match super::dependencies::inventory(
-        dir,
-        resolved_roots,
-        syntax_cache.as_ref(),
-        state.timings,
-    ) {
-        Ok(dependencies) => dependencies,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-    if !super::dependencies::valid_receivers(
-        parsed_modules.iter().map(|(_, _, syntax)| syntax),
-        &dependencies.sources,
-        &state,
-    ) {
-        return ExitCode::from(1);
-    }
-    let has_dependencies = !dependencies.sources.is_empty();
-    let inventory = evidence::Directory {
-        local: &parsed_modules,
-        dependencies: &dependencies.sources,
-        cache_dir: &cache_dir,
-        cache: syntax_cache.as_ref(),
-        identity: (local.finish(), dependencies.identity),
-    };
     let can_reuse =
         state.incremental && modules_to_check.is_empty() && phase_manifest_root.is_none();
     let Some(graph) = inventory.load(
@@ -454,6 +470,9 @@ pub(crate) fn run_check_dir(
         }
     }
 
+    // Reuse provider summaries for this scan only. Lookup still resolves
+    // the path relative to each consumer and compares the source bytes.
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::project_roots();
     let mut has_errors = false;
     for (file, source, syntax_output) in &parsed_modules {
         let module_name = &syntax_output.module_name;
@@ -482,7 +501,16 @@ pub(crate) fn run_check_dir(
                 source,
                 &state,
                 TargetProfileCheckOptions::default(),
-                source_graph,
+                match source_graph {
+                    Some(graph) => crate::formal_pipeline::InterfaceInputs::new(
+                        state.cache_dir.as_deref(),
+                        Some(graph),
+                    ),
+                    None => crate::formal_pipeline::InterfaceInputs::linked(
+                        state.cache_dir.as_deref(),
+                        &mut summaries,
+                    ),
+                },
             ) {
                 Ok(_) => continue,
                 Err(_) => {
@@ -836,7 +864,7 @@ use crate::commands::source_layout::validate_module_layout;
 use crate::formal_pipeline::interface_graph::evidence;
 use crate::terlan_hir::{
     expand_syntax_shape_imports, resolve_syntax_module_output_with_interfaces,
-    syntax_module_output_to_interface,
+    syntax_module_output_to_interface_with_traits,
 };
 use crate::terlan_typeck::{
     expand_syntax_includes, expand_syntax_macros_with_interfaces, expand_syntax_raw_macros,

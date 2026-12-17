@@ -1,216 +1,57 @@
 /**
- * Installed diagnostic, compatibility, and release-note closeout.
+ * Installed compiler diagnostics, compatibility and release notes.
  */
 module release_closeout.Diagnostics.
 
 import release_closeout.Support.
-import release_closeout.Support.{Candidate, CommandResult}.
-import std.collections.List.
-import std.core.Option.{None, Some}.
+import release_closeout.Support.{Candidate}.
+import std.collections.{List, Set}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.File.
 
-struct DiagnosticCase {
-    id: String,
-    label: String,
-    source: String,
-    marker: String,
-}.
-
-struct DiagnosticEvidence {
-    case_id: String,
-    text: CommandResult,
-    json: CommandResult,
-    valid: Bool,
-}.
-
-diagnostic_file(candidate: Candidate, value: DiagnosticCase): String ->
-    if {
-        value.id == "module_layout_error" -> let root = Support.child(candidate.workspace, "module-layout");
-        let directory = Support.child(root, "app");
-        let path = Support.child(directory, "Main.terl");
-        when {
-            Ok(Unit) <- std.io.Directory.create_all(directory);
-            Ok(Unit) <- File.write_text(path, value.source)
-        } else {
-            _ -> ""
-        };
-        root;
-        _ -> let path = Support.child(candidate.workspace, String.concat([value.label, ".terl"]));
-        case File.write_text(path, value.source) {
-            Ok(Unit) -> path;
-            Err(_reason) -> ""
-        }
-    }.
-
-validate_case(candidate: Candidate, value: DiagnosticCase): DiagnosticEvidence ->
-    let path = diagnostic_file(candidate, value);
-    let text_result =
+/**
+ * Check the installed compiler against the same invalid input in both formats.
+ */
+pub rejects(candidate: Candidate, path: String, id: String, marker: String): Bool ->
+    let text =
         Support.run(
             candidate,
-            String.append(value.label, "-text"),
-            "terlc",
+            id + "-text",
+            candidate.compiler,
             ["check", path],
             candidate.workspace,
         );
-    let json_result =
+    let json =
         Support.run(
             candidate,
-            String.append(value.label, "-json"),
-            "terlc",
+            id + "-json",
+            candidate.compiler,
             ["--diagnostic-format", "json", "check", path],
             candidate.workspace,
         );
-    let text_output = String.concat([text_result.stdout, text_result.stderr]);
-    let json_output = String.concat([json_result.stdout, json_result.stderr]);
-    let statuses_fail = text_result.status != 0 and json_result.status != 0;
-    let text_matches =
-        String.contains(text_output, String.concat(["error[", value.id, "]"]))
-            and String.contains(text_output, value.marker);
-    let json_matches =
-        String.contains(json_output, "kind")
-            and String.contains(json_output, value.id)
-            and String.contains(json_output, value.marker);
-    let clean =
-        not String.contains(text_output, "internal compiler error")
-            and not String.contains(json_output, "internal compiler error");
-    DiagnosticEvidence(
-        case_id = value.id,
-        text = text_result,
-        json = json_result,
-        valid = path != "" and statuses_fail and text_matches and json_matches and clean,
-    ).
-
-contains_string(values: List[String], expected: String): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] -> value == expected or contains_string(rest, expected)
-    }.
-
-unique_strings(values: List[String], seen: List[String]): Bool ->
-    case values {
-        [] -> true;
-        [value | rest] -> not contains_string(seen, value) and unique_strings(rest, [value | seen])
-    }.
-
-diagnostic_pair_valid(text_matches: Bool, json_matches: Bool): Bool ->
-    text_matches and json_matches.
-
-diagnostic_row(value: DiagnosticEvidence, root: String, temporary: String): Json ->
-    Json.object()
-        .put("id", Json.string(value.case_id))
-        .put("text", Support.command_json(value.text, root, temporary))
-        .put("json", Support.command_json(value.json, root, temporary))
-        .put(
-            "decision",
-            Json.string(
-                if {
-                    value.valid -> "pass";
-                    _ -> "fail"
-                },
-            ),
-        ).
-
-/**
- * Validates stable text and JSON diagnostics from the installed candidate.
- */
-pub diagnostic_catalog(root: String): Bool ->
-    case Support.prepare(root, "diagnostics") {
-        None -> false;
-        Some(candidate) ->
-            let identity = Support.candidate_identity_holds(candidate);
-            let type_error =
-                validate_case(
-                    candidate,
-                    DiagnosticCase(
-                        id = "type_error",
-                        label = "missing-import",
-                        source = "module diagnostics.MissingImport.\n\nimport missing.package.Value.\n\npub main(): Int -> Value.answer().\n",
-                        marker = "cannot resolve module",
-                    ),
-                );
-            let parse_error =
-                validate_case(
-                    candidate,
-                    DiagnosticCase(
-                        id = "parse_error",
-                        label = "invalid-syntax",
-                        source = "module diagnostics.InvalidSyntax.\n\npub main(): Int -> if .\n",
-                        marker = "unexpected token",
-                    ),
-                );
-            let module_error =
-                validate_case(
-                    candidate,
-                    DiagnosticCase(
-                        id = "module_layout_error",
-                        label = "wrong-module-path",
-                        source = "module wrong.Path.\n\npub main(): Int -> 1.\n",
-                        marker = "does not match source path",
-                    ),
-                );
-            let ids = [type_error.case_id, parse_error.case_id, module_error.case_id];
-            let adversarial =
-                not unique_strings(["duplicate", "duplicate"], [])
-                    and unique_strings(ids, [])
-                    and not diagnostic_pair_valid(true, false);
-            let validated =
-                identity
-                    and type_error.valid
-                    and parse_error.valid
-                    and module_error.valid
-                    and adversarial;
-            let cleaned = Support.cleanup(candidate, true);
-            let passed = validated and cleaned;
-            let report =
-                Json.object()
-                    .put("schema", Json.string("terlan.release-diagnostic-catalog-report"))
-                    .put(
-                        "decision",
-                        Json.string(
-                            if {
-                                passed -> "pass";
-                                _ -> "fail"
-                            },
-                        ),
-                    )
-                    .put(
-                        "catalog",
-                        Json.array()
-                            .push(diagnostic_row(type_error, root, candidate.temporary))
-                            .push(diagnostic_row(parse_error, root, candidate.temporary))
-                            .push(diagnostic_row(module_error, root, candidate.temporary)),
-                    )
-                    .put(
-                        "adversarial_checks",
-                        Support.string_array(
-                            [
-                                "duplicate-id-rejected",
-                                "undocumented-id-rejected",
-                                "text-json-drift-rejected",
-                            ],
-                        ),
-                    )
-                    .put(
-                        "cleanup_status",
-                        Json.string(
-                            if {
-                                cleaned -> "pass";
-                                _ -> "fail"
-                            },
-                        ),
-                    );
-            let written = Support.write_report(root, "release-diagnostic-catalog-report.json", report);
-            if {
-                passed and written -> let _printed = println("release diagnostic catalog passed");
-                true;
-                _ -> false
-            }
-    }.
+    let rendered = text.stdout + text.stderr;
+    let encoded = json.stdout + json.stderr;
+    when {
+        Ok(document) <- Json.parse(encoded);
+        Ok(kind) <- document.get("kind");
+        Ok(code) <- kind.as_string();
+        Ok(message) <- document.get("message");
+        Ok(detail) <- message.as_string()
+    } else {
+        _ -> false
+    };
+    text.status > 0
+        and json.status > 0
+        and rendered.contains("error[" + id + "]")
+        and rendered.contains(marker)
+        and code == id
+        and detail.contains(marker)
+        and not rendered.contains("internal compiler error")
+        and not encoded.contains("internal compiler error").
 
 classification_allowed(value: String): Bool ->
     value == "additive"
@@ -237,7 +78,7 @@ change_fields_valid(
         and evidence != ""
         and File.exists(Support.child(root, evidence)).
 
-rows_valid(root: String, changes: Json, index: Int, count: Int, surfaces: List[String]): Bool ->
+rows_valid(root: String, changes: Json, index: Int, count: Int, surfaces: Set[String]): Bool ->
     if {
         index == count -> true;
         _ -> when {
@@ -253,17 +94,11 @@ rows_valid(root: String, changes: Json, index: Int, count: Int, surfaces: List[S
         } else {
             _ -> false
         };
-        not contains_string(surfaces, surface)
-            and change_fields_valid(
-                root,
-                surface,
-                classification,
-                previous,
-                current,
-                guidance,
-                evidence,
-            )
-            and rows_valid(root, changes, index + 1, count, [surface | surfaces])
+        if {
+            surfaces.contains(surface) -> false;
+            _ -> (surfaces.add(surface); change_fields_valid(root, surface, classification, previous, current, guidance, evidence)
+    and rows_valid(root, changes, index + 1, count, surfaces))
+        }
     }.
 
 release_document(root: String, prefix: String, suffix: String): String ->
@@ -321,7 +156,7 @@ compatibility_document(root: String): {Bool, Int, String, String} ->
             and baseline == baseline_version(root)
             and candidate == Support.workspace_version(root)
             and count > 0
-            and rows_valid(root, changes, 0, count, []),
+            and rows_valid(root, changes, 0, count, Set[String]()),
         count,
         baseline,
         source,
@@ -335,7 +170,6 @@ pub compatibility_baseline(root: String): Bool ->
         {valid, count, baseline, source} ->
             let adversarial =
                 not classification_allowed("unknown")
-                    and not unique_strings(["duplicate", "duplicate"], [])
                     and not change_fields_valid(
                         root,
                         "missing-guidance",
@@ -440,10 +274,6 @@ pub release_notes(root: String): Bool ->
                 report_passes(
                     String.concat([root, "/target/quality/release-reference-app-suite-report.json"]),
                 );
-            let diagnostics =
-                report_passes(
-                    String.concat([root, "/target/quality/release-diagnostic-catalog-report.json"]),
-                );
             let compatibility =
                 report_passes(
                     String.concat(
@@ -461,7 +291,6 @@ pub release_notes(root: String): Bool ->
                     and examples
                     and upgrade
                     and applications
-                    and diagnostics
                     and compatibility
                     and docs_ready;
             let valid = release_notes_valid(source, version, references_ready);
@@ -505,7 +334,6 @@ pub release_notes(root: String): Bool ->
                                 "release-example-projects-report.json",
                                 "release-project-upgrade-matrix-report.json",
                                 "release-reference-app-suite-report.json",
-                                "release-diagnostic-catalog-report.json",
                                 "release-compatibility-baseline-report.json",
                             ],
                         ),

@@ -3,8 +3,14 @@
 #[path = "native_image/linker.rs"]
 mod linker;
 use linker::*;
+#[path = "native_image/ir_reuse.rs"]
+mod ir_reuse;
+pub(super) use ir_reuse::IrReuse;
+#[path = "native_image/operation_sites.rs"]
+mod operation_sites;
 #[path = "native_image/rooted.rs"]
 mod rooted;
+pub(super) use operation_sites::OperationSites;
 pub(super) use rooted::*;
 
 use std::collections::{BTreeSet, HashSet};
@@ -23,7 +29,6 @@ use crate::runtime::native_boundary::dispatch::capture_tool_command_with_launch;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::compiler::native_ir::native_aggregate_projections;
 use crate::compiler::native_ir::{
-    emit_native_application_dispatch_object_with_policy,
     emit_native_application_object_with_policy, install_native_aggregate_projection_exports,
     NativeCodegenPolicy, NativeModule, DISPATCH_SYMBOL, IMAGE_ENTRY_SYMBOL,
 };
@@ -105,6 +110,8 @@ struct NativeApplicationCompileRequest<'a> {
     policy: NativeCodegenPolicy,
     incremental: bool,
     application_identity: Option<&'a str>,
+    ir: Option<(&'a IrReuse, String)>,
+    sites: Option<OperationSites>,
 }
 
 enum NativeApplicationCores<'a> {
@@ -297,6 +304,8 @@ pub(super) fn compile_native_application_image(
         policy,
         incremental,
         application_identity: None,
+        ir: None,
+        sites: None,
     })
 }
 
@@ -326,14 +335,47 @@ fn compile_native_application_image_with_identity(
         policy,
         incremental,
         application_identity,
+        ir,
+        sites,
     } = request;
-    let mut natives = match cores {
-        NativeApplicationCores::Borrowed(cores) => NativeModule::lower_application(cores),
-        NativeApplicationCores::Owned(cores) => {
-            NativeModule::lower_owned_application_with_policy(cores, policy)
+    let (ir, identity) = match ir {
+        Some((cache, identity)) => (Some(cache), identity),
+        None => (None, String::new()),
+    };
+    let prior = ir.and_then(IrReuse::load).filter(|entry| {
+        entry.identity != identity
+            || sites
+                .as_ref()
+                .is_some_and(|sites| sites.covers(&entry.modules))
+    });
+    let (mut natives, branches, exact) = match prior {
+        Some(entry) if entry.identity == identity => (entry.modules, None, true),
+        prior => {
+            let branches = ir.map(|_| ir_reuse::branches(prior));
+            let result = match (cores, branches.as_ref()) {
+                (NativeApplicationCores::Borrowed(cores), None) => {
+                    NativeModule::lower_application(cores)
+                }
+                (NativeApplicationCores::Owned(cores), None) => {
+                    NativeModule::lower_owned_application_with_policy(cores, policy)
+                }
+                (NativeApplicationCores::Borrowed(cores), reuse) => {
+                    NativeModule::lower_incremental_application(
+                        cores.iter().map(|core| (*core).clone()).collect(),
+                        NativeCodegenPolicy::Development,
+                        reuse,
+                    )
+                }
+                (NativeApplicationCores::Owned(cores), reuse) => {
+                    NativeModule::lower_incremental_application(cores, policy, reuse)
+                }
+            };
+            (result.map_err(BuildOneError::Message)?, branches, false)
         }
+    };
+    if trace_timings {
+        ir_reuse::trace(exact, branches.as_ref(), &natives);
     }
-    .map_err(BuildOneError::Message)?;
     mark("native-ir");
     if natives.is_empty() {
         output_cleanup::remove_stale_tvm_images(vm_dir, None)?;
@@ -343,6 +385,15 @@ fn compile_native_application_image_with_identity(
     // order, including synthetic closure and continuation modules. Reordering
     // modules here would invalidate every application-wide direct-call index.
     validate_export_id_uniqueness(&natives)?;
+    // Capture before serve-mode export installation. Publish only after the
+    // new image passes inspection and its output has been written.
+    let pending = ir
+        .zip(branches)
+        .and_then(|(cache, branches)| cache.encode(&identity, &natives, branches));
+    if let Some(sites) = sites {
+        sites.restore(&mut natives)?;
+    }
+    mark("ir-snapshot");
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     let aggregate_projections = if policy == NativeCodegenPolicy::Serve {
         install_native_aggregate_projection_exports(&mut natives)
@@ -359,6 +410,15 @@ fn compile_native_application_image_with_identity(
     } else {
         encode_native_debug(debug_inputs, &natives).map_err(BuildOneError::Message)?
     };
+    // Offsets are now owned by debug_metadata, whose digest participates in
+    // the final image key. Machine code depends on the continuation body,
+    // signature and captures, not the byte position of its source operation.
+    for continuation in natives
+        .iter_mut()
+        .flat_map(|module| &mut module.continuations)
+    {
+        continuation.source_span = None;
+    }
     mark("debug-metadata");
 
     let package = natives[0]
@@ -495,6 +555,9 @@ fn compile_native_application_image_with_identity(
     }
     write_build_file(&image_path, &image, incremental).map_err(BuildOneError::Message)?;
     output_cleanup::remove_stale_tvm_images(vm_dir, Some(&image_name))?;
+    if let (Some(cache), Some(bytes)) = (ir, pending) {
+        let _ = native_cache::publish_file(&cache.path, &bytes);
+    }
 
     Ok(Some(CompiledNativeApplicationImage {
         image_name,
@@ -742,12 +805,10 @@ fn compile_and_publish_image(input: NativeImageBuildInput<'_>) -> Result<Vec<u8>
         .transpose()?;
     mark("module-units");
     let activity = Activity::begin(Operation::ApplicationObject, input.input_sha256)?;
-    let object = if module_units.is_some() {
-        emit_native_application_dispatch_object_with_policy(
-            input.application_identity,
-            input.natives,
-            input.policy,
-        )
+    let object = if let Some(units) = &module_units {
+        units
+            .plan
+            .emit_dispatch(input.application_identity, input.policy)
     } else {
         emit_native_application_object_with_policy(
             input.application_identity,
@@ -761,7 +822,11 @@ fn compile_and_publish_image(input: NativeImageBuildInput<'_>) -> Result<Vec<u8>
         object.as_ref().ok().map(|bytes| bytes.len() as u64),
     )?;
     let object = object?;
-    mark("dispatch-object");
+    mark(if module_units.is_some() {
+        "dispatch-object"
+    } else {
+        "application-object"
+    });
     native_cache::publish_file(input.object_path, &object)?;
     let descriptor = native_application_image_descriptor(
         input.application_identity,

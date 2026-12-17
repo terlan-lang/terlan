@@ -1,0 +1,3 @@
+module registry_protocol.Status.
+
+pub healthy(): String -> "ok".

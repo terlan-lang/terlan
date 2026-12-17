@@ -488,7 +488,7 @@ fn transparent_record_constructor_uses_qualified_nominal_semantic_identity() {
         return_type: "Range".to_owned(),
         core_return_type: Some(CoreType::Struct {
             name: canonical.to_owned(),
-            fields: vec![
+            fields: std::sync::Arc::from([
                 crate::terlan_typeck::CoreStructTypeField {
                     name: "start".to_owned(),
                     ty: CoreType::Int,
@@ -509,7 +509,7 @@ fn transparent_record_constructor_uses_qualified_nominal_semantic_identity() {
                     ty: CoreType::Bool,
                     is_private: false,
                 },
-            ],
+            ]),
         }),
     };
 
@@ -601,7 +601,7 @@ fn structural_string_option_uses_the_intrinsic_semantic_identity() {
             CoreTupleTypeElem::Type(CoreType::String),
         ]),
     ]);
-    let mut layouts = HashMap::new();
+    let mut layouts = super::NativeConstructorLayouts::new();
 
     install_structural_type_layouts([&option], &mut layouts)
         .expect("install structural Option[String] layouts");
@@ -657,7 +657,7 @@ fn checked_tuple_alias_constructor_preserves_its_explicit_tag() {
     let lowered = super::constructors::lower_structural_constructor_call(
         &call,
         &target,
-        &HashMap::new(),
+        &Default::default(),
         |field, expected| {
             let CoreExpr::Int(value) = field else {
                 panic!("unexpected field {field:?}")
@@ -763,4 +763,31 @@ fn constructor_chain_is_eliminated_before_native_admission() {
             && identity == "User"
     ));
     assert!(matches!(body.as_ref(), CoreExpr::RecordConstruct { name, .. } if name == "Admin"));
+}
+
+#[test]
+fn imported_default_struct_calls_use_the_provider_layout() {
+    let provider = parse_module_as_syntax_output(
+        "module app.Entry. pub struct Entry { key: Int, flag: Bool }.",
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output(&provider).module;
+    let provider_core = lower_syntax_module_output_to_core(&provider, &resolved);
+    let interfaces = HashMap::from([(provider.module_name.clone(), resolved.interface)]);
+    for (import, name) in [
+        ("app.Entry", "Entry"),
+        ("app.Entry.{Entry as Item}", "Item"),
+    ] {
+        let consumer = parse_module_as_syntax_output(&format!(
+            "module app.Client. import {import}. pub read(): Int -> let value = {name}(flag = true, key = 7); value.key."
+        )).unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
+        assert!(diagnostics.is_empty(), "{import}: {diagnostics:?}");
+        let consumer_core = lower_syntax_module_output_to_core(&consumer, &resolved);
+        let modules = NativeModule::lower_application(&[&provider_core, &consumer_core])
+            .unwrap_or_else(|error| panic!("{import}: {error}"));
+        let object = emit_native_application_object("imported_default_fields", &modules).unwrap();
+        assert!(!object.is_empty());
+    }
 }

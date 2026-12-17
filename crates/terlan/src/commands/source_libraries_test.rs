@@ -67,3 +67,35 @@ fn application_source_linking_uses_declared_package_dependencies() {
         None
     );
 }
+
+#[test]
+fn source_lookup_respects_shadowing_and_reloads_manifests_between_graphs() {
+    let dir = tempfile::tempdir().unwrap();
+    let active = dir.path().join("src/Consumer.terl");
+    let manifest = dir.path().join("terlan.toml");
+    let select = |folder: &str| {
+        std::fs::write(&manifest, format!(
+            "[package]\nname = \"example\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"{folder}\"]\n"
+        )).unwrap();
+    };
+    let provider = |folder: &str| dir.path().join(folder).join("example/Provider.terl");
+    for folder in ["first", "second", "src"] {
+        std::fs::create_dir_all(provider(folder).parent().unwrap()).unwrap();
+    }
+    select("first");
+    let name = "example.Provider";
+    let mut lookup = SourceLookup::new(&active);
+    assert_eq!(lookup.resolve(name), None);
+    std::fs::write(provider("first"), "").unwrap();
+    assert_eq!(lookup.resolve(name), Some(provider("first")));
+    std::fs::write(provider("src"), "").unwrap();
+    assert_eq!(lookup.resolve(name), Some(provider("src")));
+    std::fs::remove_file(provider("src")).unwrap();
+    assert_eq!(lookup.resolve(name), Some(provider("first")));
+    select("second");
+    std::fs::write(provider("second"), "").unwrap();
+    assert_eq!(
+        SourceLookup::new(&active).resolve(name),
+        Some(provider("second"))
+    );
+}

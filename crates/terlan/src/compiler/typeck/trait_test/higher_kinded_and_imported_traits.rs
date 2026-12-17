@@ -263,6 +263,41 @@ pub impl Visit[T] for provider_box.Box[T] {\n\
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
 
+#[test]
+fn primary_type_in_local_alias_keeps_its_owner_with_or_without_its_interface() {
+    let contract = r#"
+module catalog.Storage.
+pub struct Loaded[Item] { value: Item }.
+pub trait Load[Provider, Item] {
+    (provider: Provider) load(): Loaded[Item].
+}.
+"#;
+    let product = r#"
+module catalog.Product.
+import catalog.Storage.{Load, Loaded}.
+pub struct Product { quantity: Int }.
+pub struct Stock { available: Int }.
+pub type Snapshot = Loaded[Product].
+pub impl Load[Product] for Stock {
+    (provider: Stock) load(): Snapshot ->
+        Loaded(value = Product(quantity = provider.available)).
+}.
+"#;
+    for interfaces in [vec![contract], vec![contract, product]] {
+        let errors = check_syntax_output_with_interfaces(product, &interfaces);
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+
+    let wrong = product.replace("Load[Product] for Stock", "Load[Stock] for Stock");
+    let errors = check_syntax_output_with_interfaces(&wrong, &[contract, &wrong]);
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.message.contains("method `load` return type")),
+        "{errors:#?}"
+    );
+}
+
 /// Verifies a resolved negative fact is accepted without granting conformance.
 #[test]
 pub(super) fn syntax_output_accepts_resolved_negative_trait_impl() {
@@ -600,4 +635,31 @@ pub view(values: std.native.collections.Vector.Vector[Int]): Vector[Int] -> valu
             .module;
     let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn missing_receiver_diagnostics_do_not_depend_on_cached_provider_traits() {
+    let source = r#"
+module app.Entry.
+pub works(): Bool ->
+    let value = Missing(1);
+    value.validate().
+"#;
+    let provider = r#"
+module app.Validate.
+pub trait Validate[T] {
+    (value: T) validate(): Bool.
+}.
+"#;
+    let messages = |interfaces: &[&str]| {
+        check_syntax_output_with_interfaces(source, interfaces)
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect::<Vec<_>>()
+    };
+    let clean = messages(&[]);
+    assert!(clean
+        .iter()
+        .any(|message| message.contains("unknown constructor Missing")));
+    assert_eq!(messages(&[provider]), clean);
 }

@@ -212,7 +212,9 @@ fn lower_call(
         if let Some(remote) = remote_path {
             (Expr::Atom(field), Some(remote), false)
         } else {
-            (Expr::FieldAccess { value, field }, None, false)
+            // (value.field)(arg) projects the function even if a receiver
+            // method named field is also in scope.
+            (Expr::FieldAccess { value, field }, None, grouped_callee)
         }
     } else {
         let is_fun_value = grouped_callee || !matches!(lowered_callee, Expr::Var(_));
@@ -574,7 +576,47 @@ fn lower_binary(
     context: &LalrpopLoweringContext<'_>,
     node: &LalrpopSyntaxNode,
 ) -> LalrpopLoweringResult<Expr> {
-    require_children(context, node, 2)?;
+    // A flat operator chain can be arbitrarily deep even when the source
+    // contains no nested delimiters. Keep the parser's exact tree, checking
+    // operators before their operands and visiting the left operand first.
+    enum Pending<'a> {
+        Left(BinaryOp, &'a LalrpopSyntaxNode),
+        Right(BinaryOp, Box<Expr>),
+    }
+    let mut current = node;
+    let mut stack = Vec::new();
+    loop {
+        while current.kind == LalrpopSyntaxNodeKind::Binary {
+            require_children(context, current, 2)?;
+            let op = binary_operator(context, current)?;
+            stack.push(Pending::Left(op, &current.children[1]));
+            current = &current.children[0];
+        }
+        let mut value = lower_expression(context, current)?;
+        loop {
+            match stack.pop() {
+                Some(Pending::Left(op, right)) => {
+                    stack.push(Pending::Right(op, Box::new(value)));
+                    current = right;
+                    break;
+                }
+                Some(Pending::Right(op, left)) => {
+                    value = Expr::BinaryOp {
+                        op,
+                        left,
+                        right: Box::new(value),
+                    };
+                }
+                None => return Ok(value),
+            }
+        }
+    }
+}
+
+fn binary_operator(
+    context: &LalrpopLoweringContext<'_>,
+    node: &LalrpopSyntaxNode,
+) -> LalrpopLoweringResult<BinaryOp> {
     let op = match node.text.as_deref() {
         Some("+") => BinaryOp::Add,
         Some("-") => BinaryOp::Sub,
@@ -599,11 +641,7 @@ fn lower_binary(
         Some("or") => BinaryOp::Or,
         _ => return Err(context.error(node, "unknown binary operator")),
     };
-    Ok(Expr::BinaryOp {
-        op,
-        left: Box::new(lower_expression(context, &node.children[0])?),
-        right: Box::new(lower_expression(context, &node.children[1])?),
-    })
+    Ok(op)
 }
 
 fn lower_binary_layout(
@@ -649,8 +687,10 @@ fn lower_fields(
                 .first()
                 .ok_or_else(|| context.error(field, "map field is missing its value"))?;
             let raw_key = field.text.clone().unwrap_or_default();
+            let decoded = unquote(&raw_key);
             Ok(MapExprField {
-                key: unquote(&raw_key).unwrap_or(raw_key),
+                quoted: decoded.is_some(),
+                key: decoded.unwrap_or(raw_key),
                 value: Box::new(lower_expression(context, value)?),
                 required: true,
             })
@@ -720,4 +760,24 @@ fn node_text<'a>(context: &'a LalrpopLoweringContext<'_>, node: &'a LalrpopSynta
 
 fn parse_int(text: &str) -> Option<i64> {
     crate::terlan_syntax::integer_literals::parse_integer(text)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn binary_chains_keep_associativity_precedence_and_operand_order() {
+        let expr = crate::terlan_syntax::parse_expr_as_syntax_output("8 - 3 - 2 * 4").unwrap();
+        assert_eq!(expr.operator.as_deref(), Some("-"));
+        let left = &expr.children[0];
+        let right = &expr.children[1];
+        assert_eq!(left.operator.as_deref(), Some("-"));
+        assert_eq!(right.operator.as_deref(), Some("*"));
+        let operands = left
+            .children
+            .iter()
+            .chain(&right.children)
+            .map(|expr| expr.text.as_deref().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(operands, ["8", "3", "2", "4"]);
+    }
 }

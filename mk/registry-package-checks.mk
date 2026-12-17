@@ -45,10 +45,10 @@ registry-graph-workflow-check: registry-trusted-resolution-check
 	@echo "Registry trusted whole-graph workflow passed"
 
 
-# Verifies the DB-backed Terlan Angular.ts registry frontend
+# Verifies the DB-backed registry frontend
 registry-live-frontend-check: registry-graph-workflow-check
 	@$(MAKE) -C ../terlan-registry registry-frontend-check TERLC="$(abspath $(TERLAN_BOOTSTRAP_COMPILER))"
-	@echo "Registry DB-backed Terlan Angular.ts frontend passed"
+	@echo "Registry DB-backed frontend passed"
 
 
 # Verifies the registry against an adversarial package corpus

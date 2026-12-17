@@ -1,0 +1,68 @@
+/**
+ * A case-bound argument can depend on the preceding trait provider.
+ */
+module tests.language.DeferredStateTest.
+
+import std.core.Option.{None, Option, Some}.
+
+trait Measure[Owner, State] {
+    (owner: Owner) measure(value: State): Int.
+}.
+
+struct Counter {
+    base: Int,
+}.
+
+impl Measure[Int] for Counter {
+    (counter: Counter) measure(value: Int): Int ->
+        counter.base + value.
+}.
+
+struct Switch {
+    enabled: Int,
+}.
+
+impl Measure[Bool] for Switch {
+    (toggle: Switch) measure(value: Bool): Int ->
+        if {
+            value -> toggle.enabled;
+            _ -> 0
+        }.
+}.
+
+struct Runner {
+    fallback: Int,
+}.
+
+struct Closed[S] {
+    state: S,
+}.
+
+struct Snapshot {
+    runner: Runner,
+    counter: Counter,
+    latest: Option[{Int, Closed[Int]}],
+}.
+
+(runner: Runner) execute[T: Measure[State], State](owner: T, previous: Option[Closed[State]]): Int ->
+    case previous {
+        None -> runner.fallback;
+        Some(item) -> owner.measure(item.state)
+    }.
+
+advance(snapshot: Snapshot): Int ->
+    let prior =
+        case snapshot.latest {
+            None -> None;
+            Some({_id, ledger}) -> Some(ledger)
+        };
+    snapshot.runner.execute(snapshot.counter, prior).
+
+@test
+pub absent_state_uses_fallback(): Bool ->
+    advance(Snapshot(runner = Runner(fallback = 5), counter = Counter(base = 2), latest = None)) == 5.
+
+@test
+pub present_state_uses_provider_type(): Bool ->
+    let prior = Some({3, Closed(state = 40)});
+    advance(Snapshot(runner = Runner(fallback = 5), counter = Counter(base = 2), latest = prior)) == 42.

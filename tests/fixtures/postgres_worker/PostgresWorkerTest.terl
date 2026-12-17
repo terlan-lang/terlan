@@ -5,9 +5,9 @@ module tests.fixtures.postgres_worker.PostgresWorkerTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, Result}.
+import std.core.{Error, Option, Result}.
 import std.data.Json.
-import std.db.Postgres.{Connection, Pool, connect, execute, query, query_one, transaction}.
+import std.db.Postgres.{Config, Connection, Pool, connect, execute, query, query_one, transaction}.
 import std.system.Environment.
 
 pub type Rollback = Atom["fixture.rollback"].
@@ -20,6 +20,42 @@ with_pool(body: (Pool) -> Bool): Bool ->
         _ -> false
     };
     body(pool).
+
+type Unconfigured.
+
+struct Storage {
+    #url: Option[String],
+    #open: (Config) -> Result[Pool, Error],
+}.
+
+(storage: Storage) pool(): Result[Pool, Error] ->
+    let open = storage.#open;
+    case storage.#url {
+        None -> Err(Error(Unconfigured, "Missing URL"));
+        Some(url) -> open({url: url})
+    }.
+
+(storage: Storage) can_query(): Bool ->
+    when {
+        Ok(pool) <- storage.pool();
+        Ok(Some(row)) <- pool.query_one("SELECT 1::bigint AS value", [])
+    } else {
+        _ -> false
+    };
+    row.int("value") == Ok(1).
+
+@test
+pub stored_connectors_suspend_and_resume(): Bool ->
+    let url = Environment.get("TERLAN_TEST_POSTGRES_URL");
+    let missing = Storage {#url: None, #open: connect};
+    let direct = Storage {#url: url, #open: connect};
+    let wrapped = Storage {#url: url, #open: connect};
+    (case missing.pool() {
+        Err(reason) -> reason.code == Unconfigured;
+        _ -> false
+    })
+        and direct.can_query()
+        and wrapped.can_query().
 
 @test
 pub query_parameters_and_all_row_accessors(): Bool ->
@@ -35,9 +71,9 @@ pub query_parameters_and_all_row_accessors(): Bool ->
                         and row.string("label") == Ok("terlan")
                         and row.bool("enabled") == Ok(true)
                         and (case row.json("document") {
-    Ok(document) -> Json.as_int(document) == Ok(7);
-    Err(_) -> false
-});
+                            Ok(document) -> Json.as_int(document) == Ok(7);
+                            Err(_) -> false
+                        });
                 _ -> false
             },
     ).
@@ -60,12 +96,12 @@ pub database_and_decode_errors_are_typed(): Bool ->
         (pool) ->
             execute(pool, "SELECT nonexistent_fixture_column", []).is_err()
                 and (case query_one(pool, "SELECT NULL::text AS empty, 1::bigint AS number", []) {
-    Ok(Some(row)) ->
-        row.string("empty").is_err()
-            and row.string("number").is_err()
-            and row.int("missing").is_err();
-    _ -> false
-}),
+                    Ok(Some(row)) ->
+                        row.string("empty").is_err()
+                            and row.string("number").is_err()
+                            and row.int("missing").is_err();
+                    _ -> false
+                }),
     ).
 
 commit_body(connection: Connection): Result[Int, Error] ->
@@ -85,12 +121,12 @@ pub transaction_commits_and_rolls_back_with_local_callbacks(): Bool ->
                 and transaction(pool, commit_body) == Ok(1)
                 and transaction(pool, rollback_body).is_err()
                 and (case query(pool, "SELECT number FROM source_worker_transaction ORDER BY number", []) {
-    Ok([row]) ->
-        row.int("number") == Ok(1)
-            and execute(pool, "DELETE FROM source_worker_transaction", []) == Ok(1)
-            and execute(pool, "DROP TABLE source_worker_transaction", []) == Ok(0);
-    _ -> false
-}),
+                    Ok([row]) ->
+                        row.int("number") == Ok(1)
+                            and execute(pool, "DELETE FROM source_worker_transaction", []) == Ok(1)
+                            and execute(pool, "DROP TABLE source_worker_transaction", []) == Ok(0);
+                    _ -> false
+                }),
     ).
 
 @test
@@ -99,17 +135,17 @@ pub transaction_returns_captured_managed_value(): Bool ->
     with_pool(
         (pool) ->
             transaction[String](
-    pool,
-    (connection) ->
-        case query_one(connection, "SELECT 7::bigint AS number", []) {
-            Ok(Some(row)) ->
-                case row.int("number") {
-                    Ok(7) -> Ok(captured);
-                    _ -> Err(Error(Rollback, "unexpected row"))
-                };
-            _ -> Err(Error(Rollback, "missing row"))
-        },
-) == Ok(captured),
+                pool,
+                (connection) ->
+                    case query_one(connection, "SELECT 7::bigint AS number", []) {
+                        Ok(Some(row)) ->
+                            case row.int("number") {
+                                Ok(7) -> Ok(captured);
+                                _ -> Err(Error(Rollback, "unexpected row"))
+                            };
+                        _ -> Err(Error(Rollback, "missing row"))
+                    },
+            ) == Ok(captured),
     ).
 
 pub type Indeterminate = Atom["postgres.indeterminate"].

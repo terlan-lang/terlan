@@ -534,7 +534,7 @@ fn emit_pure_tail_path(
                         .into(),
                 );
             }
-            let function_id = function_ids.get(*function).copied().ok_or_else(|| {
+            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
                 format!("error[cranelift.call_then]: native function {function} is unavailable")
             })?;
             let mut call_args = args
@@ -709,7 +709,7 @@ fn emit_pure_tail_path(
                     "error[cranelift.tail_call]: suspending function {function} entered pure lowering"
                 ).into());
             }
-            let function_id = function_ids.get(*function).copied().ok_or_else(|| {
+            let function_id = function_ids.resolve(module, *function)?.ok_or_else(|| {
                 format!("error[cranelift.tail_call]: native function {function} is unavailable")
             })?;
             let function_ref = declare_image_func_in_func(module, function_id, builder.func);

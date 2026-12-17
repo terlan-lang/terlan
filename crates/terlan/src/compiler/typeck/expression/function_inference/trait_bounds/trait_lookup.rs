@@ -229,45 +229,26 @@ pub(crate) fn trait_has_bound_implementation(
         }
     }
 
-    // Canonical interface identities and their locally imported aliases can
-    // both contribute implementations. Do not stop at an exact canonical key:
-    // doing so would hide a local `impl Show[Value]` whenever the standard
-    // interface had already registered `std.core.String.Show` candidates.
-    let mut candidates = Vec::new();
-    for (candidate, args) in ctx.trait_bound_impl_type_args {
-        if !trait_names_match(trait_name, candidate) {
-            continue;
-        }
-        for args in args {
-            if !candidates.contains(args) {
-                candidates.push(args.clone());
-            }
-        }
-    }
-    if candidates.is_empty() {
-        candidates = imported_interface_trait_bound_impls(trait_name, ctx);
-    }
-
-    let mut found = false;
-    for impl_args in &candidates {
+    let matches = |impl_args: &Vec<Type>| {
         if impl_args.len() != bound_args.len() {
-            continue;
+            return false;
         }
-
-        let expanded_impl_args = impl_args
+        let expanded = impl_args
             .iter()
             .map(|arg| expand_type_aliases(arg, ctx.aliases))
             .collect::<Vec<_>>();
-
-        if types_unify_with_renaming(bound_args, &expanded_impl_args).is_ok() {
-            found = true;
-            break;
-        }
-    }
-
-    if !found {
-        found = current_bounds_satisfy_trait_bound(trait_name, bound_args, ctx);
-    }
+        types_unify_with_renaming(bound_args, &expanded).is_ok()
+    };
+    // Existence checks may stop at the first witness. Only refinement
+    // needs every applicable provider to establish an unambiguous output.
+    let found = ctx
+        .trait_bound_impl_type_args
+        .get(trait_name)
+        .is_some_and(|local| local.iter().any(matches))
+        || current_bounds_satisfy_trait_bound(trait_name, bound_args, ctx)
+        || trait_bound_candidates(trait_name, ctx, true)
+            .iter()
+            .any(matches);
 
     if ctx.current_bounds.is_empty() {
         ctx.trait_lookup_cache
@@ -278,30 +259,74 @@ pub(crate) fn trait_has_bound_implementation(
     found
 }
 
+/// A caller may implement a trait privately for one owner and also use
+/// an imported provider for another. Both checking and refinement must see
+/// the same set of implementations, including locally renamed traits.
+pub(super) fn trait_bound_candidates(
+    trait_name: &str,
+    ctx: &ExprInferContext<'_>,
+    include_imported: bool,
+) -> BoundCandidates {
+    // The local-only view must never reuse the anchored view. Their
+    // interface evidence differs even for the same trait in one module.
+    let key = (trait_name.to_owned(), include_imported);
+    if let Some(cached) = ctx.trait_lookup_cache.borrow().candidates.get(&key) {
+        return cached.clone();
+    }
+    let mut candidates = Vec::new();
+    for (name, args) in ctx.trait_bound_impl_type_args {
+        if trait_names_match(trait_name, name) {
+            candidates.extend(args.iter().cloned());
+        }
+    }
+    if include_imported {
+        let canonical = ctx.imported_traits.get(trait_name).map(|item| {
+            crate::terlan_hir::public_type_path(&item.source_module, &item.source_name)
+        });
+        let name = canonical.as_deref().unwrap_or(trait_name);
+        if candidates.is_empty() || name.contains('.') {
+            append_interface_conformances(name, ctx, &mut candidates);
+        }
+    }
+    let mut seen = HashSet::new();
+    candidates.retain(|args| seen.insert(args.clone()));
+    let candidates = BoundCandidates::from(candidates);
+    ctx.trait_lookup_cache
+        .borrow_mut()
+        .candidates
+        .insert(key, candidates.clone());
+    candidates
+}
+
 /// Loads provider conformance facts required only by imported function bounds.
 ///
 /// Selected function imports retain declaration-site trait constraints without
 /// making that trait a callable namespace in the consumer. The ordinary method
 /// candidate map intentionally excludes those traits, so this lookup indexes
 /// their public conformance facts lazily and caches the result per module.
-pub(crate) fn imported_interface_trait_bound_impls(
+fn append_interface_conformances(
     trait_name: &str,
     ctx: &ExprInferContext<'_>,
-) -> Vec<Vec<Type>> {
-    if let Some(cached) = ctx
-        .trait_lookup_cache
-        .borrow()
-        .imported_bound_impls
-        .get(trait_name)
-        .cloned()
-    {
-        return cached;
-    }
-
-    let mut candidates = Vec::new();
+    candidates: &mut Vec<Vec<Type>>,
+) {
+    // A module's primary trait can be written as either a selected member
+    // or the module path. Only equate these when the provider declares it.
+    let primary_member = ctx.interface_map.get(trait_name).and_then(|provider| {
+        let leaf = trait_name.rsplit('.').next()?;
+        provider
+            .traits
+            .contains_key(leaf)
+            .then(|| format!("{trait_name}.{leaf}"))
+    });
+    // Most interface conformances in a large project refer to other
+    // traits. Only lex heads that could contain the requested identifier.
+    let leaf = trait_name.rsplit('.').next().unwrap_or(trait_name);
     for interface in ctx.interface_map.values() {
         for conformance in &interface.trait_conformances {
-            if !conformance.public || conformance.is_negative {
+            if !conformance.public
+                || conformance.is_negative
+                || !conformance.trait_ref.contains(leaf)
+            {
                 continue;
             }
             let Some(implemented_trait) = parse_trait_instance_from_text(&conformance.trait_ref)
@@ -315,7 +340,9 @@ pub(crate) fn imported_interface_trait_bound_impls(
                 .unwrap_or(&implemented_trait.name);
             let provider_trait = format!("{}.{}", interface.module, implemented_trait.name);
             let matches = if trait_name.contains('.') {
-                implemented_trait.name == trait_name || provider_trait == trait_name
+                implemented_trait.name == trait_name
+                    || provider_trait == trait_name
+                    || primary_member.as_deref() == Some(implemented_trait.name.as_str())
             } else {
                 implemented_trait.name == trait_name || short_name == trait_name
             };
@@ -343,17 +370,9 @@ pub(crate) fn imported_interface_trait_bound_impls(
             else {
                 continue;
             };
-            if !candidates.iter().any(|candidate| candidate == &parsed_args) {
-                candidates.push(parsed_args);
-            }
+            candidates.push(parsed_args);
         }
     }
-
-    ctx.trait_lookup_cache
-        .borrow_mut()
-        .imported_bound_impls
-        .insert(trait_name.to_string(), candidates.clone());
-    candidates
 }
 
 /// Checks whether active generic bounds satisfy a requested trait bound.

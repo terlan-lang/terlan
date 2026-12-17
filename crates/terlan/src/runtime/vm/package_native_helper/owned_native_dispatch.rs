@@ -22,6 +22,8 @@ impl Default for VmOwnedNativeDispatcher {
             postgres: VmPostgresDispatcher::default(),
             resources: resource_projection::Adapter::default(),
             workers: resource_transport::Workers::new(resource_transport::Policy {
+                request_limit: None,
+                request_use: |_| resource_transport::RequestUse::Ordinary,
                 capability: "package-native",
                 worker_class: "fast",
                 identity: "package-resource",

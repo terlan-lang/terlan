@@ -8,7 +8,10 @@ application images produced from checked compiler output.
 - Compile development builds as independently reusable module objects followed
   by one application link.
 - Compile release builds as one speed-optimized whole-application object with
-  optimized native linking.
+  optimized native linking. With explicit `--incremental`, keep both
+  optimizations and cache individual module objects under a distinct policy.
+- Share one validated application ABI and suspension analysis across module
+  workers and the dispatcher.
 - Include code-generation policy, target, ABI topology, implementation, and
   debug metadata in content-addressed cache identities.
 - Verify cached objects and images before publication or reuse.

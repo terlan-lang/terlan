@@ -213,3 +213,99 @@ pub type Host.
 "#,
     ]);
 }
+
+#[test]
+fn trait_constructor_captures_independent_imported_drivers() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module bound.App.
+import bound.Mail.{Mailer, Driver}.
+type Offline.
+type Online.
+impl Driver for Offline { (driver: Offline) deliver(n: Int): Int -> n - 1. }.
+impl Driver for Online { (driver: Online) deliver(n: Int): Int -> n + 1. }.
+pub check(): Bool ->
+    let first = Mailer(Offline, Online);
+    let second = Mailer(Online, Offline);
+    first.perform(3) == 24 and second.perform(3) == 42.
+"#,
+        r#"
+module bound.Mail.
+pub trait Driver[D] { (driver: D) deliver(n: Int): Int. }.
+pub struct Mailer { send: (Int) -> Int }.
+call(driver: Driver, n: Int): Int -> driver.deliver(n).
+pub constructor Mailer {
+    (a: Driver, b: Driver): Mailer ->
+        Mailer { send: (n: Int) -> a.deliver(n) * 10 + call(b, n) }
+}.
+pub (m: Mailer) perform(n: Int): Int ->
+    let run = m.send;
+    run(n).
+"#,
+    ]);
+}
+
+#[test]
+fn explicit_constructor_owner_leaves_the_driver_inferred() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module witness.App.
+import witness.Mail.{Driver, Mailer}.
+type Local.
+impl Driver for Local { (driver: Local) deliver(n: Int): Int -> n + 2. }.
+pub check(): Bool ->
+    let selected = Mailer[Int](Local, 40);
+    let send = selected.send;
+    send(selected.value) == 42.
+"#,
+        r#"
+module witness.Mail.
+pub trait Driver[D] { (driver: D) deliver(n: Int): Int. }.
+pub struct Mailer[T] { value: T, send: (Int) -> Int }.
+pub constructor Mailer[T] {
+    (driver: Driver, value: T): Mailer[T] ->
+        Mailer { value: value, send: (n: Int) -> driver.deliver(n) }
+}.
+"#,
+    ]);
+}
+
+#[test]
+fn imported_default_uses_provider_helper_and_respects_override() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module inherited.App.
+import inherited.Mail.{Mailer, Driver}.
+import inherited.Providers.{Offline, Online}.
+pub check(): Bool ->
+    Offline.mailer().perform(3) == 2 and Online.mailer().perform(3) == 13.
+"#,
+        r#"
+module inherited.Providers.
+import inherited.Mail.{Mailer, Driver, custom}.
+pub type Offline.
+pub type Online.
+pub impl Driver for Offline {
+    (driver: Offline) deliver(n: Int): Int -> n - 1.
+}.
+pub impl Driver for Online {
+    (driver: Online) deliver(n: Int): Int -> n + 1.
+    (driver: Online) mailer(): Mailer -> custom().
+}.
+"#,
+        r#"
+module inherited.Mail.
+pub trait Driver[D] {
+    (driver: D) deliver(n: Int): Int.
+    (driver: D) mailer(): Mailer -> transport(driver).
+}.
+pub struct Mailer { send: (Int) -> Int }.
+pub custom(): Mailer -> Mailer { send: (n: Int) -> n + 10 }.
+transport(driver: Driver): Mailer ->
+    Mailer { send: (n: Int) -> driver.deliver(n) }.
+pub (m: Mailer) perform(n: Int): Int ->
+    let run = m.send;
+    run(n).
+"#,
+    ]);
+}

@@ -814,7 +814,7 @@ pub(super) fn syntax_output_includes_struct_constructor_trait_and_template_signa
     match &output.declarations[3].payload {
         SyntaxDeclarationPayload::Template {
             name,
-            source_path,
+            source: crate::terlan_syntax::TemplateSource::SourcePath(source_path),
             props,
         } => {
             assert_eq!(name, "Page");

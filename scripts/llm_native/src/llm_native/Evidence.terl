@@ -77,7 +77,6 @@ pub gate_paths(): List[String] ->
         List.concat(
             peer_paths(),
             [
-                "docs/compiler/LLM_NATIVE_COMPILER_CONTRACT.md",
                 "scripts/llm_native/terlan.toml",
                 "scripts/llm_native/scripts/Gate.terls",
                 "scripts/llm_native/src/llm_native/Evidence.terl",
@@ -222,7 +221,13 @@ compiled_rows(rows: Json, expected_source: String, index: Int, count: Int, seen:
             _ -> let digest = text(row, "source_sha256");
             digest != ""
                 and Hash.sha256_file(source) == Ok(digest)
-                and compiled_rows(rows, expected_source, index + 1, count, seen or source == expected_source)
+                and compiled_rows(
+                    rows,
+                    expected_source,
+                    index + 1,
+                    count,
+                    seen or source == expected_source,
+                )
         }
     }.
 

@@ -381,3 +381,38 @@ fn a_failed_batch_neither_leaks_partial_writes_nor_loses_producer_results() {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+#[test]
+fn compressed_scan_reopens_every_entry_within_the_same_byte_budget() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("sources");
+    let source = "repeated syntax node ".repeat(120);
+    let cache = DiskSourceCache::open(&path, b"revision", 32, 4096).unwrap();
+    let mut scan = cache.scan();
+    for id in 0..32u8 {
+        let (_, status) = scan
+            .get_or_try_insert(&[id], source.as_bytes(), || Ok::<_, ()>(source.clone()))
+            .unwrap();
+        assert_eq!(status, CacheStatus::Miss);
+    }
+    scan.finish();
+    drop(cache);
+    let cache = DiskSourceCache::open(&path, b"revision", 32, 4096).unwrap();
+    for id in 0..32u8 {
+        let (actual, status) = value(&cache, &[id], source.as_bytes());
+        assert_eq!(status, CacheStatus::Hit);
+        assert_eq!(actual, source);
+    }
+}
+
+#[test]
+fn compressed_entries_require_one_intact_frame_with_bounded_output() {
+    let original = vec![b'a'; 4096];
+    let frame = pack(original.clone());
+    assert!(frame.len() < original.len());
+    assert!(unpack(frame.clone(), 4095).is_none());
+    assert!(unpack(frame[0..frame.len() - 1].to_vec(), 4096).is_none());
+    assert!(unpack([frame.clone(), frame.clone()].concat(), 8192).is_none());
+    assert_eq!(unpack(frame, 4096).unwrap(), original);
+    assert_eq!(unpack(original.clone(), 4096).unwrap(), original);
+}

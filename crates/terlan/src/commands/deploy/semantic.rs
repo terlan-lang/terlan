@@ -138,10 +138,23 @@ pub(super) fn build_semantic_deploy_plan(
     project_dir: &Path,
     manifest: &ProjectManifest,
 ) -> Result<SemanticDeployPlan, String> {
+    build_plan_with_workspace(project_dir, manifest, None)
+}
+
+pub(super) fn build_plan_with_workspace(
+    project_dir: &Path,
+    manifest: &ProjectManifest,
+    route_workspace: Option<&Path>,
+) -> Result<SemanticDeployPlan, String> {
     validate_semantic_target(manifest)?;
     let deployment = manifest.deployment.as_ref();
     let sources = collect_sources(project_dir, manifest)?;
-    let routes = collect_routes(project_dir, &manifest.package.name, &sources)?;
+    let routes = collect_routes(
+        project_dir,
+        &manifest.package.name,
+        &sources,
+        route_workspace,
+    )?;
     validate_health_route(deployment, &routes)?;
 
     let mut capabilities = deploy_capabilities(manifest);
@@ -428,6 +441,7 @@ fn collect_routes(
     project_dir: &Path,
     service: &str,
     sources: &[CollectedSource],
+    route_workspace: Option<&Path>,
 ) -> Result<Vec<CollectedRoute>, String> {
     let mut routes = Vec::new();
     let mut identities = BTreeMap::new();
@@ -438,17 +452,23 @@ fn collect_routes(
     if candidates.is_empty() {
         return Ok(routes);
     }
-    // Build products are temporary and never enter the deployment source inventory.
-    let workspace = tempfile::tempdir()
-        .map_err(|error| format!("cannot create deploy discovery workspace: {error}"))?;
+    // Standalone deployment planning must not write into the project.
+    let scratch;
+    let workspace = if let Some(cache) = route_workspace {
+        cache
+    } else {
+        scratch = tempfile::tempdir()
+            .map_err(|error| format!("cannot create deploy discovery workspace: {error}"))?;
+        scratch.path()
+    };
     for source in candidates {
-        let handlers = handler_routes(&project_dir.join(&source.relative_path), workspace.path())
+        let handlers = handler_routes(&project_dir.join(&source.relative_path), workspace)
             .map_err(|error| {
-            format!(
-                "error[deploy.route_evaluation]: {}: {error}",
-                source.relative_path
-            )
-        })?;
+                format!(
+                    "error[deploy.route_evaluation]: {}: {error}",
+                    source.relative_path
+                )
+            })?;
         for route in handlers {
             let identity = (route.method.clone(), route.path.clone());
             if let Some(existing) = identities.insert(identity.clone(), source.module.clone()) {

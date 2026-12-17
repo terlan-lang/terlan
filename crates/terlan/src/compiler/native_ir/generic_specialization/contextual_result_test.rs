@@ -119,3 +119,35 @@ pub check(): Bool ->
         and exact(sample) == 5.
 "#]);
 }
+
+#[test]
+fn returning_a_matched_record_widens_only_its_exact_variant() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module probe.Returned.
+import std.core.Option.{Option, Some, None}.
+import std.core.Result.{Result, Ok, Err}.
+pub type Initial.
+pub type Ready.
+pub type Stage = Initial | {Ready, Int}.
+pub struct Sample[State] { current: State, count: Int }.
+pub constructor Sample[State] {
+    (current: State, count: Int): Option[Sample[State]] ->
+        if { count < 0 -> None; _ -> Some(Sample {current: current, count: count + 1}) }
+}.
+wrap(n: Int): Result[Sample[Stage], Int] ->
+    case Sample({Ready, n}, n) {
+        None -> Err(1);
+        Some(sample) -> Ok(sample)
+    }.
+pub check(): Bool ->
+    case wrap(9) {
+        Ok(sample) -> sample.current == {Ready, 9} and sample.count == 10 and wrap(-1) == Err(1);
+        Err(_) -> false
+    }.
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+        include_str!("../../../../../../std/core/Result.terl"),
+        include_str!("../../../../../../std/core/Ordering.terl"),
+    ]);
+}

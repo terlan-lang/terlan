@@ -13,6 +13,14 @@ pub(super) fn seed(
     module: &str,
 ) {
     match value {
+        CoreExpr::Var(name) => {
+            if let Some(widened) = variables
+                .get(name)
+                .and_then(|own| stored_record::widen(value, own, expected, templates, module))
+            {
+                *value = widened;
+            }
+        }
         CoreExpr::RecordConstruct { name, fields } => {
             let signature = match expected {
                 CoreType::Struct { .. } => Some(expected.clone()),
@@ -193,19 +201,8 @@ pub(super) fn comparison_type(
     module: &str,
 ) -> Option<CoreType> {
     match (&*value, own, peer) {
-        (
-            CoreExpr::Var(_),
-            CoreType::Apply { constructor, .. },
-            CoreType::Apply {
-                constructor: expected,
-                ..
-            },
-        ) if constructor == expected
-            && own != peer
-            && !contains_implicit_generic_type(own)
-            && !contains_implicit_generic_type(peer) =>
-        {
-            *value = stored_comparison::widen(value, own, peer, templates, module)?;
+        (CoreExpr::Var(_), _, _) => {
+            *value = stored_record::widen(value, own, peer, templates, module)?;
         }
         (CoreExpr::Tuple(items), CoreType::Tuple(_), CoreType::Union(arms)) => {
             let CoreExpr::Atom(tag) = items.first()? else {

@@ -826,7 +826,12 @@ fn infer(
             declarations,
             module,
         ),
-
+        // Inlining a private factory can expose its record literal where
+        // the call used to supply a return type. Keep the declared layout
+        // so a later closure can capture a projected callback.
+        CoreExpr::RecordConstruct { name, .. } | CoreExpr::TemplateInstantiate { name, .. } => {
+            constructor_record(name, &[], declarations, module)
+        }
         CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
             let base = infer(base, variables, signatures, declarations, module)?;
             let base = match base {
@@ -911,6 +916,9 @@ fn infer(
             }
             infer(body, &variables, signatures, declarations, module)
         }
+        CoreExpr::Map(fields) => super::aggregate_types::infer_record_literal(fields, |value| {
+            infer(value, variables, signatures, declarations, module)
+        }),
         CoreExpr::List(items) if !items.is_empty() => {
             infer(&items[0], variables, signatures, declarations, module)
                 .map(|ty| CoreType::List(Box::new(ty)))

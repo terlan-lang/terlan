@@ -136,7 +136,7 @@ pub(crate) fn deserialize_json_with_depth_limit<T: DeserializeOwned>(
 /// - Counts object and array delimiters outside escaped JSON strings without
 ///   interpreting payload values; the JSON parser remains responsible for
 ///   syntax and delimiter-balance validation.
-fn validate_json_nesting_depth(bytes: &[u8]) -> Result<(), BoundaryError> {
+pub(crate) fn validate_json_nesting_depth(bytes: &[u8]) -> Result<(), BoundaryError> {
     let mut depth = 0usize;
     let mut in_string = false;
     let mut escaped = false;

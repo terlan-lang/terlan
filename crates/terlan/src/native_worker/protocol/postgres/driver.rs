@@ -19,11 +19,24 @@ enum Resource {
 #[derive(Default)]
 pub(super) struct Driver {
     resources: ResourceRegistry<Resource>,
+    // The registry issues unique, monotonic IDs across owners. Source handles
+    // expire before their last row or transaction necessarily goes away.
+    retired_pools: std::collections::BTreeSet<u64>,
     allocated: usize,
 }
 
 impl Driver {
     pub(super) fn execute(&mut self, owner: u64, operation: &str, args: &[Value]) -> Result<Value> {
+        let args = match (operation, args) {
+            (
+                "runtime.postgres.query" | "runtime.postgres.query_one",
+                [_, Value::Text(_), Value::List(_), Value::List(expired)],
+            ) => {
+                self.release_resources(owner, expired, false)?;
+                &args[..3]
+            }
+            _ => args,
+        };
         match (operation, args) {
             ("runtime.postgres.connect", [Value::Text(url)]) => {
                 self.reserve(1)?;
@@ -71,9 +84,11 @@ impl Driver {
                     .map_err(client_error)?
                 };
                 if let Err(error) = self.reserve(rows.len()) {
-                    // The command client retains decoded rows. Revoke the owner on
-                    // exhaustion so rejected queries cannot grow hidden row storage.
-                    self.resources.dispose_owner(owner);
+                    // Reclaim unpublished rows while preserving earlier handles
+                    // and the caller's ability to roll back its transaction.
+                    self.pool(owner, pool)?
+                        .discard_rows(rows)
+                        .map_err(client_error)?;
                     return Err(error);
                 }
                 Ok(Value::List(
@@ -94,6 +109,7 @@ impl Driver {
             }
             ("runtime.postgres.begin", [pool]) => {
                 let pool = handle(pool)?;
+                self.check_active(pool)?;
                 self.reserve(1)?;
                 let transaction = self.pool(owner, pool)?.begin().map_err(client_error)?;
                 self.insert(owner, Resource::Transaction(pool, transaction))
@@ -112,9 +128,11 @@ impl Driver {
                 self.resources
                     .dispose_for_owner(handle, owner)
                     .map_err(resource_error)?;
-                self.pool(owner, pool)?
-                    .finish_transaction(transaction, operation == "runtime.postgres.commit")
-                    .map_err(client_error)?;
+                let result = self
+                    .pool(owner, pool)?
+                    .finish_transaction(transaction, operation == "runtime.postgres.commit");
+                self.collect_retired(owner);
+                result.map_err(client_error)?;
                 Ok(Value::Unit)
             }
             (
@@ -159,8 +177,87 @@ impl Driver {
         }
     }
 
+    /// Validate the whole retirement batch before changing any resource.
+    /// An ordinary read can retire rows only. A transaction always ends
+    /// through its own terminal operation.
+    pub(super) fn release_resources(
+        &mut self,
+        owner: u64,
+        expired: &[Value],
+        connecting: bool,
+    ) -> Result<()> {
+        let mut handles = std::collections::BTreeMap::new();
+        let mut pools = std::collections::BTreeSet::new();
+        let mut batches = std::collections::BTreeMap::new();
+        for value in expired {
+            let handle = handle(value)?;
+            if handles.insert(handle.id, handle).is_some() {
+                return Err(shape_error());
+            }
+            let (pool, row) = match self
+                .resources
+                .get_for_owner(handle, owner)
+                .map_err(resource_error)?
+            {
+                Resource::Row(pool, row) => (*pool, *row),
+                Resource::Pool(_) if connecting => {
+                    self.check_active(handle)?;
+                    pools.insert(handle.id);
+                    continue;
+                }
+                _ => return Err(shape_error()),
+            };
+            batches
+                .entry(pool.id)
+                .or_insert_with(|| (pool, Vec::new()))
+                .1
+                .push(row);
+        }
+        for (pool, rows) in batches.into_values() {
+            self.pool(owner, pool)?
+                .discard_rows(rows)
+                .map_err(client_error)?;
+        }
+        for handle in handles.into_values() {
+            if !pools.contains(&handle.id) {
+                self.resources
+                    .dispose_for_owner(handle, owner)
+                    .map_err(resource_error)?;
+            }
+        }
+        self.retired_pools.extend(pools);
+        self.collect_retired(owner);
+        Ok(())
+    }
+
+    fn check_active(&self, pool: Handle) -> Result<()> {
+        if self.retired_pools.contains(&pool.id) {
+            return Err(error("resource.stale_handle", "pool handle has expired"));
+        }
+        Ok(())
+    }
+
+    /// Dropping the client closes its sockets. A retained row or an open
+    /// transaction pins the original client, never a replacement connection.
+    fn collect_retired(&mut self, owner: u64) {
+        if self.retired_pools.is_empty() {
+            return;
+        }
+        let pinned = self
+            .resources
+            .values_for_owner(owner)
+            .filter_map(|resource| match resource {
+                Resource::Transaction(pool, _) | Resource::Row(pool, _) => Some(pool.id),
+                Resource::Pool(_) => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        self.resources.retain_for_owner(owner, |id, _| {
+            pinned.contains(&id) || !self.retired_pools.remove(&id)
+        });
+    }
+
     fn reserve(&self, count: usize) -> Result<()> {
-        if count > 4096 - self.allocated {
+        if count > postgres::WORKER_RESOURCE_LIMIT - self.allocated {
             return Err(error(
                 "postgres.resource_limit",
                 "database resource limit reached",
@@ -197,7 +294,10 @@ impl Driver {
             .get_for_owner(handle, owner)
             .map_err(resource_error)?
         {
-            Resource::Pool(_) => Ok((handle, None)),
+            Resource::Pool(_) => {
+                self.check_active(handle)?;
+                Ok((handle, None))
+            }
             Resource::Transaction(pool, transaction) => Ok((*pool, Some(*transaction))),
             _ => Err(shape_error()),
         }

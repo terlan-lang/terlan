@@ -335,11 +335,13 @@ pub(super) fn run_terlan_vm_test_file(
                 }
             };
     }
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::project_roots();
     let compiled = match crate::commands::build::vm_artifact::compile_checked_vm_artifacts(
         path,
         &source,
         &state,
         test_target_profile_options(&state, true),
+        &mut summaries,
     ) {
         Ok(compiled) => compiled,
         Err(exit_code) => return exit_code,
@@ -393,6 +395,7 @@ pub(super) fn run_terlan_vm_test_file(
                 &state,
                 &[PathBuf::from(path)],
                 &[&compiled.core],
+                summaries,
             ) {
                 Ok(modules) => modules,
                 Err(exit_code) => return exit_code,
@@ -644,6 +647,7 @@ pub(super) fn compile_imported_std_source_core_modules(
         .first()
         .map(PathBuf::as_path)
         .unwrap_or(Path::new("."));
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
     while let Some(module) = pending.pop_front() {
         let Some(path) = imported_std_source_path(&module, test_path) else {
             continue;
@@ -665,12 +669,17 @@ pub(super) fn compile_imported_std_source_core_modules(
                 return Err(ExitCode::from(1));
             }
         };
-        let compiled = crate::commands::build::vm_artifact::compile_checked_vm_artifacts(
-            &path_text,
-            &source,
-            state,
-            test_target_profile_options(state, true),
-        )?;
+        let compiled =
+            crate::commands::build::vm_artifact::compile_checked_vm_artifacts_with_interfaces(
+                &path_text,
+                &source,
+                state,
+                test_target_profile_options(state, true),
+                crate::formal_pipeline::InterfaceInputs::linked(
+                    state.cache_dir.as_deref(),
+                    &mut summaries,
+                ),
+            )?;
         let mut core = compiled.core;
         pending.extend(
             core.imports

@@ -52,7 +52,7 @@ impl CallableTemplates {
         self.nominal_types.get(name).is_some_and(|template| {
             template.params.is_empty()
                 && matches!(&template.body, CoreType::Struct { name: owner, fields: declared }
-                    if owner == name && declared == fields)
+                    if owner == name && declared.as_ref() == fields)
         })
     }
 
@@ -99,7 +99,7 @@ impl CallableTemplates {
             return inferred;
         }
         let mut values = HashMap::new();
-        for field in declared {
+        for field in declared.iter() {
             let Some(actual) = actual.iter().find(|candidate| candidate.name == field.name) else {
                 return inferred;
             };

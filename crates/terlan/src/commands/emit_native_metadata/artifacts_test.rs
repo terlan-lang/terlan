@@ -471,8 +471,14 @@ fn compiler_native_metadata_extracts_all_rust_backed_std_operations() {
             "std.crypto.Hash",
             hash_std_source(),
             "std_crypto_hash_native_boundary",
-            5,
+            7,
             &[
+                ("hmac_sha256", 2, "std.crypto.hash.hmac_sha256"),
+                (
+                    "verify_hmac_sha256",
+                    3,
+                    "std.crypto.hash.verify_hmac_sha256",
+                ),
                 ("sha256", 1, "std.crypto.hash.sha256"),
                 ("sha256_bytes", 1, "std.crypto.hash.sha256_bytes"),
                 ("sha256_framed", 1, "std.crypto.hash.sha256_framed"),

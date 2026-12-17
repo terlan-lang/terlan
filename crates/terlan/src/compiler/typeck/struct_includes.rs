@@ -2,6 +2,12 @@
 
 use super::*;
 
+pub(crate) fn has_struct_includes(module: &SyntaxModuleOutput) -> bool {
+    module.declarations.iter().any(|declaration| {
+        matches!(&declaration.payload, SyntaxDeclarationPayload::Struct { includes, .. } if !includes.is_empty())
+    })
+}
+
 struct StructDefinition {
     parents: Vec<String>,
     fields: Vec<SyntaxStructFieldOutput>,
@@ -13,9 +19,13 @@ struct StructDefinition {
 /// carry the flattened, provider-qualified fields from their interface.
 pub(super) fn expand_syntax_struct_includes(
     module: &mut SyntaxModuleOutput,
-    resolved: &ResolvedModule,
+    imports: &HashMap<String, ImportedItem>,
+    interfaces: &HashMap<String, ModuleInterface>,
 ) -> Vec<Diagnostic> {
-    let mut diagnostics = check_syntax_struct_includes(module, resolved);
+    if !has_struct_includes(module) {
+        return Vec::new();
+    }
+    let mut diagnostics = check_syntax_struct_includes(module, imports, interfaces);
     if !diagnostics.is_empty() {
         return diagnostics;
     }
@@ -42,7 +52,7 @@ pub(super) fn expand_syntax_struct_includes(
             ))
         })
         .collect::<HashMap<_, _>>();
-    let imported = imported_struct_fields(resolved);
+    let imported = imported_struct_fields(imports, interfaces);
     let mut completed: HashMap<String, Option<Vec<SyntaxStructFieldOutput>>> = HashMap::new();
     let mut active = HashSet::new();
     let mut path = Vec::new();
@@ -140,28 +150,14 @@ pub(super) fn expand_syntax_struct_includes(
     diagnostics
 }
 
-/// Collects imported struct fields visible under local import names.
-///
-/// Inputs:
-/// - `resolved`: resolved module context with imported type items and provider
-///   interfaces.
-///
-/// Output:
-/// - Map from local imported type name to ordered syntax-output-like field
-///   metadata.
-///
-/// Transformation:
-/// - Reads public struct field signatures from the provider interface and
-///   converts them back into syntax-output field metadata with empty spans and
-///   no defaults. Qualifies provider type names while preserving generic
-///   parameters so child declarations cannot rebind inherited field types.
-pub(super) fn imported_struct_fields(
-    resolved: &ResolvedModule,
+/// Qualify inherited fields against the provider, preserving generic binders.
+fn imported_struct_fields(
+    imports: &HashMap<String, ImportedItem>,
+    interfaces: &HashMap<String, ModuleInterface>,
 ) -> HashMap<String, Vec<SyntaxStructFieldOutput>> {
     let mut structs = HashMap::new();
-
-    for (local_name, imported) in &resolved.imported_types {
-        let Some(interface) = resolved.interface_map.get(&imported.source_module) else {
+    for (local_name, imported) in imports {
+        let Some(interface) = interfaces.get(&imported.source_module) else {
             continue;
         };
         let Some(fields) = interface.struct_fields.get(&imported.source_name) else {

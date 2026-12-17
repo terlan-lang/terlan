@@ -361,10 +361,34 @@ fn infer_call_type(
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<CoreType> {
+    // A nested call can be inspected before its own rewrite. The receiver
+    // witness never occupies a user-supplied generic parameter slot.
+    let receiver = super::super::application::receiver_type_evidence(type_args);
+    let type_args = &type_args[usize::from(receiver.is_some())..];
     let direct = callable_templates(templates, module, function, args.len());
-    let fallback = if direct.is_some() {
-        Vec::new()
-    } else {
+    let mut fallback = Vec::new();
+    if direct.is_none() {
+        // A generic body can still use the checked source name after its
+        // overloads have acquired internal names. Stay within that provider
+        // before considering same-named trait operations in other modules.
+        use super::super::application::mutable_receivers::source_receiver_method_name;
+        let qualified = if function.contains('.') {
+            function.to_owned()
+        } else {
+            format!("{module}.{function}")
+        };
+        fallback.extend(
+            templates
+                .functions
+                .range((qualified.clone(), 0)..)
+                .take_while(|((name, _), _)| name.starts_with(&qualified))
+                .filter(|((name, arity), _)| {
+                    *arity == args.len() && source_receiver_method_name(name) == qualified
+                })
+                .flat_map(|(_, candidates)| candidates),
+        );
+    }
+    if direct.is_none() && fallback.is_empty() {
         // Checked generic trait calls retain their qualified trait operation
         // identity while the callable catalog contains concrete declaration-
         // site implementations. Preserve the method identity here and let
@@ -373,7 +397,7 @@ fn infer_call_type(
         let owner = function.strip_suffix(&format!(".{method}"))?;
         let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
         let suffix = format!(".{method}");
-        templates
+        fallback = templates
             .functions
             .iter()
             .filter(|((_, arity), _)| *arity == args.len())
@@ -385,8 +409,8 @@ fn infer_call_type(
                 }),
                 None => candidate.name.ends_with(&suffix),
             })
-            .collect::<Vec<_>>()
-    };
+            .collect();
+    }
     // Inference only reads signatures. Borrow candidates so a fallback
     // lookup never copies the bodies of unrelated functions of equal arity.
     let candidates = direct.into_iter().flatten().chain(fallback.iter().copied());
@@ -584,89 +608,10 @@ fn infer_generic_argument_type(
     }
 }
 
-pub(super) fn const_method_widened_fields(
-    template: &CoreFunction,
-    parameter: &CoreType,
-) -> Option<&'static [serde_json::Value]> {
-    if template.generic_bounds.iter().any(|bound| {
-        let CoreType::Apply { constructor, args } = bound else {
-            return false;
-        };
-        constructor == js_binding_registry::METHOD_APPLICATION_BOUND
-            && matches!(&args[..], [CoreType::AtomLiteral(operation), _, input, _]
-                if input == parameter && js_binding_registry::typescript_method_has_const_input(operation))
-    }) {
-        return Some(&[]);
-    }
-
-    // Generated callable results carry the same program as the argument bound.
-    template.native_operation.as_ref()?;
-    let CoreType::Apply { constructor, args } = template.core_return_type.as_ref()? else {
-        return None;
-    };
-    let [CoreType::AtomLiteral(program), CoreType::Tuple(inputs)] = args.as_slice() else {
-        return None;
-    };
-    if constructor != js_binding_registry::TYPESCRIPT_EVALUATE
-        || !matches!(inputs.as_slice(), [CoreTupleTypeElem::Type(input)] if input == parameter)
-    {
-        return None;
-    }
-    js_binding_registry::typescript_argument_widened_fields(program)
-}
-
-fn is_conditional_field_parameter(template: &CoreFunction, parameter: &CoreType) -> bool {
-    template.generic_bounds.iter().any(|bound| {
-        matches!(bound, CoreType::Apply { constructor, args }
-            if constructor == js_binding_registry::RECORD_CONDITIONAL_FIELD_TYPE_BOUND
-                && matches!(args.as_slice(), [_, _, value] if value == parameter))
-    })
-}
-
-fn infer_const_argument_type(
-    expr: &CoreExpr,
-    widened_fields: &[serde_json::Value],
-    infer_leaf: &impl Fn(&CoreExpr) -> Option<CoreType>,
-) -> Option<CoreType> {
-    match expr {
-        CoreExpr::Binary(source) => {
-            let literal = serde_json::from_str::<String>(source).ok()?;
-            Some(CoreType::Apply {
-                constructor: js_binding_registry::STRING_LITERAL.into(),
-                args: vec![CoreType::AtomLiteral(literal)],
-            })
-        }
-        CoreExpr::Map(fields) => fields
-            .iter()
-            .map(|field| {
-                let widened = widened_fields.iter().any(|key| {
-                    key.as_str()
-                        .is_some_and(|key| js_binding_registry::record_key_matches(&field.key, key))
-                });
-                let value = if widened {
-                    infer_leaf(&field.value)?
-                } else {
-                    infer_const_argument_type(&field.value, &[], infer_leaf)?
-                };
-                Some(CoreMapTypeField {
-                    key: field.key.clone(),
-                    operator: ":".into(),
-                    readonly: false,
-                    value,
-                })
-            })
-            .collect::<Option<_>>()
-            .map(CoreType::Map),
-        CoreExpr::List(items) | CoreExpr::Array(items) | CoreExpr::Tuple(items) => items
-            .iter()
-            .map(|item| {
-                infer_const_argument_type(item, &[], infer_leaf).map(CoreTupleTypeElem::Type)
-            })
-            .collect::<Option<_>>()
-            .map(CoreType::Tuple),
-        _ => infer_leaf(expr),
-    }
-}
+#[path = "inference/const_arguments.rs"]
+mod const_arguments;
+pub(super) use const_arguments::const_method_widened_fields;
+use const_arguments::{infer_const_argument_type, is_conditional_field_parameter};
 
 pub(super) fn infer_generic_argument_types(
     template: &CoreFunction,
@@ -678,7 +623,6 @@ pub(super) fn infer_generic_argument_types(
 ) -> Result<Vec<CoreType>, String> {
     let mut substitution = explicit_type_bindings(template, type_args)?;
     let mut concrete = vec![None; arguments.len()];
-
     // Function values and declared unions carry more type information than
     // constructor literals. Apply their checked signatures first so inference
     // does not depend on source argument order or narrow a union to the one
@@ -721,9 +665,10 @@ pub(super) fn infer_generic_argument_types(
         )?;
         concrete[index] = Some(inferred);
     }
-    templates.refine_generic_bounds(template, &mut substitution);
-    let mut pending = (0..arguments.len()).collect::<Vec<_>>();
+    let mut pending: Vec<_> = (0..arguments.len()).collect();
     while !pending.is_empty() {
+        // Retry deferred arguments with the previous pass's owner witnesses.
+        templates.refine_generic_bounds(template, &mut substitution);
         let mut deferred = Vec::new();
         let mut progressed = false;
         for index in pending {
@@ -733,7 +678,10 @@ pub(super) fn infer_generic_argument_types(
                 "error[native_ir.generic_signature]: generic parameter type is absent".to_string()
             })?;
             let conditional_field = is_conditional_field_parameter(template, expected);
-            if conditional_field {
+            // Earlier arguments in this pass can establish the owner of a
+            // trait. Resolve its outputs before inferring a lambda against
+            // a still-generic signature.
+            if conditional_field || matches!(argument, CoreExpr::Lam { .. }) {
                 templates.refine_generic_bounds(template, &mut substitution);
             }
             let contextual_expected = substitute(expected, &template.generic_params, &substitution);
@@ -901,7 +849,24 @@ pub(super) fn explicit_type_bindings(
     if type_args.is_empty() {
         return Ok(HashMap::new());
     }
-    if type_args.len() != template.generic_params.len() {
+    // Source constructor adapters already checked the declared owner arity.
+    // Their generated functions append clause-local witnesses for inference.
+    let constructor_witnesses = type_args.len() < template.generic_params.len()
+        && template
+            .name
+            .rsplit('.')
+            .next()
+            .is_some_and(|name| name.starts_with("$constructor_call_"))
+        && template.generic_params[type_args.len()..]
+            .iter()
+            .all(|param| {
+                template.generic_bounds.iter().any(|bound| {
+                    matches!(bound,
+                CoreType::Apply { args, .. }
+                if matches!(args.first(), Some(CoreType::Named(name)) if name == param))
+                })
+            });
+    if type_args.len() != template.generic_params.len() && !constructor_witnesses {
         return Err(format!(
             "error[native_ir.generic_arity]: `{}` expects {} type arguments, found {}",
             template.name,

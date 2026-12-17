@@ -204,11 +204,11 @@ fn repeated_generic_witness_accepts_recursive_nominal_and_struct_views() {
     let nominal = CoreType::Named(name.clone());
     let structural = CoreType::Struct {
         name,
-        fields: vec![CoreStructTypeField {
+        fields: std::sync::Arc::from([CoreStructTypeField {
             name: "children".to_string(),
             ty: CoreType::List(Box::new(nominal.clone())),
             is_private: false,
-        }],
+        }]),
     };
     let mut substitution = HashMap::new();
     unify(
@@ -233,11 +233,11 @@ fn repeated_generic_witness_accepts_public_default_nominal_path() {
     let nominal = CoreType::Named("app.Message".to_string());
     let structural = CoreType::Struct {
         name: "app.Message.Message".to_string(),
-        fields: vec![CoreStructTypeField {
+        fields: std::sync::Arc::from([CoreStructTypeField {
             name: "value".to_string(),
             ty: CoreType::Int,
             is_private: false,
-        }],
+        }]),
     };
     let mut substitution = HashMap::new();
     unify(
@@ -430,7 +430,7 @@ fn default_export_paths_preserve_the_trait_output_witness() {
 
     let record = |name: &str| CoreType::Struct {
         name: name.into(),
-        fields: vec![],
+        fields: std::sync::Arc::from([]),
     };
     assert!(equivalent_concrete_types(
         &record("input.Event.Event"),

@@ -47,5 +47,19 @@ __pycache__/
 /.idea/
 /.codex-worktrees/
 
-# Local validation output
-/docs/roadmap/evidence/
+# Workspace planning and internal reports live outside the checkout.
+/docs/roadmap/
+/ROADMAP*.md
+/benchmarks/roadmap/
+/docs/quality/*.md
+/docs/quality/RUST_STRUCTURE_CENSUS.json
+/docs/quality/RUST_CODE_QUALITY_CLOSEOUT.json
+/docs/compiler/*_SURVEY.md
+/docs/compiler/*_RELEASE_EVIDENCE.md
+/docs/compiler/LLM_NATIVE_COMPILER_CONTRACT.md
+/docs/compiler/NATIVE_OPTIMIZATIONS.md
+/docs/runtime/*_RELEASE_EVIDENCE.md
+/docs/runtime/TERLAN_SERVICE_FOUNDATION.md
+/docs/runtime/SINGLE_EXECUTABLE_SPEC.md
+/docs/runtime/VM_COVERAGE_CLASSIFICATION.json
+/.github/CI.md

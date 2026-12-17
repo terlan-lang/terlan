@@ -42,6 +42,7 @@ mod aggregate_types;
 #[cfg(test)]
 mod aot3_conformance_test;
 mod application;
+pub(crate) use application::{FunctionReuse, LoweringProofs};
 mod application_admission;
 #[cfg(test)]
 #[path = "native_ir/application_admission_test.rs"]
@@ -179,6 +180,7 @@ mod log_library_test;
 #[cfg(test)]
 #[path = "native_ir/projected_option_test.rs"]
 mod projected_option_test;
+mod reuse_encoding;
 #[cfg(test)]
 #[path = "native_ir/scalar_library_test.rs"]
 mod scalar_library_test;
@@ -422,9 +424,8 @@ use constructors::NativeConstructorLayouts;
 pub(crate) use cranelift::emit_native_application_object;
 #[cfg(feature = "native-codegen")]
 pub(crate) use cranelift::{
-    emit_native_application_dispatch_object_with_policy, emit_native_application_object_for_isa,
-    emit_native_application_object_with_policy, emit_native_module_object_with_policy,
-    native_application_abi_fingerprint,
+    emit_native_application_object_for_isa, emit_native_application_object_with_policy,
+    NativeUnitPlan,
 };
 #[cfg(test)]
 use expression::infer_native_type;

@@ -3,6 +3,7 @@
  */
 module release_closeout.Examples.
 
+import release_closeout.Diagnostics.{rejects}.
 import release_closeout.Support.
 import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
@@ -145,11 +146,11 @@ specialized_commands(candidate: Candidate): List[CommandResult] ->
     let debug = write_example(candidate, "debugger", source("examples.Debugger", "pub main(): Int -> 42."));
     let script = Support.child(candidate.workspace, "debugger/session.terldbg");
     let _script = File.write_text(script, "run\nbt\nquit\n");
-    let angular =
+    let browser =
         write_example(
             candidate,
-            "angular-facade",
-            source("examples.AngularFacade", "pub add(left: Int, right: Int): Int -> left + right."),
+            "browser-module",
+            source("examples.BrowserModule", "pub add(left: Int, right: Int): Int -> left + right."),
         );
     let http =
         write_example(
@@ -182,10 +183,10 @@ specialized_commands(candidate: Candidate): List[CommandResult] ->
         ),
         Support.run(
             candidate,
-            "angular-facade",
+            "browser-module",
             "terlc",
-            ["build", angular, "--target", "js.browser"],
-            Support.child(candidate.workspace, "angular-facade"),
+            ["build", browser, "--target", "js.browser"],
+            Support.child(candidate.workspace, "browser-module"),
         ),
         Support.run(
             candidate,
@@ -331,7 +332,31 @@ pub check(root: String): Bool ->
                         Support.candidate_identity_holds(candidate)
                             and reproducible
                             and Support.all_succeeded(commands)
-                            and all_failed_with_diagnostics(negatives);
+                            and all_failed_with_diagnostics(negatives)
+                            and rejects(
+                                candidate,
+                                Support.child(
+                                    candidate.workspace,
+                                    "missing-import/ExampleTest.terl",
+                                ),
+                                "type_error",
+                                "cannot resolve module",
+                            )
+                            and rejects(
+                                candidate,
+                                Support.child(
+                                    candidate.workspace,
+                                    "unsupported-syntax/ExampleTest.terl",
+                                ),
+                                "parse_error",
+                                "unexpected token",
+                            )
+                            and rejects(
+                                candidate,
+                                Support.child(candidate.workspace, "wrong-module-path"),
+                                "module_layout_error",
+                                "does not match source path",
+                            );
                     let cleaned = Support.cleanup(candidate, true);
                     let passed = validated and cleaned;
                     let written =

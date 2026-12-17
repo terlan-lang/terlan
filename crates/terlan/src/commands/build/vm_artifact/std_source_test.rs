@@ -1,5 +1,6 @@
 //! Adjacent behavioral tests; module identity and assertions are preserved.
 
+use super::super::compile::compile_vm_module;
 use super::*;
 use crate::support::test_fs;
 use std::fs;

@@ -178,7 +178,7 @@ impl DiskSourceCache {
         if serde_json::to_writer(&mut encoded, &value).is_ok()
             && serde_json::from_slice::<T>(&encoded.bytes).is_ok_and(|decoded| decoded == value)
         {
-            publish(key, Some(encoded.bytes));
+            publish(key, Some(pack(encoded.bytes)));
         }
         Ok((value, CacheStatus::Miss))
     }
@@ -192,7 +192,7 @@ impl DiskSourceCache {
         if artifact_checksum(key, &payload).as_slice() != checksum {
             return None;
         }
-        serde_json::from_slice(&payload).ok()
+        serde_json::from_slice(&unpack(payload, limit)?).ok()
     }
 
     /// Keep transactions short. No SQL lock spans a producer, a validation
@@ -317,6 +317,34 @@ impl DiskSourceScan<'_> {
     pub fn finish(mut self) {
         self.flush();
     }
+}
+
+// JSON never starts with the Zstandard magic number. Small or incompressible
+// artifacts stay in their original format, including existing cache entries.
+fn pack(raw: Vec<u8>) -> Vec<u8> {
+    if raw.len() >= 1024 {
+        if let Ok(frame) = zstd::bulk::compress(&raw, 1) {
+            if frame.len() < raw.len() {
+                return frame;
+            }
+        }
+    }
+    raw
+}
+
+fn unpack(payload: Vec<u8>, limit: usize) -> Option<Vec<u8>> {
+    if !payload.starts_with(&zstd::zstd_safe::MAGICNUMBER.to_le_bytes()) {
+        return Some(payload);
+    }
+    let size = usize::try_from(zstd::zstd_safe::get_frame_content_size(&payload).ok()??).ok()?;
+    if size > limit || zstd::zstd_safe::find_frame_compressed_size(&payload).ok()? != payload.len()
+    {
+        return None;
+    }
+    let mut decoder = zstd::bulk::Decompressor::new().ok()?;
+    decoder.window_log_max(MAX_ENTRY_BYTES.ilog2()).ok()?;
+    let raw = decoder.decompress(&payload, size).ok()?;
+    (raw.len() == size).then_some(raw)
 }
 
 fn artifact_checksum(key: &Key, payload: &[u8]) -> Key {

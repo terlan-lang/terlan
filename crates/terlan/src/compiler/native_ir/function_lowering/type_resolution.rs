@@ -151,7 +151,7 @@ fn resolve_constructor_types(ty: &mut CoreType, constructors: &NativeConstructor
             });
         }
         CoreType::List(item) => resolve_constructor_types(item, constructors),
-        CoreType::Struct { fields, .. } => fields
+        CoreType::Struct { fields, .. } => std::sync::Arc::make_mut(fields)
             .iter_mut()
             .for_each(|field| resolve_constructor_types(&mut field.ty, constructors)),
         CoreType::Map(fields) => fields

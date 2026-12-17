@@ -76,27 +76,27 @@ pub durable_restart(path: String): Bool ->
                     let restored = Message.unwrap[Int](Process.receive[Int]());
                     let evidence =
                         (when {
-    Ok(snapshot) <- Supervisor.snapshot(root);
-    [event] <- snapshot.restart_history
-} else {
-    _ -> false
-};
-snapshot.running
-    and original != replacement
-    and event.child_id == 1
-    and event.old_process_id != event.new_process_id
-    and event.new_process_id > 0
-    and event.restart_count == 1
-    and event.outcome == "Restarted");
+                            Ok(snapshot) <- Supervisor.snapshot(root);
+                            [event] <- snapshot.restart_history
+                        } else {
+                            _ -> false
+                        };
+                        snapshot.running
+                            and original != replacement
+                            and event.child_id == 1
+                            and event.old_process_id != event.new_process_id
+                            and event.new_process_id > 0
+                            and event.restart_count == 1
+                            and event.outcome == "Restarted");
                     let stopped =
                         (when {
-    Ok(_) <- Supervisor.stop_child[Process[Int]](root, spec);
-    Ok(snapshot) <- Supervisor.snapshot(root);
-    [child] <- snapshot.children
-} else {
-    _ -> false
-};
-child.running == false and child.pending_restart == false);
+                            Ok(_) <- Supervisor.stop_child[Process[Int]](root, spec);
+                            Ok(snapshot) <- Supervisor.snapshot(root);
+                            [child] <- snapshot.children
+                        } else {
+                            _ -> false
+                        };
+                        child.running == false and child.pending_restart == false);
                     committed == 41 and restored == 42 and evidence and stopped;
                 Err(_) -> false
             };
@@ -246,15 +246,21 @@ pub stopping_during_backoff_prevents_a_replacement(): Bool ->
         and child.pending_restart == false
         and snapshot.restart_history.is_empty().
 
+/**
+ * A receive can acknowledge cancellation immediately. Check liveness before
+ * requesting shutdown and verify that no replacement appears at the deadline.
+ */
 @test
-pub shutdown_deadline_terminates_a_blocked_child(): Bool ->
+pub shutdown_stops_a_blocked_child_by_the_deadline(): Bool ->
     let root = Supervisor.root(708, OneForOne, 3, 100);
     let spec = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](705), Permanent, 0, 0, 0, 2);
     when {
         Ok(_) <- Supervisor.start_child[Int](root, spec);
-        Ok(_) <- Supervisor.stop_child[Int](root, spec);
         Ok(before) <- Supervisor.snapshot(root);
-        [pending] <- before.children
+        [live] <- before.children;
+        Ok(_) <- Supervisor.stop_child[Int](root, spec);
+        Ok(requested) <- Supervisor.snapshot(root);
+        [child] <- requested.children
     } else {
         _ -> false
     };
@@ -265,7 +271,13 @@ pub shutdown_deadline_terminates_a_blocked_child(): Bool ->
     } else {
         _ -> false
     };
-    pending.running and stopped.running == false and stopped.shutdown_timeout == 2.
+    live.running
+        and child.pending_restart == false
+        and stopped.running == false
+        and stopped.pending_restart == false
+        and stopped.shutdown_timeout == 2
+        and observed.running
+        and observed.restart_history.is_empty().
 
 @test
 pub intensity_exhaustion_cancels_other_pending_restarts(): Bool ->

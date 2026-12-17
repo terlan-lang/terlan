@@ -108,6 +108,8 @@ pub mod ffi {
             result: *mut TerlanLibpqResult,
             column: i64,
         ) -> i32;
+        /// Invokes the raw `terlan_libpq_result_select_sqlstate` C ABI symbol.
+        pub fn terlan_libpq_result_select_sqlstate(result: *mut TerlanLibpqResult) -> i32;
         /// Invokes the raw `terlan_libpq_result_select_value` C ABI symbol.
         pub fn terlan_libpq_result_select_value(
             result: *mut TerlanLibpqResult,
@@ -369,6 +371,14 @@ impl QueryResult {
             unsafe { ffi::terlan_libpq_result_column_count(self.raw.as_ptr(), &mut out_out_count) };
         check_status("postgres.libpq.result.column_count", status, 0)?;
         Ok(out_out_count)
+    }
+
+    /// Copies the five-byte SQLSTATE into adapter scratch storage.
+    pub fn select_sqlstate(&mut self) -> Result<(), CAbiError> {
+        // SAFETY: generated arguments follow the reviewed ownership metadata.
+        let status = unsafe { ffi::terlan_libpq_result_select_sqlstate(self.raw.as_ptr()) };
+        check_status("postgres.libpq.result.select_sqlstate", status, 0)?;
+        Ok(())
     }
 
     /// Selects and copies one field name into adapter scratch storage.

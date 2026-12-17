@@ -48,6 +48,9 @@ pub(in crate::commands::build::vm_artifact) fn compile_rooted_native_application
     crate::compiler::native_ir::prune_application_to_function_roots(&mut rooted, roots)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
     mark("root-pruning");
+    release_frontend_binding_evidence(&mut rooted, trace_timings);
+    let sites = OperationSites::extract(&mut rooted);
+    let ir = lowering_cache(reuse.as_ref(), &rooted);
     let rooted = rooted.iter().collect::<Vec<_>>();
     let application_identity = application_identity(roots)?;
     let image = compile_native_application_image_with_identity(NativeApplicationCompileRequest {
@@ -59,6 +62,8 @@ pub(in crate::commands::build::vm_artifact) fn compile_rooted_native_application
         policy,
         incremental,
         application_identity: Some(application_identity),
+        ir,
+        sites: Some(sites),
     })?;
     if let (Some(reuse), Some(image)) = (&reuse, &image) {
         reuse.publish(image);
@@ -115,6 +120,8 @@ pub(in crate::commands::build::vm_artifact) fn compile_owned_rooted_native_appli
     mark("owned-root-pruning");
     release_frontend_binding_evidence(&mut cores, trace_timings);
     mark("owned-release-evidence");
+    let sites = OperationSites::extract(&mut cores);
+    let ir = lowering_cache(reuse.as_ref(), &cores);
     let application_identity = application_identity(roots)?;
     let image = compile_native_application_image_with_identity(NativeApplicationCompileRequest {
         vm_dir,
@@ -125,11 +132,24 @@ pub(in crate::commands::build::vm_artifact) fn compile_owned_rooted_native_appli
         policy,
         incremental,
         application_identity: Some(application_identity),
+        ir,
+        sites: Some(sites),
     })?;
     if let (Some(reuse), Some(image)) = (&reuse, &image) {
         reuse.publish(image);
     }
     Ok(image)
+}
+
+/// At this point the graph is fully checked, rooted and independent of
+/// physical source coordinates. The full image stamp was checked earlier.
+fn lowering_cache<'a>(
+    reuse: Option<&'a super::super::core_reuse::CoreReuse>,
+    cores: &[CoreModule],
+) -> Option<(&'a IrReuse, String)> {
+    let cache = &reuse?.ir;
+    let identity = super::super::core_reuse::checked_modules_digest(cores.iter()).ok()?;
+    Some((cache, identity))
 }
 
 fn application_identity(roots: &[(String, String, usize)]) -> Result<&str, BuildOneError> {

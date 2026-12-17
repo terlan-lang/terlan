@@ -30,7 +30,7 @@ pub(super) fn check_trait_impl_methods(
             &method.name,
             trait_inheritance_cache,
         );
-        let Some(scheme) = function_decl_to_scheme(
+        let Some((scheme, binders)) = function_decl_with_binders(
             &method
                 .params
                 .iter()
@@ -77,6 +77,7 @@ pub(super) fn check_trait_impl_methods(
                 params: &method.params,
                 clauses: &method.clauses,
                 scheme: &scheme,
+                binders: &binders,
                 fallback_span: method.span.into(),
                 requires_pure_body: requires_trait_purity,
                 requires_trait_purity,

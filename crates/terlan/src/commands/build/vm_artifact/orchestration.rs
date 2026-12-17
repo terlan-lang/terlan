@@ -96,7 +96,8 @@ pub(crate) fn compile_serve_application(
             web_root.display()
         ));
     }
-    compile_application_from_root(web_root, &source_root, expected_module)
+    let roots = super::super::terlan_vm_source_roots_for_directory(&source_root)?;
+    compile_application_from_root(web_root, &source_root, expected_module, &roots)
 }
 
 /// Compiles a source module for tooling without imposing serving output layout.
@@ -107,7 +108,11 @@ pub(crate) fn compile_source_application(
     expected_module: &str,
 ) -> Result<CompiledServeApplication, String> {
     let source_root = application_source_root(source_path, expected_module)?;
-    compile_application_from_root(workspace, &source_root, expected_module)
+    let roots = super::super::directory_source_roots(
+        &source_root,
+        super::super::project_roots::resolve_project_source_roots,
+    )?;
+    compile_application_from_root(workspace, &source_root, expected_module, &roots)
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -115,8 +120,8 @@ fn compile_application_from_root(
     web_root: &std::path::Path,
     source_root: &std::path::Path,
     expected_module: &str,
+    source_roots: &[super::super::source_roots::SourceRootBuildUnit],
 ) -> Result<CompiledServeApplication, String> {
-    let source_roots = super::super::terlan_vm_source_roots_for_directory(source_root)?;
     let state = CliState {
         out_dir: web_root.join(".terlan").join("serve-build"),
         cache_dir: Some(web_root.join(".terlan").join("serve-compiler")),
@@ -124,7 +129,7 @@ fn compile_application_from_root(
         native_policy: crate::validation::native_policy::NativePolicy::NativeBoundaryOptional,
         ..CliState::default()
     };
-    let (paths, state) = super::super::prepare_source_roots_build(&source_roots, &state)
+    let (paths, state) = super::super::prepare_source_roots_build(source_roots, &state)
         .map_err(|status| format!("serve application preparation failed with {status:?}"))?;
     let mut modules =
         super::application_closure::compile_application_closure(&paths, expected_module, &state)
@@ -213,21 +218,29 @@ fn compile_application_from_root(
 /// those directories are not compiler inputs and must not change image bytes.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 fn stable_serve_debug_source_path(source_root: &std::path::Path, source_path: &str) -> String {
-    std::path::Path::new(source_path)
-        .strip_prefix(source_root)
-        .ok()
-        .map(|relative| {
-            relative
-                .components()
-                .filter_map(|component| match component {
-                    std::path::Component::Normal(part) => Some(part.to_string_lossy()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("/")
-        })
-        .filter(|relative| !relative.is_empty())
-        .unwrap_or_else(|| source_path.to_string())
+    // Discovery and packaging can supply different spellings of the same
+    // project root. Compare both paths in the same coordinate system without
+    // following symlinks or discarding a parent component of an external file.
+    let (Ok(root), Ok(path)) = (
+        std::path::absolute(source_root),
+        std::path::absolute(source_path),
+    ) else {
+        return source_path.to_owned();
+    };
+    let Ok(relative) = path.strip_prefix(root) else {
+        return source_path.to_owned();
+    };
+    let mut parts = Vec::new();
+    for component in relative.components() {
+        let std::path::Component::Normal(part) = component else {
+            return source_path.to_owned();
+        };
+        parts.push(part.to_string_lossy());
+    }
+    if parts.is_empty() {
+        return source_path.to_owned();
+    }
+    parts.join("/")
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -458,6 +471,14 @@ fn write_vm_application_artifacts(
         .into_iter()
         .map(|module| (module.compiled.core, module.native_debug))
         .unzip();
+    if state.trace_invalidation {
+        for (index, core) in cores.iter().enumerate() {
+            eprintln!(
+                "terlc invalidation: vm.order index={index} module={}",
+                core.module
+            );
+        }
+    }
     native_image::compile_owned_rooted_native_application_image(
         &vm_dir,
         &native_cache_root,

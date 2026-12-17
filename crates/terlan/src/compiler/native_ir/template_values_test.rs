@@ -161,6 +161,60 @@ fn checked_template_instantiation_lowers_to_context_escape_operations() {
 }
 
 #[test]
+fn imported_template_slot_uses_the_selected_struct_even_with_a_namesake() {
+    let provider = |name: &str, field: &str| {
+        let syntax = parse_module_as_syntax_output(&format!(
+            "module app.{name}.\npub struct Item {{ {field}: String }}.\n"
+        ))
+        .expect("parse row provider");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        lower_syntax_module_output_to_core(&syntax, &resolved)
+    };
+    let mut view = template_core();
+    view.imports.push(CoreImport {
+        module: "app.Catalog.Item".into(),
+        kind: CoreImportKind::Module,
+    });
+    view.templates.push(render_plan(
+        "Row",
+        vec![CoreTemplateProp {
+            name: "item".into(),
+            ty: CoreType::Named("Item".into()),
+            default: None,
+        }],
+        vec![],
+        vec![crate::terlan_html::HtmlNode::Slot(
+            crate::terlan_html::HtmlSlot::dotted("item.title"),
+        )],
+    ));
+    instantiate(
+        &mut view,
+        "Row",
+        vec![CoreRecordExprField {
+            key: "item".into(),
+            required: true,
+            value: CoreExpr::Var("row".into()),
+        }],
+    );
+    let mut cores = [
+        provider("Other", "unrelated"),
+        provider("Catalog", "title"),
+        view,
+    ];
+    super::nominal_identity::qualify_application_nominal_types(&mut cores);
+    let types = super::template_values::application_types(&cores);
+    let mut wrong = cores[2].clone();
+    wrong.templates[0].props[0].ty = CoreType::Named("app.Other.Item".into());
+    assert!(super::template_values::lower_with_types(&mut wrong, &types)
+        .unwrap_err()
+        .contains("no checked field `title`"));
+    super::template_values::lower_with_types(&mut cores[2], &types).expect("imported row field");
+    assert!(body(&mut cores[2])
+        .contract_text()
+        .contains("render_text_string"));
+}
+
+#[test]
 fn template_instantiation_without_a_checked_plan_fails_closed() {
     let mut core = template_core();
     *body(&mut core) = CoreExpr::TemplateInstantiate {
@@ -246,11 +300,11 @@ fn malformed_checked_template_surface_has_stable_typed_diagnostics() {
             name: "user".to_string(),
             ty: CoreType::Struct {
                 name: "User".to_string(),
-                fields: vec![crate::terlan_typeck::CoreStructTypeField {
+                fields: std::sync::Arc::from([crate::terlan_typeck::CoreStructTypeField {
                     name: "name".to_string(),
                     ty: CoreType::String,
                     is_private: false,
-                }],
+                }]),
             },
             default: None,
         }],

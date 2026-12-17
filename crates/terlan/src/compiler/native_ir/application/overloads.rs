@@ -12,7 +12,7 @@ use patterns::bind_pattern_type;
 mod trait_methods;
 mod type_scoring;
 use callable_lookup::{
-    collect_callable_signatures, local_overload_candidates, lookup_call_return,
+    collect_callable_signatures, local_overload_candidates, lookup_signature, resolve_call_result,
     specialize_callable_result, CallableSignatures,
 };
 pub(crate) use selected_imports::resolve as resolve_selected_imports;
@@ -301,11 +301,7 @@ fn rewrite_expr(
         } => {
             let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            if let Some(receiver) = take_receiver_type_evidence(type_args) {
-                if let Some(first) = argument_types.first_mut() {
-                    *first = Some(receiver);
-                }
-            }
+            type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
             if function == "IndexGet.get_at" && args.len() == 2 {
@@ -331,6 +327,14 @@ fn rewrite_expr(
                     current_module,
                     aliases,
                 )?;
+                callable_lookup::retain_callback_types(
+                    &selected.parameters,
+                    args,
+                    &mut argument_types,
+                    current_module,
+                    environment,
+                    returns,
+                );
                 let result = Some(specialize_callable_result(
                     &selected.parameters,
                     &selected.result,
@@ -357,13 +361,25 @@ fn rewrite_expr(
                 }
                 result
             } else {
-                lookup_call_return(
+                let signature = lookup_signature(current_module, function, args.len(), returns);
+                if let Some(signature) = signature {
+                    callable_lookup::retain_callback_types(
+                        &signature.parameters,
+                        args,
+                        &mut argument_types,
+                        current_module,
+                        environment,
+                        returns,
+                    );
+                }
+                resolve_call_result(
+                    signature,
+                    args,
+                    &mut argument_types,
                     current_module,
-                    function,
-                    args.len(),
-                    &argument_types,
-                    returns,
-                )
+                    groups,
+                    aliases,
+                )?
             }
         }
         CoreExpr::RemoteCall {
@@ -374,11 +390,7 @@ fn rewrite_expr(
         } => {
             let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            if let Some(receiver) = take_receiver_type_evidence(type_args) {
-                if let Some(first) = argument_types.first_mut() {
-                    *first = Some(receiver);
-                }
-            }
+            type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
             if let Some(candidates) = groups.get(&(module.clone(), function.clone(), args.len())) {
                 let selected = select_candidate(
                     candidates,
@@ -387,6 +399,14 @@ fn rewrite_expr(
                     current_module,
                     aliases,
                 )?;
+                callable_lookup::retain_callback_types(
+                    &selected.parameters,
+                    args,
+                    &mut argument_types,
+                    current_module,
+                    environment,
+                    returns,
+                );
                 function.clone_from(&selected.internal_name);
                 module.clone_from(&selected.module);
                 Some(specialize_callable_result(
@@ -396,16 +416,25 @@ fn rewrite_expr(
                     &argument_types,
                 ))
             } else {
-                returns
-                    .get(&(module.clone(), function.clone(), args.len()))
-                    .map(|signature| {
-                        specialize_callable_result(
-                            &signature.parameters,
-                            &signature.result,
-                            &signature.generic_params,
-                            &argument_types,
-                        )
-                    })
+                let signature = returns.get(&(module.clone(), function.clone(), args.len()));
+                if let Some(signature) = signature {
+                    callable_lookup::retain_callback_types(
+                        &signature.parameters,
+                        args,
+                        &mut argument_types,
+                        current_module,
+                        environment,
+                        returns,
+                    );
+                }
+                resolve_call_result(
+                    signature,
+                    args,
+                    &mut argument_types,
+                    current_module,
+                    groups,
+                    aliases,
+                )?
             }
         }
         CoreExpr::Let { bindings, body } => {
@@ -575,15 +604,24 @@ fn rewrite_expr(
                 .or_else(|| Some(CoreType::Named(constructor.clone())))
         }
         CoreExpr::RecordConstruct { name, fields } => {
-            rewrite_fields(
-                fields,
-                current_module,
-                environment,
-                groups,
-                returns,
-                aliases,
-            )?;
-            Some(CoreType::Named(name.clone()))
+            let declaration = aliases.get(name).filter(|alias| !alias.params.is_empty());
+            let mut actuals = Vec::new();
+            for field in fields {
+                let actual = rewrite_expr(
+                    &mut field.value,
+                    current_module,
+                    environment,
+                    groups,
+                    returns,
+                    aliases,
+                )?;
+                if declaration.is_some() {
+                    actuals.push((field.key.as_str(), actual));
+                }
+            }
+            declaration
+                .and_then(|decl| type_scoring::record_application(name, decl, &actuals))
+                .or_else(|| Some(CoreType::Named(name.clone())))
         }
         CoreExpr::TemplateInstantiate { fields, .. } => {
             rewrite_fields(
@@ -647,7 +685,7 @@ fn rewrite_expr(
                 returns,
                 aliases,
             )?;
-            None
+            Some(call.return_type.clone())
         }
         CoreExpr::MutableReceiverCall { receiver, args, .. } => {
             rewrite_expr(
@@ -679,25 +717,31 @@ fn rewrite_expr(
             guards,
             ..
         } => {
+            let mut locals = environment.clone();
             for generator in generators {
-                rewrite_expr(
+                let source = rewrite_expr(
                     &mut generator.source,
                     current_module,
-                    environment,
+                    &mut locals,
                     groups,
                     returns,
                     aliases,
                 )?;
+                super::super::collection_intrinsic_specialization::bind_generator(
+                    &generator.pattern,
+                    source.as_ref(),
+                    &mut locals,
+                );
             }
             rewrite_items(
                 guards,
                 current_module,
-                environment,
+                &mut locals,
                 groups,
                 returns,
                 aliases,
             )?;
-            rewrite_expr(expr, current_module, environment, groups, returns, aliases)?
+            rewrite_expr(expr, current_module, &mut locals, groups, returns, aliases)?
                 .map(|item| CoreType::List(Box::new(item)))
         }
         CoreExpr::ConstructorChain { args, record, .. } => {
@@ -882,15 +926,21 @@ fn common_type(types: &[Option<CoreType>]) -> CoreType {
     }
 }
 
-pub(in crate::compiler::native_ir) fn take_receiver_type_evidence(
-    type_args: &mut Vec<CoreType>,
-) -> Option<CoreType> {
+/// Receiver dispatch prefixes the type arguments with a private witness.
+/// Contextual inference borrows this prefix before rewriting consumes it.
+pub(in crate::compiler::native_ir) fn receiver_type_evidence(
+    type_args: &[CoreType],
+) -> Option<&CoreType> {
     let CoreType::Apply { constructor, args } = type_args.first()? else {
         return None;
     };
-    if constructor != RECEIVER_TYPE_EVIDENCE || args.len() != 1 {
-        return None;
-    }
+    (constructor == RECEIVER_TYPE_EVIDENCE && args.len() == 1).then(|| &args[0])
+}
+
+pub(in crate::compiler::native_ir) fn take_receiver_type_evidence(
+    type_args: &mut Vec<CoreType>,
+) -> Option<CoreType> {
+    receiver_type_evidence(type_args)?;
     let CoreType::Apply { mut args, .. } = type_args.remove(0) else {
         unreachable!("checked receiver evidence shape changed")
     };

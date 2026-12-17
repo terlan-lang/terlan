@@ -27,6 +27,8 @@ pub(super) fn materialize(
         constructors.retain(|constructor| constructor.name != *name);
         for (index, clause) in clauses.iter().enumerate() {
             let function = format!("$constructor_{name}_{index}");
+            let callable_params =
+                crate::terlan_typeck::declarations::constructor_binders(generic_params, clause);
             let params = clause
                 .params
                 .iter()
@@ -44,7 +46,8 @@ pub(super) fn materialize(
                     generated.push(callable(
                         declaration,
                         &default_name,
-                        generic_params,
+                        &callable_params,
+                        &clause.parameter_bounds,
                         params[..index].to_vec(),
                         parameter.annotation.clone(),
                         body.clone(),
@@ -84,7 +87,8 @@ pub(super) fn materialize(
             generated.push(callable(
                 declaration,
                 &function,
-                generic_params,
+                &callable_params,
+                &clause.parameter_bounds,
                 params,
                 clause.return_type.clone(),
                 clause.body.clone(),
@@ -197,6 +201,7 @@ fn callable(
     declaration: &SyntaxDeclarationOutput,
     name: &str,
     generic_params: &[String],
+    bounds: &[(usize, String)],
     params: Vec<SyntaxParamOutput>,
     return_type: SyntaxTypeOutput,
     body: SyntaxExprOutput,
@@ -225,7 +230,7 @@ fn callable(
             return_type,
             is_public: false,
             is_macro: false,
-            generic_bounds: Vec::new(),
+            generic_bounds: bounds.iter().map(|(_, bound)| bound.clone()).collect(),
             clauses: vec![crate::terlan_syntax::SyntaxFunctionClauseOutput {
                 patterns,
                 guard: None,

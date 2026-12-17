@@ -7,6 +7,7 @@ use super::*;
 /// checker as ordinary function calls.
 pub(in super::super) fn infer_generic_struct_construction(
     name: &str,
+    type_args: &[SyntaxTypeOutput],
     arguments: &[(String, Type)],
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -72,11 +73,10 @@ pub(in super::super) fn infer_generic_struct_construction(
         bounds: scheme.bounds.clone(),
     };
     Some(
-        infer_function_with_bounds(&callable, Some(name), &args, ctx, subst).unwrap_or_else(
-            |message| {
+        infer_function_with_explicit_type_args(&callable, Some(name), &args, type_args, ctx, subst)
+            .unwrap_or_else(|message| {
                 errors.push(message);
                 Type::Dynamic
-            },
-        ),
+            }),
     )
 }

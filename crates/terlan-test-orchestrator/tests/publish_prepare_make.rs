@@ -278,6 +278,7 @@ fn fixture() -> Fixture {
     let recipe =
         "\t@TERLAN_PREPARE_STAGE=$@ \"$(FIXTURE_CHILD)\" --exact publish_prepare_make::preparation_leaf --nocapture\n";
     for stage in [
+        "release-first-party-grammar-check",
         "publish-source-preflight",
         "terlan-compiler-bootstrap",
         "release-version-metadata-check",

@@ -529,10 +529,6 @@ while IFS= read -r path; do
       # Parser/phase and Rust fixture owners check these exact inputs, including
       # malformed syntax. Keep style selection aligned with ci.TerlanStyle.
       ;;
-    docs/roadmap/evidence/*)
-      # Historical snapshots include deliberately invalid sources and retain
-      # recorded byte identities; their owning evidence checks validate them.
-      ;;
     scripts/git_hooks/scripts/Plan.terls)
       # This bootstrap planner is executed before this point and deliberately
       # stays parseable by both the previous and candidate compiler syntax.

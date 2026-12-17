@@ -90,7 +90,7 @@ fn tuple_fallbacks_are_disjoint_from_concrete_non_product_values() {
         CoreType::List(Box::new(CoreType::Int)),
         CoreType::Struct {
             name: "Encoding".into(),
-            fields: vec![],
+            fields: std::sync::Arc::from([]),
         },
         CoreType::Map(vec![]),
         CoreType::Arrow {
@@ -353,11 +353,11 @@ fn nested_case_projects_only_the_exact_instantiated_record() {
         body: vec![],
         core_body: Some(CoreType::Struct {
             name: page(CoreType::Int).contract_text(),
-            fields: vec![CoreStructTypeField {
+            fields: std::sync::Arc::from([CoreStructTypeField {
                 name: "items".into(),
                 ty: CoreType::List(Box::new(CoreType::Int)),
                 is_private: false,
-            }],
+            }]),
         }),
     };
     let mut constructors = NativeConstructorLayouts::new();
@@ -479,6 +479,28 @@ fn projected_tuple_cast_requires_one_matching_tag_and_payload() {
     assert_ne!(source, target);
     assert_eq!(infer(valid), Some(target));
     assert_eq!(infer(vec![alternative.clone(), empty.clone()]), None);
+    let labeled = |ty| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("entry_probe".into())),
+            CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty,
+            },
+        ])
+    };
+    let named = vec![labeled(CoreType::Int), empty.clone()];
+    let union = CoreType::Union(named.clone());
+    let named_target = native_type(Some(&union), &union.contract_text()).expect("named union");
+    assert_eq!(infer(named), Some(named_target));
+    assert_eq!(infer(vec![labeled(CoreType::Bool), empty.clone()]), None);
+    assert_eq!(
+        infer(vec![
+            labeled(CoreType::Int),
+            alternative.clone(),
+            empty.clone()
+        ]),
+        None
+    );
     assert_eq!(infer(vec![entry, alternative, empty]), None);
 }
 
@@ -526,6 +548,37 @@ fn optional_tuple_scrutinee_uses_the_same_discriminants_in_both_branch_orders() 
 }
 
 #[test]
+fn scalar_aliases_share_the_inline_union_layout_and_order() {
+    let scalar = CoreType::Union(vec![CoreType::Int, CoreType::String, CoreType::Bool]);
+    let wrapped = CoreType::Struct {
+        name: "Document".into(),
+        fields: vec![].into(),
+    };
+    assert_eq!(
+        canonical_alias_union(vec![wrapped.clone(), scalar.clone(), CoreType::Int]),
+        vec![wrapped, CoreType::Int, CoreType::String, CoreType::Bool]
+    );
+    let product = CoreType::List(Box::new(scalar.clone()));
+    assert_eq!(
+        canonical_alias_union(vec![product.clone(), scalar.clone()]),
+        vec![product, scalar]
+    );
+}
+
+#[test]
+fn native_scalar_alias_members_can_be_passed_directly() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[r#"
+module nested_scalar.Input.
+struct Document { id: Int }.
+type Scalar = Int | Float | String | Bool.
+read(value: Document | Scalar): Bool ->
+    case value { 4 -> true; "yes" -> true; _ -> false }.
+pub check(): Bool ->
+    read(4) and read("yes") and not read(Document { id: 4 }).
+"#]);
+}
+
+#[test]
 fn transparent_alias_flattening_stops_at_products_and_boxed_members() {
     let nested = CoreType::Union(vec![
         tagged("detail", CoreType::Int),
@@ -558,7 +611,7 @@ fn named_error_and_expanded_result_keep_one_error_discriminant() {
     let owner = "std.core.Error.Error";
     let layout = CoreType::Struct {
         name: owner.into(),
-        fields: vec![],
+        fields: std::sync::Arc::from([]),
     };
     let error = CoreType::Tuple(vec![
         CoreTupleTypeElem::Type(CoreType::AtomLiteral("error".into())),

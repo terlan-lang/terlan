@@ -23,7 +23,7 @@ impl VmPostgresDispatcher {
         wait: &PureNativeCapabilityWait,
         worker: std::path::PathBuf,
     ) -> VmRuntimeResult<bool> {
-        let Some(request) = helpers.postgres.prepare(
+        let Some(mut request) = helpers.postgres.prepare(
             owner.as_u64(),
             wait.request(),
             &helpers.direct_std_resources,
@@ -31,6 +31,14 @@ impl VmPostgresDispatcher {
         else {
             return Ok(false);
         };
+        if let Some(live) = &wait.resource_roots {
+            helpers.postgres.reclaim(
+                owner.as_u64(),
+                live,
+                &mut helpers.direct_std_resources,
+                &mut request,
+            );
+        }
         self.workers.select_worker(worker);
         let mut context = wait.worker_context()?;
         context.capability = VmCapabilityId::new("postgres")?;

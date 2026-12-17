@@ -17,6 +17,8 @@ pub(super) fn specialize_projection_callees_with_budget(
     budget: &mut super::specialization_budget::SpecializationBudget,
 ) -> Result<(), String> {
     let external = super::application::dynamic_targets::QualifiedReferences::collect(cores);
+    // Later helpers can themselves contain previously expanded calls.
+    let mut ordinal = 0_u64;
     for core in cores {
         loop {
             let candidates = core
@@ -49,11 +51,16 @@ pub(super) fn specialize_projection_callees_with_budget(
                 {
                     continue;
                 }
-                let mut rewritten = core.clone();
-                let mut ordinal = 0_u64;
+                // Stage only callers. A failed substitution or budget check
+                // must leave the original module and all its callers intact.
+                let mut rewritten = Vec::new();
                 let mut call_count = 0_usize;
                 let mut valid = true;
-                for function in &mut rewritten.functions {
+                for (index, original) in core.functions.iter().enumerate() {
+                    if !function_uses_callee(original, &candidate) {
+                        continue;
+                    }
+                    let mut function = original.clone();
                     let before = call_count;
                     for clause in &mut function.clauses {
                         if let Some(guard) = &mut clause.guard {
@@ -81,8 +88,12 @@ pub(super) fn specialize_projection_callees_with_budget(
                         valid = false;
                         break;
                     }
+                    if !valid || function_uses_callee(&function, &candidate) {
+                        valid = false;
+                        break;
+                    }
+                    rewritten.push((index, function));
                 }
-                valid &= !module_uses_callee(&rewritten, &candidate);
                 if !valid || call_count == 0 {
                     continue;
                 }
@@ -91,10 +102,12 @@ pub(super) fn specialize_projection_callees_with_budget(
                     &core.module,
                     call_count,
                 )?;
-                rewritten.functions.retain(|function| {
+                for (index, function) in rewritten {
+                    core.functions[index] = function;
+                }
+                core.functions.retain(|function| {
                     function.name != candidate.function || function.arity != candidate.arity
                 });
-                *core = rewritten;
                 applied = true;
                 break;
             }
@@ -151,16 +164,12 @@ fn projection_callee(function: &CoreFunction, module: &str) -> Option<Projection
         return None;
     }
     let body = clause.body.core_expr.as_ref()?;
-    let mut projections = 0_usize;
     substitute_projection_parameter(
         body,
         &function.params[0].name,
         &CoreExpr::Var("$native_callee_probe".to_owned()),
-        &mut projections,
+        &mut 0,
     )?;
-    if projections == 0 {
-        return None;
-    }
     let origin = function
         .source
         .as_ref()
@@ -206,12 +215,11 @@ fn rewrite_calls(
                 }
                 _ => return false,
             };
-            let mut projections = 0_usize;
             let Some(body) = substitute_projection_parameter(
                 &candidate.body,
                 &candidate.parameter,
                 &replacement,
-                &mut projections,
+                ordinal,
             ) else {
                 return false;
             };
@@ -375,21 +383,19 @@ fn is_fixed_aggregate_argument(expr: &CoreExpr) -> bool {
     }
 }
 
-/// Reports whether a rewritten module still addresses the removable helper.
-fn module_uses_callee(module: &CoreModule, candidate: &ProjectionCallee) -> bool {
-    module.functions.iter().any(|function| {
-        function.clauses.iter().any(|clause| {
-            clause
-                .guard
+/// Checks each caller before staging it and again after rewriting.
+fn function_uses_callee(function: &CoreFunction, candidate: &ProjectionCallee) -> bool {
+    function.clauses.iter().any(|clause| {
+        clause
+            .guard
+            .as_ref()
+            .and_then(|guard| guard.core_expr.as_ref())
+            .is_some_and(|expr| expr_uses_callee(expr, candidate))
+            || clause
+                .body
+                .core_expr
                 .as_ref()
-                .and_then(|guard| guard.core_expr.as_ref())
                 .is_some_and(|expr| expr_uses_callee(expr, candidate))
-                || clause
-                    .body
-                    .core_expr
-                    .as_ref()
-                    .is_some_and(|expr| expr_uses_callee(expr, candidate))
-        })
     })
 }
 
@@ -515,175 +521,108 @@ fn expr_uses_callee(expr: &CoreExpr, candidate: &ProjectionCallee) -> bool {
     }
 }
 
-/// Substitutes a parameter only where the helper performs named projections.
+/// Substitute projections and give each copied local a distinct identity.
+/// Continuation lowering can hoist a nested let across a suspension, so
+/// relying on the original lexical boundary would capture caller locals.
 fn substitute_projection_parameter(
     expr: &CoreExpr,
     target: &str,
     replacement: &CoreExpr,
-    projections: &mut usize,
+    ordinal: &mut u64,
 ) -> Option<CoreExpr> {
-    match expr {
-        CoreExpr::Var(name) if name == target => None,
-        CoreExpr::FieldAccess { base, field } if matches!(base.as_ref(), CoreExpr::Var(name) if name == target) =>
-        {
-            *projections = projections.saturating_add(1);
-            Some(CoreExpr::FieldAccess {
-                base: Box::new(replacement.clone()),
-                field: field.clone(),
-            })
-        }
-        CoreExpr::ConstructorCall {
-            type_args,
-            constructor,
-            constructor_identity,
-            args,
-        } => Some(CoreExpr::ConstructorCall {
-            type_args: type_args.clone(),
-            constructor: constructor.clone(),
-            constructor_identity: constructor_identity.clone(),
-            args: substitute_projection_args(args, target, replacement, projections)?,
-        }),
-        CoreExpr::Call {
-            function,
-            args,
-            type_args,
-        } => Some(CoreExpr::Call {
-            type_args: type_args.clone(),
-            function: function.clone(),
-            args: substitute_projection_args(args, target, replacement, projections)?,
-        }),
-        CoreExpr::Intrinsic(call) => {
-            let mut call = call.clone();
-            call.args = substitute_projection_args(&call.args, target, replacement, projections)?;
-            Some(CoreExpr::Intrinsic(call))
-        }
-        CoreExpr::UnaryOp { operator, operand } => Some(CoreExpr::UnaryOp {
-            operator: operator.clone(),
-            operand: Box::new(substitute_projection_parameter(
-                operand,
-                target,
-                replacement,
-                projections,
-            )?),
-        }),
-        CoreExpr::BinaryOp {
-            operator,
-            left,
-            right,
-        } => Some(CoreExpr::BinaryOp {
-            operator: operator.clone(),
-            left: Box::new(substitute_projection_parameter(
-                left,
-                target,
-                replacement,
-                projections,
-            )?),
-            right: Box::new(substitute_projection_parameter(
-                right,
-                target,
-                replacement,
-                projections,
-            )?),
-        }),
-        CoreExpr::Let { bindings, body }
-            if bindings
-                .iter()
-                .all(|binding| !pattern_binds(&binding.pattern, target)) =>
-        {
-            Some(CoreExpr::Let {
-                bindings: bindings
-                    .iter()
-                    .map(|binding| {
-                        Some(CoreLetBinding {
-                            pattern: binding.pattern.clone(),
-                            value: substitute_projection_parameter(
-                                &binding.value,
-                                target,
-                                replacement,
-                                projections,
-                            )?,
-                        })
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-                body: Box::new(substitute_projection_parameter(
-                    body,
-                    target,
-                    replacement,
-                    projections,
-                )?),
-            })
-        }
-        CoreExpr::If { clauses } => Some(CoreExpr::If {
-            clauses: clauses
-                .iter()
-                .map(|clause| {
-                    let mut clause = clause.clone();
-                    clause.condition = substitute_projection_parameter(
-                        &clause.condition,
-                        target,
-                        replacement,
-                        projections,
-                    )?;
-                    clause.body = substitute_projection_parameter(
-                        &clause.body,
-                        target,
-                        replacement,
-                        projections,
-                    )?;
-                    Some(clause)
-                })
-                .collect::<Option<Vec<_>>>()?,
-        }),
-        CoreExpr::Cast { expr, target_type } => Some(CoreExpr::Cast {
-            expr: Box::new(substitute_projection_parameter(
-                expr,
-                target,
-                replacement,
-                projections,
-            )?),
-            target_type: target_type.clone(),
-        }),
-        CoreExpr::Int(_)
-        | CoreExpr::Float(_)
-        | CoreExpr::Binary(_)
-        | CoreExpr::Atom(_)
-        | CoreExpr::Var(_) => Some(expr.clone()),
-        _ => None,
+    let mut body = expr.clone();
+    let mut substitution = ProjectionSubstitution {
+        target,
+        replacement,
+        ordinal,
+        locals: Vec::new(),
+        projected: false,
+    };
+    substitution.rewrite(&mut body)?;
+    substitution.projected.then_some(body)
+}
+
+struct ProjectionSubstitution<'a> {
+    target: &'a str,
+    replacement: &'a CoreExpr,
+    ordinal: &'a mut u64,
+    locals: Vec<(String, String)>,
+    projected: bool,
+}
+
+impl ProjectionSubstitution<'_> {
+    fn local(&self, name: &str) -> Option<&str> {
+        self.locals
+            .iter()
+            .rev()
+            .find(|(old, _)| old == name)
+            .map(|(_, fresh)| fresh.as_str())
     }
-}
 
-/// Substitutes one projection parameter through an ordered argument vector.
-fn substitute_projection_args(
-    args: &[CoreExpr],
-    target: &str,
-    replacement: &CoreExpr,
-    projections: &mut usize,
-) -> Option<Vec<CoreExpr>> {
-    args.iter()
-        .map(|arg| substitute_projection_parameter(arg, target, replacement, projections))
-        .collect()
-}
-
-/// Reports whether one supported binding pattern shadows a parameter.
-fn pattern_binds(pattern: &CorePattern, target: &str) -> bool {
-    match pattern {
-        CorePattern::Var(name) => name == target,
-        CorePattern::Tuple(patterns) | CorePattern::List(patterns) => patterns
-            .iter()
-            .any(|pattern| pattern_binds(pattern, target)),
-        CorePattern::Alias { alias, pattern } => alias == target || pattern_binds(pattern, target),
-        CorePattern::ListCons { head, tail } => {
-            pattern_binds(head, target) || pattern_binds(tail, target)
+    /// Reject any use that cannot be rewritten without changing evaluation.
+    fn rewrite(&mut self, expr: &mut CoreExpr) -> Option<()> {
+        match expr {
+            CoreExpr::Var(name) => {
+                if name == self.target {
+                    return None;
+                }
+                if let Some(fresh) = self.local(name) {
+                    *name = fresh.to_owned();
+                }
+            }
+            CoreExpr::FieldAccess { base, .. } if matches!(base.as_ref(), CoreExpr::Var(name) if name == self.target) =>
+            {
+                self.projected = true;
+                **base = self.replacement.clone();
+            }
+            CoreExpr::Call { function, .. }
+                if function == self.target || self.local(function).is_some() =>
+            {
+                return None
+            }
+            CoreExpr::ConstructorCall { args, .. }
+            | CoreExpr::Call { args, .. }
+            | CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall { args, .. }) => {
+                for argument in args {
+                    self.rewrite(argument)?;
+                }
+            }
+            CoreExpr::UnaryOp { operand, .. } | CoreExpr::Cast { expr: operand, .. } => {
+                self.rewrite(operand)?
+            }
+            CoreExpr::BinaryOp { left, right, .. } => {
+                self.rewrite(left)?;
+                self.rewrite(right)?;
+            }
+            CoreExpr::Let { bindings, body } => {
+                let outer = self.locals.len();
+                for binding in bindings {
+                    // Initializers see only earlier bindings, including when
+                    // multiple sequential lets use the same source spelling.
+                    self.rewrite(&mut binding.value)?;
+                    match &mut binding.pattern {
+                        CorePattern::Var(name) if name != self.target => {
+                            let fresh = format!("$native_callee_local_{}", self.ordinal);
+                            *self.ordinal = self.ordinal.checked_add(1)?;
+                            let old = std::mem::replace(name, fresh.clone());
+                            self.locals.push((old, fresh));
+                        }
+                        CorePattern::Wildcard => {}
+                        _ => return None,
+                    }
+                }
+                self.rewrite(body)?;
+                self.locals.truncate(outer);
+            }
+            CoreExpr::If { clauses } => {
+                for clause in clauses {
+                    self.rewrite(&mut clause.condition)?;
+                    self.rewrite(&mut clause.body)?;
+                }
+            }
+            CoreExpr::Int(_) | CoreExpr::Float(_) | CoreExpr::Binary(_) | CoreExpr::Atom(_) => {}
+            _ => return None,
         }
-        CorePattern::Map(fields) => fields
-            .iter()
-            .any(|field| pattern_binds(&field.value, target)),
-        CorePattern::Record { fields, .. } => fields
-            .iter()
-            .any(|field| pattern_binds(&field.value, target)),
-        CorePattern::Constructor { args, .. } => {
-            args.iter().any(|pattern| pattern_binds(pattern, target))
-        }
-        _ => false,
+        Some(())
     }
 }

@@ -16,14 +16,7 @@ pub(super) fn validate_native_boundary_dispatch(
     granted_capabilities: Option<&[&str]>,
     admitted_worker_classes: Option<&[NativeBoundaryWorkerClass]>,
 ) -> Result<(), DispatchError> {
-    if matches!(
-        operation,
-        "std.system.process.run"
-            | "std.system.process.run_many"
-            | "std.system.process.run_length_framed"
-            | "std.system.process.open_stream"
-            | "std.system.process.stream_step"
-    ) {
+    if super::is_process_operation(operation) {
         if let Some(granted) = granted_capabilities {
             if !granted.contains(&"process") {
                 return Err(DispatchError::new(
@@ -44,7 +37,10 @@ pub(super) fn validate_native_boundary_dispatch(
                 ));
             }
         }
-        let valid_shape = matches!(args, [NativeBoundaryBridgeValue::Record { .. }]);
+        let valid_shape = match operation {
+            "std.vm.port.close" => matches!(args, [NativeBoundaryBridgeValue::Handle(_)]),
+            _ => matches!(args, [NativeBoundaryBridgeValue::Record { .. }]),
+        };
         if !valid_shape {
             return Err(DispatchError::new(
                 "native_boundary.argument_shape",

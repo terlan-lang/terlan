@@ -7,8 +7,6 @@ use crate::terlan_quality::QualityResult;
 
 const FUNCTION_HEADS_DOC: &str = "docs/language/function_heads.md";
 const README_DOC: &str = "README.md";
-const ROADMAP_README_DOC: &str = "../docs/roadmap/README.md";
-const RELEASE_NOTES_DOC: &str = "../docs/roadmap/RELEASE_NOTES_0_0_7.md";
 const REPORT_PATH: &str = "target/quality/function-head-pattern-migration-docs-report.json";
 
 const MIGRATION_IDS: &[&str] = &[
@@ -35,7 +33,6 @@ const MIGRATION_DOC_REQUIRED_TERMS: &[&str] = &[
     "docs link in CLI diagnostics",
     "diagnostic-to-doc-id round-trip",
     "markdown snapshot assertion",
-    "changelog/release-note anchor",
     "support matrix for VM/JS targets",
     "function-head-pattern-migration-docs-check",
 ];
@@ -44,33 +41,6 @@ const README_REQUIRED_TERMS: &[&str] = &[
     "README quickstart migration example",
     "docs/language/function_heads.md#migrationfunction_head_patterninvalid_alias_style",
     "migration.function_head_pattern.invalid_alias_style",
-];
-
-const ROADMAP_README_REQUIRED_TERMS: &[&str] = &[
-    "Function-Head Pattern Migration Deprecation Timeline",
-    "0.0.7 slice completion date",
-    "0.0.9",
-    "support matrix for VM/JS targets",
-    "accepted with warning",
-    "migration.function_head_pattern.invalid_alias_style",
-    "migration.function_head_pattern.safe_reject",
-    "migration.function_head_pattern.unsupported_backend",
-    "migration.function_head_pattern.remains",
-];
-
-const RELEASE_NOTES_REQUIRED_TERMS: &[&str] = &[
-    "function-head pattern migration closeout docs",
-    "function-head-pattern-migration-docs-check",
-    "versioned migration guide",
-    "README quickstart migration example",
-    "legacy-only codebase",
-    "safe automated migration output",
-    "accepted with warning",
-    "docs link in CLI diagnostics",
-    "migration.function_head_pattern.invalid_alias_style",
-    "migration.function_head_pattern.safe_reject",
-    "migration.function_head_pattern.unsupported_backend",
-    "migration.function_head_pattern.remains",
 ];
 
 const FORBIDDEN_CLAIMS: &[&str] = &[
@@ -92,33 +62,13 @@ pub struct FunctionHeadPatternMigrationDocsSummary {
     pub report_path: String,
 }
 
-/// Runs the function-head pattern migration docs closeout gate.
-///
-/// Inputs:
-/// - `root`: repository root containing `README.md` and `docs/language/`.
-///
-/// Output:
-/// - Success summary and report when the migration guide, README example,
-///   roadmap deprecation timeline, and release notes anchor are complete.
-/// - Stable diagnostics when any migration ID lacks a docs reference.
-///
-/// Transformation:
-/// - Converts the Slice 12 migration closeout requirements into executable
-///   release evidence for 0.0.7.
+/// Checks the public guide, diagnostic anchors and README example in this checkout.
 pub fn run_function_head_pattern_migration_docs(
     root: &Path,
 ) -> QualityResult<FunctionHeadPatternMigrationDocsSummary> {
     let migration_doc = read_required_file(root, FUNCTION_HEADS_DOC)?;
     let readme = read_required_file(root, README_DOC)?;
-    let roadmap_readme = read_required_file(root, ROADMAP_README_DOC)?;
-    let release_notes = read_required_file(root, RELEASE_NOTES_DOC)?;
-
-    let diagnostics = validate_function_head_pattern_migration_docs_texts(
-        &migration_doc,
-        &readme,
-        &roadmap_readme,
-        &release_notes,
-    );
+    let diagnostics = validate_function_head_pattern_migration_docs_texts(&migration_doc, &readme);
     if !diagnostics.is_empty() {
         return Err(render_failure(&diagnostics));
     }
@@ -127,10 +77,7 @@ pub fn run_function_head_pattern_migration_docs(
     write_report(&report_path)?;
     Ok(FunctionHeadPatternMigrationDocsSummary {
         migration_id_count: MIGRATION_IDS.len(),
-        required_term_count: MIGRATION_DOC_REQUIRED_TERMS.len()
-            + README_REQUIRED_TERMS.len()
-            + ROADMAP_README_REQUIRED_TERMS.len()
-            + RELEASE_NOTES_REQUIRED_TERMS.len(),
+        required_term_count: MIGRATION_DOC_REQUIRED_TERMS.len() + README_REQUIRED_TERMS.len(),
         report_path: REPORT_PATH.to_string(),
     })
 }
@@ -148,8 +95,6 @@ fn read_required_file(root: &Path, relative_path: &str) -> QualityResult<String>
 fn validate_function_head_pattern_migration_docs_texts(
     migration_doc: &str,
     readme: &str,
-    roadmap_readme: &str,
-    release_notes: &str,
 ) -> Vec<String> {
     let mut diagnostics = Vec::new();
     require_terms(
@@ -159,31 +104,27 @@ fn validate_function_head_pattern_migration_docs_texts(
         &mut diagnostics,
     );
     require_terms("README.md", readme, README_REQUIRED_TERMS, &mut diagnostics);
-    require_terms(
-        "docs/roadmap/README.md",
-        roadmap_readme,
-        ROADMAP_README_REQUIRED_TERMS,
-        &mut diagnostics,
-    );
-    require_terms(
-        "docs/roadmap/RELEASE_NOTES_0_0_7.md",
-        release_notes,
-        RELEASE_NOTES_REQUIRED_TERMS,
-        &mut diagnostics,
-    );
-
-    let combined = [migration_doc, readme, roadmap_readme, release_notes].join("\n");
+    let combined = [migration_doc, readme].join("\n");
     let normalized_combined = combined.to_lowercase();
     for migration_id in MIGRATION_IDS {
-        let occurrences = combined.matches(migration_id).count();
-        if occurrences < 4 {
+        let anchor = format!("## {migration_id}");
+        if migration_doc
+            .lines()
+            .filter(|line| line.trim() == anchor)
+            .count()
+            != 1
+        {
             diagnostics.push(format!(
-                "migration ID `{migration_id}` must appear in migration guide, README/timeline, and release notes; found {occurrences} references"
+                "missing migration guide anchor heading or duplicate `{anchor}`"
             ));
         }
-        let anchor = format!("## {migration_id}");
-        if !migration_doc.contains(&anchor) {
-            diagnostics.push(format!("missing migration guide anchor heading `{anchor}`"));
+        if !migration_doc
+            .lines()
+            .any(|line| !line.starts_with('#') && line.contains(migration_id))
+        {
+            diagnostics.push(format!(
+                "missing migration guide reference to `{migration_id}`"
+            ));
         }
     }
     for claim in FORBIDDEN_CLAIMS {
@@ -224,15 +165,12 @@ fn write_report(report_path: &Path) -> QualityResult<()> {
     let report = json!({
         "schema": "terlan.function-head-pattern-migration-docs.v1",
         "migration_doc": FUNCTION_HEADS_DOC,
-        "roadmap_timeline": "docs/roadmap/README.md",
-        "release_note_anchor": "docs/roadmap/RELEASE_NOTES_0_0_7.md",
         "readme_quickstart_example": README_DOC,
         "diagnostic_doc_ids": MIGRATION_IDS,
         "stale_syntax_lint": "migration.function_head_pattern.remains",
         "snapshot_assertions": [
             "markdown snapshot assertion",
-            "CLI diagnostic-to-doc-id round-trip",
-            "changelog/release-note anchor"
+            "CLI diagnostic-to-doc-id round-trip"
         ]
     });
     let text = serde_json::to_string_pretty(&report).map_err(|err| {

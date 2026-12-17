@@ -3,7 +3,8 @@ use std::fs;
 use tempfile::tempdir;
 
 use super::{
-    path, publish, read_all_interfaces, read_interface, read_manifest, Manifest, Publication,
+    path, publish, read_all_interfaces, read_interface, read_manifest, CheckedReader, Manifest,
+    Publication,
 };
 
 fn publication(module: &str, interface: &str, source_hash: u64) -> Publication {
@@ -41,6 +42,28 @@ fn one_artifact_round_trips() {
     );
     assert_eq!(read_all_interfaces(root.path()).len(), 1);
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn checked_reader_observes_committed_pairs_and_invalidation() {
+    let root = tempdir().unwrap();
+    let dir = root.path();
+    assert!(CheckedReader::open(dir).is_none());
+    publish(dir, &[publication("app.Main", "one", 1)]).unwrap();
+    let reader = CheckedReader::open(dir).unwrap();
+    assert!(reader.read("app.Missing").is_none());
+    for (text, hash) in [("one", 1), ("two", 2)] {
+        publish(dir, &[publication("app.Main", text, hash)]).unwrap();
+        let (manifest, bytes) = reader.read("app.Main").unwrap();
+        assert_eq!(
+            (manifest.source_hash, bytes.as_slice()),
+            (hash, text.as_bytes())
+        );
+    }
+    let mut pending = publication("app.Main", "three", 3);
+    pending.manifest = None;
+    publish(dir, &[pending]).unwrap();
+    assert!(reader.read("app.Main").is_none());
 }
 
 #[test]

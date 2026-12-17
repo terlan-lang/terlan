@@ -29,7 +29,7 @@ fn none_cast_infers_its_option_layout_without_constructor_inventory() {
                     },
                     &HashMap::from([("none".into(), NativeType::Int)]),
                     &HashMap::new(),
-                    &HashMap::new(),
+                    &Default::default(),
                 ),
                 result,
             );

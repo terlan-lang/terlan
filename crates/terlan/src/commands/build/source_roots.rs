@@ -62,6 +62,27 @@ pub(crate) fn prepare_source_interfaces(
     state: &CliState,
     files: Vec<PathBuf>,
 ) -> Result<(), String> {
+    prepare_frontier_sources(root, state, files, None)
+}
+
+/// The source store checks the compiler and policy revisions and verifies
+/// serialized values. An unavailable store falls back to normal parsing.
+pub(super) fn incremental_source_cache(
+    state: &CliState,
+) -> Option<terlan_source_cache::DiskSourceCache> {
+    if !state.incremental {
+        return None;
+    }
+    let fallback = state.out_dir.join(".terlan");
+    crate::formal_pipeline::source_artifacts::open(state.cache_dir.as_deref().unwrap_or(&fallback))
+}
+
+pub(crate) fn prepare_frontier_sources(
+    root: &Path,
+    state: &CliState,
+    files: Vec<PathBuf>,
+    inputs: Option<&crate::formal_pipeline::FrontierInputs>,
+) -> Result<(), String> {
     let cache_dir = state
         .cache_dir
         .as_deref()
@@ -72,34 +93,75 @@ pub(crate) fn prepare_source_interfaces(
             cache_dir.display()
         )
     })?;
+    let reader = state
+        .incremental
+        .then(|| terlan_storage::interface_cache::CheckedReader::open(cache_dir))
+        .flatten();
+    let started = std::time::Instant::now();
+    let count = files.len();
+    let mut current = 0usize;
+    let mut hits = 0usize;
+    // Open the syntax cache lazily when a checked interface is missing.
+    let cache = std::cell::OnceCell::new();
+    let mut scan = None;
     let mut prepared_interfaces = BTreeMap::<String, String>::new();
     for file in files {
         let path_text = file.to_string_lossy().to_string();
-        let source = crate::support::read_file(&path_text)?;
-        if state.incremental && cached_interface_is_current(root, &file, &source, cache_dir) {
+        let owned;
+        let source = match inputs.and_then(|inputs| inputs.source(&file)) {
+            Some(text) => text,
+            None => {
+                owned = crate::support::read_file(&path_text)?;
+                &owned
+            }
+        };
+        if reader
+            .as_ref()
+            .is_some_and(|reader| cached_interface_is_current(root, &file, source, reader))
+        {
+            current += 1;
             continue;
         }
-        let syntax_output = crate::formal_pipeline::parse_source_as_syntax_output(
-            &path_text, &source,
-        )
-        .map_err(|error| {
-            crate::formal_pipeline::render_source_parse_error(
-                &path_text,
-                &error,
-                state.diagnostic_format,
-            )
-        })?;
-        let (syntax_output, macro_diagnostics) = expand_syntax_raw_macros(syntax_output);
-        if let Some(diagnostic) = macro_diagnostics.first() {
-            return Err(format!(
-                "{}: macro expansion failed during build interface prepass: {}",
-                path_text, diagnostic.message
-            ));
-        }
-        validate_module_layout(root, &file, &syntax_output.module_name)?;
-        let interface = syntax_module_output_to_interface(&syntax_output);
-        let interface_text = interface.to_terlan_interface_text();
-        prepared_interfaces.insert(syntax_output.module_name.clone(), interface_text);
+        // This prepass expands local raw macros only. Never cache provider
+        // resolution, checked manifests, or a decision about source layout.
+        let prepare = || {
+            let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path_text, source)
+                .map_err(|error| {
+                    crate::formal_pipeline::render_source_parse_error(
+                        &path_text,
+                        &error,
+                        state.diagnostic_format,
+                    )
+                })?;
+            let (syntax, diagnostics) = expand_syntax_raw_macros(syntax);
+            if let Some(diagnostic) = diagnostics.first() {
+                return Err(format!(
+                    "{}: macro expansion failed during build interface prepass: {}",
+                    path_text, diagnostic.message
+                ));
+            }
+            let text = syntax_module_output_to_interface(&syntax).to_terlan_interface_text();
+            Ok((syntax.module_name, text))
+        };
+        let (module, interface_text) =
+            if let Some(store) = cache.get_or_init(|| incremental_source_cache(state)) {
+                let scan = scan.get_or_insert_with(|| store.scan());
+                let mut key = b"build-interface-v1\0".to_vec();
+                key.extend_from_slice(file.as_os_str().as_encoded_bytes());
+                let (summary, status) = scan.get_or_try_insert(&key, source.as_bytes(), prepare)?;
+                hits += usize::from(status == terlan_source_cache::CacheStatus::Hit);
+                summary
+            } else {
+                prepare()?
+            };
+        validate_module_layout(root, &file, &module)?;
+        prepared_interfaces.insert(module, interface_text);
+    }
+    if let Some(scan) = scan {
+        scan.finish();
+    }
+    if state.timings {
+        eprintln!("terlc timing: build.interface-prepass: root={} files={count} current={current} source_hits={hits} elapsed={}ms", root.display(), started.elapsed().as_millis());
     }
     let publications = prepared_interfaces
         .into_iter()
@@ -120,7 +182,7 @@ pub(crate) fn prepare_source_interfaces(
 /// - `root`: source root that defines path-derived module identity.
 /// - `file`: implementation source considered by the interface prepass.
 /// - `source`: current implementation source text.
-/// - `cache_dir`: compiler-private interface cache directory.
+/// - `reader`: read-only access to the current interface bundle.
 ///
 /// Output:
 /// - `true` only for a complete, current interface-cache entry.
@@ -135,12 +197,15 @@ pub(super) fn cached_interface_is_current(
     root: &Path,
     file: &Path,
     source: &str,
-    cache_dir: &Path,
+    reader: &terlan_storage::interface_cache::CheckedReader,
 ) -> bool {
     let Ok(module) = expected_module_name_for_source_path(root, file) else {
         return false;
     };
-    let Some(manifest) = crate::commands::interface_cache::read_manifest(cache_dir, &module) else {
+    let Some((stored, bytes)) = reader.read(&module) else {
+        return false;
+    };
+    let Some(manifest) = crate::commands::interface_cache::decode_manifest(&module, stored) else {
         return false;
     };
     if manifest.module != module
@@ -150,10 +215,9 @@ pub(super) fn cached_interface_is_current(
     {
         return false;
     }
-    let Some((interface_module, interface)) =
-        crate::commands::interface_cache::read_interface(cache_dir, &module)
-            .as_deref()
-            .and_then(parse_interface_text)
+    let Some((interface_module, interface)) = std::str::from_utf8(&bytes)
+        .ok()
+        .and_then(parse_interface_text)
     else {
         return false;
     };

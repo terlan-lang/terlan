@@ -826,7 +826,6 @@ build_release_contract(repository: String): Bool ->
         Some(source_preflight) <- read(repository, ".github/workflows/source-preflight.yml");
         Some(docs) <- read(repository, ".github/workflows/docs.yml");
         Some(publish_workflow) <- read(repository, ".github/workflows/publish.yml");
-        Some(pages) <- read(repository, ".github/workflows/pages.yml");
         Some(security) <- read(repository, ".github/workflows/security.yml");
         Some(dependency_audit) <- read(repository, ".github/actions/security-audit/action.yml");
         Some(native_setup) <- read(repository, ".github/actions/setup-native-dependencies/action.yml");
@@ -1080,7 +1079,6 @@ build_release_contract(repository: String): Bool ->
         not String.contains(ci, "uses: ./.github/actions/setup-native-dependencies")
             or not String.contains(release, "uses: ./.github/actions/setup-native-dependencies")
             or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
-            or not String.contains(pages, "uses: ./.github/actions/setup-native-dependencies")
             or not contains_all(
                 native_setup,
                 [
@@ -1119,7 +1117,6 @@ build_release_contract(repository: String): Bool ->
         count_occurrences(ci, "uses: ./.github/actions/setup-rust") != count_occurrences(ci, "components: \"\"") + 1
             or count_occurrences(release, "uses: ./.github/actions/setup-rust") != count_occurrences(release, "components: \"\"") + 1
             or count_occurrences(docs, "uses: ./.github/actions/setup-rust") != count_occurrences(docs, "components: \"\"")
-            or count_occurrences(pages, "uses: ./.github/actions/setup-rust") != count_occurrences(pages, "components: \"\"")
             or count_occurrences(security, "uses: ./.github/actions/setup-rust") != count_occurrences(security, "components: \"\"") -> failure(
             "build_release.rust_components",
             "only canonical exhaustive jobs may install Rustfmt and Clippy",

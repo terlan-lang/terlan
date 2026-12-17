@@ -324,6 +324,26 @@ pub make(name: Binary): User ->\n\
     );
 }
 
+#[test]
+fn generic_struct_constructor_respects_explicit_arguments() {
+    let source = r#"
+module example.Events.
+struct NoEvent[Record] {}.
+trait Created[L, R] { (listener: L) created(value: R): Bool. }.
+impl Created[R] for NoEvent[R] {
+    (_listener: NoEvent[R]) created(_value: R): Bool -> true.
+}.
+notify[L](listener: Created[L, Int]): Bool -> listener.created(1).
+pub check(): Bool -> notify(NoEvent[Int]()).
+"#;
+    let errors = check_syntax_output(source);
+    assert!(errors.is_empty(), "{errors:#?}");
+    for wrong in ["NoEvent[String]()", "NoEvent[Int, String]()"] {
+        let errors = check_syntax_output(&source.replace("NoEvent[Int]()", wrong));
+        assert!(!errors.is_empty(), "accepted {wrong}");
+    }
+}
+
 /// Verifies explicit constructors disable external implicit construction.
 ///
 /// Inputs:
@@ -643,6 +663,30 @@ pub view(title: Binary): Html[Dynamic] ->\n\
         "unexpected diagnostics: {:?}",
         diagnostics
     );
+}
+
+#[test]
+fn bare_html_is_a_fragment_unless_explicitly_bound() {
+    for source in [
+        "module page. pub view(): Html -> html { <main>Hello</main> }.",
+        "module page. pub type Html = Int. pub view(): Html -> 1.",
+        "module page. pub identity[Html](value: Html): Html -> value.",
+    ] {
+        let diagnostics = check_syntax_output(source);
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+    for source in [
+        "module page. pub view(): Html -> 1.",
+        "module page. pub view[Html](): Html -> html { <main>Hello</main> }.",
+    ] {
+        let diagnostics = check_syntax_output(source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|item| item.message.contains("expected") && item.message.contains("Html")),
+            "{source}: {diagnostics:?}"
+        );
+    }
 }
 
 /// Verifies syntax HTML blocks typecheck against the public template facade.

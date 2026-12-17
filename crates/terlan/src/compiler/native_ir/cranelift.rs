@@ -36,8 +36,9 @@ use cranelift_codegen::ir::{
     condcodes::IntCC, types, Block, BlockArg, InstBuilder, MemFlagsData, StackSlot, Value,
 };
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{Linkage, Module};
 use cranelift_object::ObjectModule;
+use units::FunctionIds;
 
 use super::suspension::{
     is_suspending, normalize_tail_component_profiles, suspension_profile, suspension_value_count,
@@ -78,7 +79,7 @@ pub(super) fn application_suspending_functions(
 /// Immutable application-wide function metadata consulted during one emission.
 #[derive(Clone, Copy)]
 struct NativeFunctionCatalog<'a> {
-    ids: &'a [FuncId],
+    ids: FunctionIds<'a>,
     coverage_ids: &'a [u64],
     parameter_types: &'a [Vec<super::NativeType>],
     suspending: &'a [bool],
@@ -108,10 +109,7 @@ struct NativeTransitionFrame {
 
 #[cfg(test)]
 pub(crate) use test_support::emit_native_application_object;
-pub(crate) use units::{
-    emit_native_application_dispatch_object_with_policy, emit_native_module_object_with_policy,
-    native_application_abi_fingerprint,
-};
+pub(crate) use units::NativeUnitPlan;
 
 /// Emits one complete application object under explicit optimization policy.
 pub(crate) fn emit_native_application_object_with_policy(
@@ -243,7 +241,7 @@ fn emit_native_application_object_with_policy_untyped(
                 managed_loop_slots: &managed_loop_slots,
             },
             NativeFunctionCatalog {
-                ids: &function_ids,
+                ids: FunctionIds::Whole(&function_ids),
                 coverage_ids: &function_coverage_ids,
                 parameter_types: &function_parameter_types,
                 suspending: &function_suspending,
@@ -310,7 +308,7 @@ fn emit_native_application_object_with_policy_untyped(
                     managed_loop_slots: &managed_loop_slots,
                 },
                 NativeFunctionCatalog {
-                    ids: &function_ids,
+                    ids: FunctionIds::Whole(&function_ids),
                     coverage_ids: &function_coverage_ids,
                     parameter_types: &function_parameter_types,
                     suspending: &function_suspending,

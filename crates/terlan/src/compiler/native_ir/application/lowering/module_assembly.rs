@@ -6,15 +6,48 @@ use std::time::Instant;
 use super::super::*;
 use super::support::trace_native_aot;
 
+use crate::runtime::native_image::managed::{
+    decode_aggregate_layout, ManagedAggregateDescriptor, ManagedAggregateKind, SemanticTypeId,
+};
+
+/// Seed with constructor descriptors first. A less specific expression
+/// layout can have a different display name for the same semantic variant.
+#[derive(Default)]
+struct LayoutVariants(HashSet<(SemanticTypeId, ManagedAggregateKind, Option<u32>)>);
+
+impl LayoutVariants {
+    fn insert(&mut self, descriptor: &ManagedAggregateDescriptor) -> bool {
+        self.0.insert((
+            descriptor.managed().semantic_id(),
+            descriptor.kind(),
+            descriptor.discriminant(),
+        ))
+    }
+
+    fn merge(
+        &mut self,
+        layouts: &mut Vec<Arc<[u8]>>,
+        additions: Vec<Arc<[u8]>>,
+    ) -> Result<(), super::super::super::NativeIrError> {
+        for encoded in additions {
+            let descriptor = decode_aggregate_layout(&encoded)
+                .map_err(|error| format!("error[native_ir.managed_layout]: {error}"))?;
+            if self.insert(&descriptor) {
+                layouts.push(encoded);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Closes one non-empty lowered module over every managed layout reachable
 /// from its selected functions and checked native-package boundaries.
 pub(super) struct ModuleAssemblyContext<'a, 'candidate> {
     pub(super) started: Instant,
     pub(super) core: &'a CoreModule,
     pub(super) candidates: &'a [Candidate<'candidate>],
-    pub(super) selected: &'a [bool],
-    pub(super) constructor_layouts:
-        &'a HashMap<String, super::super::super::constructors::NativeConstructorLayouts>,
+    pub(super) indices: &'a [usize],
+    pub(super) constructor_layouts: &'a super::super::super::constructors::ApplicationLayouts,
     pub(super) atoms: &'a [String],
 }
 
@@ -27,7 +60,7 @@ pub(super) fn assemble_native_module(
         started,
         core,
         candidates,
-        selected,
+        indices,
         constructor_layouts,
         atoms,
     } = context;
@@ -44,13 +77,7 @@ pub(super) fn assemble_native_module(
             continuations.len()
         ),
     );
-    let selected_candidates = || {
-        candidates
-            .iter()
-            .enumerate()
-            .filter(|(index, candidate)| selected[*index] && candidate.core.module == core.module)
-            .map(|(_, candidate)| candidate)
-    };
+    let selected_candidates = || indices.iter().map(|&index| &candidates[index]);
     let inferred_dynamic_returns = selected_candidates()
         .filter_map(|candidate| {
             super::super::super::dynamic_return::inferred_dynamic_return_type(candidate.function)
@@ -72,6 +99,7 @@ pub(super) fn assemble_native_module(
             .filter_map(|clause| clause.body.core_expr.as_ref())
     };
 
+    let mut variants = LayoutVariants::default();
     let mut managed_layouts = constructor_layouts[&core.module]
         .iter()
         .map(|((identity, arity), layout)| {
@@ -83,18 +111,19 @@ pub(super) fn assemble_native_module(
                     ));
                 }
             }
+            variants.insert(&layout.descriptor);
             Ok(layout.encoded_layout.clone())
         })
         .collect::<Result<Vec<_>, String>>()?;
-    merge_expression_managed_layouts(
+    variants.merge(
         &mut managed_layouts,
         managed_aggregate_layouts(candidate_types())?,
     )?;
-    merge_expression_managed_layouts(
+    variants.merge(
         &mut managed_layouts,
         managed_aggregate_layouts(inferred_dynamic_returns.iter())?,
     )?;
-    merge_expression_managed_layouts(
+    variants.merge(
         &mut managed_layouts,
         managed_expression_layouts(candidate_expressions())?,
     )?;
@@ -109,13 +138,15 @@ pub(super) fn assemble_native_module(
             .body
             .collect_managed_encodings(&mut lowered_encodings);
     }
-    let lowered_aggregates = lowered_encodings
-        .into_iter()
-        .filter(|encoded| {
-            crate::runtime::native_image::managed::decode_aggregate_layout(encoded).is_ok()
-        })
-        .collect();
-    merge_expression_managed_layouts(&mut managed_layouts, lowered_aggregates)?;
+    // Lowered bodies also contain collection encodings. Only aggregate
+    // descriptors belong in the aggregate layout table.
+    for encoded in lowered_encodings {
+        if let Ok(descriptor) = decode_aggregate_layout(&encoded) {
+            if variants.insert(&descriptor) {
+                managed_layouts.push(encoded);
+            }
+        }
+    }
     managed_layouts.extend(native_handle_layouts(core)?);
     managed_layouts.extend(native_transparent_record_layouts(core)?);
     managed_layouts.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
@@ -356,4 +387,37 @@ pub(super) fn merge_export_ids(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::native_image::managed::encode_aggregate_layout;
+
+    #[test]
+    fn layout_index_preserves_authoritative_variants_and_rejects_invalid_bytes() {
+        let variant = |name: &str, tag| {
+            ManagedAggregateDescriptor::constructor("sample.State", name, tag, 2, vec![]).unwrap()
+        };
+        let encode = |layout: &ManagedAggregateDescriptor| -> Arc<[u8]> {
+            encode_aggregate_layout(layout).unwrap().into()
+        };
+        let first = variant("Empty", 0);
+        let original = encode(&first);
+        let second = encode(&variant("Ready", 1));
+        let mut variants = LayoutVariants::default();
+        assert!(variants.insert(&first));
+        let mut layouts = vec![original.clone()];
+        variants
+            .merge(
+                &mut layouts,
+                vec![encode(&variant("Inferred", 0)), second.clone()],
+            )
+            .unwrap();
+        variants.merge(&mut layouts, vec![second.clone()]).unwrap();
+        assert_eq!(layouts, [original, second]);
+        assert!(variants
+            .merge(&mut layouts, vec![Arc::from([0u8])])
+            .is_err());
+    }
 }

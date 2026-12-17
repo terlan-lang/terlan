@@ -536,6 +536,7 @@ fn run_terlan_vm_test_file_group(
     } else {
         TestKind::Test
     };
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::project_roots();
     let mut test_modules = Vec::with_capacity(pending.len());
     for (file, result_fingerprint) in pending {
         let path = file.to_string_lossy().into_owned();
@@ -551,6 +552,7 @@ fn run_terlan_vm_test_file_group(
             &source,
             &state,
             test_target_profile_options(&state, true),
+            &mut summaries,
         ) {
             Ok(compiled) => compiled,
             Err(exit_code) => return exit_code,
@@ -593,7 +595,13 @@ fn run_terlan_vm_test_file_group(
             }
         }
         Some(context) => {
-            match compile_project_source_core_closure(context, &state, files, &test_import_roots) {
+            match compile_project_source_core_closure(
+                context,
+                &state,
+                files,
+                &test_import_roots,
+                summaries,
+            ) {
                 Ok(modules) => modules,
                 Err(exit_code) => return exit_code,
             }

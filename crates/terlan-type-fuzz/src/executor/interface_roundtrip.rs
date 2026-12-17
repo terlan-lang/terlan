@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
+use terlan_storage::interface_cache as bundle;
 
 use super::artifacts::atomic_write;
 use super::oracle;
 use crate::{GeneratedCase, GeneratedSource, Oracle};
 
-const ENTRY_SOURCE: &str = "CaseTest.terl";
 const PROJECT_MANIFEST: &str = "terlan.toml";
 const ROUNDTRIP_ARTIFACT: &str = "interface-roundtrip.json";
 const SOURCE_ROOT: &str = "src";
@@ -35,11 +35,17 @@ pub(super) fn run(
         .map_err(|error| format!("create interface round-trip workspace: {error}"))?;
     let interface_cache = directory.join(SOURCE_ROOT).join(".terlan");
     let result = if interfaces_complete(&interface_cache, &modules) {
-        stage(workspace.path(), directory, &interface_cache, &modules)?;
+        stage(
+            workspace.path(),
+            directory,
+            &interface_cache,
+            &modules,
+            &case.entry_source(),
+        )?;
         oracle::run(
             compiler,
             Oracle::Check,
-            &workspace.path().join(ENTRY_SOURCE),
+            &workspace.path().join(case.entry_source()),
             timeout_ms,
             rss_limit_bytes,
             cpu_limit_ms,
@@ -60,7 +66,13 @@ pub(super) fn run(
                 case.manifest.case_id, generation.outcome
             ));
         }
-        stage(workspace.path(), directory, &interface_cache, &modules)?;
+        stage(
+            workspace.path(),
+            directory,
+            &interface_cache,
+            &modules,
+            &case.entry_source(),
+        )?;
         oracle::finish_phase(
             generation,
             timeout_ms,
@@ -70,7 +82,7 @@ pub(super) fn run(
                 oracle::run(
                     compiler,
                     Oracle::Check,
-                    &workspace.path().join(ENTRY_SOURCE),
+                    &workspace.path().join(case.entry_source()),
                     remaining_wall,
                     rss_limit_bytes,
                     remaining_cpu,
@@ -91,7 +103,7 @@ pub(super) fn run(
 fn interfaces_complete(cache: &Path, modules: &[String]) -> bool {
     modules
         .iter()
-        .all(|module| cache.join(format!("{module}.typi")).is_file())
+        .all(|module| bundle::read_interface(cache, module).is_some())
 }
 
 fn record_evidence(
@@ -125,6 +137,7 @@ fn stage(
     directory: &Path,
     interface_cache: &Path,
     modules: &[String],
+    entry: &str,
 ) -> Result<(), String> {
     let cache = workspace.join(".terlan");
     fs::create_dir_all(&cache)
@@ -133,10 +146,10 @@ fn stage(
     fs::create_dir(&source_root)
         .map_err(|error| format!("create interface round-trip source root: {error}"))?;
     copy(directory, workspace, PROJECT_MANIFEST)?;
-    copy(directory, workspace, ENTRY_SOURCE)?;
-    for module in modules {
-        let name = format!("{module}.typi");
-        copy(interface_cache, &cache, &name)?;
+    copy(directory, workspace, entry)?;
+    copy(interface_cache, &cache, bundle::FILE_NAME)?;
+    if !interfaces_complete(&cache, modules) {
+        return Err("incomplete interface bundle for isolated consumer".into());
     }
     Ok(())
 }
@@ -192,6 +205,30 @@ fn oracle_name(oracle: Oracle) -> &'static str {
 }
 
 #[cfg(test)]
+pub(super) fn prepare_bundle(directory: &Path, case: &GeneratedCase) {
+    let entries = case
+        .support_sources
+        .iter()
+        .map(|source| bundle::Publication {
+            module: source_module(source).expect("support module"),
+            interface: source.source.as_bytes().to_vec(),
+            manifest: None,
+        })
+        .collect::<Vec<_>>();
+    if !entries.is_empty() {
+        bundle::publish(&directory.join(SOURCE_ROOT).join(".terlan"), &entries).unwrap();
+    }
+}
+
+#[cfg(test)]
+pub(super) fn prepare_batch(options: &crate::RunOptions) {
+    for index in 0..options.cases {
+        let case = super::generate_case(index, options, "test");
+        prepare_bundle(&options.out_dir.join(&case.manifest.case_id), &case);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf;
@@ -225,13 +262,7 @@ mod tests {
         let root = tempfile::tempdir().expect("interface case root");
         let case = generated_case(oracle);
         super::super::artifacts::write_case(root.path(), &case).expect("case artifacts");
-        let cache = root.path().join(SOURCE_ROOT).join(".terlan");
-        fs::create_dir(&cache).expect("interface cache");
-        for support in &case.support_sources {
-            let module = source_module(support).expect("support module");
-            fs::write(cache.join(format!("{module}.typi")), &support.source)
-                .expect("support interface");
-        }
+        prepare_bundle(root.path(), &case);
         (root, case)
     }
 
@@ -311,14 +342,8 @@ mod tests {
             .expect("failed evidence")
             .contains("\"interface_outcome\":\"failed\""));
 
-        let missing = support_modules(&case.support_sources).expect("support modules")[0].clone();
-        fs::remove_file(
-            root.path()
-                .join(SOURCE_ROOT)
-                .join(".terlan")
-                .join(format!("{missing}.typi")),
-        )
-        .expect("remove generated interface");
+        fs::remove_file(bundle::path(&root.path().join(SOURCE_ROOT).join(".terlan")))
+            .expect("remove generated interface");
         let error = run(
             root.path(),
             &case,
@@ -341,27 +366,12 @@ mod tests {
 
         let (root, case) = prepared_case(Oracle::Check);
         let modules = support_modules(&case.support_sources).expect("support modules");
-        for module in &modules {
-            fs::remove_file(
-                root.path()
-                    .join(SOURCE_ROOT)
-                    .join(".terlan")
-                    .join(format!("{module}.typi")),
-            )
-            .expect("remove prepared interface");
-        }
+        let cache = root.path().join(SOURCE_ROOT).join(".terlan");
+        fs::rename(bundle::path(&cache), root.path().join("prepared")).unwrap();
         let compiler = root.path().join("compiler");
         fs::write(
             &compiler,
-            concat!(
-                "#!/bin/sh\n",
-                "find src -name '*.terl' -type f 2>/dev/null | while read -r source; do\n",
-                "  module=$(sed -n 's/^module \\([^ ]*\\)\\.$/\\1/p' \"$source\")\n",
-                "  test -n \"$module\" || continue\n",
-                "  mkdir -p src/.terlan\n",
-                "  cp \"$source\" \"src/.terlan/$module.typi\"\n",
-                "done\n",
-            ),
+            "#!/bin/sh\nif [ -f prepared ]; then mv prepared src/.terlan/interfaces.typi; fi\n",
         )
         .expect("compiler fixture");
         fs::set_permissions(&compiler, fs::Permissions::from_mode(0o700))
@@ -369,12 +379,8 @@ mod tests {
 
         run(root.path(), &case, &compiler, 1_000, 1 << 30, 1_000)
             .expect("generated interface comparison");
-        assert!(modules.iter().all(|module| root
-            .path()
-            .join(SOURCE_ROOT)
-            .join(".terlan")
-            .join(format!("{module}.typi"))
-            .is_file()));
+        assert!(interfaces_complete(&cache, &modules));
+        assert!(!interfaces_complete(&cache, &["absent.Module".to_string()]));
     }
 
     #[test]
@@ -427,6 +433,7 @@ mod tests {
             root.path(),
             &root.path().join(SOURCE_ROOT).join(".terlan"),
             &modules,
+            &case.entry_source(),
         )
         .unwrap_err()
         .contains("create interface round-trip cache"));
@@ -438,6 +445,7 @@ mod tests {
             root.path(),
             &root.path().join(SOURCE_ROOT).join(".terlan"),
             &modules,
+            &case.entry_source(),
         )
         .unwrap_err()
         .contains("create interface round-trip source root"));
@@ -448,6 +456,7 @@ mod tests {
             Path::new("missing"),
             &root.path().join(SOURCE_ROOT).join(".terlan"),
             &modules,
+            &case.entry_source(),
         )
         .unwrap_err()
         .contains("copy interface round-trip input `terlan.toml`"));
@@ -464,22 +473,27 @@ mod tests {
             missing_entry_root.path(),
             &root.path().join(SOURCE_ROOT).join(".terlan"),
             &modules,
+            &case.entry_source(),
         )
         .unwrap_err()
-        .contains("copy interface round-trip input `CaseTest.terl`"));
+        .contains(&format!(
+            "copy interface round-trip input `{}`",
+            case.entry_source()
+        )));
 
         let missing_interface = tempfile::tempdir().expect("missing interface");
         let absent = root
             .path()
             .join(SOURCE_ROOT)
             .join(".terlan")
-            .join(format!("{}.typi", modules[0]));
+            .join(bundle::FILE_NAME);
         fs::remove_file(&absent).expect("remove interface");
         assert!(stage(
             missing_interface.path(),
             root.path(),
             &root.path().join(SOURCE_ROOT).join(".terlan"),
             &modules,
+            &case.entry_source(),
         )
         .unwrap_err()
         .contains("copy interface round-trip input"));
@@ -521,14 +535,8 @@ mod tests {
         .contains("write temporary fuzz artifact"));
 
         let (root, case) = prepared_case(Oracle::Check);
-        let missing = support_modules(&case.support_sources).expect("support modules")[0].clone();
-        fs::remove_file(
-            root.path()
-                .join(SOURCE_ROOT)
-                .join(".terlan")
-                .join(format!("{missing}.typi")),
-        )
-        .expect("remove generated interface");
+        fs::remove_file(bundle::path(&root.path().join(SOURCE_ROOT).join(".terlan")))
+            .expect("remove generated interface");
         fs::create_dir(root.path().join(format!("{ROUNDTRIP_ARTIFACT}.tmp")))
             .expect("generation publication blocker");
         assert!(run(

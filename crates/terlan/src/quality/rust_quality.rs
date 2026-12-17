@@ -40,9 +40,6 @@ pub use super::function_head_migration_diagnostic_policy::{
 pub use super::function_head_migration_lint::{
     run_function_head_migration_lint, FunctionHeadMigrationLintSummary,
 };
-pub use super::function_head_pattern_handoff::{
-    run_function_head_pattern_handoff, FunctionHeadPatternHandoffSummary,
-};
 pub use super::function_head_pattern_migration_assist::{
     run_function_head_pattern_migration_assist, FunctionHeadPatternMigrationAssistSummary,
 };

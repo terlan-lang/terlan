@@ -3,6 +3,7 @@ module std.core.StringTest.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
+import std.core.String.{ConcatStrings, JoinStrings, concat, join}.
 import std.test.Test.{Row, assert, assert_equal, each_result, row}.
 
 pub ordering_compare(left: String, right: String): Comparison ->
@@ -80,7 +81,7 @@ pub generic_receivers_load_string_source_without_explicit_import(): Bool ->
 
 @test
 pub concat_joins_string_list(): Bool ->
-    assert_equal("helloworld", std.core.String.concat(["hello", "world"])).
+    assert_equal("helloworld", concat(["hello", "world"])).
 
 @test
 pub contains_accepts_present_pattern(): Bool ->
@@ -238,3 +239,10 @@ length_boundary_rows(): List[Row[String, Int]] ->
 
 byte_size_boundary_rows(): List[Row[String, Int]] ->
     [row("empty", "", 0), row("ascii", "hello", 5), row("utf8", "åb", 3)].
+
+@test
+pub string_list_receivers_preserve_order_and_empty_elements(): Bool ->
+    let values = List("one", "", "two");
+    assert_equal("onetwo", values.concat())
+        and assert_equal("one::two", values.join(":"))
+        and assert_equal(values.join(":"), join(values, ":")).

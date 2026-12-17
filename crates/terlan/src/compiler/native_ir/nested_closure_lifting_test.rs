@@ -92,6 +92,26 @@ fn different_branch_results_do_not_guess_a_capture_type() {
 }
 
 #[test]
+fn nested_handler_keeps_callback_projected_from_an_inlined_factory() {
+    super::super::source_constructor_test::check_sources(&[r#"
+module sample.ProjectedCallback.
+struct Endpoint { handle: () -> String }.
+struct Route { run: (Int) -> String }.
+provider(): String -> "first".
+endpoint(access: () -> String): Endpoint -> Endpoint {handle: (() -> access())}.
+registered(run: (Int) -> String): Route -> Route(run = run).
+route(access: () -> String): Route ->
+    let built = endpoint(access);
+    let handle = built.handle;
+    registered((request: Int) -> handle()).
+pub check(): Bool ->
+    let first = route(provider);
+    let second = route(() -> "second");
+    (first.run)(1) == "first" and (second.run)(2) == "second" and (first.run)(3) == "first".
+"#]);
+}
+
+#[test]
 fn named_and_captured_callbacks_survive_nested_constructor_fields() {
     super::super::source_constructor_test::check_sources(&[r#"
 module sample.ConstructorCallbacks.

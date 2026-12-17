@@ -96,6 +96,15 @@ pub(super) fn assert_defined_component_has_no_recursive_relocation(
         .iter()
         .map(|(module, function, arity)| symbol(module, function, *arity))
         .collect::<Vec<_>>();
+    for import in parsed.symbols().filter(|symbol| symbol.is_undefined()) {
+        assert!(
+            !component_symbols
+                .iter()
+                .any(|peer| import.name().ok() == Some(peer.as_str())),
+            "fused tail loop unnecessarily imports {:?}",
+            import.name().ok()
+        );
+    }
     let symbol = parsed
         .symbols()
         .find(|symbol| symbol.name().ok() == Some(symbol_name.as_str()))

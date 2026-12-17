@@ -189,45 +189,64 @@ fn clear_expression_spans(expr: &mut SyntaxExprOutput) {
     for ty in &mut expr.type_args {
         ty.span = Default::default();
     }
-    clear_html_spans(&mut expr.html_nodes);
-    for child in &mut expr.children {
-        clear_expression_spans(child);
-    }
-    for guard in expr.let_guards.iter_mut().filter_map(Option::as_deref_mut) {
-        clear_expression_spans(guard);
-    }
-    for field in &mut expr.fields {
-        clear_expression_spans(&mut field.value);
-    }
     for clause in expr.clauses.iter_mut().chain(&mut expr.catch_clauses) {
         for ty in clause.parameter_types.iter_mut().flatten() {
             ty.span = Default::default();
         }
-        if let Some(guard) = clause.guard.as_deref_mut() {
-            clear_expression_spans(guard);
-        }
-        clear_expression_spans(&mut clause.body);
     }
-    if let Some(after) = &mut expr.try_after {
-        clear_expression_spans(&mut after.trigger);
-        clear_expression_spans(&mut after.body);
+    expr.visit_children_mut(&mut clear_expression_spans);
+}
+
+impl SyntaxExprOutput {
+    /// Empty node for moving a subtree out of a borrowed expression slot.
+    pub(crate) fn placeholder() -> Self {
+        super::expr_leaf_with_span(SyntaxExprKind::Var, None, Default::default())
+    }
+
+    /// Visit each direct expression edge once, in stable syntax-output order.
+    pub(crate) fn visit_children_mut(&mut self, visit: &mut dyn FnMut(&mut Self)) {
+        for child in &mut self.children {
+            visit(child);
+        }
+        for guard in self.let_guards.iter_mut().filter_map(Option::as_deref_mut) {
+            visit(guard);
+        }
+        for field in &mut self.fields {
+            visit(&mut field.value);
+        }
+        for clause in self.clauses.iter_mut().chain(&mut self.catch_clauses) {
+            if let Some(guard) = clause.guard.as_deref_mut() {
+                visit(guard);
+            }
+            visit(&mut clause.body);
+        }
+        if let Some(after) = &mut self.try_after {
+            visit(&mut after.trigger);
+            visit(&mut after.body);
+        }
+        visit_html_expressions(&mut self.html_nodes, visit);
     }
 }
 
 /// Include expressions in element attributes, slots and nested HTML content.
-fn clear_html_spans(nodes: &mut [SyntaxHtmlNodeOutput]) {
+fn visit_html_expressions(
+    nodes: &mut [SyntaxHtmlNodeOutput],
+    visit: &mut dyn FnMut(&mut SyntaxExprOutput),
+) {
     for node in nodes {
         match node {
             SyntaxHtmlNodeOutput::Text { .. } => {}
-            SyntaxHtmlNodeOutput::Expr { expr } => clear_expression_spans(expr),
-            SyntaxHtmlNodeOutput::NamedSlot { slot } => clear_html_spans(&mut slot.children),
+            SyntaxHtmlNodeOutput::Expr { expr } => visit(expr),
+            SyntaxHtmlNodeOutput::NamedSlot { slot } => {
+                visit_html_expressions(&mut slot.children, visit)
+            }
             SyntaxHtmlNodeOutput::Element { element } => {
                 for attr in &mut element.attrs {
                     if let Some(super::SyntaxHtmlAttrValueOutput::Expr { expr }) = &mut attr.value {
-                        clear_expression_spans(expr);
+                        visit(expr);
                     }
                 }
-                clear_html_spans(&mut element.children);
+                visit_html_expressions(&mut element.children, visit);
             }
         }
     }

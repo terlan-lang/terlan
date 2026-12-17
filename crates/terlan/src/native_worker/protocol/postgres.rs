@@ -87,6 +87,18 @@ impl PostgresExecutor {
         operation: &str,
         args: &[CapabilityValue],
     ) -> Result<CapabilityValue> {
+        // A dead handle stays dead even when the next URL fails validation.
+        #[cfg(all(feature = "postgres-libpq", not(feature = "serve-runtime-bin")))]
+        let args = match (operation, args) {
+            (
+                "runtime.postgres.connect",
+                [CapabilityValue::Text(_), CapabilityValue::List(expired)],
+            ) => {
+                self.driver.release_resources(owner, expired, true)?;
+                &args[..1]
+            }
+            _ => args,
+        };
         // Validate configurations even in executables deliberately built without libpq.
         if operation == "runtime.postgres.connect" {
             let [CapabilityValue::Text(url)] = args else {

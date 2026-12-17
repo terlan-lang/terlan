@@ -1,5 +1,6 @@
 module terlan.registry.Http.
 
+import registry_protocol.Status.{healthy}.
 import std.http.{Request, Response, Router}.
 
 pub router(): Router ->
@@ -7,7 +8,7 @@ pub router(): Router ->
     router.get("/packages/:name", package).
 
 pub health(_request: Request): Response ->
-    Response.text("ok").
+    Response.text(healthy()).
 
 pub package(_request: Request): Response ->
     Response.text("package").

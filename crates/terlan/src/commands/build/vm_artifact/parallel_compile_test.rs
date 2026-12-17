@@ -3,7 +3,10 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Barrier;
 
-use super::parallel_compile::{run_indexed_bounded, ParallelTaskError};
+use super::parallel_compile::{
+    run_indexed_bounded, run_indexed_bounded_with_state, run_indexed_with_worker_states,
+    ParallelTaskError,
+};
 
 /// Proves bounded workers execute concurrently and restore input order.
 #[test]
@@ -88,4 +91,38 @@ fn indexed_parallel_tasks_report_worker_panics() {
     .expect_err("worker panic must fail the task set");
 
     assert_eq!(error, ParallelTaskError::WorkerPanicked);
+}
+
+#[test]
+fn frontend_state_is_private_to_each_worker_and_dropped_between_batches() {
+    let inputs = [0, 1, 2, 3, 4, 5];
+    for _ in 0..2 {
+        let outputs = run_indexed_bounded_with_state(&inputs, 2, |index, seen: &mut Vec<usize>| {
+            let previous = seen.last().copied();
+            seen.push(*index);
+            Ok::<_, ()>(previous)
+        })
+        .unwrap();
+        assert_eq!(outputs, [None, None, Some(0), Some(1), Some(2), Some(3)]);
+    }
+}
+
+#[test]
+fn worker_state_survives_only_frontiers_in_the_same_traversal() {
+    for _ in 0..2 {
+        let mut states = Vec::new();
+        let mut visit = |inputs: &[usize]| {
+            run_indexed_with_worker_states(
+                inputs,
+                2,
+                &mut states,
+                |index, slot: &mut Option<usize>| Ok::<_, ()>(slot.replace(*index)),
+            )
+            .unwrap()
+        };
+        assert_eq!(visit(&[1, 2]), [None, None]);
+        assert_eq!(visit(&[3]), [Some(1)]);
+        assert!(visit(&[]).is_empty());
+        assert_eq!(visit(&[4, 5]), [Some(3), Some(2)]);
+    }
 }

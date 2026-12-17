@@ -28,6 +28,15 @@ pub(super) fn resolve_project_build_roots(
     manifest: &project_manifest::ProjectManifest,
 ) -> Result<ProjectBuildRoots, String> {
     reject_unsupported_external_dependencies(manifest)?;
+    resolve_project_source_roots(project_dir, manifest)
+}
+
+/// Tooling evaluates Terlan sources without producing target packages.
+/// Keep local and locked dependencies, leaving npm and Cargo to their targets.
+pub(super) fn resolve_project_source_roots(
+    project_dir: &Path,
+    manifest: &project_manifest::ProjectManifest,
+) -> Result<ProjectBuildRoots, String> {
     let root_dir = canonical_project_dir(project_dir)?;
     let git_cache = GitDependencyCache::load_if_present(&root_dir)?;
     let mut resolver = LocalDependencyResolver::new(git_cache, root_dir.clone());

@@ -1,9 +1,7 @@
 # Semantic compiler service
 
 This package implements immutable scoped snapshots, entity indexes, bounded
-semantic queries, and a Terlan MCP stdio service. See the
-[roadmap](../../docs/roadmap/ROADMAP_LLM_NATIVE_COMPILER.md) for acceptance status.
-LNC-005 remains in progress; source transactions are not implemented yet.
+semantic queries, and a Terlan MCP stdio service.
 
 The service, admission checks, identities, storage, and overlay handling are
 Terlan code. The narrow bootstrap command `terlc emit-core` serializes results

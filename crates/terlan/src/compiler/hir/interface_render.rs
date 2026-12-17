@@ -513,12 +513,26 @@ impl ModuleInterface {
                 ));
             }
 
-            let mut params = constructor
-                .params
+            let mut parameters = constructor.params.clone();
+            let mut vararg = constructor.vararg.clone();
+            for (index, bound) in &constructor.parameter_bounds {
+                if let Some(param) = parameters.iter_mut().chain(&mut vararg).nth(*index) {
+                    if constructor.type_params.contains(&param.annotation) {
+                        param.annotation.clone_from(bound);
+                    } else {
+                        // Clause-local witnesses are implicit in public signatures.
+                        param.annotation = bound
+                            .split_once('[')
+                            .map_or(bound.as_str(), |(name, _)| name)
+                            .to_owned();
+                    }
+                }
+            }
+            let mut params = parameters
                 .iter()
                 .map(render_param_signature)
                 .collect::<Vec<_>>();
-            if let Some(vararg) = &constructor.vararg {
+            if let Some(vararg) = &vararg {
                 params.push(format!(
                     "...{}: {}",
                     vararg.name,

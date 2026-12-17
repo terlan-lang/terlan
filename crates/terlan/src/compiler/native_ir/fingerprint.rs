@@ -4,7 +4,7 @@ use std::fmt::{self, Write};
 
 use sha2::{Digest, Sha256};
 
-use super::{NativeModule, NATIVE_ABI_VERSION};
+use super::{NativeExpr, NativeModule, NATIVE_ABI_VERSION};
 
 impl NativeModule {
     /// Hashes deterministic cache input without materializing backend IR text.
@@ -19,7 +19,25 @@ impl NativeModule {
             .write_str(NATIVE_ABI_VERSION)
             .expect("SHA-256 writes cannot fail");
         writer.write_char('\0').expect("SHA-256 writes cannot fail");
-        write!(writer, "{self:?}").expect("SHA-256 writes cannot fail");
+        // Layouts appear in many modules. Hash their raw bytes directly,
+        // with explicit boundaries for both tables and their entries.
+        let Self {
+            name,
+            functions,
+            continuations,
+            managed_layouts,
+            managed_collections,
+            atoms,
+        } = self;
+        write!(writer, "{:?}", (name, functions, continuations, atoms))
+            .expect("SHA-256 writes cannot fail");
+        for table in [managed_layouts, managed_collections] {
+            writer.0.update((table.len() as u64).to_le_bytes());
+            for entry in table {
+                writer.0.update((entry.len() as u64).to_le_bytes());
+                writer.0.update(entry.as_ref());
+            }
+        }
         let digest = writer.0.finalize();
         let mut encoded = String::with_capacity(digest.len().saturating_mul(2));
         for byte in digest {
@@ -36,4 +54,11 @@ impl Write for Sha256Writer {
         self.0.update(value.as_bytes());
         Ok(())
     }
+}
+
+/// Stream a peer body into the dependency key without duplicating the tree.
+pub(super) fn body_digest(body: &NativeExpr) -> [u8; 32] {
+    let mut writer = Sha256Writer(Sha256::new());
+    write!(writer, "{body:?}").expect("SHA-256 writes cannot fail");
+    writer.0.finalize().into()
 }

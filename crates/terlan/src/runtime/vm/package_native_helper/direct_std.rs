@@ -15,7 +15,7 @@ use crate::runtime::vm::pure_native::PureNativeCapabilityRequest;
 use crate::runtime::vm::{ReplValue, VmRuntimeError, VmRuntimeResult};
 use crate::terlan_native_boundary::dispatch::{
     dispatch_with_resources_for_process, dispatch_with_resources_for_process_with_policy,
-    DispatchError, NativeBoundaryBridgeValue,
+    is_process_operation, DispatchError, NativeBoundaryBridgeValue,
 };
 use crate::terlan_native_boundary::handle::NativeBoundaryHandle;
 use crate::terlan_native_boundary::metadata::NativeBoundaryWorkerClass;
@@ -56,11 +56,7 @@ pub(super) fn supports(operation: &str) -> bool {
         || operation == "std.package.registry.dependency_candidates_valid"
         || operation.starts_with("std.regex.regex.")
         || operation.starts_with("std.io.path.")
-        || operation == "std.system.process.run"
-        || operation == "std.system.process.run_many"
-        || operation == "std.system.process.run_length_framed"
-        || operation == "std.system.process.open_stream"
-        || operation == "std.system.process.stream_step"
+        || is_process_operation(operation)
         || operation == "std.system.platform.current"
 }
 
@@ -77,7 +73,7 @@ pub(super) fn call(
         .iter()
         .map(|value| repl_to_bridge(value, owner_process_id))
         .collect::<Result<Vec<_>, _>>()?;
-    let dispatched = if request.operation.starts_with("std.system.process.") {
+    let dispatched = if is_process_operation(&request.operation) {
         dispatch_with_resources_for_process_with_policy(
             resources,
             owner_process_id,
@@ -221,6 +217,7 @@ fn supported_handle_type(type_name: &str) -> bool {
         "std.data.Json.Json"
             | "std.regex.Regex.Regex"
             | "std.io.Path.Path"
+            | "std.vm.Port.Port"
             | "std.random.Random.Generator"
             | "std.native.collections.Vector.Vector"
     )
@@ -315,6 +312,7 @@ fn native_handle_from_store(
         ResourceKind::RandomGenerator => "std.random.Random.Generator",
         ResourceKind::Regex => "std.regex.Regex.Regex",
         ResourceKind::Path => "std.io.Path.Path",
+        ResourceKind::ProcessPort => "std.vm.Port.Port",
         ResourceKind::NativeVector => "std.native.collections.Vector.Vector",
         kind => {
             return Err(format!(

@@ -165,12 +165,18 @@ pub(crate) fn pattern_output(pattern: &Pattern) -> SyntaxPatternOutput {
             items.iter().map(pattern_output).collect(),
             Vec::new(),
         ),
-        Pattern::ListCons(head, tail) => pattern_node(
-            SyntaxPatternKind::ListCons,
-            None,
-            vec![pattern_output(head), pattern_output(tail)],
-            Vec::new(),
-        ),
+        // Preserve the written prefix for formatting, but give every semantic
+        // phase the same refutable pattern as [a | [b | tail]].
+        Pattern::ListCons(heads, tail) => {
+            heads.iter().rev().fold(pattern_output(tail), |rest, head| {
+                pattern_node(
+                    SyntaxPatternKind::ListCons,
+                    None,
+                    vec![pattern_output(head), rest],
+                    Vec::new(),
+                )
+            })
+        }
         Pattern::Map(fields) => pattern_node(
             SyntaxPatternKind::Map,
             None,

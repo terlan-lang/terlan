@@ -694,9 +694,7 @@ invokes a JavaScript callback with the supplied receiver and its ordinary
 arguments. A TypeScript `void` callback expects Terlan `Unit` and returns native
 JavaScript `undefined`.
 
-The declaration graph follows relative imports behind Angular's namespace
-aliases. Complete controller recipe and binding-map support still requires
-additional TypeScript type operators and checked generic constraints.
+The declaration graph follows relative imports referenced by namespace aliases.
 
 ## Boundaries
 

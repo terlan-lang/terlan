@@ -1,0 +1,45 @@
+/**
+ * Shared types for testing callbacks across module boundaries.
+ */
+module dispatch.Samples.
+
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Result}.
+
+pub struct Sample[Key, Value] {
+    key: Key,
+    value: Value,
+}.
+
+pub type Reading = Sample[String, Int].
+
+pub trait Sink[Owner, Item] {
+    (owner: Owner) accept(items: List[Item]): Result[Bool, String].
+}.
+
+pub deliver[C](sink: Sink[C, Reading], items: List[Reading]): Result[Bool, String] ->
+    sink.accept(items).
+
+pub trait Source[Owner, Value] {
+    (owner: Owner) read(index: Int): Value.
+}.
+
+pub fetch[P, T](source: Source[P, T], index: Int): T ->
+    source.read(index).
+
+pub struct Offset {
+    base: Int,
+}.
+
+pub (offset: Offset) adjust(negate: Bool = false, delta: Option[Int] = None, scale: Int = 1): Int ->
+    let amount =
+        case delta {
+            Some(value) -> value;
+            None -> 0
+        };
+    let total = offset.base + amount * scale;
+    if {
+        negate -> 0 - total;
+        _ -> total
+    }.

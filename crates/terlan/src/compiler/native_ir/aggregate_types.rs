@@ -1,14 +1,14 @@
 //! Canonical managed layouts for structural product types at native boundaries.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
     encode_aggregate_layout, ManagedAggregateDescriptor, ManagedFieldType,
 };
 use crate::terlan_typeck::{
-    CoreExpr, CoreIntrinsicId, CoreMapTypeField, CorePrimitiveIntrinsic, CoreTupleTypeElem,
-    CoreType,
+    CoreExpr, CoreIntrinsicId, CoreMapExprField, CoreMapTypeField, CorePrimitiveIntrinsic,
+    CoreTupleTypeElem, CoreType,
 };
 
 use super::{
@@ -17,24 +17,33 @@ use super::{
     native_type,
 };
 
+// Expanded aliases can repeat the same large subtree hundreds of times.
+// Share only within one inventory. Full structural equality includes every
+// field and its order, even when two nominal contracts have the same name.
+#[derive(Default)]
+struct Inventory<'a> {
+    seen: HashSet<&'a CoreType>,
+    encoded: BTreeSet<Vec<u8>>,
+}
+
 pub(super) fn managed_aggregate_layouts<'a>(
     types: impl IntoIterator<Item = &'a CoreType>,
 ) -> Result<Vec<Arc<[u8]>>, String> {
-    let mut layouts = BTreeSet::new();
+    let mut layouts = Inventory::default();
     for ty in types {
         inventory(ty, &mut layouts)?;
     }
-    Ok(layouts.into_iter().map(Arc::from).collect())
+    Ok(layouts.encoded.into_iter().map(Arc::from).collect())
 }
 
 pub(super) fn managed_expression_layouts<'a>(
     expressions: impl IntoIterator<Item = &'a CoreExpr>,
 ) -> Result<Vec<Arc<[u8]>>, String> {
-    let mut layouts = BTreeSet::new();
+    let mut layouts = Inventory::default();
     for expression in expressions {
         inventory_expr(expression, &mut layouts)?;
     }
-    Ok(layouts.into_iter().map(Arc::from).collect())
+    Ok(layouts.encoded.into_iter().map(Arc::from).collect())
 }
 
 /// Builds the one canonical physical descriptor for `std.core.Memory.Layout`.
@@ -56,6 +65,29 @@ pub(super) fn memory_layout_descriptor(
             .map_err(|error| format!("error[native_ir.memory_layout]: {error}"))?,
     );
     Ok((descriptor, encoded_layout))
+}
+
+/// A captured anonymous record needs the same ordered field types as its
+/// producer. Leave optional fields and unknown field types to contextual typing.
+pub(super) fn infer_record_literal(
+    fields: &[CoreMapExprField],
+    mut infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
+) -> Option<CoreType> {
+    fields
+        .iter()
+        .map(|field| {
+            if !field.required {
+                return None;
+            }
+            Some(CoreMapTypeField {
+                key: field.key.clone(),
+                operator: ":".into(),
+                readonly: false,
+                value: infer(&field.value)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(CoreType::Map)
 }
 
 /// Shares anonymous-record layout construction with value lowering.
@@ -82,10 +114,14 @@ pub(super) fn map_record_descriptor(
     .map_err(|error| format!("error[native_ir.map_record_layout]: {error}").into())
 }
 
-fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), String> {
+    if !layouts.seen.insert(ty) {
+        return Ok(());
+    }
     if super::union_values::is_boxed(ty) {
         for (_, descriptor) in super::union_values::layouts(ty)? {
             layouts
+                .encoded
                 .insert(encode_aggregate_layout(&descriptor).map_err(|error| error.to_string())?);
         }
     }
@@ -110,7 +146,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
             let descriptor =
                 ManagedAggregateDescriptor::tuple(&managed_semantic_contract(ty), fields)
                     .map_err(|error| format!("error[native_ir.tuple_layout]: {error}"))?;
-            layouts.insert(
+            layouts.encoded.insert(
                 encode_aggregate_layout(&descriptor)
                     .map_err(|error| format!("error[native_ir.tuple_layout_abi]: {error}"))?,
             );
@@ -148,7 +184,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
             ] {
                 let descriptor = descriptor
                     .map_err(|error| format!("error[native_ir.option_layout]: {error}"))?;
-                layouts.insert(
+                layouts.encoded.insert(
                     encode_aggregate_layout(&descriptor)
                         .map_err(|error| format!("error[native_ir.option_layout_abi]: {error}"))?,
                 );
@@ -179,7 +215,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
                     vec![(Some(field_name.to_string()), field_type)],
                 )
                 .map_err(|error| format!("error[native_ir.result_layout]: {error}"))?;
-                layouts.insert(
+                layouts.encoded.insert(
                     encode_aggregate_layout(&descriptor)
                         .map_err(|error| format!("error[native_ir.result_layout_abi]: {error}"))?,
                 );
@@ -217,7 +253,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
                                             &canonical,
                                             variant_name,
                                             index,
-                                            name.as_deref(),
+                                            *name,
                                         ),
                                         ty,
                                     )
@@ -226,7 +262,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
                         .collect::<Result<Vec<_>, _>>()?,
                 )
                 .map_err(|error| format!("error[native_ir.union_layout]: {error}"))?;
-                layouts.insert(
+                layouts.encoded.insert(
                     encode_aggregate_layout(&descriptor)
                         .map_err(|error| format!("error[native_ir.union_layout_abi]: {error}"))?,
                 );
@@ -259,17 +295,17 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
                     .collect::<Result<Vec<_>, _>>()?,
             )
             .map_err(|error| format!("error[native_ir.struct_layout]: {error}"))?;
-            layouts.insert(
+            layouts.encoded.insert(
                 encode_aggregate_layout(&descriptor)
                     .map_err(|error| format!("error[native_ir.struct_layout_abi]: {error}"))?,
             );
-            for field in fields {
+            for field in fields.iter() {
                 inventory(&field.ty, layouts)?;
             }
         }
         CoreType::Map(fields) => {
             let descriptor = map_record_descriptor(fields)?;
-            layouts.insert(
+            layouts.encoded.insert(
                 encode_aggregate_layout(&descriptor)
                     .map_err(|error| format!("error[native_ir.map_record_layout_abi]: {error}"))?,
             );
@@ -305,7 +341,7 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
                 ],
             )
             .map_err(|error| format!("error[native_ir.portable_error_layout]: {error}"))?;
-            layouts.insert(
+            layouts.encoded.insert(
                 encode_aggregate_layout(&descriptor).map_err(|error| {
                     format!("error[native_ir.portable_error_layout_abi]: {error}")
                 })?,
@@ -327,9 +363,9 @@ fn inventory(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), Strin
     Ok(())
 }
 
-type TaggedVariant = (String, Vec<(Option<String>, CoreType)>);
+type TaggedVariant<'a> = (String, Vec<(Option<&'a str>, &'a CoreType)>);
 
-fn tagged_union_variants(types: &[CoreType]) -> Option<Vec<TaggedVariant>> {
+fn tagged_union_variants(types: &[CoreType]) -> Option<Vec<TaggedVariant<'_>>> {
     types
         .iter()
         .map(|ty| {
@@ -359,8 +395,8 @@ fn tagged_union_variants(types: &[CoreType]) -> Option<Vec<TaggedVariant>> {
             let fields = fields
                 .iter()
                 .map(|field| match field {
-                    CoreTupleTypeElem::Type(ty) => (None, ty.clone()),
-                    CoreTupleTypeElem::Field { name, ty } => (Some(name.clone()), ty.clone()),
+                    CoreTupleTypeElem::Type(ty) => (None, ty),
+                    CoreTupleTypeElem::Field { name, ty } => (Some(name.as_str()), ty),
                 })
                 .collect();
             Some((name, fields))
@@ -368,13 +404,13 @@ fn tagged_union_variants(types: &[CoreType]) -> Option<Vec<TaggedVariant>> {
         .collect()
 }
 
-fn inventory_expr(expr: &CoreExpr, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory_expr<'a>(expr: &'a CoreExpr, layouts: &mut Inventory<'a>) -> Result<(), String> {
     match expr {
         CoreExpr::Intrinsic(call) => {
             inventory(&call.return_type, layouts)?;
             if matches!(call.id, CoreIntrinsicId::MemoryLayoutOf(_)) {
                 let (_, encoded) = memory_layout_descriptor()?;
-                layouts.insert(encoded.as_ref().to_vec());
+                layouts.encoded.insert(encoded.as_ref().to_vec());
             }
             if matches!(
                 call.id,
@@ -505,25 +541,28 @@ fn inventory_expr(expr: &CoreExpr, layouts: &mut BTreeSet<Vec<u8>>) -> Result<()
     }
 }
 
-fn inventory_map_entry_pair(map: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
+fn inventory_map_entry_pair(map: &CoreType, layouts: &mut Inventory<'_>) -> Result<(), String> {
     let CoreType::Apply { constructor, args } = map else {
         return Ok(());
     };
     if constructor.rsplit('.').next() != Some("Map") || args.len() != 2 {
         return Ok(());
     }
-    inventory(
-        &CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(args[0].clone()),
-            CoreTupleTypeElem::Type(args[1].clone()),
-        ]),
-        layouts,
-    )
+    // This synthetic tuple is local, so its references cannot enter the
+    // surrounding inventory.
+    let pair = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(args[0].clone()),
+        CoreTupleTypeElem::Type(args[1].clone()),
+    ]);
+    let mut local = Inventory::default();
+    inventory(&pair, &mut local)?;
+    layouts.encoded.extend(local.encoded);
+    Ok(())
 }
 
-fn inventory_exprs(
-    expressions: &[CoreExpr],
-    layouts: &mut BTreeSet<Vec<u8>>,
+fn inventory_exprs<'a>(
+    expressions: &'a [CoreExpr],
+    layouts: &mut Inventory<'a>,
 ) -> Result<(), String> {
     for expression in expressions {
         inventory_expr(expression, layouts)?;
@@ -531,9 +570,9 @@ fn inventory_exprs(
     Ok(())
 }
 
-fn inventory_clauses(
-    clauses: &[crate::terlan_typeck::CoreCaseClause],
-    layouts: &mut BTreeSet<Vec<u8>>,
+fn inventory_clauses<'a>(
+    clauses: &'a [crate::terlan_typeck::CoreCaseClause],
+    layouts: &mut Inventory<'a>,
 ) -> Result<(), String> {
     for clause in clauses {
         if let Some(guard) = &clause.guard {

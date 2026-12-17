@@ -139,51 +139,25 @@ pub(super) fn collect_local_syntax_struct_fields(
         .collect()
 }
 
-/// Returns whether an included parent name is visible as a local or imported type.
-///
-/// Inputs:
-/// - `parent_name`: source text inside a struct `includes` clause.
-/// - `local_structs`: local struct declarations keyed by name.
-/// - `imported_structs`: imported struct declarations keyed by local import
-///   name.
-/// - `resolved`: resolved module context containing imported type names.
-///
-/// Output:
-/// - `true` when the parent is a local struct or imported public struct name.
-///
-/// Transformation:
-/// - Accepts imported parent names only when the provider exposes structured
-///   public field metadata.
-fn is_visible_struct_include_parent(
-    parent_name: &str,
-    local_structs: &HashMap<String, Vec<SyntaxStructFieldOutput>>,
-    imported_structs: &HashMap<String, Vec<SyntaxStructFieldOutput>>,
-    resolved: &ResolvedModule,
-) -> bool {
-    local_structs.contains_key(parent_name)
-        || (resolved.imported_types.contains_key(parent_name)
-            && imported_structs.contains_key(parent_name))
-}
-
-/// Validates source-level struct inclusion clauses.
-///
-/// Inputs:
-/// - `module`: syntax-output module containing struct declarations.
-/// - `resolved`: resolved module context containing imported type names.
-///
-/// Output:
-/// - Diagnostics for duplicate, self, or unknown included parent structs.
-///
-/// Transformation:
-/// - Treats `includes` as struct-to-struct shape inclusion only. It does not
-///   parse trait instances and does not produce trait conformance facts.
+/// Validate parent visibility before expanding any fields. Only an imported
+/// type with published struct fields can supply a parent.
 pub(super) fn check_syntax_struct_includes(
     module: &SyntaxModuleOutput,
-    resolved: &ResolvedModule,
+    imports: &HashMap<String, ImportedItem>,
+    interfaces: &HashMap<String, ModuleInterface>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let local_structs = collect_local_syntax_struct_fields(module);
-    let imported_structs = super::struct_includes::imported_struct_fields(resolved);
+    if !has_struct_includes(module) {
+        return diagnostics;
+    }
+    let local_structs = module
+        .declarations
+        .iter()
+        .filter_map(|declaration| match &declaration.payload {
+            SyntaxDeclarationPayload::Struct { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect::<HashSet<_>>();
 
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Struct { name, includes, .. } = &declaration.payload else {
@@ -225,12 +199,13 @@ pub(super) fn check_syntax_struct_includes(
                 continue;
             }
 
-            if !is_visible_struct_include_parent(
-                parent_name,
-                &local_structs,
-                &imported_structs,
-                resolved,
-            ) {
+            let visible = local_structs.contains(parent_name.as_str())
+                || imports.get(parent_name).is_some_and(|item| {
+                    interfaces.get(&item.source_module).is_some_and(|provider| {
+                        provider.struct_fields.contains_key(&item.source_name)
+                    })
+                });
+            if !visible {
                 diagnostics.push(Diagnostic {
                     span: declaration.span.into(),
                     message: format!(
@@ -531,17 +506,20 @@ pub(super) fn check_syntax_trait_impl_signatures(
     let mut inheritance_cache: HashMap<String, Option<HashMap<String, TraitMethodSignature>>> =
         HashMap::new();
     let imported_type_refs = conformance_type_text_refs(module, imported_type_names);
-    let local_types = collect_syntax_type_names(module)
-        .into_iter()
-        .map(|name| {
-            let path = &imported_type_refs[&name];
-            let identity = QualifiedTypeName {
-                module: path.rsplit_once('.').map(|(owner, _)| owner.to_owned()),
-                name: name.clone(),
-            };
-            (name, identity)
-        })
-        .collect();
+    // An interface can expand the primary type to its full nominal identity,
+    // while an alias body still uses the local name. The public spelling
+    // omits the repeated module leaf, so it cannot identify the owner by itself.
+    let mut local_types = HashMap::new();
+    for name in collect_syntax_type_names(module) {
+        let identity = QualifiedTypeName {
+            module: Some(module.module_name.clone()),
+            name: name.clone(),
+        };
+        if module.module_name.rsplit('.').next() == Some(name.as_str()) {
+            local_types.insert(module.module_name.clone(), identity.clone());
+        }
+        local_types.insert(name, identity);
+    }
 
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {

@@ -10,7 +10,7 @@ use crate::terlan_typeck::{CoreImportKind, CoreModule};
 use crate::CliState;
 
 use super::super::BuildOneError;
-use super::compile::{compile_vm_module, CompiledVmModule};
+use super::compile::{compile_vm_module_with_interfaces, CompiledVmModule};
 
 /// Returns every source provider whose executable body may enter the closure.
 ///
@@ -62,6 +62,7 @@ pub(super) fn compile_imported_std_source_modules(
         .collect::<VecDeque<_>>();
     let active_file = std::fs::canonicalize(active_path).ok();
 
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
     while let Some(module_name) = pending.pop_front() {
         if !seen.insert(module_name.clone()) {
             continue;
@@ -79,7 +80,7 @@ pub(super) fn compile_imported_std_source_modules(
         }
 
         let path_text = path.to_string_lossy().into_owned();
-        let mut compiled = compile_vm_module(&path_text, state)?;
+        let mut compiled = compile_vm_module_with_interfaces(&path_text, state, &mut summaries)?;
         pending.extend(imported_implementation_modules(&compiled.compiled.core));
         remove_compiler_intrinsic_functions(&mut compiled.compiled.core);
         // Intrinsic-only modules still own aliases and constructor signatures

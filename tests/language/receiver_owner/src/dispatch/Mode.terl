@@ -1,0 +1,9 @@
+module dispatch.Mode.
+
+pub type Mode: Int = FIRST = 1 | SECOND = 2.
+
+pub (mode: Mode) name(): String ->
+    if {
+        mode == Mode.FIRST -> "first";
+        _ -> "second"
+    }.

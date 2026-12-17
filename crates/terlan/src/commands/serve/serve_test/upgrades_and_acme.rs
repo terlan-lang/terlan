@@ -146,7 +146,8 @@ pub(super) fn vm_stream_request_rejects_non_get_websocket_route_without_hyper() 
     { "route": "/ws", "protocol": "app.room.v1" }
   ],
   "static_responses": [
-    { "method": "POST", "route": "*", "status": 200, "content_type": "text/plain; charset=utf-8", "body": "fallback" }
+    { "method": "POST", "route": "*", "status": 200, "content_type": "text/plain; charset=utf-8", "body": "fallback" },
+    { "method": "HEAD", "route": "*", "status": 200, "content_type": "text/plain; charset=utf-8", "body": "fallback" }
   ],
   "assets": []
 }
@@ -163,6 +164,15 @@ pub(super) fn vm_stream_request_rejects_non_get_websocket_route_without_hyper() 
     assert!(response.contains("upgrade: websocket\r\n"), "{response}");
     assert!(response.ends_with("\r\n\r\nwebsocket upgrades require GET"));
     assert!(!response.contains("fallback"), "{response}");
+
+    let head =
+        handle_vm_stream_http1_request(&web_root, b"HEAD /ws HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("VM stream websocket HEAD request");
+    let head = String::from_utf8(head).expect("response should be UTF-8");
+    assert!(head.starts_with("HTTP/1.1 405 "), "{head}");
+    assert!(head.contains("allow: GET\r\n"), "{head}");
+    assert!(head.contains("upgrade: websocket\r\n"), "{head}");
+    assert!(head.ends_with("\r\n\r\n"), "{head}");
 
     fs::remove_dir_all(dir).expect("cleanup");
 }

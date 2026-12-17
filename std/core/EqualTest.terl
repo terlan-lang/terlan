@@ -1,9 +1,10 @@
 module std.core.EqualTest.
 
 import std.core.Bool.{equal}.
+import std.core.Equal.{Equal}.
 import std.core.Float.{equal}.
 import std.core.Int.{equal}.
-import std.core.Ordering.{Eq, Gt, Lt, compare}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, compare}.
 import std.test.Test.{assert, assert_equal}.
 
 @test
@@ -49,3 +50,20 @@ pub equal_accepts_matching_comparison_values(): Bool ->
 @test
 pub equal_rejects_different_comparison_values(): Bool ->
     assert_equal(Gt, compare(Eq, Lt)).
+
+same[T: Equal](left: T, right: T): Bool ->
+    left.equal(right).
+
+@test
+pub bounded_equality_dispatches_to_the_concrete_owner(): Bool ->
+    same(true, true)
+        and not same(false, true)
+        and same(42, 42)
+        and not same(42, 7)
+        and same(1.5, 1.5)
+        and not same(1.5, 2.5)
+        and same("left", "left")
+        and not same("left", "right")
+        and same(Unit, Unit)
+        and same[Comparison](Eq, Eq)
+        and not same[Comparison](Eq, Gt).

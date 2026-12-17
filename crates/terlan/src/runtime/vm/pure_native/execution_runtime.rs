@@ -311,6 +311,24 @@ impl PureNativeExecutionRuntime {
         Ok(())
     }
 
+    /// Trace resources only after decoding the active request's arguments.
+    pub(crate) fn parked_resource_roots(
+        &mut self,
+        owner: u64,
+    ) -> Result<std::collections::BTreeSet<u64>, String> {
+        let pending = self
+            .continuations
+            .get_mut(&owner)
+            .ok_or("cannot collect resources without a parked continuation")?;
+        let roots = pending.managed.iter_mut().chain(
+            pending
+                .completions
+                .iter_mut()
+                .filter_map(|frame| frame.managed.as_mut()),
+        );
+        self.managed.collect_resource_roots(owner, roots)
+    }
+
     /// Collects an actor after transition arguments have been decoded and only
     /// precise continuation/mailbox roots remain live.
     pub(crate) fn collect_parked_owner_at_safepoint(

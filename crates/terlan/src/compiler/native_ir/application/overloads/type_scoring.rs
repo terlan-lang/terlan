@@ -1,7 +1,72 @@
 //! Structural compatibility scoring for static overload selection.
 
 use super::{core_type_contract_text, AliasBodies, CoreTupleTypeElem, CoreType};
+use crate::compiler::native_ir::collection_intrinsic_specialization::named_field_type;
 use crate::compiler::native_ir::generic_specialization::unify;
+
+/// Dispatch can identify a receiver before its declaration parameters have
+/// been solved. Keep a more precise result from this expression only when
+/// it refines the same nominal receiver and agrees with its known arguments.
+pub(super) fn refine_receiver(
+    type_args: &mut Vec<CoreType>,
+    arguments: &mut [Option<CoreType>],
+    aliases: &AliasBodies,
+) {
+    let Some(witness) = super::take_receiver_type_evidence(type_args) else {
+        return;
+    };
+    let Some(first) = arguments.first_mut() else {
+        return;
+    };
+    if let Some(actual @ CoreType::Apply { constructor, args }) = first.as_ref() {
+        if let Some(decl) = aliases.get(constructor) {
+            if args.len() == decl.params.len() {
+                match &witness {
+                    CoreType::Named(name) if name == constructor => return,
+                    CoreType::Apply {
+                        constructor: name, ..
+                    } if name == constructor => {
+                        let mut bindings = std::collections::HashMap::new();
+                        if unify(&witness, actual, &decl.params, &mut bindings).is_ok()
+                            && !bindings.is_empty()
+                        {
+                            return;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    *first = Some(witness);
+}
+
+/// Infer a nominal application in declaration order from named fields.
+/// Missing or conflicting evidence cannot select a concrete overload.
+pub(super) fn record_application(
+    name: &str,
+    declaration: &super::AliasBody,
+    actuals: &[(&str, Option<CoreType>)],
+) -> Option<CoreType> {
+    let CoreType::Struct { fields, .. } = &declaration.body else {
+        return None;
+    };
+    let mut bindings = std::collections::HashMap::new();
+    for (key, actual) in actuals {
+        let field = fields.iter().find(|field| field.name == *key)?;
+        if let Some(ty) = actual {
+            unify(&field.ty, ty, &declaration.params, &mut bindings).ok()?;
+        }
+    }
+    Some(CoreType::Apply {
+        constructor: name.to_owned(),
+        args: declaration
+            .params
+            .iter()
+            .map(|param| bindings.remove(param))
+            .collect::<Option<_>>()?,
+    })
+}
 
 /// Scores structural compatibility, preferring exact nested type matches.
 pub(super) fn type_match_score(
@@ -119,15 +184,11 @@ pub(super) fn nominal_field_type(
     depth: usize,
 ) -> Option<CoreType> {
     match base {
-        CoreType::Struct { fields, .. } => fields
-            .iter()
-            .find(|candidate| candidate.name == field)
-            .map(|candidate| candidate.ty.clone()),
         CoreType::Named(_) | CoreType::Apply { .. } if depth < 16 => {
             let expanded = expand_alias(base, aliases)?;
             nominal_field_type(&expanded, field, aliases, depth + 1)
         }
-        _ => None,
+        _ => named_field_type(base, field).cloned(),
     }
 }
 

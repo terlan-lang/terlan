@@ -270,7 +270,7 @@ fn labels_named_unsupported_top_level_declarations() {
 fn labels_unsupported_imports_by_source_specifier() {
     let declarations = parse_ts_declaration_file(
         r#"
-        import type { Angular as TAngular } from "./angular.ts";
+        import type { Client as TClient } from "./client.ts";
         import type { Scope as TScope } from "./core/scope/scope.ts";
         "#,
     )
@@ -280,7 +280,7 @@ fn labels_unsupported_imports_by_source_specifier() {
 
     assert_eq!(
         skipped,
-        vec!["import:./angular.ts", "import:./core/scope/scope.ts"]
+        vec!["import:./client.ts", "import:./core/scope/scope.ts"]
     );
 }
 
@@ -312,24 +312,14 @@ fn parses_type_alias_declarations() {
     );
 }
 
-/// Verifies Angular-style global namespace aliases are parsed.
-///
-/// Inputs:
-/// - Inline `.d.ts` source with `declare global { export namespace ng { ... } }`.
-///
-/// Output:
-/// - Test passes when aliases under `ng` carry the namespace and target type.
-///
-/// Transformation:
-/// - Uses the real Angular namespace declaration shape as the contract for
-///   generated Terlan type facades.
+/// Global namespace aliases preserve the imported target and type parameters.
 #[test]
 fn parses_exported_global_namespace_type_aliases() {
     let declarations = parse_ts_declaration_file(
         r#"
         declare global {
-          export namespace ng {
-            type Angular = TAngular;
+          export namespace api {
+            type Client = TClient;
             type HttpPromise<T> = Promise<T>;
           }
         }
@@ -337,12 +327,12 @@ fn parses_exported_global_namespace_type_aliases() {
     )
     .expect("global namespace aliases should parse");
 
-    let angular = type_alias(&declarations, "Angular");
+    let client = type_alias(&declarations, "Client");
     let http_promise = type_alias(&declarations, "HttpPromise");
 
-    assert_eq!(angular.namespace, "ng");
-    assert_eq!(angular.ty, TsTypeRef::Named("TAngular".to_string()));
-    assert_eq!(http_promise.namespace, "ng");
+    assert_eq!(client.namespace, "api");
+    assert_eq!(client.ty, TsTypeRef::Named("TClient".to_string()));
+    assert_eq!(http_promise.namespace, "api");
     assert_eq!(http_promise.type_params, vec!["T"]);
     assert_eq!(
         http_promise.ty,

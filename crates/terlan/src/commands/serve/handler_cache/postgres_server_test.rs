@@ -147,16 +147,13 @@ pub check(url: String): Bool ->
 }
 
 async fn invoke(runtime: &AotHandlerRuntime, url: &str) -> Result<ReplValue, String> {
-    let mut step = runtime.begin_request_invocation(
-        "app.Database",
-        "check",
-        vec![ReplValue::String(url.to_string())],
-    )?;
-    loop {
-        step = match step {
-            AotHandlerInvocationStep::Complete(value) => return Ok(value),
-            AotHandlerInvocationStep::CapabilityWaiting(wait) => wait.resume_from_worker().await?,
-            _ => panic!("unexpected database invocation step"),
-        };
-    }
+    // Use the server's own scheduler loop. A transaction callback can
+    // yield between database waits while retaining the same protocol owner.
+    runtime
+        .execute_suspendable_http_response(
+            "app.Database",
+            "check",
+            vec![ReplValue::String(url.to_string())],
+        )
+        .await
 }

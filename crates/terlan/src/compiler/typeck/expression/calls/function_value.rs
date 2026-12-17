@@ -59,6 +59,10 @@ pub(super) fn infer_syntax_function_value_call_with_arg_types(
         errors.push("function-value invocation is missing a callee".to_string());
         return Type::Dynamic;
     };
+    if callee.kind == SyntaxExprKind::FieldAccess && expr.arg_names.iter().any(Option::is_some) {
+        errors.push("function-valued fields do not accept named arguments".to_string());
+        return Type::Dynamic;
+    }
 
     let callee_type = apply_subst(
         &infer_syntax_expr(callee, locals, ctx, subst, errors),

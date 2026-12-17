@@ -462,9 +462,9 @@ impl SqlCardinality {
 ///   SQL form is structurally incomplete.
 ///
 /// Transformation:
-/// - Reads the explicit row type argument metadata, rewrites interpolation
-///   islands into Postgres placeholders, and infers conservative cardinality
-///   and transaction requirements from the parsed PostgreSQL statement.
+/// - Binds interpolations to positional parameters and combines the explicit
+///   row type with the package verifier's checked statement. Production
+///   lowering requires its classification, cardinality and transaction policy.
 pub(crate) fn analyze_sql_form(
     expr: &SyntaxExprOutput,
 ) -> Result<Option<SqlFormAnalysis>, SqlFormAnalysisError> {

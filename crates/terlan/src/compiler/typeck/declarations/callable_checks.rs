@@ -13,6 +13,7 @@ pub(super) fn check_syntax_callable_clauses(
         params,
         clauses,
         scheme,
+        binders,
         fallback_span,
         requires_pure_body,
         requires_trait_purity,
@@ -66,7 +67,7 @@ pub(super) fn check_syntax_callable_clauses(
         }
 
         let binding_types = binding_type_observations::clause();
-        let (instantiated, type_parameters) = instantiate_function_body(scheme);
+        let (instantiated, type_parameters) = instantiate_function_body(scheme, binders);
         let mut subst = HashMap::new();
         let mut locals: HashMap<String, Type> = HashMap::new();
         for (pattern, param_type) in clause.patterns.iter().zip(instantiated.params.iter()) {
@@ -210,6 +211,15 @@ pub(super) fn check_syntax_callable_clauses(
 
         let inferred_expanded = expand_interface_global_aliases(&inferred, aliases);
 
+        // The result may solve inference variables, but cannot impose a new
+        // equality or a concrete type on independent declaration parameters.
+        let open_parameters = type_parameters
+            .keys()
+            .filter_map(|&id| match apply_subst(&Type::Var(id), &subst) {
+                Type::Var(open) => Some(open),
+                _ => None,
+            })
+            .collect::<HashSet<_>>();
         if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
             let expected_substituted = apply_subst(&instantiated.ret, &subst);
             let inferred_substituted = apply_subst(&inferred, &subst);
@@ -262,6 +272,20 @@ pub(super) fn check_syntax_callable_clauses(
                 message,
                 severity: DiagSeverity::Error,
             });
+        } else if !open_parameters.is_empty() {
+            let mut independent = HashSet::new();
+            if !open_parameters.iter().all(|&id| {
+                matches!(apply_subst(&Type::Var(id), &subst), Type::Var(other) if independent.insert(other))
+            }) {
+                diagnostics.push(Diagnostic {
+                    span,
+                    message: format!(
+                        "return type of {callable_name} cannot specialize its generic parameters: expected {} found {}",
+                        pretty_type(&expected_return), pretty_type(&inferred_expanded)
+                    ),
+                    severity: DiagSeverity::Error,
+                });
+            }
         }
 
         binding_type_observations::record(&clause.patterns, &locals, &subst);

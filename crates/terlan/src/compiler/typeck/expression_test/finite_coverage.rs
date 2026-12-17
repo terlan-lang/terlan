@@ -253,6 +253,36 @@ fn nested_valued_union_coverage_uses_declared_arms_and_respects_guards() {
 }
 
 #[test]
+fn private_enum_coverage_ignores_same_named_types_in_unrelated_interfaces() {
+    let option = include_str!("../../../../../../std/core/Option.terl");
+    let other = "module fixture.Other.\npub type Direction: Int = LEFT = 1 | RIGHT = 2 | UP = 3.\n";
+    let source = r#"
+module fixture.Navigation.
+import std.core.Option.{None, Option, Some}.
+type Direction: Int = LEFT = 1 | RIGHT = 2.
+pub turn(input: Option[Direction]): Int ->
+    case input {
+        Some(Direction.LEFT) -> -1;
+        Some(Direction.RIGHT) -> 1;
+        None -> 0
+    }.
+"#;
+    for interfaces in [[option, other], [other, option]] {
+        let errors = check_syntax_output_with_interfaces(source, &interfaces);
+        assert!(errors.is_empty(), "{errors:#?}");
+        let missing = source.replace("Some(Direction.RIGHT) -> 1;", "");
+        let errors = check_syntax_output_with_interfaces(&missing, &interfaces);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.contains("Direction.RIGHT")
+                    && !error.message.contains("Other.Direction")),
+            "{errors:#?}"
+        );
+    }
+}
+
+#[test]
 fn imported_valued_union_coverage_uses_qualified_member_identity() {
     for (branches, complete) in [
         ("Some(Side.CALL) -> 1; Some(Side.PUT) -> 2; None -> 0", true),

@@ -581,12 +581,32 @@ pub(super) fn instantiated_result_type(
             unify(parameter, argument, &signature.generic_params, &mut values).ok()?;
         }
     }
+    // Unifying T with itself records no substitution. A caller that supplied
+    // T through a parameter still owns that symbolic result.
+    let supplied = |parameter: &[String]| {
+        signature
+            .params
+            .iter()
+            .zip(argument_types)
+            .any(|(ty, actual)| {
+                contains_generic_parameter(ty, parameter)
+                    && actual
+                        .as_ref()
+                        .is_some_and(|ty| contains_generic_parameter(ty, parameter))
+            })
+    };
     // A parameter that occurs only in the result can require trait evidence.
     // A partial cast here would bind the caller's pattern to a callee-local
     // name, even when that name is nested in a tuple or constructor payload.
     // Leave this call to generic specialization, which has the conformances.
     for name in &signature.generic_params {
         let parameter = std::slice::from_ref(name);
+        // An empty accumulator can otherwise turn a forwarded List[T] into
+        // List[Never]. Replacing reads of that binding with [] loses data.
+        if type_args.is_empty() && values.get(name) == Some(&CoreType::Never) && supplied(parameter)
+        {
+            values.remove(name);
+        }
         if !values.contains_key(name)
             && contains_generic_parameter(&signature.result, parameter)
             && !signature
@@ -601,20 +621,10 @@ pub(super) fn instantiated_result_type(
     // to another generic call would bind that call to a callee-local name
     // and freeze the name into a scrutinee cast before specialization.
     if let CoreType::Named(name) = &signature.result {
-        // Unifying T with itself needs no substitution. A caller that
-        // supplied T through a parameter still owns that symbolic result.
-        let parameter = std::slice::from_ref(name);
-        let supplied = signature
-            .params
-            .iter()
-            .zip(argument_types)
-            .any(|(ty, actual)| {
-                contains_generic_parameter(ty, parameter)
-                    && actual
-                        .as_ref()
-                        .is_some_and(|ty| contains_generic_parameter(ty, parameter))
-            });
-        if signature.generic_params.contains(name) && !values.contains_key(name) && !supplied {
+        if signature.generic_params.contains(name)
+            && !values.contains_key(name)
+            && !supplied(std::slice::from_ref(name))
+        {
             return None;
         }
     }

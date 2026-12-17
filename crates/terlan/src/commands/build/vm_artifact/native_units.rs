@@ -4,10 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::compiler::native_ir::{
-    emit_native_module_object_with_policy, native_application_abi_fingerprint, NativeCodegenPolicy,
-    NativeModule,
-};
+use crate::compiler::native_ir::{NativeCodegenPolicy, NativeModule, NativeUnitPlan};
 
 use super::super::BuildOneError;
 use super::artifact_cache_retention::{Budget, CacheFamily, RetainedCache};
@@ -19,10 +16,12 @@ use super::native_image::{
 };
 use super::parallel_compile::{bounded_worker_limit, run_indexed_bounded, ParallelTaskError};
 
-const NATIVE_UNIT_SCHEMA: &str = "terlan-native-unit-v7";
+const NATIVE_UNIT_SCHEMA: &str = "terlan-native-unit-v8";
 
 /// One verified object path for each NativeIR module in canonical order.
-pub(super) struct NativeObjectUnits {
+pub(super) struct NativeObjectUnits<'a> {
+    /// Normalized signatures shared with the application dispatcher.
+    pub(super) plan: NativeUnitPlan<'a>,
     /// Content-addressed relocatable object paths consumed by the final link.
     pub(super) paths: Vec<PathBuf>,
     /// Prevents retirement until the linker has finished consuming every path.
@@ -31,6 +30,7 @@ pub(super) struct NativeObjectUnits {
 
 struct NativeObjectUnitContext<'a> {
     cache: &'a RetainedCache,
+    plan: &'a NativeUnitPlan<'a>,
     identities: &'a [String],
     application: &'a str,
     natives: &'a [NativeModule],
@@ -58,23 +58,20 @@ struct PreparedNativeObjectUnit {
 /// - Keys each unit by its implementation and the complete direct-call ABI,
 ///   verifies atomic cache publications, and compiles misses under the shared
 ///   host-bound worker ceiling.
-pub(super) fn prepare_native_object_units(
+pub(super) fn prepare_native_object_units<'a>(
     cache_root: &Path,
     application: &str,
-    natives: &[NativeModule],
+    natives: &'a [NativeModule],
     target: &str,
     policy: NativeCodegenPolicy,
-) -> Result<NativeObjectUnits, BuildOneError> {
-    let abi = native_application_abi_fingerprint(natives)
-        .map_err(|error| BuildOneError::Message(error.into()))?;
-    // Unit emission can inline bodies from application-wide mutual-tail
-    // components and embeds the closed atom/layout inventory. Every unit is
-    // therefore dependent on the complete NativeIR implementation closure,
-    // even though only the selected module's symbols are exported.
-    let implementation = application_implementation_fingerprint(natives);
+) -> Result<NativeObjectUnits<'a>, BuildOneError> {
+    let plan =
+        NativeUnitPlan::new(natives).map_err(|error| BuildOneError::Message(error.into()))?;
+    let dependencies = plan.abi_fingerprints();
     let identities = natives
         .iter()
-        .map(|native| unit_identity(application, native, target, &abi, &implementation, policy))
+        .zip(dependencies)
+        .map(|(native, inputs)| unit_identity(application, native, target, &inputs, policy))
         .collect::<Vec<_>>();
     let cache = RetainedCache::open(
         &cache_root.join("units-v2"),
@@ -85,6 +82,7 @@ pub(super) fn prepare_native_object_units(
     let indexes = (0..natives.len()).collect::<Vec<_>>();
     let context = NativeObjectUnitContext {
         cache: &cache,
+        plan: &plan,
         identities: &identities,
         application,
         natives,
@@ -101,6 +99,7 @@ pub(super) fn prepare_native_object_units(
                 eprintln!("{}", native_object_unit_event(units.len(), cache_hits));
             }
             Ok(NativeObjectUnits {
+                plan,
                 paths: units.into_iter().map(|unit| unit.path).collect(),
                 _cache: cache,
             })
@@ -117,11 +116,10 @@ fn unit_identity(
     native: &NativeModule,
     target: &str,
     abi: &str,
-    implementation: &str,
     policy: NativeCodegenPolicy,
 ) -> String {
     let input = format!(
-        "{}\0{DIRECT_AOT_BACKEND}\0{DIRECT_AOT_CACHE_SCHEMA}\0{DIRECT_AOT_CODEGEN_REVISION}\0{DIRECT_AOT_BUILD_POLICY}\0{NATIVE_UNIT_SCHEMA}\0{}\0{target}\0{application}\0{abi}\0{implementation}\0{}",
+        "{}\0{DIRECT_AOT_BACKEND}\0{DIRECT_AOT_CACHE_SCHEMA}\0{DIRECT_AOT_CODEGEN_REVISION}\0{DIRECT_AOT_BUILD_POLICY}\0{NATIVE_UNIT_SCHEMA}\0{}\0{target}\0{application}\0{abi}\0{}",
         env!("CARGO_PKG_VERSION"),
         policy.cache_identity(),
         native.fingerprint_sha256()
@@ -135,6 +133,7 @@ fn prepare_native_object_unit(
 ) -> Result<PreparedNativeObjectUnit, BuildOneError> {
     let NativeObjectUnitContext {
         cache,
+        plan,
         identities,
         application,
         natives,
@@ -185,7 +184,8 @@ fn prepare_native_object_unit(
     // The object-set root lease already excludes every cooperating publisher.
     // A second per-entry lock and repeated miss verification add no ownership.
     let activity = Activity::begin(Operation::ModuleObject, identity)?;
-    let object = emit_native_module_object_with_policy(application, natives, module_index, *policy)
+    let object = plan
+        .emit_module(application, module_index, *policy)
         .map_err(|error| BuildOneError::Message(error.into()));
     activity.finish(
         object.is_ok(),
@@ -219,16 +219,6 @@ fn native_object_unit_event(total: usize, cache_hits: usize) -> String {
     format!(
         "terlc native-aot: module-units: total={total} generated={generated} cache-hits={cache_hits}"
     )
-}
-
-/// Hashes the complete implementation closure consumed by every object unit.
-fn application_implementation_fingerprint(natives: &[NativeModule]) -> String {
-    let fingerprints = natives
-        .iter()
-        .map(NativeModule::fingerprint_sha256)
-        .collect::<Vec<_>>()
-        .join("\0");
-    native_cache::sha256_hex(fingerprints.as_bytes())
 }
 
 #[cfg(test)]

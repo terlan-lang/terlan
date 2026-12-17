@@ -1,0 +1,58 @@
+module tests.language.NamedCallbackTest.
+
+import std.collections.List.
+
+struct Local[P] {
+    source: P,
+}.
+
+struct Shared[P] {
+    source: P,
+}.
+
+struct Batch[T] {
+    items: List[T],
+}.
+
+struct Item {
+    label: String,
+}.
+
+struct Other {
+    code: Int,
+}.
+
+(input: Local[P]) take[P, T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
+    Batch[T](items = [build(input.source, count)]).
+
+(input: Shared[P]) take[P, T](build: (P, Int) -> T, count: Int = 1): Batch[T] ->
+    Batch[T](items = [build(input.source, count + 1)]).
+
+item(label: String, index: Int): Item ->
+    Item(label = label + index.to_string()).
+
+inspect(items: List[Item]): Bool ->
+    items == [Item(label = "a2")].
+
+inspect(items: List[Other]): Bool ->
+    items == [Other(code = 2)].
+
+check(local: Local[String], shared: Shared[String]): Bool ->
+    let a = local.take(item, 2);
+    let b = shared.take(item);
+    inspect(a.items) and inspect(b.items).
+
+@test
+pub projected_callback_result_selects_following_overload(): Bool ->
+    check(Local[String](source = "a"), Shared[String](source = "a")).
+
+other(_label: String, index: Int): Other ->
+    Other(code = index).
+
+check_parameter(local: Local[String], item: (String, Int) -> Other): Bool ->
+    let batch = local.take(item, 2);
+    inspect(batch.items).
+
+@test
+pub local_callback_keeps_its_own_result_type(): Bool ->
+    check_parameter(Local[String](source = "a"), other).

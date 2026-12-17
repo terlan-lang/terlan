@@ -24,6 +24,8 @@ use super::LocalFunctionIdentity as CallIdentity;
 mod admission_diagnostics;
 mod analysis;
 mod callable_metadata;
+mod function_reuse;
+pub(crate) use function_reuse::{FunctionReuse, LoweringProofs};
 pub(super) mod dynamic_targets;
 mod list_builder_recursion;
 pub(super) mod mutable_receivers;
@@ -36,7 +38,9 @@ mod normalization;
 mod overloads;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use overloads::resolve_selected_imports;
-pub(in crate::compiler::native_ir) use overloads::take_receiver_type_evidence;
+pub(in crate::compiler::native_ir) use overloads::{
+    receiver_type_evidence, take_receiver_type_evidence,
+};
 mod record_forwarders;
 mod remote_calls;
 mod source_constructors;
@@ -124,6 +128,14 @@ impl ApplicationLoweringTimings {
         }
     }
 
+    fn inventory(&self, phase: &str, cores: &[CoreModule]) {
+        if self.enabled {
+            let functions: usize = cores.iter().map(|core| core.functions.len()).sum();
+            let types: usize = cores.iter().map(|core| core.types.len()).sum();
+            eprintln!("terlc native-aot: application.inventory: phase={phase} modules={} functions={functions} types={types}", cores.len());
+        }
+    }
+
     fn mark(&mut self, phase: &str) {
         crate::compiler_timings::phase_completed(format!("native-application.after.{phase}"));
         let now = Instant::now();
@@ -205,6 +217,10 @@ fn normalize_application_calls(cores: &mut [CoreModule], phase: RemoteCallPhase)
 }
 
 impl NativeModule {
+    pub(crate) fn validate_restored_application(modules: &[Self]) -> Result<(), String> {
+        super::application_admission::validate_continuation_graph(modules)
+    }
+
     /// Lowers one checked CoreIR closure against one application-wide symbol table.
     pub(crate) fn lower_application(cores: &[&CoreModule]) -> Result<Vec<Self>, String> {
         Self::lower_owned_application(cores.iter().map(|core| (*core).clone()).collect())
@@ -217,8 +233,16 @@ impl NativeModule {
 
     /// Explicit coverage needs a callable for each executed source declaration.
     pub(crate) fn lower_owned_application_with_policy(
+        cores: Vec<CoreModule>,
+        policy: super::NativeCodegenPolicy,
+    ) -> Result<Vec<Self>, String> {
+        Self::lower_incremental_application(cores, policy, None)
+    }
+
+    pub(crate) fn lower_incremental_application(
         mut normalized_cores: Vec<CoreModule>,
         policy: super::NativeCodegenPolicy,
+        reuse: Option<&FunctionReuse>,
     ) -> Result<Vec<Self>, String> {
         fn for_each_module(
             modules: &mut [CoreModule],
@@ -240,6 +264,7 @@ impl NativeModule {
         overloads::resolve_selected_imports(&mut normalized_cores)?;
         super::application_admission::reject_ambiguous_source_import_calls(&normalized_cores)?;
         timings.mark("selected-imports-and-admission");
+        timings.inventory("selected-imports-and-admission", &normalized_cores);
         // Expose constructor-chain bases before resolving executable bodies or
         // expanding transparent aliases, just as for direct constructor calls.
         for_each_module(&mut normalized_cores, |core| {
@@ -283,9 +308,10 @@ impl NativeModule {
             super::specialization_budget::SpecializationBudget::default();
         let comprehension_templates =
             super::generic_specialization::application_callable_templates(&normalized_cores);
+        let template_types = super::template_values::application_types(&normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
             super::list_comprehension::lower_list_comprehensions(core, &comprehension_templates)?;
-            super::template_values::lower_template_values(core)?;
+            super::template_values::lower_with_types(core, &template_types)?;
             Ok(())
         })?;
         timings.mark("list-and-template-lowering");
@@ -298,11 +324,14 @@ impl NativeModule {
         timings.mark("pre-specialization");
         // Monomorphization must observe typed constructor patterns before
         // scalar case lowering erases their payload types into managed words.
-        super::generic_specialization::specialize_application_generics_retaining_templates_with_budget(
+        super::generic_specialization::specialize_application_generics(
             &mut normalized_cores,
             &mut specialization_budget,
+            true,
+            reuse,
         )?;
         timings.mark("generic-specialization");
+        timings.inventory("generic-specialization", &normalized_cores);
         deferred_overloads.resolve(&mut normalized_cores)?;
         // The first specialization pass can make a receiver concrete through
         // a generic result (including a trait-dispatched Result payload).
@@ -313,9 +342,11 @@ impl NativeModule {
         // implementation only after the helper itself is instantiated. Keep
         // templates through that selection, then close the newly qualified
         // generic implementation calls in one bounded second pass.
-        super::generic_specialization::specialize_application_generics_with_budget(
+        super::generic_specialization::specialize_application_generics(
             &mut normalized_cores,
             &mut specialization_budget,
+            false,
+            reuse,
         )?;
         // Deferred overload selection has now converted every reachable
         // provider call into an exact implementation. Retire the other
@@ -325,6 +356,10 @@ impl NativeModule {
         // higher-order specialization can introduce additional adapters.
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         timings.mark("deferred-overload-specialization-and-pruning");
+        timings.inventory(
+            "deferred-overload-specialization-and-pruning",
+            &normalized_cores,
+        );
         // Generic specialization substitutes concrete arguments into cloned
         // signatures and intrinsic payloads after the first alias pass. Run
         // the idempotent resolver again so every generated mailbox boundary
@@ -361,13 +396,16 @@ impl NativeModule {
         // must still fail normal native admission.
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         timings.mark("first-open-std-pruning");
+        timings.inventory("first-open-std-pruning", &normalized_cores);
         let late_collection_baseline = application_function_bodies(&normalized_cores);
         // Resolve receiver calls while constructor patterns still retain their
         // payload types. Scalar case lowering erases that contextual evidence
         // into pattern-environment operations, so deferring this pass can no
         // longer prove the receiver of a later binding.
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
+        timings.mark("resolved-receivers");
         structural_patterns::scalar_replace(&mut normalized_cores)?;
+        timings.mark("structural-patterns");
         for_each_module(
             &mut normalized_cores,
             super::case_lowering::lower_scalar_cases,
@@ -397,18 +435,20 @@ impl NativeModule {
         // only after the first target-owned normalization pass. Re-run the
         // idempotent template lowering so newly specialized template calls
         // cannot leak into final NativeIR as open stdlib calls.
-        for_each_module(
-            &mut normalized_cores,
-            super::template_values::lower_template_values,
-        )?;
+        for_each_module(&mut normalized_cores, |core| {
+            super::template_values::lower_with_types(core, &template_types)
+        })?;
         normalize_application_remote_calls(&mut normalized_cores, false);
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
+        timings.mark("resolved-receivers");
         structural_patterns::scalar_replace(&mut normalized_cores)?;
+        timings.mark("structural-patterns");
         for_each_module(
             &mut normalized_cores,
             super::case_lowering::lower_scalar_cases,
         )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
+        timings.mark("second-scalar-case-lowering");
         if !preserve_calls {
             super::callee_scalar_replacement::specialize_projection_callees_with_budget(
                 &mut normalized_cores,
@@ -418,6 +458,7 @@ impl NativeModule {
         // Preserve generic resource arguments through specialization, then
         // admit the same concrete capability layout as nongeneric resources.
         canonicalize_native_package_types(&mut normalized_cores, &native_aliases, true)?;
+        timings.mark("specialized-callees-and-packages");
         super::typed_empty_lists::annotate_empty_list_arguments(&mut normalized_cores);
         super::short_circuit_normalization::right_associate_short_circuit_chains(
             &mut normalized_cores,
@@ -440,8 +481,10 @@ impl NativeModule {
         struct_instances::retain(&mut normalized_cores, &mut specialization_budget)?;
         persistence::seal(&mut normalized_cores)?;
         timings.mark("late-normalization-and-struct-retention");
+        timings.inventory("late-normalization-and-struct-retention", &normalized_cores);
         let constructor_layouts =
             super::constructors::native_application_constructor_layouts(&mut normalized_cores)?;
+        timings.mark("constructor-layouts");
         let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();
         super::application_admission::validate_core_application(
             &normalized_cores,
@@ -491,9 +534,20 @@ impl NativeModule {
         timings.mark("candidate-inventory");
 
         let resolvers = application_resolvers(&ordered_cores, &candidates, &selected);
+        if timings.enabled {
+            let bindings: usize = resolvers.values().map(HashMap::len).sum();
+            eprintln!(
+                "terlc native-aot: resolver: modules={} candidates={} bindings={bindings}",
+                resolvers.len(),
+                candidates.len()
+            );
+        }
+        timings.mark("candidate-resolution");
         let suspending = application_suspending(&candidates, &selected, &resolvers);
+        timings.mark("candidate-suspension");
         let composable_candidates =
             application_composable_candidates(&candidates, &selected, &resolvers, &suspending);
+        timings.mark("candidate-composition");
         let admission_environments =
             candidate_admission_environments(&resolvers, &suspending, &composable_candidates);
         for (index, candidate) in candidates.iter().enumerate() {
@@ -603,6 +657,7 @@ impl NativeModule {
                     ));
             }
         }
+        drop(admission_environments);
         timings.mark("candidate-fixed-point");
 
         let modules = lower_selected_application(
@@ -611,8 +666,11 @@ impl NativeModule {
             &selected,
             &constructor_layouts,
             &resolvers,
-            &suspending,
-            &composable_candidates,
+            lowering::ProfileContext {
+                suspending: &suspending,
+                composable: &composable_candidates,
+            },
+            reuse,
         )?;
         super::application_admission::validate_continuation_graph(&modules)?;
         timings.mark("selected-application-lowering");

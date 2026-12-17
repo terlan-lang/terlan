@@ -19,7 +19,9 @@ pub(super) fn format_call_expression(
     let local_callee = format_postfix_base(callee, 0);
     let head = match remote {
         Some(remote) => format!("{remote}.{local_callee}{type_arguments}("),
-        None if is_fun_value => format!("{local_callee}("),
+        None if is_fun_value && matches!(callee, Expr::FieldAccess { .. }) => {
+            format!("({local_callee}){type_arguments}(")
+        }
         None => format!("{local_callee}{type_arguments}("),
     };
     let inline_args = args

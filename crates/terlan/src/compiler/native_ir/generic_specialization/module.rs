@@ -11,6 +11,7 @@ pub(super) fn specialize_core(
     templates: &CallableTemplates,
     budget: &mut SpecializationBudget,
     retain_generic_templates: bool,
+    mut pass: Option<&mut reuse::Pass<'_>>,
 ) -> Result<(), String> {
     let history = budget.generics.remove(&core.module).unwrap_or_default();
     let earlier = core
@@ -30,6 +31,24 @@ pub(super) fn specialize_core(
         cache.caller.clone_from(&core.functions[cursor].name);
         let specialization_count = cache.len();
         let mut generated = Vec::new();
+        let key = pass
+            .as_ref()
+            .and_then(|pass| pass.input_key(&core.module, cursor, &core.functions[cursor]));
+        if let (Some(pass), Some(key)) = (pass.as_deref_mut(), key.as_ref()) {
+            if let Some(generated) = pass.restore(
+                key,
+                &mut core.functions[cursor],
+                &core.module,
+                &mut cache,
+                budget,
+            )? {
+                core.functions.extend(generated);
+                cursor += 1;
+                continue;
+            }
+        }
+        cache.reads = key.as_ref().map(|_| BTreeMap::new());
+        let before = key.as_ref().map(|_| core.functions[cursor].clauses.clone());
         let expected_result = core.functions[cursor].core_return_type.clone();
         let parameter_types = core.functions[cursor]
             .params
@@ -78,6 +97,15 @@ pub(super) fn specialize_core(
                 )?;
             }
         }
+        if let (Some(pass), Some(key), Some(before)) = (pass.as_deref_mut(), key, before) {
+            pass.record(
+                key,
+                &before,
+                &core.functions[cursor].clauses,
+                &generated,
+                &cache,
+            );
+        }
         core.functions.extend(generated);
         if trace && started.elapsed().as_millis() >= 100 {
             eprintln!(
@@ -115,7 +143,7 @@ pub(super) fn specialize_core(
     Ok(())
 }
 
-type Key = (String, Vec<String>);
+pub(super) type Key = (String, Vec<String>);
 
 /// A later pass sees earlier bodies, but does not own their original call keys.
 /// Keep those slots separate from keys admitted during this pass.
@@ -123,11 +151,22 @@ type Key = (String, Vec<String>);
 pub(super) struct Specializations {
     pub(super) entries: BTreeMap<Key, String>,
     previous: usize,
+    pub(super) reads: Option<BTreeMap<Key, String>>,
     caller: String,
     history: GenericHistory,
 }
 
 impl Specializations {
+    // A hit consumes the exact name assigned by an earlier caller. A miss
+    // is accounted for by the corresponding generated body and admission.
+    pub(super) fn lookup(&mut self, key: &Key) -> Option<&String> {
+        let name = self.entries.get(key)?;
+        if let Some(reads) = &mut self.reads {
+            reads.entry(key.clone()).or_insert_with(|| name.clone());
+        }
+        Some(name)
+    }
+
     fn resume<'a>(history: GenericHistory, earlier: impl Iterator<Item = &'a str>) -> Self {
         // Preserve charges even if an intervening pass dropped a function.
         // Unknown pre-existing symbols are conservatively charged to every
@@ -155,7 +194,7 @@ impl Specializations {
         true
     }
 
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.previous + self.entries.len()
     }
 

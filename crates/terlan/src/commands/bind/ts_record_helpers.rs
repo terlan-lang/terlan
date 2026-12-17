@@ -148,6 +148,17 @@ impl RecordOperation {
         let mut bounds = self
             .object_bounds
             .iter()
+            // The checker admits std.js.Record[V] as ObjectLike for every V.
+            // A specialized alias has no binder for this proven constraint.
+            // Keep the original bound on the operation for the manifest.
+            .filter(|ty| {
+                !matches!(
+                    crate::terlan_typeck::core_type_from_text(ty),
+                    Some(crate::terlan_typeck::CoreType::Apply { constructor, args })
+                        if matches!(constructor.as_str(), "std.js.Record" | "std.js.Record.Record")
+                            && args.len() == 1
+                )
+            })
             .map(|ty| format!("std.js.Record.ObjectLike[{ty}]"))
             .collect::<Vec<_>>();
         for ty in &self.record_bounds {

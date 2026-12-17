@@ -156,6 +156,7 @@ fn constructor_generic_binder_shadows_global_alias() {
         ..Default::default()
     };
     let signature = ConstructorSignature {
+        parameter_bounds: Vec::new(),
         name: "GenericValue".into(),
         type_params: vec!["State".into()],
         params: vec![ParamSignature {
@@ -280,6 +281,7 @@ fn malformed_parameter_rejects_complete_function_scheme() {
 #[test]
 fn malformed_constructor_annotation_rejects_complete_scheme_list() {
     let signature = ConstructorSignature {
+        parameter_bounds: Vec::new(),
         name: "Broken".into(),
         type_params: Vec::new(),
         params: vec![ParamSignature {

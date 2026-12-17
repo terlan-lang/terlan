@@ -85,11 +85,11 @@ fn run_batches(
         let cpu_ms = options.cpu_limit_ms.saturating_mul(batch_cases);
         let sources = batch
             .iter()
-            .map(|(directory, _)| {
+            .map(|(directory, case)| {
                 directory
                     .strip_prefix(&options.out_dir)
                     .expect("case directory belongs to fuzz output")
-                    .join(CASE_SOURCE_FILE)
+                    .join(case.entry_source())
             })
             .collect::<Vec<_>>();
         let formatting_sources = batch
@@ -98,7 +98,7 @@ fn run_batches(
                 let relative = directory
                     .strip_prefix(&options.out_dir)
                     .expect("case directory belongs to fuzz output");
-                std::iter::once(relative.join(CASE_SOURCE_FILE))
+                std::iter::once(relative.join(case.entry_source()))
                     .chain(
                         case.support_sources
                             .iter()
@@ -271,7 +271,7 @@ pub(super) fn write_case(directory: &Path, case: &GeneratedCase) -> Result<(), S
         &directory.join(PROJECT_MANIFEST_FILE),
         case.project.as_bytes(),
     )?;
-    atomic_write(&directory.join(CASE_SOURCE_FILE), case.source.as_bytes())?;
+    atomic_write(&directory.join(case.entry_source()), case.source.as_bytes())?;
     atomic_write(&directory.join("replay.terl"), case.source.as_bytes())?;
     for support in &case.support_sources {
         let path = directory.join(&support.path);
@@ -299,8 +299,8 @@ pub(super) fn write_case(directory: &Path, case: &GeneratedCase) -> Result<(), S
 }
 
 fn run_and_record(directory: &Path, case: &GeneratedCase, compiler: &Path) -> Result<(), String> {
-    let semantic_sources = vec![PathBuf::from(CASE_SOURCE_FILE)];
-    let formatting_sources = std::iter::once(PathBuf::from(CASE_SOURCE_FILE))
+    let semantic_sources = vec![PathBuf::from(case.entry_source())];
+    let formatting_sources = std::iter::once(PathBuf::from(case.entry_source()))
         .chain(
             case.support_sources
                 .iter()
@@ -467,10 +467,11 @@ fn ensure_batch_success(
 fn verify_case(directory: &Path, case: &GeneratedCase) -> Result<(), String> {
     validate_support_sources(&case.support_sources)?;
     validate_fixture(case.fixture.as_ref(), &case.support_sources)?;
+    let entry = case.entry_source();
     let expected = [
         (PROJECT_MANIFEST_FILE, case.project.as_bytes().to_vec()),
         (PROJECT_SOURCE_ROOT_MARKER, Vec::new()),
-        (CASE_SOURCE_FILE, case.source.as_bytes().to_vec()),
+        (entry.as_str(), case.source.as_bytes().to_vec()),
         ("replay.terl", case.source.as_bytes().to_vec()),
         ("case.toml", toml_text(&case.manifest).into_bytes()),
         (
@@ -572,7 +573,9 @@ fn validate_fixture(
                 .path
                 .components()
                 .all(|component| matches!(component, Component::Normal(_)))
-            && !reserved.contains(&file.path.as_path());
+            && !reserved.contains(&file.path.as_path())
+            && !(file.path.components().count() == 1
+                && file.path.to_string_lossy().ends_with("_test.terl"));
         if !safe || !paths.insert(file.path.clone()) {
             return Err(format!(
                 "invalid or duplicate generated fixture path `{}`",

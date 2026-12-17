@@ -6,6 +6,7 @@ use crate::terlan_typeck::{
     CoreExpr, CoreFunction, CoreLetBinding, CoreModule, CoreParam, CorePattern, CoreType,
 };
 
+use super::expression::free_variable_analysis::{visit_free_reads, FreeRead};
 use super::LocalFunctionIdentity as FunctionIdentity;
 
 /// Maximum private higher-order calls expanded in one module.
@@ -114,16 +115,33 @@ pub(super) fn specialize_higher_order_helpers_with_budget(
             continue;
         }
         for clause in &function.clauses {
-            if clause
-                .body
-                .core_expr
-                .as_ref()
-                .is_some_and(|body| mentions_helper(body, &helper_identities))
-            {
-                return Err(
-                    "error[native_ir.higher_order_escape]: a private higher-order helper remains reachable after specialization"
-                        .to_string(),
-                );
+            let Some(body) = &clause.body.core_expr else {
+                continue;
+            };
+            let mut escaped = None;
+            visit_free_reads(function, clause, body, |read| {
+                if escaped.is_some() {
+                    return;
+                }
+                match read {
+                    FreeRead::Call(name, arity)
+                        if helper_identities.contains(&(name.to_owned(), arity)) =>
+                    {
+                        escaped = Some(format!("{name}/{arity}"));
+                    }
+                    FreeRead::Value(name)
+                        if helper_identities.iter().any(|(helper, _)| helper == name) =>
+                    {
+                        escaped = Some(name.to_owned());
+                    }
+                    _ => {}
+                }
+            });
+            if let Some(helper) = escaped {
+                return Err(format!(
+                    "error[native_ir.higher_order_escape]: private higher-order helper `{helper}` remains reachable from `{}.{}/{}` after specialization",
+                    core.module, function.name, function.arity
+                ));
             }
         }
     }
@@ -149,15 +167,16 @@ impl HigherOrderSpecializer<'_> {
             } => {
                 let args = self.rewrite_many(args)?;
                 let identity = (function.clone(), args.len());
-                if let Some(helper) = self.helpers.get(&identity).cloned() {
-                    self.inline_helper(helper, args)
-                } else {
-                    Ok(CoreExpr::Call {
-                        type_args: type_args.clone(),
-                        function: function.clone(),
-                        args,
-                    })
+                if !self.locals.contains(function) {
+                    if let Some(helper) = self.helpers.get(&identity).cloned() {
+                        return self.inline_helper(helper, args);
+                    }
                 }
+                Ok(CoreExpr::Call {
+                    type_args: type_args.clone(),
+                    function: function.clone(),
+                    args,
+                })
             }
             CoreExpr::RemoteCall {
                 module,
@@ -553,19 +572,4 @@ fn function_parameter_arity(parameter: &CoreParam) -> Option<usize> {
         Some(CoreType::Arrow { params, .. }) => Some(params.len()),
         _ => None,
     }
-}
-
-/// Reports whether an expression still refers to a removed helper identity.
-fn mentions_helper(expr: &CoreExpr, helpers: &HashSet<FunctionIdentity>) -> bool {
-    let mut found = false;
-    super::application::dynamic_targets::walk_expressions(expr, &mut |expression| {
-        found |= match expression {
-            CoreExpr::Call { function, args, .. } => {
-                helpers.contains(&(function.clone(), args.len()))
-            }
-            CoreExpr::Var(name) => helpers.iter().any(|(helper, _)| helper == name),
-            _ => false,
-        };
-    });
-    found
 }

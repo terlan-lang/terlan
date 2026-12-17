@@ -30,9 +30,14 @@ const DEPLOY_PLAN_INSPECTION_FILE: &str = "deploy-plan.txt";
 pub(crate) fn semantic_deploy_plan_value(
     project_dir: &Path,
     manifest: &ProjectManifest,
+    route_workspace: Option<&Path>,
 ) -> Result<serde_json::Value, String> {
-    serde_json::to_value(build_semantic_deploy_plan(project_dir, manifest)?)
-        .map_err(|error| format!("cannot serialize semantic deploy plan: {error}"))
+    serde_json::to_value(semantic::build_plan_with_workspace(
+        project_dir,
+        manifest,
+        route_workspace,
+    )?)
+    .map_err(|error| format!("cannot serialize semantic deploy plan: {error}"))
 }
 
 /// Runs a public Cloud deployment or the hidden experimental plan command.

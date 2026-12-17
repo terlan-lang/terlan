@@ -1,0 +1,8 @@
+module dispatch.NominalNameTest.
+
+import dispatch.Direction.{Direction, name}.
+import dispatch.Mode.{Mode, name}.
+
+@test
+pub equal_storage_values_dispatch_by_nominal_type(): Bool ->
+    Mode.FIRST.name() == "first" and Direction.LEFT.name() == "left".

@@ -842,3 +842,31 @@ pub compare_and_swap[T](items: Vector[T], left_index: Int, right_index: Int, com
         diagnostics
     );
 }
+
+#[test]
+fn list_prefix_coverage_needs_all_shorter_lengths() {
+    let check = |arms: &str| {
+        check_syntax_output(&format!(
+            "module list_prefix. pub read(xs: List[Int]): Int -> case xs {{ {arms} }}."
+        ))
+    };
+    for arms in [
+        "[] -> 0; [a, b | rest] -> a + b",
+        "[] -> 0; [a] where a > 0 -> a; [a | [b | rest]] -> a + b",
+    ] {
+        let diagnostics = check(arms);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.message.contains("missing list of length 1")),
+            "{diagnostics:?}"
+        );
+    }
+    for arms in [
+        "[] -> 0; [a] -> a; [a, b | rest] -> a + b",
+        "[a, b | rest] -> a + b; _ -> 0",
+    ] {
+        let diagnostics = check(arms);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+}

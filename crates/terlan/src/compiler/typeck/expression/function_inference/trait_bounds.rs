@@ -1,5 +1,7 @@
 use super::*;
 
+type BoundCandidates = std::sync::Arc<[Vec<Type>]>;
+
 mod js_record_bounds;
 mod json_encodable;
 mod persistable;
@@ -49,7 +51,7 @@ pub(super) fn accepts_conditional_unknown_argument(
 #[derive(Debug, Default)]
 pub(crate) struct TraitLookupCache {
     bound_checks: HashMap<TraitBoundLookupKey, bool>,
-    imported_bound_impls: HashMap<String, Vec<Vec<Type>>>,
+    candidates: HashMap<(String, bool), BoundCandidates>,
     pub(crate) method_calls: HashMap<TraitMethodLookupKey, TraitMethodLookupResult>,
 }
 

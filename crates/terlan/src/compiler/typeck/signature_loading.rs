@@ -107,6 +107,25 @@ pub(super) fn function_decl_to_scheme(
     generic_bounds: &[String],
     environment: TypeResolutionEnvironment<'_>,
 ) -> Option<FunctionScheme> {
+    function_decl_with_binders(
+        param_annotations,
+        return_annotation,
+        generic_params,
+        generic_bounds,
+        environment,
+    )
+    .map(|(scheme, _)| scheme)
+}
+
+/// Retain names introduced by receiver and argument annotations for use in
+/// the body. They do not add explicit type parameters to the public scheme.
+pub(super) fn function_decl_with_binders(
+    param_annotations: &[String],
+    return_annotation: &str,
+    generic_params: &[String],
+    generic_bounds: &[String],
+    environment: TypeResolutionEnvironment<'_>,
+) -> Option<(FunctionScheme, HashMap<String, TypeVarId>)> {
     let TypeResolutionEnvironment {
         alias_names,
         imported_type_names,
@@ -120,7 +139,7 @@ pub(super) fn function_decl_to_scheme(
         next_var += 1;
     }
 
-    let params = param_annotations
+    let mut params = param_annotations
         .iter()
         .map(|annotation| {
             let parsed = parse_type_expr(annotation, alias_names, &mut vars, &mut next_var)?;
@@ -140,7 +159,24 @@ pub(super) fn function_decl_to_scheme(
         imported_type_names,
         local_aliases,
     );
-    let ret = qualify_type_names(&ret, imported_type_names);
+    let mut ret = qualify_type_names(&ret, imported_type_names);
+
+    // Only a declaration has enough scope to distinguish the HTML fragment
+    // shorthand from a local opaque type, an import or an explicit binder.
+    // Parsing symbols in isolation must leave their owner names unresolved.
+    if let Some(&id) = vars.get("Html").filter(|&&id| id >= generic_params.len()) {
+        vars.remove("Html");
+        let fragment = Type::Named {
+            module: None,
+            name: "Html".into(),
+            args: vec![Type::Dynamic],
+        };
+        let mapping = HashMap::from([(id, fragment)]);
+        for param in &mut params {
+            *param = type_system::substitute_type_vars(param, &mapping);
+        }
+        ret = type_system::substitute_type_vars(&ret, &mapping);
+    }
 
     let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names)?;
     parsed_bounds.extend(parse_structural_implication_bounds(
@@ -168,13 +204,16 @@ pub(super) fn function_decl_to_scheme(
         })
         .collect();
 
-    Some(FunctionScheme {
-        skip_inference: Vec::new(),
-        params,
-        ret,
-        generic_params: generic_params.to_vec(),
-        bounds,
-    })
+    Some((
+        FunctionScheme {
+            skip_inference: Vec::new(),
+            params,
+            ret,
+            generic_params: generic_params.to_vec(),
+            bounds,
+        },
+        vars,
+    ))
 }
 
 /// Parses structural implications carried by generic parameter declarations.
@@ -511,16 +550,17 @@ pub(super) fn collect_syntax_constructor_signatures(
             continue;
         };
 
-        let mut vars = HashMap::new();
-        let mut next_var: TypeVarId = 0;
-        for param in params {
-            vars.insert(normalize_type_param_name(param), next_var);
-            next_var += 1;
-        }
-
         let schemes = clauses
             .iter()
             .map(|clause| {
+                // Each clause owns its implicit trait witnesses. Only the
+                // declared type parameters keep their positions across clauses.
+                let mut vars = HashMap::new();
+                let mut next_var: TypeVarId = 0;
+                for param in params {
+                    vars.insert(normalize_type_param_name(param), next_var);
+                    next_var += 1;
+                }
                 let mut fixed_params = Vec::new();
                 let mut param_names = Vec::new();
                 let mut vararg = None;
@@ -552,7 +592,14 @@ pub(super) fn collect_syntax_constructor_signatures(
                 let ret = expand_type_aliases(&ret, imported_type_aliases);
                 let ret = qualify_type_names(&ret, imported_type_names);
 
+                let constraints = clause
+                    .parameter_bounds
+                    .iter()
+                    .map(|(_, bound)| bound.clone())
+                    .collect::<Vec<_>>();
                 Some(ConstructorScheme {
+                    bounds: parse_generic_bounds(&constraints, &vars, alias_names)?,
+                    generic_params: params.clone(),
                     param_names,
                     fixed_params,
                     min_arity: clause
@@ -599,7 +646,7 @@ pub(super) fn collect_syntax_constructor_signatures(
 ///   function signature, and receiver-method parsing so std summaries such as
 ///   `Show[Int]` remain concrete when imported by user modules.
 pub(super) fn primitive_type_names() -> HashSet<String> {
-    ["Bool", "Float", "Int", "String", "Unit"]
+    ["Bool", "Float", "Int", "String", "Type", "Unit"]
         .into_iter()
         .map(str::to_string)
         .collect()

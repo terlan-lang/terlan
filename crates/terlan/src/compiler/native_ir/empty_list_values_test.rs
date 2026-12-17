@@ -23,7 +23,7 @@ fn boundary_adaptation_uses_only_the_exact_bottom_list_witness() {
             &expected,
             &variables,
             &HashMap::new(),
-            &HashMap::new(),
+            &Default::default(),
         );
         assert_eq!(adapted.is_some(), ty == bottom);
         assert!(at_boundary(
@@ -31,7 +31,7 @@ fn boundary_adaptation_uses_only_the_exact_bottom_list_witness() {
             &bottom,
             &variables,
             &HashMap::new(),
-            &HashMap::new()
+            &Default::default()
         )
         .is_none());
     }
@@ -40,7 +40,7 @@ fn boundary_adaptation_uses_only_the_exact_bottom_list_witness() {
         &expected,
         &HashMap::new(),
         &HashMap::new(),
-        &HashMap::new()
+        &Default::default()
     )
     .is_none());
 }
@@ -62,7 +62,7 @@ fn boundary_adaptation_retains_a_callable_producer_once() {
         &CoreType::List(Box::new(CoreType::Int)),
         &HashMap::new(),
         &functions,
-        &HashMap::new(),
+        &Default::default(),
     )
     .unwrap();
     let CoreExpr::Let { bindings, .. } = adapted else {

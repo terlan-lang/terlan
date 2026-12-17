@@ -1,0 +1,9 @@
+module dispatch.Direction.
+
+pub type Direction: Int = LEFT = 1 | RIGHT = 2.
+
+pub (direction: Direction) name(): String ->
+    if {
+        direction == Direction.LEFT -> "left";
+        _ -> "right"
+    }.

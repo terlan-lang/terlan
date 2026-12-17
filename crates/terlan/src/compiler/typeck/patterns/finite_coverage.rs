@@ -260,6 +260,11 @@ fn refine(
             if let Some((offset, children)) = tuple_children(pattern, items) {
                 for (index, child) in children.iter().enumerate() {
                     let index = offset + index;
+                    // A binding consumes its entire payload. Splitting that
+                    // union would multiply unrelated tuple coordinates.
+                    if covers(child, &items[index], aliases) {
+                        continue;
+                    }
                     if let Some((left, right)) = refine(child, &items[index], aliases, depth + 1)? {
                         let mut left_items = items.clone();
                         let mut right_items = items.clone();

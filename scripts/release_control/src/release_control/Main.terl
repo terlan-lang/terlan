@@ -483,12 +483,12 @@ pub entry(): Bool ->
             Err(reason) ->
                 let document =
                     (when {
-    Ok(source) <- File.read_text("target/quality/release-status.json");
-    Ok(value) <- Json.parse(source)
-} else {
-    _ -> Json.object()
-};
-value);
+                        Ok(source) <- File.read_text("target/quality/release-status.json");
+                        Ok(value) <- Json.parse(source)
+                    } else {
+                        _ -> Json.object()
+                    };
+                    value);
                 let _saved =
                     save(
                         document

@@ -161,25 +161,32 @@ pub(super) fn lower_gated_prepared_call(
         // Ask the semantic control-type recovery to reconcile the two arms.
         // In particular, an atom-form `None` inherits the concrete managed
         // `Option[T]` representation selected by a `Some(value)` sibling.
-        let called_result_core_type = super::super::structured_case::core_expr_type(
-            &region.resume,
-            &branch_core_types,
-            function_core_types,
-        )
-        .or_else(|| {
-            super::super::constructors::constructor_result_core_type(&region.resume, constructors)
-        });
-        let bypass_result_core_type = super::super::structured_case::core_expr_type(
-            &gate.bypass_resume,
-            &branch_core_types,
-            function_core_types,
-        )
-        .or_else(|| {
-            super::super::constructors::constructor_result_core_type(
-                &gate.bypass_resume,
+        let called_result_core_type =
+            super::super::structured_case::core_expr_type_with_constructors(
+                &region.resume,
+                &branch_core_types,
+                function_core_types,
                 constructors,
             )
-        });
+            .or_else(|| {
+                super::super::constructors::constructor_result_core_type(
+                    &region.resume,
+                    constructors,
+                )
+            });
+        let bypass_result_core_type =
+            super::super::structured_case::core_expr_type_with_constructors(
+                &gate.bypass_resume,
+                &branch_core_types,
+                function_core_types,
+                constructors,
+            )
+            .or_else(|| {
+                super::super::constructors::constructor_result_core_type(
+                    &gate.bypass_resume,
+                    constructors,
+                )
+            });
         let result_core_type = match (
             called_result_core_type.as_ref(),
             bypass_result_core_type.as_ref(),
@@ -201,7 +208,7 @@ pub(super) fn lower_gated_prepared_call(
             {
                 Some(bypass.clone())
             }
-            _ => super::super::structured_case::core_expr_type(
+            _ => super::super::structured_case::core_expr_type_with_constructors(
                 &CoreExpr::If {
                     clauses: vec![
                         CoreIfClause {
@@ -216,8 +223,12 @@ pub(super) fn lower_gated_prepared_call(
                 },
                 &branch_core_types,
                 function_core_types,
+                constructors,
             ),
-        };
+        }
+        // Both paths must agree on the declared payload labels and nested
+        // layouts before storing the result in a continuation parameter.
+        .map(|ty| super::super::structured_case::canonical_control_type(ty, constructors));
         let called_result_type = super::super::infer_native_type_with_constructors(
             &region.resume,
             &branch_types,
@@ -230,9 +241,9 @@ pub(super) fn lower_gated_prepared_call(
             function_types,
             constructors,
         );
-        let typed_result = result_core_type
-            .as_ref()
-            .and_then(|ty| super::super::native_type(Some(ty), &ty.contract_text()));
+        let typed_result = result_core_type.as_ref().and_then(|ty| {
+            super::super::native_type_with_constructors(Some(ty), &ty.contract_text(), constructors)
+        });
         let result_type = if let Some(typed_result) = typed_result {
             typed_result
         } else {

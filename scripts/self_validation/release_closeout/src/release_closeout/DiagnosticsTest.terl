@@ -1,7 +1,13 @@
 module release_closeout.DiagnosticsTest.
 
-import release_closeout.Diagnostics.{previous_release, release_notes_valid}.
-import std.core.String.
+import release_closeout.Diagnostics.{compatibility_baseline, previous_release, rejects, release_notes, release_notes_valid}.
+import release_closeout.Support.
+import release_closeout.Support.{Candidate}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{String, Unit}.
+import std.io.{Directory, File, Path}.
+import std.system.Environment.
 
 @test
 pub release_notes_require_the_candidate_version_and_its_evidence(): Bool ->
@@ -9,6 +15,96 @@ pub release_notes_require_the_candidate_version_and_its_evidence(): Bool ->
     release_notes_valid(notes, "4.5.6", true)
         and not release_notes_valid(notes, "4.5.7", true)
         and not release_notes_valid(notes, "4.5.6", false)
-        and not release_notes_valid(notes.replace("COMPATIBILITY_4_5_6", "COMPATIBILITY_4_5_5"), "4.5.6", true)
+        and not release_notes_valid(
+            notes.replace("COMPATIBILITY_4_5_6", "COMPATIBILITY_4_5_5"),
+            "4.5.6",
+            true,
+        )
         and previous_release(["## Unreleased", "## 4.5.6", "### Changes", "## 4.5.5"], "4.5.6", false) == "4.5.5"
         and previous_release(["## 4.5.5"], "4.5.6", false) == "".
+
+with_workspace(check: (String) -> Bool): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-diagnostics-test.")
+    } else {
+        _ -> false
+    };
+    let passed = check(root);
+    case Directory.remove_all(root) {
+        Ok(Unit) -> passed;
+        Err(_) -> false
+    }.
+
+check_diagnostics(root: String): Bool ->
+    let compiler =
+        case Environment.get("TERLC") {
+            Some(path) -> path;
+            None -> Environment.current_directory() + "/target/debug/terlc"
+        };
+    when {
+        Ok(path) <- Path.from_string(compiler);
+        Some(parent) <- path.parent();
+        Ok(Unit) <- Directory.create_all(root + "/home");
+        Ok(Unit) <- Directory.create_all(root + "/workspace")
+    } else {
+        _ -> false
+    };
+    let tools = parent.to_string();
+    let candidate =
+        Candidate(
+            temporary = root,
+            installed = tools,
+            workspace = root + "/workspace",
+            compiler = compiler,
+            vm = tools + "/terlan-vm",
+            worker = tools + "/terlan-native-worker",
+            lsp = tools + "/terlan-lsp",
+            version = Support.workspace_version(Environment.current_directory()),
+            process_path = tools,
+        );
+    let source = root + "/workspace/Invalid.terl";
+    when {
+        Ok(Unit) <- File.write_text(source, "module negative.Invalid.\npub main(): Int -> if .\n")
+    } else {
+        _ -> false
+    };
+    rejects(candidate, source, "parse_error", "unexpected token")
+        and not rejects(candidate, source, "type_error", "unexpected token").
+
+@test
+pub compiler_emits_matching_text_and_json_diagnostics(): Bool ->
+    with_workspace(check_diagnostics).
+
+change(surface: String): String ->
+    "{\"surface\":\"" + surface + "\",\"classification\":\"additive\",\"previous\":\"old\",\"current\":\"new\",\"guidance\":\"Upgrade\",\"evidence\":\"CHANGELOG.md\"}".
+
+baseline(last: String): String ->
+    "{\"schema\":\"terlan.release-compatibility-baseline.v1\",\"baseline\":\"4.5.5\",\"candidate\":\"4.5.6\",\"changes\":[" + change("compiler") + "," + change("runtime") + "," + change("stdlib") + "," + change("tools") + "," + change(last) + "]}".
+
+check_release(root: String): Bool ->
+    let path = root + "/docs/release/COMPATIBILITY_4_5_6.json";
+    when {
+        Ok(Unit) <- Directory.create_all(root + "/docs/release");
+        Ok(Unit) <- File.write_text(root + "/Cargo.toml", "[workspace.package]\nversion = \"4.5.6\"\n");
+        Ok(Unit) <- File.write_text(root + "/CHANGELOG.md", "## 4.5.6\n## 4.5.5\n");
+        Ok(Unit) <- File.write_text(path, baseline("cli"));
+        Ok(Unit) <-
+            File.write_text(
+                root + "/docs/release/RELEASE_NOTES_4_5_6.md",
+                "# Terlan 4.5.6 Release Notes\n",
+            )
+    } else {
+        _ -> false
+    };
+    let valid = compatibility_baseline(root);
+    let rejected = not release_notes(root);
+    when {
+        Ok(Unit) <- File.write_text(path, baseline("runtime"))
+    } else {
+        _ -> false
+    };
+    valid and rejected and not compatibility_baseline(root).
+
+@test
+pub compatibility_requires_unique_surfaces_and_notes_require_reports(): Bool ->
+    with_workspace(check_release).

@@ -105,10 +105,20 @@ pub(super) fn generic_field_receiver(
 pub(super) fn generic_trait_package(
     index: u32,
     sequence: i64,
+    receiver: bool,
 ) -> (GeneratedBody, Vec<GeneratedSource>) {
     let module = format!("type_fuzz.case{index:06}");
     let path = format!("src/type_fuzz/case{index:06}");
     let expected = sequence * 2 + 119;
+    let (imports, method, bound, call) = if receiver {
+        (format!(
+            "import {module}.Left.{{Event as LeftEvent, Ready as LeftReady, Stopped as LeftStopped, Value as LeftValue}}.\nimport {module}.Right.{{Event as RightEvent, Ready as RightReady, Stopped as RightStopped, Value as RightValue}}.\n\n"
+        ), "(value: T) score()", "Score", "value.score()")
+    } else {
+        (format!(
+            "import {module}.Left.{{Ready as LeftReady, Stopped as LeftStopped, Value as LeftValue}}.\nimport {module}.Right.{{Ready as RightReady, Stopped as RightStopped, Value as RightValue}}.\n\nimport {module}.Left.{{Event as LeftEvent}}.\nimport {module}.Right.{{Event as RightEvent}}.\n\n"
+        ), "score(value: T)", "Score[T]", "Score.score(value)")
+    };
     let body = GeneratedBody::expression(
         CheckedType::Int,
         json!(expected),
@@ -127,10 +137,7 @@ pub(super) fn generic_trait_package(
     .with_prelude(format!(
         concat!(
             "import {module}.Contract.{{score_with}}.\n",
-            "import {module}.Left.{{Ready as LeftReady, Stopped as LeftStopped, Value as LeftValue}}.\n",
-            "import {module}.Right.{{Ready as RightReady, Stopped as RightStopped, Value as RightValue}}.\n\n",
-            "import {module}.Left.{{Event as LeftEvent}}.\n",
-            "import {module}.Right.{{Event as RightEvent}}.\n\n",
+            "{imports}",
             "inspect_left(event: LeftEvent): Int ->\n",
             "    case event {{\n",
             "        LeftReady(value) -> score_with(value);\n",
@@ -143,6 +150,7 @@ pub(super) fn generic_trait_package(
             "    }}."
         ),
         module = module,
+        imports = imports,
     ));
     let sources = vec![
         source(
@@ -152,16 +160,19 @@ pub(super) fn generic_trait_package(
                 concat!(
                     "module {module}.Contract.\n\n",
                     "pub trait Score[T] {{\n",
-                    "    score(value: T): Int.\n",
+                    "    {method}: Int.\n",
                     "}}.\n\n",
-                    "pub score_with[T: Score[T]](value: T): Int ->\n",
-                    "    Score.score(value).\n",
+                    "pub score_with[T: {bound}](value: T): Int ->\n",
+                    "    {call}.\n",
                 ),
                 module = module,
+                method = method,
+                bound = bound,
+                call = call,
             ),
         ),
-        scored_provider(&path, &module, "Left", "left", 0),
-        scored_provider(&path, &module, "Right", "right", 100),
+        scored_provider(&path, &module, "Left", "left", 0, receiver),
+        scored_provider(&path, &module, "Right", "right", 100, receiver),
     ];
     (body, sources)
 }
@@ -172,7 +183,16 @@ fn scored_provider(
     provider: &str,
     tag_prefix: &str,
     increment: i64,
+    receiver: bool,
 ) -> GeneratedSource {
+    let (implements, implementation) = if receiver {
+        ("", format!("pub impl Score for Value {{\n    (value: Value) score(): Int ->\n        value.amount + {increment}.\n}}.\n"))
+    } else {
+        (
+            " implements Score[Value]",
+            format!("pub (value: Value) score(): Int ->\n    value.amount + {increment}.\n"),
+        )
+    };
     source(
         path,
         provider,
@@ -182,7 +202,7 @@ fn scored_provider(
                 "import {module}.Contract.{{Score}}.\n\n",
                 "pub type ReadyTag = Atom[\"{tag_prefix}_ready\"].\n\n",
                 "pub type StoppedTag = Atom[\"{tag_prefix}_stopped\"].\n\n",
-                "pub struct Value implements Score[Value] {{\n",
+                "pub struct Value{implements} {{\n",
                 "    amount: Int,\n",
                 "}}.\n\n",
                 "pub type Payload = Value.\n\n",
@@ -199,13 +219,13 @@ fn scored_provider(
                 "    (): Event ->\n",
                 "        StoppedTag\n",
                 "}}.\n\n",
-                "pub (value: Value) score(): Int ->\n",
-                "    value.amount + {increment}.\n",
+                "{implementation}",
             ),
             module = module,
             provider = provider,
             tag_prefix = tag_prefix,
-            increment = increment,
+            implements = implements,
+            implementation = implementation,
         ),
     )
 }

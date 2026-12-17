@@ -122,6 +122,91 @@ fn source_visibility_hides_private_constructors_constants_and_traits() {
 }
 
 #[test]
+fn checked_cache_recovers_imported_trait_owners_and_rechecks_the_contract() {
+    let fixture = CheckedCacheFixture::new("imported_trait_owner");
+    fixture.write_dependency(
+        "module app.Dependency. pub trait Validate[T] { (value: T) validate(): Bool. }.",
+    );
+    fs::write(
+        &fixture.main,
+        "module app.Main.
+         import app.Dependency.{Validate}.
+         pub struct Quantity { units: Int }.
+         pub impl Validate for Quantity {
+             (value: Quantity) validate(): Bool -> value.units > 0.
+         }.",
+    )
+    .unwrap();
+    fixture.prepare_interfaces();
+    let first = fixture.compile_main();
+    assert!(!first.checked_cache_reused);
+    let second = fixture.compile_main();
+    assert!(second.checked_cache_reused);
+    assert_eq!(
+        first.compiled.core.interface.to_terlan_interface_text(),
+        second.compiled.core.interface.to_terlan_interface_text()
+    );
+    fixture.write_dependency(
+        "module app.Dependency. pub trait Validate[T] { (value: T) validate(): Int. }.",
+    );
+    fixture.prepare_interfaces();
+    assert!(compile_fixture_module(&fixture.main, &fixture.state).is_err());
+    fixture.remove();
+}
+
+#[test]
+fn checked_cache_preserves_private_imported_trait_receiver_positions() {
+    let fixture = CheckedCacheFixture::new("private_imported_receiver");
+    fixture.write_dependency(
+        "module app.Dependency.
+         pub trait Convert[A, B] { (input: B) convert(): A. }.",
+    );
+    fs::write(
+        &fixture.main,
+        "module app.Main.
+         import app.Dependency.{Convert}.
+         replay[T: Convert[Int]](value: T): Int -> value.convert().
+         pub main(): Int -> 7.",
+    )
+    .unwrap();
+    fixture.prepare_interfaces();
+    let fresh = fixture.compile_main();
+    let restored = fixture.compile_main();
+    assert!(!fresh.checked_cache_reused);
+    assert!(restored.checked_cache_reused);
+    let signatures = |m: &CompiledVmModule| {
+        crate::terlan_typeck::core_interface::lower_core_functions(&m.compiled.core.interface)
+    };
+    let expected = signatures(&fresh);
+    let replay = expected.iter().find(|f| f.name == "replay").unwrap();
+    assert!(!replay.public);
+    assert!(!replay.generic_bounds.is_empty());
+    assert_eq!(expected, signatures(&restored));
+    fixture.remove();
+}
+
+#[test]
+fn worker_summaries_revalidate_changed_dependencies_on_cache_hits() {
+    let fixture = CheckedCacheFixture::new("worker_summary_revalidation");
+    fixture.prepare_interfaces();
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
+    let mut compile = || {
+        super::compile::compile_vm_module_with_interfaces(
+            &fixture.main.to_string_lossy(),
+            &fixture.state,
+            &mut summaries,
+        )
+    };
+    assert!(!compile().unwrap().checked_cache_reused);
+    assert!(compile().unwrap().checked_cache_reused);
+    fixture.write_dependency(r#"module app.Dependency. pub value(): String -> "changed"."#);
+    assert!(compile().is_err());
+    fixture.write_dependency("module app.Dependency. pub value(): Int -> 2.");
+    assert!(compile().is_ok());
+    fixture.remove();
+}
+
+#[test]
 fn checked_consumers_revalidate_changed_dependency_source() {
     let fixture = CheckedCacheFixture::new("source_dependency_validation");
     fixture.prepare_interfaces();
@@ -203,9 +288,18 @@ fn checked_cache_revalidates_target_validation_options() {
         allow_rust_backed_std_modules: true,
     };
     assert!(
-        load_checked_implementation(&path, &source, &fixture.state, test_options, None)
-            .expect("load revalidated test cache")
-            .is_some(),
+        load_checked_implementation(
+            &path,
+            &source,
+            &fixture.state,
+            test_options,
+            &mut crate::formal_pipeline::InterfaceInputs::new(
+                fixture.state.cache_dir.as_deref(),
+                None
+            )
+        )
+        .expect("load revalidated test cache")
+        .is_some(),
         "compatible target options should reuse checked CoreIR after revalidation"
     );
     assert!(fixture.compile_dependency().checked_cache_reused);
@@ -318,6 +412,90 @@ fn checked_cache_rejects_poisoned_or_missing_implementation_payloads() {
     fixture.remove();
 }
 
+fn report_source(count: usize) -> String {
+    let condition = vec!["report.flag"; count].join(" and ");
+    format!(
+        "module app.Dependency.
+         pub trait Validate[T] {{ (value: T) validate(): Bool. }}.
+         pub struct Report {{ flag: Bool }}.
+         pub impl Validate for Report {{
+             (report: Report) validate(): Bool -> {condition}.
+         }}."
+    )
+}
+
+#[test]
+fn checked_cache_restores_deep_declarations_without_changing_core_or_debug_inputs() {
+    let fixture = CheckedCacheFixture::new("deep_declarations");
+    let source = report_source(124);
+    fixture.write_dependency(&source);
+    fixture.prepare_interfaces();
+    let first = fixture.compile_dependency();
+    let second = fixture.compile_dependency();
+    assert!(!first.checked_cache_reused);
+    assert!(second.checked_cache_reused);
+    assert_eq!(
+        super::core_reuse::hash_serialized(&first.compiled.core).unwrap(),
+        super::core_reuse::hash_serialized(&second.compiled.core).unwrap()
+    );
+    assert_eq!(
+        first.native_debug.cache_identity().unwrap(),
+        second.native_debug.cache_identity().unwrap()
+    );
+    assert_eq!(
+        super::checked_cache::callable_identity(&first.compiled.core.interface).unwrap(),
+        super::checked_cache::callable_identity(&second.compiled.core.interface).unwrap()
+    );
+    fixture.remove();
+}
+
+#[test]
+fn checked_cache_skips_individually_overdeep_records() {
+    let fixture = CheckedCacheFixture::new("uncacheable_declaration");
+    let source = report_source(128);
+    fixture.write_dependency(&source);
+    fixture.prepare_interfaces();
+    assert!(!fixture.compile_dependency().checked_cache_reused);
+    let file = checked_cache_file_for_test(&fixture.dependency, &source, &fixture.state).unwrap();
+    assert!(!file.exists());
+    fixture.remove();
+}
+
+#[test]
+fn checked_cache_rejects_incomplete_and_extra_verified_records() {
+    let fixture = CheckedCacheFixture::new("bad_records");
+    fixture.prepare_interfaces();
+    assert!(!fixture.compile_dependency().checked_cache_reused);
+    let source = fs::read_to_string(&fixture.dependency).unwrap();
+    let file = checked_cache_file_for_test(&fixture.dependency, &source, &fixture.state).unwrap();
+    let directory = file.parent().unwrap();
+    let identity = directory.file_name().unwrap().to_str().unwrap();
+    let bytes = fs::read(&file).unwrap();
+    let last = bytes[..bytes.len() - 1]
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .unwrap()
+        + 1;
+    for bad in [
+        bytes[..last].to_vec(),
+        [&bytes[..], &bytes[last..]].concat(),
+        [&bytes[..last], b"null\n"].concat(),
+        bytes[..bytes.len() - 1].to_vec(),
+    ] {
+        let manifest = super::native_cache::cache_manifest_bytes(
+            identity,
+            "terlan-vm",
+            "terlan-frontend-v1",
+            &[(file.file_name().unwrap().to_str().unwrap(), &bad)],
+        );
+        fs::write(&file, bad).unwrap();
+        fs::write(directory.join("manifest.v1"), manifest).unwrap();
+        assert!(!fixture.compile_dependency().checked_cache_reused);
+        assert!(fixture.compile_dependency().checked_cache_reused);
+    }
+    fixture.remove();
+}
+
 /// Proves a direct incremental file build can publish into a cold cache root.
 #[test]
 fn checked_cache_publisher_creates_missing_cache_root() {
@@ -364,7 +542,7 @@ fn checked_cache_retention_preserves_the_current_reader_under_entry_pressure() {
         cache
             .publish(
                 &key,
-                "checked.json",
+                "checked.jsonl",
                 b"obsolete serialized implementation",
                 b"obsolete manifest",
             )

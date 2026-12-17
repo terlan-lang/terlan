@@ -8,6 +8,7 @@ mod profile_validation;
 
 use super::super::{call_composition::walk_native_expr, model::NativeExpr};
 use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -20,20 +21,27 @@ use module_assembly::{
     ModuleAssemblyContext,
 };
 use profile_inputs::{profile_input_snapshot, CachedProfileLowering};
-use support::{callable_profile, profile_widths, trace_native_aot, widest_profile_labels};
+use support::{callable_profile, trace_native_aot};
+#[path = "lowering/emission.rs"]
+mod emission;
 
 #[path = "lowering/profile_order.rs"]
 mod profile_order;
 use profile_order::profile_dependency_order;
 
+pub(super) struct ProfileContext<'a> {
+    pub(super) suspending: &'a HashSet<usize>,
+    pub(super) composable: &'a HashSet<usize>,
+}
+
 pub(super) fn lower_selected_application(
     cores: &[&CoreModule],
     candidates: &[Candidate<'_>],
     selected: &[bool],
-    constructor_layouts: &HashMap<String, super::super::constructors::NativeConstructorLayouts>,
+    constructor_layouts: &super::super::constructors::ApplicationLayouts,
     candidate_resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
-    application_suspending_candidates: &HashSet<usize>,
-    precomputed_composable_candidates: &HashSet<usize>,
+    profiles: ProfileContext<'_>,
+    reuse: Option<&FunctionReuse>,
 ) -> Result<Vec<NativeModule>, super::super::NativeIrError> {
     let started = Instant::now();
     let atoms = application_atom_identities(cores);
@@ -49,17 +57,20 @@ pub(super) fn lower_selected_application(
         by_candidate: dynamic_parameter_targets,
         referenced: referenced_dynamic_targets,
     } = dynamic_targets::callback_targets(candidates, selected, candidate_resolvers);
-    let mut suspending = application_suspending_candidates.clone();
-    let suspension_count = suspending.len();
-    suspending.retain(|candidate| !opaque_dynamic_boundaries.contains(candidate));
+    let suspending = emission::active_suspensions(
+        profiles.suspending,
+        &opaque_dynamic_boundaries,
+        &referenced_dynamic_targets,
+        candidates,
+    );
     let suspending_native = suspending
         .iter()
         .filter_map(|candidate| candidate_to_native.get(candidate).copied())
         .collect::<HashSet<_>>();
     let suspending_targets =
         candidate_analysis::suspending_targets(&suspending, &candidate_to_native, candidates);
-    let composable_candidates = if suspending.len() == suspension_count {
-        precomputed_composable_candidates.clone()
+    let composable_candidates = if suspending.len() == profiles.suspending.len() {
+        profiles.composable.clone()
     } else {
         application_composable_candidates(candidates, selected, candidate_resolvers, &suspending)
     };
@@ -87,12 +98,32 @@ pub(super) fn lower_selected_application(
         constructor_layouts,
         &candidate_core_types,
         &suspending,
-    );
+    )?;
     trace_native_aot(
         started,
         "module-environments",
         format_args!("modules={}", module_lowering_environments.len()),
     );
+    let keys = reuse.and_then(|_| {
+        function_reuse::environment_keys(
+            &module_lowering_environments,
+            constructor_layouts,
+            &native_function_labels,
+            &suspending_native,
+        )
+    });
+    trace_native_aot(
+        started,
+        "environment-keys",
+        format_args!("enabled={}", keys.is_some()),
+    );
+    let mut suspension_hits = 0usize;
+    // Both profile convergence and final emission can lower a candidate.
+    // Count actual calls, including retries, against the same dense index.
+    let attempts = (0..candidate_to_native.len())
+        .map(|_| AtomicUsize::new(0))
+        .collect::<Vec<_>>();
+    let mut suspension_attempts = 0usize;
     let candidate_analysis::RecursiveProfileSeeds {
         recursive_components,
         mut call_profiles,
@@ -141,6 +172,7 @@ pub(super) fn lower_selected_application(
         .len()
         .saturating_add(closure_factories.len())
         .saturating_add(4);
+    let mut profile_digests = function_reuse::ProfileDigests::default();
     let mut profiles_converged = false;
     for phase in 0..maximum_profile_phases {
         let stable_generation = (phase >= 3).then_some(profile_generation);
@@ -269,50 +301,91 @@ pub(super) fn lower_selected_application(
                 );
                 let profile_inputs = recursive_profile_inputs.as_ref().unwrap_or(&call_profiles);
                 profile_input_snapshots.insert(native_index, input_snapshot);
-                phase_lowered = phase_lowered.saturating_add(1);
-                let lowered = super::super::lower_native_function_with_callables(
-                    &candidate.core.module,
-                    candidate.function,
-                    super::super::NativeFunctionLoweringEnvironment {
-                        identities,
-                        function_types,
-                        function_core_types,
-                        callable_shapes,
-                        constructors: &constructor_layouts[&candidate.core.module],
-                        suspending_functions: suspending_names,
-                        call_profiles: profile_inputs,
-                        dynamic_call_profiles: &candidate_dynamic_profiles,
-                    },
-                    super::super::NativeFunctionLoweringOutputs {
-                        lifted_functions: &mut profile_lifted,
-                        stable_ids: &mut profile_ids,
-                    },
-                );
-                let (mut native, mut continuations) = match lowered {
-                    Ok(lowered) => {
-                        call_profile_gaps.remove(&native_index);
-                        lowered
-                    }
-                    Err(error) => {
-                        call_profile_gaps
-                            .insert(native_index, format!("native lowering failed: {error}"));
-                        if !recursive_seed {
-                            if call_profiles.remove(&native_index).is_some() {
-                                profile_generation = profile_generation.saturating_add(1);
-                                call_profile_generations.insert(native_index, profile_generation);
-                                progress = true;
-                            }
-                            profile_lowerings.remove(&native_index);
+                // Key indirect invocations on the current, restricted target set.
+                // All hits still participate in profile convergence below.
+                let branch = reuse
+                    .zip(
+                        keys.as_ref()
+                            .and_then(|keys| keys.get(candidate.core.module.as_str())),
+                    )
+                    .and_then(|(cache, key)| {
+                        cache.branch(key, candidate, Some(&candidate_dynamic_profiles))
+                    })
+                    .and_then(|branch| {
+                        branch.with_profiles(
+                            &relevant_profiles,
+                            profile_inputs,
+                            &mut profile_digests,
+                        )
+                    });
+                suspension_attempts += 1;
+                let (mut native, mut continuations) = if let Some(hit) =
+                    branch.as_ref().and_then(|b| b.restore_suspension())
+                {
+                    suspension_hits += 1;
+                    call_profile_gaps.remove(&native_index);
+                    profile_lifted = hit.2;
+                    profile_ids.extend(hit.3);
+                    (hit.0, hit.1)
+                } else {
+                    phase_lowered = phase_lowered.saturating_add(1);
+                    attempts[native_index].fetch_add(1, Ordering::Relaxed);
+                    let lowered = super::super::lower_native_function_with_callables(
+                        &candidate.core.module,
+                        candidate.function,
+                        super::super::NativeFunctionLoweringEnvironment {
+                            identities,
+                            function_types,
+                            function_core_types,
+                            callable_shapes,
+                            constructors: &constructor_layouts[&candidate.core.module],
+                            suspending_functions: suspending_names,
+                            call_profiles: profile_inputs,
+                            dynamic_call_profiles: &candidate_dynamic_profiles,
+                        },
+                        super::super::NativeFunctionLoweringOutputs {
+                            lifted_functions: &mut profile_lifted,
+                            stable_ids: &mut profile_ids,
+                        },
+                    );
+                    let (mut native, mut continuations) = match lowered {
+                        Ok(lowered) => {
+                            call_profile_gaps.remove(&native_index);
+                            lowered
                         }
-                        phase_refreshed.insert(native_index);
-                        continue;
+                        Err(error) => {
+                            call_profile_gaps
+                                .insert(native_index, format!("native lowering failed: {error}"));
+                            if !recursive_seed {
+                                if call_profiles.remove(&native_index).is_some() {
+                                    profile_generation = profile_generation.saturating_add(1);
+                                    call_profile_generations
+                                        .insert(native_index, profile_generation);
+                                    progress = true;
+                                }
+                                profile_lowerings.remove(&native_index);
+                            }
+                            phase_refreshed.insert(native_index);
+                            continue;
+                        }
+                    };
+                    super::super::continuation_sharing::intern_function_continuations(
+                        &mut native.body,
+                        &mut profile_lifted,
+                        &mut continuations,
+                    );
+                    if let Some(branch) = branch {
+                        if profile_ids.contains(&native.export_id) {
+                            branch.record_suspension(
+                                &native,
+                                &continuations,
+                                &profile_lifted,
+                                &profile_ids,
+                            );
+                        }
                     }
+                    (native, continuations)
                 };
-                super::super::continuation_sharing::intern_function_continuations(
-                    &mut native.body,
-                    &mut profile_lifted,
-                    &mut continuations,
-                );
                 let mut candidate_dynamic_signatures = Vec::new();
                 let mut collect_dynamic_signature = |expr: &NativeExpr| {
                     let (parameters, result) = match expr {
@@ -697,29 +770,22 @@ pub(super) fn lower_selected_application(
                 break;
             }
         }
-        if stable_generation == Some(profile_generation) {
-            profiles_converged = true;
-            let (total, maximum) = profile_widths(&call_profiles);
-            trace_native_aot(
-                started,
-                "profiles-converged",
-                format_args!(
-                    "phase={phase} profiles={} total-continuations={total} maximum-width={maximum} lowered={phase_lowered} cache-hits={phase_cache_hits} widest=[{}]",
-                    call_profiles.len(),
-                    widest_profile_labels(&call_profiles, &native_function_labels)
-                ),
-            );
+        profiles_converged = stable_generation == Some(profile_generation);
+        emission::trace_phase(
+            started,
+            phase,
+            phase_lowered,
+            phase_cache_hits,
+            &call_profiles,
+            &native_function_labels,
+            profiles_converged,
+        );
+        if profiles_converged {
             break;
         }
-        let (total, maximum) = profile_widths(&call_profiles);
-        trace_native_aot(
-            started,
-            "profile-phase",
-            format_args!(
-                "phase={phase} profiles={} total-continuations={total} maximum-width={maximum} lowered={phase_lowered} cache-hits={phase_cache_hits}",
-                call_profiles.len()
-            ),
-        );
+    }
+    if crate::compiler_timings::native_enabled() {
+        eprintln!("terlc native-aot: suspension-reuse: visited={suspension_attempts} reused={suspension_hits}");
     }
     if !profiles_converged {
         return Err(format!(
@@ -734,55 +800,27 @@ pub(super) fn lower_selected_application(
         &call_profiles,
         &call_profile_gaps,
     )?;
-    let final_profiles = call_profiles.clone();
-    for profile in call_profiles.values_mut() {
-        for continuation in std::sync::Arc::make_mut(&mut profile.continuations) {
-            super::super::call_composition::close_call_contracts(
-                &mut continuation.body,
-                &final_profiles,
-                &dynamic_call_profiles,
-            );
-        }
-    }
-    for (native, continuations, _, _) in profile_lowerings.values_mut() {
-        super::super::call_composition::close_call_contracts(
-            &mut native.body,
-            &final_profiles,
-            &dynamic_call_profiles,
-        );
-        for continuation in continuations {
-            super::super::call_composition::close_call_contracts(
-                &mut continuation.body,
-                &final_profiles,
-                &dynamic_call_profiles,
-            );
-        }
-    }
+    emission::close_profiles(
+        &mut call_profiles,
+        &dynamic_call_profiles,
+        &mut profile_lowerings,
+    );
     profile_validation::validate_profiles(started, &call_profiles, &native_function_labels)?;
     // Move each cached lowering into its single owner during final emission,
     // avoiding a second retained copy of every suspending closure.
     let profile_lowerings = Mutex::new(profile_lowerings);
     let module_candidate_indices = selected_module_candidate_indices(cores, candidates, selected);
     let lower_core = |core_index: usize| {
+        if module_candidate_indices[core_index].is_empty() {
+            return Ok((None, Vec::new(), Vec::new()));
+        }
         let core = cores[core_index];
         trace_native_aot(started, "module-start", &core.module);
-        let resolver = &candidate_resolvers[&core.module];
-        let identities = native_resolver(resolver, &candidate_to_native);
-        let function_types = native_function_types(
-            resolver,
-            &candidate_to_native,
-            candidates,
-            &constructor_layouts[&core.module],
-        );
-        let function_core_types =
-            native_function_core_types(resolver, &candidate_to_native, &candidate_core_types);
-        let callable_shapes = native_callable_shapes(
-            resolver,
-            &candidate_to_native,
-            candidates,
-            &constructor_layouts[&core.module],
-        );
-        let suspending_names = resolved_names(resolver, &suspending);
+        let (identities, function_types, function_core_types, callable_shapes, suspending_names) =
+            &module_lowering_environments[core.module.as_str()];
+        let environment = keys
+            .as_ref()
+            .and_then(|keys| keys.get(core.module.as_str()));
         let mut export_ids = HashSet::new();
         let mut functions = Vec::new();
         let mut continuations = Vec::<NativeContinuation>::new();
@@ -804,7 +842,8 @@ pub(super) fn lower_selected_application(
                 dynamic_parameter_targets.get(&candidate_index),
             );
             // Reuse the converged suspending lowering and its interned
-            // continuations. Pure functions still lower once here.
+            // continuations. Direct synchronous functions may also have a
+            // verified prior lowering from an independent branch.
             let cached_lowering = profile_lowerings
                 .lock()
                 .map_err(|_| {
@@ -814,6 +853,28 @@ pub(super) fn lower_selected_application(
                     )
                 })?
                 .remove(&native_index);
+            let branch = reuse.zip(environment).and_then(|(cache, key)| {
+                if cached_lowering.is_some()
+                    || suspending.contains(&candidate_index)
+                    || profile_dependencies[candidate_index]
+                        .iter()
+                        .any(|n| call_profiles.contains_key(n))
+                {
+                    return None;
+                }
+                cache.branch(key, candidate, None)
+            });
+            if let Some(hit) = branch.as_ref().and_then(|branch| branch.restore()) {
+                if !export_ids.insert(hit.export_id) {
+                    return Err(format!(
+                        "error[native_ir.export_identity]: duplicate export identity {}",
+                        hit.export_id
+                    )
+                    .into());
+                }
+                functions.push(hit);
+                continue;
+            }
             let lifted_start = lifted_functions.len();
             let reused_converged_lowering = cached_lowering.is_some();
             let (mut function, mut function_continuations) = if let Some((
@@ -835,16 +896,17 @@ pub(super) fn lower_selected_application(
                 lifted_functions.extend(cached_lifted);
                 (function, continuations)
             } else {
+                attempts[native_index].fetch_add(1, Ordering::Relaxed);
                 super::super::lower_native_function_with_callables(
                     &core.module,
                     candidate.function,
                     super::super::NativeFunctionLoweringEnvironment {
-                        identities: &identities,
-                        function_types: &function_types,
-                        function_core_types: &function_core_types,
-                        callable_shapes: &callable_shapes,
+                        identities,
+                        function_types,
+                        function_core_types,
+                        callable_shapes,
                         constructors: &constructor_layouts[&core.module],
-                        suspending_functions: &suspending_names,
+                        suspending_functions: suspending_names,
                         call_profiles: &call_profiles,
                         dynamic_call_profiles: &candidate_dynamic_profiles,
                     },
@@ -885,22 +947,13 @@ pub(super) fn lower_selected_application(
                     profile_validation::validate_emitted(candidate, expected, &emitted)?;
                 }
             }
-            functions.push(function);
-            if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some()
-                && function_continuations.len() >= 100
-            {
-                trace_native_aot(
-                    started,
-                    "function-emitted",
-                    format_args!(
-                        "function={}.{}:{} continuations={}",
-                        core.module,
-                        candidate.function.name,
-                        candidate.function.arity,
-                        function_continuations.len()
-                    ),
-                );
+            if let Some(branch) = branch {
+                if function_continuations.is_empty() && lifted_start == lifted_functions.len() {
+                    branch.record(&function);
+                }
             }
+            functions.push(function);
+            emission::trace_emitted(started, candidate, function_continuations.len());
             continuations.append(&mut function_continuations);
         }
         let module = assemble_native_module(
@@ -908,7 +961,7 @@ pub(super) fn lower_selected_application(
                 started,
                 core,
                 candidates,
-                selected,
+                indices: &module_candidate_indices[core_index],
                 constructor_layouts,
                 atoms: &atoms,
             },
@@ -926,64 +979,8 @@ pub(super) fn lower_selected_application(
         ordered_export_ids.sort_unstable();
         Ok::<_, super::super::NativeIrError>((module, lifted_functions, ordered_export_ids))
     };
-    let workers = crate::compiler_workers::limit(cores.len(), 16);
-    let chunk_size = cores.len().max(1).div_ceil(workers);
-    let chunk_results = std::thread::scope(|scope| {
-        let workers = (0..cores.len())
-            .step_by(chunk_size)
-            .enumerate()
-            .map(|(worker_index, start)| {
-                let end = (start + chunk_size).min(cores.len());
-                let lower_core = &lower_core;
-                crate::compiler_workers::spawn_scoped(
-                    scope,
-                    format!("terlc-native-emit-{worker_index}"),
-                    move || {
-                        let mut outputs = Vec::with_capacity(end - start);
-                        for core_index in start..end {
-                            outputs.push((core_index, lower_core(core_index)?));
-                        }
-                        Ok::<_, super::super::NativeIrError>(outputs)
-                    },
-                )
-                .map_err(|error| format!("error[native_ir.worker_start]: {error}"))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        Ok::<_, String>(
-            workers
-                .into_iter()
-                .map(|handle| handle.join())
-                .collect::<Vec<_>>(),
-        )
-    })
-    .map_err(super::super::NativeIrError::from)?;
-    let mut export_ids = HashSet::new();
-    let mut modules = Vec::new();
-    let mut lifted_functions = Vec::new();
-    for chunk_result in chunk_results {
-        let outputs = match chunk_result {
-            Ok(Ok(outputs)) => outputs,
-            Ok(Err(error)) => return Err(error),
-            Err(_) => {
-                return Err(
-                    "error[native_ir.application_emission_worker_panic]: native module emission worker panicked"
-                        .to_string()
-                        .into(),
-                )
-            }
-        };
-        for (core_index, (module, mut local_lifted, local_export_ids)) in outputs {
-            module_assembly::merge_export_ids(
-                &mut export_ids,
-                local_export_ids,
-                &cores[core_index].module,
-            )?;
-            lifted_functions.append(&mut local_lifted);
-            if let Some(module) = module {
-                modules.push(module);
-            }
-        }
-    }
+    let (modules, lifted_functions) = emission::emit_modules(cores, lower_core)?;
+    emission::record_attempts(attempts, reuse);
     finalize_native_application(
         ApplicationFinalizationContext {
             started,

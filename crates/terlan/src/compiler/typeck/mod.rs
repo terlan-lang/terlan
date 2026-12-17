@@ -165,6 +165,8 @@ const STRUCTURAL_IMPLICATION_BOUND: &str = "$structural_implication";
 ///   identity derived from explicit constructor bodies.
 #[derive(Debug, Clone)]
 pub(crate) struct ConstructorScheme {
+    bounds: Vec<FunctionBound>,
+    generic_params: Vec<String>,
     param_names: Vec<String>,
     fixed_params: Vec<Type>,
     min_arity: usize,
@@ -501,7 +503,9 @@ pub(crate) fn type_check_with_sql_verifier(
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
     let _sql_scope = checked_lowering::checking_scope();
-    let normalized = crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    let mut normalized =
+        crate::terlan_hir::normalize_trait_parameters(module, &resolved.interface_map);
+    core_lowering::trait_defaults::providers(&mut normalized);
     let module = &normalized;
     let mut timings = phase_timings::TypeCheckTimings::new();
     let (binding_module, _) =
@@ -568,7 +572,11 @@ fn type_check_prepared_syntax_module_output(
     let trait_method_calls =
         collect_syntax_trait_method_calls(module, &alias_names, &trait_signatures, resolved);
     let mut trait_decl_diagnostics = check_syntax_trait_decls(module, &trait_signatures);
-    trait_decl_diagnostics.extend(check_syntax_struct_includes(module, resolved));
+    trait_decl_diagnostics.extend(check_syntax_struct_includes(
+        module,
+        &resolved.imported_types,
+        &resolved.interface_map,
+    ));
     trait_decl_diagnostics.extend(check_syntax_declared_implements(
         module,
         &trait_signatures,
@@ -705,26 +713,18 @@ pub(crate) use core_proof::metadata::{
     CoreTypePayloadCounts,
 };
 
-/// Expands struct inclusion into explicit child fields.
-///
-/// Inputs:
-/// - `module`: mutable syntax-output module whose struct declarations may
-///   contain `includes` parent names.
-/// - `resolved`: resolved module context used to read imported parent struct
-///   fields from module interfaces.
-///
-/// Output:
-/// - Diagnostics for invalid parent references or inherited-field conflicts.
-///
-/// Transformation:
-/// - Validates the `includes` clauses with the same rules as formal
-///   typechecking, then prepends fields from local or imported parent structs
-///   to each child struct.
-fn expand_syntax_struct_includes(
-    module: &mut SyntaxModuleOutput,
-    resolved: &ResolvedModule,
-) -> Vec<Diagnostic> {
-    struct_includes::expand_syntax_struct_includes(module, resolved)
+pub(crate) use struct_includes::has_struct_includes;
+
+/// Expand a provider against this consumer's current graph. Ordinary
+/// resolution still checks the provider itself and emits import diagnostics.
+pub(crate) fn expand_interface_includes(
+    mut module: SyntaxModuleOutput,
+    interfaces: &HashMap<String, ModuleInterface>,
+) -> (SyntaxModuleOutput, Vec<Diagnostic>) {
+    let imports = crate::terlan_hir::resolve_type_imports(&module, interfaces);
+    let diagnostics =
+        struct_includes::expand_syntax_struct_includes(&mut module, &imports, interfaces);
+    (module, diagnostics)
 }
 
 /// Runs the syntax-output include-expansion validation phase.
@@ -744,7 +744,11 @@ pub fn expand_syntax_includes(
     mut module: SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> (SyntaxModuleOutput, Vec<Diagnostic>) {
-    let diagnostics = expand_syntax_struct_includes(&mut module, resolved);
+    let diagnostics = struct_includes::expand_syntax_struct_includes(
+        &mut module,
+        &resolved.imported_types,
+        &resolved.interface_map,
+    );
     (module, diagnostics)
 }
 

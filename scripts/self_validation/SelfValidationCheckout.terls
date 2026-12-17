@@ -28,26 +28,13 @@ python_artifact(path: String): Bool ->
 
 retained_python_peer(path: String): Bool ->
     let normalized = String.replace(path, "\\", "/");
-    String.ends_with(
-    normalized,
-    "/docs/roadmap/evidence/llm-native/M1/binding-types-3fb8a509fa69/structured-type-oracle.py",
-)
-        or String.ends_with(
-    normalized,
-    "/docs/roadmap/evidence/llm-native/M1/call-origins-5680298d78c4/multi-provider-oracle.py",
-)
-        or String.ends_with(
-    normalized,
-    "/docs/roadmap/evidence/llm-native/M1/query-mcp-a05ae1adafcb/console-probe.py",
-)
-        or String.ends_with(normalized, "/scripts/llm_native/peers/mcp_peer.py")
+    String.ends_with(normalized, "/scripts/llm_native/peers/mcp_peer.py")
         or String.ends_with(normalized, "/scripts/llm_native/peers/schema_peer.py")
         or String.ends_with(normalized, "/scripts/llm_native/peers/semantic_peer.py").
 
 llm_native_python_documentation(path: String): Bool ->
     let normalized = String.replace(path, "\\", "/");
-    String.ends_with(normalized, "/scripts/llm_native/README.md")
-        or String.ends_with(normalized, "/docs/roadmap/evidence/llm-native/README.md").
+    String.ends_with(normalized, "/scripts/llm_native/README.md").
 
 command_surface(path: String): Bool ->
     String.ends_with(path, "/Makefile")
@@ -75,7 +62,7 @@ json_command_surface(path: String): Bool ->
     String.ends_with(path, ".json") or String.ends_with(path, ".jsonc").
 
 documentation_surface(path: String): Bool ->
-    String.ends_with(path, ".md") and not String.contains(path, "/docs/roadmap/archive/").
+    String.ends_with(path, ".md").
 
 collect_command_surfaces(paths: List[String], output: List[String]): List[String] ->
     case paths {
@@ -103,7 +90,7 @@ first_python_artifact(paths: List[String]): Option[String] ->
 host_self_validation_artifact(path: String): Bool ->
     let normalized = String.replace(path, "\\", "/");
     (String.contains(normalized, "/scripts/self_validation/")
-    or String.starts_with(normalized, "scripts/self_validation/"))
+        or String.starts_with(normalized, "scripts/self_validation/"))
         and (String.ends_with(normalized, ".py") or String.ends_with(normalized, ".sh")).
 
 first_host_self_validation_artifact(paths: List[String]): Option[String] ->
@@ -251,9 +238,7 @@ run(root: String): Bool ->
 
 policy_is_exact(): Bool ->
     retained_python_peer("/workspace/scripts/llm_native/peers/mcp_peer.py")
-        and retained_python_peer(
-    "/workspace/docs/roadmap/evidence/llm-native/M1/query-mcp-a05ae1adafcb/console-probe.py",
-)
+        and retained_python_peer("/workspace/scripts/llm_native/peers/schema_peer.py")
         and not retained_python_peer("/workspace/scripts/llm_native/peers/other.py")
         and not retained_python_peer("/workspace/scripts/llm_native/peers/mcp_peer.pyc")
         and llm_native_python_documentation("/workspace/scripts/llm_native/README.md")

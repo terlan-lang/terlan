@@ -183,7 +183,8 @@ pub enum SyntaxDeclarationPayload {
     },
     Template {
         name: String,
-        source_path: String,
+        #[serde(flatten)]
+        source: crate::terlan_syntax::TemplateSource,
         props: Vec<SyntaxTemplatePropOutput>,
     },
     Config {
@@ -320,6 +321,11 @@ pub struct SyntaxConstructorParamOutput {
 /// text, and span. Transformation: stores both structured body and source-like
 /// text for diagnostics/contracts.
 pub struct SyntaxConstructorClauseOutput {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
+    /// Direct trait annotations retain the parameter position for interface rendering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameter_bounds: Vec<(usize, String)>,
     pub params: Vec<SyntaxConstructorParamOutput>,
     pub return_type: SyntaxTypeOutput,
     pub body: SyntaxExprOutput,

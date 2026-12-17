@@ -1,8 +1,8 @@
 //! Status-aware protected expression lowering for native `Try` regions.
 
+use super::FunctionIds;
 use cranelift_codegen::ir::{types, Block, BlockArg, InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::FuncId;
 use cranelift_object::ObjectModule;
 
 use super::super::NativeExpr;
@@ -23,7 +23,7 @@ pub(super) fn emit_try(
     module: &mut ObjectModule,
     expressions: TryExpressions<'_>,
     params: &[Value],
-    function_ids: &[FuncId],
+    function_ids: FunctionIds<'_>,
     managed_layouts: &ManagedLayouts,
     outer_error: Block,
 ) -> Result<Value, String> {
@@ -114,7 +114,7 @@ fn emit_cleanup(
     module: &mut ObjectModule,
     cleanup: &[NativeExpr],
     params: &[Value],
-    function_ids: &[FuncId],
+    function_ids: FunctionIds<'_>,
     managed_layouts: &ManagedLayouts,
     outer_error: Block,
 ) -> Result<(), String> {

@@ -41,16 +41,16 @@ pub every_inventory_manifest_triggers_proof_validation(): Bool ->
 @test
 pub grammar_requires_phase_goldens(): Bool ->
     Plan.lanes(["docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"]) == [
-    "shell",
-    "native-bindings",
-    "proofs",
-    "clippy",
-    "rust-reports",
-    "summaries",
-    "syntax",
-    "phase",
-    "editor",
-].
+        "shell",
+        "native-bindings",
+        "proofs",
+        "clippy",
+        "rust-reports",
+        "summaries",
+        "syntax",
+        "phase",
+        "editor",
+    ].
 
 @test
 pub proof_metadata_changes_replay_proofs(): Bool ->
@@ -118,11 +118,11 @@ pub one_construction_change_uses_focused_tests(): Bool ->
 @test
 pub native_changes_keep_report_and_phase_owners(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/compiler/native_ir/application/mutable_receivers.rs",
-        "docs/quality/RUST_DEPENDENCY_IMPACT.json",
-    ],
-) == ["shell", "vm-contracts", "core-contracts", "clippy", "rust-reports", "native-ir", "phase"].
+        [
+            "crates/terlan/src/compiler/native_ir/application/mutable_receivers.rs",
+            "docs/quality/RUST_DEPENDENCY_IMPACT.json",
+        ],
+    ) == ["shell", "vm-contracts", "core-contracts", "clippy", "rust-reports", "native-ir", "phase"].
 
 @test
 pub native_lowering_runs_compiler_preflight(): Bool ->
@@ -131,25 +131,25 @@ pub native_lowering_runs_compiler_preflight(): Bool ->
 @test
 pub multiple_construction_changes_use_complete_native_tests(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/compiler/native_ir/collection_values.rs",
-        "crates/terlan/src/compiler/native_ir/collection_values/typed_values.rs",
-        "crates/terlan/src/compiler/native_ir/constructors.rs",
-        "crates/terlan/src/compiler/native_ir/expression/casts.rs",
-        "crates/terlan/src/compiler/native_ir/source_constructor_test.rs",
-        "crates/terlan/src/compiler/native_ir/structured_case/lowering.rs",
-        "",
-    ],
-) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
+        [
+            "crates/terlan/src/compiler/native_ir/collection_values.rs",
+            "crates/terlan/src/compiler/native_ir/collection_values/typed_values.rs",
+            "crates/terlan/src/compiler/native_ir/constructors.rs",
+            "crates/terlan/src/compiler/native_ir/expression/casts.rs",
+            "crates/terlan/src/compiler/native_ir/source_constructor_test.rs",
+            "crates/terlan/src/compiler/native_ir/structured_case/lowering.rs",
+            "",
+        ],
+    ) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
 
 @test
 pub unrelated_native_changes_keep_the_complete_native_lane(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/compiler/native_ir/collection_values/typed_values.rs",
-        "crates/terlan/src/compiler/native_ir/application/mutable_receivers.rs",
-    ],
-) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
+        [
+            "crates/terlan/src/compiler/native_ir/collection_values/typed_values.rs",
+            "crates/terlan/src/compiler/native_ir/application/mutable_receivers.rs",
+        ],
+    ) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
 
 @test
 pub runtime_changes_use_owned_tests(): Bool ->
@@ -159,25 +159,25 @@ pub runtime_changes_use_owned_tests(): Bool ->
 @test
 pub package_helper_changes_use_their_protocol_suite(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/runtime/vm/package_native_helper.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
-    ],
-) == ["shell", "vm-contracts", "clippy", "rust-reports", "package-native-helper"]
+        [
+            "crates/terlan/src/runtime/vm/package_native_helper.rs",
+            "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+            "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
+        ],
+    ) == ["shell", "vm-contracts", "clippy", "rust-reports", "package-native-helper"]
         and Plan.execution_lanes(
-    [
-        "crates/terlan/src/runtime/vm/package_native_helper.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
-    ],
-) == ["shell", "clippy", "vm-contracts", "package-native-helper", "rust-reports"]
+            [
+                "crates/terlan/src/runtime/vm/package_native_helper.rs",
+                "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+                "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
+            ],
+        ) == ["shell", "clippy", "vm-contracts", "package-native-helper", "rust-reports"]
         and not Plan.native_bindings(
-    [
-        "crates/terlan/src/runtime/vm/package_native_helper.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
-    ],
-)
+            [
+                "crates/terlan/src/runtime/vm/package_native_helper.rs",
+                "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+            ],
+        )
         and Plan.native_bindings(["crates/terlan/src/runtime/vm/package_native_helper/transport.rs"]).
 
 @test
@@ -193,16 +193,16 @@ pub fixture_only_changes_are_tested(): Bool ->
 @test
 pub renamed_old_paths_still_trigger_checks(): Bool ->
     Plan.lanes(["docs/grammar/TERLAN_SYNTAX_SPEC.ebnf", "archive/grammar.txt"]) == [
-    "shell",
-    "native-bindings",
-    "proofs",
-    "clippy",
-    "rust-reports",
-    "summaries",
-    "syntax",
-    "phase",
-    "editor",
-].
+        "shell",
+        "native-bindings",
+        "proofs",
+        "clippy",
+        "rust-reports",
+        "summaries",
+        "syntax",
+        "phase",
+        "editor",
+    ].
 
 @test
 pub terlan_changes_are_checked(): Bool ->
@@ -215,45 +215,47 @@ pub ordinary_docs_avoid_test_suites(): Bool ->
 @test
 pub specialized_integration_tests_require_their_owning_environment(): Bool ->
     Plan.specialized_terlan_tests(
-    [
+        [
+            "scripts/self_validation/AcceleratorPackageMetadataTest.terl",
+            "scripts/self_validation/AcceleratorTargetAdmissionTest.terl",
+            "scripts/self_validation/AcceleratorValueContractTest.terl",
+            "scripts/self_validation/CudaPackageContractTest.terl",
+            "scripts/self_validation/JsonEvidenceContractTest.terl",
+            "scripts/self_validation/release_promotion/src/release_promotion/ReadinessTest.terl",
+            "scripts/self_validation/VmCliBridgeTest.terl",
+            "benchmarks/fixtures/BinaryProtocolBenchmarkTest.terl",
+            "scripts/benchmarks/protocol/ProtocolBenchmarkTest.terl",
+            "scripts/benchmarks/compilation/src/compilation_benchmark/RunnerTest.terl",
+            "scripts/benchmarks/compilation/src/compilation_benchmark/SuiteTest.terl",
+            "scripts/llm_native/src/llm_native/GateTest.terl",
+            "scripts/llm_native/src/llm_native/QueryGateTest.terl",
+            "scripts/self_validation/RepositoryValidation.terls",
+            "std/io/FileTest.terl",
+        ],
+    ) == [
         "scripts/self_validation/AcceleratorPackageMetadataTest.terl",
         "scripts/self_validation/AcceleratorTargetAdmissionTest.terl",
         "scripts/self_validation/AcceleratorValueContractTest.terl",
-        "scripts/self_validation/AngularTsIntegrationTest.terl",
         "scripts/self_validation/CudaPackageContractTest.terl",
         "scripts/self_validation/JsonEvidenceContractTest.terl",
         "scripts/self_validation/release_promotion/src/release_promotion/ReadinessTest.terl",
         "scripts/self_validation/VmCliBridgeTest.terl",
         "benchmarks/fixtures/BinaryProtocolBenchmarkTest.terl",
         "scripts/benchmarks/protocol/ProtocolBenchmarkTest.terl",
-        "scripts/benchmarks/compilation/src/compilation_benchmark/RunnerTest.terl",
-        "scripts/benchmarks/compilation/src/compilation_benchmark/SuiteTest.terl",
         "scripts/llm_native/src/llm_native/GateTest.terl",
         "scripts/llm_native/src/llm_native/QueryGateTest.terl",
-        "scripts/self_validation/RepositoryValidation.terls",
-        "std/io/FileTest.terl",
-    ],
-) == [
-    "scripts/self_validation/AcceleratorPackageMetadataTest.terl",
-    "scripts/self_validation/AcceleratorTargetAdmissionTest.terl",
-    "scripts/self_validation/AcceleratorValueContractTest.terl",
-    "scripts/self_validation/AngularTsIntegrationTest.terl",
-    "scripts/self_validation/CudaPackageContractTest.terl",
-    "scripts/self_validation/JsonEvidenceContractTest.terl",
-    "scripts/self_validation/release_promotion/src/release_promotion/ReadinessTest.terl",
-    "scripts/self_validation/VmCliBridgeTest.terl",
-    "benchmarks/fixtures/BinaryProtocolBenchmarkTest.terl",
-    "scripts/benchmarks/protocol/ProtocolBenchmarkTest.terl",
-    "scripts/llm_native/src/llm_native/GateTest.terl",
-    "scripts/llm_native/src/llm_native/QueryGateTest.terl",
-]
-        and Plan.prefixed_specialized_terlan_tests(["scripts/self_validation/JsonEvidenceContractTest.terl"]) == ["specialized-test:scripts/self_validation/JsonEvidenceContractTest.terl"]
+    ]
+        and Plan.prefixed_specialized_terlan_tests(
+            ["scripts/self_validation/JsonEvidenceContractTest.terl"],
+        ) == ["specialized-test:scripts/self_validation/JsonEvidenceContractTest.terl"]
         and Plan.prefixed_specialized_rust_tests(
-    [
-        "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
-        "crates/terlan/src/commands/build/mod.rs",
-    ],
-) == ["specialized-rust-test:crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs"].
+            [
+                "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
+                "crates/terlan/src/commands/build/mod.rs",
+            ],
+        ) == [
+            "specialized-rust-test:crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
+        ].
 
 @test
 pub ordinary_docs_avoid_artifact_workloads(): Bool ->
@@ -299,7 +301,9 @@ pub cheap_static_checks_execute_before_broad_validation(): Bool ->
 pub managed_runtime_changes_run_vm_contracts_early(): Bool ->
     Plan.vm_contracts(["crates/terlan/src/runtime/native_image/managed/layout_registry.rs"])
         and Plan.vm_contracts(["crates/terlan/src/runtime/vm/package_native_helper/model_sync.rs"])
-        and Plan.vm_contracts(["crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values.rs"])
+        and Plan.vm_contracts(
+            ["crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values.rs"],
+        )
         and not Plan.vm_contracts(["std/vm/ModelSync.terl"])
         and Plan.execution_lanes(["crates/terlan/src/runtime/vm/package_native_helper/model_sync.rs"])[0] == "shell"
         and Plan.execution_lanes(["crates/terlan/src/runtime/vm/package_native_helper/model_sync.rs"])[1] == "clippy".
@@ -314,29 +318,33 @@ pub proof_runtime_uses_one_canonical_workspace_suite(): Bool ->
     Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/cancellation.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"]
         and Plan.execution_lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "workspace", "proofs"]
         and Plan.execution_lanes(
-    [
-        "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
-        "proofs/lean/artifacts/shape-implication.json",
-    ],
-) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
+            [
+                "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
+                "proofs/lean/artifacts/shape-implication.json",
+            ],
+        ) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
 
 @test
 pub workspace_changes_supersede_owned_runtime_tests(): Bool ->
-    Plan.execution_lanes(["crates/terlan/src/runtime/vm.rs", "crates/terlan/src/tests/help_test.rs"]) == ["shell", "clippy", "workspace", "rust-reports", "summaries"].
+    Plan.execution_lanes(
+        ["crates/terlan/src/runtime/vm.rs", "crates/terlan/src/tests/help_test.rs"],
+    ) == ["shell", "clippy", "workspace", "rust-reports", "summaries"].
 
 @test
 pub platform_validator_changes_validate_themselves_early(): Bool ->
     Plan.preflight_lanes(
-    ["scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl"],
-) == ["workflow-contract", "terlan-format"]
+        ["scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl"],
+    ) == ["workflow-contract", "terlan-format"]
         and not Plan.release_contract(
-    ["scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl"],
-)
+            [
+                "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
+            ],
+        )
         and Plan.release_contract(
-    [
-        "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseInstallerSmoke.terl",
-    ],
-).
+            [
+                "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseInstallerSmoke.terl",
+            ],
+        ).
 
 @test
 pub command_changes_use_targeted_tests_and_required_artifacts(): Bool ->
@@ -357,11 +365,11 @@ pub typed_stylesheet_compiler_changes_run_browser_fixture_early(): Bool ->
 pub build_command_changes_use_owned_tests_without_bootstrap(): Bool ->
     Plan.execution_lanes(["crates/terlan/src/commands/build/vm_artifact/native_image.rs"]) == ["shell", "clippy", "commands-vm-artifact", "rust-reports"]
         and Plan.execution_lanes(
-    [
-        "crates/terlan/src/commands/build/vm_artifact/native_image.rs",
-        "crates/terlan/src/commands/build/css.rs",
-    ],
-) == ["shell", "clippy", "commands-build", "typed-css", "rust-reports"]
+            [
+                "crates/terlan/src/commands/build/vm_artifact/native_image.rs",
+                "crates/terlan/src/commands/build/css.rs",
+            ],
+        ) == ["shell", "clippy", "commands-build", "typed-css", "rust-reports"]
         and Plan.preflight_lanes(["crates/terlan/src/commands/build/vm_artifact/native_image.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"].
 
 @test
@@ -382,11 +390,11 @@ pub every_rust_allowance_change_runs_policy_before_expensive_gates(): Bool ->
 pub javascript_emitter_changes_do_not_run_native_command_suites(): Bool ->
     Plan.lanes(["crates/terlan/src/commands/emit_js/cast_semantics.rs"]) == ["shell", "clippy", "rust-reports", "commands-emit-js"]
         and Plan.lanes(
-    [
-        "crates/terlan/src/commands/emit_js/cast_semantics.rs",
-        "crates/terlan/src/commands/bind/mod.rs",
-    ],
-) == ["shell", "native-bindings", "clippy", "rust-reports", "commands-emit-js", "commands"].
+            [
+                "crates/terlan/src/commands/emit_js/cast_semantics.rs",
+                "crates/terlan/src/commands/bind/mod.rs",
+            ],
+        ) == ["shell", "native-bindings", "clippy", "rust-reports", "commands-emit-js", "commands"].
 
 @test
 pub boundary_audit_changes_use_owning_crate_tests(): Bool ->
@@ -395,12 +403,12 @@ pub boundary_audit_changes_use_owning_crate_tests(): Bool ->
 @test
 pub multiple_command_owners_keep_exact_test_lanes(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/commands/clean/mod.rs",
-        "crates/terlan/src/commands/doctor/mod.rs",
-        "crates/terlan/src/commands/init/mod.rs",
-    ],
-) == ["shell", "clippy", "rust-reports", "commands-clean", "commands-doctor", "commands-init"].
+        [
+            "crates/terlan/src/commands/clean/mod.rs",
+            "crates/terlan/src/commands/doctor/mod.rs",
+            "crates/terlan/src/commands/init/mod.rs",
+        ],
+    ) == ["shell", "clippy", "rust-reports", "commands-clean", "commands-doctor", "commands-init"].
 
 @test
 pub test_command_changes_use_their_owned_tests(): Bool ->
@@ -418,11 +426,11 @@ pub proof_test_changes_avoid_the_workspace_superset(): Bool ->
 @test
 pub native_boundary_test_changes_avoid_the_workspace_superset(): Bool ->
     Plan.execution_lanes(
-    [
-        "crates/terlan/src/runtime/native_boundary/metadata_test.rs",
-        "crates/terlan/src/runtime/native_boundary/dispatch_test/value.rs",
-    ],
-) == ["shell", "clippy", "runtime", "rust-reports"]
+        [
+            "crates/terlan/src/runtime/native_boundary/metadata_test.rs",
+            "crates/terlan/src/runtime/native_boundary/dispatch_test/value.rs",
+        ],
+    ) == ["shell", "clippy", "runtime", "rust-reports"]
         and Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/dispatch/value.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
 
 @test
@@ -446,42 +454,49 @@ pub mixed_test_only_changes_avoid_the_workspace_superset(): Bool ->
 @test
 pub interface_cache_changes_use_bounded_owned_tests(): Bool ->
     Plan.execution_lanes(
-    [
-        "crates/terlan/src/commands/build/source_roots.rs",
-        "crates/terlan/src/commands/build/build_orchestration/source_root_builds.rs",
-        "crates/terlan/src/commands/build/vm_artifact/parallel_compile.rs",
-        "scripts/git_hooks/check.sh",
-    ],
-) == ["shell", "clippy", "commands-build-cache", "rust-reports"]
+        [
+            "crates/terlan/src/commands/build/source_roots.rs",
+            "crates/terlan/src/commands/build/build_orchestration/source_root_builds.rs",
+            "crates/terlan/src/commands/build/vm_artifact/parallel_compile.rs",
+            "scripts/git_hooks/check.sh",
+        ],
+    ) == ["shell", "clippy", "commands-build-cache", "rust-reports"]
         and Plan.execution_lanes(
-    ["crates/terlan/src/commands/build/source_roots.rs", "crates/terlan/src/commands/build/css.rs"],
-) == ["shell", "clippy", "commands-build", "typed-css", "rust-reports"].
+            [
+                "crates/terlan/src/commands/build/source_roots.rs",
+                "crates/terlan/src/commands/build/css.rs",
+            ],
+        ) == ["shell", "clippy", "commands-build", "typed-css", "rust-reports"].
 
 @test
 pub mixed_workspace_changes_execute_each_rust_test_once(): Bool ->
-    Plan.lanes(["crates/terlan/src/commands/test/coverage.rs", "crates/terlan/src/tests/help_test.rs"]) == ["shell", "clippy", "rust-reports", "summaries", "commands-test", "workspace"]
+    Plan.lanes(
+        ["crates/terlan/src/commands/test/coverage.rs", "crates/terlan/src/tests/help_test.rs"],
+    ) == ["shell", "clippy", "rust-reports", "summaries", "commands-test", "workspace"]
         and Plan.execution_lanes(
-    ["crates/terlan/src/commands/test/coverage.rs", "crates/terlan/src/tests/help_test.rs"],
-) == ["shell", "clippy", "workspace", "rust-reports", "summaries"].
+            ["crates/terlan/src/commands/test/coverage.rs", "crates/terlan/src/tests/help_test.rs"],
+        ) == ["shell", "clippy", "workspace", "rust-reports", "summaries"].
 
 @test
 pub broad_rust_lanes_remove_their_narrow_duplicates(): Bool ->
     Plan.execution_lanes(
-    [
-        "crates/terlan/src/commands/emit_js/cast_semantics.rs",
-        "crates/terlan/src/commands/bind/mod.rs",
-    ],
-) == ["shell", "clippy", "commands", "native-bindings", "rust-reports"]
+        [
+            "crates/terlan/src/commands/emit_js/cast_semantics.rs",
+            "crates/terlan/src/commands/bind/mod.rs",
+        ],
+    ) == ["shell", "clippy", "commands", "native-bindings", "rust-reports"]
         and Plan.execution_lanes(
-    [
-        "crates/terlan/src/compiler/native_ir/collection_values.rs",
-        "crates/terlan/src/compiler/typeck/import_maps.rs",
-    ],
-) == ["shell", "clippy", "vm-contracts", "core-contracts", "compiler", "phase", "rust-reports"].
+            [
+                "crates/terlan/src/compiler/native_ir/collection_values.rs",
+                "crates/terlan/src/compiler/typeck/import_maps.rs",
+            ],
+        ) == ["shell", "clippy", "vm-contracts", "core-contracts", "compiler", "phase", "rust-reports"].
 
 @test
 pub ordinary_typechecking_changes_skip_summary_regeneration(): Bool ->
-    not Plan.summaries(["crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs"])
+    not Plan.summaries(
+        ["crates/terlan/src/compiler/typeck/expression/function_inference/trait_bounds.rs"],
+    )
         and Plan.summaries(["crates/terlan/src/compiler/hir/interface_render.rs"])
         and Plan.summaries(["crates/terlan/src/formal_pipeline/interface_contract.rs"]).
 
@@ -564,12 +579,12 @@ pub orchestrator_tests_use_their_owning_crate_lane(): Bool ->
 @test
 pub focused_support_crates_do_not_select_the_monolithic_workspace(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan-native-planning/src/lib.rs",
-        "crates/terlan-process-owner/src/lib.rs",
-        "crates/terlan-type-fuzz/src/lib.rs",
-    ],
-) == ["shell", "rust-reports", "native-planning", "process-owner", "type-fuzz"].
+        [
+            "crates/terlan-native-planning/src/lib.rs",
+            "crates/terlan-process-owner/src/lib.rs",
+            "crates/terlan-type-fuzz/src/lib.rs",
+        ],
+    ) == ["shell", "rust-reports", "native-planning", "process-owner", "type-fuzz"].
 
 @test
 pub workspace_changes_supersede_focused_support_tests(): Bool ->
@@ -610,14 +625,16 @@ pub focused_support_crates_do_not_rebuild_the_compiler(): Bool ->
 @test
 pub focused_support_crates_own_clippy_without_weakening_global_changes(): Bool ->
     Plan.focused_clippy(["crates/terlan-type-fuzz/src/lib.rs"])
-        and Plan.focused_clippy(["crates/terlan-type-fuzz/Cargo.toml", "crates/terlan-type-fuzz/src/lib.rs"])
         and Plan.focused_clippy(
-    [
-        "crates/terlan-native-planning/src/lib.rs",
-        "crates/terlan-process-owner/src/lib.rs",
-        "docs/fuzzing.md",
-    ],
-)
+            ["crates/terlan-type-fuzz/Cargo.toml", "crates/terlan-type-fuzz/src/lib.rs"],
+        )
+        and Plan.focused_clippy(
+            [
+                "crates/terlan-native-planning/src/lib.rs",
+                "crates/terlan-process-owner/src/lib.rs",
+                "docs/fuzzing.md",
+            ],
+        )
         and not Plan.focused_clippy(["crates/terlan/src/lib.rs"])
         and not Plan.focused_clippy(["crates/terlan-type-fuzz/src/lib.rs", ".clippy.toml"])
         and not Plan.focused_clippy(["crates/terlan-type-fuzz/src/lib.rs", "Cargo.lock"])
@@ -630,21 +647,21 @@ pub root_cli_sources_use_the_bounded_integration_owner(): Bool ->
 @test
 pub planning_adapters_and_reachability_use_owning_lanes(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/commands/fuzz/mod.rs",
-        "crates/terlan/src/commands/build/vm_artifact/low_memory.rs",
-        "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
-    ],
-) == ["shell", "clippy", "rust-reports", "native-reachability", "native-planning", "type-fuzz"].
+        [
+            "crates/terlan/src/commands/fuzz/mod.rs",
+            "crates/terlan/src/commands/build/vm_artifact/low_memory.rs",
+            "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
+        ],
+    ) == ["shell", "clippy", "rust-reports", "native-reachability", "native-planning", "type-fuzz"].
 
 @test
 pub reachability_source_and_test_select_exact_regression_lane(): Bool ->
     Plan.lanes(
-    [
-        "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
-        "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs",
-    ],
-) == ["shell", "clippy", "native-reachability", "native-planning"].
+        [
+            "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
+            "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs",
+        ],
+    ) == ["shell", "clippy", "native-reachability", "native-planning"].
 
 @test
 pub broader_native_lanes_supersede_exact_reachability_test(): Bool ->
@@ -668,12 +685,12 @@ pub broader_native_lanes_supersede_exact_reachability_test(): Bool ->
 @test
 pub bootstrap_changes_already_cover_orchestrator_regressions(): Bool ->
     Plan.lanes(
-    [
-        "Makefile",
-        "scripts/git_hooks/check.sh",
-        "crates/terlan-test-orchestrator/tests/hosted_release_make.rs",
-    ],
-) == ["shell", "rust-reports", "test-orchestrator", "release-contract"].
+        [
+            "Makefile",
+            "scripts/git_hooks/check.sh",
+            "crates/terlan-test-orchestrator/tests/hosted_release_make.rs",
+        ],
+    ) == ["shell", "rust-reports", "test-orchestrator", "release-contract"].
 
 @test
 pub workspace_tests_already_cover_bootstrap(): Bool ->
@@ -682,17 +699,17 @@ pub workspace_tests_already_cover_bootstrap(): Bool ->
 @test
 pub mixed_rust_changes_run_clippy_once(): Bool ->
     Plan.lanes(["Cargo.toml", "crates/terlan/src/compiler/syntax/lexer.rs"]) == [
-    "shell",
-    "native-bindings",
-    "proofs",
-    "clippy",
-    "rust-reports",
-    "summaries",
-    "dependencies",
-    "syntax",
-    "phase",
-    "editor",
-].
+        "shell",
+        "native-bindings",
+        "proofs",
+        "clippy",
+        "rust-reports",
+        "summaries",
+        "dependencies",
+        "syntax",
+        "phase",
+        "editor",
+    ].
 
 @test
 pub inventory_updates_require_source_report_validation(): Bool ->
@@ -749,10 +766,10 @@ pub release_validator_changes_execute_the_contract(): Bool ->
 @test
 pub platform_installer_changes_execute_release_contract_tests(): Bool ->
     Plan.lanes(
-    [
-        "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseInstallerSmoke.terl",
-    ],
-) == ["shell", "release-contract", "terlan"].
+        [
+            "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseInstallerSmoke.terl",
+        ],
+    ) == ["shell", "release-contract", "terlan"].
 
 @test
 pub native_generator_changes_run_consistency_before_workspace_tests(): Bool ->
@@ -767,17 +784,17 @@ native_paths_are_checked(paths: List[String]): Bool ->
 @test
 pub native_templates_protocols_and_reviewed_outputs_share_a_gate(): Bool ->
     native_paths_are_checked(
-    [
-        "crates/terlan/src/commands/bind/c_abi_binding_generator/generator/worker_rendering/native_helper_template.rs",
-        "crates/terlan/src/commands/bind/cpp_binding_generator/generator/native_helper/template.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper/transport.rs",
-        "crates/terlan/src/runtime/vm/package_native_helper/legacy_reply.rs",
-        "crates/terlan/src/runtime/native_boundary/adapter_abi.rs",
-        "std/native/libpq/native-binding.json",
-        "std/native/libpq/generated/native/rust/src/bin/native_boundary_helper.rs",
-        "crates/terlan/tests/fixtures/cpp_native_boundary/native-binding.json",
-    ],
-)
+        [
+            "crates/terlan/src/commands/bind/c_abi_binding_generator/generator/worker_rendering/native_helper_template.rs",
+            "crates/terlan/src/commands/bind/cpp_binding_generator/generator/native_helper/template.rs",
+            "crates/terlan/src/runtime/vm/package_native_helper/transport.rs",
+            "crates/terlan/src/runtime/vm/package_native_helper/legacy_reply.rs",
+            "crates/terlan/src/runtime/native_boundary/adapter_abi.rs",
+            "std/native/libpq/native-binding.json",
+            "std/native/libpq/generated/native/rust/src/bin/native_boundary_helper.rs",
+            "crates/terlan/tests/fixtures/cpp_native_boundary/native-binding.json",
+        ],
+    )
         and not Plan.native_bindings(["README.md", "crates/terlan/src/compiler/native_ir.rs"]).
 
 @test

@@ -37,7 +37,6 @@ pub local_and_hosted_formatting_share_changed_input_ownership(): Bool ->
         and String.contains(preflight, "if: \${{ inputs.workflow }}")
         and String.contains(hook, "CheckRustFormatting.terls -- --paths-file \"$changes\"")
         and String.contains(hook, "compiler/self_host/*)")
-        and String.contains(hook, "docs/roadmap/evidence/*)")
         and String.contains(plan, "RustFormatting.required(paths, false)")
         and not String.contains(runner, "actions/cache")
         and String.contains(runner, "actions/download-artifact@")
@@ -45,11 +44,14 @@ pub local_and_hosted_formatting_share_changed_input_ownership(): Bool ->
         and String.contains(runner, "scripts_ClassifyChanges.tvm")
         and not String.contains(runner, "allow-compatible-fallback:")
         and String.contains(runner, "inputs.from-workflow")
-        and String.contains(runner, "ln -f \"target/debug/terlc$executable_suffix\" target/script-runner/terlc")
         and String.contains(
-    runner,
-    "ln -f \"target/debug/terlan-quality$executable_suffix\" target/script-runner/terlan-quality",
-)
+            runner,
+            "ln -f \"target/debug/terlc$executable_suffix\" target/script-runner/terlc",
+        )
+        and String.contains(
+            runner,
+            "ln -f \"target/debug/terlan-quality$executable_suffix\" target/script-runner/terlan-quality",
+        )
         and not String.contains(runner, "cp \"target/debug/terlc$executable_suffix\"")
         and not String.contains(preflight, "cargo fmt --all")
         and not String.contains(preflight, "terlan-readability-canonicalization-check")

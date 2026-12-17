@@ -1,4 +1,4 @@
-# ---- Web/HTTP/Angular integration checks ----
+# ---- Web/HTTP integration checks ----
 
 # Runs the quality gate for the web asset build pipeline
 web-asset-pipeline-check: \
@@ -36,30 +36,6 @@ http-runtime-stack-check:
 .PHONY: browser-toolchain-test
 browser-toolchain-test:
 	$(RUST_TEST) -p terlan --lib commands::build::web_toolchain::tests
-
-# Checks Angular TypeScript integration with the Terlan app
-angular-ts-terlan-integration-check: angular-ts-namespace-generation-check angular-ts-terlan-app-ownership-check
-	TERLAN_ANGULAR_TS_ROOT="$(CURDIR)" \
-	TERLAN_ANGULAR_TS_MODE=integration \
-		target/debug/terlc test scripts/self_validation/AngularTsIntegrationTest.terl \
-			--name selected_angular_ts_integration_holds
-
-
-# Checks Angular TypeScript namespace generation
-angular-ts-namespace-generation-check:
-	TERLAN_ANGULAR_TS_ROOT="$(CURDIR)" \
-	TERLAN_ANGULAR_TS_MODE=namespace \
-		target/debug/terlc test scripts/self_validation/AngularTsIntegrationTest.terl \
-			--name selected_angular_ts_integration_holds
-
-
-# Checks Angular TypeScript app-ownership boundaries
-angular-ts-terlan-app-ownership-check:
-	TERLAN_ANGULAR_TS_ROOT="$(CURDIR)" \
-	TERLAN_ANGULAR_TS_MODE=app-ownership \
-		target/debug/terlc test scripts/self_validation/AngularTsIntegrationTest.terl \
-			--name selected_angular_ts_integration_holds
-
 
 # Validates the web service foundation's contract in Rust and Terlan
 web-service-foundation-contract-check: terlan-compiler-bootstrap

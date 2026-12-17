@@ -84,7 +84,7 @@ fn execute_case_with(
     Ok(oracle::run(
         compiler,
         case.manifest.oracle,
-        &root.path().join("CaseTest.terl"),
+        &root.path().join(case.entry_source()),
         case.manifest.case_timeout_ms,
         case.manifest.rss_limit_bytes,
         case.manifest.cpu_limit_ms,

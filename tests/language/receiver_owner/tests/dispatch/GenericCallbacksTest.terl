@@ -1,0 +1,106 @@
+/**
+ * Native dispatch must retain the applied owner and callback field types.
+ */
+module dispatch.GenericCallbacksTest.
+
+import dispatch.Samples.{Offset as Shift, Reading, Sample, Sink, Source, adjust, deliver, fetch}.
+import std.collections.List.
+import std.core.Option.Some.
+import std.core.Result.{Err, Ok, Result}.
+
+struct Pipeline[T, U] {
+    #decode: (List[T]) -> Result[List[U], String],
+    #visit: (List[U]) -> Result[Bool, String],
+}.
+
+constructor Pipeline[T, U] {
+    (decode: (List[T]) -> Result[List[U], String], visit: (List[U]) -> Result[Bool, String]): Pipeline[T, U] ->
+        Pipeline {#decode: decode, #visit: visit}
+}.
+
+apply[T](items: List[T], call: (List[T]) -> Result[Bool, String]): Result[Bool, String] ->
+    call(items).
+
+forward[T, U](
+    items: List[T],
+    decode: (List[T]) -> Result[List[U], String],
+    visit: (List[U]) -> Result[Bool, String],
+): Result[Bool, String] ->
+    apply[T](
+        items,
+        (batch: List[T]) ->
+            when {
+                Ok(values) <- decode(batch)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            visit(values),
+    ).
+
+impl Sink[T] for Pipeline[T, U] {
+    (sink: Pipeline[T, U]) accept(items: List[T]): Result[Bool, String] ->
+        forward[T, U](items, sink.#decode, sink.#visit).
+}.
+
+values(items: List[Reading]): Result[List[Int], String] ->
+    if {
+        items.is_empty() -> Err("empty");
+        _ -> Ok([item.value | item <- items])
+    }.
+
+ordered(items: List[Int]): Result[Bool, String] ->
+    Ok(items == [5, 9]).
+
+@test
+pub alias_and_generic_owner_preserve_callback_layout(): Bool ->
+    let first = Sample[String, Int](key = "a", value = 5);
+    let second = Sample[String, Int](key = "b", value = 9);
+    let explicit = Pipeline[Reading, Int](values, ordered);
+    let inferred = Pipeline(values, ordered);
+    deliver(explicit, [first, second]) == Ok(true)
+        and deliver(inferred, [second, first]) == Ok(false)
+        and deliver(explicit, []) == Err("empty").
+
+struct Generator[T] {
+    next: (Int) -> T,
+}.
+
+impl Source[T] for Generator[T] {
+    (source: Generator[T]) read(index: Int): T ->
+        let next = source.next;
+        next(index).
+}.
+
+struct Constant {
+    value: Int,
+}.
+
+impl Source[Int] for Constant {
+    (source: Constant) read(_index: Int): Int ->
+        source.value.
+}.
+
+(source: Generator[T]) mapped[T](change: (T) -> T): Generator[T] ->
+    let next = source.next;
+    Generator[T](next = (index: Int) -> change(next(index))).
+
+(source: Generator[T]) sequence[T](indices: List[Int]): List[T] ->
+    let next = source.next;
+    [next(index) | index <- indices].
+
+@test
+pub providers_with_shared_output_keep_separate_captures(): Bool ->
+    let original = Generator[Int](next = (n: Int) -> n + 1);
+    let doubled = original.mapped((n: Int) -> n * 2);
+    fetch(original, 3) == 4
+        and fetch(Constant(value = 7), 3) == 7
+        and fetch(doubled, 3) == 8
+        and doubled.sequence([1, 3]) == [4, 8]
+        and original.sequence([1, 3]) == [2, 4].
+
+@test
+pub renamed_receiver_keeps_skipped_and_trailing_defaults(): Bool ->
+    let offset = Shift(base = 3);
+    offset.adjust(delta = Some(4)) == 7
+        and offset.adjust(scale = 2, delta = Some(4)) == 11
+        and offset.adjust(negate = true) == -3.

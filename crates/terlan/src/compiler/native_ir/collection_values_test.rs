@@ -104,7 +104,7 @@ fn structural_map_layout_reordering_retains_source_call_order() {
         &HashMap::new(),
         &HashMap::from([(("mark".into(), 1), 7)]),
         &HashMap::from([(("mark".into(), 1), NativeType::Int)]),
-        &HashMap::new(),
+        &Default::default(),
     )
     .expect("lower structural map")
     .expect("record expression");

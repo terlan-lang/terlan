@@ -92,13 +92,11 @@ to the same slug, and generated routes may not collide with declared routes or
 aliases. Rebuilding a preview directory for production removes collection
 pages that were supported only by drafts or scheduled posts.
 
-The search client enhances semantic HTML supplied by the site layout. It does
-not inject input controls, which keeps labels, placement, and styling owned by
-the site. Sites that declare the pinned managed Angular.ts dependency add the
-module name to the search root:
+The site supplies the search form, labels and styling. The browser module
+attaches to the form using its data attributes.
 
 ```html
-<form role="search" ng-app="terlDocs" data-terl-docs-search>
+<form role="search" data-terl-docs-search>
   <label for="site-search">Search documentation</label>
   <input id="site-search" type="search" autocomplete="off"
          data-terl-docs-search-input>
@@ -116,20 +114,9 @@ TERLC=target/debug/terlc crates/terl-docs/scripts/check-search-policy.sh
 target/debug/terlc test crates/terl-docs/terlan --target terlan-vm
 ```
 
-The browser adapter is intentionally thin: it loads the index, normalizes
-query text, renders safe text nodes, and calls the Terlan policy for every
-term. A project opts into the Angular.ts directive and compiler-owned Rsbuild
-bridge with an exact target dependency:
-
-```toml
-[target.js.dependencies]
-angular_ts = { npm = "@angular-wave/angular.ts", version = "0.32.0" }
-```
-
-`terlc static --docs` then emits one managed `search.js` bundle. Standalone
-docs sources without that dependency retain the small framework-free ES
-module and do not require Node. Moving the remaining browser DOM operations
-into Terlan source awaits executable browser APIs in the `js.browser` target.
+`terlc static --docs` emits two ES modules. The browser loads the index,
+normalizes the query and renders results in `search.js`. The generated
+`search-policy.js` scores each term. Neither module requires Node at runtime.
 
 For GitHub Pages, always pass the production base path (`/` for `terlan.io` or
 `/<repository>/` for a project site). Both generated artifact URLs and the

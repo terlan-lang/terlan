@@ -9,6 +9,7 @@ pub(super) fn render_syntax_method_decl_docs_markdown(
 ) {
     let SyntaxCallableDocumentation {
         name,
+        generic_params,
         params,
         return_type,
         is_public,
@@ -24,7 +25,13 @@ pub(super) fn render_syntax_method_decl_docs_markdown(
     out.push_str("```terlan\n");
     out.push_str(&render_purity_marked_signature(
         is_pure,
-        render_method_signature(receiver, name, params, return_type, is_public),
+        render_method_signature(
+            receiver,
+            &super::callable_name(name, generic_params),
+            params,
+            return_type,
+            is_public,
+        ),
     ));
     out.push_str("\n```\n\n");
 }

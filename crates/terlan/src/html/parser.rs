@@ -232,6 +232,68 @@ pub fn validate_css(
     })
 }
 
+/// Parse an embedded template without applying filename or file-header rules.
+pub(crate) fn parse_inline_template(
+    body: &str,
+    path: &Path,
+    name: &str,
+    line: u64,
+    column: usize,
+) -> Result<HtmlTemplate, Vec<HtmlDiagnostic>> {
+    let mut nodes = parse_html_nodes_with_slot_parsing(body, path, true, line - 1)?;
+    // The tokenizer reports offsets relative to decoded text and attribute
+    // values. Map slots back to their original UTF-8 positions in source order.
+    if let Ok(regions) = crate::terlan_html::scan_template_interpolations(body) {
+        let mut cursor = 0;
+        let mut line = line;
+        let mut column = column;
+        let mut regions = regions.into_iter().peekable();
+        visit_slots(&mut nodes, &mut |slot| {
+            let Some(region) = regions.next_if(|region| {
+                body[region.expression_start..region.expression_end].trim() == slot.expression
+            }) else {
+                return;
+            };
+            for byte in body[cursor..region.open_start].bytes() {
+                if byte == b'\n' {
+                    line += 1;
+                    column = 0;
+                } else {
+                    column += 1;
+                }
+            }
+            cursor = region.open_start;
+            slot.span = Some(HtmlSpan {
+                line,
+                start: column,
+                end: column + region.close_end - region.open_start,
+            });
+        });
+    }
+    Ok(HtmlTemplate {
+        source_path: Some(path.to_path_buf()),
+        tag_name: Some(name.to_ascii_lowercase()),
+        nodes,
+    })
+}
+
+fn visit_slots(nodes: &mut [HtmlNode], visit: &mut impl FnMut(&mut HtmlSlot)) {
+    for node in nodes {
+        match node {
+            HtmlNode::Slot(slot) => visit(slot),
+            HtmlNode::Element(element) => {
+                for attr in &mut element.attrs {
+                    if let Some(HtmlAttrValue::Slot(slot)) = &mut attr.value {
+                        visit(slot);
+                    }
+                }
+                visit_slots(&mut element.children, visit);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Parses HTML nodes with Terlan slot interpolation enabled.
 ///
 /// Inputs: HTML source and path. Output: node tree or diagnostics.
@@ -240,7 +302,7 @@ fn parse_html_nodes(
     source: impl AsRef<str>,
     path: impl AsRef<Path>,
 ) -> Result<Vec<HtmlNode>, Vec<HtmlDiagnostic>> {
-    parse_html_nodes_with_slot_parsing(source, path, true)
+    parse_html_nodes_with_slot_parsing(source, path, true, 0)
 }
 
 /// Parses HTML nodes with slot interpolation disabled.
@@ -252,7 +314,7 @@ fn parse_html_nodes_without_slots(
     source: impl AsRef<str>,
     path: impl AsRef<Path>,
 ) -> Result<Vec<HtmlNode>, Vec<HtmlDiagnostic>> {
-    parse_html_nodes_with_slot_parsing(source, path, false)
+    parse_html_nodes_with_slot_parsing(source, path, false, 0)
 }
 
 /// Parses HTML nodes through the shared tokenizer pipeline.
@@ -264,9 +326,10 @@ fn parse_html_nodes_with_slot_parsing(
     source: impl AsRef<str>,
     path: impl AsRef<Path>,
     parse_slots: bool,
+    line_offset: u64,
 ) -> Result<Vec<HtmlNode>, Vec<HtmlDiagnostic>> {
     let path = path.as_ref();
-    let sink = TemplateTokenSink::new(path.to_path_buf(), parse_slots);
+    let sink = TemplateTokenSink::new(path.to_path_buf(), parse_slots, line_offset);
     let tokenizer = Tokenizer::new(
         sink,
         TokenizerOpts {
@@ -290,6 +353,7 @@ fn parse_html_nodes_with_slot_parsing(
 /// Transformation: stores the mutable builder in a `RefCell` because
 /// html5ever's sink trait receives shared references.
 struct TemplateTokenSink {
+    line_offset: u64,
     builder: std::cell::RefCell<TemplateBuilder>,
 }
 
@@ -298,8 +362,9 @@ impl TemplateTokenSink {
     ///
     /// Inputs: source path and slot parsing flag. Output: token sink.
     /// Transformation: initializes an empty builder behind interior mutability.
-    fn new(path: PathBuf, parse_slots: bool) -> Self {
+    fn new(path: PathBuf, parse_slots: bool, line_offset: u64) -> Self {
         Self {
+            line_offset,
             builder: std::cell::RefCell::new(TemplateBuilder::new(path, parse_slots)),
         }
     }
@@ -327,7 +392,9 @@ impl TokenSink for TemplateTokenSink {
     /// Inputs: token and tokenizer line number. Output: continue signal.
     /// Transformation: forwards the token into the mutable template builder.
     fn process_token(&self, token: Token, line_number: u64) -> TokenSinkResult<Self::Handle> {
-        self.builder.borrow_mut().process_token(token, line_number);
+        self.builder
+            .borrow_mut()
+            .process_token(token, line_number + self.line_offset);
         TokenSinkResult::Continue
     }
 }

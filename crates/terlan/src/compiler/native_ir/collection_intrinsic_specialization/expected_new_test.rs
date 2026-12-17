@@ -134,6 +134,35 @@ fn collection_call_results_instantiate_declared_generics() {
 }
 
 #[test]
+fn empty_accumulator_preserves_the_callers_symbolic_element_type() {
+    let key = CoreType::Named("Key".into());
+    let list = |ty| CoreType::List(Box::new(ty));
+    let keys = list(CoreType::Apply {
+        constructor: "Option".into(),
+        args: vec![key.clone()],
+    });
+    for mut params in [
+        vec![keys.clone(), list(key.clone())],
+        vec![list(key.clone()), keys.clone()],
+    ] {
+        let signature = FunctionSignature {
+            generic_params: vec!["Key".into()],
+            params: params.clone(),
+            result: list(key.clone()),
+        };
+        let index = usize::from(params[0] == keys);
+        params[index] = list(CoreType::Never);
+        let args = params.into_iter().map(Some).collect::<Vec<_>>();
+        for explicit in [&[][..], std::slice::from_ref(&key)] {
+            assert_eq!(
+                super::super::instantiated_result_type(&signature, explicit, &args),
+                Some(list(key.clone()))
+            );
+        }
+    }
+}
+
+#[test]
 fn local_and_remote_calls_share_instantiated_collection_results() {
     let generic = CoreType::Named("Item".into());
     let signature = FunctionSignature {
@@ -368,11 +397,11 @@ fn struct_constructor_specializes_collection_arguments_without_widening_foreign_
     let generic = CoreType::Named("Map".to_owned());
     let expected = CoreType::Struct {
         name: "fixture.State".to_owned(),
-        fields: vec![CoreStructTypeField {
+        fields: std::sync::Arc::from([CoreStructTypeField {
             name: "values".to_owned(),
             ty: concrete.clone(),
             is_private: false,
-        }],
+        }]),
     };
     for (constructor, identity, accepted) in [
         ("State", None, true),

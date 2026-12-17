@@ -31,7 +31,7 @@ fn conditional_record_keys_match_quoted_and_unquoted_field_names() {
     }]);
     let record = |name| CoreType::Struct {
         name: "fixture.Record".into(),
-        fields: vec![field(name, CoreType::Bool)],
+        fields: std::sync::Arc::from([field(name, CoreType::Bool)]),
     };
     let shared = CoreType::Union(vec![quoted.clone(), record("field-name")]);
     let disjoint = CoreType::Union(vec![quoted, record("other")]);
@@ -50,13 +50,13 @@ fn nominal_field_projection_substitutes_generic_arguments() {
             transparent: true,
             body: CoreType::Struct {
                 name: "app.Batch".into(),
-                fields: vec![field(
+                fields: std::sync::Arc::from([field(
                     "state",
                     CoreType::Apply {
                         constructor: "app.State".into(),
                         args: vec![CoreType::Named("State".into())],
                     },
-                )],
+                )]),
             },
         },
     );
@@ -87,7 +87,7 @@ fn nominal_field_projection_handles_concrete_and_invalid_types() {
             transparent: true,
             body: CoreType::Struct {
                 name: "app.Execution".into(),
-                fields: vec![field("sequence", CoreType::Int)],
+                fields: std::sync::Arc::from([field("sequence", CoreType::Int)]),
             },
         },
     );
@@ -129,7 +129,7 @@ fn structural_field_projection_covers_records_products_and_maps() {
     ]);
     let record = CoreType::Struct {
         name: "app.Record".into(),
-        fields: vec![field("enabled", CoreType::Bool)],
+        fields: std::sync::Arc::from([field("enabled", CoreType::Bool)]),
     };
     let map = CoreType::Map(vec![CoreMapTypeField {
         key: "label".into(),
@@ -160,7 +160,7 @@ fn whole_record_bindings_keep_unrepresented_generic_arguments() {
             transparent: true,
             body: CoreType::Struct {
                 name: "fixture.Token".into(),
-                fields: vec![field("id", CoreType::Int)],
+                fields: std::sync::Arc::from([field("id", CoreType::Int)]),
             },
         },
     );
@@ -210,7 +210,7 @@ fn specialization_keys_share_only_exact_declared_record_views() {
     let name = "demo.Account.Account";
     let record = |ty| CoreType::Struct {
         name: name.into(),
-        fields: vec![field("balance", ty)],
+        fields: std::sync::Arc::from([field("balance", ty)]),
     };
     let nested = |ty| CoreType::Apply {
         constructor: "demo.State".into(),
@@ -245,7 +245,7 @@ fn specialization_keys_share_only_exact_declared_record_views() {
     );
     let mut private = record(CoreType::Int);
     if let CoreType::Struct { fields, .. } = &mut private {
-        fields[0].is_private = true;
+        std::sync::Arc::make_mut(fields)[0].is_private = true;
     }
     assert_ne!(key(private, &templates), anchor);
     templates
@@ -402,4 +402,58 @@ fn imported_alias_expands_its_body_in_its_defining_module() {
         templates.pattern_type(&CoreType::Named("Tag".into()), "app"),
         CoreType::Int
     );
+}
+
+#[test]
+fn concrete_owner_inherits_trait_input_binders_despite_unrelated_aliases() {
+    use crate::{
+        terlan_hir::resolve_syntax_module_output, terlan_syntax::parse_module_as_syntax_output,
+        terlan_typeck::lower_syntax_module_output_to_core,
+    };
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module fixture.Machine.
+pub struct Reader { }.
+pub struct Input[Value] { value: Value }.
+pub type Row[T] = Input[T].
+pub struct Rejected { }.
+pub trait Source[P, A, F] {
+    (reader: P) read(input: A): F.
+}.
+pub impl Source[Row[Basis], Rejected] for Reader {
+    (reader: Reader) read(input: Input[Basis]): Rejected -> Rejected().
+}.
+pub forward[P: Source[A, F], A, F](reader: P, input: A): F -> reader.read(input).
+"#,
+    )
+    .unwrap();
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let other =
+        parse_module_as_syntax_output("module fixture.Other.\npub type Basis = Int.\n").unwrap();
+    let other =
+        lower_syntax_module_output_to_core(&other, &resolve_syntax_module_output(&other).module);
+    let modules = [core, other];
+    let templates = CallableTemplates::new(&modules);
+    let function = modules[0]
+        .functions
+        .iter()
+        .find(|f| f.name == "forward")
+        .unwrap();
+    let provider = &templates.conformances["Source"][0];
+    assert_eq!(provider.generic_params, ["Basis"]);
+    let CoreType::Apply { args, .. } = &provider.instance else {
+        panic!("expected an applied provider");
+    };
+    let input = CoreType::Apply {
+        constructor: "fixture.Machine.Input".into(),
+        args: vec![CoreType::String],
+    };
+    let mut values = HashMap::from([("P".into(), args[0].clone()), ("A".into(), input.clone())]);
+    templates.refine_generic_bounds(function, &mut values);
+    assert_eq!(values["F"], args[2]);
+    assert_eq!(values["A"], input);
+    let mut wrong = HashMap::from([("P".into(), args[0].clone()), ("A".into(), CoreType::Int)]);
+    templates.refine_generic_bounds(function, &mut wrong);
+    assert!(!wrong.contains_key("F"));
 }

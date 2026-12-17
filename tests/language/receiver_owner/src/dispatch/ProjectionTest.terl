@@ -1,37 +1,17 @@
 module dispatch.ProjectionTest.
 
-import std.core.Result.{Ok, Result}.
+import dispatch.Contract.{Opening, Snapshot}.
+import dispatch.Projection.{Projection}.
+import std.core.Result.{Ok}.
 import std.core.Unit.
 
-pub struct Step[S] {
-    value: S,
-}.
-
-pub (step: Step[S]) current_state[S](): S ->
-    step.value.
-
-pub struct Node {
-}.
-
-pub trait Opening[M, S, Setup, E] {
-    (node: M) open(previous: S, setup: Setup): Result[Step[S], E].
-}.
-
-pub impl Opening[Int, Unit, Int] for Node {
-    (node: Node) open(previous: Int, setup: Unit): Result[Step[Int], Int] ->
-        Ok(Step {value: previous}).
-}.
-
-pub (node: Node) prepare(previous: Int): Result[Step[Int], Int] ->
-    Ok(Step {value: previous}).
-
 @test
-pub projection_survives_when(): Bool ->
-    let node = Node {};
+pub imported_projection_survives_when(): Bool ->
+    let node = Projection();
     when {
         Ok(opening) <- node.open(7, Unit);
-        Ok(next) <- node.prepare(opening.current_state())
+        Ok(next) <- node.prepare(opening.read())
     } else {
         _ -> false
     };
-    next.current_state() == 7.
+    next.read() == 7.

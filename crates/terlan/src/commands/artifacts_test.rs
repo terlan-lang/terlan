@@ -238,3 +238,65 @@ import markdown "install.terl.md" as Install.
 
     fs::remove_dir_all(&dir).expect("remove temp artifact dir");
 }
+
+#[test]
+fn inline_template_keeps_terlan_locations_without_reading_files() {
+    use crate::terlan_html::{HtmlAttrValue, HtmlNode};
+    let path = PathBuf::from("nonexistent/Embedded.terl");
+    let source = r#"module app.Embedded.
+
+template Heading { title: String } -> html {
+    <section title="{title}">
+        <h1>{title}</h1>
+    </section>
+}."#;
+    let module = parse_module_as_syntax_output(source).unwrap();
+    let module = serde_json::from_value(serde_json::to_value(module).unwrap()).unwrap();
+    let collected = collect_syntax_template_frontend_inputs(&module, &path);
+    assert!(collected.errors.is_empty(), "{:?}", collected.errors);
+    let [input] = collected.inputs.as_slice() else {
+        panic!("one template")
+    };
+    assert_eq!(input.resolved_path, path);
+    assert_eq!(input.parsed.source_path.as_ref(), Some(&path));
+    assert_eq!(input.span.start, source.find("<section").unwrap());
+    assert_eq!(
+        input.span.end,
+        source.find("</section>").unwrap() + "</section>".len()
+    );
+    let HtmlNode::Element(section) = &input.parsed.nodes[0] else {
+        panic!("section")
+    };
+    let Some(HtmlAttrValue::Slot(attr)) = &section.attrs[0].value else {
+        panic!("attribute")
+    };
+    let attr = attr.span.unwrap();
+    assert_eq!((attr.line, attr.start, attr.end), (4, 20, 27));
+    let heading = section
+        .children
+        .iter()
+        .find_map(|node| match node {
+            HtmlNode::Element(element) => Some(element),
+            _ => None,
+        })
+        .unwrap();
+    let HtmlNode::Slot(slot) = &heading.children[0] else {
+        panic!("heading slot")
+    };
+    let slot = slot.span.unwrap();
+    assert_eq!((slot.line, slot.start, slot.end), (5, 12, 19));
+
+    let broken = source.replace("</h1>", "</h2>");
+    let module = parse_module_as_syntax_output(&broken).unwrap();
+    let collected = collect_syntax_template_frontend_inputs(&module, &path);
+    assert!(collected.inputs.is_empty());
+    assert!(
+        collected
+            .errors
+            .iter()
+            .any(|error| error.span.start == input.span.start
+                && error.message.contains("line 5: mismatched closing tag")),
+        "{:?}",
+        collected.errors
+    );
+}

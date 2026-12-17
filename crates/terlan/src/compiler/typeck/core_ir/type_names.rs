@@ -28,7 +28,7 @@ fn normalize_dispatch_strings(ty: &mut CoreType) {
             }
         }
         CoreType::Struct { fields, .. } => {
-            for field in fields {
+            for field in std::sync::Arc::make_mut(fields) {
                 normalize_dispatch_strings(&mut field.ty);
             }
         }
@@ -65,7 +65,7 @@ impl CoreType {
             }),
             Self::Struct { name, fields } => {
                 visit(name);
-                fields
+                std::sync::Arc::make_mut(fields)
                     .iter_mut()
                     .for_each(|field| field.ty.visit_names_mut(visit));
             }

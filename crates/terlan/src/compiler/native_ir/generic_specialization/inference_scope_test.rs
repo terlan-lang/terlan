@@ -364,14 +364,45 @@ fn numeric_binary_inference_promotes_float_in_either_operand() {
     );
 }
 
+fn provider(source: &str) -> crate::terlan_typeck::CoreModule {
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+    let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+    crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
+}
+
+#[test]
+fn nested_receiver_witness_is_not_a_generic_argument() {
+    let modules = [provider("module nested. pub identity[T](x: T): T -> x.")];
+    let templates = super::super::application_callable_templates(&modules);
+    let infer = |mut type_args: Vec<CoreType>| {
+        type_args.insert(
+            0,
+            CoreType::Apply {
+                constructor: "$terlan.receiver.evidence".into(),
+                args: vec![CoreType::Int],
+            },
+        );
+        let inner = CoreExpr::Call {
+            function: "nested.identity".into(),
+            type_args,
+            args: vec![CoreExpr::Int(7)],
+        };
+        infer_call_type(
+            "nested.identity",
+            &[inner],
+            &[],
+            &HashMap::new(),
+            &templates,
+            "consumer",
+        )
+    };
+    assert_eq!(infer(vec![]), Some(CoreType::Int));
+    assert_eq!(infer(vec![CoreType::Int]), Some(CoreType::Int));
+    assert_eq!(infer(vec![CoreType::String]), None);
+}
+
 #[test]
 fn fallback_inference_keeps_overloads_and_direct_resolution_local() {
-    fn provider(source: &str) -> crate::terlan_typeck::CoreModule {
-        let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
-        let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
-        crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved)
-    }
-
     let modules = [
         provider("module first. pub pick(x: Int): Int -> x."),
         provider("module second. pub pick(x: Bool): Bool -> x."),

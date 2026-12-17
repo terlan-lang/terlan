@@ -67,9 +67,9 @@ fn release_bundle_is_complete_portable_and_deterministic() {
         out_dir: second_output.clone(),
         ..CliState::default()
     };
-    let first = release_bundle::write_release_bundle(&fixture, &manifest, &first_state)
+    let first = release_bundle::write_release_bundle(&fixture, &manifest, &first_state, None)
         .expect("write first bundle");
-    let second = release_bundle::write_release_bundle(&fixture, &manifest, &second_state)
+    let second = release_bundle::write_release_bundle(&fixture, &manifest, &second_state, None)
         .expect("write second bundle");
 
     for required in [

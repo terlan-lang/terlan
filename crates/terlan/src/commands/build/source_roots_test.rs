@@ -33,7 +33,7 @@ fn interface_prepass_reuses_only_complete_current_binary_entries() {
         &source_root,
         &source_path,
         source,
-        &cache_dir
+        &terlan_storage::interface_cache::CheckedReader::open(&cache_dir).unwrap()
     ));
     let interface_text = cached_interface(&cache_dir, "app.Dependency").expect("cached interface");
     let (_, interface) =
@@ -60,7 +60,7 @@ fn interface_prepass_reuses_only_complete_current_binary_entries() {
         &source_root,
         &source_path,
         source,
-        &cache_dir
+        &terlan_storage::interface_cache::CheckedReader::open(&cache_dir).unwrap()
     ));
 
     crate::commands::interface_cache::publish(
@@ -76,14 +76,14 @@ fn interface_prepass_reuses_only_complete_current_binary_entries() {
         &source_root,
         &source_path,
         source,
-        &cache_dir
+        &terlan_storage::interface_cache::CheckedReader::open(&cache_dir).unwrap()
     ));
     prepare_source_root_interfaces(&source_root, &state).expect("repair poisoned interface");
     assert!(!cached_interface_is_current(
         &source_root,
         &source_path,
         source,
-        &cache_dir
+        &terlan_storage::interface_cache::CheckedReader::open(&cache_dir).unwrap()
     ));
 
     let changed = "module app.Dependency.\n\npub value(): Int -> 2.\n";
@@ -91,7 +91,7 @@ fn interface_prepass_reuses_only_complete_current_binary_entries() {
         &source_root,
         &source_path,
         changed,
-        &cache_dir
+        &terlan_storage::interface_cache::CheckedReader::open(&cache_dir).unwrap()
     ));
     fs::remove_dir_all(root).expect("remove interface cache fixture");
 }
@@ -162,4 +162,75 @@ fn build_output_publication_failures_leave_no_partial_artifact() {
     let missing_parent = root.path().join("missing/artifact.bin");
     assert!(write_build_file(&missing_parent, b"artifact", false).is_err());
     assert!(write_build_file(Path::new(""), b"artifact", false).is_err());
+}
+
+#[test]
+fn incremental_imports_resolve_each_current_inventory_and_edit() {
+    use super::build_orchestration::source_root_entry_closure;
+    use super::source_roots::SourceRootBuildUnit;
+    let temp = tempfile::tempdir().unwrap();
+    let root = |name: &str| SourceRootBuildUnit {
+        path: temp.path().join(name),
+        package_path: None,
+    };
+    let roots = [root("first"), root("second")];
+    for unit in &roots {
+        fs::create_dir_all(unit.path.join("app")).unwrap();
+    }
+    let state = CliState {
+        incremental: true,
+        cache_dir: Some(temp.path().join("cache")),
+        ..CliState::default()
+    };
+    let entry = roots[0].path.join("app/Main.terl");
+    let old = roots[0].path.join("app/One.terl");
+    let moved = roots[1].path.join("app/One.terl");
+    let new = roots[1].path.join("app/Two.terl");
+    let load = || source_root_entry_closure(&roots, "app.Main", Some(&state));
+    let imports = |name| format!("module app.Main. import app.{name}. pub value(): Int -> 1.");
+    fs::write(&entry, imports("One")).unwrap();
+    assert_eq!(load().unwrap(), [entry.clone()]);
+    fs::write(&old, "module app.One. pub value(): Int -> 1.").unwrap();
+    assert_eq!(load().unwrap(), [entry.clone(), old.clone()]);
+    fs::copy(&old, &moved).unwrap();
+    assert!(load().is_err());
+    fs::remove_file(&old).unwrap();
+    assert_eq!(load().unwrap(), [entry.clone(), moved.clone()]);
+    fs::write(&new, "module app.Two. pub value(): Int -> 2.").unwrap();
+    fs::write(&entry, imports("Two")).unwrap();
+    assert_eq!(load().unwrap(), [entry.clone(), new.clone()]);
+    fs::write(&new, "module app.Two. pub broken(").unwrap();
+    assert!(load().unwrap_err().contains("app.Two"));
+    fs::write(&entry, imports("One")).unwrap();
+    assert_eq!(load().unwrap(), [entry, moved]);
+}
+
+#[test]
+fn source_summary_cache_keeps_layout_and_source_checks() {
+    let temp = tempfile::tempdir().unwrap();
+    let src = temp.path().join("src");
+    let file = src.join("app/Data.terl");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let cache = temp.path().join("cache");
+    let state = CliState {
+        incremental: true,
+        cache_dir: Some(cache.clone()),
+        ..CliState::default()
+    };
+    let publish = |root: &Path| {
+        super::source_roots::prepare_source_interfaces(root, &state, vec![file.clone()])
+    };
+    fs::write(&file, "module app.Data. pub first(): Int -> 1.").unwrap();
+    publish(&src).unwrap();
+    assert!(cached_interface(&cache, "app.Data")
+        .unwrap()
+        .contains("first"));
+    assert!(publish(temp.path()).is_err());
+    fs::write(&file, "module app.Data. pub other(): Int -> 1.").unwrap();
+    publish(&src).unwrap();
+    let fresh = cached_interface(&cache, "app.Data").unwrap();
+    assert!(fresh.contains("other") && !fresh.contains("first"));
+    fs::write(&file, "module app.Data. pub malformed(").unwrap();
+    assert!(publish(&src).is_err());
+    assert_eq!(cached_interface(&cache, "app.Data").unwrap(), fresh);
 }

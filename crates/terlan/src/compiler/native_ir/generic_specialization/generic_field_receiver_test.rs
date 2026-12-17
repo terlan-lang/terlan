@@ -2,6 +2,156 @@ use super::super::source_constructor_test::{check_sources, checked_source_cores}
 use super::super::NativeModule;
 
 #[test]
+fn overloaded_receivers_use_sequential_generator_bindings() {
+    check_sources(&[r#"module inference.SequentialPathsTest.
+import std.collections.List.
+struct Entry { path: String }.
+struct Folder { entries: List[Entry] }.
+identity[T](value: T): T -> value.
+(item: Entry) prefixed(prefix: String): Entry -> Entry(path = prefix + item.path).
+(folder: Folder) prefixed(prefix: String): Folder ->
+    Folder(entries = [item.prefixed(prefix) | item <- folder.entries]).
+(item: Entry) visible(): Bool -> item.path != "".
+(folder: Folder) visible(): Bool -> false.
+flatten(folders: List[Folder]): List[String] ->
+    [identity(item).prefixed("tmp/").path | folder <- folders, item <- folder.entries, item.visible()].
+pub check(): Bool ->
+    let folder = Folder(entries = [Entry(path = "a"), Entry(path = "b")]);
+    let result = folder.prefixed("in/");
+    flatten([result, Folder(entries = [Entry(path = "")])]) == ["tmp/in/a", "tmp/in/b"].
+"#]);
+}
+
+#[test]
+fn resource_callbacks_keep_comprehension_and_handler_captures() {
+    check_sources(&[r#"module inference.ResourceCaptureTest.
+import std.collections.List.
+type Admission = { name: String, inspect: (Int) -> Bool }.
+struct Route { name: String, handler: (Int) -> Int }.
+struct Routes { entries: List[Route] }.
+struct Resource { routes: Routes, filters: List[Admission] }.
+trait Guard[G] {
+    (guard: G) allows(value: Int): Bool.
+}.
+struct Limit { maximum: Int }.
+impl Guard for Limit {
+    (guard: Limit) allows(value: Int): Bool -> value <= guard.maximum.
+}.
+(resource: Resource) restrict(name: String, guard: Guard): Resource ->
+    let matches = [route | route <- resource.routes.entries, route.name == name];
+    when { false <- matches.is_empty() } else { _ -> resource };
+    Resource(routes = resource.routes, filters = resource.filters.concat([
+        {name: name, inspect: (value: Int) -> guard.allows(value)}
+    ])).
+wrap(route: Route, filters: List[Admission]): Route ->
+    let checks = [item.inspect | item <- filters, item.name == route.name];
+    when { [check] <- checks } else { _ -> route };
+    let handle = route.handler;
+    let dispatch = ((value: Int) -> if { check(value) -> handle(value); _ -> 0 });
+    Route(name = route.name, handler = dispatch).
+trait Mount[R] {
+    (routes: R) mount(resource: Resource): R.
+}.
+impl Mount for Routes {
+    (routes: Routes) mount(resource: Resource): Routes ->
+        let filters = resource.filters;
+        Routes(entries = routes.entries.concat([wrap(route, filters) | route <- resource.routes.entries])).
+}.
+add(value: Int): Int -> value + 1.
+pub check(): Bool ->
+    let routes = Routes(entries = [Route(name = "read", handler = add), Route(name = "write", handler = add)]);
+    let resource = Resource(routes = routes, filters = []);
+    let mounted = Routes(entries = []).mount(resource.restrict("write", Limit(maximum = 3)));
+    when { [first, second] <- mounted.entries } else { _ -> false };
+    let read = first.handler;
+    let write = second.handler;
+    read(4) == 5 and write(3) == 4 and write(4) == 0.
+"#]);
+}
+
+#[test]
+fn generic_decoder_constrains_callback_without_specializing_the_caller() {
+    let consumer = r#"module inference.GenericInputTest.
+import inference.Decoded.{Identify, Decode, process}.
+type EditorAccess.
+struct Editor { id: Int }.
+struct InputDecoder[T] { value: T }.
+struct Draft { revision: Int }.
+impl Identify[Editor] for EditorAccess {
+    (guard: EditorAccess) identify(key: Int): Editor -> Editor(id = key).
+}.
+impl Decode[T] for InputDecoder[T] {
+    (input: InputDecoder[T]) decode(key: Int): T -> input.value.
+}.
+struct Endpoint[Input] { decoder: InputDecoder[Input] }.
+(endpoint: Endpoint[Input]) handle[Guard, Actor](
+    guard: Identify[Guard, Actor],
+    action: (Actor, Input) -> String
+): String ->
+    process(guard, endpoint.decoder, 2, (actor, value) -> action(actor, value)).
+respond(writer: String, editor: Editor, draft: Draft): String ->
+    if { editor.id == 2 and draft.revision == 3 -> writer; _ -> "bad" }.
+create(endpoint: Endpoint[Draft], writer: String): String ->
+    endpoint.handle(EditorAccess, (editor, draft) -> respond(writer, editor, draft)).
+pub check(): Bool ->
+    let endpoint = Endpoint[Draft](decoder = InputDecoder[Draft](value = Draft(revision = 3)));
+    create(endpoint, "yes") == "yes" and
+        endpoint.handle(EditorAccess, (editor: Editor, draft: Draft) ->
+            respond("ok", editor, draft)) == "ok" and
+        endpoint.handle(EditorAccess, (editor, draft) ->
+            if { editor.id == 2 and draft.revision == 3 -> "fields"; _ -> "bad" }) == "fields".
+"#;
+    let contract = r#"module inference.Decoded.
+pub trait Identify[Guard, Actor] {
+    (guard: Guard) identify(key: Int): Actor.
+}.
+pub trait Decode[Codec, Value] {
+    (codec: Codec) decode(key: Int): Value.
+}.
+pub process[Guard, Actor, Codec, Value](
+    guard: Identify[Guard, Actor],
+    decoder: Decode[Codec, Value],
+    key: Int, action: (Actor, Value) -> String
+): String ->
+    action(guard.identify(key), decoder.decode(key)).
+"#;
+    check_sources(&[consumer, contract]);
+    let annotated = consumer.replace("(actor, value) ->", "(actor: Actor, value: Input) ->");
+    check_sources(&[&annotated, contract]);
+}
+
+#[test]
+fn nested_receiver_in_generic_argument_keeps_its_overload_family() {
+    check_sources(&[
+        r#"
+module observer.Mapper.
+import observer.Locks.{RowLock}.
+pub struct Mapper { count: Int }.
+pub struct Locked { lock: RowLock }.
+pub (mapper: Mapper) observing(events: Int): Mapper ->
+    Mapper(count = mapper.count + events).
+pub (locks: Locked) observing(events: Int): Locked ->
+    Locked(lock = locks.lock.observing(events)).
+bind(value: Int): Mapper -> Mapper(count = value).
+notify[T](mapper: Mapper, listener: T, emit: (T, Int) -> Int): Int ->
+    emit(listener, mapper.count).
+update[T](value: Int, listener: T, emit: (T, Int) -> Int): Int ->
+    notify(bind(value).observing(3), listener, emit).
+pub check(): Bool ->
+    let locks = Locked(lock = RowLock(token = 5));
+    let observed = locks.observing(2);
+    update(4, 5, (listener, count) -> listener + count) == 12 and observed.lock.token == 7.
+"#,
+        r#"
+module observer.Locks.
+pub struct RowLock { token: Int }.
+pub (lock: RowLock) observing(events: Int): RowLock ->
+    RowLock(token = lock.token + events).
+"#,
+    ]);
+}
+
+#[test]
 fn inferred_relationship_list_matches_concrete_provider_result() {
     check_sources(&[
         r#"
@@ -236,4 +386,34 @@ pub (process: Process[T]) send[T: ActorMessage](message: Message[T]): Unit.
                 .iter()
                 .any(|function| function.source_function == "deliver")
     }));
+}
+
+#[test]
+fn generic_readers_survive_forwarding_and_paired_invocation() {
+    check_sources(&[r#"module inference.CapturedReaders.
+struct Rule[T] { #decode: (Int, String) -> T }.
+constructor Rule[T] {
+    (reader: (Int, String) -> T): Rule[T] -> Rule { #decode: reader }
+}.
+read_list[T](read: (Int, String) -> T, input: Int, path: String): List[T] ->
+    [read(input, path), read(input + 1, path)].
+(rule: Rule[T]) list(): Rule[List[T]] ->
+    let decode = rule.#decode;
+    Rule[List[T]]((input: Int, path: String) -> read_list[T](decode, input, path)).
+(rule: Rule[T]) combine[U, V](other: Rule[U], build: (T, U) -> V): Rule[V] ->
+    let left = rule.#decode;
+    let right = other.#decode;
+    Rule[V]((input: Int, path: String) -> build(left(input, path), right(input, path))).
+(rule: Rule[T]) read(input: Int, path: String): T ->
+    let decode = rule.#decode;
+    decode(input, path).
+pub check(): Bool ->
+    let offset = 10;
+    let number = Rule[Int]((input: Int, _path: String) -> input + offset);
+    let label = Rule[String]((_input: Int, path: String) -> path + "!");
+    let combined = number.combine(label, (value: Int, text: String) -> {value, text});
+    number.list().read(3, "") == [13, 14]
+        and combined.read(7, "sku") == {17, "sku!"}
+        and combined.list().read(8, "id") == [{18, "id!"}, {19, "id!"}].
+"#]);
 }

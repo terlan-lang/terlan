@@ -2,12 +2,9 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_hir::{
-    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
-    ModuleInterface,
-};
+use crate::terlan_hir::{syntax_module_output_to_interface, ModuleInterface};
 use crate::terlan_syntax::SyntaxModuleOutput;
-use crate::terlan_typeck::expand_syntax_includes;
+use crate::terlan_typeck::{expand_interface_includes, has_struct_includes};
 
 /// Expands source-visible interface shapes to a fixed point before consumers
 /// resolve inherited fields. Invalid expansions are never installed.
@@ -31,16 +28,8 @@ pub(crate) fn expand_interface_graph<'a>(
             }
             // Only inheritance needs resolved parent fields. Ordinary declarations
             // already have their complete source interface after macro/shape expansion.
-            if expanded.declarations.iter().any(|declaration| {
-                matches!(
-                    &declaration.payload,
-                    crate::terlan_syntax::SyntaxDeclarationPayload::Struct { includes, .. }
-                        if !includes.is_empty()
-                )
-            }) {
-                let resolved =
-                    resolve_syntax_module_output_with_interfaces(&expanded, interfaces).module;
-                let (included, errors) = expand_syntax_includes(expanded, &resolved);
+            if has_struct_includes(&expanded) {
+                let (included, errors) = expand_interface_includes(expanded, interfaces);
                 if !errors.is_empty() {
                     continue;
                 }

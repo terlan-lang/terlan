@@ -51,3 +51,27 @@ fn serve_policy_is_optimized_incremental_and_cache_distinct() {
         NativeCodegenPolicy::Release.cache_identity()
     );
 }
+
+#[test]
+fn explicit_incremental_release_preserves_optimization_linking_and_bundle() {
+    let release = NativeCodegenPolicy::Release;
+    assert_eq!(release.for_build(false), release);
+    let incremental = release.for_build(true);
+    assert!(incremental.is_release());
+    assert!(incremental.uses_incremental_module_units());
+    assert_eq!(
+        incremental.cranelift_opt_level(),
+        release.cranelift_opt_level()
+    );
+    assert!(incremental.optimizes_link());
+    assert_ne!(incremental.cache_identity(), release.cache_identity());
+    for other in [
+        NativeCodegenPolicy::Development,
+        NativeCodegenPolicy::Serve,
+        NativeCodegenPolicy::DeclarationCoverage,
+    ] {
+        assert!(!other.is_release());
+        assert_eq!(other.for_build(true), other);
+        assert_ne!(incremental.cache_identity(), other.cache_identity());
+    }
+}

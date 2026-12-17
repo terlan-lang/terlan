@@ -1,7 +1,7 @@
 //! Concrete nominal record layouts and typed record construction.
 
 use super::*;
-use crate::terlan_typeck::{CoreMapTypeField, CoreTypeDecl};
+use crate::terlan_typeck::{CoreIntrinsicId, CoreMapTypeField, CoreTypeDecl};
 
 /// Adds syntax-level struct records, which have direct record construction but
 /// no constructor declaration in CoreIR.
@@ -10,6 +10,8 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
     consumer_module: &str,
     layouts: &mut NativeConstructorLayouts,
 ) -> Result<(), String> {
+    // All declarations here populate the same append-only layout registry.
+    let mut visited = HashSet::new();
     for (module, declarations) in modules {
         for declaration in *declarations {
             if !declaration.params.is_empty() {
@@ -64,7 +66,9 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
             // A specialized record's type arguments need not mention every
             // field type. Keep the complete variant set even when a nullary
             // value crosses a suspension as an immediate atom.
-            install_structural_type_layouts(fields.iter().map(|field| &field.ty), layouts)?;
+            for field in fields.iter() {
+                super::structural_registry::install_type(&field.ty, layouts, &mut visited)?;
+            }
             let qualified = (name.clone(), fields.len());
             if layouts.contains_key(&qualified) {
                 continue;
@@ -78,11 +82,11 @@ pub(in crate::compiler::native_ir) fn install_struct_layouts(
     Ok(())
 }
 
-/// Register expression-local records in their consumer only. Signature
-/// inventory cannot see a literal that is constructed and projected in place.
+/// Register expression-local records in their consumer only. A typed receive
+/// and an inline record can both introduce a layout absent from signatures.
 pub(super) fn install_local_record_layouts(
     core: &mut CoreModule,
-    layouts: &mut NativeConstructorLayouts,
+    layouts: &mut Arc<NativeConstructorLayouts>,
 ) -> Result<(), String> {
     for clause in core.functions.iter_mut().flat_map(|f| &mut f.clauses) {
         for expression in clause
@@ -95,17 +99,41 @@ pub(super) fn install_local_record_layouts(
             };
             let mut result = Ok(());
             crate::terlan_typeck::visit_core_expr_mut(expr, &mut |expr| {
-                if let CoreExpr::FieldAccess { base, .. } = expr {
-                    if let CoreExpr::Cast {
+                if result.is_err() {
+                    return;
+                }
+                let joined;
+                let ty = match &*expr {
+                    // A case can be distributed into lets with cast initializers
+                    // or normalized to an if before layout admission.
+                    CoreExpr::Cast {
                         target_type: ty @ CoreType::Map(_),
                         ..
-                    } = base.as_ref()
+                    } => ty,
+                    CoreExpr::If { clauses }
+                        if clauses
+                            .iter()
+                            .any(|arm| matches!(arm.body, CoreExpr::Map(_))) =>
                     {
-                        if result.is_ok() {
-                            result = install_structural_type_layouts([ty], layouts);
-                        }
+                        joined = super::super::structured_case::core_expr_type(
+                            expr,
+                            &HashMap::new(),
+                            &HashMap::new(),
+                        );
+                        let Some(ty @ CoreType::Map(_)) = joined.as_ref() else {
+                            return;
+                        };
+                        ty
                     }
-                }
+                    // Message.unwrap is erased. The receive still carries the
+                    // checked payload type, including nested record fields.
+                    CoreExpr::Intrinsic(call) => match &call.id {
+                        CoreIntrinsicId::VmProcessReceiveMessage(payload) => payload,
+                        _ => return,
+                    },
+                    _ => return,
+                };
+                result = install_structural_type_layouts([ty], Arc::make_mut(layouts));
             });
             result?;
         }

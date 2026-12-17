@@ -1,6 +1,29 @@
 use super::*;
 
 const OPTION: &str = include_str!("../../../../../../std/core/Option.terl");
+
+#[test]
+fn forwarded_bound_supplies_nested_output_without_equating_key_and_value() {
+    let source = r#"
+module example.Batches.
+import std.core.Option.Option.
+pub trait Batch[P, Key, Output] {
+    (provider: P) load(keys: List[Key]): List[Output].
+}.
+pub fetch[P, Key, Output](keys: List[Key], provider: Batch[P, Key, Output]): List[Output] ->
+    provider.load(keys).
+pub forward[P, Key, Value](keys: List[Key], provider: Batch[P, Key, Option[Value]]): List[Option[Value]] ->
+    fetch(keys, provider).
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, OPTION);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    for wrong in ["Option[Key]", "Option[Int]", "Value"] {
+        let invalid = source.replace("List[Option[Value]] ->", &format!("List[{wrong}] ->"));
+        let diagnostics = check_syntax_output_with_interface(&invalid, OPTION);
+        assert!(!diagnostics.is_empty(), "accepted {wrong}");
+    }
+}
+
 const INTEGERS: &str = r#"
 impl Route[Option[Int]] for Router {
     (receiver: Router) route(value: Option[Int]): Int -> 1.
@@ -86,6 +109,21 @@ pub impl Validate for Choice {
 }.
 pub check(value: Choice): Bool -> value.validate().
 "#;
+
+#[test]
+fn selected_alias_and_implicit_receiver_share_the_same_provider() {
+    let consumer = r#"
+module example.Review.
+import example.Validate.{Validate as Check}.
+import example.Choice.{Choice}.
+pub accepted[T: Check](value: T): Bool -> value.validate().
+pub check(value: Choice): Bool -> accepted(value) and value.validate().
+"#;
+    for interfaces in [[VALIDATE, CHOICE], [CHOICE, VALIDATE]] {
+        let errors = check_syntax_output_with_interfaces(consumer, &interfaces);
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+}
 
 #[test]
 fn public_union_receiver_is_unique_with_its_own_interface() {

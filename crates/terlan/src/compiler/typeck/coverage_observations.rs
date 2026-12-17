@@ -32,25 +32,91 @@ pub(super) fn analyze_case(
     ) {
         let covered = patterns
             .iter()
-            .any(|(pattern, guarded)| !guarded && open_scalar_covering_pattern(pattern));
+            .any(|(pattern, guarded)| !guarded && unrestricted_pattern(pattern));
         result.exhaustive = Some(covered);
         result.remaining = if covered { Vec::new() } else { vec![expanded] };
         result.reason = (!covered).then_some("open_scalar_requires_catch_all");
+    } else if let Type::List(item) = &expanded {
+        if !matches!(**item, Type::Never) {
+            check_list_lengths(patterns, &mut result);
+        }
     }
     result
 }
 
+/// A prefix with n heads only covers lengths n and above. Track exact
+/// lengths below the shortest open tail, without enumerating list values.
+/// If element tests are restrictive, length coverage alone cannot prove
+/// totality, but it can still prove a missing length.
+fn check_list_lengths(patterns: &[(SyntaxPatternOutput, bool)], result: &mut Analysis) {
+    use SyntaxPatternKind as Kind;
+    let mut exact = std::collections::BTreeSet::new();
+    let mut minimum = usize::MAX;
+    let mut restricted = false;
+    for (pattern, guarded) in patterns {
+        if *guarded {
+            continue;
+        }
+        let mut current = pattern;
+        let mut count = 0;
+        loop {
+            match current.kind {
+                Kind::Alias => {
+                    let Some(inner) = current.children.first() else {
+                        return;
+                    };
+                    current = inner;
+                }
+                Kind::ListCons => {
+                    let [head, tail] = current.children.as_slice() else {
+                        return;
+                    };
+                    restricted |= !unrestricted_pattern(head);
+                    count += 1;
+                    current = tail;
+                }
+                Kind::List => {
+                    restricted |= !current.children.iter().all(unrestricted_pattern);
+                    exact.insert(count + current.children.len());
+                    break;
+                }
+                _ if unrestricted_pattern(current) => {
+                    if count == 0 {
+                        result.exhaustive = Some(true);
+                        result.reason = None;
+                        return;
+                    }
+                    minimum = minimum.min(count);
+                    break;
+                }
+                _ => return,
+            }
+        }
+    }
+    let missing = (0..=exact.len())
+        .find(|n| !exact.contains(n))
+        .unwrap_or(exact.len());
+    if missing < minimum {
+        result.exhaustive = Some(false);
+        result.reason = Some("uncovered_list_length");
+        result.error = Some((
+            0,
+            format!("non-exhaustive case expression: missing list of length {missing}"),
+        ));
+    } else if !restricted {
+        result.exhaustive = Some(true);
+        result.reason = None;
+    }
+}
+
 /// An alias preserves the restrictions of the pattern it wraps.
-fn open_scalar_covering_pattern(pattern: &SyntaxPatternOutput) -> bool {
+fn unrestricted_pattern(pattern: &SyntaxPatternOutput) -> bool {
     match pattern.kind {
         SyntaxPatternKind::Wildcard
         | SyntaxPatternKind::Ignore
         | SyntaxPatternKind::Placeholder
         | SyntaxPatternKind::Var => true,
-        SyntaxPatternKind::Alias => pattern
-            .children
-            .first()
-            .is_some_and(open_scalar_covering_pattern),
+        SyntaxPatternKind::Alias => pattern.children.first().is_some_and(unrestricted_pattern),
         _ => false,
     }
 }

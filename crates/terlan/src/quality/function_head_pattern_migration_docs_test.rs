@@ -25,31 +25,18 @@ fn complete_text(terms: &[&str]) -> String {
     text
 }
 
-/// Verifies the function-head pattern migration docs gate writes the
-/// roadmap-required closeout report.
+/// The public guide and README must suffice in an isolated checkout.
 #[test]
 fn function_head_pattern_migration_docs_writes_report() {
     let repo = TempRepo::new("function_head_pattern_migration_docs_writes_report");
     repo.write_root(FUNCTION_HEADS_DOC, &complete_migration_doc());
     repo.write_root(README_DOC, &complete_text(README_REQUIRED_TERMS));
-    repo.write_workspace(
-        "docs/roadmap/README.md",
-        &complete_text(ROADMAP_README_REQUIRED_TERMS),
-    );
-    repo.write_workspace(
-        "docs/roadmap/RELEASE_NOTES_0_0_7.md",
-        &complete_text(RELEASE_NOTES_REQUIRED_TERMS),
-    );
-
     let summary = run_function_head_pattern_migration_docs(repo.root())
         .expect("function-head pattern migration docs gate");
 
     assert_eq!(MIGRATION_IDS.len(), summary.migration_id_count);
     assert_eq!(
-        MIGRATION_DOC_REQUIRED_TERMS.len()
-            + README_REQUIRED_TERMS.len()
-            + ROADMAP_README_REQUIRED_TERMS.len()
-            + RELEASE_NOTES_REQUIRED_TERMS.len(),
+        MIGRATION_DOC_REQUIRED_TERMS.len() + README_REQUIRED_TERMS.len(),
         summary.required_term_count
     );
     assert_eq!(
@@ -78,8 +65,6 @@ fn function_head_pattern_migration_docs_rejects_missing_anchor() {
     let diagnostics = validate_function_head_pattern_migration_docs_texts(
         &migration_doc,
         &complete_text(README_REQUIRED_TERMS),
-        &complete_text(ROADMAP_README_REQUIRED_TERMS),
-        &complete_text(RELEASE_NOTES_REQUIRED_TERMS),
     );
 
     assert!(
@@ -95,11 +80,9 @@ fn function_head_pattern_migration_docs_rejects_missing_anchor() {
 fn function_head_pattern_migration_docs_rejects_optional_doc_links() {
     let diagnostics = validate_function_head_pattern_migration_docs_texts(
         &complete_migration_doc(),
-        &complete_text(README_REQUIRED_TERMS),
-        &complete_text(ROADMAP_README_REQUIRED_TERMS),
         &format!(
             "{}\ndocs links are optional for migration diagnostics",
-            complete_text(RELEASE_NOTES_REQUIRED_TERMS)
+            complete_text(README_REQUIRED_TERMS)
         ),
     );
 
@@ -117,8 +100,6 @@ fn function_head_pattern_migration_docs_rejects_placeholder_text() {
     let diagnostics = validate_function_head_pattern_migration_docs_texts(
         &format!("{}\nTODO: document this later", complete_migration_doc()),
         &complete_text(README_REQUIRED_TERMS),
-        &complete_text(ROADMAP_README_REQUIRED_TERMS),
-        &complete_text(RELEASE_NOTES_REQUIRED_TERMS),
     );
 
     assert!(
@@ -151,10 +132,6 @@ impl TempRepo {
 
     fn write_root(&self, relative_path: &str, text: &str) {
         write_file(&self.root.join(relative_path), text);
-    }
-
-    fn write_workspace(&self, relative_path: &str, text: &str) {
-        write_file(&self.workspace.join(relative_path), text);
     }
 }
 

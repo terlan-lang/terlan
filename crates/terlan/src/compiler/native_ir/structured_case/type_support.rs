@@ -10,8 +10,7 @@ use std::collections::HashMap;
 
 use crate::compiler::native_ir::standard_abi;
 use crate::terlan_typeck::{
-    CoreExpr, CoreIntrinsicId, CoreMapTypeField, CorePattern, CorePrimitiveIntrinsic,
-    CoreTupleTypeElem, CoreType,
+    CoreExpr, CoreIntrinsicId, CorePattern, CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
 };
 
 use super::super::{native_type, NativeConstructorLayouts, NativeExpr, NativeType};
@@ -97,18 +96,11 @@ fn core_expr_type_impl(
             })
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
-        CoreExpr::Map(fields) if fields.iter().all(|field| field.required) => fields
-            .iter()
-            .map(|field| {
-                Some(CoreMapTypeField {
-                    key: field.key.clone(),
-                    operator: ":".into(),
-                    readonly: false,
-                    value: core_expr_type_impl(&field.value, types, functions, constructors)?,
-                })
+        CoreExpr::Map(fields) => {
+            super::super::aggregate_types::infer_record_literal(fields, |value| {
+                core_expr_type_impl(value, types, functions, constructors)
             })
-            .collect::<Option<Vec<_>>>()
-            .map(CoreType::Map),
+        }
         // A checked prepend keeps the tail's list schema. Preserve its
         // element type across a continuation, including tuple fields.
         CoreExpr::ListCons { tail, .. } => {
@@ -723,19 +715,35 @@ pub(in crate::compiler::native_ir) fn control_types_equivalent(
     }
 }
 
-/// A transparent alias contributes its tagged and nominal alternatives directly.
-/// Keep tuple payloads and primitive boxed members at their original boundary.
+/// Expand transparent alternatives within a single representation family.
+/// Tagged sums embedded in a boxed union retain their own discriminants.
+/// A closed scalar alias instead contributes the same payload kinds as the
+/// equivalent inline declaration. Never descend into product fields.
 pub(in crate::compiler::native_ir) fn canonical_alias_union(
     variants: Vec<CoreType>,
 ) -> Vec<CoreType> {
-    let alternative =
-        |ty: &CoreType| is_tagged_variant(ty) || matches!(ty, CoreType::Struct { .. });
-    if !variants.iter().any(|ty| matches!(ty, CoreType::Union(_)))
-        || !variants.iter().all(|ty| match ty {
-            CoreType::Union(inner) => inner.iter().all(alternative),
-            ty => alternative(ty),
+    if !variants.iter().any(|ty| matches!(ty, CoreType::Union(_))) {
+        return canonical_atom_union(variants);
+    }
+    let all_members = |accept: fn(&CoreType) -> bool| {
+        variants.iter().all(|ty| match ty {
+            CoreType::Union(inner) => inner.iter().all(accept),
+            ty => accept(ty),
         })
-    {
+    };
+    let tagged = |ty: &CoreType| is_tagged_variant(ty) || matches!(ty, CoreType::Struct { .. });
+    let boxed = |ty: &CoreType| {
+        matches!(
+            ty,
+            CoreType::Struct { .. }
+                | CoreType::Int
+                | CoreType::Float
+                | CoreType::Bool
+                | CoreType::String
+                | CoreType::Binary
+        )
+    };
+    if !all_members(tagged) && !all_members(boxed) {
         return canonical_atom_union(variants);
     }
 

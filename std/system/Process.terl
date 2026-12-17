@@ -206,16 +206,7 @@ pub struct ProcessError {
  * `run_length_framed`.
  */
 @compiler.intrinsic
-pub limits(): Limits ->
-    Limits(
-        maximum_timeout_ms = 1,
-        maximum_output_bytes = 1,
-        maximum_stdin_bytes = 1,
-        maximum_batch_commands = 1,
-        maximum_batch_concurrency = 1,
-        maximum_framed_exchanges = 1,
-        maximum_framed_responses = 1,
-    ).
+pub limits(): Limits.
 
 /**
  * Constructs a command with conservative validator defaults.
@@ -349,14 +340,7 @@ pub (command: Command) with_output_limit_bytes(limit: Int): Command ->
  * beyond the deadline; terminating that peer is not guaranteed by this API.
  */
 @compiler.intrinsic
-pub (command: Command) run(): Result[Output, ProcessError] ->
-    Err(
-        ProcessError(
-            code = InvalidRequest,
-            message = "process capability unavailable",
-            program = command.program,
-        ),
-    ).
+pub (command: Command) run(): Result[Output, ProcessError].
 
 /**
  * Executes commands concurrently with a caller-selected positive bound.
@@ -379,14 +363,7 @@ pub batch_fail_fast(commands: List[Command], max_concurrency: Int): BatchRequest
  * Executes one nominal bounded batch request through the VM capability.
  */
 @compiler.intrinsic
-pub (request: BatchRequest) run_many(): Result[BatchOutput, ProcessError] ->
-    Err(
-        ProcessError(
-            code = InvalidRequest,
-            message = "process batch capability unavailable",
-            program = "",
-        ),
-    ).
+pub (request: BatchRequest) run_many(): Result[BatchOutput, ProcessError].
 
 /**
  * Constructs one phased write followed by an exact response-frame count.
@@ -409,14 +386,7 @@ pub (command: Command) length_framed(exchanges: List[FramedExchange], length_hea
  * Executes one VM-owned phased length-framed child session.
  */
 @compiler.intrinsic
-pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessError] ->
-    Err(
-        ProcessError(
-            code = InvalidRequest,
-            message = "framed process capability unavailable",
-            program = "",
-        ),
-    ).
+pub (request: FramedRequest) run_length_framed(): Result[FramedOutput, ProcessError].
 
 /**
  * A live command bound to the actor that opened it. Close after exit or failure.

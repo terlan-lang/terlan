@@ -71,49 +71,40 @@ pub(crate) fn map_fields_is_subtype_with_aliases(
     true
 }
 
-/// Unifies two structural map field lists.
-///
-/// Inputs:
-/// - `lhs`: candidate map fields.
-/// - `rhs`: expected map fields.
-/// - `subst`: mutable substitution table for field value types.
-///
-/// Output:
-/// - `Ok(())` when required fields and value types can unify.
-/// - `Err(message)` when a required field is missing or incompatible.
-///
-/// Transformation:
-/// - Matches fields by key, enforces requiredness, and delegates value
-///   compatibility to `unify`.
+/// Like `unify`, this takes the expected type first. Subtyping takes the
+/// candidate first, so keep the two directions explicit here.
 pub(crate) fn unify_map_fields(
-    lhs: &[MapFieldType],
-    rhs: &[MapFieldType],
+    expected: &[MapFieldType],
+    actual: &[MapFieldType],
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
-    for rhs_field in rhs {
-        let Some(lhs_field) = lhs.iter().find(|field| field.key == rhs_field.key) else {
-            if rhs_field.required {
-                return Err(format!("missing required map field: {}", rhs_field.key));
+    for field in expected {
+        let Some(supplied) = actual.iter().find(|other| other.key == field.key) else {
+            if field.required {
+                let keys = actual
+                    .iter()
+                    .map(|f| f.key.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Err(format!(
+                    "missing required map field `{}`. Supplied fields: {{{keys}}}",
+                    field.key
+                ));
             }
             continue;
         };
-
-        if rhs_field.required && !lhs_field.required {
+        if field.required && !supplied.required {
             return Err(format!(
-                "required map field {} cannot match optional",
-                rhs_field.key
+                "required map field `{}` is optional in the supplied record",
+                field.key
             ));
         }
-
-        unify(&lhs_field.value, &rhs_field.value, subst)?;
+        unify(&field.value, &supplied.value, subst)?;
     }
 
-    for lhs_field in lhs {
-        if lhs_field.required {
-            let present = rhs.iter().any(|rhs_field| rhs_field.key == lhs_field.key);
-            if !present {
-                return Err(format!("missing required map field: {}", lhs_field.key));
-            }
+    for field in actual {
+        if field.required && !expected.iter().any(|other| other.key == field.key) {
+            return Err(format!("unexpected map field `{}`", field.key));
         }
     }
 

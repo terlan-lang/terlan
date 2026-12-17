@@ -48,8 +48,15 @@ pub(super) fn infer_syntax_record_construct(
                 )
             })
             .collect::<Vec<_>>();
-        return infer_generic_struct_construction(&name, &arguments, ctx, subst, errors)
-            .unwrap_or(Type::Dynamic);
+        return infer_generic_struct_construction(
+            &name,
+            &expr.type_args,
+            &arguments,
+            ctx,
+            subst,
+            errors,
+        )
+        .unwrap_or(Type::Dynamic);
     }
     if let Some(known_fields) = ctx.struct_fields.get(&name) {
         for field in &expr.fields {
