@@ -70,6 +70,35 @@ pub (box: Box) value(): Int -> box.value.
 }
 
 #[test]
+fn equivalent_receiver_aliases_prefer_direct_providers_in_stable_order() {
+    let providers = [
+        "module alias.Base.\npub opaque type Base.\npub (value: Base) snapshot(): Bool.\n",
+        "module alias.Desktop.\nimport alias.Base.\npub type Desktop = Base.\npub (value: Desktop) snapshot(): Bool.\n",
+        "module alias.Mobile.\nimport alias.Base.\npub type Mobile = Base.\npub (value: Mobile) snapshot(): Bool.\n",
+    ];
+    for (imports, expected) in [
+        ("Mobile", "alias.Mobile"),
+        ("Mobile, Desktop", "alias.Desktop"),
+        ("Desktop, Mobile", "alias.Desktop"),
+    ] {
+        let core = checked_core(
+            &format!(
+                "module alias.Consumer.\nimport alias.{{{imports}}}.\npub read(value: Mobile): Bool -> value.snapshot().\n"
+            ),
+            &providers,
+        );
+        let CoreExpr::RemoteCall {
+            module, function, ..
+        } = body(&core, "read")
+        else {
+            panic!("lost snapshot provider")
+        };
+        assert_eq!(module, expected);
+        assert_eq!(function, "snapshot");
+    }
+}
+
+#[test]
 fn same_named_import_aliases_select_by_receiver_type() {
     let core = checked_core(
         r#"module alias.Consumer.

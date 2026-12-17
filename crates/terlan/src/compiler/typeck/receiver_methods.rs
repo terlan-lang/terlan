@@ -219,7 +219,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
             }
         }
     }
-    let mut imported = resolved
+    let mut providers = resolved
         .interface_map
         .values()
         .filter(|interface| {
@@ -230,6 +230,15 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                     "std.collections.List" | "std.collections.Map" | "std.collections.Set"
                 )
         })
+        .collect::<Vec<_>>();
+    // Generated aliases can expose the same method on the same expanded
+    // receiver. Keep direct imports ahead of dependencies and break ties by
+    // module name, so hash iteration cannot change the lowered call target.
+    providers.sort_unstable_by_key(|provider| {
+        (!source_imports.contains(&provider.module), &provider.module)
+    });
+    let mut imported = providers
+        .into_iter()
         .flat_map(|interface| {
             let global_alias_names = &global_alias_names;
             let explicit_binding = registry
