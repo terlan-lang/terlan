@@ -249,8 +249,40 @@ check_terlan_source() {
   fi
 }
 
+# These fixtures exercise test discovery and diagnostics, including invalid syntax.
+check_negative_test_model() {
+  local fixture expected output status
+  local -A diagnostics=()
+  while IFS=$'\t' read -r fixture expected; do
+    [[ "$fixture" != '#'* ]] || continue
+    if [[ "$fixture" != tests/test_model/negative/*.terl || ! -f "$fixture" ||
+          -z "$expected" || -n "${diagnostics[$fixture]+present}" ]]; then
+      echo "Invalid negative test fixture or expectation: $fixture" >&2
+      return 1
+    fi
+    diagnostics[$fixture]=$expected
+  done < tests/test_model/0_0_1_NEGATIVE_TESTS.tsv
+  for fixture in tests/test_model/negative/*.terl; do
+    expected=${diagnostics[$fixture]:?Missing expected test diagnostic}
+    status=0
+    output=$(run_terlc test "$fixture" 2>&1) || status=$?
+    if [[ "$status" != 1 || "$output" != *"$expected"* ]]; then
+      printf 'Expected rejection of %s with %s, got exit %s\n%s\n' \
+        "$fixture" "$expected" "$status" "$output" >&2
+      return 1
+    fi
+    echo "pre-commit: verified rejection of $fixture"
+  done
+}
+
+if [[ "$scope" == complete || "$scope" == checks ]] &&
+   grep -Eq '^tests/test_model/(negative/|0_0_1_NEGATIVE_TESTS\.tsv$)' "$changes"; then
+  check_negative_test_model
+fi
+
 while IFS= read -r path; do
-  if [[ "$path" == tests/fixtures/* \
+  if [[ "$path" == tests/test_model/negative/*.terl \
+    || "$path" == tests/fixtures/* \
     || "$path" == docs/grammar/fixtures/* \
     || "$path" == compiler/self_host/* ]]; then continue; fi
   # The proof oracle checks that this source fails with the specified type mismatch.
