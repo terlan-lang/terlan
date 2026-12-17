@@ -134,8 +134,10 @@ pub(super) fn infer_function_scheme_overload_with_selection<'a>(
     }
 }
 
-type InterfaceSelection<'a> =
-    Result<Option<(Type, &'a crate::terlan_hir::FunctionSignature)>, CallFailure<(usize, &'a str)>>;
+type InterfaceSelection<'a> = Result<
+    Option<(Type, &'a crate::terlan_hir::FunctionSignature)>,
+    CallFailure<(usize, &'a crate::terlan_hir::ParamSignature)>,
+>;
 
 pub(super) fn infer_interface_function_overload_with_selection<'a>(
     interface: &'a ModuleInterface,
@@ -184,7 +186,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
         .map(|ty| Some((ty, signature)))
         .map_err(|failure| match failure {
             CallFailure::Argument(index, message) => match signature.params.get(index) {
-                Some(param) => CallFailure::Argument((index, param.name.as_str()), message),
+                Some(param) => CallFailure::Argument((index, param), message),
                 None => CallFailure::Call(message),
             },
             CallFailure::Call(message) => CallFailure::Call(message),

@@ -52,22 +52,21 @@ struct SyntaxCallArguments<'a> {
     locals: &'a HashMap<String, Type>,
 }
 
-impl SyntaxCallArguments<'_> {
+impl<'a> SyntaxCallArguments<'a> {
     /// Inference sees declaration order, including defaults. Diagnostics
     /// need the expression that supplied that slot in source order.
+    fn argument(self, slot: usize, name: Option<&str>) -> Option<&'a SyntaxExprOutput> {
+        self.expressions.iter().enumerate().find_map(|(i, expr)| {
+            let matches = match self.names.get(i).and_then(Option::as_deref) {
+                Some(supplied) => Some(supplied) == name,
+                None => i == slot,
+            };
+            matches.then_some(expr)
+        })
+    }
+
     fn argument_error(self, slot: usize, name: Option<&str>, message: String) -> String {
-        let span = self
-            .expressions
-            .iter()
-            .enumerate()
-            .find_map(|(i, expr)| {
-                let matches = match self.names.get(i).and_then(Option::as_deref) {
-                    Some(supplied) => Some(supplied) == name,
-                    None => i == slot,
-                };
-                matches.then_some(expr.span)
-            })
-            .unwrap_or(self.call.span);
+        let span = self.argument(slot, name).unwrap_or(self.call).span;
         spanned_expression_error(span.into(), message)
     }
 }
@@ -817,4 +816,76 @@ pub(super) fn syntax_callee_is_var(expr: &SyntaxExprOutput) -> bool {
         expr.children.first().map(|callee| callee.kind),
         Some(SyntaxExprKind::Var)
     )
+}
+
+/// Recover a parameter annotation only when this occurrence resolves to a
+/// simple clause head. Destructuring and shadowed locals have other types.
+fn declared_argument_type<'a>(
+    expr: &SyntaxExprOutput,
+    ctx: &ExprInferContext<'a>,
+) -> Option<&'a str> {
+    if expr.kind != SyntaxExprKind::Var {
+        return None;
+    }
+    let (bindings, module) = ctx.argument_sources?;
+    let name = expr.text.as_deref()?;
+    let reference = bindings.references.iter().find(|reference| {
+        reference.span_start == expr.span.start
+            && reference.span_end == expr.span.end
+            && reference.name == name
+    })?;
+    let binding = bindings
+        .bindings
+        .iter()
+        .find(|item| item.id == reference.binding)?;
+    for declaration in &module.declarations {
+        let (receiver, params, clauses) = match &declaration.payload {
+            SyntaxDeclarationPayload::Function {
+                params, clauses, ..
+            } => (None, params, clauses),
+            SyntaxDeclarationPayload::Method {
+                receiver,
+                params,
+                clauses,
+                ..
+            } => (Some(receiver.as_ref()), params, clauses),
+            _ => continue,
+        };
+        for clause in clauses {
+            if clause.span.start != binding.span_start || clause.span.end != binding.span_end {
+                continue;
+            }
+            for (pattern, param) in clause
+                .patterns
+                .iter()
+                .zip(receiver.into_iter().chain(params))
+            {
+                if pattern.kind == SyntaxPatternKind::Var && pattern.text.as_deref() == Some(name) {
+                    return Some(&param.annotation.text);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Preserve field details while reporting the declared record or generic
+/// application instead of a mismatch between its expanded components.
+fn declared_mismatch(expected: &str, actual: &str, detail: &str) -> Option<String> {
+    if expected == actual {
+        return None;
+    }
+    if detail.starts_with("missing required map field")
+        || detail.starts_with("unexpected map field")
+    {
+        return Some(format!("expected {expected} found {actual} ({detail})"));
+    }
+    if detail.starts_with("expected ")
+        && detail.contains(" found ")
+        && expected.contains('[')
+        && actual.contains('[')
+    {
+        return Some(format!("expected {expected} found {actual}"));
+    }
+    None
 }

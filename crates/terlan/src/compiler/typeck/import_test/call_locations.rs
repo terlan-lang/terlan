@@ -218,3 +218,37 @@ pub assign(item: Item): Int -> item.attach({project: "demo", code: "cup"}).
         r#"{project: "demo", code: "cup"}"#
     );
 }
+
+#[test]
+fn imported_calls_report_declared_record_and_scope_types_at_the_argument() {
+    let provider = r#"
+module fixtures.Storage.
+pub type Stock = {project: String}.
+pub type Depot = {tenant: String}.
+pub struct Values[S, V] { scope: S, value: V }.
+pub assign(parent: Depot): Bool -> true.
+pub contains[T](values: Values[String, T]): Bool -> true.
+"#;
+    let source = r#"
+module example.
+import fixtures.Storage.
+import fixtures.Storage.{Stock, Values}.
+pub wrong_parent(row: Stock): Bool -> Storage.assign(row).
+pub wrong_scope(set: Values[Int, String]): Bool -> Storage.contains(set).
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    for (argument, expected, actual) in [
+        ("row", "Depot", "Stock"),
+        ("set", "Values[String, T]", "Values[Int, String]"),
+    ] {
+        let diagnostic = diagnostics
+            .iter()
+            .find(|d| &source[d.span.start..d.span.end] == argument)
+            .unwrap_or_else(|| panic!("{diagnostics:?}"));
+        assert!(diagnostic.message.contains(expected), "{diagnostic:?}");
+        assert!(diagnostic.message.contains(actual), "{diagnostic:?}");
+        if argument == "row" {
+            assert!(diagnostic.message.contains("tenant"), "{diagnostic:?}");
+        }
+    }
+}

@@ -117,8 +117,14 @@ pub(super) fn infer_interface_call<'interface>(
         )
         .map_err(|failure| match failure {
             CallFailure::Call(message) => message,
-            CallFailure::Argument((slot, name), message) => {
-                call.argument_error(slot, Some(name), message)
+            CallFailure::Argument((slot, param), message) => {
+                let name = Some(param.name.as_str());
+                let message = call
+                    .argument(slot, name)
+                    .and_then(|expr| declared_argument_type(expr, ctx))
+                    .and_then(|actual| declared_mismatch(&param.annotation, actual, &message))
+                    .unwrap_or(message);
+                call.argument_error(slot, name, message)
             }
         })
         .map(|selected| {

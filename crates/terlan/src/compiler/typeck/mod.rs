@@ -334,6 +334,7 @@ struct TypeCheckInputs<'a> {
 fn type_check_syntax_module_with_inputs<'a>(
     resolved: &ResolvedModule,
     inputs: TypeCheckInputs<'a>,
+    bindings: &CoreBindingIdentityEvidence,
 ) -> Vec<Diagnostic> {
     let mut timings = phase_timings::TypeCheckTimings::new();
     let mut diagnostics = resolved
@@ -446,6 +447,7 @@ fn type_check_syntax_module_with_inputs<'a>(
         alias_names: &alias_names,
         current_bounds: &[],
         current_type_parameters: &HashMap::new(),
+        argument_sources: Some((bindings, inputs.syntax_function_module)),
         current_constructor_target: None,
         trait_lookup_cache: &trait_lookup_cache,
         effectful_calls: EffectfulCallFacts::default(),
@@ -522,7 +524,8 @@ pub(crate) fn type_check_with_sql_verifier(
         &import_maps.module_aliases,
     );
     timings.mark("constant-preparation");
-    let mut binding_diagnostics = analyze_syntax_bindings(&binding_module).diagnostics();
+    let bindings = analyze_syntax_bindings(&binding_module);
+    let mut binding_diagnostics = bindings.diagnostics();
     timings.mark("binding-analysis");
     binding_diagnostics.append(&mut diagnostics);
     diagnostics = binding_diagnostics;
@@ -530,6 +533,7 @@ pub(crate) fn type_check_with_sql_verifier(
     let _call_observations = call_observations::module(&prepared);
     diagnostics.extend(type_check_prepared_syntax_module_output(
         &prepared,
+        &bindings.evidence,
         resolved,
         imported_aliases,
         import_maps,
@@ -552,6 +556,7 @@ pub fn prepare_syntax_constants(
 
 fn type_check_prepared_syntax_module_output(
     module: &SyntaxModuleOutput,
+    bindings: &CoreBindingIdentityEvidence,
     resolved: &ResolvedModule,
     imported_aliases: HashMap<String, TypeAlias>,
     import_maps: TypeCheckImportMaps,
@@ -674,7 +679,9 @@ fn type_check_prepared_syntax_module_output(
     };
     timings.mark("callable-environment");
     diagnostics.extend(receiver_method_diagnostics);
-    diagnostics.extend(type_check_syntax_module_with_inputs(resolved, inputs));
+    diagnostics.extend(type_check_syntax_module_with_inputs(
+        resolved, inputs, bindings,
+    ));
     timings.mark("callable-checks");
 
     diagnostics
@@ -860,6 +867,7 @@ pub fn infer_syntax_expression_type(
         alias_names: &alias_names,
         current_bounds: &[],
         current_type_parameters: &HashMap::new(),
+        argument_sources: None,
         current_constructor_target: None,
         trait_lookup_cache: &trait_lookup_cache,
         effectful_calls: EffectfulCallFacts::default(),
