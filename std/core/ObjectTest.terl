@@ -2,7 +2,7 @@ module std.core.ObjectTest.
 
 import std.core.Object.
 import std.core.Object.{ToObject}.
-import std.core.Option.{Option, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
 
 @test
@@ -23,10 +23,25 @@ pub put_updates_string_keyed_member(): Bool ->
 
 @test
 pub clear_removes_members(): Bool ->
-    let payload = Object({"status", "ok"});
+    let original = Object({"status", "ok"});
+    let payload = original;
     payload.clear();
-    assert(payload.is_empty()).
+    assert(payload.is_empty() and original.contains_key("status")).
 
 @test
 pub entry_conversion_chains_into_object_lookup(): Bool ->
     [{"status", "old"}, {"status", "ok"}].to_object().get("status") == Some("ok").
+
+@test
+pub updates_preserve_prior_bindings(): Bool ->
+    let original = Object({"status", 1}, {"extra", 3});
+    let payload = original;
+    payload.put("status", 2);
+    payload.remove("extra");
+    payload.remove("missing");
+    original.get("status") == Some(1)
+        and original.size() == 2
+        and payload.get("status") == Some(2)
+        and payload.get("extra") == None
+        and payload.contains_key("status")
+        and payload.size() == 1.

@@ -296,6 +296,7 @@ std.core.Object.constructor	std/core/ObjectTest.terl	constructor_uses_map_backin
 std.core.Object.get	std/core/ObjectTest.terl	get_reads_string_keyed_member
 std.core.Object.put	std/core/ObjectTest.terl	put_updates_string_keyed_member
 std.core.Object.clear	std/core/ObjectTest.terl	clear_removes_members
+std.core.Object.remove.snapshot	std/core/ObjectTest.terl	updates_preserve_prior_bindings
 std.core.Error.constructor.code	std/core/ErrorTest.terl	new_populates_error_code
 std.core.Error.constructor.message	std/core/ErrorTest.terl	new_populates_error_message
 std.core.Error.to_string	std/core/ErrorTest.terl	to_string_returns_error_message

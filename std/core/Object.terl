@@ -9,7 +9,6 @@ module std.core.Object.
 
 import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
-import std.core.Option.
 
 /**
  * Object represents a dynamic string-keyed value map.
@@ -19,7 +18,8 @@ import std.core.Option.
  * Transformation: aliases the portable `Map[String, V]` contract so the VM can
  * use its owned map representation and native targets can lower to
  * deterministic map storage without introducing a separate target-specific
- * object model.
+ * object model. Objects use the Map receivers directly, including
+ * `put`, `remove` and `clear` for updates to the receiver binding.
  */
 pub type Object[V] = std.collections.Map[String, V].
 
@@ -36,80 +36,6 @@ pub constructor Object[V] {
     (...entries: {String, V}): Object[V] ->
         entries.to_map()
 }.
-
-/**
- * Returns whether an object contains no members.
- *
- * Input: one `Object[V]`.
- * Output: `true` when the object has no members; otherwise `false`.
- * Transformation: delegates to the map-backed `is_empty` receiver method.
- */
-pub (object: Object[V]) is_empty(): Bool ->
-    object.is_empty().
-
-/**
- * Returns the number of object members.
- *
- * Input: one `Object[V]`.
- * Output: the number of string-keyed members visible in the object.
- * Transformation: delegates to the map-backed `size` receiver method.
- */
-pub (object: Object[V]) size(): Int ->
-    object.size().
-
-/**
- * Looks up an object member by key.
- *
- * Input: one `Object[V]` receiver and one `String` key.
- * Output: `Some(value)` when the member exists; otherwise `None`.
- * Transformation: delegates to the map-backed `get` receiver method.
- */
-pub (object: Object[V]) get(key: String): Option[V] ->
-    object.get(key).
-
-/**
- * Returns whether a key exists on an object.
- *
- * Input: one `Object[V]` receiver and one `String` key.
- * Output: `true` when the key exists; otherwise `false`.
- * Transformation: delegates to the map-backed `contains_key` receiver method.
- */
-pub (object: Object[V]) contains_key(key: String): Bool ->
-    object.contains_key(key).
-
-/**
- * Inserts or replaces an object member.
- *
- * Input: a mutable `Object[V]` receiver, one `String` key, and one value.
- * Output: `Unit`.
- * Transformation: delegates to the map-backed `put` receiver method and keeps
- * Terlan mutable-receiver rebinding semantics.
- */
-pub (mut object: Object[V]) put(key: String, value: V): Unit ->
-    object.put(key, value);
-    object.
-
-/**
- * Removes an object member if it exists.
- *
- * Input: a mutable `Object[V]` receiver and one `String` key.
- * Output: `Unit`.
- * Transformation: delegates to the map-backed `remove` receiver method.
- */
-pub (mut object: Object[V]) remove(key: String): Unit ->
-    object.remove(key);
-    object.
-
-/**
- * Removes every object member.
- *
- * Input: a mutable `Object[V]` receiver.
- * Output: `Unit`.
- * Transformation: delegates to the map-backed `clear` receiver method.
- */
-pub (mut object: Object[V]) clear(): Unit ->
-    object.clear();
-    object.
 
 /**
  * Converts string-keyed entries into an object. Later duplicate keys replace earlier values.
