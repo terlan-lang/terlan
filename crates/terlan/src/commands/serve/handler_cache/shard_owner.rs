@@ -252,7 +252,7 @@ pub(super) enum AotSchedulerPublication {
     },
     CapabilityCompletion {
         owner: VmProcessId,
-        suspension: PureNativeSuspension,
+        suspension: Box<PureNativeSuspension>,
         wait: PureNativeCapabilityWait,
         outcome: NativeBoundaryReplyTerm,
         reply: SyncSender<Result<OwnedInvocationStep, String>>,
@@ -453,7 +453,7 @@ impl AotHandlerShardOwner {
             route,
             AotSchedulerPublication::CapabilityCompletion {
                 owner,
-                suspension,
+                suspension: Box::new(suspension),
                 wait,
                 outcome,
                 reply,

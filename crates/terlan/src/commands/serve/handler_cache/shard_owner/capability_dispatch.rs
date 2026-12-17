@@ -433,7 +433,7 @@ impl GeneratedCapabilityDispatcher {
             route,
             AotSchedulerPublication::CapabilityCompletion {
                 owner: pending.owner,
-                suspension: pending.suspension,
+                suspension: Box::new(pending.suspension),
                 wait: pending.wait,
                 outcome,
                 reply: pending.reply,

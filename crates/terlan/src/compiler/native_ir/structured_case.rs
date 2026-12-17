@@ -144,6 +144,25 @@ struct PatternSubject<'a> {
     core_type: Option<&'a CoreType>,
 }
 
+fn literal_kind(pattern: &CorePattern) -> Option<NativeType> {
+    match pattern {
+        CorePattern::Int(_) => Some(NativeType::Int),
+        CorePattern::Float(_) => Some(NativeType::Float),
+        CorePattern::String(_) => Some(NativeType::StringRef),
+        CorePattern::Var(name) | CorePattern::Atom(name)
+            if matches!(name.as_str(), "true" | "false") =>
+        {
+            Some(NativeType::Bool)
+        }
+        CorePattern::Var(name) | CorePattern::Atom(name) if name == "Unit" => {
+            Some(NativeType::Unit)
+        }
+        CorePattern::Atom(name) if name == "unit" => Some(NativeType::Unit),
+        CorePattern::Atom(_) => Some(NativeType::Atom),
+        _ => None,
+    }
+}
+
 pub(super) fn pattern_plan(
     pattern: &CorePattern,
     value: NativeExpr,
@@ -156,6 +175,36 @@ pub(super) fn pattern_plan(
         return Err(format!(
             "error[native_ir.structured_pattern_depth]: pattern exceeds {MAX_STRUCTURED_PATTERN_DEPTH} layers"
         ));
+    }
+    if let (NativeType::ManagedRef(semantic), Some(union @ CoreType::Union(_))) =
+        (value_type, core_type)
+    {
+        if let Some(kind) = literal_kind(pattern) {
+            if super::union_values::is_boxed(union) {
+                // A boxed union stores a member discriminator and a single payload.
+                // Test its kind before reading the payload, even inside a constructor.
+                let Some((_, layout)) = super::union_values::layouts(union)?
+                    .into_iter()
+                    .find(|(member, _)| *member == kind)
+                else {
+                    return Ok(PatternPlan {
+                        predicate: NativeExpr::Bool(false),
+                        bindings: vec![],
+                    });
+                };
+                let discriminant = layout.discriminant().ok_or_else(|| {
+                    "error[native_ir.union_layout]: boxed literal has no discriminant".to_string()
+                })?;
+                let selected = NativeExpr::ManagedOperation {
+                    encoded: Arc::from(encode_managed_variant_is_operation(semantic, discriminant)),
+                    args: vec![value.clone()],
+                };
+                let payload = project(value, semantic, 0, kind)?;
+                let mut plan = pattern_plan(pattern, payload, kind, None, constructors, depth)?;
+                plan.predicate = bool_and(selected, plan.predicate);
+                return Ok(plan);
+            }
+        }
     }
     match pattern {
         CorePattern::Wildcard => Ok(always()),

@@ -1,7 +1,7 @@
 module std.binary.BinaryTest.
 
-import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_shape}.
-import std.collections.List.
+import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
@@ -1057,5 +1057,71 @@ pub split_protocol_header_rejects_invalid_shapes_before_slicing(): Bool ->
 pub decode_exact_rejects_trailing_payload(): Bool ->
     case decode_exact(uint_codec(3, BigEndian), BitString.from_uint_be(182, 8)) {
         Err(reason) -> assert_equal(TrailingPayload, reason);
+        _ -> false
+    }.
+
+@test
+pub protocol_field_helpers_preserve_order_width_and_uniqueness(): Bool ->
+    let length = protocol_field("length", make_uint(8));
+    let body = protocol_field("body", make_byte_span(2));
+    let fields = copy_protocol_fields([length, body], List[ProtocolField]());
+    when {
+        Ok(false) <- validate_protocol_field([body], length, Map[String, Bool](), false);
+        Err(DuplicateField) <- validate_protocol_field([length], length, Map[String, Bool](), false);
+        [first, second] <- fields
+    } else {
+        _ -> false
+    };
+    first.name == "length" and second.name == "body" and protocol_shape_fixed_bits(fields, 8) == 32.
+
+@test
+pub integer_field_helpers_roundtrip_signed_and_unsigned_wire_bytes(): Bool ->
+    let wire = Bytes.from_list([254]);
+    let empty = BitString.from_bytes(Bytes.from_list([]), 0);
+    when {
+        Ok(signed) <- decode_protocol_integer([], BigEndian, wire, 0, List[DecodedField](), "n", 8, true);
+        Ok(unsigned) <- decode_protocol_integer([], BigEndian, wire, 0, List[DecodedField](), "n", 8, false);
+        Ok(left) <- encode_protocol_int([], BigEndian, signed, empty, true, "n", 8);
+        Ok(right) <- encode_protocol_uint([], BigEndian, unsigned, empty, true, "n", 8);
+        Some(254) <- unsigned.decoded_protocol_value("n");
+        None <- signed.decoded_protocol_value("absent")
+    } else {
+        _ -> false
+    };
+    signed.decoded_protocol_int_value("n") == Some(-2) and left == wire and right == wire.
+
+@test
+pub bit_and_byte_field_helpers_respect_offsets_and_alignment(): Bool ->
+    let wire = Bytes.from_list([1, 165]);
+    let empty = BitString.from_bytes(Bytes.from_list([]), 0);
+    when {
+        Ok(bits) <- decode_protocol_bits([], BigEndian, wire, 8, List[DecodedField](), "data", 8);
+        Ok(bytes) <- decode_protocol_bytes([], BigEndian, wire, 8, List[DecodedField](), "data", 1);
+        Err(InvalidAlignment) <- decode_protocol_bytes([], BigEndian, wire, 1, List[DecodedField](), "data", 1);
+        Ok(left) <- encode_protocol_bits([], BigEndian, bits, empty, true, "data", 8);
+        Ok(right) <- encode_protocol_bytes([], BigEndian, bytes, empty, true, "data", 1)
+    } else {
+        _ -> false
+    };
+    left == Bytes.from_list([165]) and right == left.
+
+@test
+pub nested_integer_pattern_checks_the_decoded_value_kind(): Bool ->
+    let wire = Bytes.from_list([254]);
+    let fields =
+        [
+            decoded_bytes_field("bytes", wire),
+            decoded_int_field("other", 255),
+            decoded_int_field("number", 254),
+        ];
+    let decoded = decoded_protocol(fields, Bytes.from_list([]));
+    matches_integer(decoded, "number")
+        and not matches_integer(decoded, "other")
+        and not matches_integer(decoded, "bytes")
+        and not matches_integer(decoded, "absent").
+
+matches_integer(decoded: DecodedProtocol, name: String): Bool ->
+    case decoded.decoded_protocol_value(name) {
+        Some(254) -> true;
         _ -> false
     }.

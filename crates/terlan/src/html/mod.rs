@@ -38,8 +38,7 @@ pub(crate) use parser::is_html_void_element;
     feature = "native-codegen",
     feature = "editor-lsp"
 ))]
-pub(crate) use parser::parse_html_output_nodes;
-pub(crate) use parser::parse_inline_template;
+pub(crate) use parser::{parse_html_output_nodes, parse_inline_template};
 pub use parser::{
     parse_html_template, parse_markdown, parse_markdown_template, parse_template, validate_css,
     validate_html_output,

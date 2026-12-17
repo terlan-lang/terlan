@@ -1,4 +1,4 @@
-use super::{add_route_parameters, item_route_parameter};
+use super::hyper_routes::{add_route_parameters, item_route_parameter};
 
 #[test]
 fn baseline_routes_parse_dynamic_parameters() {

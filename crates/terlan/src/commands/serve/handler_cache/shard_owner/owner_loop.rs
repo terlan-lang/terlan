@@ -814,7 +814,7 @@ pub(super) fn drain_route(
             let result = execute_interval(telemetry, &lease, || {
                 validate_live_route(routes, route, owner).and_then(|()| {
                     shard
-                        .resume_capability_call(owner, suspension, wait, outcome)
+                        .resume_capability_call(owner, *suspension, wait, outcome)
                         .and_then(|execution| {
                             advance_slice(shard, owner, execution, timers.observed_tick())
                         })

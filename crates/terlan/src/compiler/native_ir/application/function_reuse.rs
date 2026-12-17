@@ -187,7 +187,7 @@ pub(super) fn environment_keys<'a>(
         environments
             .values()
             .flat_map(|environment| environment.2.values()),
-        |ty| digest(ty),
+        digest,
     )?;
     // Every module depends on the qualified declarations. Hash that table
     // once, then combine its digest with the module's private bindings.

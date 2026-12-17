@@ -4,4 +4,4 @@ version = "0.0.1"
 
 [build]
 source_roots = ["src"]
-artifact = "beam-thin"
+artifact = "terlan-vm"

@@ -16,6 +16,10 @@ use serde::Serialize;
 mod binary_protocol;
 mod hardware;
 mod http_aot_performance;
+#[cfg(test)]
+mod hyper_baseline_test;
+#[cfg(test)]
+mod hyper_routes;
 mod managed_heap;
 mod persistent_actor;
 mod runtime_workloads;

@@ -233,6 +233,12 @@ pub fn validate_css(
 }
 
 /// Parse an embedded template without applying filename or file-header rules.
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) fn parse_inline_template(
     body: &str,
     path: &Path,
@@ -277,6 +283,12 @@ pub(crate) fn parse_inline_template(
     })
 }
 
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 fn visit_slots(nodes: &mut [HtmlNode], visit: &mut impl FnMut(&mut HtmlSlot)) {
     for node in nodes {
         match node {

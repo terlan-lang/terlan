@@ -20,9 +20,9 @@ use http_json_payload::{BenchmarkJsonPayload, MAX_BENCHMARK_JSON_BODY_BYTES};
 
 const MAX_BENCHMARK_BODY_BYTES: usize = 1_048_576;
 
-#[cfg(test)]
-#[path = "hyper_baseline_test.rs"]
-mod test;
+#[path = "hyper_routes.rs"]
+mod hyper_routes;
+use hyper_routes::{add_route_parameters, item_route_parameter};
 
 fn main() {
     let port = env::args()
@@ -142,20 +142,6 @@ async fn handle(request: Request<Incoming>) -> Result<Response<Full<Bytes>>, Inf
         _ => text_response(StatusCode::NOT_FOUND, b"not-found".to_vec()),
     };
     Ok(response)
-}
-
-fn add_route_parameters(path: &str) -> Option<(i64, i64)> {
-    let route = path.strip_prefix("/api/add/")?;
-    let (left, right) = route.split_once('/')?;
-    if right.contains('/') {
-        return None;
-    }
-    Some((left.parse().ok()?, right.parse().ok()?))
-}
-
-fn item_route_parameter(path: &str) -> Option<&str> {
-    let id = path.strip_prefix("/api/items/")?;
-    (!id.is_empty() && !id.contains('/')).then_some(id)
 }
 
 fn header(request: &Request<Incoming>, name: &str) -> String {

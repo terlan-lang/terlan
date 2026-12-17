@@ -568,14 +568,15 @@ fn validate_fixture(
         Path::new("case.toml"),
     ];
     for file in &fixture.files {
+        let root_test = file.path.components().count() == 1
+            && file.path.to_string_lossy().ends_with("_test.terl");
         let safe = !file.path.as_os_str().is_empty()
             && file
                 .path
                 .components()
                 .all(|component| matches!(component, Component::Normal(_)))
             && !reserved.contains(&file.path.as_path())
-            && !(file.path.components().count() == 1
-                && file.path.to_string_lossy().ends_with("_test.terl"));
+            && !root_test;
         if !safe || !paths.insert(file.path.clone()) {
             return Err(format!(
                 "invalid or duplicate generated fixture path `{}`",
