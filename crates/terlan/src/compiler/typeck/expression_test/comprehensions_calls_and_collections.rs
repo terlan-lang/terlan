@@ -199,6 +199,33 @@ pub inc_all(values: List[Int]): List[Int] ->\n\
     );
 }
 
+#[test]
+fn local_arity_errors_point_at_the_call_and_account_for_defaults() {
+    for (call, expected) in [
+        ("row(1)", "expected 2 arguments, found 1"),
+        ("row(1, 2, 3)", "expected 2 arguments, found 3"),
+        ("pick()", "expected 1 or 2 or 3 arguments, found 0"),
+    ] {
+        let source = format!(
+            "module local_arity.\nrow(x: Int, y: Int): Bool -> x == y.\n\
+             pick(x: Int): Bool -> x == 1.\n\
+             pick(x: Int, y: Int, z: Int = 0): Bool -> x == y + z.\n\
+             pub check(): Bool -> {call}.\n"
+        );
+        let diagnostics = check_syntax_output(&source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        let error = &diagnostics[0];
+        assert!(error.message.contains(expected), "{diagnostics:?}");
+        assert_eq!(&source[error.span.start..error.span.end], call);
+        let valid = source.replace(
+            call,
+            "row(1, 1) and pick(1) and pick(1, 1) and pick(1, 1, 0)",
+        );
+        let diagnostics = check_syntax_output(&valid);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+}
+
 /// Verifies imported overloads resolve by argument type.
 ///
 /// Inputs:

@@ -165,7 +165,14 @@ pub(super) fn infer_syntax_local_call(
         }
     }
 
-    if is_removed_implicit_builtin_call(function_name, arg_types.len()) {
+    // A name can denote several local overloads. Check their accepted counts
+    // only after imports, exact calls and omitted defaults have been resolved.
+    if let Some(message) = local_arity_error(function_name, arg_types.len(), ctx) {
+        errors.push(spanned_expression_error(
+            arguments.call.span.into(),
+            message,
+        ));
+    } else if is_removed_implicit_builtin_call(function_name, arg_types.len()) {
         errors.push(format!(
             "`{function_name}/{}` is not part of the implicit prelude; import or define it explicitly",
             arg_types.len()
@@ -173,6 +180,31 @@ pub(super) fn infer_syntax_local_call(
     }
 
     Type::Dynamic
+}
+
+fn local_arity_error(name: &str, supplied: usize, ctx: &ExprInferContext) -> Option<String> {
+    let mut accepted = std::collections::BTreeSet::new();
+    for ((candidate, _), symbol) in ctx.local_fns {
+        if candidate == name && !symbol.receiver_method {
+            accepted.extend(local_function_arities(symbol));
+        }
+    }
+    if accepted.is_empty() || accepted.contains(&supplied) {
+        return None;
+    }
+    let counts = accepted
+        .into_iter()
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(" or ");
+    let noun = if counts == "1" {
+        "argument"
+    } else {
+        "arguments"
+    };
+    Some(format!(
+        "wrong arity for `{name}`: expected {counts} {noun}, found {supplied}"
+    ))
 }
 
 /// Selects a local function symbol that accepts a default-aware call arity.
@@ -196,33 +228,21 @@ fn local_function_symbol_accepting_call<'a>(
     ctx: &'a ExprInferContext<'_>,
 ) -> Option<&'a FunctionSymbol> {
     let mut matches = ctx.local_fns.iter().filter_map(|((name, _arity), symbol)| {
-        (name == function_name && local_function_symbol_accepts_arity(symbol, supplied_arity))
+        (name == function_name && local_function_arities(symbol).contains(&supplied_arity))
             .then_some(symbol)
     });
     let first = matches.next()?;
     matches.next().is_none().then_some(first)
 }
 
-/// Checks whether one local function symbol accepts a supplied arity.
-///
-/// Inputs:
-/// - `symbol`: resolved local function metadata.
-/// - `supplied_arity`: number of call-site arguments.
-///
-/// Output:
-/// - `true` when supplied arguments cover all required parameters and do not
-///   exceed the full declaration arity.
-///
-/// Transformation:
-/// - Counts parameters with no default as required and compares that arity
-///   range with the call-site arity.
-fn local_function_symbol_accepts_arity(symbol: &FunctionSymbol, supplied_arity: usize) -> bool {
+/// Required parameters set the lower bound. Defaults make the rest optional.
+fn local_function_arities(symbol: &FunctionSymbol) -> std::ops::RangeInclusive<usize> {
     let required = symbol
         .params
         .iter()
         .filter(|param| param.default_text.is_none())
         .count();
-    supplied_arity >= required && supplied_arity <= symbol.params.len()
+    required..=symbol.params.len()
 }
 
 /// Validates that default-aware local calls do not omit required parameters.
