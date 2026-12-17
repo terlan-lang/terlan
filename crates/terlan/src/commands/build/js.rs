@@ -12,8 +12,7 @@ use crate::commands::emit_js::target_contract::{
     JS_TARGET_PROFILE_FILE,
 };
 use crate::commands::emit_js::{
-    emit_core_module_to_typescript_declarations_at, emit_core_module_with_template_runtime,
-    validate_js_module_with_oxc,
+    emit_core_module_to_typescript_declarations_at, validate_js_module_with_oxc, JsLinker,
 };
 use crate::formal_pipeline::CheckedSyntaxModuleArtifacts;
 use crate::support::read_file;
@@ -69,7 +68,14 @@ pub(super) fn run_js_build(args: &BuildArgs, state: &CliState, profile: TargetPr
         return run_js_directory_build(source_path, &js_state, contract, args.declarations);
     }
 
-    match build_one_js_source_artifact(&args.path, &js_state, contract, args.declarations) {
+    let mut linker = JsLinker::new(profile, js_state.cache_dir.as_deref());
+    match build_one_js_source_artifact(
+        &args.path,
+        &js_state,
+        contract,
+        args.declarations,
+        &mut linker,
+    ) {
         Ok(Some(artifact)) => write_js_manifest_or_exit(
             &js_build_root(&js_state),
             contract,
@@ -403,6 +409,7 @@ fn build_js_source_artifacts(
     emit_declarations: bool,
     has_browser_static_assets: bool,
 ) -> Result<(Vec<JsModuleArtifact>, Vec<WebRouteSourceArtifact>), BuildOneError> {
+    let mut linker = JsLinker::new(contract.profile, state.cache_dir.as_deref());
     let mut artifacts = Vec::new();
     let mut route_sources = Vec::new();
     for file in files {
@@ -425,6 +432,7 @@ fn build_js_source_artifacts(
             state,
             contract,
             emit_declarations,
+            &mut linker,
         ) {
             Ok(Some(artifact)) => artifacts.push(artifact),
             Ok(None) => {}
@@ -461,6 +469,7 @@ fn build_one_js_source_artifact(
     state: &CliState,
     contract: JsTargetContract,
     emit_declarations: bool,
+    linker: &mut JsLinker<'_>,
 ) -> Result<Option<JsModuleArtifact>, BuildOneError> {
     let source = read_file(path).map_err(|error| BuildOneError::Message(error.to_string()))?;
     let target_profile_options = js_target_profile_check_options(state.target_profile);
@@ -491,7 +500,7 @@ fn build_one_js_source_artifact(
         return Ok(None);
     }
 
-    write_js_module_artifact(path, &compiled, state, contract, emit_declarations)
+    write_js_module_artifact(path, &compiled, state, contract, emit_declarations, linker)
         .map(Some)
         .map_err(BuildOneError::Message)
 }
@@ -540,8 +549,9 @@ fn write_js_module_artifact(
     state: &CliState,
     contract: JsTargetContract,
     emit_declarations: bool,
+    linker: &mut JsLinker<'_>,
 ) -> Result<JsModuleArtifact, String> {
-    let js = emit_release_js_module(source_path, compiled, contract, state.cache_dir.as_deref())?;
+    let js = emit_release_js_module(source_path, compiled, contract, linker)?;
     validate_release_js_module(source_path, compiled, contract, &js)?;
     let asset_imports =
         collect_syntax_asset_imports(&compiled.syntax_output, Path::new(source_path))?;
@@ -598,14 +608,12 @@ pub(super) fn emit_release_js_module(
     source_path: &str,
     compiled: &CheckedSyntaxModuleArtifacts,
     contract: JsTargetContract,
-    cache_dir: Option<&Path>,
+    linker: &mut JsLinker<'_>,
 ) -> Result<String, String> {
-    emit_core_module_with_template_runtime(
+    linker.emit(
         &compiled.core,
         &compiled.syntax_output,
         Path::new(source_path),
-        contract.profile,
-        cache_dir,
     )?
     .ok_or_else(|| {
         format!(

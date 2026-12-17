@@ -18,73 +18,109 @@ pub(super) fn link_libraries(
     root: &CoreModule,
     source_path: &Path,
 ) -> Result<CoreModule, SourceLinkError> {
-    link_libraries_with_profile(
-        root,
-        source_path,
+    JsLinker::new(
         crate::validation::target_profile::TargetProfile::JsShared,
         None,
     )
+    .link(root, source_path)
 }
 
-/// Links source providers using the application's selected platform profile.
-pub(super) fn link_libraries_with_profile(
-    root: &CoreModule,
-    source_path: &Path,
+/// One directory build has one profile, registry and interface directory.
+/// Only unlinked provider cores are shared. Each root still performs its own
+/// import resolution, specialization and reachability analysis.
+pub(crate) struct JsLinker<'a> {
     profile: crate::validation::target_profile::TargetProfile,
-    cache_dir: Option<&Path>,
-) -> Result<CoreModule, SourceLinkError> {
-    let mut summaries = crate::formal_pipeline::LinkInterfaces::default();
-    let mut cores = vec![root.clone()];
-    super::js_bindings::materialize(&mut cores[0]);
-    let mut seen = BTreeSet::from([root.module.clone()]);
-    let mut pending = root
-        .imports
-        .iter()
-        .map(|import| import.module.clone())
-        .collect::<VecDeque<_>>();
-    while let Some(module) = pending.pop_front() {
-        if !seen.insert(module.clone()) {
-            continue;
+    cache_dir: Option<&'a Path>,
+    summaries: crate::formal_pipeline::LinkInterfaces,
+    bindings: BTreeMap<std::path::PathBuf, (String, CoreModule)>,
+    source_bytes: usize,
+}
+
+impl<'a> JsLinker<'a> {
+    pub(crate) fn new(
+        profile: crate::validation::target_profile::TargetProfile,
+        cache_dir: Option<&'a Path>,
+    ) -> Self {
+        Self {
+            profile,
+            cache_dir,
+            summaries: crate::formal_pipeline::LinkInterfaces::project_roots(),
+            bindings: BTreeMap::new(),
+            source_bytes: 0,
         }
-        let Some(path) =
-            crate::commands::source_libraries::imported_std_source_path(&module, source_path)
-        else {
-            continue;
-        };
-        let source = std::fs::read_to_string(&path).map_err(|source| SourceLinkError::Read {
-            path: path.clone(),
+    }
+
+    fn provider(&mut self, module: &str, path: &Path) -> Result<CoreModule, SourceLinkError> {
+        let source = std::fs::read_to_string(path).map_err(|source| SourceLinkError::Read {
+            path: path.to_owned(),
             source,
         })?;
+        if let Some((original, core)) = self.bindings.get(path) {
+            if core.module == module && *original == source {
+                return Ok(core.clone());
+            }
+            self.source_bytes -= original.len();
+            self.bindings.remove(path);
+        }
         let mut compiled = crate::formal_pipeline::compile_syntax_module_with_interface_graph(
             &path.to_string_lossy(),
             &source,
             crate::DiagnosticFormat::default(),
-            crate::formal_pipeline::InterfaceInputs::linked(cache_dir, &mut summaries),
+            crate::formal_pipeline::InterfaceInputs::linked(self.cache_dir, &mut self.summaries),
             crate::validation::native_policy::NativePolicy::default(),
-            profile,
+            self.profile,
             Default::default(),
         )
         .map_err(|_| SourceLinkError::Compile {
-            module: module.clone(),
+            module: module.to_owned(),
         })?;
         if compiled.core.module != module {
             return Err(SourceLinkError::ModuleMismatch {
-                expected: module,
+                expected: module.to_owned(),
                 actual: compiled.core.module,
             });
         }
         super::js_bindings::materialize(&mut compiled.core);
-        pending.extend(
-            compiled
-                .core
-                .imports
-                .iter()
-                .map(|import| import.module.clone()),
-        );
-        cores.push(compiled.core);
+        // Keep handwritten application bodies out of the binding cache.
+        if super::js_bindings::is_binding_module(module)
+            && self.source_bytes + source.len() <= 16 * 1024 * 1024
+            && self.bindings.len() < 4096
+        {
+            self.source_bytes += source.len();
+            self.bindings
+                .insert(path.to_owned(), (source, compiled.core.clone()));
+        }
+        Ok(compiled.core)
     }
-    summaries.report();
-    link_cores(cores)
+
+    pub(super) fn link(
+        &mut self,
+        root: &CoreModule,
+        source_path: &Path,
+    ) -> Result<CoreModule, SourceLinkError> {
+        let mut lookup = crate::commands::source_libraries::SourceLookup::new(source_path);
+        let mut cores = vec![root.clone()];
+        super::js_bindings::materialize(&mut cores[0]);
+        let mut seen = BTreeSet::from([root.module.clone()]);
+        let mut pending = root
+            .imports
+            .iter()
+            .map(|import| import.module.clone())
+            .collect::<VecDeque<_>>();
+        while let Some(module) = pending.pop_front() {
+            if !seen.insert(module.clone()) {
+                continue;
+            }
+            let Some(path) = lookup.resolve(&module) else {
+                continue;
+            };
+            let provider = self.provider(&module, &path)?;
+            pending.extend(provider.imports.iter().map(|import| import.module.clone()));
+            cores.push(provider);
+        }
+        self.summaries.report();
+        link_cores(cores)
+    }
 }
 
 fn link_cores(mut cores: Vec<CoreModule>) -> Result<CoreModule, SourceLinkError> {

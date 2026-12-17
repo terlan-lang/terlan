@@ -14,6 +14,7 @@ mod float_format;
 mod js_bindings;
 mod oxc_backend;
 mod source_linking;
+pub(crate) use source_linking::JsLinker;
 mod std_core_string_intrinsics;
 mod tail_recursion;
 pub(crate) mod target_contract;
@@ -39,35 +40,49 @@ pub(crate) fn emit_core_module_with_template_runtime(
     profile: crate::validation::target_profile::TargetProfile,
     cache_dir: Option<&Path>,
 ) -> Result<Option<String>, String> {
-    let mut linked =
-        source_linking::link_libraries_with_profile(core, source_path, profile, cache_dir)
+    JsLinker::new(profile, cache_dir).emit(core, syntax, source_path)
+}
+
+impl JsLinker<'_> {
+    pub(crate) fn emit(
+        &mut self,
+        core: &crate::terlan_typeck::CoreModule,
+        syntax: &crate::terlan_syntax::SyntaxModuleOutput,
+        source_path: &Path,
+    ) -> Result<Option<String>, String> {
+        let mut linked = self
+            .link(core, source_path)
             .map_err(|error| error.to_string())?;
-    let bindings = js_bindings::lower(&mut linked).map_err(|error| error.to_string())?;
-    let core = &linked;
-    let module_source = if let Some(source) = tail_recursion::emit_stack_safe_tail_module(core) {
-        oxc_backend::emit_js_with_oxc_codegen(&source)?
-    } else {
-        oxc_backend::emit_core_module_with_direct_oxc_ast_diagnostic(core).map_err(|reason| {
-            if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
-                eprintln!("[js unsupported linked core] {}", core.contract_text());
-            }
-            format!(
-                "error[{}]: {reason}",
-                target_contract::JS_UNSUPPORTED_FEATURE_CODE
-            )
-        })?
-    };
-    let runtime_source = format!(
-        "{}\n{}\n{}",
-        bindings,
-        template_runtime::emit_template_runtime(syntax, source_path, core)?,
-        template_runtime::emit_structured_artifact_runtime(syntax, source_path)?
-    );
-    if runtime_source.is_empty() {
-        return Ok(Some(module_source));
+        let bindings = js_bindings::lower(&mut linked).map_err(|error| error.to_string())?;
+        let core = &linked;
+        let module_source = if let Some(source) = tail_recursion::emit_stack_safe_tail_module(core)
+        {
+            oxc_backend::emit_js_with_oxc_codegen(&source)?
+        } else {
+            oxc_backend::emit_core_module_with_direct_oxc_ast_diagnostic(core).map_err(
+                |reason| {
+                    if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
+                        eprintln!("[js unsupported linked core] {}", core.contract_text());
+                    }
+                    format!(
+                        "error[{}]: {reason}",
+                        target_contract::JS_UNSUPPORTED_FEATURE_CODE
+                    )
+                },
+            )?
+        };
+        let runtime_source = format!(
+            "{}\n{}\n{}",
+            bindings,
+            template_runtime::emit_template_runtime(syntax, source_path, core)?,
+            template_runtime::emit_structured_artifact_runtime(syntax, source_path)?
+        );
+        if runtime_source.is_empty() {
+            return Ok(Some(module_source));
+        }
+        let combined = format!("{runtime_source}\n{module_source}");
+        oxc_backend::emit_js_with_oxc_codegen(&combined).map(Some)
     }
-    let combined = format!("{runtime_source}\n{module_source}");
-    oxc_backend::emit_js_with_oxc_codegen(&combined).map(Some)
 }
 
 /// Executes the `emit-js` CLI command.

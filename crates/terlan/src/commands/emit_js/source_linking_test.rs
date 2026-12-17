@@ -3,6 +3,37 @@
 use super::*;
 
 #[test]
+fn shared_binding_cores_are_isolated_and_rechecked_after_edits() {
+    use crate::validation::target_profile::TargetProfile;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Document.terl");
+    let module = "std.js.Dom.Document";
+    let mut linker = JsLinker::new(TargetProfile::JsBrowser, None);
+    let source = "module std.js.Dom.Document. pub opaque type Document.";
+    std::fs::write(&path, source).unwrap();
+    let mut first = linker.provider(module, &path).unwrap();
+    assert_eq!(linker.source_bytes, source.len());
+    first.types.clear();
+    let second = linker.provider(module, &path).unwrap();
+    assert_eq!(second.types.len(), 1);
+    assert_eq!(linker.source_bytes, source.len());
+    assert!(matches!(
+        linker.provider("other.Document", &path),
+        Err(SourceLinkError::ModuleMismatch { .. })
+    ));
+    linker.provider(module, &path).unwrap();
+    std::fs::write(&path, "invalid source").unwrap();
+    assert!(matches!(
+        linker.provider(module, &path),
+        Err(SourceLinkError::Compile { .. })
+    ));
+    assert_eq!(linker.source_bytes, 0);
+    std::fs::write(&path, "module project.Local. pub read(): Int -> 2.").unwrap();
+    linker.provider("project.Local", &path).unwrap();
+    assert!(linker.bindings.is_empty());
+}
+
+#[test]
 fn source_library_failures_preserve_phase_and_io_cause() {
     use std::error::Error;
     let root = tempfile::tempdir().unwrap();
@@ -273,12 +304,11 @@ fn source_linker_retains_cached_interfaces_for_transitive_project_imports() {
         crate::validation::target_profile::TargetProfile::JsShared,
     )
     .expect("compile project consumer");
-    let linked = link_libraries_with_profile(
-        &compiled.core,
-        &path,
+    let linked = JsLinker::new(
         crate::validation::target_profile::TargetProfile::JsShared,
         Some(&cache),
     )
+    .link(&compiled.core, &path)
     .expect("link transitive project sources using the same interfaces");
     assert_js_check(&linked);
 }
