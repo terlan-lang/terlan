@@ -65,9 +65,9 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
             core_host_array_argument(expr).or_else(|| core_cast_expr_from_syntax(expr))
         }
         SyntaxExprKind::UnaryOp => core_unary_op_expr_from_syntax(expr),
-        SyntaxExprKind::Call if expr.remote.is_some() => core_checked_receiver_call(expr)
-            .or_else(|| core_intrinsic_call_expr_from_syntax(expr))
-            .or_else(|| core_remote_call_expr_from_syntax(expr)),
+        SyntaxExprKind::Call if expr.remote.is_some() => {
+            core_checked_receiver_call(expr).or_else(|| core_remote_call_expr_from_syntax(expr))
+        }
         SyntaxExprKind::Call if expr.remote.is_none() => core_checked_receiver_call(expr)
             .or_else(|| core_syntax_mutable_receiver_call_expr_from_syntax(expr))
             .or_else(|| core_intrinsic_call_expr_from_syntax(expr))

@@ -67,6 +67,12 @@ pub(super) fn core_remote_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Opti
         .iter()
         .map(core_expr_from_syntax)
         .collect::<Option<Vec<_>>>()?;
+    let args = match super::super::core_intrinsic_lowering::core_remote_intrinsic_or_args(
+        expr, &module, &function, args,
+    ) {
+        Ok(call) => return Some(call),
+        Err(args) => args,
+    };
     if starts_with_ascii_uppercase(&function) {
         let identity = format!("{module}.{function}");
         Some(CoreExpr::ConstructorCall {

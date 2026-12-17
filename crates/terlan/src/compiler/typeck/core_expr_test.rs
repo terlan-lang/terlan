@@ -3,6 +3,46 @@ use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
 #[test]
+fn nested_ordinary_calls_keep_each_argument_once() {
+    // Both call paths used to lower the entire argument subtree again
+    // after intrinsic selection failed, doubling work at each level.
+    let mut body = "7".to_owned();
+    for _ in 0..16 {
+        body = format!("wrap(Math.inc({body}))");
+    }
+    let source = format!("module nested_calls. pub read(): Int -> {body}.");
+    let syntax = parse_module_as_syntax_output(&source).unwrap();
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let mut current = core.functions[0].clauses[0]
+        .body
+        .core_expr
+        .as_ref()
+        .unwrap();
+    for _ in 0..16 {
+        let CoreExpr::Call { function, args, .. } = current else {
+            panic!("expected local call")
+        };
+        assert_eq!(function, "wrap");
+        let [CoreExpr::RemoteCall {
+            module,
+            function,
+            args,
+            ..
+        }] = args.as_slice()
+        else {
+            panic!("expected one remote argument")
+        };
+        assert_eq!((module.as_str(), function.as_str()), ("Math", "inc"));
+        let [argument] = args.as_slice() else {
+            panic!("expected one local argument")
+        };
+        current = argument;
+    }
+    assert_eq!(current, &CoreExpr::Int(7));
+}
+
+#[test]
 fn syntax_output_lowering_to_core_marks_remote_call_proof_model_required() {
     let module = parse_module_as_syntax_output(
         "\

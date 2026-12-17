@@ -24,25 +24,10 @@ use registry::core_runtime_capability;
 pub(crate) use registry::core_typed_receiver_intrinsic;
 use return_types::core_runtime_capability_return_type;
 
-/// Converts a syntax-output call into a compiler-owned intrinsic call when selected.
-///
-/// Inputs:
-/// - `expr`: syntax-output call expression.
-///
-/// Output:
-/// - `Some(CoreExpr::Intrinsic)` for currently selected intrinsic-backed
-///   `std.core` operations with matching call shape and arity.
-/// - `None` for non-intrinsic calls, unsupported operations, malformed call
-///   shapes, or unsupported argument expressions.
-///
-/// Transformation:
-/// - Accepts both module-shaped primitive calls such as
-///   `std.core.String.contains(value, pattern)` and receiver-shaped primitive
-///   calls such as `value.contains(pattern)`, then replaces either spelling
-///   with the same backend-neutral intrinsic identity.
-pub(crate) fn core_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    core_remote_intrinsic_call_expr_from_syntax(expr)
-        .or_else(|| core_receiver_intrinsic_call_expr_from_syntax(expr))
+/// Select local primitives and receiver intrinsics before ordinary calls.
+/// Qualified calls share argument lowering with remote functions.
+pub(super) fn core_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
+    core_receiver_intrinsic_call_expr_from_syntax(expr)
         .or_else(|| core_local_intrinsic_call_expr_from_syntax(expr))
 }
 
@@ -137,97 +122,64 @@ fn core_local_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option
         SyntaxExprKind::Var | SyntaxExprKind::Atom => callee.text.as_deref()?,
         _ => return None,
     };
-    let args = args
-        .iter()
-        .map(core_expr_from_syntax)
-        .collect::<Option<Vec<_>>>()?;
-    if function == "String" && args.len() == 1 {
-        return Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
-            id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ValueToString),
-            args,
-            return_type: CoreType::String,
-            effects: core_pure_effect_set(),
-            span: expr.span.into(),
-        }));
-    }
-    if args.len() == 1 {
-        let intrinsic = match function {
-            "Bool" => Some(CorePrimitiveIntrinsic::BoolFromString),
-            "Int" => Some(CorePrimitiveIntrinsic::IntFromString),
-            "Float" => Some(CorePrimitiveIntrinsic::FloatFromString),
-            _ => None,
-        };
-        if let Some(intrinsic) = intrinsic {
-            return Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
-                return_type: core_primitive_intrinsic_return_type(&intrinsic),
-                id: CoreIntrinsicId::Primitive(intrinsic),
-                args,
-                effects: core_pure_effect_set(),
-                span: expr.span.into(),
-            }));
-        }
-    }
-    core_intrinsic_expr_from_parts("std.core.Type", function, args, expr.span.into())
+    // Decide before descending. Walking the arguments of a non-intrinsic
+    // here and again in ordinary call lowering doubles work at each level.
+    let intrinsic = match (function, args.len()) {
+        ("String", 1) => CorePrimitiveIntrinsic::ValueToString,
+        ("Bool", 1) => CorePrimitiveIntrinsic::BoolFromString,
+        ("Int", 1) => CorePrimitiveIntrinsic::IntFromString,
+        ("Float", 1) => CorePrimitiveIntrinsic::FloatFromString,
+        _ => core_primitive_intrinsic("std.core.Type", function, args.len())?,
+    };
+    Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
+        return_type: core_primitive_intrinsic_return_type(&intrinsic),
+        effects: core_primitive_intrinsic_effects(&intrinsic),
+        id: CoreIntrinsicId::Primitive(intrinsic),
+        args: args
+            .iter()
+            .map(core_expr_from_syntax)
+            .collect::<Option<_>>()?,
+        span: expr.span.into(),
+    }))
 }
 
-/// Converts a remote syntax-output call into a compiler-owned intrinsic call.
-///
-/// Inputs:
-/// - `expr`: syntax-output call expression with a remote module path.
-///
-/// Output:
-/// - `Some(CoreExpr::Intrinsic)` for selected `std.core` primitive operations.
-/// - `None` for local calls, malformed callees, unsupported operations,
-///   mismatched arity, or unsupported argument expressions.
-///
-/// Transformation:
-/// - Replaces a source-level `std.core.*` API function call with a stable
-///   CoreIR intrinsic id while preserving argument order, return type, effects,
-///   and source span.
-fn core_remote_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    if !matches!(expr.kind, SyntaxExprKind::Call) {
-        return None;
-    }
-
-    let module = expr.remote.as_deref()?;
-    let (callee, args) = expr.children.split_first()?;
-    let function = match core_expr_from_syntax(callee)? {
-        CoreExpr::Atom(function) | CoreExpr::Var(function) => function,
-        _ => return None,
+/// Typed intrinsics take precedence over the primitive registry. Preserve
+/// the arguments for ordinary remote calls when neither selects this name.
+pub(super) fn core_remote_intrinsic_or_args(
+    expr: &SyntaxExprOutput,
+    module: &str,
+    function: &str,
+    args: Vec<CoreExpr>,
+) -> Result<CoreExpr, Vec<CoreExpr>> {
+    let types = &expr.type_args;
+    let span = expr.span.into();
+    let typed = match module {
+        "std.vm.Process" => core_typed_process_intrinsic_expr_from_parts(
+            module,
+            function,
+            types,
+            args.clone(),
+            span,
+        ),
+        "std.core.Memory" => {
+            core_typed_memory_intrinsic_expr_from_parts(module, function, types, args.clone(), span)
+        }
+        "std.vm.Message" => {
+            core_typed_message_expr_from_parts(module, function, types, args.clone())
+        }
+        _ if args.is_empty() => core_typed_collection_intrinsic_expr_from_parts(
+            module,
+            function,
+            types,
+            Vec::new(),
+            span,
+        ),
+        _ => None,
     };
-    let args = args
-        .iter()
-        .map(core_expr_from_syntax)
-        .collect::<Option<Vec<_>>>()?;
-    core_typed_process_intrinsic_expr_from_parts(
-        module,
-        function.as_str(),
-        &expr.type_args,
-        args.clone(),
-        expr.span.into(),
-    )
-    .or_else(|| {
-        core_typed_memory_intrinsic_expr_from_parts(
-            module,
-            function.as_str(),
-            &expr.type_args,
-            args.clone(),
-            expr.span.into(),
-        )
-    })
-    .or_else(|| {
-        core_typed_message_expr_from_parts(module, function.as_str(), &expr.type_args, args.clone())
-    })
-    .or_else(|| {
-        core_typed_collection_intrinsic_expr_from_parts(
-            module,
-            function.as_str(),
-            &expr.type_args,
-            args.clone(),
-            expr.span.into(),
-        )
-    })
-    .or_else(|| core_intrinsic_expr_from_parts(module, function.as_str(), args, expr.span.into()))
+    match typed {
+        Some(call) => Ok(call),
+        None => intrinsic_or_args(module, function, args, span),
+    }
 }
 
 /// Lowers explicitly typed collection constructors without erasing their
@@ -539,11 +491,20 @@ pub(crate) fn core_intrinsic_expr_from_parts(
     args: Vec<CoreExpr>,
     span: Span,
 ) -> Option<CoreExpr> {
+    intrinsic_or_args(module, function, args, span).ok()
+}
+
+fn intrinsic_or_args(
+    module: &str,
+    function: &str,
+    args: Vec<CoreExpr>,
+    span: Span,
+) -> Result<CoreExpr, Vec<CoreExpr>> {
     if let Some(intrinsic) = core_primitive_intrinsic(module, function, args.len()) {
         let return_type = core_primitive_intrinsic_return_type(&intrinsic);
         let effects = core_primitive_intrinsic_effects(&intrinsic);
 
-        return Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
+        return Ok(CoreExpr::Intrinsic(CoreIntrinsicCall {
             id: CoreIntrinsicId::Primitive(intrinsic),
             args,
             return_type,
@@ -552,9 +513,11 @@ pub(crate) fn core_intrinsic_expr_from_parts(
         }));
     }
 
-    let capability = core_runtime_capability(module, function, args.len())?;
+    let Some(capability) = core_runtime_capability(module, function, args.len()) else {
+        return Err(args);
+    };
     let return_type = core_runtime_capability_return_type(&capability);
-    Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
+    Ok(CoreExpr::Intrinsic(CoreIntrinsicCall {
         id: CoreIntrinsicId::Runtime(capability),
         args,
         return_type,
