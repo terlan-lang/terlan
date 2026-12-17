@@ -1,0 +1,27 @@
+module tests.language.DistinctErrorTest.
+
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Result}.
+import std.data.Json.parse.
+
+type Missing.
+
+checked(allow: Bool): Result[Bool, Error] ->
+    if {
+        allow -> Ok(true);
+        _ -> Err(Error(Missing, "missing"))
+    }.
+
+read(value: String, allow: Bool): String ->
+    when {
+        Ok(_) <- parse(value);
+        Ok(_) <- checked(allow)
+    } else {
+        Err(Error {code: _, message: message}) -> message;
+        _ -> "other"
+    };
+    "success".
+
+@test
+pub matches_only_the_declared_error(): Bool ->
+    read("{}", true) == "success" and read("{}", false) == "missing" and read("?", true) == "other".

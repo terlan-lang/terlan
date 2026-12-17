@@ -1,0 +1,43 @@
+module tests.language.DeferredGuardTest.
+
+import std.data.Json.
+
+struct Field {
+    name: String,
+    value: Json,
+}.
+
+struct Key {
+    names: List[String],
+    null_equal: Bool,
+}.
+
+complete(key: Key, fields: List[Field]): Bool ->
+    let values = [field | name <- key.names, field <- fields, field.name == name, key.null_equal or not field.value.is_null()];
+    values.length() == key.names.length().
+
+@test
+pub nested_guard_filters_nulls(): Bool ->
+    let fields = [Field(name = "id", value = Json.int(1)), Field(name = "alias", value = Json.null())];
+    let accepts =
+        complete(Key(names = ["id", "alias"], null_equal = true), fields)
+            and not complete(Key(names = ["id", "alias"], null_equal = false), fields);
+    accepts
+        and complete(Key(names = ["id"], null_equal = false), fields)
+        and not complete(Key(names = ["missing"], null_equal = true), fields).
+
+checked(field: Field): Bool ->
+    let divisor =
+        if {
+            field.value.is_null() -> 0;
+            _ -> 1
+        };
+    1 div divisor == 1.
+
+select(names: List[String], fields: List[Field]): List[Field] ->
+    [field | name <- names, field <- fields, field.name == name or checked(field)].
+
+@test
+pub guard_skips_suspending_operand(): Bool ->
+    let fields = [Field(name = "skip", value = Json.null()), Field(name = "keep", value = Json.int(1))];
+    select(["skip"], fields) == fields.

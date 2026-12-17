@@ -1,0 +1,54 @@
+module tests.language.NestedFailureTest.
+
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Result}.
+import std.vm.Process.yield_now.
+
+type Missing.
+
+type Timeout.
+
+type Failure = Missing | Error.
+
+struct Row {
+    value: Int,
+}.
+
+limit(number: Int): Result[Int, Error] ->
+    let paused = yield_now();
+    if {
+        number < 0 -> Err(Error(Timeout, "unavailable"));
+        _ -> Ok(number)
+    }.
+
+load(number: Int): Result[Row, Failure] ->
+    let paused = yield_now();
+    if {
+        number == 0 -> Err(Missing);
+        _ -> Ok(Row(value = number))
+    }.
+
+read(number: Int, cached: Bool): Result[Int, Failure] ->
+    let selected =
+        if {
+            cached -> Ok(Row(value = 17));
+            _ -> when {
+                Ok(_) <- limit(number)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            load(number)
+        };
+    when {
+        Ok(row) <- selected
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    Ok(row.value).
+
+@test
+pub branches_preserve_payloads(): Bool ->
+    read(-1, true) == Ok(17)
+        and read(-1, false) == Err(Error(Timeout, "unavailable"))
+        and read(0, false) == Err(Missing)
+        and read(3, false) == Ok(3).

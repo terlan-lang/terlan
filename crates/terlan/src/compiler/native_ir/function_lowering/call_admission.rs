@@ -134,7 +134,13 @@ pub(in super::super) fn expr_calls_are_supported(
                 })
         }
         CoreExpr::Lam { body, .. } => {
-            expr_calls_are_supported(body, identities, suspending, composable, true)
+            // Creating the closure has no continuation. Its lifted entry runs
+            // independently and can compose a suspending short-circuit operand
+            // just like a top-level function, within the closure depth limit.
+            (suspending_call_count(body, suspending) <= MAX_NATIVE_CALL_COMPOSITION_DEPTH
+                && super::super::is_composable_suspending_body(body, suspending, composable)
+                && expr_calls_are_local(body, identities))
+                || expr_calls_are_supported(body, identities, suspending, composable, true)
         }
         _ => true,
     }

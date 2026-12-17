@@ -1,0 +1,47 @@
+module tests.language.ProjectedPairTest.
+
+import std.core.Result.
+import std.core.Result.{Err, Ok}.
+
+struct Projection[T] {
+    value: T,
+}.
+
+(projection: Projection[T]) read(row: Int): Result[T, Int] ->
+    if {
+        row > 0 -> Ok(projection.value);
+        _ -> Err(row)
+    }.
+
+matches(row: Int): Result[Bool, Int] ->
+    if {
+        row > 2 -> Err(row);
+        _ -> Ok(row == 1)
+    }.
+
+collect[T](row: Int, decode: (Int) -> Result[T, Int]): Result[T, Int] ->
+    decode(row).
+
+project[T](projection: Projection[T], number: Int): Result[{T, Bool}, Int] ->
+    collect[{T, Bool}](
+        number,
+        (row: Int) ->
+            when {
+                Ok(item) <- projection.read(row);
+                Ok(matched) <- matches(row)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            Ok({item, matched}),
+    ).
+
+@test
+pub scalar_projection(): Bool ->
+    let projection = Projection(value = "name");
+    project(projection, 1) == Ok({"name", true})
+        and project(projection, 0) == Err(0)
+        and project(projection, 3) == Err(3).
+
+@test
+pub tuple_projection(): Bool ->
+    project(Projection(value = {"name", 7}), 2) == Ok({{"name", 7}, false}).

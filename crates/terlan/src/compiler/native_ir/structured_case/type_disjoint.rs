@@ -17,6 +17,15 @@ pub(super) fn type_excludes_pattern(pattern: &CorePattern, core_type: Option<&Co
             .all(|ty| type_excludes_pattern(pattern, Some(ty))),
         (CorePattern::Atom(expected), Some(CoreType::AtomLiteral(actual))) => expected != actual,
         (CorePattern::Atom(_), Some(CoreType::Tuple(_))) => true,
+        // A shared when fallback can match Error in one Result but see
+        // JsonError in another. Included fields do not change record identity.
+        // Keep unresolved names and retained generic layout keys conservative.
+        (CorePattern::Record { name, .. }, Some(CoreType::Struct { name: actual, .. })) => {
+            name.contains('.')
+                && actual.contains('.')
+                && !actual.starts_with("Apply(")
+                && name != actual
+        }
         (CorePattern::Tuple(patterns), Some(CoreType::Tuple(elements))) => {
             patterns.len() != elements.len()
                 || patterns.iter().zip(elements).any(|(pattern, element)| {

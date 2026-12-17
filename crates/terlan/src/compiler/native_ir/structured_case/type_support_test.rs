@@ -16,6 +16,24 @@ fn tagged(tag: &str, value: CoreType) -> CoreType {
 }
 
 #[test]
+fn nested_failure_member_reuses_the_declared_error_box_in_either_order() {
+    use super::type_support::merge_control_types;
+    let failure = CoreType::Union(vec![
+        CoreType::AtomLiteral("missing".into()),
+        CoreType::String,
+    ]);
+    let result = CoreType::Union(vec![
+        tagged("ok", CoreType::Int),
+        tagged("error", failure.clone()),
+    ]);
+    let direct = tagged("error", CoreType::String);
+    for (left, right) in [(direct.clone(), result.clone()), (result.clone(), direct)] {
+        assert_eq!(merge_control_types(left, right), Some(result.clone()));
+    }
+    assert_eq!(merge_control_types(failure, CoreType::Int), None);
+}
+
+#[test]
 fn nested_result_joins_the_single_success_payload_in_either_order() {
     use super::type_support::merge_control_types;
     let none = CoreType::AtomLiteral("none".into());
@@ -53,6 +71,36 @@ fn disjoint_closed_union_is_excluded_but_overlapping_union_is_retained() {
         tagged("error", CoreType::String),
     ]);
     assert!(!type_excludes_pattern(&error_pattern(), Some(&result)));
+}
+
+#[test]
+fn shared_failure_pattern_skips_only_proven_distinct_records() {
+    let pattern = CorePattern::Tuple(vec![
+        CorePattern::Atom("error".into()),
+        CorePattern::Record {
+            name: "domain.Failure".into(),
+            fields: vec![],
+        },
+    ]);
+    let result = |name: &str| {
+        CoreType::Union(vec![
+            tagged("ok", CoreType::Int),
+            tagged(
+                "error",
+                CoreType::Struct {
+                    name: name.into(),
+                    fields: std::sync::Arc::from([]),
+                },
+            ),
+        ])
+    };
+    assert!(type_excludes_pattern(
+        &pattern,
+        Some(&result("other.Failure"))
+    ));
+    for name in ["domain.Failure", "Failure", "Apply(domain.Failure;Int)"] {
+        assert!(!type_excludes_pattern(&pattern, Some(&result(name))));
+    }
 }
 
 #[test]

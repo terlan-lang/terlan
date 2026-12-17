@@ -426,6 +426,19 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     if found == CoreType::Never {
         return Some(expected);
     }
+    // A branch can construct Err(error) while another returns a Result
+    // whose error payload already includes that concrete member. Preserve
+    // the declared box so the constructor lowerer wraps the member once.
+    let contains_member = |layout: &CoreType, value: &CoreType| {
+        matches!(layout, CoreType::Union(members) if members.contains(value))
+            && super::super::union_values::is_boxed(layout)
+    };
+    if contains_member(&expected, &found) {
+        return Some(expected);
+    }
+    if contains_member(&found, &expected) {
+        return Some(found);
+    }
     // A constructor can retain the nominal spelling of a payload while
     // a completed call carries its expanded layout. Joining the same owner
     // must keep the concrete layout and a single constructor discriminant.

@@ -501,7 +501,14 @@ fn contextualize_call_arguments(
         }
     }
     for (argument, parameter) in args.iter_mut().zip(&signature.params) {
-        let parameter = substitute_context_type(parameter, &values);
+        // Instantiate callback signatures in the callee's scope before
+        // annotating lambda returns. An outer T can denote just one field
+        // of the tuple bound to the callee's T.
+        let parameter = super::super::generic_specialization::substitute(
+            parameter,
+            &signature.generic_params,
+            &values,
+        );
         specialize_expected_collection_new(argument, &parameter, functions, module);
         annotate_expected_structural_constructors(argument, &parameter);
     }
@@ -590,47 +597,6 @@ fn match_context_type(
             })
         }
         _ => template == concrete,
-    }
-}
-
-fn substitute_context_type(ty: &CoreType, values: &HashMap<String, CoreType>) -> CoreType {
-    match ty {
-        CoreType::Named(name) => values.get(name).cloned().unwrap_or_else(|| ty.clone()),
-        CoreType::List(element) => {
-            CoreType::List(Box::new(substitute_context_type(element, values)))
-        }
-        CoreType::Union(variants) => CoreType::Union(
-            variants
-                .iter()
-                .map(|ty| substitute_context_type(ty, values))
-                .collect(),
-        ),
-        CoreType::Apply { constructor, args } => CoreType::Apply {
-            constructor: constructor.clone(),
-            args: args
-                .iter()
-                .map(|arg| substitute_context_type(arg, values))
-                .collect(),
-        },
-        CoreType::Tuple(elements) => CoreType::Tuple(
-            elements
-                .iter()
-                .map(|element| match element {
-                    crate::terlan_typeck::CoreTupleTypeElem::Type(ty) => {
-                        crate::terlan_typeck::CoreTupleTypeElem::Type(substitute_context_type(
-                            ty, values,
-                        ))
-                    }
-                    crate::terlan_typeck::CoreTupleTypeElem::Field { name, ty } => {
-                        crate::terlan_typeck::CoreTupleTypeElem::Field {
-                            name: name.clone(),
-                            ty: substitute_context_type(ty, values),
-                        }
-                    }
-                })
-                .collect(),
-        ),
-        _ => ty.clone(),
     }
 }
 

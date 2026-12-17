@@ -23,6 +23,36 @@ fn suspend(continuation_id: u64) -> NativeExpr {
 }
 
 #[test]
+fn deferred_guard_requires_a_closed_suspending_target() {
+    let identity = ("app.check".to_string(), 0);
+    let guard = CoreExpr::Lam {
+        params: vec![],
+        parameter_types: vec![],
+        body: Box::new(CoreExpr::BinaryOp {
+            operator: "or".into(),
+            left: Box::new(CoreExpr::Var("skip".into())),
+            right: Box::new(CoreExpr::Call {
+                function: identity.0.clone(),
+                args: vec![],
+                type_args: vec![],
+            }),
+        }),
+    };
+    let targets = HashSet::from([identity]);
+    let accepts = |names: &[(&str, usize)], composable: &HashSet<(String, usize)>| {
+        super::expr_calls_are_supported(&guard, names, &targets, composable, true)
+    };
+    let local = [("app.check", 0)];
+    assert_eq!(
+        super::call_composition::suspending_call_count(&guard, &targets),
+        0
+    );
+    assert!(accepts(&local, &targets));
+    assert!(!accepts(&local, &HashSet::new()));
+    assert!(!accepts(&[], &targets));
+}
+
+#[test]
 fn tuple_contained_suspending_calls_participate_in_admission() {
     let identity = ("app.yielding".to_string(), 1);
     let body = CoreExpr::Tuple(vec![CoreExpr::Call {
