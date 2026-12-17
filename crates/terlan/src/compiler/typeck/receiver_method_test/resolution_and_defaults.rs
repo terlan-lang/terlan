@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn record_key_overload_does_not_hide_the_argument_contract() {
+    let source = r#"module probe.Use.
+import probe.Service.{Service, titled as render, by_key as render}.
+pub invalid(value: Service[{ready: Bool}]): String -> value.render({name: "Ada"}).
+"#;
+    let provider = r#"module probe.Service.
+import std.js.Record.{StringKey}.
+pub opaque type Service[E].
+pub (value: Service[E]) titled[T => {title: String}](item: T): String -> item.title.
+pub (value: Service[E]) by_key[K, E: StringKey[E, K]](item: K): String -> "selected".
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics[0];
+    assert!(
+        diagnostic
+            .message
+            .contains("unproven_implication: `render` requires field `title`"),
+        "{diagnostic:?}"
+    );
+    assert_eq!(
+        &source[diagnostic.span.start..diagnostic.span.end],
+        r#"{name: "Ada"}"#
+    );
+}
+
+#[test]
 fn missing_event_key_precedes_unresolved_payload_evidence() {
     let diagnostics = check_syntax_output(
         r#"module probe.Events.
