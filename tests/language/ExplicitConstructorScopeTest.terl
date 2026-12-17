@@ -1,0 +1,33 @@
+module tests.language.ExplicitConstructorScopeTest.
+
+struct Source[Scope, T] {
+    keys: List[Scope],
+    value: T,
+}.
+
+constructor Source[Scope, T] {
+    (value: T): Source[Scope, T] ->
+        Source {keys: [], value: value}
+}.
+
+struct Scalar[Scope, T] {
+    source: Source[Scope, T],
+}.
+
+(source: Source[Scope, T]) project(): Scalar[Scope, T] ->
+    Scalar {source: source}.
+
+pick(s: Scalar[String, Int]): Bool ->
+    s.source.value == 7.
+
+pick(s: Scalar[Int, Int]): Bool ->
+    s.source.value == 8.
+
+typed(): Source[String, Int] ->
+    Source[String, Int](7).
+
+@test
+pub check(): Bool ->
+    let first = Source[String, Int](7);
+    let second = Source[Int, Int](8);
+    pick(first.project()) and pick(second.project()) and pick(typed().project()).

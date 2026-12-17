@@ -349,6 +349,7 @@ fn rewrite_expr(
                     &selected.parameters,
                     &selected.result,
                     &selected.generic_params,
+                    type_args,
                     &argument_types,
                 ));
                 if crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
@@ -384,6 +385,7 @@ fn rewrite_expr(
                 }
                 resolve_call_result(
                     signature,
+                    type_args,
                     args,
                     &mut argument_types,
                     current_module,
@@ -423,6 +425,7 @@ fn rewrite_expr(
                     &selected.parameters,
                     &selected.result,
                     &selected.generic_params,
+                    type_args,
                     &argument_types,
                 ))
             } else {
@@ -439,6 +442,7 @@ fn rewrite_expr(
                 }
                 resolve_call_result(
                     signature,
+                    type_args,
                     args,
                     &mut argument_types,
                     current_module,

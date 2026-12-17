@@ -48,6 +48,7 @@ pub(super) fn specialize_callable_result(
     parameters: &[CoreType],
     result: &CoreType,
     generic_params: &[String],
+    type_args: &[CoreType],
     arguments: &[Option<CoreType>],
 ) -> CoreType {
     if generic_params.is_empty() {
@@ -55,6 +56,20 @@ pub(super) fn specialize_callable_result(
     }
     use super::super::super::generic_specialization::contains_generic_parameter;
 
+    // A checked explicit application can bind parameters that never occur
+    // in the value arguments. Preserve them before scoring enclosing calls.
+    if type_args.len() == generic_params.len() {
+        let bindings = generic_params
+            .iter()
+            .cloned()
+            .zip(type_args.iter().cloned())
+            .collect();
+        return super::super::super::generic_specialization::substitute(
+            result,
+            generic_params,
+            &bindings,
+        );
+    }
     let mut substitution = HashMap::new();
     for (parameter, argument) in parameters.iter().zip(arguments) {
         let Some(argument) = argument else {
@@ -170,6 +185,7 @@ pub(super) fn retain_callback_types(
 /// the only source of a type parameter for the enclosing call.
 pub(super) fn resolve_call_result(
     signature: Option<&CallableSignature>,
+    type_args: &[CoreType],
     args: &mut [CoreExpr],
     types: &mut [Option<CoreType>],
     current_module: &str,
@@ -195,6 +211,7 @@ pub(super) fn resolve_call_result(
             &signature.parameters,
             expected,
             &signature.generic_params,
+            type_args,
             types,
         ) else {
             continue;
@@ -226,6 +243,7 @@ pub(super) fn resolve_call_result(
         &signature.parameters,
         &signature.result,
         &signature.generic_params,
+        type_args,
         types,
     )))
 }

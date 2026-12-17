@@ -63,6 +63,7 @@ fn unresolved_trait_argument_preserves_independent_receiver_result() {
         ],
         &left,
         &["L".into(), "R".into()],
+        &[],
         &[
             Some(pair(CoreType::String, projected)),
             Some(CoreType::List(Box::new(CoreType::Int))),
@@ -78,6 +79,7 @@ fn conflicting_generic_arguments_still_prevent_result_specialization() {
         &[parameter.clone(), parameter.clone()],
         &parameter,
         &["T".into()],
+        &[],
         &[Some(CoreType::Int), Some(CoreType::String)],
     );
     assert_eq!(result, parameter);
