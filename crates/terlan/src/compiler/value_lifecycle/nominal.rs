@@ -1,12 +1,16 @@
 //! Preserve nominal evidence until valued arms are replaced by their scalars.
 use super::*;
-use crate::terlan_typeck::{type_system::parser::parse_type_expr, Type};
+use crate::terlan_typeck::{
+    type_system::{parser::parse_type_expr, LocalOpaqueAliases},
+    Type,
+};
 
 type Scope = HashMap<String, Type>;
 
 #[derive(Default)]
-struct Declarations {
+struct Declarations<'a> {
     unions: HashSet<String>,
+    opaque: LocalOpaqueAliases<'a>,
     fields: HashMap<String, Scope>,
     constructor_results: HashMap<String, Vec<ConstructorResult>>,
     functions: HashMap<(String, usize), (Vec<Type>, Type)>,
@@ -23,14 +27,17 @@ pub(super) fn validate_nominal_valued_union_uses(
 ) -> Vec<ValueLifecycleDiagnostic> {
     let mut declarations = Declarations::default();
     let mut names = HashSet::new();
+    let mut has_opaque = false;
     for declaration in &module.declarations {
         match &declaration.payload {
             SyntaxDeclarationPayload::Type {
                 name,
                 representation,
+                is_opaque,
                 ..
             } => {
                 names.insert(name.clone());
+                has_opaque |= *is_opaque;
                 if representation.is_some() {
                     declarations.unions.insert(name.clone());
                 }
@@ -43,6 +50,9 @@ pub(super) fn validate_nominal_valued_union_uses(
     }
     if declarations.unions.is_empty() {
         return Vec::new();
+    }
+    if has_opaque {
+        declarations.opaque = LocalOpaqueAliases::new(module);
     }
     let parse = |text: &str| {
         parse_type_expr(text, &names, &mut HashMap::new(), &mut 0).unwrap_or(Type::Dynamic)
@@ -238,10 +248,13 @@ fn bind(pattern: &SyntaxPatternOutput, ty: Option<&Type>, scope: &mut Scope) {
     }
 }
 
-impl Declarations {
+impl Declarations<'_> {
     // Overload selection happens later. Retain only payloads shared by
     // every applicable clause, including defaulted and variadic calls.
     fn constructor_result(&self, name: &str, arity: usize) -> Option<Type> {
+        if arity == 1 && !self.constructor_results.contains_key(name) {
+            return self.opaque.representation(&named(name, vec![]));
+        }
         self.constructor_results
             .get(name)?
             .iter()
@@ -436,6 +449,12 @@ impl Declarations {
             .and_then(|raw| raw.strip_prefix("checked_valued_union_parse:"));
         if let Some(union) = checked.or_else(|| self.union_arm(expr)) {
             inferred = named(union, vec![]);
+        }
+
+        // Project only evidence supplied by the value. Inferring from the
+        // requested union here would also admit its raw scalar representation.
+        if let Some(representation) = self.opaque.representation(&inferred) {
+            inferred = representation;
         }
 
         let mut common_result = (expr.kind == SyntaxExprKind::Let).then(|| inferred.clone());

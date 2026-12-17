@@ -267,3 +267,78 @@ pub load(x: Int): Result[Int, Failure] ->
         }
     }
 }
+
+/// Constant folding must not confuse a value of the union with its backing integer.
+#[test]
+fn opaque_owner_projects_valued_unions_through_bindings_and_calls() {
+    let source = r#"
+module device.Switch.
+pub type Mode: Int = OFF = 1 | ON = 2.
+pub opaque type Setting = Mode.
+pub opaque type Saved = Setting.
+pub create(): Setting -> Setting(Mode.ON).
+pub cutoff(value: Setting): Mode -> value.
+pub direct(): Mode -> Setting(Mode.ON).
+pub choose(value: Saved, flag: Bool): Mode ->
+    let current = if { flag -> value; _ -> create() };
+    current.
+"#;
+    let syntax = parse_module_as_syntax_output(source).unwrap();
+    let (prepared, diagnostics) = prepare_syntax_constants(&syntax);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    for module in [&syntax, &prepared] {
+        let resolved = resolve_syntax_module_output(module).module;
+        let diagnostics = type_check_syntax_module_output(module, &resolved);
+        assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    }
+}
+
+#[test]
+fn opaque_owner_rejects_other_unions_and_unchecked_scalars() {
+    for value in ["number", "raw", "other", "Other.ON", "2"] {
+        let source = format!(
+            r#"
+module device.Switch.
+{OUTPUT}
+pub type Other: Int = OFF = 1 | ON = 2.
+pub opaque type Raw = Int.
+pub opaque type Different = Other.
+pub invalid(number: Int, raw: Raw, other: Different): Mode ->
+    if {{ number == 0 -> Mode.ON; _ -> {value} }}.
+"#
+        );
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let (_, diagnostics) = prepare_syntax_constants(&syntax);
+        assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:#?}");
+        assert!(diagnostics[0]
+            .message
+            .contains("IMPLICIT_VALUED_UNION_CONVERSION"));
+        assert_eq!(
+            &source[diagnostics[0].span.start..diagnostics[0].span.end],
+            value
+        );
+    }
+}
+
+#[test]
+fn opaque_owner_projection_is_private_and_requires_a_checked_arm() {
+    let provider = parse_module_as_syntax_output(&format!(
+        "module device.Switch. {OUTPUT} pub opaque type Setting = Mode."
+    ))
+    .unwrap();
+    let interfaces = HashMap::from([(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    )]);
+    for source in [
+        format!("module device.Switch. {OUTPUT} pub opaque type Setting = Mode. pub invalid(): Setting -> Setting(2)."),
+        "module device.User. import device.Switch.{Mode, Setting}. pub invalid(value: Setting): Mode -> value.".to_owned(),
+        "module device.User. import device.Switch.{Mode, Setting}. pub invalid(value: Mode): Setting -> value.".to_owned(),
+    ] {
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+        assert!(diagnostics.iter().any(|d| d.message.contains("Mode") && d.message.contains("expected")),
+            "{source}: {diagnostics:#?}");
+    }
+}

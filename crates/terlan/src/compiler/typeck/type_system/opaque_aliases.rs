@@ -1,7 +1,41 @@
 //! Internal compatibility view of opaque alias bodies.
 
 use super::{substitute_type_vars, MapFieldType, Type, TypeAlias};
+use crate::terlan_syntax::SyntaxModuleOutput;
 use std::collections::{HashMap, HashSet};
+
+/// Representation evidence available before interfaces are linked. Only the
+/// declaring module can supply an opaque body, even if an import shares its name.
+#[derive(Default)]
+pub(crate) struct LocalOpaqueAliases<'a> {
+    owner: &'a str,
+    aliases: HashMap<String, TypeAlias>,
+}
+
+impl<'a> LocalOpaqueAliases<'a> {
+    pub(crate) fn new(module: &'a SyntaxModuleOutput) -> Self {
+        let aliases = crate::terlan_typeck::collect_syntax_type_aliases(module)
+            .into_iter()
+            .filter(|(_, alias)| alias.is_opaque)
+            .collect();
+        Self {
+            owner: &module.module_name,
+            aliases,
+        }
+    }
+
+    pub(crate) fn representation(&self, ty: &Type) -> Option<Type> {
+        let Type::Named { name, args, module } = ty else {
+            return None;
+        };
+        if module.as_deref().is_some_and(|owner| owner != self.owner)
+            || self.aliases.get(name)?.params.len() != args.len()
+        {
+            return None;
+        }
+        Some(reveal_opaque_aliases(ty, &self.aliases, self.owner))
+    }
+}
 
 /// Reveals opaque alias bodies for internal compatibility checks.
 ///
