@@ -32,7 +32,7 @@ pub(crate) struct VmCounterInfo {
 /// Fixed-size VM-owned signed counter array.
 ///
 /// Both modes use sequentially consistent 64-bit cells. `WriteConcurrent`
-/// declares intent for heavily contended callers without exposing ERTS
+/// declares intent for heavily contended callers without exposing
 /// scheduler shards or host allocation geometry.
 #[derive(Debug)]
 #[cfg(test)]
@@ -96,6 +96,6 @@ fn map_atomic_error(error: VmAtomicError) -> VmCounterError {
 }
 
 #[cfg(test)]
-#[path = "counter_beam_suite_parity_test.rs"]
+#[path = "counter_contract_test.rs"]
 #[cfg(test)]
-mod counter_beam_suite_parity_test;
+mod counter_contract_test;

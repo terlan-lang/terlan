@@ -61,7 +61,7 @@ fn syntax_output_lowering_to_core_rejects_remote_fun_ref_source_syntax() {
 module core_remote_fun_ref_boundary.\n\
 \n\
 pub reference(): Dynamic ->\n\
-    fun erlang:abs/1.\n",
+    fun external:abs/1.\n",
     );
 
     assert!(

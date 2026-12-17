@@ -18,7 +18,7 @@ const ACTIVE_MANIFESTS: &[&str] = &[
     ARTIFACTS_PATH,
 ];
 const REQUIRED_FEATURES: &[&str] = &[
-    "beam_lowering",
+    "bytecode_intermediary",
     "core_v0_profile",
     "legacy_import_namespace",
     "legacy_test_runtime",

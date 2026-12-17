@@ -96,8 +96,7 @@ The main flow is:
 
 Important invariants:
 
-- `terlc test` must execute through the Terlan VM, not through generated
-  Erlang/BEAM artifacts.
+- `terlc test` must execute through the Terlan VM by default.
 - Unsupported targets fail before execution or validation with an explicit
   diagnostic.
 - `--target js` requires a compatible `--target-profile`: `js.shared`,

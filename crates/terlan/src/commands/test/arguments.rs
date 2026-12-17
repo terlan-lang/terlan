@@ -66,12 +66,6 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                     return Err("--target requires a value".to_string());
                 };
                 target = match value.as_str() {
-                    "erlang" => {
-                        return Err(
-                            "test target `erlang` was removed from the public CLI; use `terlan-vm`"
-                                .to_string(),
-                        );
-                    }
                     "terlan-vm" => TestTarget::TerlanVm,
                     "js" => TestTarget::Js,
                     "wasm" | "wasm.core" => TestTarget::Wasm,

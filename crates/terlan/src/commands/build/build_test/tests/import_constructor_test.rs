@@ -11,7 +11,7 @@ use super::*;
 ///
 /// Output:
 /// - Test passes when the VM build emits checked consumer and provider
-///   interfaces without producing legacy Erlang artifacts.
+///   interfaces with the expected exports.
 ///
 /// Transformation:
 /// - Runs directory build discovery and feeds imported constructor-like names
@@ -50,7 +50,6 @@ fn build_command_accepts_directory_with_imported_constructors_and_aliases_vm_imp
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "a_user"));
     assert!(interface_cached(&out_dir, "z_shapes"));
 }
@@ -65,7 +64,7 @@ fn build_command_accepts_directory_with_imported_constructors_and_aliases_vm_imp
 ///
 /// Output:
 /// - Test passes when the VM build emits checked consumer and provider
-///   interfaces without producing legacy Erlang artifacts.
+///   interfaces with the expected exports.
 ///
 /// Transformation:
 /// - Runs the formal directory build path and feeds aliased imported
@@ -104,7 +103,6 @@ fn build_command_accepts_directory_with_aliased_imported_alias_patterns_vm_impor
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "a_user"));
     assert!(interface_cached(&out_dir, "z_result"));
 }
@@ -119,7 +117,7 @@ fn build_command_accepts_directory_with_aliased_imported_alias_patterns_vm_impor
 ///
 /// Output:
 /// - Test passes when the VM build emits checked consumer and provider
-///   interfaces without producing legacy Erlang artifacts.
+///   interfaces with the expected exports.
 ///
 /// Transformation:
 /// - Runs the formal directory build path and feeds aliased imported
@@ -159,7 +157,6 @@ fn build_command_accepts_directory_with_aliased_imported_alias_constructor_chain
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "a_user"));
     assert!(interface_cached(&out_dir, "z_user"));
 }

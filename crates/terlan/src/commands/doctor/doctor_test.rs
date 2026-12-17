@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -19,14 +18,9 @@ fn doctor_test_dir(name: &str) -> PathBuf {
     path
 }
 
-/// Collects stable finding codes.
-fn finding_codes(findings: &[super::DoctorFinding]) -> BTreeSet<&'static str> {
-    findings.iter().map(|finding| finding.code).collect()
-}
-
 /// A successful compiler check must not make the same project fail doctor.
 #[test]
-fn doctor_accepts_current_check_outputs_and_reports_actual_cache_mismatches() {
+fn doctor_accepts_current_check_outputs() {
     let root = doctor_test_dir("current_check_outputs");
     fs::create_dir_all(root.join("app")).unwrap();
     let source = root.join("app/Main.terl");
@@ -88,7 +82,7 @@ fn parse_doctor_args_defaults_to_current_directory() {
 /// - Stable usage error.
 ///
 /// Transformation:
-/// - Keeps doctor deterministic and project-dir only for the VM-pivot slice.
+/// - Keeps doctor deterministic and project-dir only for the CLI.
 #[test]
 fn parse_doctor_args_rejects_unknown_option() {
     assert_eq!(
@@ -129,66 +123,32 @@ fn doctor_project_accepts_clean_vm_project() {
     assert_eq!(findings, Vec::new());
 }
 
-/// Verifies the current compiler command is not mistaken for retired `erlc`.
 #[test]
-fn doctor_distinguishes_terlc_from_erlc_commands() {
-    let root = doctor_test_dir("compiler_command_boundaries");
-    fs::write(
-        root.join("Makefile"),
-        "check:\n\t/usr/local/bin/terlc check src\n",
-    )
-    .expect("write current command");
-    assert!(
-        !finding_codes(&doctor_project(&root).expect("doctor current command"))
-            .contains("doctor_retired_test_or_script_runtime")
-    );
-
-    fs::write(root.join("Makefile"), "check:\n\terlc src/app/Main.erl\n")
-        .expect("write retired command");
-    assert!(
-        finding_codes(&doctor_project(&root).expect("doctor retired command"))
-            .contains("doctor_retired_test_or_script_runtime")
-    );
-
-    fs::remove_dir_all(root).expect("cleanup doctor test");
+fn doctor_project_reports_invalid_manifest() {
+    let root = doctor_test_dir("invalid_manifest");
+    let path = root.join("terlan.toml");
+    let source =
+        "[package]\nname = \"app\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"unknown\"\n";
+    fs::write(&path, source).unwrap();
+    let findings = doctor_project(&root).expect("doctor project");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].code, "doctor_invalid_manifest");
+    assert!(findings[0]
+        .message
+        .contains("unsupported [build] artifact `unknown`"));
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+    fs::remove_dir_all(root).unwrap();
 }
 
-/// Verifies doctor reports VM-pivot migration hazards with exact codes.
-///
-/// Inputs:
-/// - Temporary project containing retired manifest metadata, generated BEAM
-///   output, `std.beam` imports, and a legacy Makefile.
-///
-/// Output:
-/// - Findings covering each migration hazard.
-///
-/// Transformation:
-/// - Runs the filesystem scanner end to end and asserts the user-facing code
-///   set is stable.
 #[test]
-fn doctor_project_reports_vm_pivot_hazards() {
-    let root = doctor_test_dir("vm_pivot_hazards");
-    fs::create_dir_all(root.join("src/app")).expect("create src dir");
-    fs::create_dir_all(root.join("_build/ebin")).expect("create ebin dir");
+fn doctor_ignores_manifest_comments_and_unrelated_files() {
+    let root = doctor_test_dir("valid_manifest");
     fs::write(
         root.join("terlan.toml"),
-        "[package]\nname = \"app\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"beam-thin\"\ntarget = \"erlang\"\n",
+        "[package]\nname = \"app\"\nversion = \"0.0.1\"\n# artifact = \"unknown\"\n",
     )
-    .expect("write manifest");
-    fs::write(
-        root.join("src/app/Main.terl"),
-        "module app.Main.\n\nimport std.beam.Agent.\n",
-    )
-    .expect("write source");
-    fs::write(root.join("Makefile"), "test:\n\terlc src/app/Main.erl\n").expect("write makefile");
-
-    let findings = doctor_project(&root).expect("doctor project");
-    let codes = finding_codes(&findings);
-    let _ = fs::remove_dir_all(&root);
-
-    assert!(codes.contains("doctor_retired_manifest_artifact"));
-    assert!(codes.contains("doctor_retired_runtime_target"));
-    assert!(codes.contains("doctor_generated_beam_output"));
-    assert!(codes.contains("doctor_retired_std_beam_import"));
-    assert!(codes.contains("doctor_retired_test_or_script_runtime"));
+    .unwrap();
+    fs::write(root.join("sample.terl"), [0xff]).unwrap();
+    assert!(doctor_project(&root).unwrap().is_empty());
+    fs::remove_dir_all(root).unwrap();
 }

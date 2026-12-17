@@ -88,8 +88,8 @@ fn vm_suites_share_a_binary_check_and_keep_their_own_tests() {
         commands.matches("check -p terlan --bin terlan-vm").count(),
         1
     );
-    assert!(commands.contains("iovec_beam_suite_parity_test"));
-    assert!(commands.contains("contention_beam_suite_parity_test"));
+    assert!(commands.contains("iovec_contract_test"));
+    assert!(commands.contains("contention_contract_test"));
 }
 
 #[test]

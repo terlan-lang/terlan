@@ -3,7 +3,7 @@
 //! This module owns the smallest executable runtime surface behind VM-owned
 //! capability workers: decode stable bridge terms, dispatch the operation
 //! through resource-backed adapters, and encode a stable reply term. It is not
-//! an Erlang NIF ABI compatibility layer.
+//! a foreign runtime ABI compatibility layer.
 
 use crate::terlan_native_boundary::cancellation::NativeBoundaryCancellationToken;
 use crate::terlan_native_boundary::dispatch::{

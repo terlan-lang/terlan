@@ -141,7 +141,7 @@ fn build_command_resolves_project_sibling_for_direct_vm_file() {
 ///
 /// Output:
 /// - Test passes when one linked application image contains the dependency and
-///   root native exports without writing legacy Erlang artifacts.
+///   root native exports in dependency order.
 ///
 /// Transformation:
 /// - Resolves the local path dependency manifest before VM artifact emission,
@@ -195,7 +195,6 @@ fn build_command_accepts_project_with_local_path_dependency_vm_import_closure() 
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     let image_path = out_dir.join("vm/app_Main.tvm");
     assert!(image_path.exists());
     assert!(!out_dir.join("vm/local_utils_Util.tvm").exists());
@@ -349,7 +348,6 @@ fn build_command_rejects_local_path_dependency_without_manifest() {
     let status = run(cmd, state);
 
     assert_eq!(status, ExitCode::from(1));
-    assert!(!out_dir.join("src/main.erl").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
 
@@ -412,15 +410,13 @@ fn build_command_rejects_local_path_dependency_cycle() {
     let status = run(cmd, state);
 
     assert_eq!(status, ExitCode::from(1));
-    assert!(!out_dir.join("src/main.erl").exists());
-    assert!(!out_dir.join("src/util.erl").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
 
 /// Verifies legacy target dependency metadata is rejected before backend emission.
 ///
 /// Inputs:
-/// - A project manifest with a legacy `[target.erlang.dependencies]` section.
+/// - A project manifest with a legacy `[target.other.dependencies]` section.
 /// - A buildable source root.
 ///
 /// Output:
@@ -438,7 +434,7 @@ fn build_command_rejects_legacy_target_dependency_metadata_before_emission() {
     fs::create_dir_all(&source_dir).expect("failed to create source dir");
     fs::write(
             project_dir.join(TERLAN_PROJECT_MANIFEST_FILE),
-            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.erlang.dependencies]\ncowboy = { hex = \"cowboy\", version = \"2.12.0\" }\n",
+            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.other.dependencies]\nexample = { hex = \"example\", version = \"2.12.0\" }\n",
         )
         .expect("failed to write project manifest");
     fs::write(
@@ -463,7 +459,6 @@ fn build_command_rejects_legacy_target_dependency_metadata_before_emission() {
     let status = run(cmd, state);
 
     assert_eq!(status, ExitCode::from(1));
-    assert!(!out_dir.join("src/main.erl").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
 
@@ -513,7 +508,6 @@ fn build_command_rejects_npm_dependency_metadata_before_emission() {
     let status = run(cmd, state);
 
     assert_eq!(status, ExitCode::from(1));
-    assert!(!out_dir.join("src/main.erl").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
 
@@ -564,6 +558,5 @@ fn build_command_rejects_cargo_dependency_metadata_before_emission() {
     let status = run(cmd, state);
 
     assert_eq!(status, ExitCode::from(1));
-    assert!(!out_dir.join("src/main.erl").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }

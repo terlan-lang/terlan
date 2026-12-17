@@ -46,8 +46,6 @@ opening_language(line: String): String ->
         "``` " -> "";
         "```terlan" -> "terlan";
         "``` terlan" -> "terlan";
-        "```erlang" -> "erlang";
-        "``` erlang" -> "erlang";
         "```text" -> "text";
         "``` text" -> "text";
         _ -> line
@@ -131,7 +129,6 @@ pub allowed_fence_language(language: String): Bool ->
     case language {
         "" -> true;
         "terlan" -> true;
-        "erlang" -> true;
         "text" -> true;
         _ -> false
     }.

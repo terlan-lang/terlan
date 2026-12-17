@@ -92,7 +92,7 @@ fn supervision_shutdown_waits_for_clean_exit_and_cancels_deadline() {
 }
 
 /// Replaces the configurable termination-delay behavior from OTP's
-/// `supervisor_2.erl` fixture with deterministic VM logical time.
+/// supervisor shutdown with deterministic VM logical time.
 #[test]
 fn supervision_shutdown_distinguishes_in_budget_and_overdue_child_termination() {
     let mut processes = VmProcessTable::default();

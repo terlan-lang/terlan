@@ -960,6 +960,6 @@ impl<T, P> VmActorDirectory<T, P> {
 mod actor_directory_test;
 
 #[cfg(test)]
-#[path = "actor_parallel_messages_beam_suite_parity_test.rs"]
+#[path = "actor_parallel_messages_contract_test.rs"]
 #[cfg(test)]
-mod actor_parallel_messages_beam_suite_parity_test;
+mod actor_parallel_messages_contract_test;

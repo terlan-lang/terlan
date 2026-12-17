@@ -212,7 +212,7 @@ pub(super) fn repl_debug_json_event_is_stable() {
 /// Verifies historical runtime selectors share one removed-option diagnostic.
 ///
 /// Inputs:
-/// - Command-local REPL arguments selecting `--runtime beam`.
+/// - Command-local REPL arguments selecting `--runtime unknown`.
 /// - Experimental flag enabled.
 ///
 /// Output:
@@ -221,9 +221,9 @@ pub(super) fn repl_debug_json_event_is_stable() {
 /// Transformation:
 /// - Prevents any alternate runtime path from remaining public REPL surface.
 #[test]
-pub(super) fn repl_command_args_reject_beam_runtime() {
-    let error = parse_repl_command_args(&["--runtime".into(), "beam".into()])
-        .expect_err("beam runtime should be removed");
+pub(super) fn repl_command_args_reject_unknown_runtime() {
+    let error = parse_repl_command_args(&["--runtime".into(), "unknown".into()])
+        .expect_err("unknown runtime should be rejected");
 
     assert_eq!(error, "unknown repl option: --runtime");
 }
@@ -386,11 +386,10 @@ pub(super) fn value_lifecycle_public_constants_execute_in_repl_without_runtime_s
 /// - Rendered integer result and workspace file assertions.
 ///
 /// Transformation:
-/// - Exercises the VM runtime branch and confirms it does not invoke the
-///   VM path that writes `.erl` or `.beam` artifacts.
+/// - Confirms that compilation uses the synthetic Terlan source.
 #[test]
-pub(super) fn repl_expression_vm_runtime_does_not_emit_erlang_artifacts() {
-    let root = make_repl_test_dir("vm_runtime_no_erlang");
+pub(super) fn repl_expression_compiles_synthetic_source() {
+    let root = make_repl_test_dir("vm_runtime_source");
     let mut output = Vec::new();
     let value = run_repl_expression_with_output(
         "42",
@@ -419,18 +418,6 @@ pub(super) fn repl_expression_vm_runtime_does_not_emit_erlang_artifacts() {
             .extension()
             .is_some_and(|extension| extension == "terl")),
         "VM REPL should still write the synthetic Terlan source for compilation"
-    );
-    assert!(
-        !entries
-            .iter()
-            .any(|path| path.extension().is_some_and(|extension| extension == "erl")),
-        "VM REPL must not emit Vm source"
-    );
-    assert!(
-        !entries.iter().any(|path| path
-            .extension()
-            .is_some_and(|extension| extension == "beam")),
-        "VM REPL must not emit VM bytecode"
     );
     fs::remove_dir_all(root).expect("remove temp dir");
 }

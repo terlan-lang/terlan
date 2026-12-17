@@ -11,7 +11,7 @@ use super::{logical_value_bytes, VmMemoryAccountant, VmMemoryLimits};
 /// - Exact cardinalities, stable map order, and replacement without reordering.
 ///
 /// Transformation:
-/// - Ports value semantics while intentionally omitting retired BEAM word tags
+/// - Ports value semantics while intentionally omitting machine word tags
 ///   and shallow-term headers from the typed Terlan VM model.
 #[test]
 fn term_model_preserves_aggregate_cardinality_order_and_replacement() {
@@ -55,7 +55,7 @@ fn term_model_preserves_aggregate_cardinality_order_and_replacement() {
 ///   values.
 ///
 /// Output:
-/// - Exact logical byte counts independent of host pointer size or BEAM words.
+/// - Exact logical byte counts independent of host pointer size.
 ///
 /// Transformation:
 /// - Replaces historical heap-word estimates with the VM-owned logical memory
@@ -97,7 +97,7 @@ fn term_model_accounts_structured_values_without_backend_word_assumptions() {
 ///   mailbox value after the sender continues mutating its own map.
 ///
 /// Transformation:
-/// - Replaces the historical BEAM owner-wrapper and copied-word assertions
+/// - Replaces the historical owner-wrapper and copied-word assertions
 ///   with Terlan's actual ownership contract: immutable structural sharing is
 ///   permitted, but persistent updates and actor delivery cannot expose
 ///   mutable aliases across value owners.

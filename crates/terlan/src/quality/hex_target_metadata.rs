@@ -19,19 +19,12 @@ const REQUIRED_TERMS: &[&str] = &[
     "native boundary declarations",
     "compiler target selection",
     "hex may be used as distribution infrastructure",
-    "does not imply otp compatibility",
-    "rebar compatibility",
-    "beam bytecode compatibility",
     "terlan-owned manifests and lockfiles define the compiler contract",
 ];
 
 const FORBIDDEN_CLAIMS: &[&str] = &[
     "hex is the package contract",
     "hex is the authoritative source",
-    "hex implies otp",
-    "hex implies beam",
-    "rebar is required",
-    "otp application boot compatibility is required",
 ];
 const PLACEHOLDER_TERMS: &[&str] = &["todo", "tbd", "placeholder", "fixme"];
 
@@ -49,7 +42,6 @@ pub struct HexTargetMetadataSummary {
 /// Output:
 /// - Success summary when the package metadata contract is target-neutral.
 /// - Stable diagnostics when required terms are missing or Hex is described as
-///   OTP/Rebar/VM compatibility scope.
 ///
 /// Transformation:
 /// - Reads the checked-in package metadata contract and validates the

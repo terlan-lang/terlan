@@ -12,7 +12,7 @@ fn source(name: &str) -> VmProcessSource {
 }
 
 #[test]
-fn otp_scheduler_suite_priority_pressure_preserves_weight_and_progress() {
+fn scheduler_priority_pressure_preserves_weight_and_progress() {
     let mut processes = VmProcessTable::default();
     let mut classes = BTreeMap::new();
     let mut scheduler = VmScheduler::new(VmSchedulerConfig::new(1, 64));
@@ -61,7 +61,7 @@ fn otp_scheduler_suite_priority_pressure_preserves_weight_and_progress() {
 }
 
 #[test]
-fn otp_scheduler_suite_suspend_resume_is_atomic_and_peer_fair() {
+fn scheduler_suspend_resume_is_atomic_and_peer_fair() {
     let mut processes = VmProcessTable::default();
     let suspended = processes.spawn_root(source("suspended"));
     let peer = processes.spawn_root(source("peer"));

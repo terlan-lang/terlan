@@ -112,7 +112,6 @@ Important invariants:
   validates that metadata before serving. Dynamic-handler logs, static-route
   logs, file-route logs, and development error pages include source metadata
   when the selected manifest row provides it.
-- Dynamic handler serving must not require sibling BEAM artifacts.
 - Auto TLS projects reserve `/.well-known/acme-challenge/<token>` before
   static or handler routing. Challenge bodies are read from
   `.terlan/tls/acme/http-01/<token>` and token names must stay URL-safe.

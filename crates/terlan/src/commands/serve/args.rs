@@ -179,12 +179,6 @@ fn parse_serve_args_with_default(
                 };
                 handler_runtime = match value.as_str() {
                     "static" => ServeHandlerRuntime::Static,
-                    "beam" => {
-                        return Err(
-                            "handler runtime `beam` was removed from the public CLI; use `static`"
-                                .to_string(),
-                        );
-                    }
                     _ => {
                         return Err(format!(
                             "terlc serve --handler-runtime expects static, got `{value}`"

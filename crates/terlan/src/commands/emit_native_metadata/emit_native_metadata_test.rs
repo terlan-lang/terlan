@@ -52,7 +52,6 @@ fn run_emits_compiler_native_std_json_artifacts() {
 
     assert_eq!(exit, ExitCode::SUCCESS);
     assert!(out_dir.join("std.data.Json.native_boundary.json").exists());
-    assert!(!out_dir.join("std_data_json_native_boundary.erl").exists());
     assert!(out_dir
         .join("std_data_json_native_boundary.native_boundary.rs")
         .exists());

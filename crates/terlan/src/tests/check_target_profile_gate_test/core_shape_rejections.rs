@@ -20,7 +20,7 @@ pub(super) fn run_check_single_file_rejects_remote_call_for_core_v0_target_profi
     let path = fixture(
         &dir,
         "\
-module core_v0_rejects_remote_call.\n\npub value(): Int ->\n    erlang.abs(1).\n",
+module core_v0_rejects_remote_call.\n\npub value(): Int ->\n    external.abs(1).\n",
     );
 
     let exit = commands::check::run(
@@ -57,7 +57,7 @@ pub(super) fn run_check_single_file_rejects_remote_fun_ref_for_core_v0_target_pr
     let path = fixture(
         &dir,
         "\
-module core_v0_rejects_remote_fun_ref.\n\npub value(): Dynamic ->\n    fun erlang:abs/1.\n",
+module core_v0_rejects_remote_fun_ref.\n\npub value(): Dynamic ->\n    fun external:abs/1.\n",
     );
 
     let exit = commands::check::run(
@@ -169,13 +169,13 @@ module core_v0_rejects_template_instantiate.\n\ntemplate UserCard from \"./templ
 ///   VM package contracts provide typed target evidence that cannot be hidden
 ///   by an explicit non-VM target override.
 #[test]
-pub(super) fn run_check_single_file_rejects_beam_process_contract_for_core_v0_target_profile() {
-    let dir = make_temp_dir("check_single_file_core_v0_beam_process_contract_rejected");
-    let source = dir.join("beam_process_contract.terl");
+pub(super) fn run_check_single_file_rejects_vm_process_contract_for_core_v0_target_profile() {
+    let dir = make_temp_dir("check_single_file_core_v0_vm_process_contract_rejected");
+    let source = dir.join("vm_process_contract.terl");
     fs::write(
         &source,
         "\
-module beam_process_contract.\n\
+module vm_process_contract.\n\
 \n\
 import std.vm.Process.Process.\n\
 import std.core.Unit.{Unit}.\n\
@@ -184,7 +184,7 @@ pub observe(process: Process[String]): Unit ->\n\
     Unit.\n",
     )
     .expect("write VM Process contract source");
-    let manifest = dir.join("beam_process_contract.phase-manifest.json");
+    let manifest = dir.join("vm_process_contract.phase-manifest.json");
 
     let exit = commands::check::run(
         CliCommand {

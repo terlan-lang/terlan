@@ -18,13 +18,12 @@ large mixed test module.
 
 - `args_test.rs`: build argument behavior.
 - `artifact_test.rs`: emitted artifact behavior.
-- `executable_vm_artifact_test.rs`: VM executable artifact behavior without
-  Erlang launcher/runtime coverage.
+- `executable_vm_artifact_test.rs`: VM executable artifact behavior.
 - `js_target_diagnostics_test.rs`: JavaScript target-family rejection
   diagnostics.
 - `wasm_artifact_metadata_test.rs`: VM-default and reserved Wasm/WASI package
   metadata behavior.
-- `std_runtime_test.rs`: removed public Erlang target rejection coverage.
+- `std_runtime_test.rs`: unknown target rejection coverage.
 - Dependency, project layout, imported-constructor, and target-family test
   files.
 
@@ -43,8 +42,6 @@ The main flow is:
 Important invariants:
 
 - Tests must not require network access.
-- Tests must not require `erl`, `erlc`, generated Erlang source, or BEAM
-  bytecode.
 - Fixture output should be deterministic.
 
 ## Integration Points

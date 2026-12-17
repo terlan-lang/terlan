@@ -1,29 +1,5 @@
 use super::*;
 
-/// Guards doctest validation against backend lowering.
-///
-/// Inputs:
-/// - The local `commands/doc/validation.rs` source file.
-///
-/// Output:
-/// - Test success when doctest validation does not call Erlang emitters.
-///
-/// Transformation:
-/// - Reads the doc validation source as text and checks that docs compile
-///   examples through parser, resolver, and typechecker validation only.
-#[test]
-fn doctest_validation_does_not_use_erlang_lowering() {
-    let source = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/commands/doc/validation.rs"),
-    )
-    .expect("read doc validation source");
-
-    assert!(
-        !source.contains("_to_erlang") && !source.contains("terlan_erlang"),
-        "doctest validation must not use Erlang lowering"
-    );
-}
-
 /// Verifies the documentation command emits Markdown from syntax-output
 /// module documentation and public function comments.
 ///

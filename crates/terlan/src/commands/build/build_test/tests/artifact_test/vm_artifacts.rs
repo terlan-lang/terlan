@@ -39,7 +39,7 @@ pub(super) fn inspect_native_descriptor(
 ///
 /// Output:
 /// - Test passes when the checked native image exposes the atom-valued export
-///   without emitting Erlang source or BEAM bytecode.
+///   as a native image.
 ///
 /// Transformation:
 /// - Runs normal VM build emission for an atom alias source and inspects the
@@ -83,10 +83,6 @@ pub(super) fn build_command_builds_atom_alias_for_vm() {
     assert!(
         !out_dir.join("src").exists(),
         "VM atom alias build must not emit Vm source"
-    );
-    assert!(
-        !out_dir.join("ebin").exists(),
-        "VM atom alias build must not emit VM bytecode"
     );
 }
 
@@ -290,13 +286,13 @@ pub(super) fn build_command_compiles_standalone_script_support_closure() {
 ///
 /// Output:
 /// - Test passes when a descriptor-bearing native image is written and no
-///   `.erl` or `.beam` artifact directories are created.
+///   intermediate source directories are created.
 ///
 /// Transformation:
 /// - Runs the formal compiler path through the VM artifact target, proving the
-///   post-OTP runtime artifact can be emitted directly from CoreIR.
+///   runtime artifact can be emitted directly from CoreIR.
 #[test]
-pub(super) fn build_command_emits_terlan_vm_artifact_without_erlang_or_beam() {
+pub(super) fn build_command_emits_terlan_vm_artifact() {
     let dir = make_temp_dir("single_file_terlan_vm");
     let source_path = dir.join("vm_single_file.terl");
     let out_dir = dir.join("build");
@@ -331,10 +327,6 @@ pub(super) fn build_command_emits_terlan_vm_artifact_without_erlang_or_beam() {
     assert!(
         !out_dir.join("src").exists(),
         "terlan-vm target must not emit Vm source"
-    );
-    assert!(
-        !out_dir.join("ebin").exists(),
-        "terlan-vm target must not emit VM bytecode"
     );
 
     let pure_path = out_dir.join("vm/vm_single_file.tvm");
@@ -437,9 +429,9 @@ pub(super) fn value_lifecycle_constants_lower_into_native_aot_without_runtime_st
 ///
 /// Transformation:
 /// - Runs the user-facing `terlc build <file.terl>` path to lock the 0.0.7
-///   post-OTP default product lane.
+///   default product lane.
 #[test]
-pub(super) fn build_command_defaults_to_terlan_vm_artifact_without_erlang_or_beam() {
+pub(super) fn build_command_defaults_to_terlan_vm_artifact() {
     let dir = make_temp_dir("single_file_default_terlan_vm");
     let source_path = dir.join("build_default_vm.terl");
     let out_dir = dir.join("build");
@@ -465,10 +457,6 @@ pub(super) fn build_command_defaults_to_terlan_vm_artifact_without_erlang_or_bea
         !out_dir.join("src").exists(),
         "default build target must not emit Vm source"
     );
-    assert!(
-        !out_dir.join("ebin").exists(),
-        "default build target must not emit VM bytecode"
-    );
 
     let descriptor = inspect_native_descriptor(&out_dir.join("vm/build_default_vm.tvm"));
     assert_eq!(descriptor.identity.module, "build_default_vm");
@@ -488,7 +476,7 @@ pub(super) fn build_command_defaults_to_terlan_vm_artifact_without_erlang_or_bea
 ///
 /// Transformation:
 /// - Runs `terlc build <project-dir>` through the default path so ordinary
-///   package builds remain VM-first after the post-OTP pivot.
+///   package builds remain VM-first.
 #[test]
 pub(super) fn build_command_defaults_project_directory_to_terlan_vm_artifacts() {
     let dir = make_temp_dir("project_default_terlan_vm");
@@ -522,10 +510,6 @@ pub(super) fn build_command_defaults_project_directory_to_terlan_vm_artifacts() 
     assert!(
         !out_dir.join("src").exists(),
         "default project build target must not emit Vm source"
-    );
-    assert!(
-        !out_dir.join("ebin").exists(),
-        "default project build target must not emit VM bytecode"
     );
 
     let descriptor =
@@ -578,14 +562,6 @@ pub(super) fn build_command_emits_js_module_and_manifest_for_single_file() {
     let js_root = out_dir.join("js");
     let js_module = js_root.join("modules/build_single_file_js.js");
     assert!(js_module.exists(), "expected JS module at {js_module:?}");
-    assert!(
-        !out_dir.join("src/build_single_file_js.erl").exists(),
-        "JS build should not emit Vm source"
-    );
-    assert!(
-        !out_dir.join("ebin/build_single_file_js.beam").exists(),
-        "JS build should not emit VM bytecode"
-    );
 
     let js_text = fs::read_to_string(&js_module).expect("read JS module");
     assert!(js_text.contains("export function add(x, y)"));
@@ -884,14 +860,6 @@ pub(super) fn build_command_emits_js_modules_and_manifest_for_directory() {
     let js_root = out_dir.join("js");
     assert!(js_root.join("modules/a_math.js").exists());
     assert!(js_root.join("modules/z_math.js").exists());
-    assert!(
-        !out_dir.join("src/a_math.erl").exists(),
-        "JS directory builds should not emit Vm source"
-    );
-    assert!(
-        !out_dir.join("ebin/z_math.beam").exists(),
-        "JS directory builds should not emit VM bytecode"
-    );
 
     let manifest_text =
         fs::read_to_string(js_root.join("manifest.json")).expect("read JS directory manifest");

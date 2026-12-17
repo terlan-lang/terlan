@@ -784,7 +784,7 @@ fn reused_service_actor_replaces_and_clears_request_context() {
     }
 }
 
-/// Replaces the BEAM literal-area collector's polling helper with one
+/// Replaces the literal-area collector's polling helper with one
 /// synchronous, complete generation-reachability proof on the shard owner.
 #[test]
 fn literal_area_collector_helper_maps_to_synchronous_generation_quiescence() {

@@ -204,7 +204,6 @@ fn top_level_usage_hides_internal_scratch_commands() {
         "lsp",
         "syntax-contract",
         "native-policy",
-        "target erlang",
         "--target-profile",
         "core-v0",
         "js.shared",

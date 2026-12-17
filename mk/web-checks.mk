@@ -30,7 +30,7 @@ http-runtime-stack-check:
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::static_fallbacks::hyper_request_handler_heads_reload_sse_without_opening_stream -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::static_fallbacks::hyper_request_handler_rejects_reload_sse_mutating_method -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::observability_and_packages::package_validation_test::run_serve_check_rejects_dynamic_handlers_missing_source_metadata -- --exact
-	$(TERLC_EXACT_TEST) commands::serve::serve_test::observability_and_packages::package_validation_test::run_serve_check_rejects_dynamic_handlers_with_removed_beam_runtime -- --exact
+	$(TERLC_EXACT_TEST) commands::serve::serve_test::observability_and_packages::package_validation_test::run_serve_check_rejects_dynamic_handlers_with_unknown_runtime -- --exact
 
 
 .PHONY: browser-toolchain-test

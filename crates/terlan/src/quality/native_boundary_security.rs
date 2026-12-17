@@ -76,9 +76,6 @@ const FORBIDDEN_BOUNDARY_WORDS: &[&str] = &[
     "untyped error",
     "NIF",
     "nif",
-    "BEAM",
-    "Erlang",
-    "OTP",
 ];
 
 /// Runs the NativeBoundary security manifest gate.

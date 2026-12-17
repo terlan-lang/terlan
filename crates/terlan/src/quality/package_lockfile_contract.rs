@@ -35,7 +35,6 @@ const REQUIRED_LOCKFILE_FIELDS: &[&str] = &[
 const FORBIDDEN_CLAIMS: &[&str] = &[
     "cargo.lock is the terlan lockfile",
     "package-lock.json is the terlan lockfile",
-    "rebar.lock is the terlan lockfile",
     "hex lock is authoritative",
 ];
 

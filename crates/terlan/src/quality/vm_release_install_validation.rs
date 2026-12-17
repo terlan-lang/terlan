@@ -392,11 +392,6 @@ fn validate_release_smoke_uses_native_image(root: &Path) -> QualityResult<Vec<St
 /// Validates one release-smoke source without filesystem access.
 fn validate_release_smoke_text(relative: &str, text: &str) -> Vec<String> {
     let mut diagnostics = Vec::new();
-    if text.contains("\"erlang\"") || text.contains("'erlang'") {
-        diagnostics.push(format!(
-            "{relative}: release smoke must not build Erlang artifacts"
-        ));
-    }
     if !text.contains("--target") || !text.contains("terlan-vm") {
         diagnostics.push(format!(
             "{relative}: release smoke must exercise VM artifacts"

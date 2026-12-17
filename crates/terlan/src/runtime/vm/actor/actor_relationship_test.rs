@@ -62,7 +62,7 @@ fn actor_links_are_idempotent_symmetric_and_validate_before_mutation() {
     );
 }
 
-/// Replaces OTP's `naughty_child.erl` supervisor regression with VM-owned
+/// Exercises supervisor failure handling using VM-owned
 /// behavior: a linked child may unlink before termination without leaving its
 /// former parent unable to make mailbox progress.
 #[test]

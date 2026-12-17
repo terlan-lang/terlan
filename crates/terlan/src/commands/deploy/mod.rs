@@ -339,9 +339,6 @@ fn build_deploy_plan(manifest: &ProjectManifest) -> Result<DeployPlan, String> {
 ///
 /// Transformation:
 /// - Keeps deploy planning on current Terlan-owned runtime surfaces.
-/// - Deploy planning does not support legacy `beam-thin` artifacts and does
-///   not support legacy [target.erlang.dependencies] metadata.
-/// - Audit marker: does not support legacy [target.erlang.dependencies] metadata.
 fn validate_manifest_deployable(manifest: &ProjectManifest) -> Result<(), String> {
     let _ = manifest;
     Ok(())

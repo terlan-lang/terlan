@@ -690,9 +690,9 @@ mod failure_test;
 mod failure_inspection_test;
 
 #[cfg(test)]
-#[path = "failure_erl_link_parity_test.rs"]
+#[path = "failure_link_contract_test.rs"]
 #[cfg(test)]
-mod failure_erl_link_parity_test;
+mod failure_link_contract_test;
 
 #[cfg(test)]
 #[path = "failure_reason_test.rs"]

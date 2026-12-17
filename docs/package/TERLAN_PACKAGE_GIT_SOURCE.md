@@ -19,7 +19,7 @@ Git dependency resolution follows these rules:
   resolution for Git sources.
 - local path dependencies remain separate from Git dependencies.
 - target package manager metadata is secondary and cannot make Cargo, npm, Hex,
-  Rebar, or another adapter authoritative for Terlan source resolution.
+  or another adapter authoritative for Terlan source resolution.
 
 Every resolved Git source record includes:
 

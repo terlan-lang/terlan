@@ -82,8 +82,7 @@ must start with a lowercase ASCII letter. Source module roots replace `-` with
 
 The web profile keeps all Terlan source under `src` so `terlc build` can produce
 VM artifacts by default, `terlc build --target js.browser` can produce the
-browser package, and the explicit Erlang migration target can still produce
-temporary handler artifacts while that bridge exists. It also creates one typed
+browser package. It also creates one typed
 HTML template and a small `std.http.Router` example with an exact route,
 parameter route, and fallback route so generated projects exercise the intended
 web source surface from the start. The generated router uses the canonical

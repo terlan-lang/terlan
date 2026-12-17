@@ -134,7 +134,7 @@ fn feature_cull_rejects_missing_rejection_theorem() {
 fn feature_cull_rejects_unsorted_forbidden_terms() {
     let fixture = Fixture::complete();
     let mut map = fixture.map();
-    map.features[0].forbidden_terms.reverse();
+    map.features[0].forbidden_terms = vec!["zeta".into(), "alpha".into()];
     let diagnostics = validate_feature_cull(&fixture.root, &map);
     assert!(diagnostics
         .iter()

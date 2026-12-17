@@ -356,7 +356,7 @@ node-security-audit-check:
 .PHONY: vm-multi-load-check
 .PHONY: vm-native-record-check
 .PHONY: vm-native-worker-lifecycle-check
-.PHONY: vm-compiler-transform-retirement-check
+.PHONY: vm-build-argument-check
 .PHONY: vm-source-column-ownership-check
 .PHONY: vm-source-provenance-artifact-check
 .PHONY: vm-call-dependency-artifact-check
@@ -400,7 +400,7 @@ node-security-audit-check:
 .PHONY: cpp-binding-metadata-extractor-check cpp-binding-metadata-extractor-live-check cpp-binding-build-plan-check cpp-binding-value-record-check cpp-binding-copied-containers-check cpp-binding-enum-check cpp-binding-exception-check cpp-package-consumer-check
 .PHONY: vm-http-benchmark-comparability-check vm-http-soak-stability-check
 .PHONY: vm-http-acme-tls-base-check vm-http-acme-tls-production-check vm-http-protocol-readiness-check
-.PHONY: vm-otp-abstractions-terlan-stdlib-check
+.PHONY: vm-stdlib-behaviors-check
 
 include mk/rust-coverage.mk
 include crates/terlan/cli.mk
@@ -1443,20 +1443,20 @@ target-inference-contract-check:
 target-inference-default-vm-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib target_profile_inference
 	$(EXACT_CARGO_TEST) -p terlan --lib parse_build_args_defaults_to_terlan_vm_target
-	$(EXACT_CARGO_TEST) -p terlan --lib parse_build_args_rejects_explicit_erlang_target
-	$(EXACT_CARGO_TEST) -p terlan --lib build_command_defaults_to_terlan_vm_artifact_without_erlang_or_beam
+	$(EXACT_CARGO_TEST) -p terlan --lib parse_build_args_rejects_unknown_target
+	$(EXACT_CARGO_TEST) -p terlan --lib build_command_defaults_to_terlan_vm_artifact
 	$(EXACT_CARGO_TEST) -p terlan --lib build_command_defaults_project_directory_to_terlan_vm_artifacts
 	$(EXACT_CARGO_TEST) -p terlan --lib build_command_infers_js_browser_target_from_asset_imports
 	$(EXACT_CARGO_TEST) -p terlan --lib build_command_rejects_explicit_vm_target_for_js_evidence
 	$(EXACT_CARGO_TEST) -p terlan --lib build_command_infers_wasm_core_target_from_i32_abi_import
 	$(EXACT_CARGO_TEST) -p terlan --lib package_metadata_defaults_to_terlan_vm_target
 	$(EXACT_CARGO_TEST) -p terlan --lib validate_run_args_defaults_to_vm_target
-	$(EXACT_CARGO_TEST) -p terlan --lib validate_run_args_accepts_vm_and_rejects_erlang_target
+	$(EXACT_CARGO_TEST) -p terlan --lib validate_run_args_accepts_vm_and_rejects_unknown_target
 	$(EXACT_CARGO_TEST) -p terlan --lib build_command_for_run_appends_default_vm_target
 	$(EXACT_CARGO_TEST) -p terlan --lib run_command_rejects_js_target_evidence_before_build
 	$(EXACT_CARGO_TEST) -p terlan --lib run_command_rejects_explicit_js_profile_for_vm_source
 	$(EXACT_CARGO_TEST) -p terlan --lib parse_test_args_accepts_default_terlan_vm_target
-	$(EXACT_CARGO_TEST) -p terlan --lib parse_test_args_rejects_explicit_erlang_target
+	$(EXACT_CARGO_TEST) -p terlan --lib parse_test_args_rejects_unknown_target
 	$(EXACT_CARGO_TEST) -p terlan --lib run_test_defaults_to_terlan_vm_execution
 	$(EXACT_CARGO_TEST) -p terlan --lib repl_runtime_selects_effective_target_profile
 	$(EXACT_CARGO_TEST) -p terlan --lib repl_seed_target_inference_rejects_js_source_evidence
@@ -1587,9 +1587,9 @@ termination-productivity-analysis-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::value_lifecycle::value_lifecycle_test::recursive_const_functions_require_core_termination_evidence -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib formal_pipeline::formal_pipeline_test::checked_evidence::formal_pipeline_exposes_validated_termination_evidence -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::native_ir::tail_position_source_test::source_case_tail_recursion_executes_one_million_edges_on_a_small_stack -- --exact
-	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::yielding_c_fun_beam_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor_directory::actor_parallel_messages_beam_suite_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_process_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::yielding_c_fun_contract_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor_directory::actor_parallel_messages_contract_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_process_contract_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::supervision::supervision_test
 
 
@@ -1609,7 +1609,7 @@ runtime-aot-only-check: tvm-aot-consumer-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::run::run_test::validate_run_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::repl_command_rejects_runtime_selection -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::serve::serve_test::arguments_and_fixtures::parse_serve_args_rejects_explicit_beam_handler_runtime -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::serve::serve_test::arguments_and_fixtures::parse_serve_args_rejects_unknown_handler_runtime -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::serve::handler_cache::handler_cache_generation_test::handler_cache_compilation_removes_legacy_runtime_sidecars -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_renamed_json_target -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_stale_source_map -- --exact
@@ -1626,7 +1626,7 @@ typed-template-render-mode-check: vm-live-template-stream-check typed-template-i
 # Tests `terlc run` argument validation and native-image execution defaulting to VM
 terlan-vm-run-command-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::validate_run_args_defaults_to_vm_target -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::validate_run_args_accepts_vm_and_rejects_erlang_target -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::validate_run_args_accepts_vm_and_rejects_unknown_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::validate_run_args_rejects_unsupported_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::build_command_for_run_appends_default_vm_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::run::run_test::build_command_for_run_preserves_explicit_target -- --exact
@@ -1645,7 +1645,7 @@ terlan-vm-test-command-check:
 	target/debug/terlc test scripts/self_validation/VmCliExactSelectorSurfaceTest.terl
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_accepts_default_terlan_vm_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_defaults_to_tests_directory -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_rejects_explicit_erlang_target -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_rejects_unknown_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_accepts_explicit_terlan_vm_target -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::execution_cases::run_terlan_vm_tests_executes_bool_test -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::test::test_command_test::execution_cases::run_test_defaults_to_terlan_vm_execution -- --exact
@@ -1668,12 +1668,12 @@ terlan-vm-http-lane-check: \
 all-terlan-tests-vm-check: terlan-vm-run-command-check terlan-vm-repl-check terlan-vm-test-command-check flexible-shape-guards-check language-feature-coverage-100-check operator-coverage-100-check pattern-matching-support-check stdlib-release-tests-vm-default-check stdlib-release-tests
 
 
-# Verifies terlc doctor diagnostics for VM-pivot project hazards
-terlc-doctor-vm-pivot-check:
+# Verifies terlc doctor diagnostics for project manifest errors
+terlc-doctor-manifest-check:
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::parse_doctor_args_defaults_to_current_directory -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::parse_doctor_args_rejects_unknown_option -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_accepts_clean_vm_project -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_reports_vm_pivot_hazards -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_project_reports_invalid_manifest -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::doctor::doctor_test::doctor_accepts_current_check_outputs_and_reports_actual_cache_mismatches -- --exact
 
 
@@ -1684,10 +1684,10 @@ no-default-tokio-runtime-check:
 
 
 # Exercise the VM standard library, distributed coordination and native modules.
-vm-stdlib-runtime-check: vm-list-operations-check vm-map-check vm-process-model-check vm-failure-primitives-check vm-supervision-primitives-check vm-timer-primitives-check vm-diagnostics-quality-check vm-worker-file-check vm-otp-abstractions-terlan-stdlib-check
+vm-stdlib-runtime-check: vm-list-operations-check vm-map-check vm-process-model-check vm-failure-primitives-check vm-supervision-primitives-check vm-timer-primitives-check vm-diagnostics-quality-check vm-worker-file-check vm-stdlib-behaviors-check
 	$(TERLC) test std/vm/BytesTest.terl
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_beam_suite_parity_test::distribution_suite_bulk_delivery_is_ordered_deduplicated_and_transactional -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_beam_suite_parity_test::distribution_suite_node_lifecycle_restart_and_reconnect_are_generation_safe -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_contract_test::distribution_suite_bulk_delivery_is_ordered_deduplicated_and_transactional -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::coordination::coordination_distribution_contract_test::distribution_suite_node_lifecycle_restart_and_reconnect_are_generation_safe -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::sets::managed_set_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::operation_abi::operation_abi_test::string_append_operation_concatenates_validated_values -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::native::json::json_test

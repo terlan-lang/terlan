@@ -77,20 +77,12 @@ pub(super) fn parse_build_args(args: &[String]) -> Result<BuildArgs, String> {
                 native_codegen_policy = NativeCodegenPolicy::Release;
                 i += 1;
             }
-            option if is_removed_debug_info_key_option(option) => {
-                return Err(
-                    "debug-info key options were removed; Terlan VM artifacts use checksummed compiler metadata and never read ambient encryption keys"
-                        .to_string(),
-                );
-            }
-            option if is_removed_compiler_transform_option(option) => {
-                return Err(
-                    "compiler transform options were removed; Terlan compiles checked source directly through CoreIR and VM IR"
-                        .to_string(),
-                );
-            }
             option if option.starts_with("--") => {
-                return Err(format!("unknown build option: {option}"));
+                let name = option.split_once('=').map_or(option, |(name, _)| name);
+                return Err(format!("unknown build option: {name}"));
+            }
+            option if option.starts_with("+{") => {
+                return Err("invalid build argument".to_string());
             }
             candidate => {
                 if path.is_some() {
@@ -112,46 +104,6 @@ pub(super) fn parse_build_args(args: &[String]) -> Result<BuildArgs, String> {
     })
 }
 
-/// Detects historical Erlang debug-info encryption key arguments.
-///
-/// Inputs:
-/// - `option`: one raw command-local build argument.
-///
-/// Output:
-/// - `true` for supported legacy spellings, including Erlang term syntax.
-///
-/// Transformation:
-/// - Classifies the option without retaining or rendering its secret value.
-fn is_removed_debug_info_key_option(option: &str) -> bool {
-    matches!(option, "--debug-info-key" | "--debug_info_key")
-        || option.starts_with("--debug-info-key=")
-        || option.starts_with("--debug_info_key=")
-        || option.starts_with("+{debug_info_key,")
-}
-
-/// Detects historical Erlang parse and Core transform arguments.
-///
-/// Inputs:
-/// - `option`: one raw command-local build argument.
-///
-/// Output:
-/// - `true` for option-shaped legacy transform spellings.
-///
-/// Transformation:
-/// - Classifies the option without retaining or rendering the transform module
-///   or its payload.
-fn is_removed_compiler_transform_option(option: &str) -> bool {
-    matches!(
-        option,
-        "--parse-transform" | "--parse_transform" | "--core-transform" | "--core_transform"
-    ) || option.starts_with("--parse-transform=")
-        || option.starts_with("--parse_transform=")
-        || option.starts_with("--core-transform=")
-        || option.starts_with("--core_transform=")
-        || option.starts_with("+{parse_transform,")
-        || option.starts_with("+{core_transform,")
-}
-
 /// Parses a backend target string.
 ///
 /// Inputs:
@@ -165,9 +117,6 @@ fn is_removed_compiler_transform_option(option: &str) -> bool {
 /// - Converts the CLI spelling into the internal target enum.
 fn parse_build_target(value: &str) -> Result<BuildTarget, String> {
     match value {
-        "erlang" => Err(
-            "build target `erlang` was removed from the public CLI; use `terlan-vm`".to_string(),
-        ),
         "terlan-vm" => Ok(BuildTarget::TerlanVm),
         "wasm.core" => Ok(BuildTarget::WasmCore),
         js_target => crate::commands::emit_js::target_contract::parse_js_build_target_profile(

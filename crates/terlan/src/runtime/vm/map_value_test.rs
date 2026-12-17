@@ -57,7 +57,7 @@ fn flat_map_put_persistent_clones_before_update() {
 /// - Test passes when 127 stays flat and 128 selects the indexed backend.
 ///
 /// Transformation:
-/// - Prevents the adaptive map threshold from drifting back to Erlang's
+/// - Prevents the adaptive map threshold from drifting back to the old
 ///   thirty-three-entry threshold, where Terlan VM flat maps still win.
 #[test]
 fn adaptive_map_switches_after_benchmarked_inflection_point() {

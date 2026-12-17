@@ -18,8 +18,7 @@ and verb routing.
 - `emit_diagnostic`: writes text or JSON diagnostics.
 - `read_file`: reads a source file as UTF-8 text.
 - `write_if_changed_or_forced`: writes output bytes with incremental skipping.
-- `erlang_output_stem`: converts dotted module names to lower-case Erlang file
-  stems.
+
 
 ## Core Model
 

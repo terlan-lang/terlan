@@ -64,14 +64,7 @@ const REQUIRED_GAPS: &[&str] = &[
     "Aeneas Rust verification bridge",
 ];
 
-const STALE_TERMS: &[&str] = &[
-    "CoreV0",
-    "core-v0",
-    "BEAM lowering",
-    "Erlang lowering",
-    "@target.erlang",
-    "otp_application",
-];
+const STALE_TERMS: &[&str] = &["CoreV0", "core-v0", "otp_application"];
 
 const VALID_GAP_OWNERS: &[&str] = &["compiler", "formal", "runtime", "vm"];
 

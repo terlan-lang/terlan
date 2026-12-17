@@ -245,36 +245,21 @@ pub(super) fn parse_serve_args_accepts_explicit_web_root_host_port_and_handler_r
 }
 
 #[test]
-pub(super) fn parse_serve_args_rejects_explicit_beam_handler_runtime() {
-    let err = parse_serve_args(
-        &[
-            "--handler-runtime".to_string(),
-            "beam".to_string(),
-            "--check".to_string(),
-        ],
-        &CliState::default(),
-    )
-    .expect_err("beam handler runtime should be removed");
-
-    assert_eq!(
-        err,
-        "handler runtime `beam` was removed from the public CLI; use `static`"
-    );
-}
-
-#[test]
 pub(super) fn parse_serve_args_rejects_unknown_handler_runtime() {
     let err = parse_serve_args(
         &[
             "--handler-runtime".to_string(),
-            "otp".to_string(),
+            "unknown".to_string(),
             "--check".to_string(),
         ],
         &CliState::default(),
     )
-    .expect_err("unknown handler runtime should fail");
+    .expect_err("unknown runtime should be rejected");
 
-    assert!(err.contains("expects static"));
+    assert_eq!(
+        err,
+        "terlc serve --handler-runtime expects static, got `unknown`"
+    );
 }
 
 /// Finds one HTTP request header value in a raw request fixture.

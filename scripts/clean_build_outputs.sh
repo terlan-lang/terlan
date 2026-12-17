@@ -126,13 +126,3 @@ while IFS= read -r partial; do
   relative="${partial#"$repo_root/"}"
   inventory_tree "$relative"
 done < <(partial_builds)
-
-if [[ -d std/summaries ]]; then
-  while IFS= read -r generated; do
-    relative="${generated#"$repo_root/"}"
-    inventory_tree "$relative"
-  done < <(
-    find "$repo_root/std/summaries" -maxdepth 1 -type f \
-      \( -name '*.erl' -o -name '*.hrl' \) -print | LC_ALL=C sort
-  )
-fi

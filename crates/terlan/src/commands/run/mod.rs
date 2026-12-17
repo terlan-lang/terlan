@@ -302,12 +302,6 @@ fn validate_run_args(args: &[String]) -> Result<RunTarget, String> {
                     .get(i + 1)
                     .ok_or_else(|| "missing value for --target".to_string())?;
                 target = match value.as_str() {
-                    "erlang" => {
-                        return Err(
-                            "run target `erlang` was removed from the public CLI; use `terlan-vm`"
-                                .to_string(),
-                        );
-                    }
                     "terlan-vm" => RunTarget::TerlanVm,
                     _ => {
                         return Err(format!(

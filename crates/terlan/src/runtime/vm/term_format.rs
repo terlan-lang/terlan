@@ -160,7 +160,7 @@ impl TetfDistributionEnvelope {
 ///
 /// Transformation:
 /// - Writes a `TETF` envelope followed by a compact recursive term. The format
-///   is Terlan-owned and intentionally not Erlang ETF-compatible.
+///   is Terlan-owned and versioned independently.
 #[cfg(test)]
 pub(crate) fn encode_tetf(value: &ReplValue, declared_atoms: &[String]) -> Result<Vec<u8>, String> {
     let mut bytes = EncodingBuffer::new(usize::MAX);

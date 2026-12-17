@@ -394,7 +394,7 @@ pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>
 /// - CLI exit code representing VM artifact emission success or failure.
 ///
 /// Transformation:
-/// - Emits post-OTP VM artifacts for a source file or source-root project
+/// - Emits VM artifacts for a source file or source-root project
 ///   without generating Vm source or VM bytecode.
 pub(super) fn run_terlan_vm_build(args: &BuildArgs, state: &CliState) -> ExitCode {
     let source_path = Path::new(&args.path);

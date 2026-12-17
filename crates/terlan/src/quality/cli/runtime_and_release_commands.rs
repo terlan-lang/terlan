@@ -276,21 +276,19 @@ pub(super) fn run_runtime_and_release_command(
             }
             Err(message) => failure(message),
         },
-        Some("vm-otp-abstractions-terlan-stdlib") => {
-            match run_vm_otp_abstractions_terlan_stdlib(Path::new(".")) {
-                Ok(summary) => {
-                    println!(
-                        "[vm-otp-abstractions-terlan-stdlib] {} behavior modules checked; {} policy docs checked; {} framework intrinsics found; {} direct runtime magic keys found.",
+        Some("vm-stdlib-behaviors") => match run_vm_stdlib_behaviors(Path::new(".")) {
+            Ok(summary) => {
+                println!(
+                        "[vm-stdlib-behaviors] {} behavior modules checked; {} policy docs checked; {} framework intrinsics found; {} direct runtime magic keys found.",
                         summary.behavior_module_count,
                         summary.policy_doc_count,
                         summary.pending_framework_intrinsic_count,
                         summary.runtime_magic_count
                     );
-                    ExitCode::SUCCESS
-                }
-                Err(message) => failure(message),
+                ExitCode::SUCCESS
             }
-        }
+            Err(message) => failure(message),
+        },
         Some("hex-target-metadata") => match run_hex_target_metadata(Path::new(".")) {
             Ok(summary) => {
                 println!(

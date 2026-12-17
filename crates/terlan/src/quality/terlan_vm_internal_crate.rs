@@ -86,7 +86,7 @@ fn validate_terlan_crate_manifest(root: &Path) -> QualityResult<Vec<String>> {
     Ok(diagnostics)
 }
 
-/// Validates the standalone VM entrypoint does not import the Erlang backend.
+/// Validates the standalone VM entrypoint does not import a compiler backend.
 fn validate_vm_main(root: &Path) -> QualityResult<Vec<String>> {
     let path = root.join("crates/terlan/src/vm/main.rs");
     let text = read_text(&path)?;
@@ -95,17 +95,12 @@ fn validate_vm_main(root: &Path) -> QualityResult<Vec<String>> {
 
 /// Validates VM entrypoint text for active backend imports.
 fn validate_vm_main_text(text: &str) -> Vec<String> {
-    let forbidden_fragments = [
-        "../backends/mod.rs",
-        "pub mod backends",
-        "terlan_erlang",
-        "backends::erlang",
-    ];
+    let forbidden_fragments = ["../backends/mod.rs", "pub mod backends", "backends::"];
     forbidden_fragments
         .iter()
         .filter(|fragment| text.contains(**fragment))
         .map(|fragment| {
-            format!("`terlan-vm` entrypoint must not import Erlang backend fragment `{fragment}`")
+            format!("`terlan-vm` entrypoint must not import compiler backend fragment `{fragment}`")
         })
         .collect()
 }

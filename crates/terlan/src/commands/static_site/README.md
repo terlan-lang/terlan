@@ -119,7 +119,7 @@ server thread, reload client list, and polling loop.
 ## Integration Points
 
 - `main.rs`: routes commands into this module.
-- `html_usage`: tells regular `emit` when generated Erlang needs the HTML
+- `html_usage`: tells regular `emit` when generated output needs the HTML
   runtime module.
 - `render`: renders formal syntax-output modules, external templates,
   component tags, slots, and inline static HTML.

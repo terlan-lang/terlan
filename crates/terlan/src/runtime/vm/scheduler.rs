@@ -843,14 +843,14 @@ impl Default for VmScheduler {
 mod scheduler_test;
 
 #[cfg(test)]
-#[path = "scheduler_beam_suite_parity_test.rs"]
+#[path = "scheduler_contract_test.rs"]
 #[cfg(test)]
-mod scheduler_beam_suite_parity_test;
+mod scheduler_contract_test;
 
 #[cfg(test)]
-#[path = "yielding_c_fun_beam_parity_test.rs"]
+#[path = "yielding_c_fun_contract_test.rs"]
 #[cfg(test)]
-mod yielding_c_fun_beam_parity_test;
+mod yielding_c_fun_contract_test;
 
 #[cfg(test)]
 #[path = "scheduler_result_test.rs"]

@@ -477,7 +477,7 @@ fn build_wasi_target_metadata(
 ///
 /// Transformation:
 /// - Preserves supported target adapter reservations as metadata only; it does
-///   not generate Rebar3 files, package-manager manifests, or release configs.
+///   not generate package-manager manifests, or release configs.
 fn build_package_adapter_metadata(
     _manifest: &project_manifest::ProjectManifest,
 ) -> Vec<BuildPackageAdapter> {

@@ -194,14 +194,12 @@ pub(crate) fn validate_repl_doc_examples(
 /// - `true` when the target label applies to the active profile.
 ///
 /// Transformation:
-/// - Treats `erlang` as the family label for all Vm release profiles and
-///   otherwise requires an exact profile-name match.
+/// - Matches the selected profile by its canonical name.
 fn repl_doc_example_target_matches(
     target: &str,
     target_profile: crate::validation::target_profile::TargetProfile,
 ) -> bool {
-    let profile = target_profile.as_str();
-    target == profile || (target == "erlang" && profile.ends_with("erlang"))
+    target == target_profile.as_str()
 }
 /// Extracts REPL examples from one documentation block.
 ///

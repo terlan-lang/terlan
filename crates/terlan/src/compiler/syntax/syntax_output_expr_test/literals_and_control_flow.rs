@@ -204,7 +204,7 @@ pub(super) fn syntax_output_normalizes_prefixed_integer_literals() {
 /// - Keeps backend Vm binary syntax from entering canonical Terlan
 ///   syntax output.
 #[test]
-pub(super) fn syntax_output_rejects_erlang_binary_segment_text() {
+pub(super) fn syntax_output_rejects_colon_binary_segment_text() {
     let error = parse_module_as_syntax_output(
         r#"
         module binary_segment_text.

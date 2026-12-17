@@ -114,7 +114,7 @@ pub accepts(value: Document): Document ->
 ///   process, message, backpressure, and native-bridge contracts can be
 ///   resolved without adding VM-specific grammar to Terlan source.
 #[test]
-fn embedded_std_interfaces_include_beam_bridge_contracts() {
+fn embedded_std_interfaces_include_vm_contracts() {
     let mut interfaces = HashMap::new();
 
     load_embedded_std_interfaces(&mut interfaces, None);

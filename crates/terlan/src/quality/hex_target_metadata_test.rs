@@ -19,7 +19,7 @@ fn hex_target_metadata_text_accepts_required_terms() {
 /// Verifies Hex compatibility claims are rejected.
 ///
 /// Inputs:
-/// - Required terms plus a forbidden Hex/OTP claim.
+/// - Required terms plus a forbidden Hex ownership claim.
 ///
 /// Output:
 /// - Test passes when the forbidden claim is reported.
@@ -28,13 +28,16 @@ fn hex_target_metadata_text_accepts_required_terms() {
 /// - Prevents package docs from redefining Hex as the Terlan runtime contract.
 #[test]
 fn hex_target_metadata_text_rejects_forbidden_claims() {
-    let text = format!("{}\nHex implies OTP.", REQUIRED_TERMS.join("\n"));
+    let text = format!(
+        "{}\nHex is the package contract.",
+        REQUIRED_TERMS.join("\n")
+    );
     let diagnostics = validate_hex_target_metadata_text(&text);
     assert!(
         diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.contains("hex implies otp")),
-        "diagnostics should reject Hex/OTP compatibility claim: {diagnostics:?}"
+            .any(|diagnostic| diagnostic.contains("hex is the package contract")),
+        "diagnostics should reject Hex ownership claim: {diagnostics:?}"
     );
 }
 

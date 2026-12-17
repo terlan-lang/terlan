@@ -75,7 +75,7 @@ fn vm_readme_text_rejects_placeholder_wording() {
 ///
 /// Transformation:
 /// - Locks the standalone VM binary to VM/compiler modules instead of the
-///   Erlang backend.
+///   compiler backend.
 #[test]
 fn vm_main_text_accepts_vm_owned_imports() {
     let text = r#"
@@ -89,10 +89,10 @@ pub(crate) use compiler::syntax as terlan_syntax;
     assert!(validate_vm_main_text(text).is_empty());
 }
 
-/// Verifies VM entrypoint text rejects Erlang backend imports.
+/// Verifies VM entrypoint text rejects compiler backend imports.
 ///
 /// Inputs:
-/// - A compact standalone VM entrypoint fixture that imports the Erlang backend.
+/// - A compact standalone VM entrypoint fixture that imports the compiler backend.
 ///
 /// Output:
 /// - Test passes when the gate reports the forbidden backend fragments.
@@ -101,11 +101,11 @@ pub(crate) use compiler::syntax as terlan_syntax;
 /// - Prevents VM lowering modules from being compiled into `terlan-vm` as an
 ///   active dependency.
 #[test]
-fn vm_main_text_rejects_erlang_backend_imports() {
+fn vm_main_text_rejects_compiler_backend_imports() {
     let text = r#"
 #[path = "../backends/mod.rs"]
 pub mod backends;
-pub(crate) use backends::erlang as terlan_erlang;
+pub(crate) use backends::js as emitter;
 "#;
 
     let diagnostics = validate_vm_main_text(text);
@@ -119,7 +119,7 @@ pub(crate) use backends::erlang as terlan_erlang;
     assert!(
         diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.contains("terlan_erlang")),
-        "diagnostics should report Erlang alias: {diagnostics:?}"
+            .any(|diagnostic| diagnostic.contains("backends::")),
+        "diagnostics should report backend imports: {diagnostics:?}"
     );
 }

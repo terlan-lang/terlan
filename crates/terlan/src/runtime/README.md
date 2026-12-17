@@ -20,8 +20,7 @@ This directory owns Rust runtime services used by Terlan artifacts.
 
 ## Integration Points
 
-- Native artifact execution reaches runtime services through typed boundaries,
-  not through generated Rust application code or an Erlang backend.
+- Native artifact execution reaches runtime services through typed boundaries.
 - `commands::serve`: uses native HTTP/runtime adapters for development server
   behavior.
 

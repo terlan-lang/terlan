@@ -872,9 +872,9 @@ mod memory_collection_test;
 mod memory_conformance_test;
 
 #[cfg(test)]
-#[path = "memory_alloc_beam_suite_parity_test.rs"]
+#[path = "memory_alloc_contract_test.rs"]
 #[cfg(test)]
-mod memory_alloc_beam_suite_parity_test;
+mod memory_alloc_contract_test;
 
 #[cfg(test)]
 #[path = "memory_test.rs"]

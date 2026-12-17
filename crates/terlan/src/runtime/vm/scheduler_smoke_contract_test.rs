@@ -9,7 +9,7 @@ use crate::runtime::vm::actor::VmActorRuntime;
 use crate::runtime::vm::process::{VmExitReason, VmProcessSource};
 use crate::runtime::vm::scheduler::{VmSchedulerDecision, VmSchedulerOutcome};
 
-/// Replaces the BEAM boot-flag matrix with every representative Terlan
+/// Replaces the boot-flag matrix with every representative Terlan
 /// scheduler width, deterministic placement, and actual owner-thread work.
 #[test]
 fn smoke_suite_scheduler_profiles_boot_and_execute_owned_work() {

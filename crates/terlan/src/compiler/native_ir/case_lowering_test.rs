@@ -617,7 +617,7 @@ fn scalar_case_source_executes_through_linked_native_object() {
     assert_native_object_result("scalar-case", &object, export_id, &[], 42);
 }
 
-/// Replaces BEAM jump-table availability introspection with executable native
+/// Replaces jump-table availability introspection with executable native
 /// evidence for adjacent and widely separated integer dispatch branches.
 #[test]
 fn dense_and_sparse_integer_dispatch_executes_through_linked_native_object() {

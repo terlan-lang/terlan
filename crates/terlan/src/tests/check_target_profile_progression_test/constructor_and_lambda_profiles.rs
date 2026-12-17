@@ -793,7 +793,7 @@ pub(super) fn run_check_single_file_rejects_remote_fun_ref_for_a0_21_vm_target_p
     let path = fixture(
         &dir,
         "\
-module a0_21_vm_rejects_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun erlang:abs/1.\n",
+module a0_21_vm_rejects_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun external:abs/1.\n",
     );
 
     let exit = commands::check::run(

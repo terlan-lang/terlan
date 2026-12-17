@@ -107,7 +107,7 @@ pub(crate) struct AChampSubtreeHint {
 /// - `AChampRoot` for dynamic dictionaries and larger maps.
 ///
 /// Transformation:
-/// - Keeps Terlan's map representation adaptive without exposing Erlang or
+/// - Keeps Terlan's map representation adaptive without exposing
 ///   Rust collection semantics at the language level.
 pub(crate) fn select_map_root_layout(shape: MapShapeHint) -> MapRootLayout {
     if shape.entry_count <= FLAT_SMALL_MAP_LIMIT {

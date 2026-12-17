@@ -48,7 +48,7 @@ fn syntax_output_accepts_config_declaration_placeholders() {
     let diagnostics = check_syntax_output(
         "\
 	module syntax_config_declaration_placeholders.
-target erlang.
+target vm.
 machine linux.
 static site.
 	",

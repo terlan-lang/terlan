@@ -15,8 +15,7 @@ package-manager integrations are available.
   for project builds.
 - Parse `path`, `npm`, and `cargo` dependency metadata without fetching,
   linking, or packaging external dependencies.
-- Reject legacy OTP/Erlang manifest sections at parse time so removed runtime
-  surfaces cannot reach build or deploy planning.
+- Reject unsupported sections before planning a build or deployment.
 - Parse `[web.assets]` as Terlan-owned browser asset metadata without exposing
   Rsbuild/Rspack configuration as user-facing project syntax.
 - Keep package parsing separate from artifact emission.
@@ -53,10 +52,9 @@ under the namespace path inside each source root, such as
 `[build]` is optional. When omitted, source roots default to `["src"]`.
 The manifest artifact kind defaults to `terlan-vm`, matching the compiler-owned
 runtime artifact path. For ordinary projects, bare `terlc build` selects the
-Terlan VM target and emits VM artifacts. `beam-thin` is rejected at parse time.
+Terlan VM target and emits VM artifacts.
 
 Audit marker: bare `terlc build` selects the Terlan VM target.
-Audit marker: `beam-thin` is rejected at parse time.
 
 Library packages use the same source-root contract but skip executable
 entrypoint validation and launcher generation:
@@ -83,8 +81,7 @@ polars = { cargo = "polars", version = "0.54.4", features = ["lazy", "csv"] }
 
 Dependency entries are metadata only. The manifest parser preserves them, but
 does not fetch registries, walk dependency closure, link target packages, or
-generate target package-manager files. `[target.erlang.dependencies]` and
-`[target.erlang.package]` are rejected legacy sections.
+generate target package-manager files.
 
 The parser also accepts the first web asset packaging metadata:
 
@@ -118,8 +115,7 @@ Important invariants:
   changing the package-manager-safe package name.
 - Package versions must have a `major.minor.patch` numeric core.
 - `terlan-vm` is the default manifest artifact and emits compiler-owned VM
-  artifacts without a generated Erlang launcher.
-- `beam-thin` is rejected at parse time.
+  artifacts.
 - `library` emits module artifacts and package metadata without requiring
   `<package>.Main.main(): Unit` or writing a launcher.
 - `[dependencies]` accepts only local `{ path = "..." }` Terlan package
@@ -165,4 +161,4 @@ Important invariants:
 - Build-command behavior is covered by
   `build_command_rejects_project_manifest_before_silent_directory_scan`,
   `build_command_compiles_project_manifest_source_root`, and
-  `build_deploy_plan_rejects_legacy_beam_artifact`.
+  `build_deploy_plan_rejects_unknown_artifact`.

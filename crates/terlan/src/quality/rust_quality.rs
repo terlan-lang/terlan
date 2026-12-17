@@ -177,9 +177,6 @@ pub use super::vm_model_sync_store::{run_vm_model_sync_store, VmModelSyncStoreSu
 pub use super::vm_native_worker_runtime::{
     run_vm_native_worker_runtime, VmNativeWorkerRuntimeSummary,
 };
-pub use super::vm_otp_abstractions_terlan_stdlib::{
-    run_vm_otp_abstractions_terlan_stdlib, VmOtpAbstractionsTerlanStdlibSummary,
-};
 pub use super::vm_persistent_actor_adapter::{
     run_vm_persistent_actor_adapter, VmPersistentActorAdapterSummary,
 };
@@ -210,6 +207,7 @@ pub use super::vm_release_install_validation::{
 pub use super::vm_sql_macro_validation::{
     run_vm_sql_macro_validation, VmSqlMacroValidationSummary,
 };
+pub use super::vm_stdlib_behaviors::{run_vm_stdlib_behaviors, VmStdlibBehaviorsSummary};
 pub use super::vm_supervision_restart::{run_vm_supervision_restart, VmSupervisionRestartSummary};
 pub use super::vm_web_config_secret_boundary::{
     run_vm_web_config_secret_boundary, VmWebConfigSecretBoundarySummary,

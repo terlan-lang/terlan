@@ -10,7 +10,7 @@ execution lives under `src/commands`, and reusable validation logic lives under
 - Parse CLI flags and subcommands for the full Terlan workflow.
 - Run checks/emission/doc/doctest/hover/adapters/machine checks.
 - Coordinate output format, cache mode, and exit-code semantics.
-- Invoke the syntax, HIR, type-checking, and Erlang backend feature modules.
+- Invoke the syntax, HIR, type-checking, and native backend feature modules.
 - Provide user-facing diagnostics in text or JSON format.
 
 ## Public Surface
@@ -57,8 +57,7 @@ Flow:
 - `resolve_syntax_module_output_with_interfaces` and interface loading from
   the HIR feature.
 - `type_check_syntax_module_output` from the type-checking feature on formal paths.
-- CoreIR-gated Erlang emission and syntax-output header emission from the
-  Erlang backend feature.
+- Native image generation from checked CoreIR.
 - Uses the HTML feature for documentation and static-site HTML helpers.
 
 ## Edge Cases

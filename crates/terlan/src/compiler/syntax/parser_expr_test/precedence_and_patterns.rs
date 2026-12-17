@@ -59,7 +59,7 @@ fn formal_expr_parses_range_membership_with_range_precedence() {
 /// Verifies bare `=` remains illegal as expression syntax.
 ///
 /// Inputs:
-/// - A source expression shaped like Erlang-style match assignment.
+/// - A source expression shaped like a match assignment.
 ///
 /// Output:
 /// - Test passes when parsing rejects the expression with guidance for
@@ -284,7 +284,7 @@ fn parses_string_capture_pattern_in_lambda_parameter() {
 ///
 /// Transformation:
 /// - Prevents the reserved string-pattern feature from inheriting
-///   Elixir/Erlang interpolation spelling.
+///   unsupported interpolation spelling.
 #[test]
 fn rejects_elixir_style_string_capture_pattern() {
     let err = parse_module(
@@ -451,7 +451,7 @@ pub match_path(value: Dynamic): Int ->
 /// - Parsed binary layout expression with endian policy and ordered fields.
 ///
 /// Transformation:
-/// - Reserves Terlan-native binary layout syntax without accepting Erlang
+/// - Reserves Terlan-native binary layout syntax without accepting colon-delimited
 ///   `<<...>>` forms or lowering the layout to runtime execution.
 #[test]
 fn parses_binary_layout_expression_scaffold() {

@@ -1,4 +1,4 @@
-//! Portable replacement coverage for the retired ERTS `nif_SUITE`.
+//! Worker ownership, credit, and cancellation contracts.
 
 use super::*;
 use crate::terlan_native_boundary::handle::NativeBoundaryHandle;
@@ -43,13 +43,9 @@ fn assert_credit_recovered(worker: &NativeBoundaryWorker) {
     assert_eq!(worker.available_credits(), worker.credit_limit());
 }
 
-/// Replaces portable NIF value, exception, resource, and destructor outcomes.
-///
-/// The ERTS suite reached these outcomes through `erl_nif` entry points and
-/// host pointers. Terlan reaches them through monotonic VM requests, owned
-/// terms, process-qualified resource handles, and deterministic disposal.
+/// Exercise typed calls, resource ownership, and deterministic disposal.
 #[test]
-fn nif_suite_portable_calls_keep_values_resources_and_failures_vm_owned() {
+fn calls_keep_values_resources_and_failures_vm_owned() {
     let mut worker = NativeBoundaryWorker::new(1);
 
     let primitive = worker.call(
@@ -129,7 +125,7 @@ fn nif_suite_portable_calls_keep_values_resources_and_failures_vm_owned() {
     );
     assert_eq!(error_code(&stale.result), Some("resource.stale_handle"));
 
-    let unknown = worker.call(request_id(8), "erts.nif.compatibility", &[]);
+    let unknown = worker.call(request_id(8), "unknown.operation", &[]);
     assert_eq!(
         error_code(&unknown.result),
         Some("dispatch.unknown_operation")
@@ -137,10 +133,9 @@ fn nif_suite_portable_calls_keep_values_resources_and_failures_vm_owned() {
     assert_credit_recovered(&worker);
 }
 
-/// Replaces NIF scheduler-thread and load-race outcomes with explicit worker
-/// admission, cancellation, timeout, and stale-request rules.
+/// Exercise admission, cancellation, timeout, and stale request handling.
 #[test]
-fn nif_suite_request_lifecycle_recovers_backpressure_without_id_reuse() {
+fn request_lifecycle_recovers_backpressure_without_id_reuse() {
     let mut worker = NativeBoundaryWorker::new(2);
 
     assert_eq!(worker.begin_request(request_id(10)), Ok(()));

@@ -51,7 +51,7 @@ Important invariants:
 
 ## Edge Cases
 
-- Missing external tools such as `erlc` should produce stable diagnostics when
+- Missing external tools should produce stable diagnostics when
   a command actually requires them.
 - Target-profile aliases must resolve before imports are validated.
 - Release commands must not mutate committed source or generated summaries.

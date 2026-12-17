@@ -81,9 +81,9 @@ const POLICY_DOCS: &[&str] = &[
     "std/vm/README.md",
 ];
 
-/// Summary produced by the OTP-abstractions-as-Terlan-stdlib gate.
+/// Summary produced by the standard library behavior gate.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VmOtpAbstractionsTerlanStdlibSummary {
+pub struct VmStdlibBehaviorsSummary {
     pub behavior_module_count: usize,
     pub pending_framework_intrinsic_count: usize,
     pub runtime_magic_count: usize,
@@ -91,7 +91,7 @@ pub struct VmOtpAbstractionsTerlanStdlibSummary {
     pub executable_evidence_count: usize,
 }
 
-/// Runs the gate that keeps OTP-style abstractions out of direct VM runtime magic.
+/// Runs the gate that keeps service behaviors in the standard library.
 ///
 /// Inputs:
 /// - Repository root.
@@ -108,9 +108,7 @@ pub struct VmOtpAbstractionsTerlanStdlibSummary {
 /// - Encodes the policy that Agent, GenServer, Supervisor, and Task should
 ///   become Terlan stdlib code over low-level VM primitives rather than direct
 ///   per-framework VM opcodes.
-pub fn run_vm_otp_abstractions_terlan_stdlib(
-    root: &Path,
-) -> QualityResult<VmOtpAbstractionsTerlanStdlibSummary> {
+pub fn run_vm_stdlib_behaviors(root: &Path) -> QualityResult<VmStdlibBehaviorsSummary> {
     let mut diagnostics = Vec::new();
     diagnostics.extend(validate_behavior_modules(root)?);
     diagnostics.extend(validate_executable_evidence(root)?);
@@ -132,7 +130,7 @@ pub fn run_vm_otp_abstractions_terlan_stdlib(
     if !diagnostics.is_empty() {
         return Err(render_failure(&diagnostics));
     }
-    Ok(VmOtpAbstractionsTerlanStdlibSummary {
+    Ok(VmStdlibBehaviorsSummary {
         behavior_module_count: BEHAVIOR_MODULES.len(),
         pending_framework_intrinsic_count,
         runtime_magic_count: runtime_magic.len(),
@@ -283,7 +281,7 @@ struct RuntimeMagicFinding {
 }
 
 fn render_failure(diagnostics: &[String]) -> String {
-    let mut message = String::from("[vm-otp-abstractions-terlan-stdlib] failures:");
+    let mut message = String::from("[vm-stdlib-behaviors] failures:");
     for diagnostic in diagnostics {
         message.push_str("\n  - ");
         message.push_str(diagnostic);
@@ -292,6 +290,6 @@ fn render_failure(diagnostics: &[String]) -> String {
 }
 
 #[cfg(test)]
-#[path = "vm_otp_abstractions_terlan_stdlib_test.rs"]
+#[path = "vm_stdlib_behaviors_test.rs"]
 #[cfg(test)]
-mod vm_otp_abstractions_terlan_stdlib_test;
+mod vm_stdlib_behaviors_test;

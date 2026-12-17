@@ -63,7 +63,7 @@ fn validate_run_args_defaults_to_vm_target() {
 /// Verifies the public run target surface is VM-only.
 ///
 /// Inputs:
-/// - Command-local `--target terlan-vm` and removed `--target erlang`
+/// - Command-local `--target terlan-vm` and unsupported `--target unknown`
 ///   arguments.
 ///
 /// Output:
@@ -73,10 +73,10 @@ fn validate_run_args_defaults_to_vm_target() {
 /// - Exercises target validation directly so the removed stock-runtime target
 ///   cannot re-enter the public run command.
 #[test]
-fn validate_run_args_accepts_vm_and_rejects_erlang_target() {
+fn validate_run_args_accepts_vm_and_rejects_unknown_target() {
     assert_eq!(
-        validate_run_args(&["--target".to_string(), "erlang".to_string()]),
-        Err("run target `erlang` was removed from the public CLI; use `terlan-vm`".to_string())
+        validate_run_args(&["--target".to_string(), "unknown".to_string()]),
+        Err("terlc run currently supports --target terlan-vm, got `unknown`".to_string())
     );
     assert_eq!(
         validate_run_args(&["--target".to_string(), "terlan-vm".to_string()]),

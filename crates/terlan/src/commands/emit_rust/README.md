@@ -7,7 +7,7 @@ Responsibilities:
 
 - lower a narrow, backend-neutral `CoreModule` subset into Rust source
 - compile the emitted Rust in tests when `rustc` is available
-- verify CoreIR shapes are not accidentally Erlang- or JavaScript-specific
+- verify CoreIR shapes are not accidentally backend-specific
 - keep Rust target details out of CoreIR, typechecking, parser, and validation
 
 Current subset:

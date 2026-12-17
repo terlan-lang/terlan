@@ -513,7 +513,7 @@ impl VmProcessTable {
         Ok(self.snapshot_process(process))
     }
 
-    /// Returns the BEAM-facing process-info view for one live process.
+    /// Returns the process-info view for one live process.
     ///
     /// Missing and exited identities are intentionally indistinguishable at
     /// this boundary. Internal diagnostics continue to use `snapshot` so a

@@ -27,7 +27,7 @@ pub value(input: Int): Int -> helper(input).\n",
 }
 
 #[test]
-fn native_descriptor_has_stable_unique_ids_and_no_beam_pseudo_exports() {
+fn native_descriptor_has_stable_unique_ids_and_no_implicit_exports() {
     let modules = native_module_with_public_and_private_functions();
     let module = modules
         .iter()
@@ -74,7 +74,7 @@ fn native_descriptor_has_stable_unique_ids_and_no_beam_pseudo_exports() {
         functions
             .iter()
             .all(|(name, _, _, _)| *name != "module_info"),
-        "Terlan must not synthesize BEAM module_info/0 or module_info/1 exports"
+        "Terlan must not synthesize module_info/0 or module_info/1 exports"
     );
 }
 

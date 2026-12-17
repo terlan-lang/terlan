@@ -14,7 +14,7 @@ pub(crate) const TCP_PB_2: i32 = 2;
 pub(crate) const TCP_PB_4: i32 = 3;
 /// ASN.1 BER packet mode.
 pub(crate) const TCP_PB_ASN1: i32 = 4;
-/// Erlang distribution packet mode.
+/// Distribution packet mode.
 pub(crate) const TCP_PB_RM: i32 = 5;
 /// CORBA CDR packet mode.
 pub(crate) const TCP_PB_CDR: i32 = 6;
@@ -212,6 +212,6 @@ fn read_be_u32(bytes: &[u8]) -> Option<u32> {
 mod packet_test;
 
 #[cfg(test)]
-#[path = "packet_decode_beam_suite_parity_test.rs"]
+#[path = "packet_decode_contract_test.rs"]
 #[cfg(test)]
-mod packet_decode_beam_suite_parity_test;
+mod packet_decode_contract_test;

@@ -367,6 +367,6 @@ impl VmContentionTelemetry {
 }
 
 #[cfg(test)]
-#[path = "contention_beam_suite_parity_test.rs"]
+#[path = "contention_contract_test.rs"]
 #[cfg(test)]
-mod contention_beam_suite_parity_test;
+mod contention_contract_test;

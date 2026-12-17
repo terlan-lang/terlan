@@ -10,10 +10,7 @@ runtime or package manager the language contract.
 
 ## Hex
 
-Hex may be used as distribution infrastructure for Terlan packages in the BEAM
-ecosystem, but Hex reuse does not imply OTP compatibility, Erlang source
-compatibility, BEAM bytecode compatibility, Rebar compatibility, or OTP
-application boot compatibility.
+Hex may be used as distribution infrastructure for Terlan packages.
 
 Hex-facing metadata must be derived from Terlan package metadata. It must not
 be the authoritative source of package identity, dependency shape, runtime

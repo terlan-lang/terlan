@@ -23,7 +23,7 @@ fn managed_payload(width: usize) -> ReplValue {
 }
 
 #[test]
-fn dirty_nif_suite_managed_native_send_preserves_value_and_mailbox_ownership() {
+fn native_send_suite_managed_native_send_preserves_value_and_mailbox_ownership() {
     let mut runtime = VmActorRuntime::default();
     let owner = runtime.spawn_root(source("managed_sender"));
     let receiver = runtime.spawn_root(source("managed_receiver"));
@@ -60,7 +60,7 @@ fn dirty_nif_suite_managed_native_send_preserves_value_and_mailbox_ownership() {
 }
 
 #[test]
-fn dirty_nif_suite_registry_burst_routes_exactly_once_and_cleans_stale_names() {
+fn native_send_suite_registry_burst_routes_exactly_once_and_cleans_stale_names() {
     const ACTORS: usize = 64;
     let mut runtime = VmActorRuntime::default();
     let actors = (0..ACTORS)

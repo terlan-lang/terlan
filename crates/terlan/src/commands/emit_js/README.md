@@ -143,8 +143,7 @@ Dependency rules:
   guard. Destructuring generator patterns lower into CoreIR but remain
   unsupported in `emit-js`; they are covered by a fallback regression until JS
   pattern dispatch semantics are designed.
-- Remote calls and remote function references, including Erlang interop forms
-  such as `erlang.abs(1)` and `fun erlang:abs/1`, remain unsupported in
+- Remote calls and remote function references remain unsupported in
   `emit-js` until the JavaScript target interop policy is selected. They are
   covered by fallback regressions so direct Oxc lowering cannot silently invent
   module-call or function-reference semantics.

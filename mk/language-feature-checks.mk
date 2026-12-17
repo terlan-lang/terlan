@@ -53,7 +53,7 @@ binary-syntax-scaffold-check: tree-sitter-package-check tree-sitter-cli-check bi
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::rejects_empty_binary_layout_fields -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::rejects_binary_layout_unknown_descriptor -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::precedence_and_patterns::parses_binary_layout_unicode_scalar_descriptors -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::literals_and_comprehensions::formal_binary_segments_are_rejected_as_erlang_source_syntax -- --exact
+	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::literals_and_comprehensions::formal_binary_segments_are_rejected_in_source_syntax -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::formatter::formatter_test::structural_layout::formatter_preserves_binary_layout_scaffold -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::formatter::formatter_test::structural_layout::formatter_splits_long_binary_layout_scaffold -- --exact
 	$(TERLC_EXACT_TEST) compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_binary_layout_scaffold -- --exact

@@ -371,14 +371,11 @@ fn discovery_separates_test_and_benchmark_annotations() {
 }
 
 #[test]
-fn parse_test_args_rejects_explicit_erlang_target() {
-    let err = parse_test_args(&args(&["tests/sample.terl", "--target", "erlang"]))
-        .expect_err("erlang target should be removed");
+fn parse_test_args_rejects_unknown_target() {
+    let err = parse_test_args(&args(&["tests/sample.terl", "--target", "unknown"]))
+        .expect_err("unknown target should be rejected");
 
-    assert_eq!(
-        err,
-        "test target `erlang` was removed from the public CLI; use `terlan-vm`"
-    );
+    assert_eq!(err, "unsupported test target: unknown");
 }
 
 /// Verifies tests cannot select a removed evaluator or artifact runtime.
@@ -684,18 +681,9 @@ fn effective_js_test_profile_rejects_non_js_profile() {
     );
 }
 
-/// Verifies VM tests reject legacy `beam-thin` project manifests.
-///
-/// Inputs:
-/// - Temporary `terlan.toml` with the removed `beam-thin` artifact selector.
-///
-/// Output:
-/// - Stable manifest parser rejection that mirrors build/deploy manifest semantics.
-///
-/// Transformation:
-/// - Confirms there is no hidden fallback path in test discovery manifest parsing.
+/// Discovery must reject unsupported artifact kinds just like a build.
 #[test]
-fn vm_test_project_manifest_rejects_legacy_beam_thin_artifact() {
+fn vm_test_project_manifest_rejects_unknown_artifact() {
     let root = std::env::temp_dir().join(format!(
         "terlan_vm_test_legacy_manifest_{}_{}",
         std::process::id(),
@@ -708,14 +696,14 @@ fn vm_test_project_manifest_rejects_legacy_beam_thin_artifact() {
     let manifest_path = root.join("terlan.toml");
     fs::write(
         &manifest_path,
-        "[package]\nname = \"legacy\"\nversion = \"0.0.1\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"beam-thin\"\n",
+        "[package]\nname = \"legacy\"\nversion = \"0.0.1\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"unknown\"\n",
     )
     .expect("write manifest");
 
     let error = read_vm_test_project_manifest(&manifest_path).expect_err("legacy test manifest");
     let _ = fs::remove_dir_all(&root);
 
-    assert!(error.contains("unsupported [build] artifact `beam-thin`"));
+    assert!(error.contains("unsupported [build] artifact `unknown`"));
 }
 
 #[test]

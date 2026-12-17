@@ -86,27 +86,11 @@ fn build_command_rejects_release_policy_for_non_vm_target() {
     assert_eq!(status, ExitCode::from(2));
 }
 
-/// Verifies explicit Vm target syntax is rejected.
-///
-/// Inputs:
-/// - A build argument vector containing a source path and removed
-///   `--target erlang`.
-///
-/// Output:
-/// - Test assertion only; parser must report the removed public CLI target.
-///
-/// Transformation:
-/// - Runs the build parser over explicit target syntax without invoking any
-///   backend build pipeline.
 #[test]
-fn parse_build_args_rejects_explicit_erlang_target() {
-    let err = parse_build_args(&args(&["src/main.terl", "--target", "erlang"]))
-        .expect_err("erlang target should be removed");
-
-    assert_eq!(
-        err,
-        "build target `erlang` was removed from the public CLI; use `terlan-vm`"
-    );
+fn parse_build_args_rejects_unknown_target() {
+    let err = parse_build_args(&args(&["src/main.terl", "--target", "unknown"]))
+        .expect_err("unknown target");
+    assert!(err.starts_with("unsupported build target `unknown`"));
 }
 
 /// Verifies build has no runtime or serialized-artifact fallback selector.
@@ -118,57 +102,18 @@ fn parse_build_args_rejects_runtime_fallback_selection() {
     assert_eq!(error, "unknown build option: --runtime");
 }
 
-/// Rejects historical BEAM debug-info key options without reflecting secrets.
 #[test]
-fn key_compatibility_rejects_legacy_debug_info_key_options() {
-    let expected = "debug-info key options were removed; Terlan VM artifacts use checksummed compiler metadata and never read ambient encryption keys";
-
-    for build_args in [
-        vec!["--debug-info-key", "secret-one"],
-        vec!["--debug-info-key=secret-two"],
-        vec!["--debug_info_key=secret-three"],
-        vec!["+{debug_info_key,\"an old key\"}"],
-    ] {
-        let error = parse_build_args(&args(&build_args)).expect_err("debug key must be rejected");
-
-        assert_eq!(error, expected);
-        for secret in ["secret-one", "secret-two", "secret-three", "an old key"] {
-            assert!(!error.contains(secret), "diagnostic leaked a secret");
-        }
+fn unknown_build_arguments_do_not_reflect_values() {
+    for argument in ["--unknown=secret", "+{unknown,secret}"] {
+        let error = parse_build_args(&args(&[argument])).expect_err("invalid option");
+        assert!(!error.contains("secret"));
     }
 }
 
-/// Rejects legacy compiler transforms without loading plugins or leaking input.
 #[test]
-fn compiler_transform_retirement_rejects_legacy_options_without_reflection() {
-    let expected = "compiler transform options were removed; Terlan compiles checked source directly through CoreIR and VM IR";
-
-    for build_args in [
-        vec!["--parse-transform", "secret_parse_plugin"],
-        vec!["--parse_transform=secret_parse_plugin"],
-        vec!["--core-transform", "secret_core_plugin"],
-        vec!["--core_transform=secret_core_plugin"],
-        vec!["+{parse_transform,secret_parse_plugin}"],
-        vec!["+{core_transform,secret_core_plugin}"],
-    ] {
-        let error =
-            parse_build_args(&args(&build_args)).expect_err("compiler transform must be rejected");
-
-        assert_eq!(error, expected);
-        for secret in ["secret_parse_plugin", "secret_core_plugin"] {
-            assert!(!error.contains(secret), "diagnostic leaked a secret");
-        }
-    }
-}
-
-/// Keeps transform-like source path names outside the retired option policy.
-#[test]
-fn compiler_transform_retirement_accepts_transform_named_source_path() {
-    let parsed = parse_build_args(&args(&["src/parse_transform_examples.terl"]))
-        .expect("transform-like source path should remain valid");
-
-    assert_eq!(parsed.path, "src/parse_transform_examples.terl");
-    assert_eq!(parsed.target, BuildTarget::TerlanVm);
+fn unknown_build_arguments_allow_ordinary_paths() {
+    let parsed = parse_build_args(&args(&["src/example=1.terl"])).expect("source path");
+    assert_eq!(parsed.path, "src/example=1.terl");
 }
 
 /// Verifies explicit JavaScript target syntax is accepted.
@@ -208,7 +153,7 @@ fn parse_build_args_accepts_js_targets() {
 /// - Test assertion only; parsed target must be `BuildTarget::TerlanVm`.
 ///
 /// Transformation:
-/// - Runs argument parsing without invoking a backend so the post-OTP artifact
+/// - Runs argument parsing without invoking a backend so the artifact
 ///   target is accepted before filesystem or compiler work starts.
 #[test]
 fn parse_build_args_accepts_terlan_vm_target() {
@@ -333,7 +278,7 @@ fn parse_build_args_accepts_declarations_flag() {
 ///
 /// Transformation:
 /// - Runs the build command far enough to validate target-specific flag
-///   ownership without reading source files or invoking `erlc`.
+///   ownership without reading source files or running code generation.
 #[test]
 fn build_command_rejects_declarations_for_non_js_targets() {
     for build_args in [

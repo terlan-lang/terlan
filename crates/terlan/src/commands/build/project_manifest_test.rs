@@ -191,17 +191,6 @@ seed = \"../SeedDatabase.terl\"
 }
 
 #[test]
-fn project_manifest_rejects_legacy_beam_thin_artifact_kind() {
-    let err = parse_project_manifest(
-        "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"beam-thin\"\n",
-        &manifest_path(),
-    )
-    .expect_err("manifest should reject legacy beam-thin artifact kind");
-
-    assert!(err.contains("unsupported [build] artifact `beam-thin`"));
-}
-
-#[test]
 fn project_manifest_parses_library_artifact_kind() {
     let parsed = parse_project_manifest(
         "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"library\"\n",
@@ -625,16 +614,13 @@ fn project_manifest_rejects_invalid_package_version() {
 #[test]
 fn project_manifest_rejects_unsupported_artifact_kind() {
     let err = parse_project_manifest(
-            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"beam-standalone\"\n",
-            &manifest_path(),
-        )
-        .expect_err("manifest should reject unsupported artifact kind");
+        "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[build]\nartifact = \"unknown\"\n",
+        &manifest_path(),
+    )
+    .expect_err("manifest should reject unsupported artifact kind");
 
-    assert!(err.contains("unsupported [build] artifact `beam-standalone`"));
-    assert!(
-        !err.contains("beam-thin"),
-        "public artifact diagnostics must not advertise the legacy VM artifact: {err}"
-    );
+    assert!(err.contains("unsupported [build] artifact `unknown`"));
+    assert!(err.contains("supported artifacts: terlan-vm, library"));
 }
 
 /// Verifies manifest parsing rejects empty source-root entries.
@@ -980,12 +966,12 @@ fn project_manifest_parses_rust_dependency_feature_metadata() {
 #[test]
 fn project_manifest_rejects_legacy_target_package_metadata() {
     let err = parse_project_manifest(
-            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.erlang.package]\nadapter = \"rebar3-compatible\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.other.package]\nadapter = \"custom\"\n",
             &manifest_path(),
         )
         .expect_err("manifest should reject legacy target package metadata");
 
-    assert!(err.contains("unsupported project manifest section `target.erlang.package`"));
+    assert!(err.contains("unsupported project manifest section `target.other.package`"));
 }
 
 #[test]
@@ -1022,12 +1008,12 @@ fn project_manifest_rejects_partial_native_rust_helper_metadata() {
 #[test]
 fn project_manifest_rejects_unsupported_legacy_target_package_metadata() {
     let err = parse_project_manifest(
-            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.erlang.package]\nadapter = \"rebar3-plugin\"\n",
+            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.other.package]\nadapter = \"custom-plugin\"\n",
             &manifest_path(),
         )
         .expect_err("manifest should reject unsupported legacy target package metadata");
 
-    assert!(err.contains("unsupported project manifest section `target.erlang.package`"));
+    assert!(err.contains("unsupported project manifest section `target.other.package`"));
 }
 
 #[test]
@@ -1047,12 +1033,12 @@ fn project_manifest_rejects_registry_dependency_in_local_scope() {
 #[test]
 fn project_manifest_rejects_wrong_target_dependency_source() {
     let err = parse_project_manifest(
-            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.erlang.dependencies]\nzod = { npm = \"zod\", version = \"3.25.0\" }\n",
+            "[package]\nname = \"demo\"\nversion = \"0.0.1\"\n\n[target.other.dependencies]\nzod = { npm = \"zod\", version = \"3.25.0\" }\n",
             &manifest_path(),
         )
         .expect_err("manifest should reject wrong target dependency source");
 
-    assert!(err.contains("unsupported project manifest section `target.erlang.dependencies`"));
+    assert!(err.contains("unsupported project manifest section `target.other.dependencies`"));
 }
 
 /// Verifies target dependency entries cannot mix multiple package managers.

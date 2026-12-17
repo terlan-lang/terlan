@@ -1,4 +1,6 @@
-/** Tests for self-hosted documentation validation policy. */
+/**
+ * Tests for self-hosted documentation validation policy.
+ */
 module self_host.SelfHostDocumentationValidationTest.
 
 import self_host.SelfHostDocumentationValidation.{allowed_fence_language, callable_arity, fence_events, local_link_targets, validate, validate_fences, validate_local_anchors}.
@@ -7,58 +9,34 @@ import std.core.Result.{Err, Ok}.
 
 @test
 accepts_documented_fence_languages(): Bool ->
-    case allowed_fence_language("") {
-        false -> false;
-        true ->
-            case allowed_fence_language("terlan") {
-                false -> false;
-                true ->
-                    case allowed_fence_language("erlang") {
-                        false -> false;
-                        true ->
-                            case allowed_fence_language("text") {
-                                false -> false;
-                                true ->
-                                    case allowed_fence_language("rust") {
-                                        true -> false;
-                                        false -> true
-                                    }
-                            }
-                    }
-            }
-    }.
+    allowed_fence_language("")
+        and allowed_fence_language("terlan")
+        and allowed_fence_language("text")
+        and not allowed_fence_language("rust").
 
 @test
 accepts_resolved_local_links(): Bool ->
-    validate_local_anchors(
-        ["Module", "run", "run/1"],
-        ["Module", "run", "run/1", "run-1"]
-    ) == Ok(true).
+    validate_local_anchors(["Module", "run", "run/1"], ["Module", "run", "run/1", "run-1"]) == Ok(true).
 
 @test
 rejects_broken_local_links(): Bool ->
-    validate_local_anchors(["missing"], ["Module", "run"]) ==
-        Err("broken intra-doc link").
+    validate_local_anchors(["missing"], ["Module", "run"]) == Err("broken intra-doc link").
 
 @test
 accepts_balanced_fences(): Bool ->
-    validate_fences([Some("terlan"), None, Some("text"), None]) ==
-        Ok(true).
+    validate_fences([Some("terlan"), None, Some("text"), None]) == Ok(true).
 
 @test
 rejects_unsupported_fences(): Bool ->
-    validate_fences([Some("rust"), None]) ==
-        Err("unsupported doc code fence language").
+    validate_fences([Some("rust"), None]) == Err("unsupported doc code fence language").
 
 @test
 rejects_unclosed_fences(): Bool ->
-    validate_fences([Some("terlan")]) ==
-        Err("unclosed doc code fence").
+    validate_fences([Some("terlan")]) == Err("unclosed doc code fence").
 
 @test
 rejects_unmatched_closing_fences(): Bool ->
-    validate_fences([None]) ==
-        Err("closing doc code fence without an opening fence").
+    validate_fences([None]) == Err("closing doc code fence without an opening fence").
 
 @test
 accepts_empty_documentation_validation_input(): Bool ->
@@ -66,21 +44,15 @@ accepts_empty_documentation_validation_input(): Bool ->
 
 @test
 validates_links_before_fences(): Bool ->
-    validate(
-        ["run/1"],
-        ["Module", "run", "run/1"],
-        [Some("terlan"), None]
-    ) == Ok(true).
+    validate(["run/1"], ["Module", "run", "run/1"], [Some("terlan"), None]) == Ok(true).
 
 @test
 extracts_local_link_targets(): Bool ->
-    local_link_targets("See [run](#run) and [arity](#run/1).") ==
-        ["run", "run/1"].
+    local_link_targets("See [run](#run) and [arity](#run/1).") == ["run", "run/1"].
 
 @test
 extracts_balanced_fence_events(): Bool ->
-    fence_events("before\n``` terlan\nrun().\n```\nafter") ==
-        [Some("terlan"), None].
+    fence_events("before\n``` terlan\nrun().\n```\nafter") == [Some("terlan"), None].
 
 @test
 preserves_unsupported_fence_language_for_rejection(): Bool ->

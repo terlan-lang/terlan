@@ -40,7 +40,7 @@ pub(crate) enum VmCompareExchange {
 /// Values are stored as raw two's-complement bits. The declared kind controls
 /// input validation and result interpretation, while arithmetic wraps at the
 /// 64-bit boundary. Sequentially consistent operations give VM processes one
-/// deterministic global order without exposing host pointer or ERTS details.
+/// deterministic global order without exposing host pointers.
 #[derive(Debug)]
 #[cfg(test)]
 pub(crate) struct VmAtomicArray {
@@ -190,6 +190,6 @@ fn delta_bits(delta: i128) -> Result<u64, VmAtomicError> {
 }
 
 #[cfg(test)]
-#[path = "atomic_beam_suite_parity_test.rs"]
+#[path = "atomic_contract_test.rs"]
 #[cfg(test)]
-mod atomic_beam_suite_parity_test;
+mod atomic_contract_test;

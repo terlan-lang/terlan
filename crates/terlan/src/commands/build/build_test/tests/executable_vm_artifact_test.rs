@@ -281,7 +281,6 @@ let visible = Done(1); let hidden = Hidden(2); std.io.Console.println(\"construc
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "app.Main"));
     assert!(!out_dir.join("bin/app").exists());
 }
@@ -297,7 +296,7 @@ let visible = Done(1); let hidden = Hidden(2); std.io.Console.println(\"construc
 ///
 /// Output:
 /// - Test passes when the VM build emits a VM artifact for receiver-method
-///   dispatch without producing Vm or BEAM artifacts.
+///   dispatch with the requested output format.
 ///
 /// Transformation:
 /// - Runs local receiver-method dispatch through the formal build path and
@@ -355,7 +354,6 @@ std.io.Console.println(show(User(\"Ada\"))).\n",
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "app.Main"));
     assert!(!out_dir.join("bin/app").exists());
 }

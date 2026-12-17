@@ -460,6 +460,6 @@ fn parse_cgroup_v2_quota(value: &str) -> Option<CgroupV2CpuQuota> {
 mod scheduler_topology_test;
 
 #[cfg(test)]
-#[path = "scheduler_smoke_beam_suite_parity_test.rs"]
+#[path = "scheduler_smoke_contract_test.rs"]
 #[cfg(test)]
-mod scheduler_smoke_beam_suite_parity_test;
+mod scheduler_smoke_contract_test;

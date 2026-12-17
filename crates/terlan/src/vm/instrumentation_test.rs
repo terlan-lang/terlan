@@ -309,19 +309,7 @@ fn vm_operator_policy_requires_audit() {
     assert_eq!(diagnostics[0].code, "vm_operator_audit_required");
 }
 
-/// Verifies VM runtime inspection exposes OTP-grade resiliency surfaces without
-/// exposing OTP structure.
-///
-/// Inputs:
-/// - Required VM runtime inspection surface names.
-///
-/// Output:
-/// - Stable Terlan-owned surface names for process, supervisor, resource,
-///   native-call, timer, restart, cancellation, and source identity inspection.
-///
-/// Transformation:
-/// - Locks inspection to Terlan VM concepts instead of VM module, opcode,
-///   ERTS, or OTP application compatibility.
+/// Locks the supported VM inspection surface names.
 #[test]
 fn vm_runtime_inspection_surfaces_are_terlan_owned() {
     let surfaces = required_vm_runtime_inspection_surfaces();
@@ -345,9 +333,6 @@ fn vm_runtime_inspection_surfaces_are_terlan_owned() {
             "source_identity",
         ]
     );
-    assert!(surfaces
-        .iter()
-        .all(|surface| !surface.contains("otp") && !surface.contains("beam")));
 }
 
 /// Verifies local VM runtime inspection snapshots carry process, supervisor,

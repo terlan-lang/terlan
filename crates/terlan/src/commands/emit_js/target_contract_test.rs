@@ -38,7 +38,7 @@ fn js_target_contract_parses_profile_spellings() {
         parse_js_build_target_profile(JS_WORKER_PROFILE),
         Some(TargetProfile::JsWorker)
     );
-    assert_eq!(parse_js_build_target_profile("erlang"), None);
+    assert_eq!(parse_js_build_target_profile("unknown"), None);
 }
 
 /// Verifies the JavaScript target contract owns the 0.0.4 artifact layout.

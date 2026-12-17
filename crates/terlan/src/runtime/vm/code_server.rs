@@ -15,7 +15,7 @@ use super::process::{VmProcessLocation, VmProcessSource, VmProcessState, VmProce
 /// - Stable generation id for one published module version.
 ///
 /// Transformation:
-/// - Separates Terlan hot-reload identity from BEAM code indexes, host
+/// - Separates Terlan hot-reload identity from host
 ///   libraries, or file-system artifact names.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct VmModuleGenerationId(u64);
@@ -230,7 +230,7 @@ impl VmModuleGeneration {
 ///   generation draining, and inspection rows.
 ///
 /// Transformation:
-/// - Provides Terlan-owned code loading semantics without depending on BEAM
+/// - Provides Terlan-owned code loading semantics without depending on external
 ///   code server behavior or VM-specific module replacement rules.
 #[derive(Debug, Default)]
 pub(crate) struct VmCodeServer {
@@ -600,7 +600,7 @@ impl VmCodeServer {
     /// Transformation:
     /// - Validates ownership before changing state, then moves the active
     ///   generation to `Retired` so normal purge and inspection semantics own
-    ///   reclamation without BEAM delete/purge behavior.
+    ///   reclamation after the last live reference.
     #[cfg(test)]
     pub(crate) fn unload_active_generation(
         &mut self,
@@ -895,11 +895,11 @@ mod code_server_inspection_test;
     #[cfg(test)]
 mod code_false_dependency_test;
 
-    #[path = "code_parallel_load_beam_suite_parity_test.rs"]
+    #[path = "code_parallel_load_contract_test.rs"]
     #[cfg(test)]
-mod code_parallel_load_beam_suite_parity_test;
+mod code_parallel_load_contract_test;
 
-    #[path = "multi_load_beam_suite_parity_test.rs"]
+    #[path = "multi_load_contract_test.rs"]
     #[cfg(test)]
-mod multi_load_beam_suite_parity_test;
+mod multi_load_contract_test;
 }

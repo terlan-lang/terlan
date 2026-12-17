@@ -1,10 +1,7 @@
 /**
  * Native vector selection-sort probe.
  *
- * This fixture is a language and std-contract probe, not an Erlang runtime
- * fixture. It validates that algorithm-oriented code can be written against
- * `std.native.collections.Vector` while BEAM execution routes through the
- * mandatory native collection bridge.
+ * Exercises selection sort using `std.native.collections.Vector`.
  */
 module native.VectorSelectionSort.
 

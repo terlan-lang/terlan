@@ -4,15 +4,15 @@ use crate::runtime::vm::reference::VmReferenceAllocator;
 use crate::runtime::vm::ReplValue;
 
 fn source(name: &str) -> VmProcessSource {
-    VmProcessSource::new("app.ErlLinkParity", name, 0)
+    VmProcessSource::new("app.LinkMonitor", name, 0)
 }
 
 fn references() -> VmReferenceAllocator {
-    VmReferenceAllocator::new("erl-link-parity", 1).expect("test reference namespace")
+    VmReferenceAllocator::new("link-monitor", 1).expect("test reference namespace")
 }
 
 #[test]
-fn erl_link_suite_portable_link_monitor_race_contract() {
+fn link_monitor_race_contract() {
     let mut processes = VmProcessTable::default();
     let target = processes.spawn_root(source("target"));
     let trapped_peer = processes.spawn_root(source("trapped-peer"));

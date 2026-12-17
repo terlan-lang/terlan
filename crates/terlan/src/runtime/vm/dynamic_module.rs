@@ -159,7 +159,7 @@ struct VmDynamicModuleRecord {
 /// VM-owned lifecycle registry for dynamically supplied native modules.
 ///
 /// The registry deliberately models portable runtime behavior rather than a
-/// host-specific `dlopen` or ERTS driver API: module generations are validated
+/// host-specific `dlopen` interface. module generations are validated
 /// before mutation, process references keep modules live, leases delay unload
 /// and reload, and every transition has deterministic inspection state.
 #[derive(Debug, Default)]
@@ -537,6 +537,6 @@ fn ensure_live_process(
 }
 
 #[cfg(test)]
-#[path = "dynamic_module_ddll_beam_suite_parity_test.rs"]
+#[path = "dynamic_module_ddll_contract_test.rs"]
 #[cfg(test)]
-mod dynamic_module_ddll_beam_suite_parity_test;
+mod dynamic_module_ddll_contract_test;

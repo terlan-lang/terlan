@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{
-    find_runtime_framework_magic, run_vm_otp_abstractions_terlan_stdlib, validate_behavior_modules,
+    find_runtime_framework_magic, run_vm_stdlib_behaviors, validate_behavior_modules,
     validate_policy_docs,
 };
 
@@ -13,7 +13,7 @@ fn temp_repo(name: &str) -> PathBuf {
         .expect("system time")
         .as_nanos();
     let root = std::env::temp_dir().join(format!(
-        "terlan-vm-otp-abstractions-{name}-{}-{unique}",
+        "terlan-vm-stdlib-behaviors-{name}-{}-{unique}",
         std::process::id()
     ));
     fs::create_dir_all(&root).expect("create temp root");
@@ -89,7 +89,7 @@ fn write_executable_evidence(root: &PathBuf) {
 }
 
 #[test]
-fn vm_otp_abstractions_gate_accepts_current_inventory_shape() {
+fn vm_stdlib_behaviors_gate_accepts_current_inventory_shape() {
     let root = temp_repo("complete");
     write_behavior_modules(&root);
     write_compiler_intrinsic_files(&root);
@@ -101,7 +101,7 @@ fn vm_otp_abstractions_gate_accepts_current_inventory_shape() {
         "pub struct VmProcess;",
     );
 
-    let summary = run_vm_otp_abstractions_terlan_stdlib(&root).expect("gate should pass");
+    let summary = run_vm_stdlib_behaviors(&root).expect("gate should pass");
 
     assert_eq!(summary.behavior_module_count, 4);
     assert_eq!(summary.pending_framework_intrinsic_count, 0);
@@ -112,7 +112,7 @@ fn vm_otp_abstractions_gate_accepts_current_inventory_shape() {
 }
 
 #[test]
-fn vm_otp_abstractions_gate_rejects_framework_compiler_intrinsics() {
+fn vm_stdlib_behaviors_gate_rejects_framework_compiler_intrinsics() {
     let root = temp_repo("framework-intrinsics");
     write_behavior_modules(&root);
     write_policy_docs(&root);
@@ -128,15 +128,15 @@ fn vm_otp_abstractions_gate_rejects_framework_compiler_intrinsics() {
         "VmAgentStart VmGenServerStart VmSupervisorStart VmTaskStart",
     );
 
-    let error = run_vm_otp_abstractions_terlan_stdlib(&root)
-        .expect_err("framework compiler intrinsics must fail");
+    let error =
+        run_vm_stdlib_behaviors(&root).expect_err("framework compiler intrinsics must fail");
 
     assert!(error.contains("8 high-level framework intrinsic marker(s)"));
     fs::remove_dir_all(root).expect("remove temp repo");
 }
 
 #[test]
-fn vm_otp_abstractions_gate_rejects_missing_behavior_module() {
+fn vm_stdlib_behaviors_gate_rejects_missing_behavior_module() {
     let root = temp_repo("missing-module");
     write_behavior_modules(&root);
     fs::remove_file(root.join("std/vm/GenServer.terl")).expect("remove GenServer");
@@ -153,7 +153,7 @@ fn vm_otp_abstractions_gate_rejects_missing_behavior_module() {
 }
 
 #[test]
-fn vm_otp_abstractions_gate_rejects_high_level_native_placeholder() {
+fn vm_stdlib_behaviors_gate_rejects_high_level_native_placeholder() {
     let root = temp_repo("native-placeholder");
     write_behavior_modules(&root);
     write_file(
@@ -174,7 +174,7 @@ fn vm_otp_abstractions_gate_rejects_high_level_native_placeholder() {
 }
 
 #[test]
-fn vm_otp_abstractions_gate_rejects_missing_policy_boundary_doc_anchor() {
+fn vm_stdlib_behaviors_gate_rejects_missing_policy_boundary_doc_anchor() {
     let root = temp_repo("missing-policy-doc-anchor");
     write_policy_docs(&root);
     write_file(
@@ -195,7 +195,7 @@ fn vm_otp_abstractions_gate_rejects_missing_policy_boundary_doc_anchor() {
 }
 
 #[test]
-fn vm_otp_abstractions_gate_rejects_direct_runtime_framework_magic() {
+fn vm_stdlib_behaviors_gate_rejects_direct_runtime_framework_magic() {
     let root = temp_repo("runtime-magic");
     write_file(
         &root,

@@ -184,7 +184,7 @@ theorem deniedSideEffectCannotBeAdmitted
 
 inductive RuntimeAssumption where
   | terlanVm
-  | beamNif
+  | foreignRuntime
 deriving DecidableEq
 
 inductive HandleEncoding where
@@ -199,9 +199,9 @@ structure BoundaryUsage where
 def safeBoundaryUsage (usage : BoundaryUsage) : Prop :=
   usage.runtime = .terlanVm ∧ usage.handleEncoding = .typed
 
-theorem beamNifAssumptionRejected
+theorem foreignRuntimeAssumptionRejected
     (encoding : HandleEncoding) :
-    ¬ safeBoundaryUsage ⟨.beamNif, encoding⟩ := by
+    ¬ safeBoundaryUsage ⟨.foreignRuntime, encoding⟩ := by
   simp [safeBoundaryUsage]
 
 theorem untypedHandleRejected

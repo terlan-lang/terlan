@@ -33,7 +33,7 @@ inductive SyntaxClassification where
   | pattern
   | typeExpression
   | assignment
-  | erlangBinarySegment
+  | colonBinarySegment
   | negativeStructuralImplication
   deriving DecidableEq
 
@@ -44,7 +44,7 @@ def acceptedClassification : SyntaxClassification → Bool
   | .pattern
   | .typeExpression => true
   | .assignment
-  | .erlangBinarySegment
+  | .colonBinarySegment
   | .negativeStructuralImplication => false
 
 theorem canonicalModuleClassificationAccepted :
@@ -59,8 +59,8 @@ theorem plainAssignmentClassificationRejected :
     acceptedClassification .assignment = false := by
   rfl
 
-theorem erlangBinaryClassificationRejected :
-    acceptedClassification .erlangBinarySegment = false := by
+theorem colonBinaryClassificationRejected :
+    acceptedClassification .colonBinarySegment = false := by
   rfl
 
 theorem negativeStructuralImplicationClassificationRejected :

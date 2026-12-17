@@ -22,8 +22,7 @@ fn temp_directory(label: &str) -> PathBuf {
     ))
 }
 
-/// Replaces scheduler-signal, EXITING, and FREE ERTS dump inspection with one
-/// bounded VM snapshot of every retained state plus missing observed identity.
+/// Checks a bounded VM snapshot of every retained state plus missing observed identity.
 #[test]
 fn dump_suite_captures_loaded_exited_and_missing_subjects_in_one_stable_bundle() {
     let mut processes = VmProcessTable::default();
@@ -91,7 +90,7 @@ fn dump_suite_captures_loaded_exited_and_missing_subjects_in_one_stable_bundle()
     assert_eq!(bundle, repeated);
 }
 
-/// Replaces Erlang heart environment behavior with explicit policy and atomic,
+/// Replaces external watchdog behavior with explicit policy and atomic,
 /// bounded, fail-closed support-bundle publication.
 #[test]
 fn dump_suite_policy_and_atomic_publication_are_fail_closed() {

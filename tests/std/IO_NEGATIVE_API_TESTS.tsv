@@ -3,7 +3,7 @@
 # Inputs:
 # - API identifiers for public std.io APIs with type-level constraints.
 # - Invalid Terlan test fixtures under tests/std/negative/io.
-# - Stable diagnostic substrings expected from `terlc test --target erlang`.
+# - Stable diagnostic substrings expected from `terlc test`.
 #
 # Output:
 # - A tab-separated manifest consumed by

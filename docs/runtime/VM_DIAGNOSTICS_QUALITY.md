@@ -18,7 +18,7 @@ diagnostic code. The required diagnostic families are:
 - `native_boundary` for NativeBoundary request, payload, resource, timeout,
   cancellation, and stale-handle failures.
 - `debugger_source_map` for missing, invalid, or stale source-map/debug data.
-- `project_migration` for post-OTP project migration failures.
+- `project_migration` for project migration failures.
 
 The same failure must be representable as text diagnostics and JSON
 diagnostics. Text diagnostics must use the `error[code]` shape or an equivalent
@@ -37,7 +37,7 @@ matched while its log is append-only. Probes are bound to one log generation,
 and cross-log, closed, and duplicate-close queries fail deterministically.
 
 Fatal VM diagnostics use the versioned `terlan.vm.fatal-diagnostic.v1` support
-bundle rather than the ERTS crash-dump text format. Capture is explicitly
+bundle. Capture is explicitly
 enabled or disabled, bounded by subject and serialized-byte limits, and
 deterministic for one VM state. An enabled bundle records scheduler accounting,
 every retained process, terminal-state kind, and explicitly observed missing

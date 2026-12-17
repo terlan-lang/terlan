@@ -142,10 +142,10 @@ fn nif_terms_reject_casual_runtime_framing() {
 /// - Keeps web-facing docs centered on the explicit migration bridge wording
 ///   instead of letting VM handler execution become the source-facing model.
 #[test]
-fn web_handler_docs_reject_stale_beam_handler_framing() {
+fn web_handler_docs_reject_stale_handler_framing() {
     let root = make_quality_temp_dir("web_handler_docs");
     for path in SELECTED_DOC_PATHS {
-        write_source_file(&root, path, "temporary BEAM migration handler bridge\n");
+        write_source_file(&root, path, "static handler\n");
     }
     write_source_file(
         &root,

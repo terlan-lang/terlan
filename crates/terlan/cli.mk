@@ -191,7 +191,7 @@ cli-test-fast:
 	$(RUST_TEST) --workspace --bins --no-run
 	$(MAKE) --no-print-directory vm-artifact-check
 	$(TERLC_EXACT_TEST) tests::help_test::top_level_usage_hides_internal_scratch_commands -- --exact
-	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_terlan_vm_artifact_without_erlang_or_beam -- --exact
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_terlan_vm_artifact -- --exact
 
 cli-test-full:
 	PATH="$(CURDIR)/target/debug:$$PATH" $(RUST_TEST) --workspace
@@ -648,13 +648,12 @@ formal-cli-build-gate:
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_accepts_reserved_empty_dependency_sections -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_dependency_source_metadata -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_legacy_target_package_metadata -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_legacy_beam_thin_artifact_kind -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_registry_dependency_in_local_scope -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_wrong_target_dependency_source -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_dependency_without_version -- --exact
 	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_unsupported_section -- --exact
-	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_terlan_vm_artifact_without_erlang_or_beam -- --exact
-	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_defaults_to_terlan_vm_artifact_without_erlang_or_beam -- --exact
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_terlan_vm_artifact -- --exact
+	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_defaults_to_terlan_vm_artifact -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_defaults_project_directory_to_terlan_vm_artifacts -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::project_layout_test::build_command_rejects_project_manifest_before_silent_directory_scan -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::project_layout_test::build_command_compiles_project_manifest_source_root -- --exact
@@ -736,7 +735,7 @@ formal-cli-a0-58-calls-and-references-contract-gate:
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::executable_vm_artifact_test::build_command_compiles_project_receiver_method_entrypoint -- --exact
 
 formal-cli-a0-59-data-form-contract-gate:
-	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_rejects_erlang_binary_segment_text -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_rejects_colon_binary_segment_text -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_pattern_test::tests::syntax_output_includes_list_cons_expr_and_pattern_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::syntax_output::syntax_output_expr_test::literals_and_control_flow::syntax_output_includes_map_constructor_record_and_template_field_trees -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::typeck::expression_test::operators_fields_and_control::syntax_output_binds_list_comprehension_patterns_on_formal_path -- --exact

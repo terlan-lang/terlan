@@ -1,8 +1,7 @@
 //! Bridge-facing term contract for NativeBoundary runtime calls.
 //!
 //! VM-owned capability dispatch encodes and decodes these terms at the
-//! execution-shard boundary. This is a Terlan runtime contract, not an Erlang
-//! NIF ABI or Rustler compatibility surface.
+//! execution-shard boundary.
 
 use crate::terlan_native::postgres;
 use crate::terlan_native_boundary::dispatch::{DispatchError, NativeBoundaryBridgeValue};

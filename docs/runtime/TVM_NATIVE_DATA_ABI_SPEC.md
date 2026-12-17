@@ -55,7 +55,7 @@ and any promised output stability.
 
 There is no universal native representation for every Terlan value. Statically
 typed Terlan computation uses statically typed native layouts. A universal
-boxed `Value`, BEAM term word, or interpreter tag MUST NOT become the ordinary
+boxed `Value` or interpreter tag MUST NOT become the ordinary
 application function ABI.
 
 ABI 1 distinguishes four representation domains:
@@ -1205,19 +1205,9 @@ explicit compatible extension or a new native ABI major version.
 
 ## 30. Architectural Lineage
 
-Terlan treats Erlang/OTP behavior and test history as a semantic and adversarial
-reference, not as an implementation constraint. The actor-local heap and
-large-binary split build on the process isolation demonstrated by ERTS. Precise
-safepoints, relocation maps, escape analysis, native specialization, and
-isolated unsafe workers are the optimization layer made possible by Terlan's
-typed direct-AOT compiler.
+Each actor has its own heap. Large binaries use separate storage.
+The native compiler tracks live references at safepoints using relocation maps.
 
-Primary background references:
-
-- Erlang system documentation, process memory and garbage collection:
-  <https://www.erlang.org/docs/17/efficiency_guide/processes.html>
-- Erlang system documentation, reference-counted large binaries:
-  <https://www.erlang.org/doc/system/binaryhandling.html>
 - Cranelift native object emission:
   <https://docs.rs/cranelift-object/latest/cranelift_object/struct.ObjectModule.html>
 - Cranelift user-defined safepoints and stack maps:

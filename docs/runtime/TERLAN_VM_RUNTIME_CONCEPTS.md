@@ -68,5 +68,5 @@ persistence and network boundaries.
 ## Verification
 
 Run `make dev-vm-check` for VM execution and diagnostics.
-Run `make vm-otp-abstractions-terlan-stdlib-check` for service behavior and
+Run `make vm-stdlib-behaviors-check` for service behavior and
 the boundary between VM primitives and library policy.

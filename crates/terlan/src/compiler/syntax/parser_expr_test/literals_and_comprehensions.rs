@@ -368,7 +368,7 @@ pub(super) fn formal_collection_exprs_preserve_ast_shapes() {
 /// Transformation:
 /// - Keeps backend Vm binary syntax out of canonical Terlan source.
 #[test]
-pub(super) fn formal_binary_segments_are_rejected_as_erlang_source_syntax() {
+pub(super) fn formal_binary_segments_are_rejected_in_source_syntax() {
     let error = parse_terlan_expr("<<head:16/big-unsigned-integer, tail/binary>>")
         .expect_err("Vm binary segment literal should be rejected");
 

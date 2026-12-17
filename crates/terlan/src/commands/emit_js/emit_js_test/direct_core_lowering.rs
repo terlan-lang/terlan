@@ -824,7 +824,7 @@ pub(super) fn emit_core_module_with_oxc_codegen_rejects_remote_fun_ref_source_sy
 module js_core_remote_fun_ref_fallback.
 
 pub reference(): Dynamic ->
-    fun erlang:abs/1.
+    fun external:abs/1.
 ";
     let result = compile_syntax_module_through_phases_with_profile(
         "js_core_remote_fun_ref_fallback.terl",

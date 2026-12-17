@@ -165,37 +165,37 @@ serde = { cargo = "serde", version = "1.0.0", features = ["derive"] }
 }
 
 #[test]
-fn build_deploy_plan_rejects_legacy_beam_artifact() {
+fn build_deploy_plan_rejects_unknown_artifact() {
     let err = crate::commands::build::project_manifest::parse_project_manifest(
         r#"[package]
 name = "demo"
 version = "0.0.1"
 
 [build]
-artifact = "beam-thin"
+artifact = "unknown"
 "#,
         &PathBuf::from("terlan.toml"),
     )
-    .expect_err("legacy beam artifact should fail while parsing manifest");
+    .expect_err("unknown artifact should fail while parsing manifest");
 
-    assert!(err.contains("unsupported [build] artifact `beam-thin`"));
+    assert!(err.contains("unsupported [build] artifact `unknown`"));
 }
 
 #[test]
-fn build_deploy_plan_rejects_legacy_erlang_dependencies() {
+fn build_deploy_plan_rejects_unsupported_target_dependencies() {
     let err = crate::commands::build::project_manifest::parse_project_manifest(
         r#"[package]
 name = "demo"
 version = "0.0.1"
 
-[target.erlang.dependencies]
-cowboy = { hex = "cowboy", version = "2.12.0" }
+[target.other.dependencies]
+example = { hex = "example", version = "2.12.0" }
 "#,
         &PathBuf::from("terlan.toml"),
     )
-    .expect_err("legacy erlang dependency should fail while parsing manifest");
+    .expect_err("legacy target dependency should fail while parsing manifest");
 
-    assert!(err.contains("unsupported project manifest section `target.erlang.dependencies`"));
+    assert!(err.contains("unsupported project manifest section `target.other.dependencies`"));
 }
 
 #[test]
@@ -205,14 +205,14 @@ fn build_deploy_plan_rejects_legacy_target_package_metadata() {
 name = "demo"
 version = "0.0.1"
 
-[target.erlang.package]
-adapter = "rebar3-compatible"
+[target.other.package]
+adapter = "custom"
 "#,
         &PathBuf::from("terlan.toml"),
     )
-    .expect_err("legacy erlang package should fail while parsing manifest");
+    .expect_err("legacy target package should fail while parsing manifest");
 
-    assert!(err.contains("unsupported project manifest section `target.erlang.package`"));
+    assert!(err.contains("unsupported project manifest section `target.other.package`"));
 }
 
 #[test]

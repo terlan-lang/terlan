@@ -196,7 +196,7 @@ pub hello(): String ->
     /// - Protects the source grammar from reintroducing VM-only syntax as a
     ///   side effect of backend work.
     #[test]
-    fn adversarial_module_rejects_removed_erlang_source_grammar() {
+    fn adversarial_module_rejects_foreign_module_syntax() {
         for source in [
             r#"
 module adversarial.Send.

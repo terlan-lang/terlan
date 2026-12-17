@@ -274,6 +274,6 @@ mod protocol_test;
 
 #[cfg(all(test, target_os = "linux"))]
 #[cfg(test)]
-#[path = "efile_beam_suite_parity_test.rs"]
+#[path = "efile_contract_test.rs"]
 #[cfg(test)]
-mod efile_beam_suite_parity_test;
+mod efile_contract_test;

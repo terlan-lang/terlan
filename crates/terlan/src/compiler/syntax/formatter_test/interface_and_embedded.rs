@@ -85,7 +85,7 @@ pub(super) fn formats_raw_declaration_terminators_idempotently() {
     let source = r#"
 module raw_declaration_fmt.
 
-target erlang with native_boundary.
+target vm with native_boundary.
 
 @compiler.native
 pub length[T](items: List[T]): Int.
@@ -94,7 +94,7 @@ pub length[T](items: List[T]): Int.
     let twice = format_module(&parse_module(&once).expect("parse formatted raw declarations"));
 
     assert_eq!(twice, once);
-    assert!(once.contains("target erlang with native_boundary."));
+    assert!(once.contains("target vm with native_boundary."));
     assert!(!once.contains("native_boundary.."));
     assert!(!once.contains("}.."));
 }

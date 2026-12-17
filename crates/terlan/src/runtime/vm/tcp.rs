@@ -3,13 +3,13 @@ use std::collections::{HashMap, VecDeque};
 use super::process::VmProcessId;
 
 #[cfg(test)]
-#[path = "tcp_async_ports_beam_suite_parity_test.rs"]
+#[path = "tcp_async_ports_contract_test.rs"]
 #[cfg(test)]
-mod tcp_async_ports_beam_suite_parity_test;
+mod tcp_async_ports_contract_test;
 #[cfg(test)]
-#[path = "tcp_busy_port_beam_suite_parity_test.rs"]
+#[path = "tcp_busy_port_contract_test.rs"]
 #[cfg(test)]
-mod tcp_busy_port_beam_suite_parity_test;
+mod tcp_busy_port_contract_test;
 
 #[cfg(test)]
 #[path = "tcp_test.rs"]

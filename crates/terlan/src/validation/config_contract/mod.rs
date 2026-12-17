@@ -63,7 +63,7 @@ fn has_structured_config_entries(entries: &[SyntaxConfigEntryOutput]) -> bool {
 ///
 /// Inputs:
 /// - `name`: config declaration head, such as `target` or `native`.
-/// - `target`: config target path, such as `erlang` or `js`.
+/// - `target`: config target path, such as `vm` or `js`.
 /// - `span`: source span for the config declaration.
 ///
 /// Output:

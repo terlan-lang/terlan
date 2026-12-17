@@ -49,7 +49,7 @@ struct VmCallCountEntry {
 /// VM-owned per-function call accounting used by diagnostics and profiling.
 ///
 /// The registry deliberately uses typed source identities instead of mutable
-/// Erlang trace patterns or tracer processes. Recording is an explicit VM
+/// external trace patterns or tracer processes. Recording is an explicit VM
 /// function-entry hook, and inspection never changes counter state.
 #[derive(Debug, Default)]
 pub(crate) struct VmCallCountRegistry {

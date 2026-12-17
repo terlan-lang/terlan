@@ -217,8 +217,8 @@ fn run_serve_check_rejects_dynamic_handlers_missing_source_metadata() {
 }
 
 #[test]
-fn run_serve_check_rejects_dynamic_handlers_with_removed_beam_runtime() {
-    let dir = temp_dir("run_check_handler_runtime_beam");
+fn run_serve_check_rejects_dynamic_handlers_with_unknown_runtime() {
+    let dir = temp_dir("run_check_handler_runtime_unknown");
     let web_root = dir.join("web");
     write_package_with_handler(&web_root, "/api/users");
 
@@ -228,7 +228,7 @@ fn run_serve_check_rejects_dynamic_handlers_with_removed_beam_runtime() {
             args: vec![
                 web_root.display().to_string(),
                 "--handler-runtime".to_string(),
-                "beam".to_string(),
+                "unknown".to_string(),
                 "--check".to_string(),
             ],
         },

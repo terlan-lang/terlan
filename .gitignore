@@ -1,7 +1,6 @@
 # Rust build outputs
 /target/
 /proofs/lean/.lake/
-/terlan-vm/erts/rust/target/
 /dist/
 /_build/
 **/_build/
@@ -16,16 +15,6 @@
 
 # Legacy standalone VM checkout retained outside the compiler repository
 /terlan-vm/
-
-# BEAM build outputs and crash dumps
-*.beam
-erl_crash.dump
-erl_crash_*.dump
-rebar3.crashdump
-
-# Generated backend intermediates
-/std/summaries/*.erl
-/std/summaries/*.hrl
 
 # Local editor and language-server state
 /.metals/

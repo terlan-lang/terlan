@@ -36,7 +36,7 @@
     "Terlan.NativeBoundary.processRegistryEffectIsDenyListed",
     "Terlan.NativeBoundary.acmeTlsEffectIsDenyListed",
     "Terlan.NativeBoundary.deniedSideEffectCannotBeAdmitted",
-    "Terlan.NativeBoundary.beamNifAssumptionRejected",
+    "Terlan.NativeBoundary.foreignRuntimeAssumptionRejected",
     "Terlan.NativeBoundary.untypedHandleRejected",
     "Terlan.NativeBoundary.boundManifestRowHasTypedArity",
     "Terlan.NativeBoundary.boundManifestRowHasContentAddresses",

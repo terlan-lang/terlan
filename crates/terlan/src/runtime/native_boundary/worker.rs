@@ -4,7 +4,7 @@
 //! credit helpers. The VM owns scheduling and lifecycle while an admitted
 //! capability transport may wrap this worker without changing request
 //! identity, backpressure, resource ownership, or reply shape. It deliberately
-//! does not expose an Erlang NIF ABI.
+//! does not expose a foreign runtime ABI.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -654,6 +654,6 @@ fn worker_error_reply(kind: ErrorKind) -> NativeBoundaryReplyTerm {
 mod worker_test;
 
 #[cfg(test)]
-#[path = "nif_suite_parity_test.rs"]
+#[path = "worker_lifecycle_test.rs"]
 #[cfg(test)]
-mod nif_suite_parity_test;
+mod worker_lifecycle_test;

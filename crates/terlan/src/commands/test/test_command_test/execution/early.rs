@@ -169,8 +169,8 @@ fn write_test_manifest_records_source_target_and_spans() {
         &path,
         "tests/SampleTest.terl",
         "tests.SampleTest",
-        "erlang",
-        "erlang",
+        "vm",
+        "vm",
         &[DiscoveredTest {
             name: "sample".to_string(),
             kind: TestKind::Test,
@@ -188,8 +188,8 @@ fn write_test_manifest_records_source_target_and_spans() {
 
     assert_eq!(json["source_path"], "tests/SampleTest.terl");
     assert_eq!(json["module_name"], "tests.SampleTest");
-    assert_eq!(json["target"], "erlang");
-    assert_eq!(json["target_profile"], "erlang");
+    assert_eq!(json["target"], "vm");
+    assert_eq!(json["target_profile"], "vm");
     assert_eq!(json["tests"][0]["name"], "sample");
     assert_eq!(json["tests"][0]["kind"], "test");
     assert_eq!(json["tests"][0]["span_start"], 12);
@@ -255,8 +255,8 @@ fn write_test_result_manifest_records_outcomes_and_spans() {
         &path,
         "tests/SampleTest.terl",
         "tests.SampleTest",
-        "erlang",
-        "erlang",
+        "vm",
+        "vm",
         &report,
         None,
     )

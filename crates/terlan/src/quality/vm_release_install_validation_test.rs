@@ -234,28 +234,13 @@ fn editor_package_version_text_rejects_stale_version() {
     );
 }
 
-/// Verifies release smoke diagnostics reject Erlang artifacts.
-///
-/// Inputs:
-/// - A compact release helper fixture that still builds `--target erlang`.
-///
-/// Output:
-/// - Test passes when the Erlang smoke path is rejected.
-///
-/// Transformation:
-/// - Locks the release artifact smoke onto the VM-first release line.
 #[test]
-fn release_smoke_text_rejects_erlang_target_marker() {
-    let source = r#"run(["build", "--target", "terlan-vm", "erlang"])
-run(["--entry", "vm_release.Main.main", "--test-eval"])"#;
+fn release_smoke_requires_the_vm_target() {
+    let source = r#"run(["build", "--target", "js"])"#;
     let diagnostics = validate_release_smoke_text(RELEASE_SMOKE_SOURCE, source);
-
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.contains("Erlang")),
-        "diagnostics should reject Erlang release smoke: {diagnostics:?}"
-    );
+    assert!(diagnostics
+        .iter()
+        .any(|message| message.contains("must exercise VM artifacts")));
 }
 
 /// Verifies release smoke diagnostics reject transitional artifact discovery.

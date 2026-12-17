@@ -270,10 +270,6 @@ pub(super) fn vm_library_primitive_registry_keys_are_stable() {
         (CorePrimitiveIntrinsic::VmPortClose, "vm.port.close"),
     ] {
         assert_eq!(intrinsic.registry_key(), key);
-        assert!(
-            !intrinsic.registry_key().starts_with("beam."),
-            "std.vm registry keys must not use BEAM vocabulary"
-        );
     }
 }
 

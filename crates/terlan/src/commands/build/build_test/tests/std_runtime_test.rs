@@ -5,7 +5,7 @@ use super::*;
 ///
 /// Inputs:
 /// - A project importing a `std.vm` module.
-/// - A build command with the removed `--target erlang` spelling.
+/// - A build command with the unsupported `--target unknown` spelling.
 ///
 /// Output:
 /// - Exit code `2`.
@@ -15,8 +15,8 @@ use super::*;
 ///   boundary check so 0.0.7 cannot accidentally re-open Vm as a public
 ///   build target.
 #[test]
-fn build_command_rejects_erlang_target_for_std_vm_runtime_fixture() {
-    let dir = make_temp_dir("directory_project_std_vm_erlang_target_rejected");
+fn build_command_rejects_unknown_target_for_std_vm_runtime_fixture() {
+    let dir = make_temp_dir("directory_project_std_vm_unknown_target_rejected");
     let project_dir = dir.join("project");
     let app_dir = project_dir.join("src/app");
     let out_dir = dir.join("build");
@@ -51,7 +51,7 @@ Unit.\n",
         args: vec![
             project_dir.display().to_string(),
             "--target".to_string(),
-            "erlang".to_string(),
+            "unknown".to_string(),
         ],
     };
 

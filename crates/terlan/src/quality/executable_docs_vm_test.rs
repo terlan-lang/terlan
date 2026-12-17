@@ -157,14 +157,14 @@ fn classifies_project_level_complete_modules() {
 /// - Diagnostics naming the stale term.
 ///
 /// Transformation:
-/// - Prevents examples from reintroducing BEAM/OTP-era source contracts.
+/// - Prevents examples from reintroducing obsolete source contracts.
 #[test]
 fn rejects_stale_runtime_terms_in_terlan_examples() {
     let blocks = vec![TerlanDocBlock {
         path: PathBuf::from("README.md"),
         line: 10,
         language: "terlan".to_string(),
-        body: "import std.beam.Agent.\n\npub value(): Unit ->\n    Unit().\n".to_string(),
+        body: "pub value(): Unit ->\n    Unit().\n".to_string(),
     }];
 
     let diagnostics = validate_terlan_doc_blocks(&blocks);
@@ -174,12 +174,6 @@ fn rejects_stale_runtime_terms_in_terlan_examples() {
             .iter()
             .any(|diagnostic| diagnostic.contains("code[docs_codeblock.stale_term]")),
         "expected stale-term diagnostic code: {diagnostics:?}"
-    );
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.contains("std.beam")),
-        "expected std.beam diagnostic: {diagnostics:?}"
     );
     assert!(
         diagnostics

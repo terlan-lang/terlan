@@ -135,13 +135,9 @@ Local `path` dependencies are emitted in package dependency order, but
 `terlan-package-build.json` records the root package manifest's dependency
 metadata rather than pretending to be a full dependency lockfile.
 
-The legacy `beam-thin` artifact is rejected at manifest parse time.
-A0.46 defines the historical project entrypoint convention:
-`<namespace>.Main.main(): Unit`, where the namespace is either `[package]
-namespace` or the manifest package name with `-` converted to `_`. Library
-artifacts skip entrypoint validation and launcher generation. The A0.46
-hello-world surface is `std.io.Console.println(value: String): Unit`; Terlan
-source must not call Erlang `io` directly.
+Applications use `<namespace>.Main.main(): Unit` as the entry point.
+The namespace defaults to the package name with hyphens replaced by underscores.
+Library builds skip entry point validation. Use `std.io.Console.println` to print a line.
 
 ## Responsibilities
 
@@ -149,7 +145,6 @@ source must not call Erlang `io` directly.
 - Compile Terlan source files through the formal compiler pipeline.
 - Emit one descriptor-bearing native application image for supported scalar
   exports and expose only public functions at the worker boundary.
-- Reject legacy `beam-thin` launcher generation from the public build path.
 - Emit package/build metadata for successful manifest-backed project builds.
 - Reject target profiles that are incompatible with the
   selected target.
@@ -204,8 +199,7 @@ source must not call Erlang `io` directly.
   payload checksum inventory, and records their content-addressed cache entry
   in `terlan.lock`. Build, run, and test consume only locked, reverified cache
   entries for the active target.
-- Do not restore removed OTP/Rebar adapter generation here. Future package
-  publishing work must enter through target-neutral package metadata.
+- Use target-neutral metadata for package publishing.
 - Do not bypass the formal pipeline; `build` must use the same checked artifacts
   as release-supported compiler commands.
 - Keep command-specific process execution local unless another release command

@@ -496,7 +496,7 @@ fn validate_doc_fences(docs: &[String], source: &str) -> Result<(), DocFenceErro
 /// Transformation:
 /// - Checks the current allowlist used by doc validation and doctests.
 fn is_allowed_doc_fence_language(language: &str) -> bool {
-    matches!(language, "" | "terlan" | "erlang" | "text")
+    matches!(language, "" | "terlan" | "text")
 }
 
 /// Validates that public syntax-output declarations have docs.

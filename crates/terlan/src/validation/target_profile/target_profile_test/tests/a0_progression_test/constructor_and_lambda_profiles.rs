@@ -463,7 +463,7 @@ module profile_test_a0_19_qualified_calls.\n\npub value(): Int ->\n    1.\n\npub
 pub(super) fn target_profile_rejects_remote_fun_ref_for_a0_21_vm_profile() {
     let parsed = parse_module_as_syntax_output(
         "\
-module profile_test_a0_21_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun erlang:abs/1.\n",
+module profile_test_a0_21_remote_fun_ref.\n\npub reference(): Dynamic ->\n    fun external:abs/1.\n",
     );
 
     assert!(

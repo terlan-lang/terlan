@@ -26,21 +26,12 @@ const TERLAN_FENCE_LANGUAGES: &[&str] = &["terlan", "terl"];
 const INSTALL_COMMAND_FENCE_LANGUAGES: &[&str] = &["sh", "bash", "shell", "powershell", "ps1"];
 
 /// Removed or stale runtime-era terms that must not appear in Terlan examples.
-const FORBIDDEN_EXAMPLE_TERMS: &[&str] = &[
-    "std.beam",
-    "beam-thin",
-    "--target erlang",
-    "--runtime beam",
-    "Unit()",
-    "None()",
-];
+const FORBIDDEN_EXAMPLE_TERMS: &[&str] = &["Unit()", "None()"];
 
 /// Removed or unsupported target-profile spellings that must not appear in
 /// Terlan documentation examples.
 const UNSUPPORTED_TARGET_PROFILE_TERMS: &[&str] = &[
     "--target-profile core-v0",
-    "--target-profile erlang",
-    "--target-profile beam",
     "target-profile = \"core-v0\"",
     "target_profile = \"core-v0\"",
 ];

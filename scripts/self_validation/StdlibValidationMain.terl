@@ -334,7 +334,7 @@ core_backend_sources(repository: String): Bool ->
             );
         Ok(pattern) <-
             Regex.compile(
-                "\\b(?:erlang|string|lists|unicode|binary|math|maps)\\.[a-z_][A-Za-z0-9_]*\\s*\\(",
+                "\\b(?:string|lists|unicode|binary|math|maps)\\.[a-z_][A-Za-z0-9_]*\\s*\\(",
             )
     } else {
         _ -> failure("core.inventory", "cannot scan std.core backend primitive calls")

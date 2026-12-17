@@ -23,8 +23,7 @@ pub full_name({name, family_name}: User): String ->
     name + " " + family_name.
 ```
 
-Keeping the whole value uses the Erlang/Elixir-style alias order: pattern first,
-then the binding name.
+To keep the whole value, write the pattern first and then the binding name.
 
 ```text
 Before:

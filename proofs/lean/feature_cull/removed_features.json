@@ -5,12 +5,12 @@
   "proof_artifact": "proofs/lean/artifacts/feature-cull-legacy-boundaries.json",
   "features": [
     {
-      "id": "beam_lowering",
+      "id": "bytecode_intermediary",
       "rejection_phase": "compile",
       "replacement_contract": "direct CoreIR-to-VMIR lowering",
       "replacement_gate": "runtime-aot-only-check",
       "theorem": "Terlan.FeatureCull.bytecodeIntermediaryRejectedBeforeVm",
-      "forbidden_terms": ["@target.erlang", "BEAM lowering", "Erlang lowering"]
+      "forbidden_terms": ["bytecode intermediary"]
     },
     {
       "id": "core_v0_profile",
@@ -62,9 +62,7 @@
     }
   ],
   "forbidden_make_targets": [
-    "beam-lowering-check",
     "core-v0-check",
-    "erlang-lowering-check",
     "legacy-import-namespace-check",
     "legacy-test-runtime-check",
     "legacy-tuple-destructuring-default-check",

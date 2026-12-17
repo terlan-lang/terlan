@@ -14,7 +14,7 @@ pub(crate) enum VmActorExitSignalOutcome {
 }
 
 impl VmActorRuntime {
-    /// Sends one local exit signal with BEAM-compatible trap, normal, and kill
+    /// Sends one local exit signal with trap, normal, and kill
     /// behavior while retaining Terlan-owned process identities.
     #[cfg(test)]
     pub(crate) fn send_exit_signal(

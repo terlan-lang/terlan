@@ -824,11 +824,6 @@ fn parse_args(args: Vec<String>) -> (CliState, CliCommand) {
                     return arg_error("--target-profile requires a value");
                 }
                 state.target_profile = match args[i + 1].as_str() {
-                    value if value == "erlang" || value.ends_with("-erlang") => {
-                        return arg_error(&format!(
-                            "target profile `{value}` was removed from the public CLI; the compiler selects the VM profile by default"
-                        ));
-                    }
                     "vm" | "terlan-vm" => TargetProfile::Vm,
                     "js" | "js.shared" => TargetProfile::JsShared,
                     "js.browser" => TargetProfile::JsBrowser,

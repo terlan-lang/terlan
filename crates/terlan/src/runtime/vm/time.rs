@@ -44,6 +44,6 @@ pub(crate) fn convert_time_unit(
 }
 
 #[cfg(test)]
-#[path = "time_beam_suite_parity_test.rs"]
+#[path = "time_contract_test.rs"]
 #[cfg(test)]
-mod time_beam_suite_parity_test;
+mod time_contract_test;

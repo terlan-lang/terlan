@@ -17,7 +17,7 @@ struct YieldingHashReport {
 }
 
 fn source(function: &str) -> VmProcessSource {
-    VmProcessSource::new("beam.yielding_c_fun", function, 0)
+    VmProcessSource::new("vm.yielding_c_fun", function, 0)
 }
 
 fn run_yielding_sha256(input: &[u8]) -> YieldingHashReport {

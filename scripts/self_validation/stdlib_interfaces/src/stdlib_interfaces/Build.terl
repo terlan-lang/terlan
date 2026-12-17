@@ -611,8 +611,8 @@ pub release_summary_classification_rejects_backend_scratch(): Bool ->
         and not is_release_summary_artifact("out/std.core.String.typi.deps")
         and is_release_summary_artifact("out/std_io_path.native_boundary.json")
         and is_release_summary_artifact("out/std_io_path.native_boundary.rs")
-        and not is_release_summary_artifact("out/std.core.String.erl")
-        and not is_release_summary_artifact("out/std.core.String.hrl").
+        and not is_release_summary_artifact("out/std.core.String.tmp")
+        and not is_release_summary_artifact("out/std.core.String.o").
 
 pub repository_std_interfaces_build(): Bool ->
     let root = selected_root();

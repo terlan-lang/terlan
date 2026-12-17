@@ -76,7 +76,7 @@ pub(crate) struct VmLocalTraceSnapshot {
 /// VM-owned exact-function local diagnostic stream.
 ///
 /// The single runtime owner serializes enablement and event publication. This
-/// replaces BEAM breakpoint mutation and tracer mailboxes with deterministic
+/// replaces breakpoint mutation and tracer mailboxes with deterministic
 /// typed state and replayable cursors.
 #[derive(Debug, Default)]
 pub(crate) struct VmLocalTraceRegistry {

@@ -417,8 +417,6 @@ pub(in crate::commands::build) fn prepare_source_roots_build(
 /// Transformation:
 /// - Keeps reserved future target artifacts independent from build execution
 ///   until replacement dispatch gates are implemented.
-/// - terlc build artifact `beam-thin` was removed from the public build path;
-///   manifest parsing may keep the spelling only for stable rejection.
 pub(in crate::commands::build) fn reserved_project_artifact_build_error(
     manifest: &project_manifest::ProjectManifest,
 ) -> Option<String> {

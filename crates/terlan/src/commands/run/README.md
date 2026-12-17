@@ -26,8 +26,7 @@ package launchers, and compiler-emitted Wasm core artifacts.
   `--host-return module.name=type:value` bindings; ambient imports are denied.
 - Wasm memory and table imports/exports remain unavailable until their ownership
   and bounds contracts are implemented.
-- Historical Erlang launcher support is implementation migration material, not
-  a supported `terlc run` target.
+
 
 ## Wasm Example
 

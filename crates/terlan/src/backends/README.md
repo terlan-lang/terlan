@@ -11,7 +11,6 @@ into runtime-specific output.
 
 ## Public Surface
 
-- `erlang`: BEAM/Erlang source and artifact emission.
 - `wasm`: reserved WebAssembly backend ownership boundary.
 
 ## Integration Points

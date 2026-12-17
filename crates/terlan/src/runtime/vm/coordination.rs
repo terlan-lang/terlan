@@ -516,6 +516,6 @@ mod coordination_test;
 mod coordination_profile_test;
 
 #[cfg(test)]
-#[path = "coordination_distribution_beam_suite_parity_test.rs"]
+#[path = "coordination_distribution_contract_test.rs"]
 #[cfg(test)]
-mod coordination_distribution_beam_suite_parity_test;
+mod coordination_distribution_contract_test;

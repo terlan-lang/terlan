@@ -247,6 +247,6 @@ fn push_segment(
 }
 
 #[cfg(test)]
-#[path = "iovec_beam_suite_parity_test.rs"]
+#[path = "iovec_contract_test.rs"]
 #[cfg(test)]
-mod iovec_beam_suite_parity_test;
+mod iovec_contract_test;

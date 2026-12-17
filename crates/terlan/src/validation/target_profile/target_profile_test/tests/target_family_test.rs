@@ -72,5 +72,5 @@ fn target_family_classifies_reserved_future_targets() {
 
     assert_eq!(TargetFamily::reserved_target("js.browser"), None);
     assert_eq!(TargetFamily::reserved_target("wasm.core"), None);
-    assert_eq!(TargetFamily::reserved_target("erlang"), None);
+    assert_eq!(TargetFamily::reserved_target("unknown"), None);
 }

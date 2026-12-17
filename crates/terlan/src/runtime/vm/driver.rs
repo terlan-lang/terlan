@@ -800,11 +800,11 @@ fn ensure_live_process(
 }
 
 #[cfg(test)]
-#[path = "driver_beam_suite_parity_test.rs"]
+#[path = "driver_contract_test.rs"]
 #[cfg(test)]
-mod driver_beam_suite_parity_test;
+mod driver_contract_test;
 
 #[cfg(test)]
-#[path = "driver/lttng_beam_suite_parity_test.rs"]
+#[path = "driver/lttng_contract_test.rs"]
 #[cfg(test)]
-mod lttng_beam_suite_parity_test;
+mod lttng_contract_test;

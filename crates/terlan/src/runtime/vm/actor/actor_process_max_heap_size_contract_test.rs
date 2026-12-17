@@ -26,7 +26,7 @@ const ALLOCATION_PATHS: [&str; 16] = [
 const INVOCATION_PATHS: [&str; 3] = ["direct", "export-entry", "catch-wrapped"];
 
 fn source(name: &str) -> VmProcessSource {
-    VmProcessSource::new("erts.ProcessMaxHeapSizeParity", name, 0)
+    VmProcessSource::new("test.ProcessMaxHeapSize", name, 0)
 }
 
 fn receive_payload(runtime: &mut VmActorRuntime, recipient: VmProcessId) -> ReplValue {

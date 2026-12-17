@@ -29,7 +29,7 @@ are inferred from the module path in lower snake case and the callable name;
 Rust stubs must preserve the NativeBoundary actor-bridge shape: opaque handles,
 typed replies, request ids, explicit disposal, stale-handle errors, and credit
 reporting. Generated neutral artifact names use `*.native_boundary.json` and
-`*.native_boundary.rs`; the command no longer emits generated Erlang loader stubs.
+`*.native_boundary.rs`.
 
 The main flow is:
 

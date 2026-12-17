@@ -138,16 +138,14 @@ release assets.
   `main` function, and inline assertions that report failures to the caller.
 - Package the compiler, VM, native worker, standard library, and editor
   support together for Linux, macOS, and Windows on x86_64 and ARM64.
-- Remove legacy Erlang/OTP target options and move VM-facing standard-library
-  APIs to `std.vm`.
+- Move VM-facing standard-library APIs to `std.vm`.
 - Add `terlc migrate pattern-head` as a dry-run-first migration assist for
   rejected reverse-alias function-head patterns, with `--write` and `--json`
   modes.
 
 ## 0.0.6
 
-- Add an experimental `terlan-vm` distribution alongside the existing
-  Erlang/OTP runtime.
+- Add an experimental `terlan-vm` distribution.
 
 ## 0.0.5
 
@@ -217,4 +215,4 @@ release assets.
 - Remove redundant early std modules and aliases that are not part of the
   release surface: `std.core.Atom`, `std.core.Function`, `std.core.Identity`,
   and `std.test.Test.assert`.
-- Include `terlc init` and `terlc build` for applications running on Erlang/BEAM.
+- Include `terlc init` and `terlc build`.

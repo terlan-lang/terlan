@@ -222,7 +222,7 @@ pub(super) fn target_profile_rejects_unresolved_constructor_candidates_for_js_pr
 pub(super) fn target_profile_rejects_remote_fun_ref_source_syntax_before_profile_validation() {
     let parsed = parse_module_as_syntax_output(
         "\
-module profile_test_remote_fun_ref_expr.\n\npub f(): Dynamic ->\n    fun erlang:abs/1.\n",
+module profile_test_remote_fun_ref_expr.\n\npub f(): Dynamic ->\n    fun external:abs/1.\n",
     );
 
     assert!(
@@ -247,7 +247,7 @@ module profile_test_remote_fun_ref_expr.\n\npub f(): Dynamic ->\n    fun erlang:
 pub(super) fn target_profile_rejects_remote_fun_ref_expr_for_core_v0_profile() {
     let parsed = parse_module_as_syntax_output(
         "\
-module profile_test_remote_fun_ref_expr_core_v0.\n\npub f(): Dynamic ->\n    fun erlang:abs/1.\n",
+module profile_test_remote_fun_ref_expr_core_v0.\n\npub f(): Dynamic ->\n    fun external:abs/1.\n",
     );
 
     assert!(
@@ -260,7 +260,7 @@ module profile_test_remote_fun_ref_expr_core_v0.\n\npub f(): Dynamic ->\n    fun
 pub(super) fn target_profile_allows_remote_call_expr_for_vm_profile() {
     let module = lower(
         "\
-module profile_test_remote_call_expr.\n\npub f(): Int ->\n    erlang.Math.abs(1).\n",
+module profile_test_remote_call_expr.\n\npub f(): Int ->\n    external.Math.abs(1).\n",
         "src/profile_test_remote_call_expr.terl",
     );
 
@@ -288,7 +288,7 @@ module profile_test_remote_call_expr.\n\npub f(): Int ->\n    erlang.Math.abs(1)
 pub(super) fn target_profile_rejects_remote_call_expr_for_core_v0_profile() {
     let module = lower(
         "\
-module profile_test_remote_call_expr_core_v0.\n\npub f(): Int ->\n    erlang.Math.abs(1).\n",
+module profile_test_remote_call_expr_core_v0.\n\npub f(): Int ->\n    external.Math.abs(1).\n",
         "src/profile_test_remote_call_expr_core_v0.terl",
     );
 

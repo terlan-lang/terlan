@@ -101,7 +101,7 @@ pub enum Request {
 /// Decoded fields from an ALIVE2 request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Alive2Request {
-    /// TCP port used by the registering Erlang node.
+    /// TCP port used by the registering node.
     pub port: u16,
     /// OTP node type byte.
     pub node_type: u8,
@@ -147,7 +147,7 @@ pub enum Port2Response {
 /// Fields returned for a successful PORT2 lookup.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Port2Found {
-    /// TCP port used by the registered Erlang node.
+    /// TCP port used by the registered node.
     pub port: u16,
     /// OTP node type byte.
     pub node_type: u8,

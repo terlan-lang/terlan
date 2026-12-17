@@ -57,7 +57,7 @@ stale_fixture(candidate: Candidate): {Bool, CommandResult} ->
         fixture(
             candidate,
             "stale-layout",
-            "[package]\nname = \"stale-layout\"\nversion = \"0.0.5\"\n\n[build]\nsource_roots = [\"legacy\"]\ntarget = \"beam-thin\"\n",
+            "[package]\nname = \"stale-layout\"\nversion = \"0.0.5\"\n\n[build]\nsource_roots = [\"legacy\"]\n",
             "module wrong.Legacy.\n\npub main(): Int -> std.collections.List.removed_symbol([]).\n",
         );
     let before = Support.tree_hash(project);

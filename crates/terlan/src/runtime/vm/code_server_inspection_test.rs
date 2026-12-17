@@ -85,7 +85,7 @@ fn code_server_tracks_active_coreir_function_exports_across_reload() {
 }
 
 #[test]
-fn code_server_exposes_typed_active_module_metadata_without_beam_pseudo_exports() {
+fn code_server_exposes_typed_active_module_metadata_without_implicit_exports() {
     let source = concat!(
         "module app.Metadata.\n\n",
         "pub value(input: Int): Int -> input.\n\n",

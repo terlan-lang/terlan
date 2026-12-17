@@ -5,7 +5,7 @@ use crate::runtime::vm::local_trace::{
 use crate::runtime::vm::meta_trace::{VmMetaTraceConfig, VmMetaTraceEventKind};
 
 fn source(function: &str, arity: usize) -> VmProcessSource {
-    VmProcessSource::new("parity.TraceNif", function, arity)
+    VmProcessSource::new("parity.TraceNative", function, arity)
 }
 
 fn assert_adjacent_sequences(snapshot: &VmLocalTraceSnapshot) {
@@ -16,13 +16,13 @@ fn assert_adjacent_sequences(snapshot: &VmLocalTraceSnapshot) {
 }
 
 #[test]
-fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
+fn trace_native_suite_exact_native_entry_return_and_arity_contract() {
     let mut runtime = VmActorRuntime::default();
-    let subject = runtime.spawn_root(source("nif_process", 0));
+    let subject = runtime.spawn_root(source("caller", 0));
     let observer = runtime.spawn_root(source("observer", 0));
-    let nif_zero = source("nif", 0);
-    let nif_one = source("nif", 1);
-    for native in [&nif_zero, &nif_one] {
+    let native_zero = source("native", 0);
+    let native_one = source("native", 1);
+    for native in [&native_zero, &native_one] {
         assert!(
             runtime.enable_local_trace(native.clone(), VmLocalTraceConfig::calls_and_returns(),)
         );
@@ -37,7 +37,7 @@ fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
     let local_cursor = runtime.local_trace_cursor();
     let meta_cursor = runtime.meta_trace_cursor();
 
-    for native in [&nif_zero, &nif_one, &nif_zero, &nif_one] {
+    for native in [&native_zero, &native_one, &native_zero, &native_one] {
         let call = runtime
             .begin_native_trace_call(subject, native.clone())
             .expect("publish native entry");
@@ -59,7 +59,7 @@ fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
         .events
         .windows(2)
         .all(|events| events[0].sequence + 1 == events[1].sequence));
-    for (index, expected) in [&nif_zero, &nif_one, &nif_zero, &nif_one]
+    for (index, expected) in [&native_zero, &native_one, &native_zero, &native_one]
         .into_iter()
         .enumerate()
     {
@@ -70,7 +70,7 @@ fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
         assert!(matches!(
             &local.events[index * 2 + 1].kind,
             VmLocalTraceEventKind::Return { source: returned, caller }
-                if returned == expected && caller.source == source("nif_process", 0)
+                if returned == expected && caller.source == source("caller", 0)
         ));
         assert!(matches!(
             &meta.events[index * 2].kind,
@@ -79,14 +79,14 @@ fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
         assert!(matches!(
             &meta.events[index * 2 + 1].kind,
             VmMetaTraceEventKind::Return { source: returned, caller }
-                if returned == expected && caller.source == source("nif_process", 0)
+                if returned == expected && caller.source == source("caller", 0)
         ));
     }
 
     let silent_local = runtime.local_trace_cursor();
     let silent_meta = runtime.meta_trace_cursor();
     let wrong_arity = runtime
-        .begin_native_trace_call(subject, source("nif", 2))
+        .begin_native_trace_call(subject, source("native", 2))
         .expect("unsubscribed arity still executes");
     runtime
         .complete_native_trace_call(subject, wrong_arity)
@@ -104,11 +104,11 @@ fn trace_nif_suite_exact_native_entry_return_and_arity_contract() {
 }
 
 #[test]
-fn trace_nif_suite_failure_toggle_and_observer_cleanup_contract() {
+fn trace_native_suite_failure_toggle_and_observer_cleanup_contract() {
     let mut runtime = VmActorRuntime::default();
-    let subject = runtime.spawn_root(source("nif_process", 0));
+    let subject = runtime.spawn_root(source("caller", 0));
     let observer = runtime.spawn_root(source("observer", 0));
-    let native = source("nif", 1);
+    let native = source("native", 1);
     runtime.enable_local_trace(native.clone(), VmLocalTraceConfig::all());
     runtime
         .enable_meta_trace(

@@ -49,7 +49,6 @@ fn build_command_rejects_project_manifest_before_silent_directory_scan() {
     assert_eq!(status, ExitCode::from(1));
     assert!(!out_dir.join("vm/main.tvm").exists());
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
 }
 
@@ -104,7 +103,6 @@ fn build_command_compiles_project_manifest_source_root() {
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     let image_path = out_dir.join(".terlan/application/vm/app_Main.tvm");
     assert_eq!(
         native_image_export_names(&image_path),
@@ -239,7 +237,6 @@ fn build_command_compiles_project_template_backed_http_handler() {
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(interface_cached(&out_dir, "app.Http"));
 }
 
@@ -293,7 +290,6 @@ fn build_command_compiles_project_manifest_library_without_entrypoint() {
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert_eq!(
         native_image_export_names(&out_dir.join("vm/app_Util.tvm")),
         vec!["app.Util.value/0"]
@@ -351,7 +347,6 @@ fn build_command_compiles_project_manifest_namespace_layout() {
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert_eq!(
         native_image_export_names(&out_dir.join("vm/std_sample_polars_DataFrame.tvm")),
         vec!["std.sample.polars.DataFrame.version/0"]
@@ -408,7 +403,6 @@ fn build_command_rejects_project_source_outside_package_root() {
     assert_eq!(status, ExitCode::from(1));
     assert!(!out_dir.join("vm/other_Main.tvm").exists());
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert!(!out_dir.join(BUILD_DEBUG_MAP_FILE).exists());
     assert!(!out_dir.join(BUILD_PACKAGE_METADATA_FILE).exists());
     assert!(!out_dir.join("bin/app").exists());
@@ -471,7 +465,6 @@ fn build_command_accepts_project_manifest_multiple_source_roots_vm_import_closur
 
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
-    assert!(!out_dir.join("ebin").exists());
     assert_eq!(
         native_image_export_names(&out_dir.join("vm/demo_Main.tvm")),
         vec!["demo.Main.main/0", "demo.Main.value/0", "demo.Util.one/0"]

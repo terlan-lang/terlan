@@ -160,7 +160,7 @@ fn blanket_cleanup_preserves_live_outputs_and_interrupted_publication_evidence()
         "target/self-validation/tool.tvm.work/previous.image",
         "target/self-validation/tool.tvm.writer-lease",
         "target/quality/preparation/candidate/owner.json",
-        "std/summaries/fixture.erl",
+        "std/summaries/interfaces.typi",
     ];
     for relative in protected {
         let path = fixture.0.join(relative);

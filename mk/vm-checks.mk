@@ -451,13 +451,13 @@ vm-binary-check:
 
 # Checks IO-vector handling
 vm-iovec-check: vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::iovec::iovec_beam_suite_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::driver::driver_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::iovec::iovec_contract_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::driver::driver_contract_test
 
 
 # Checks scheduler lock-count/contention telemetry
 vm-scheduler-contention-check: vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::contention::contention_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler::contention::contention_contract_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::scheduler::scheduler_test::scheduler_fairness_telemetry_is_deterministic_under_cpu_bound_load -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::process::process_registry_test::process_registry_lists_resolves_and_unregisters_names_deterministically -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::table::table_test::table_store_creates_owner_table_and_exposes_snapshot -- --exact
@@ -480,7 +480,7 @@ vm-generation-quiescence-check:
 
 # Checks LTTng tracing instrumentation
 vm-lttng-check: vm-iovec-check vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::driver::lttng_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::driver::lttng_contract_test
 
 
 # Exercises native map operations
@@ -494,8 +494,8 @@ vm-map-check: vm-binary-check
 # Exercises match specifications and actor tracing
 vm-match-spec-check: vm-map-check vm-guard-check vm-table-primitives-check vm-binary-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::match_spec_suite_native_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_call_trace_beam_suite_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_trace_meta_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_call_trace_contract_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_trace_meta_contract_test
 
 
 # Verifies native module_info and code-server function introspection
@@ -506,17 +506,17 @@ vm-module-info-check: vm-code-server-check vm-binary-check
 
 # Checks concurrent scheduler publication
 vm-scheduler-publication-check: vm-multicore-memory-model-check vm-table-primitives-check vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_mtx_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::fixed_scheduler_control::fixed_scheduler_control_mtx_contract_test
 
 
 # Verifies concurrent multi-module loading rejects duplicate module identities atomically
 vm-multi-load-check: vm-code-server-check vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::dynamic_module::dynamic_module_ddll_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::dynamic_module::dynamic_module_ddll_contract_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::actor::actor_dynamic_module::actor_dynamic_module_test
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::multi_load_suite_native_parity_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::code_server::multi_load_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::code_server::multi_load_contract_test
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::application_admission_test::duplicate_module_identity_is_rejected -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::code_server::code_parallel_load_beam_suite_parity_test::code_parallel_load_suite_simultaneous_identical_publish_happens_once -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::code_server::code_parallel_load_contract_test::code_parallel_load_suite_simultaneous_identical_publish_happens_once -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::source_reload::source_reload_test::source_reload_adapter_rejects_duplicate_modules_without_partial_publication -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::source_reload::source_reload_test::native_reload_rejects_duplicate_modules_before_image_admission -- --exact
 
@@ -527,13 +527,13 @@ vm-native-record-check: vm-gc-check vm-distribution-envelope-check vm-binary-che
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::field_projection_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::aggregates::managed_aggregate_test
 	$(RUST_TEST) -p terlan --lib runtime::native_image::managed::mailbox_test
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_native_record_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_native_record_contract_test
 	$(RUST_TEST) -p terlan --lib runtime::vm::term_format::term_format_runtime_test::native_record_suite
 
 
 # Exercise native resource ownership, failures, and shutdown.
 vm-native-worker-lifecycle-check: tvm-aot-capability-worker-check vm-resource-ownership-check vm-binary-check
-	$(RUST_TEST) -p terlan --lib runtime::native_boundary::worker::nif_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::native_boundary::worker::worker_lifecycle_test
 	$(RUST_TEST) -p terlan --lib runtime::native_boundary::term::term_test
 	$(RUST_TEST) -p terlan --lib runtime::native_boundary::dispatch::panic_boundary::panic_boundary_test
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_native_failure_test::native_failure_uses_vm_exit_propagation_monitoring_and_cleanup -- --exact
@@ -826,7 +826,7 @@ tvm-aot-compilation-time-check: tvm-single-image-artifact-check
 tvm-aot-shard-ownership-check: tvm-direct-aot-backend-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::execution_shard_protocol::execution_shard_protocol_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::actor::tests::actor_shard_service_isolation_test::actor_runtime_services_and_image_generations_are_shard_local -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::code_server::code_parallel_load_beam_suite_parity_test::code_parallel_load_suite_shard_local_workers_switch_without_global_lock -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::code_server::code_parallel_load_contract_test::code_parallel_load_suite_shard_local_workers_switch_without_global_lock -- --exact
 	@rg -q 'PureNativeExecutionShard::load_image' crates/terlan/src/vm/main/native_image_runner.rs
 	@rg -q 'code_server: VmCodeServer' crates/terlan/src/runtime/vm/actor.rs
 	@rg -q 'release_process_bindings' crates/terlan/src/runtime/vm/actor_exit.rs crates/terlan/src/runtime/vm/code_server.rs
@@ -1460,14 +1460,14 @@ vm-actor-mutator-ownership-check:
 
 # Tests concurrent mailbox producers
 vm-parallel-messages-check:
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor_directory::actor_parallel_messages_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor_directory::actor_parallel_messages_contract_test
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor_directory::actor_directory_test::actor_directory_accepts_cross_thread_producers_before_owned_integration -- --exact
 
 
 # Tests file reads and sandbox limits in the native worker
 vm-worker-file-check:
-	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_beam_suite_parity_test::efile_suite_repeated_reads_release_descriptors_and_recover_worker_capacity -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_beam_suite_parity_test::efile_suite_reads_zero_sized_proc_file_repeatedly_without_empty_results -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_contract_test::efile_suite_repeated_reads_release_descriptors_and_recover_worker_capacity -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::protocol::efile_contract_test::efile_suite_reads_zero_sized_proc_file_repeatedly_without_empty_results -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib native_worker::sandbox::sandbox_test::sandbox_limit_attestation_is_exact -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::capability_worker::sandbox::sandbox_test::linux_sandbox_command_is_closed_and_bounded -- --exact
 
@@ -1559,7 +1559,7 @@ vm-integer-arithmetic-check:
 
 # Tests scheduler topology and smoke behavior
 vm-scheduler-smoke-check:
-	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler_topology::scheduler_smoke_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler_topology::scheduler_smoke_contract_test
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::native_ir::case_lowering_test::dense_and_sparse_integer_dispatch_executes_through_linked_native_object -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::scheduler_topology::scheduler_topology_test
 
@@ -1570,9 +1570,9 @@ vm-multicore-mailbox-publication-check: vm-process-model-check vm-failure-primit
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor_directory::actor_directory_test::publication_during_execution_prevents_lost_wakeup_park -- --exact
 	@rg -q 'ConcurrentQueue::bounded\(ACTOR_MAILBOX_CAPACITY\)' crates/terlan/src/runtime/vm/actor_directory/mailbox.rs
 	@! rg -q 'ConcurrentQueue::unbounded\(\)' crates/terlan/src/runtime/vm/actor_directory/mailbox.rs
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_signal_beam_suite_parity_test::signal_suite_contended_enqueue_inspection_and_single_wakeup_contract -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_signal_beam_suite_parity_test::signal_suite_message_before_down_order_contract -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::failure::failure_erl_link_parity_test::erl_link_suite_portable_link_monitor_race_contract -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_signal_contract_test::signal_suite_contended_enqueue_inspection_and_single_wakeup_contract -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_signal_contract_test::signal_suite_message_before_down_order_contract -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::failure::failure_link_contract_test::link_monitor_race_contract -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::process::process_registry_test::process_registry_exit_removes_every_name_before_reuse -- --exact
 
 
@@ -2108,14 +2108,14 @@ vm-latin1-source-policy-check:
 	$(RUST_TEST) -p terlan --lib latin1_source_ -- --nocapture
 
 
-# Verifies retired compiler transforms stay removed via targeted Rust unit tests
-vm-compiler-transform-retirement-check:
-	$(RUST_TEST) -p terlan --lib compiler_transform_retirement_ -- --nocapture
+# Checks build argument handling and diagnostic redaction
+vm-build-argument-check:
+	$(RUST_TEST) -p terlan --lib unknown_build_arguments_ -- --nocapture
 
 
-# Ties source column ownership validation to the transform-retirement check
+# Checks source column ownership and build arguments
 vm-source-column-ownership-check: \
-	vm-compiler-transform-retirement-check
+	vm-build-argument-check
 
 
 vm-source-provenance-artifact-check:
@@ -2190,13 +2190,13 @@ vm-coordination-docker-check:
 
 # Checks process hibernation, garbage collection and scheduling
 vm-hibernate-check: vm-gc-check vm-scheduler-contract-check
-	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_hibernate_beam_suite_parity_test
+	$(RUST_TEST) -p terlan --lib runtime::vm::actor::tests::actor_hibernate_contract_test
 
 
-# Verifies VM OTP abstractions are exposed correctly through the Terlan stdlib
-vm-otp-abstractions-terlan-stdlib-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union vm_otp_abstractions_terlan_stdlib_test
-	$(TERLAN_QUALITY) vm-otp-abstractions-terlan-stdlib
+# Verifies Service behaviors are exposed correctly through the Terlan stdlib
+vm-stdlib-behaviors-check:
+	$(RUST_TEST) -p terlan --lib --features validation-union vm_stdlib_behaviors_test
+	$(TERLAN_QUALITY) vm-stdlib-behaviors
 	$(TERLC) test tests/language/VmServiceActorTest.terl
 	$(TERLC) test std/vm/TaskTest.terl
 

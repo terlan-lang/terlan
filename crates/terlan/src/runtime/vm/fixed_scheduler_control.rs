@@ -492,6 +492,6 @@ pub(super) fn run_multicore_sanitizer_seed() {
 }
 
 #[cfg(test)]
-#[path = "fixed_scheduler_control_mtx_beam_suite_parity_test.rs"]
+#[path = "fixed_scheduler_control_mtx_contract_test.rs"]
 #[cfg(test)]
-mod fixed_scheduler_control_mtx_beam_suite_parity_test;
+mod fixed_scheduler_control_mtx_contract_test;

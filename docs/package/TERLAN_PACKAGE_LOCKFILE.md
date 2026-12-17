@@ -4,7 +4,7 @@ Status: 0.0.7 baseline contract.
 
 `terlan.lock` is the Terlan-owned dependency resolution artifact. It is the
 compiler contract for reproducible package resolution and must not be replaced
-by Hex, npm, Cargo, Rebar, or another target package-manager lockfile.
+by Hex, npm, Cargo, or another target package-manager lockfile.
 
 ## Contract
 

@@ -70,7 +70,7 @@ fn parse_args_accepts_vm_target_profile() {
 ///
 /// Transformation:
 /// - Keeps the target-profile spelling aligned with the public build/run
-///   target name without exposing removed OTP/Erlang profiles.
+///   target name without exposing removed profiles.
 #[test]
 fn parse_args_accepts_terlan_vm_target_profile_alias() {
     let (state, cmd) = parse_args(vec![
@@ -198,8 +198,8 @@ fn parse_args_accepts_js_worker_target_profile() {
 /// - Parses each removed profile and asserts argument parsing stops before
 ///   producing a command or carrying a migration profile forward.
 #[test]
-fn parse_args_rejects_public_erlang_target_profiles() {
-    for profile in ["erlang", "a0-vm", "a0.21-vm"] {
+fn parse_args_rejects_unknown_target_profiles() {
+    for profile in ["unknown", "a0-vm", "a0.21-vm"] {
         let (state, cmd) = parse_args(vec![
             "check".into(),
             "src/example.terl".into(),
