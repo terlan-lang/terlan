@@ -346,6 +346,11 @@ jobs:
           cache-scope: ubuntu-24.04
           cache-profile: release-component-features
 
+      - name: Install Linux PostgreSQL build dependencies
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: linux-x86_64
+
       - name: Check exact release feature sets
         run: make release-component-feature-check
 

@@ -424,13 +424,19 @@ jobs:
           cache-scope: ${{ matrix.target.build-runner }}-${{ matrix.target.id }}
           cache-profile: ${{ matrix.target.cache-profile }}${{ matrix.component.cache-suffix }}
 
+      - name: Install Linux PostgreSQL build dependencies
+        if: matrix.component.id == 'core' && startsWith(matrix.target.id, 'linux-')
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: ${{ matrix.target.id }}
+
       - name: Build exact target-native release binaries
         id: build
         timeout-minutes: 15
         continue-on-error: true
         run: >-
           cargo build --locked --no-default-features --release -p terlan
-          --features ${{ matrix.component.features }}
+          --features ${{ matrix.component.features }}${{ matrix.component.id == 'core' && startsWith(matrix.target.id, 'linux-') && ',postgres-libpq' || '' }}
           ${{ matrix.target.build-target != '' && format('--target {0}', matrix.target.build-target) || '' }}
           ${{ matrix.component.bins }}
 

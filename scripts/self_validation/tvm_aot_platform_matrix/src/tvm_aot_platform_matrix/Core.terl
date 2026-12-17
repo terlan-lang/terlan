@@ -604,6 +604,12 @@ validate_target(root: String, target: Target): Bool ->
 
 core_features(): String -> "native-codegen".
 
+release_core_features(os: String): String ->
+    if {
+        os == "linux" -> core_features() + ",postgres-libpq";
+        _ -> core_features()
+    }.
+
 editor_features(): String -> "editor-lsp,serve-runtime-bin".
 
 core_binaries(): List[String] -> ["terlc", "terlan-vm", "terlan-native-worker"].
@@ -620,7 +626,12 @@ pub run_target(): Bool ->
         Some(target) ->
             if {
                 Environment.get("TERLAN_RELEASE_BINARIES_PREBUILT") == Some("1") -> validate_target(root, target);
-                not run_release_component(root, "release core build", core_features(), core_binaries()) -> false;
+                not run_release_component(
+                    root,
+                    "release core build",
+                    release_core_features(target.os),
+                    core_binaries(),
+                ) -> false;
                 not run_release_component(
                     root,
                     "release editor build",
@@ -774,6 +785,13 @@ release_platform_sections_valid(workflow: String): Bool ->
                 "if: \${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
             )
         and build.contains("cargo build --locked --no-default-features --release -p terlan")
+        and build
+            .contains("if: matrix.component.id == 'core' && startsWith(matrix.target.id, 'linux-')")
+        and build.contains("uses: ./.github/actions/setup-native-dependencies")
+        and build
+            .contains(
+                "--features \${{ matrix.component.features }}\${{ matrix.component.id == 'core' && startsWith(matrix.target.id, 'linux-') && ',postgres-libpq' || '' }}",
+            )
         and validation.contains("name: Install target-native dependencies")
         and validation.contains("runs-on: \${{ matrix.target.runner }}")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")

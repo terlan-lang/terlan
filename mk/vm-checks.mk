@@ -201,7 +201,7 @@ AOT_RELEASE_CARGO_CHECK := $(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-sec
 # that core, editor and standalone service builds compile independently.
 release-component-feature-check:
 	$(CARGO) check --no-default-features -p terlan \
-		--features native-codegen \
+		--features native-codegen $(if $(filter Linux,$(shell uname -s)),--features postgres-libpq) \
 		--bin terlc --bin terlan-vm --bin terlan-native-worker
 	$(CARGO) check --no-default-features -p terlan \
 		--features editor-lsp,serve-runtime-bin --bin terlan-lsp

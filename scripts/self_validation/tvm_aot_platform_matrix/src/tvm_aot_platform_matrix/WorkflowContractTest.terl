@@ -130,8 +130,10 @@ pub release_platform_checks_each_local_component_against_its_hosted_build(): Boo
             "- id: core",
         );
     let wrong_owner = String.replace(swapped, "- id: other", "- id: editor");
+    let missing_driver = String.replace(workflow, ",postgres-libpq", "");
     not release_platform_split_valid(missing)
         and not release_platform_split_valid(extra)
+        and not release_platform_split_valid(missing_driver)
         and not release_platform_split_valid(wrong_owner).
 
 @test
