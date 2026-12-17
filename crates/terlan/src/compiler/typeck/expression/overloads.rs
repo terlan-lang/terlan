@@ -149,7 +149,7 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> InterfaceSelection<'a> {
     let key = (function_name.to_string(), arg_types.len());
-    let candidates = interface
+    let mut candidates = interface
         .function_overloads
         .get(&key)
         .map(|overloads| overloads.iter().collect::<Vec<_>>())
@@ -163,6 +163,21 @@ pub(super) fn infer_interface_function_overload_with_selection<'a>(
 
     if candidates.is_empty() {
         return Ok(None);
+    }
+
+    // Provider interfaces keep private helpers for the owner's own calls.
+    // A selected or qualified import may only choose a public overload.
+    if interface.module != ctx.current_module {
+        candidates.retain(|signature| signature.public);
+        if candidates.is_empty() {
+            return Err(format!(
+                "function `{}.{}/{}` is private",
+                interface.module,
+                function_name,
+                arg_types.len()
+            )
+            .into());
+        }
     }
 
     if candidates.len() == 1 {

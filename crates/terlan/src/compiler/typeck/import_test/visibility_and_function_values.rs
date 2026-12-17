@@ -9,6 +9,45 @@ use crate::terlan_syntax::{
     parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
 };
 
+#[test]
+fn private_provider_helpers_are_not_callable_through_imports() {
+    let provider = "module probe.Tools.
+        helper(value: Int): Int -> value.
+        pub read(value: Int): Int -> helper(value).";
+    for (import, call) in [
+        ("import probe.Tools.{helper}.", "helper(2)"),
+        ("import probe.Tools.{helper as local}.", "local(2)"),
+        ("import probe.Tools.", "Tools.helper(2)"),
+    ] {
+        let source = format!("module probe.Main. {import} pub run(): Int -> {call}.");
+        let errors = crate::terlan_typeck::test_support::check_syntax_output_with_interface(
+            &source, provider,
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|d| d.message.contains("probe.Tools.helper/1` is private")),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn private_overload_cannot_mask_or_extend_a_public_signature() {
+    let provider = "module probe.Tools.
+        read(value: Bool): Bool -> value.
+        pub read(value: Int): Int -> value.";
+    for (value, ty, valid) in [("2", "Int", true), ("true", "Bool", false)] {
+        let source = format!(
+            "module probe.Main. import probe.Tools. pub run(): {ty} -> Tools.read({value})."
+        );
+        let errors = crate::terlan_typeck::test_support::check_syntax_output_with_interface(
+            &source, provider,
+        );
+        assert_eq!(errors.is_empty(), valid, "{source}: {errors:?}");
+    }
+}
+
 /// Verifies imported public struct type identity does not allow raw
 /// construction outside the defining module.
 ///
