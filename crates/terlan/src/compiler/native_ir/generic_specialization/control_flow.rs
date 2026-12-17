@@ -136,6 +136,17 @@ pub(super) fn rewrite(
             {
                 apply_contextual_argument_type(scrutinee, ty);
             }
+            // A grouped binding shares its fallbacks with other scrutinees.
+            // Specialize a fallback only where its payload can be bound.
+            if clauses.first().is_some_and(|clause| clause.binding_success) {
+                clauses.retain(|clause| {
+                    clause.binding_success
+                        || !super::super::structured_case::type_excludes_pattern(
+                            &clause.pattern,
+                            scrutinee_type.as_ref(),
+                        )
+                });
+            }
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {

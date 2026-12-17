@@ -632,3 +632,44 @@ pub check(): Bool ->
     select(None) == 0 and select(Some(2)) == 9 and select(Some(-1)) == -1 and select(Some(3)) == 33.
 "#]);
 }
+
+/// A shared Err arm can specialize its receiver only on the Result binding.
+#[test]
+fn grouped_failure_specializes_receivers_on_the_matching_binding() {
+    super::source_constructor_test::check_sources(&[r#"
+module patterns.GroupedFailure.
+
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+pub type Source.
+pub type Other.
+pub type Failure[T] = {Source, T} | {Other, Int}.
+
+pub (failure: Failure[T]) stage[T](): Int ->
+    case failure {
+        {Source, _value} -> 2;
+        {Other, _code} -> 3
+    }.
+
+lookup(n: Int): Option[Int] ->
+    if { n == 0 -> None; true -> Some(n) }.
+
+read(n: Int): Result[Int, Failure[String]] ->
+    if { n == 1 -> Err({Source, "bad"}); n == 2 -> Err({Other, 7}); true -> Ok(n) }.
+
+select(n: Int): Int ->
+    when {
+        Some(id) <- lookup(n);
+        Ok(value) <- read(id)
+    } else {
+        Err(reason) -> reason.stage();
+        _ -> 1
+    };
+    value.
+
+pub check(): Bool ->
+    select(0) == 1 and select(1) == 2 and select(2) == 3 and select(4) == 4.
+
+"#]);
+}

@@ -31,6 +31,7 @@ mod string;
 mod suspending;
 mod tagged_union;
 mod type_disjoint;
+pub(super) use type_disjoint::type_excludes_pattern;
 mod widen;
 pub(super) use widen::widen_control_value;
 #[path = "structured_case/type_support.rs"]
