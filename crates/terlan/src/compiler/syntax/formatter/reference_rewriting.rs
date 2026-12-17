@@ -197,18 +197,47 @@ pub(super) fn collect_type_refs_from_type_text(text: &str, counts: &mut BTreeMap
 }
 
 pub(super) fn blocked_type_promotion_names(module: &Module) -> BTreeSet<String> {
+    // Import promotion rewrites the whole module. A short name must be safe
+    // in every declaration, including receivers and nested method signatures.
+    fn reserve(blocked: &mut BTreeSet<String>, parameters: &[String]) {
+        for parameter in parameters {
+            if let Some(name) = type_ref_tokens(parameter).first() {
+                blocked.insert((*name).to_owned());
+            }
+        }
+    }
+
     let mut blocked = BTreeSet::new();
     for decl in &module.declarations {
         match decl {
             Decl::Type(decl) => {
                 blocked.insert(decl.name.clone());
+                reserve(&mut blocked, &decl.params);
             }
             Decl::Struct(decl) => {
                 blocked.insert(decl.name.clone());
+                reserve(&mut blocked, &decl.generic_params);
             }
             Decl::Trait(decl) => {
                 blocked.insert(decl.name.clone());
+                reserve(&mut blocked, &decl.params);
+                for method in &decl.methods {
+                    reserve(&mut blocked, &method.generic_params);
+                }
             }
+            Decl::TraitImpl(decl) => {
+                reserve(&mut blocked, &decl.generic_params);
+                for method in &decl.methods {
+                    reserve(&mut blocked, &method.generic_params);
+                }
+            }
+            Decl::Shape(decl) => {
+                blocked.insert(decl.name.clone());
+                reserve(&mut blocked, &decl.params);
+            }
+            Decl::Constructor(decl) => reserve(&mut blocked, &decl.params),
+            Decl::Function(decl) => reserve(&mut blocked, &decl.generic_params),
+            Decl::Method(decl) => reserve(&mut blocked, &decl.generic_params),
             Decl::Import(import) => {
                 for item in &import.items {
                     blocked.insert(import_local_name(item));

@@ -426,6 +426,30 @@ pub slice_typechecks(receiver: ArrayBuffer, begin: std.js.Number.JsNumber, end: 
 }
 
 #[test]
+fn formatter_preserves_qualified_types_shadowed_by_generics() {
+    for source in [
+        "module example.Factory.
+         pub type Factory[Payload] = {external.Payload[Payload], external.Payload[Payload]}.",
+        "module example.Store.
+         pub struct Store[Payload] { a: external.Payload[Payload], b: external.Payload[Payload] }.",
+        "module example.Identity.
+         pub identity[Payload](x: external.Payload[Payload]): external.Payload[Payload] -> x.",
+        "module example.Source.
+         pub trait Source[Payload] {
+             (s: Payload) read(x: external.Payload[Payload]): external.Payload[Payload].
+         }.",
+    ] {
+        let output = format_source_module(source).expect("format generic declaration");
+        assert_eq!(
+            output.matches("external.Payload[Payload]").count(),
+            2,
+            "{output}"
+        );
+        assert_eq!(format_source_module(&output).unwrap(), output);
+    }
+}
+
+#[test]
 pub(super) fn formatter_preserves_qualified_types_with_the_same_leaf_name() {
     let output = crate::terlan_syntax::format_interface_source_module(
         "module host.ScopeAlias.
