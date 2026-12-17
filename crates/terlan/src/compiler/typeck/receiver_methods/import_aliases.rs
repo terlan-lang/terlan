@@ -27,7 +27,9 @@ pub(super) fn extend(
                     && signature.imported_from.as_deref() == Some(module_name.as_str())
                 {
                     let mut signature = signature.clone();
-                    signature.source_name = Some(item.name.clone());
+                    signature
+                        .source_name
+                        .get_or_insert_with(|| item.name.clone());
                     aliases.push(((alias.clone(), *arity), signature));
                 }
             }

@@ -324,7 +324,11 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                     signature.overload = Some((position, name.clone()));
                     alias
                 } else {
-                    registry.receiver_method_alias(owner, name, arity + 1)?
+                    let alias = registry.receiver_method_alias(owner, name, arity + 1)?;
+                    // The short call selects a distinct declaration. Keep its
+                    // name so lowering sees its arity, bounds and return type.
+                    signature.source_name = Some(name.clone());
+                    alias
                 };
                 Some(((alias.to_owned(), *arity), signature))
             })
