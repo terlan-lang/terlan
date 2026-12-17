@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn specialized_constructor_preserves_generic_owner_kind() {
+    let provider = r#"
+module wrappers.Owner.
+import std.core.Option.{Option, Some}.
+pub struct Box[T] { item: T }.
+pub constructor Box {
+    (value: Int): Option[Box[Int]] -> Some(Box { item: value })
+}.
+"#;
+    for (argument, accepted) in [("42", true), (r#""wrong""#, false)] {
+        let call = format!("pub make(): Option[Box[Int]] -> Box({argument}).");
+        let local = check_syntax_output(&format!("{provider}{call}"));
+        let imported = check_syntax_output_with_interfaces(
+            &format!("module wrappers.Client. import wrappers.Owner.{{Box}}. import std.core.Option.{{Option}}. {call}"),
+            &[provider, include_str!("../../../../../../std/core/Option.terl")],
+        );
+        for diagnostics in [local, imported] {
+            assert_eq!(diagnostics.is_empty(), accepted, "{call}: {diagnostics:?}");
+            assert!(
+                diagnostics
+                    .iter()
+                    .all(|d| !d.message.contains("expects 0 type argument")),
+                "{diagnostics:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn nested_opaque_representations_match_inside_their_owner() {
     let diagnostics = check_syntax_output(
         r#"

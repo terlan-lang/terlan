@@ -130,14 +130,14 @@ fn imported_parameters(resolved: &ResolvedModule) -> impl Iterator<Item = (&str,
         })
 }
 
-/// Keeps generic metadata aligned across aliases, explicit constructors, and structs.
+/// Only type declarations define kind and variance. A same-named callable
+/// constructor may specialize the owner and bind fewer type parameters.
 fn declared_parameters(module: &SyntaxModuleOutput) -> impl Iterator<Item = (&str, &[String])> {
     module
         .declarations
         .iter()
         .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::Type { name, params, .. }
-            | SyntaxDeclarationPayload::Constructor { name, params, .. } => {
+            SyntaxDeclarationPayload::Type { name, params, .. } => {
                 Some((name.as_str(), params.as_slice()))
             }
             SyntaxDeclarationPayload::Struct {
