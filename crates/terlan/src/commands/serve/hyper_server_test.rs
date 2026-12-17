@@ -61,7 +61,7 @@ fn protocol_errors_are_hyper_responses() {
         .body(Empty::<Bytes>::new())
         .unwrap();
     let response = block_on(request_pipeline::handle(
-        &CompiledApplication(Path::new("missing-web-package")),
+        &CompiledApplication::new(Path::new("missing-web-package"), None),
         request,
         4,
         None,

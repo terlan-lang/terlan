@@ -336,9 +336,11 @@ fn source_table_admission_preserves_root_policy_and_rejects_unsupported_policy()
             response_middleware: vec!["fallback-response".into()],
         }),
         error: Some("recover".into()),
+        lifecycle: Some("observe".into()),
         ..SourceRouter::default()
     };
     let router = plan.into_routing_table().unwrap();
+    assert_eq!(router.lifecycle_callback(), Some(&Value::from("observe")));
     let route = matched(&router, RouteMethod::Get, "/api/missing");
     assert_eq!(
         route.middleware,
@@ -371,10 +373,6 @@ fn source_table_admission_preserves_root_policy_and_rejects_unsupported_policy()
     }
     for plan in [
         SourceRouter::<Value> {
-            lifecycle: Some(Value::Unit),
-            ..SourceRouter::default()
-        },
-        SourceRouter {
             overload: Some(("reject".into(), 0)),
             ..SourceRouter::default()
         },

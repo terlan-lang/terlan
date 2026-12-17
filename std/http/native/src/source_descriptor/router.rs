@@ -33,10 +33,8 @@ impl<C: DescriptorValue + Clone> Router<C> {
     ) -> std::result::Result<crate::routing::Router<C>, crate::route_pattern::WebRouteError> {
         use crate::routing::{RouteMethod, RouteTarget as Target};
 
-        if self.lifecycle.is_some() {
-            return Err("error[serve.aot.router]: lifecycle admission is not implemented for source routers".into());
-        }
         let mut router = crate::routing::Router::new();
+        router.lifecycle = self.lifecycle;
         router.shutdown = self.shutdown;
         if let Some((policy, limit)) = self.overload {
             use crate::routing::{OverloadConfig, OverloadPolicy};

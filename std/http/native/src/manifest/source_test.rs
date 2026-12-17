@@ -109,6 +109,7 @@ fn source_routes_preserve_owners_channels_and_fallback_precedence() {
         Routes::default()
     );
     let router = Router {
+        lifecycle: Some(NativeValue::from("observe")),
         routes: vec![
             route("/*", handler()),
             route(

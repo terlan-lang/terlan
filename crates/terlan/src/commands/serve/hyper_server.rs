@@ -14,6 +14,7 @@ use terlan_http_native::websocket::upgrade::UpgradeSlot;
 
 use super::handle_vm_stream_request;
 use super::handler::VmHttpChannelTransport;
+use super::handler_cache::lifecycle::{Connection, Request as LifecycleRequest};
 use super::server_lifecycle::{handle_suspendable_vm_stream_request, request_requires_file_body};
 #[cfg(test)]
 use super::{channel_transport, handle_vm_stream_http1_exchange};
@@ -54,8 +55,10 @@ pub(super) fn serve(
         let web_root = owner_local_web_root(&web_root);
         let websocket_hub = Arc::clone(&websocket_hub);
         Box::pin(async move {
-            serve_http1(
+            let connection = Connection::open(&web_root, route.process.as_u64())?;
+            let result = serve_http1(
                 HyperVmIo::new(stream),
+                Rc::clone(&connection),
                 web_root,
                 max_body_bytes,
                 request_timeout_ms,
@@ -68,7 +71,9 @@ pub(super) fn serve(
                     )
                 },
             )
-            .await
+            .await;
+            connection.finish(&result);
+            result
         })
     });
     let incoming = terlan_net_native::tcp::TcpIncoming::new(listener)
@@ -134,51 +139,62 @@ fn tls_factory_with_timeout(
         let server_config = Arc::clone(&server_config);
         let websocket_hub = Arc::clone(&websocket_hub);
         Box::pin(async move {
-            let io = tls_io::handshake(stream, server_config)
-                .await
-                .map_err(|error| {
-                    format!(
-                        "process {} scheduler {}: rustls handshake failed: {error}",
-                        route.process.as_u64(),
-                        route.scheduler.index()
-                    )
-                })?;
-            let capacity =
-                std::num::NonZeroUsize::new(terlan_http_native::http2::CONNECTION_TASK_CAPACITY)
-                    .expect("HTTP package declares a positive connection capacity");
-            connection_tasks::drive_connection(capacity, move |spawner| async move {
-                terlan_http_native::server_connection::serve_tls(
-                    io,
-                    move |request, slot| {
-                        let web_root = Rc::clone(&web_root);
-                        async move {
-                            handle_request_with_timeout(
-                                request,
-                                web_root.as_path(),
-                                max_body_bytes,
-                                slot.as_deref(),
-                                request_timeout_ms,
-                            )
-                            .await
-                        }
-                    },
-                    &websocket_hub,
-                    websocket_transport_wait,
-                    move |task| {
-                        // Admission loss poisons the owner; it cancels the root
-                        // and every child in the same poll.
-                        let _ = spawner.spawn(task);
-                    },
+            let connection = Connection::open(&web_root, route.process.as_u64())?;
+            let lease = Rc::clone(&connection);
+            let result = async move {
+                let io = tls_io::handshake(stream, server_config)
+                    .await
+                    .map_err(|error| {
+                        format!(
+                            "process {} scheduler {}: rustls handshake failed: {error}",
+                            route.process.as_u64(),
+                            route.scheduler.index()
+                        )
+                    })?;
+                let capacity = std::num::NonZeroUsize::new(
+                    terlan_http_native::http2::CONNECTION_TASK_CAPACITY,
                 )
+                .expect("HTTP package declares a positive connection capacity");
+                connection_tasks::drive_connection(capacity, move |spawner| async move {
+                    terlan_http_native::server_connection::serve_tls(
+                        io,
+                        move |request, slot| {
+                            let web_root = Rc::clone(&web_root);
+                            let lease = Rc::clone(&lease);
+                            async move {
+                                handle_request_with_timeout(
+                                    request,
+                                    Some(&lease),
+                                    web_root.as_path(),
+                                    max_body_bytes,
+                                    slot.as_deref(),
+                                    request_timeout_ms,
+                                )
+                                .await
+                            }
+                        },
+                        &websocket_hub,
+                        websocket_transport_wait,
+                        move |task| {
+                            // Admission loss poisons the owner; it cancels the root
+                            // and every child in the same poll.
+                            let _ = spawner.spawn(task);
+                        },
+                    )
+                    .await
+                })
                 .await
-            })
-            .await
+            }
+            .await;
+            connection.finish(&result);
+            result
         })
     })
 }
 
 async fn serve_http1<I>(
     io: I,
+    connection: Rc<Connection>,
     web_root: Rc<PathBuf>,
     max_body_bytes: u64,
     request_timeout_ms: u64,
@@ -192,9 +208,11 @@ where
         io,
         move |request, pending_upgrade| {
             let web_root = Rc::clone(&web_root);
+            let connection = Rc::clone(&connection);
             async move {
                 handle_request_with_timeout(
                     request,
+                    Some(&connection),
                     web_root.as_path(),
                     max_body_bytes,
                     Some(&pending_upgrade),
@@ -231,7 +249,21 @@ fn owner_local_web_root(shared: &Arc<PathBuf>) -> Rc<PathBuf> {
 /// Package-owned Hyper adaptation; the VM supplies only registered streams.
 type HyperVmIo = terlan_http_native::plain_io::PlainIo<VmReadyStream>;
 
-struct CompiledApplication<'a>(&'a Path);
+struct CompiledApplication<'a> {
+    root: &'a Path,
+    connection: Option<&'a Connection>,
+    request: RefCell<Option<LifecycleRequest>>,
+}
+
+impl<'a> CompiledApplication<'a> {
+    fn new(root: &'a Path, connection: Option<&'a Connection>) -> Self {
+        Self {
+            root,
+            connection,
+            request: RefCell::new(None),
+        }
+    }
+}
 
 impl Application for CompiledApplication<'_> {
     type WebSocket = super::handler::AotWebSocketCallbackSession;
@@ -248,13 +280,24 @@ impl Application for CompiledApplication<'_> {
         }
         let lookup = |owner: &handler::WebPackageHandler| {
             let runtime =
-                super::handler_cache::cached_vm_handler_runtime_for_request(self.0, owner)?;
-            Ok(runtime
-                .vm()
-                .initialize_router()?
-                .and_then(|router| router.admission()))
+                super::handler_cache::cached_vm_handler_runtime_for_request(self.root, owner)?;
+            let Some(router) = runtime.vm().initialize_router()? else {
+                return Ok(None);
+            };
+            let gate = router.admission();
+            if let Some(connection) = self
+                .connection
+                .filter(|_| router.lifecycle_callback().is_some())
+            {
+                self.request.replace(Some(connection.start(
+                    runtime.into_runtime(),
+                    method,
+                    path,
+                )?));
+            }
+            Ok(gate)
         };
-        let owner = match handler::manifest_route_for_request(self.0, method, path) {
+        let owner = match handler::manifest_route_for_request(self.root, method, path) {
             Some(Route::Handler(matched)) => return lookup(&matched.handler),
             Some(Route::StaticResponse(response)) => {
                 handler::static_response_router_handler(&response)
@@ -267,7 +310,7 @@ impl Application for CompiledApplication<'_> {
     }
 
     fn requires_file_body(&self, method: &str, path: &str) -> Result<bool, String> {
-        request_requires_file_body(self.0, method, path)
+        request_requires_file_body(self.root, method, path)
     }
 
     async fn handle_channel(
@@ -275,14 +318,14 @@ impl Application for CompiledApplication<'_> {
         request: &Request<String>,
         channel: &mut Option<VmHttpChannelTransport>,
     ) -> Result<Option<Response<Bytes>>, String> {
-        channels::handle(self.0, request, channel).await
+        channels::handle(self.root, request, channel).await
     }
 
     async fn handle_suspendable(
         &self,
         request: &Request<String>,
     ) -> Result<Option<Response<Bytes>>, String> {
-        handle_suspendable_vm_stream_request(request, self.0).await
+        handle_suspendable_vm_stream_request(request, self.root).await
     }
 
     fn handle(
@@ -290,7 +333,7 @@ impl Application for CompiledApplication<'_> {
         request: Request<String>,
         channel: &mut Option<VmHttpChannelTransport>,
     ) -> Result<Response<Bytes>, String> {
-        handle_vm_stream_request(request, self.0, channel, false)
+        handle_vm_stream_request(request, self.root, channel, false)
     }
 }
 
@@ -307,6 +350,7 @@ where
 {
     handle_request_with_timeout(
         request,
+        None,
         web_root,
         max_body_bytes,
         upgrade_slot,
@@ -317,6 +361,7 @@ where
 
 async fn handle_request_with_timeout<B>(
     mut request: Request<B>,
+    connection: Option<&Connection>,
     web_root: &Path,
     max_body_bytes: u64,
     upgrade_slot: Option<&PendingHyperUpgradeSlot>,
@@ -340,15 +385,20 @@ where
     let upload_root = std::env::var("TERLAN_SERVE_UPLOAD_ROOT")
         .ok()
         .map(PathBuf::from);
-    request_pipeline::handle_until(
-        &CompiledApplication(web_root),
+    let application = CompiledApplication::new(web_root, connection);
+    let response = request_pipeline::handle_until(
+        &application,
         request,
         max_body_bytes,
         upload_root.as_deref(),
         upgrade_slot,
         protocol_sleep_until(deadline),
     )
-    .await
+    .await;
+    if let Some(request) = application.request.into_inner() {
+        request.finish(&response);
+    }
+    response
 }
 
 type PendingHyperUpgradeSlot = UpgradeSlot<super::handler::AotWebSocketCallbackSession>;

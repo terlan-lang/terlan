@@ -89,6 +89,11 @@ impl Routes {
             .clone()
             .into_routing_table()
             .map_err(|error| ServiceError::from(error.to_string()))?;
+        // The callback stays with the router. Validate its owner without
+        // exporting a synthetic endpoint for it.
+        if let Some(callback) = &router.lifecycle {
+            label(callback)?;
+        }
         let mut rows = Self::default();
         for route in router.routes {
             if !matches!(&route.target, RouteTarget::Handler(_)) && route.method != "GET" {

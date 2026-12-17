@@ -31,12 +31,15 @@ pub(super) fn run(
     }
     #[cfg(unix)]
     {
+        use super::super::handler_cache::lifecycle::handoff;
         use std::time::{Duration, Instant};
+        use terlan_http_native::lifecycle::ShutdownMode;
         let mut owners = server.owners;
         let grace = Duration::from_millis(config.shutdown_grace_ms);
         let mut started = None;
         loop {
             if owners.owner_exited() {
+                handoff(&args.web_root, ShutdownMode::Immediate, owners.pressure().0);
                 owners.stop()?;
                 return Err("error[serve.owner]: protocol scheduler exited unexpectedly".into());
             }
@@ -56,11 +59,13 @@ pub(super) fn run(
                 telemetry.begin_shutdown(name);
                 if started.is_some() {
                     eprintln!("terlc serve: repeated signal, cancelling remaining work");
+                    handoff(&args.web_root, ShutdownMode::Immediate, owners.pressure().0);
                     let result = owners.stop();
                     telemetry.interrupt_shutdown();
                     return result;
                 }
                 started = Some(Instant::now());
+                handoff(&args.web_root, ShutdownMode::Drain, owners.pressure().0);
                 server.hub.begin_drain();
                 owners.begin_drain();
                 eprintln!(

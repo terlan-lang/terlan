@@ -22,11 +22,16 @@ impl AotHandlerRuntime {
     pub(super) fn admission_snapshot(
         &self,
     ) -> Option<terlan_http_native::routing::AdmissionSnapshot> {
-        let router = match &self.router_startup {
-            Some(startup) => startup.admitted.get()?.as_ref().ok()?,
-            None => self.router.as_ref()?,
-        };
-        Some(router.admission()?.snapshot())
+        Some(self.active_router()?.admission()?.snapshot())
+    }
+
+    /// Reading a listener's policies must never run offline declarations
+    /// or initialize a generation on behalf of the signal handler.
+    pub(super) fn active_router(&self) -> Option<&terlan_http_native::routing::Router<ReplValue>> {
+        match &self.router_startup {
+            Some(startup) => startup.admitted.get()?.as_ref().ok(),
+            None => self.router.as_ref(),
+        }
     }
 
     pub(super) fn admit_source_router(mut self) -> Result<Self, String> {

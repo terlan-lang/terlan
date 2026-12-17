@@ -187,6 +187,7 @@ impl RouteAmbiguityDiagnostic {
 ///   middleware short-circuit before handler execution.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Router<C> {
+    pub(crate) lifecycle: Option<C>,
     pub(crate) shutdown: Option<C>,
     routes: Vec<Route<C>>,
     fallback: Option<Fallback<C>>,
@@ -197,6 +198,7 @@ pub struct Router<C> {
 impl<C> Default for Router<C> {
     fn default() -> Self {
         Self {
+            lifecycle: None,
             shutdown: None,
             routes: Vec::new(),
             fallback: None,
@@ -207,6 +209,11 @@ impl<C> Default for Router<C> {
 }
 
 impl<C: DescriptorValue + Clone> Router<C> {
+    /// The lifecycle policy for the lifetime of a serving router.
+    pub fn lifecycle_callback(&self) -> Option<&C> {
+        self.lifecycle.as_ref()
+    }
+
     /// The configured cleanup function, owned by the serving generation.
     pub fn shutdown_callback(&self) -> Option<&C> {
         self.shutdown.as_ref()

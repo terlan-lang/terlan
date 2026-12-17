@@ -282,11 +282,17 @@ fn cancel<W: Callbacks, S: SseCancellation>(channel: &mut Channel<W, S>, reason:
     }
 }
 
+/// Retains a failed dispatch separately from a handler returning the same status.
+#[derive(Clone, Debug)]
+pub struct RequestFailure(pub Bytes);
+
 /// Builds the finite plain-text response used for host and admission failures.
 pub fn error_response(status: StatusCode, message: String) -> Response<ResponseBody> {
+    let message = Bytes::from(message);
     let mut response = Response::new(ResponseBody::Buffered(http_body_util::Full::new(
-        Bytes::from(message),
+        message.clone(),
     )));
+    response.extensions_mut().insert(RequestFailure(message));
     *response.status_mut() = status;
     response.headers_mut().insert(
         http::header::CONTENT_TYPE,

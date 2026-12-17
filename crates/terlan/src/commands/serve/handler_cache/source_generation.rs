@@ -295,7 +295,6 @@ fn compile_source_in_workspace(
         compatibility: compatibility.clone(),
     };
     let entry = HandlerCacheEntry {
-        #[cfg(unix)]
         web_root: web_root.to_path_buf(),
         checksum,
         runtime: Arc::new(AotHandlerRuntime::load_with_aggregate_projections(
@@ -464,7 +463,6 @@ fn load_persisted_generation(
         .into());
     }
     Ok(Some(HandlerCacheEntry {
-        #[cfg(unix)]
         web_root: web_root.to_path_buf(),
         checksum: generation.checksum.clone(),
         runtime: Arc::new(AotHandlerRuntime::load_with_aggregate_projections(

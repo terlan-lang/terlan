@@ -1,5 +1,7 @@
 //! HTTP lifecycle policy; actor identities and transport handles stay host-owned.
 
+pub mod source;
+
 use crate::request_resources::{RequestResourceError, RequestResourceTracker};
 
 #[derive(Clone, Debug, Eq, PartialEq)]

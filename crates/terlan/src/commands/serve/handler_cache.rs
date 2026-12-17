@@ -37,6 +37,7 @@ mod callables;
 mod http_response;
 mod immediate;
 pub(super) mod invocation;
+pub(super) mod lifecycle;
 mod protocol_capability;
 mod replay_evidence;
 mod request_projection;
@@ -693,7 +694,6 @@ impl AotHandlerRuntime {
 
 #[derive(Clone)]
 struct HandlerCacheEntry {
-    #[cfg(unix)]
     web_root: PathBuf,
     checksum: String,
     runtime: Arc<AotHandlerRuntime>,
