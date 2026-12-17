@@ -18,6 +18,7 @@ pub(super) fn admits(operation: &str) -> bool {
         operation,
         "runtime.postgres.connect"
             | "runtime.postgres.query"
+            | "runtime.postgres.typed_query"
             | "runtime.postgres.query_one"
             | "runtime.postgres.execute"
             | "runtime.postgres.batch_execute"

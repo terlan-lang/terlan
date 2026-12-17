@@ -10,6 +10,8 @@ use crate::terlan_native_boundary::{
     resource::{ResourceError, ResourceRegistry},
 };
 
+mod typed_query;
+
 enum Resource {
     Pool(Box<VmPostgresCommandClient>),
     Transaction(Handle, VmPostgresTransaction),
@@ -38,6 +40,7 @@ impl Driver {
             _ => args,
         };
         match (operation, args) {
+            ("runtime.postgres.typed_query", args) => self.typed_query(owner, args),
             ("runtime.postgres.connect", [Value::Text(url)]) => {
                 self.reserve(1)?;
                 let client = VmPostgresCommandClient::connect(&postgres::Config::new(url))
@@ -51,13 +54,7 @@ impl Driver {
                 [target, Value::Text(sql), Value::List(params)],
             ) => {
                 let target = handle(target)?;
-                let params = params
-                    .iter()
-                    .map(|value| match value {
-                        Value::Text(value) => json::parse(value).map_err(|_| shape_error()),
-                        _ => Err(shape_error()),
-                    })
-                    .collect::<Result<Vec<_>>>()?;
+                let params = parameters(params)?;
                 let (pool, transaction) = self.target(owner, target)?;
                 let client = self.pool(owner, pool)?;
                 if operation == "runtime.postgres.execute" {
@@ -303,6 +300,16 @@ impl Driver {
         }
     }
 }
+fn parameters(values: &[Value]) -> Result<Vec<json::Json>> {
+    values
+        .iter()
+        .map(|value| match value {
+            Value::Text(value) => json::parse(value).map_err(|_| shape_error()),
+            _ => Err(shape_error()),
+        })
+        .collect()
+}
+
 fn handle(value: &Value) -> Result<Handle> {
     match value {
         Value::Handle(handle) => Ok((*handle).into()),
