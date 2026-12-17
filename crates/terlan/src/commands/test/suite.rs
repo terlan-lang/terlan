@@ -354,9 +354,6 @@ fn test_result_fingerprint_base(
                 }
             }
         }
-        for (_, helper) in &context.native_helper_environment {
-            inputs.push(helper.clone());
-        }
         for candidate in &context.native_helper_candidates {
             inputs.extend(candidate.fingerprint_paths());
         }
@@ -647,7 +644,7 @@ fn run_terlan_vm_test_file_group(
     }
     let native_helper_environment = match reachable_native_helper_environment(
         project_context.as_ref(),
-        &application_cores,
+        &debug_inputs,
         state.timings,
     ) {
         Ok(environment) => environment,

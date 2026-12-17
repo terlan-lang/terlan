@@ -443,7 +443,6 @@ mod tests {
             cache_dir: cache.to_path_buf(),
             compilation_source_roots: vec![root.to_path_buf()],
             coverage_source_roots: vec![root.to_path_buf()],
-            native_helper_environment: Vec::new(),
             native_helper_candidates: Vec::new(),
         }
     }

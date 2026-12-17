@@ -19,10 +19,7 @@ use crate::{CliCommand, CliState};
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use args::{parse_build_args, BuildArgs, BuildTarget};
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-use metadata::{
-    build_package_metadata_with_artifacts, BuildPackageExecutable, ProjectNativeRustDependency,
-    ProjectSourceRoot,
-};
+use metadata::{build_package_metadata_with_artifacts, BuildPackageExecutable, ProjectSourceRoot};
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use package_layout::{source_package_path, validate_project_source_package_root};
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

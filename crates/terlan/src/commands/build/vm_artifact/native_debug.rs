@@ -78,6 +78,11 @@ impl NativeDebugInput {
         self
     }
 
+    /// Original path of the source selected for this compilation.
+    pub(crate) fn source_path(&self) -> &std::path::Path {
+        std::path::Path::new(&self.source_path)
+    }
+
     /// Returns the exact source bytes represented by this debug projection.
     pub(crate) fn source_text(&self) -> &str {
         &self.source_text

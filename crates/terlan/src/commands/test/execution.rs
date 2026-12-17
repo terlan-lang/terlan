@@ -52,7 +52,6 @@ pub(super) struct TestProjectContext {
     pub(super) compilation_source_roots: Vec<PathBuf>,
     /// Root package sources owned by this package's coverage report.
     pub(super) coverage_source_roots: Vec<PathBuf>,
-    pub(super) native_helper_environment: Vec<(String, PathBuf)>,
     pub(super) native_helper_candidates: Vec<crate::commands::build::TestNativeHelperCandidate>,
 }
 
@@ -436,7 +435,7 @@ pub(super) fn run_terlan_vm_test_file(
     }
     let native_helper_environment = match reachable_native_helper_environment(
         project_context.as_ref(),
-        &application_cores,
+        &debug_inputs,
         state.timings,
     ) {
         Ok(environment) => environment,

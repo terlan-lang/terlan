@@ -96,7 +96,6 @@ mod focused_inventory_tests {
             compilation_source_roots: vec![root.clone()],
             coverage_source_roots: vec![root.clone()],
             cache_dir: dir.path().join("shared"),
-            native_helper_environment: vec![],
             native_helper_candidates: vec![],
         };
         let first = focused_cache_dir(&context);

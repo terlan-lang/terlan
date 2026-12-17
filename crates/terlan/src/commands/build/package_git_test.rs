@@ -1,7 +1,9 @@
 use super::*;
 use crate::commands::build::package_artifact::tests::write_named_test_artifact;
 use crate::commands::build::project_roots::resolve_project_build_roots;
-use crate::commands::build::resolve_project_test_dependencies;
+use crate::commands::build::{
+    build_reachable_test_native_helpers, resolve_project_test_dependencies,
+};
 use crate::support::test_fs;
 
 #[test]
@@ -77,11 +79,19 @@ fn package_fetch_locks_artifact_and_resolves_prebuilt_source_and_runtime() {
     assert!(selected.native_artifact_environment().is_empty());
     let test_dependencies = resolve_project_test_dependencies(&app, &manifest)
         .expect("resolve artifact dependency for tests");
-    assert_eq!(test_dependencies.native_helper_environment.len(), 1);
+    let helper_bindings = |source: &Path| {
+        build_reachable_test_native_helpers(
+            &test_dependencies.native_helper_candidates,
+            &[source],
+            false,
+        )
+        .unwrap()
+    };
     assert_eq!(
-        test_dependencies.native_helper_environment[0].0,
-        "TERLAN_NATIVE_BOUNDARY_HELPER_PATH"
+        helper_bindings(&dependency_root.path.join("remote_utils/Util.terl")),
+        environment
     );
+    assert!(helper_bindings(&app.join("src/app/Main.terl")).is_empty());
 
     assert_eq!(
         fetch_project_git_dependencies(&app),

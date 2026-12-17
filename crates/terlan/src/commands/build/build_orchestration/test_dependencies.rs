@@ -23,25 +23,51 @@ pub(crate) fn resolve_project_test_dependencies(
     manifest: &project_manifest::ProjectManifest,
 ) -> Result<ResolvedProjectTestDependencies, String> {
     let roots = resolve_project_build_roots(project_dir, manifest)?;
-    let native_helper_environment = roots.native_artifact_environment();
+    let owned_roots = |owner: &Path| {
+        roots
+            .source_roots
+            .iter()
+            .filter(|root| root.package_dir == owner)
+            .map(|root| root.path.clone())
+            .collect::<Vec<_>>()
+    };
+    let mut native_helper_candidates = Vec::new();
+    for artifact in &roots.native_artifacts {
+        for (name, path) in &artifact.environment {
+            native_helper_candidates.push(TestNativeHelperCandidate {
+                source_roots: owned_roots(&artifact.package_dir),
+                helper_env: name.clone(),
+                provider: TestNativeProvider::Artifact(path.clone()),
+            });
+        }
+    }
+    for dependency in &roots.native_rust_dependencies {
+        if roots.native_artifacts.iter().any(|artifact| {
+            artifact.package_dir == dependency.package_dir
+                && artifact
+                    .environment
+                    .iter()
+                    .any(|(name, _)| *name == dependency.native.helper_env)
+        }) {
+            continue;
+        }
+        native_helper_candidates.push(TestNativeHelperCandidate {
+            source_roots: owned_roots(&dependency.package_dir),
+            helper_env: dependency.native.helper_env.clone(),
+            provider: TestNativeProvider::Source(SourceHelper {
+                helper: dependency.native.helper.clone(),
+                features: dependency.native.features.clone(),
+                crate_dir: dependency.package_dir.join(&dependency.native.path),
+            }),
+        });
+    }
     let source_roots = roots
         .source_roots
         .into_iter()
         .map(|root| root.path)
         .collect();
-    let artifact_helpers = native_helper_environment
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .collect::<std::collections::BTreeSet<_>>();
-    let native_helper_candidates = roots
-        .native_rust_dependencies
-        .iter()
-        .filter(|dependency| !artifact_helpers.contains(dependency.native.helper_env.as_str()))
-        .map(test_native_helper_candidate)
-        .collect::<Vec<_>>();
     Ok(ResolvedProjectTestDependencies {
         source_roots,
-        native_helper_environment,
         native_helper_candidates,
     })
 }
@@ -51,17 +77,26 @@ pub(crate) fn resolve_project_test_dependencies(
 pub(crate) struct ResolvedProjectTestDependencies {
     /// Dependency-first source roots selected by normal package resolution.
     pub(crate) source_roots: Vec<PathBuf>,
-    /// Verified or freshly built native helper bindings for in-process VM tests.
-    pub(crate) native_helper_environment: Vec<(String, PathBuf)>,
-    /// Source-backed helpers deferred until focused import reachability is known.
+    /// Verified artifacts and source helpers awaiting test closure selection.
     pub(crate) native_helper_candidates: Vec<TestNativeHelperCandidate>,
 }
 
-/// One source-backed native helper that may be reachable from a focused test.
+/// A helper can serve any source root of its owning package.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TestNativeHelperCandidate {
-    pub(crate) namespace: Option<String>,
-    pub(crate) helper_env: String,
+    source_roots: Vec<PathBuf>,
+    helper_env: String,
+    provider: TestNativeProvider,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TestNativeProvider {
+    Artifact(PathBuf),
+    Source(SourceHelper),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SourceHelper {
     helper: String,
     features: Vec<String>,
     crate_dir: PathBuf,
@@ -70,8 +105,12 @@ pub(crate) struct TestNativeHelperCandidate {
 impl TestNativeHelperCandidate {
     /// Files that bind result-cache reuse to the native provider source.
     pub(crate) fn fingerprint_paths(&self) -> Vec<PathBuf> {
+        let source = match &self.provider {
+            TestNativeProvider::Artifact(path) => return vec![path.clone()],
+            TestNativeProvider::Source(source) => source,
+        };
         let mut paths = Vec::new();
-        let mut pending = vec![self.crate_dir.clone()];
+        let mut pending = vec![source.crate_dir.clone()];
         while let Some(directory) = pending.pop() {
             let Ok(entries) = std::fs::read_dir(&directory) else {
                 continue;
@@ -95,54 +134,47 @@ impl TestNativeHelperCandidate {
     }
 }
 
-fn test_native_helper_candidate(
-    dependency: &ProjectNativeRustDependency,
-) -> TestNativeHelperCandidate {
-    TestNativeHelperCandidate {
-        namespace: dependency.package.namespace.clone(),
-        helper_env: dependency.native.helper_env.clone(),
-        helper: dependency.native.helper.clone(),
-        features: dependency.native.features.clone(),
-        crate_dir: dependency.package_dir.join(&dependency.native.path),
-    }
-}
-
-/// Builds only helpers whose provider namespace occurs in the compiled closure.
+/// Select both verified and source-backed helpers by the compiled source paths.
 ///
 /// Existing source-backed binaries still pass through Cargo so its dependency
 /// fingerprints refresh helpers after provider source changes. Cargo reuses an
 /// unchanged helper without recompiling it.
 pub(crate) fn build_reachable_test_native_helpers(
     dependencies: &[TestNativeHelperCandidate],
-    reachable_modules: &std::collections::BTreeSet<String>,
+    reachable_files: &[&Path],
     timings: bool,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let mut bindings = Vec::with_capacity(dependencies.len());
     let mut reuse = NativeHelperReuse::new(dependencies.len());
-    for dependency in dependencies {
-        if dependency.namespace.as_ref().is_some_and(|namespace| {
-            !reachable_modules.iter().any(|module| {
-                module == namespace
-                    || module
-                        .strip_prefix(namespace)
-                        .is_some_and(|suffix| suffix.starts_with('.'))
-            })
-        }) {
+    for candidate in dependencies {
+        if !candidate
+            .source_roots
+            .iter()
+            .any(|root| reachable_files.iter().any(|file| file.starts_with(root)))
+        {
             reuse.skipped += 1;
             continue;
         }
         reuse.reachable += 1;
-        if let Some(path) = std::env::var_os(&dependency.helper_env) {
+        let dependency = match &candidate.provider {
+            TestNativeProvider::Artifact(path) => {
+                reuse.environment += 1;
+                bindings.push((candidate.helper_env.clone(), path.clone()));
+                continue;
+            }
+            TestNativeProvider::Source(source) => source,
+        };
+        if let Some(path) = std::env::var_os(&candidate.helper_env) {
             let path = PathBuf::from(path);
             if !path.is_file() {
                 return Err(format!(
                     "error[native_helper_unavailable]: native helper environment `{}` points at a missing file: {}",
-                    dependency.helper_env,
+                    candidate.helper_env,
                     path.display()
                 ));
             }
             reuse.environment += 1;
-            bindings.push((dependency.helper_env.clone(), path));
+            bindings.push((candidate.helper_env.clone(), path));
             continue;
         }
         let manifest_path = dependency.crate_dir.join("Cargo.toml");
@@ -205,7 +237,7 @@ pub(crate) fn build_reachable_test_native_helpers(
                 helper_path.display()
             ));
         }
-        bindings.push((dependency.helper_env.clone(), helper_path));
+        bindings.push((candidate.helper_env.clone(), helper_path));
     }
     if timings {
         eprintln!("{}", reuse.line());

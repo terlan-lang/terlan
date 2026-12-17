@@ -261,7 +261,6 @@ pub(super) fn discover_test_project_context_with_support(
         cache_dir,
         compilation_source_roots,
         coverage_source_roots,
-        native_helper_environment: dependencies.native_helper_environment,
         native_helper_candidates: dependencies.native_helper_candidates,
     }))
 }
@@ -326,22 +325,21 @@ fn infer_test_source_root(
 /// Resolves only native helpers whose provider modules survived test closure pruning.
 pub(super) fn reachable_native_helper_environment(
     context: Option<&TestProjectContext>,
-    cores: &[crate::terlan_typeck::CoreModule],
+    sources: &[crate::commands::build::vm_artifact::native_debug::NativeDebugInput],
     timings: bool,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let Some(context) = context else {
         return Ok(Vec::new());
     };
-    let reachable_modules = cores
+    let files = sources
         .iter()
-        .map(|core| core.module.clone())
-        .collect::<std::collections::BTreeSet<_>>();
-    let mut environment = context.native_helper_environment.clone();
-    environment.extend(crate::commands::build::build_reachable_test_native_helpers(
+        .map(|source| source.source_path())
+        .collect::<Vec<_>>();
+    let mut environment = crate::commands::build::build_reachable_test_native_helpers(
         &context.native_helper_candidates,
-        &reachable_modules,
+        &files,
         timings,
-    )?);
+    )?;
     environment.sort_by(|left, right| left.0.cmp(&right.0));
     environment.dedup_by(|left, right| left.0 == right.0 && left.1 == right.1);
     Ok(environment)
