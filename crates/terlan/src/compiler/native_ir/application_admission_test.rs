@@ -932,15 +932,15 @@ fn imported_opaque_package_type_uses_qualified_capture_identity() {
     assert_eq!(keep.return_type, expected);
 }
 
-/// Verifies an unsupported reachable function keeps its stable prelink error.
+/// Even malformed Core supplied after checking must fail before linking.
 #[test]
-fn unsupported_reachable_function_is_rejected_before_linking() {
+fn managed_array_cannot_escape_an_integer_result_contract() {
     let mut module = core("module app.Unsupported.\n\npub value(): Int -> 1.\n");
     *body_mut(&mut module, "value") = CoreExpr::Array(vec![CoreExpr::Int(1)]);
-
-    assert_eq!(
-        NativeModule::lower_application(&[&module]).unwrap_err(),
-        "error[native_ir.unsupported_application_function]: `app.Unsupported.value/0` cannot be lowered into the native application image (native-operation=true, parameters=true, result=true, clause=true, body=false, body-gap=Array(Int(1)), missing-core=none); runtime CoreIR interpretation has been removed"
+    let error = NativeModule::lower_application(&[&module]).unwrap_err();
+    assert!(
+        error.starts_with("error[native_ir.collection_value]") && error.contains("expected Int"),
+        "{error}"
     );
 }
 

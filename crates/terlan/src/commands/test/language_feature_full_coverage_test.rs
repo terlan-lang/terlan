@@ -74,11 +74,21 @@ fn source_programs_execute_on_the_vm() {
 /// source names need not survive as individual native functions.
 #[test]
 fn type_cases_enter_their_own_compiled_functions() {
+    let mut files = Vec::new();
+    super::collect_test_files(&repo_root().join("tests/types"), &mut files)
+        .expect("discover type suites");
+    assert!(!files.is_empty());
+    files.sort();
+    for path in files {
+        check_type_suite(&path);
+    }
+}
+
+fn check_type_suite(path: &std::path::Path) {
     use crate::runtime::native_image::debug::tvm_debug_source_sha256;
     use crate::terlan_syntax::parse_module_as_syntax_output;
 
-    let path = repo_root().join("tests/types/TypeExecutionTest.terl");
-    let source = std::fs::read_to_string(&path).unwrap();
+    let source = std::fs::read_to_string(path).unwrap();
     let formatted =
         crate::terlan_syntax::format_validated_source_module(&source).expect("format type cases");
     assert_eq!(formatted, source, "the executed type cases must round-trip");
@@ -109,7 +119,7 @@ fn type_cases_enter_their_own_compiled_functions() {
             ..CliState::default()
         },
     );
-    assert_eq!(status, ExitCode::SUCCESS);
+    assert_eq!(status, ExitCode::SUCCESS, "{}", path.display());
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
     assert_eq!(report["target"], "terlan-vm");
@@ -152,6 +162,7 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        ("invalid(): Int -> #[1].", "Int", "Array[1, Int]"),
         ("invalid(): Int -> #[1, 2][2].", "out of bounds", "Array[2, Int]"),
         ("take(v: Array[2, Int]): Int -> v[1].\ninvalid(): Int -> take(#[1, 2, 3]).", "Array[2, Int]", "Array[3, Int]"),
         ("only(value: 7): Int -> value.\ninvalid(n: Int): Int -> only(n).", "7", "Int"),

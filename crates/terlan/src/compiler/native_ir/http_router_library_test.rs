@@ -283,7 +283,7 @@ pub check(): Bool ->
     check_router(body, "app.Routes");
     let changed = ROUTER
         .replace("let inherited =", "let _inherited =")
-        .replace("List.concat(closed.#entries, inherited)", "closed.#entries");
+        .replace("closed.#entries.concat(inherited)", "closed.#entries");
     assert_ne!(changed, ROUTER);
     check_router_provider(
         &changed,

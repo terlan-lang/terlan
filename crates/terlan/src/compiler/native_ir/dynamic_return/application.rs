@@ -12,6 +12,41 @@ fn open_result(ty: &CoreType) -> bool {
         || matches!(ty, CoreType::Named(name) if name == "Dynamic")
 }
 
+/// Open value parameters have no single native calling convention. Give
+/// each independent input a private storage parameter, then let the ordinary
+/// bounded monomorphizer instantiate it from checked calls. The result is
+/// recovered from the specialized body, never guessed from the first input.
+///
+/// Only private, non-generic source functions have fully internal call sites
+/// and no explicit type-argument list to preserve. Foreign and exported
+/// signatures keep their ABI. Generated Dynamic witnesses are not binders.
+pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
+    for function in cores.iter_mut().flat_map(|core| &mut core.functions) {
+        if function.public
+            || function.source.is_none()
+            || function.native_operation.is_some()
+            || !function.generic_params.is_empty()
+            || function.clauses.is_empty()
+            || function.trait_method.is_some()
+            || function.receiver_method
+        {
+            continue;
+        }
+        for (index, parameter) in function.params.iter_mut().enumerate() {
+            if !matches!(
+                parameter.core_ty,
+                Some(CoreType::Number | CoreType::Term | CoreType::Dynamic)
+            ) {
+                continue;
+            }
+            let name = format!("$native_input_{index}");
+            parameter.core_ty = Some(CoreType::Named(name.clone()));
+            parameter.ty.clone_from(&name);
+            function.generic_params.push(name);
+        }
+    }
+}
+
 /// Retains only unambiguous results for an exact resolved name and arity.
 fn results(cores: &[CoreModule]) -> Results {
     let mut results = HashMap::<_, Option<Arc<CoreType>>>::new();

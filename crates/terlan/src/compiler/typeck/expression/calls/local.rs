@@ -76,6 +76,13 @@ pub(super) fn infer_syntax_local_call(
                 _ => local_symbol_scheme(symbol, ctx),
             };
             if let Some(scheme) = scheme {
+                let qualified;
+                let arg_types = if symbol.receiver_method {
+                    qualified = receiver_arguments(arg_types, ctx);
+                    &qualified
+                } else {
+                    arg_types
+                };
                 let effective_arg_types = complete_defaulted_local_call_arg_types(
                     arg_types,
                     arg_names,
@@ -112,7 +119,12 @@ pub(super) fn infer_syntax_local_call(
         if !validate_named_call_args(function_name, arg_names, &param_names, errors) {
             return Type::Dynamic;
         }
-        reorder_named_call_arg_types(arg_types, arg_names, &param_names)
+        let ordered = reorder_named_call_arg_types(arg_types, arg_names, &param_names);
+        if symbol.receiver_method {
+            receiver_arguments(&ordered, ctx)
+        } else {
+            ordered
+        }
     } else {
         arg_types.to_vec()
     };
@@ -182,6 +194,14 @@ pub(super) fn infer_syntax_local_call(
     Type::Dynamic
 }
 
+/// A qualified constructor in its own module produces the owner's full
+/// path. Normalize both sides of a direct receiver call as dot syntax does.
+fn receiver_arguments(args: &[Type], ctx: &ExprInferContext) -> Vec<Type> {
+    args.iter()
+        .map(|ty| qualify_imported_named_heads(ty, ctx))
+        .collect()
+}
+
 /// In a direct call the first argument supplies the receiver. Use the same
 /// resolved declaration as dot syntax so aliases, bounds and linked type
 /// variables survive. HIR stores the first local declaration for each arity.
@@ -193,14 +213,7 @@ fn local_symbol_scheme(symbol: &FunctionSymbol, ctx: &ExprInferContext) -> Optio
             .get(&key)?
             .iter()
             .find(|method| method.imported_from.is_none())?;
-        // The local signature already uses the declaration's type environment.
-        // Requalifying it as an import would turn intrinsic List into a local name.
-        let mut scheme = method.scheme.clone();
-        scheme.params.insert(0, method.receiver_type.clone());
-        if !scheme.skip_inference.is_empty() {
-            scheme.skip_inference.insert(0, false);
-        }
-        return Some(scheme);
+        return Some(receiver_call_scheme(method, ctx));
     }
     parse_symbol_scheme(symbol)
 }

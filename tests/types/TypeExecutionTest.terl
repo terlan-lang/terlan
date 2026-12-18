@@ -192,3 +192,25 @@ read_text(values: Array[2, String], index: Int): String ->
 @test
 pub indexed_array_arguments(): Bool ->
     at(#[2, 4, 6], 2) == 6 and read_text(#["abc", "xyz"], 1) == "xyz".
+
+twice(value: Number): Number ->
+    value + value.
+
+forward(value: Term): Term ->
+    value.
+
+passthrough(value: Dynamic): Dynamic ->
+    value.
+
+both(left: Term, right: Term): Bool ->
+    left == 4 and right == "ok".
+
+@test
+pub independent_arguments(): Bool ->
+    twice(3) == 6
+        and twice(2.5) == 5.0
+        and forward(17) == 17
+        and forward("hello") == "hello"
+        and passthrough(false) == false
+        and passthrough("value") == "value"
+        and both(4, "ok").

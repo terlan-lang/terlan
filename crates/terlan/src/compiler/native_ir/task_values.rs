@@ -1,13 +1,12 @@
 //! Private managed storage for the admitted completed Task operations.
 
 use crate::terlan_typeck::{
-    visit_core_expr_mut, CoreCaseClause, CoreExpr, CoreImportKind, CoreIntrinsicId, CoreModule,
-    CorePattern, CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
+    visit_core_expr_mut, CoreCaseClause, CoreExpr, CoreIntrinsicId, CoreModule, CorePattern,
+    CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
 };
 use std::thread;
 
 const TASK: &str = "std.core.Task.Task";
-const TASK_MODULE: &str = "std.core.Task";
 const COMPLETED: &str = "$aot.completed_task";
 
 /// Supplies a private layout only for the canonical opaque Task declaration.
@@ -56,9 +55,9 @@ pub(super) fn result(value: CoreType) -> CoreType {
 fn lower_modules(cores: &mut [CoreModule]) -> Option<&'static str> {
     let mut error = None;
     for core in cores {
-        if !module_can_contain_task_intrinsics(core) {
-            continue;
-        }
+        // Generic specialization and helper inlining move checked Task
+        // intrinsics into consumers that never imported std.core.Task.
+        // Match the intrinsic itself, independent of its current owner.
         for function in &mut core.functions {
             for clause in &mut function.clauses {
                 for expression in clause
@@ -116,18 +115,6 @@ fn lower_modules(cores: &mut [CoreModule]) -> Option<&'static str> {
         }
     }
     error
-}
-
-/// Uses checked provider reachability to avoid scanning unrelated bodies.
-fn module_can_contain_task_intrinsics(core: &CoreModule) -> bool {
-    core.module == TASK_MODULE
-        || core.imports.iter().any(|import| {
-            import.module == TASK_MODULE
-                && matches!(
-                    import.kind,
-                    CoreImportKind::Module | CoreImportKind::TypeModule
-                )
-        })
 }
 
 /// Lowers completed task values, not async scheduling, through existing storage.

@@ -321,6 +321,7 @@ impl NativeModule {
         transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores)?;
         timings.mark("generated-alias-expansion");
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
+        super::dynamic_return::specialize_open_inputs(&mut normalized_cores);
         timings.mark("pre-specialization");
         // Monomorphization must observe typed constructor patterns before
         // scalar case lowering erases their payload types into managed words.

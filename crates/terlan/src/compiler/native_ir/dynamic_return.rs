@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreTupleTypeElem, CoreType};
 
 mod application;
-pub(super) use application::close_application_returns;
+pub(super) use application::{close_application_returns, specialize_open_inputs};
 
 /// Recovers one concrete return type from a compiler-generated dynamic entry.
 ///
