@@ -63,15 +63,14 @@ pub(super) fn rewrite(
                             matches!(items.first(), Some(CoreExpr::Atom(_)))
                                 && !contains_implicit_generic_type(&ty)
                         }
-                        (CoreExpr::Map(fields), CoreType::Map(_)) => {
-                            fields.iter().all(|f| f.required)
-                        }
                         (CoreExpr::List(_), CoreType::List(element)) => {
                             matches!(element.as_ref(), CoreType::Map(_))
                         }
                         _ => false,
                     };
-                    if needs_layout {
+                    if matches!(ty, CoreType::Map(_)) {
+                        retain_record_layout(&mut binding.value, &ty);
+                    } else if needs_layout {
                         apply_contextual_argument_type(&mut binding.value, &ty);
                     }
                     bind_pattern_types_with_templates(
@@ -219,4 +218,26 @@ pub(super) fn rewrite(
         _ => unreachable!("only control-flow expressions are dispatched here"),
     }
     Ok(())
+}
+
+/// Keep each literal's checked layout in its own lexical scope. Casting
+/// a whole case would hide suspension sites in its scrutinee and arms.
+fn retain_record_layout(value: &mut CoreExpr, ty: &CoreType) {
+    match value {
+        CoreExpr::Map(fields) if fields.iter().all(|field| field.required) => {
+            apply_contextual_argument_type(value, ty);
+        }
+        CoreExpr::Let { body, .. } => retain_record_layout(body, ty),
+        CoreExpr::If { clauses } => {
+            for clause in clauses {
+                retain_record_layout(&mut clause.body, ty);
+            }
+        }
+        CoreExpr::Case { clauses, .. } => {
+            for clause in clauses {
+                retain_record_layout(&mut clause.body, ty);
+            }
+        }
+        _ => {}
+    }
 }

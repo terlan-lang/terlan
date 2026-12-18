@@ -99,3 +99,25 @@ pub check(): Bool -> fields(Primary) == ["id"] and fields(Alternate) == ["sku"].
         include_str!("../../../../../../std/collections/List.terl"),
     ]);
 }
+
+/// A pattern-bound field gives the anonymous record a layout that is
+/// absent from every function signature. Keep it through the yield.
+#[test]
+fn local_case_record_retains_payload_layout_after_yield() {
+    check_sources(&[
+        r#"module record_resume.
+import std.core.Option.
+import std.core.Option.{Some, None}.
+import std.vm.Process.
+select(value: Option[Int]): Int ->
+    let chosen = case value {
+        Some(id) -> {name: "found", id: id};
+        None -> {name: "absent", id: 0}
+    };
+    Process.yield_now();
+    if { chosen.name == "found" -> chosen.id; _ -> -1 }.
+pub check(): Bool -> select(Some(3)) == 3 and select(None) == -1.
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+    ]);
+}

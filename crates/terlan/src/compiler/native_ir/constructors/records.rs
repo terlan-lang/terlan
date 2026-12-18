@@ -104,8 +104,8 @@ pub(super) fn install_local_record_layouts(
                 }
                 let joined;
                 let ty = match &*expr {
-                    // A case can be distributed into lets with cast initializers
-                    // or normalized to an if before layout admission.
+                    // A record can carry its checked layout directly on a
+                    // literal inside a case arm or a lexical initializer.
                     CoreExpr::Cast {
                         target_type: ty @ CoreType::Map(_),
                         ..
