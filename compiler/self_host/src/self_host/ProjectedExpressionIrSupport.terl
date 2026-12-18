@@ -3,9 +3,8 @@
  */
 module self_host.ProjectedExpressionIrSupport.
 
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, expression_type, last_string, node_opcode, parameter_named, present_type, register, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, last_string, node_opcode, parameter_named, register, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
-import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
 import self_host.SelfHostSemanticIrSyntax.{SemanticInstructionPlan}.
 import self_host.{SelfHostSemanticIrSyntax}.
@@ -82,40 +81,51 @@ prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
 concat[T](left: List[T], right: List[T]): List[T] ->
     prepend_reversed(reverse_at(left, List[T]()), right).
 
-pub call_identity(
+pub struct CallTarget {
+    opcode: String,
+    identity: List[String],
+}.
+
+pub constructor CallTarget {
+    (opcode: String, identity: List[String]): CallTarget ->
+        CallTarget {opcode: opcode, identity: identity}
+}.
+
+pub call_target(
     callee: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
+    receiver_type: Option[String],
     parameters: List[IrParameter],
-): List[String] ->
+): CallTarget ->
     if {
-        callee.kind == "resolved-local-call"
-            or callee.kind == "resolved-local-method"
-            or callee.kind == "resolved-local-mut-method" -> [callee.text];
-        String.starts_with(callee.kind, "resolved-import:") -> [resolved_call_module(callee.kind, 16), callee.text];
-        String.starts_with(callee.kind, "resolved-import-method:") -> [resolved_call_module(callee.kind, 23), callee.text];
-        String.starts_with(callee.kind, "resolved-import-mut-method:") -> [resolved_call_module(callee.kind, 27), callee.text];
-        callee.kind == "field" -> field_call_identity(callee, callee.children, facts, parameters);
-        _ -> [callee.text]
+        callee.kind == "resolved-local-mut-method" -> CallTarget("call-local-mut-receiver", [callee.text]);
+        callee.kind == "resolved-local-call" or callee.kind == "resolved-local-method" -> CallTarget("call-local", [callee.text]);
+        String.starts_with(callee.kind, "resolved-import:") -> imported_target(callee, "resolved-import:", "call-import");
+        String.starts_with(callee.kind, "resolved-import-method:") -> imported_target(callee, "resolved-import-method:", "call-import");
+        String.starts_with(callee.kind, "resolved-import-mut-method:") -> imported_target(callee, "resolved-import-mut-method:", "call-import-mut-receiver");
+        callee.kind == "field" -> field_call_target(callee, receiver_type);
+        parameter_named(callee.text, parameters) -> CallTarget("call-value", [callee.text]);
+        _ -> CallTarget("call-local", [callee.text])
     }.
 
-resolved_call_module(kind: String, prefix_size: Int): String ->
-    kind.utf8_slice(prefix_size, kind.byte_size() - prefix_size).
+imported_target(callee: ProjectedExpressionNode, prefix: String, opcode: String): CallTarget ->
+    let start = prefix.byte_size();
+    let owner = callee.kind.utf8_slice(start, callee.kind.byte_size() - start);
+    CallTarget(opcode, [owner, callee.text]).
 
-field_call_identity(
-    callee: ProjectedExpressionNode,
-    values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): List[String] ->
-    case values {
-        [base | _rest] ->
-            if {
-                static_field_base(base) -> [base.text, callee.text];
-                _ -> [receiver_module(base, facts, parameters), callee.text]
+field_call_target(callee: ProjectedExpressionNode, receiver_type: Option[String]): CallTarget ->
+    case callee.children {
+        [base | _] where static_field_base(base) ->
+            CallTarget("call-import", [base.text, callee.text]);
+        [_ | _] ->
+            case receiver_type {
+                Some(name) where name != "Dynamic" ->
+                    CallTarget("call-import", [type_module(name), callee.text]);
+                _ -> CallTarget("unsupported-unresolved-receiver", [callee.text])
             };
-        [] -> [callee.text]
+        [] -> CallTarget("unsupported-unresolved-receiver", [callee.text])
     }.
 
+@pure
 static_field_base(base: ProjectedExpressionNode): Bool ->
     if {
         base.text == "" -> false;
@@ -142,38 +152,6 @@ type_module(value: String): String ->
         _ -> base
     }.
 
-receiver_module(
-    receiver: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): String ->
-    case expression_type(receiver, facts, parameters) {
-        Some(value) ->
-            if {
-                value == "Dynamic" -> dynamic_receiver_module(receiver);
-                _ -> type_module(value)
-            };
-        None -> receiver.text
-    }.
-
-dynamic_receiver_module(receiver: ProjectedExpressionNode): String ->
-    if {
-        receiver.kind == "field" and receiver.text == "children" -> "std.collections.List";
-        _ -> "Dynamic"
-    }.
-
-pub call_opcode(callee: ProjectedExpressionNode, parameters: List[IrParameter]): String ->
-    if {
-        callee.kind == "resolved-local-mut-method" -> "call-local-mut-receiver";
-        String.starts_with(callee.kind, "resolved-import-mut-method:") -> "call-import-mut-receiver";
-        callee.kind == "resolved-local-call" or callee.kind == "resolved-local-method" -> "call-local";
-        String.starts_with(callee.kind, "resolved-import:")
-            or String.starts_with(callee.kind, "resolved-import-method:") -> "call-import";
-        callee.kind == "field" -> "call-import";
-        parameter_named(callee.text, parameters) -> "call-value";
-        _ -> "call-local"
-    }.
-
 @pure
 pub mutable_receiver_callee(callee: ProjectedExpressionNode): Bool ->
     callee.kind == "resolved-local-mut-method"
@@ -184,17 +162,6 @@ mutable_receiver_place(callee: ProjectedExpressionNode): String ->
     case callee.children {
         [receiver | _] -> receiver.text;
         [] -> ""
-    }.
-
-pub mutable_receiver_type(
-    callee: ProjectedExpressionNode,
-    fallback: Option[String],
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): Option[String] ->
-    case callee.children {
-        [receiver | _] -> present_type(expression_type(receiver, facts, parameters));
-        [] -> fallback
     }.
 
 @pure
@@ -209,13 +176,15 @@ pub call_operands(
         _ -> concat(identity, concat(receiver, arguments))
     }.
 
-pub resolved_method(callee: ProjectedExpressionNode): Bool ->
+@pure
+pub instance_call(callee: ProjectedExpressionNode): Bool ->
     callee.kind == "resolved-local-method"
         or callee.kind == "resolved-local-mut-method"
         or String.starts_with(callee.kind, "resolved-import-method:")
         or String.starts_with(callee.kind, "resolved-import-mut-method:")
         or unresolved_method(callee).
 
+@pure
 unresolved_method(callee: ProjectedExpressionNode): Bool ->
     case callee.children {
         [base | _] -> callee.kind == "field" and not static_field_base(base);

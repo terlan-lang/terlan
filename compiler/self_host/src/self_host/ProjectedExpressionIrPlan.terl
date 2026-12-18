@@ -3,7 +3,7 @@
  */
 module self_host.ProjectedExpressionIrPlan.
 
-import self_host.ProjectedExpressionIrSupport.{ExpressionPair, ExpressionTriple, call_identity, call_opcode, call_operands, expression_instructions, expression_operand_types, expression_pair, expression_result, expression_triple, leaf_if_long_supported, leaf_if_supported, leaf_if_three_supported, mutable_receiver_callee, mutable_receiver_type, record_field_name, record_source_type, resolved_method, structural_expression}.
+import self_host.ProjectedExpressionIrSupport.{ExpressionPair, ExpressionTriple, call_operands, call_target, expression_instructions, expression_operand_types, expression_pair, expression_result, expression_triple, instance_call, leaf_if_long_supported, leaf_if_supported, leaf_if_three_supported, mutable_receiver_callee, record_field_name, record_source_type, structural_expression}.
 import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, expression_type, expression_type_at, indexed_label, lambda_captures, lambda_symbol, last_string, literal_operands, nested_if_result_type, node_opcode, node_size, none_string, parameter_named, parameter_names, pattern_parameters, present_type, register, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
@@ -171,17 +171,27 @@ lower_node_children(
         _ -> lower_children(node.children, next_id, facts, parameters)
     }.
 
+struct CallReceiver {
+    type_name: Option[String],
+    results: List[String],
+    instructions: List[SemanticInstructionPlan],
+}.
+
 lower_method_receiver(
     callee: ProjectedExpressionNode,
     node_id: Int,
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
-): ChildrenPlan ->
+): CallReceiver ->
     case callee.children {
-        [receiver | _] ->
+        [receiver | _] where instance_call(callee) ->
             let lowered = lower_expression(receiver, node_id + 2, facts, parameters);
-            ChildrenPlan(lowered.next_id, [lowered.result], lowered.instructions);
-        [] -> ChildrenPlan(node_id + 1, List[String](), List[SemanticInstructionPlan]())
+            CallReceiver {
+                type_name: present_type(lowered.result_type),
+                results: [lowered.result],
+                instructions: lowered.instructions,
+            };
+        _ -> CallReceiver {type_name: None, results: [], instructions: []}
     }.
 
 lower_call_arguments(
@@ -205,30 +215,21 @@ lower_call(
     case node.children {
         [callee | arguments] ->
             let argument_start = node_id + 1 + node_size(callee);
-            let receiver =
-                if {
-                    resolved_method(callee) -> lower_method_receiver(callee, node_id, facts, parameters);
-                    _ -> ChildrenPlan(argument_start, List[String](), List[SemanticInstructionPlan]())
-                };
+            let receiver = lower_method_receiver(callee, node_id, facts, parameters);
+            let target = call_target(callee, receiver.type_name, parameters);
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
             let result = register(node_id);
             let instruction_result = some_string(result);
             let source_type = expression_type_at(node, node_id, facts, parameters);
             let resolved_type =
                 if {
-                    mutable_receiver_callee(callee) -> mutable_receiver_type(callee, source_type, facts, parameters);
+                    mutable_receiver_callee(callee) -> receiver.type_name;
                     _ -> source_type
                 };
-            let operands =
-                call_operands(
-                    callee,
-                    call_identity(callee, facts, parameters),
-                    receiver.results,
-                    lowered.results,
-                );
+            let operands = call_operands(callee, target.identity, receiver.results, lowered.results);
             let instruction =
                 SemanticInstructionPlan(
-                    opcode = call_opcode(callee, parameters),
+                    opcode = target.opcode,
                     result = instruction_result,
                     operands = operands,
                     resolved_type = resolved_type,

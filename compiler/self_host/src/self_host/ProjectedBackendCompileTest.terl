@@ -5,9 +5,10 @@ module self_host.ProjectedBackendCompileTest.
 
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.SelfHostIrSyntax.{IrBlock, IrFunction, IrInstruction}.
-import self_host.{CanonicalLexer, ProjectedBackendCompile, ProjectedFrontend}.
+import self_host.SelfHostSemanticIrSyntax.SemanticInstructionPlan.
+import self_host.{CanonicalLexer, ProjectedBackendCompile, ProjectedFrontend, ProjectedLocalSemantic, ProjectedSemanticIrPlan}.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
 contains(values: List[String], expected: String): Bool ->
@@ -182,3 +183,53 @@ pub nested_generators_retain_distinct_parameter_types(): Bool ->
                 and typed_callback(envelope.ir_module.functions, "List[Int]", "List[Int]")
                 and typed_callback(envelope.ir_module.functions, "Int", "List[Int]")
     }.
+
+last_instruction(values: List[SemanticInstructionPlan]): Option[SemanticInstructionPlan] ->
+    case values {
+        [] -> None;
+        [value] -> Some(value);
+        [_ | rest] -> last_instruction(rest)
+    }.
+
+receiver_instructions(source: String): List[SemanticInstructionPlan] ->
+    let frontend = ProjectedFrontend.compile(source, CanonicalLexer.lex(source).tokens);
+    let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, []);
+    let plan = ProjectedSemanticIrPlan.lower(frontend, semantics, []);
+    when {
+        [function] <- plan.functions;
+        [block] <- function.blocks
+    } else {
+        _ -> List[SemanticInstructionPlan]()
+    };
+    block.instructions.
+
+rejects_unresolved_receiver(source: String): Bool ->
+    let instructions = receiver_instructions(source);
+    case last_instruction(instructions) {
+        Some(call) ->
+            call.opcode == "unsupported-unresolved-receiver" and compile(source).envelope == None;
+        _ -> false
+    }.
+
+@test
+pub dynamic_field_names_cannot_choose_a_receiver_module(): Bool ->
+    rejects_unresolved_receiver(
+        "module demo.Data.\npub struct Box { children: Dynamic }.\npub run(box: Box): Int -> box.children.length().\n",
+    )
+        and rejects_unresolved_receiver(
+            "module demo.Data.\npub struct Box { entries: Dynamic }.\npub run(box: Box): Int -> box.entries.length().\n",
+        ).
+
+@test
+pub concrete_list_field_selects_the_list_receiver(): Bool ->
+    let instructions =
+        receiver_instructions(
+            "module demo.Data.\nimport std.collections.List.\npub struct Box { children: List[Int] }.\npub run(box: Box): Int -> box.children.length().\n",
+        );
+    when {
+        Some(call) <- last_instruction(instructions);
+        ["std.collections.List", "length", _receiver] <- call.operands
+    } else {
+        _ -> false
+    };
+    call.opcode == "call-import".
