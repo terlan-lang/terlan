@@ -179,18 +179,20 @@ pub(super) fn infer_syntax_local_call(
 
     // A name can denote several local overloads. Check their accepted counts
     // only after imports, exact calls and omitted defaults have been resolved.
-    if let Some(message) = local_arity_error(function_name, arg_types.len(), ctx) {
-        errors.push(spanned_expression_error(
-            arguments.call.span.into(),
-            message,
-        ));
-    } else if is_removed_implicit_builtin_call(function_name, arg_types.len()) {
-        errors.push(format!(
-            "`{function_name}/{}` is not part of the implicit prelude; import or define it explicitly",
-            arg_types.len()
-        ));
-    }
-
+    let arity = arg_types.len();
+    let message = if let Some(message) = local_arity_error(function_name, arity, ctx) {
+        message
+    } else if is_removed_implicit_builtin_call(function_name, arity) {
+        format!(
+            "`{function_name}/{arity}` is not part of the implicit prelude; import or define it explicitly"
+        )
+    } else {
+        format!("unknown function {function_name}/{arity}")
+    };
+    errors.push(spanned_expression_error(
+        arguments.call.span.into(),
+        message,
+    ));
     Type::Dynamic
 }
 

@@ -121,7 +121,15 @@ pub run(spec: Dynamic, value: Dynamic): Dynamic ->\n\
     let syntax = parse_module_as_syntax_output(source).expect("parse rejected dynamic match spec");
     let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
     let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
-    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    assert!(
+        matches!(diagnostics.as_slice(), [diagnostic]
+            if matches!(diagnostic.severity, crate::terlan_typeck::DiagSeverity::Error)
+                && diagnostic.message == "unknown function match_spec_run/2"
+                && &source[diagnostic.span.start..diagnostic.span.end] == "match_spec_run(spec, value)"),
+        "diagnostics: {diagnostics:#?}"
+    );
+
+    // Bypass the front end deliberately to verify native admission independently.
     let core = lower_syntax_module_output_to_core(&syntax, &resolved);
     let error = NativeModule::lower_application(&[&core])
         .expect_err("dynamic match-spec call must fail before native linking");

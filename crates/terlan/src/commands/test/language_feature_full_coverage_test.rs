@@ -173,6 +173,7 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        ("invalid(): Bool -> not_present(123).", "unknown function", "not_present/1"),
         ("invalid(n: Number): Int -> n.", "Int", "Number"),
         ("invalid(n: Number): Float -> n.", "Float", "Number"),
         ("only(n: Int): Int -> n.\ninvalid(n: Number): Int -> only(n).", "Int", "Number"),

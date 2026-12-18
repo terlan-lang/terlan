@@ -170,32 +170,18 @@ fn infer_one_selected_imported_function_call(
         ctx,
         subst,
     ) {
-        Ok(Some((ty, signature, adapters))) => {
-            return Ok((
-                ty,
-                call_observations::interface_target(resolved_module, signature),
-                adapters,
-            ))
-        }
-        Ok(None) => {}
-        Err(message) => return Err(message),
-    }
-
-    if !interface
-        .functions
-        .contains_key(&(target.function.clone(), effective_arg_types.len()))
-        && !interface
-            .function_overloads
-            .contains_key(&(target.function.clone(), effective_arg_types.len()))
-    {
-        return Err(missing_imported_function_message(
+        Ok(Some((ty, signature, adapters))) => Ok((
+            ty,
+            call_observations::interface_target(resolved_module, signature),
+            adapters,
+        )),
+        Ok(None) => Err(missing_imported_function_message(
             interface,
             &target.function,
             effective_arg_types.len(),
-        ));
+        )),
+        Err(message) => Err(message),
     }
-
-    Ok((Type::Dynamic, None, Default::default()))
 }
 
 /// Returns public function signatures that accept one imported callable arity.
