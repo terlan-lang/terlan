@@ -24,6 +24,8 @@ mod list_cons;
 mod literal_diagnostics;
 #[path = "managed_continuation_aot.rs"]
 mod managed_continuation_aot;
+#[path = "provider_closure.rs"]
+mod provider_closure;
 #[path = "tvm_transition_rejection.rs"]
 mod tvm_transition_rejection;
 #[path = "vm_supervision_runtime.rs"]

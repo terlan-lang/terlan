@@ -678,14 +678,27 @@ fn bind_array_size(
     value: Type,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), ()> {
-    let Some(existing) = subst.get(&id).cloned() else {
-        subst.insert(id, value);
-        return Ok(());
+    // Resolve both endpoints before joining them. A second constraint may
+    // revisit the same constant through a different variable chain.
+    let resolve = |mut current: Type| {
+        for _ in 0..=subst.len() {
+            match current {
+                Type::Var(next) => match subst.get(&next) {
+                    Some(bound) => current = bound.clone(),
+                    None => return Ok(current),
+                },
+                Type::LiteralInt(_) => return Ok(current),
+                _ => return Err(()),
+            }
+        }
+        Err(())
     };
-    match (existing, value) {
-        (Type::LiteralInt(left), Type::LiteralInt(right)) if left == right => Ok(()),
-        (Type::Var(next), value) if next != id => bind_array_size(next, value, subst),
-        (existing, Type::Var(next)) if next != id => bind_array_size(next, existing, subst),
+    match (resolve(Type::Var(id))?, resolve(value)?) {
+        (left, right) if left == right => Ok(()),
+        (Type::Var(key), other) | (other, Type::Var(key)) => {
+            subst.insert(key, other);
+            Ok(())
+        }
         _ => Err(()),
     }
 }
@@ -720,47 +733,8 @@ pub(super) fn bind_var(
     Ok(())
 }
 
-/// Checks whether a type variable occurs inside a candidate binding.
-///
-/// Inputs:
-/// - `var`: variable id being tested.
-/// - `value`: candidate type value.
-/// - `subst`: current substitutions to apply before traversal.
-///
-/// Output:
-/// - `true` when binding would create a recursive type.
-///
-/// Transformation:
-/// - Applies substitutions and recursively scans composite type children.
-pub(super) fn occurs(var: TypeVarId, value: &Type, subst: &HashMap<TypeVarId, Type>) -> bool {
-    match apply_subst(value, subst) {
-        Type::Var(other) => other == var,
-        Type::Apply { constructor, args } => {
-            constructor == var || args.iter().any(|arg| occurs(var, arg, subst))
-        }
-        Type::Existential { params, body } => {
-            !params.contains(&var) && occurs(var, body.as_ref(), subst)
-        }
-        Type::List(inner) => occurs(var, &inner, subst),
-        Type::Tuple(items) => items.iter().any(|item| occurs(var, item, subst)),
-        Type::Union(items) => items.iter().any(|item| occurs(var, item, subst)),
-        Type::Named { args, .. } => args.iter().any(|arg| occurs(var, arg, subst)),
-        Type::Map(fields) => fields.iter().any(|field| occurs(var, &field.value, subst)),
-        Type::Function { params, ret } => {
-            params.iter().any(|param| occurs(var, param, subst)) || occurs(var, &ret, subst)
-        }
-        Type::Callable {
-            params,
-            ret,
-            effects,
-        } => {
-            params.iter().any(|param| occurs(var, param, subst))
-                || occurs(var, &ret, subst)
-                || occurs(var, &effects, subst)
-        }
-        _ => false,
-    }
-}
+mod occurrence;
+pub(super) use occurrence::occurs;
 
 /// Applies type-variable substitutions to a type tree.
 ///
