@@ -177,6 +177,8 @@ fn invalid_contracts_stop_before_vm_execution() {
         ("invalid(v: Dynamic): String -> case v { x where is_type(x, Int) -> x; _ -> \"other\" }.", "Binary", "Int"),
         ("invalid(): Bool -> is_type(3, 5).", "Type", "5"),
         ("invalid(): Bool -> not_present(123).", "unknown function", "not_present/1"),
+        ("import std.collections.Map.{ToMap}.\nimport std.collections.{Map, List}.\nimport std.core.Option.{Option}.\ninvalid(): Option[String] -> [{\"a\", 1}].to_map().get(\"a\").", "some, Binary", "some, Int"),
+        ("import std.collections.Map.{ToMap}.\nimport std.collections.{Map, List}.\ninvalid(): Map[String, String] -> [{\"a\", 1}].to_map().", "expected Binary", "found Int"),
         ("type Mode: Int = ON = 1.\ninvalid(): Mode -> 1.", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),
         ("type Mode: Int = ON = 1.\ninvalid(row: {mode: Int}): Mode -> case row { {mode: x} -> x }.", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),
         ("type Mode: Int = ON = 1.\ninvalid(values: Array[2, Int]): Mode -> values[1].", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),

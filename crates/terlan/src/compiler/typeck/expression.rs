@@ -525,7 +525,14 @@ pub(super) fn infer_syntax_expr_in_context(
         }
         SyntaxExprKind::Let => infer_syntax_let_expr(expr, expected, locals, ctx, subst, errors),
         SyntaxExprKind::Cast => infer_syntax_cast_expr(expr, locals, ctx, subst, errors),
-        SyntaxExprKind::Call => infer_syntax_call_expr(expr, locals, ctx, subst, errors),
+        SyntaxExprKind::Call => {
+            let before = errors.len();
+            let result = infer_syntax_call_expr(expr, locals, ctx, subst, errors);
+            if errors.len() == before {
+                super::checked_receiver_calls::record_result(expr, &result, ctx, subst);
+            }
+            result
+        }
         SyntaxExprKind::FunctionCall => {
             infer_syntax_function_value_call(expr, locals, ctx, subst, errors)
         }

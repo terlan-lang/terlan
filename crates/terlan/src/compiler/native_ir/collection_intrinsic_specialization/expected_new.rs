@@ -538,6 +538,13 @@ pub(in crate::compiler::native_ir) fn contextual_tuple_elements<'a>(
 ) -> Option<Vec<&'a CoreType>> {
     let elements = match expected {
         CoreType::Tuple(elements) if elements.len() == items.len() => elements,
+        CoreType::Apply { .. } => {
+            let [CoreExpr::Atom(tag), _] = items else {
+                return None;
+            };
+            let payload = super::super::collection_values::applied_variant_payload(expected, tag)?;
+            return Some(vec![&CoreType::Atom, payload]);
+        }
         CoreType::Union(variants) => {
             let CoreExpr::Atom(tag) = items.first()? else {
                 return None;

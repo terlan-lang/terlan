@@ -246,11 +246,13 @@ pub(super) fn set_intrinsic_return_type(
     }
 }
 
-/// Derive the semantic result from a typed operand. The backend may implement
-/// an iterator with a list, but the two carry different public contracts.
-/// Request the operand lazily to avoid walking unrelated intrinsic arguments.
-pub(in crate::compiler::native_ir) fn collection_result<T: std::borrow::Borrow<CoreType>>(
+/// The checker uses Binary for both String and Binary. A collection operation
+/// must therefore wait for the producer's layout before it can contextualize
+/// its consumers. Keep the checked result in Core while the operand is open.
+/// Other primitives have an independent result and never need this traversal.
+pub(in crate::compiler::native_ir) fn specialized_result<T: std::borrow::Borrow<CoreType>>(
     intrinsic: &CorePrimitiveIntrinsic,
+    declared: &CoreType,
     operand: impl FnOnce() -> Option<T>,
 ) -> Option<CoreType> {
     use CorePrimitiveIntrinsic as P;
@@ -295,6 +297,6 @@ pub(in crate::compiler::native_ir) fn collection_result<T: std::borrow::Borrow<C
                 },
             ]))
         }
-        _ => return None,
+        _ => declared.clone(),
     })
 }

@@ -4,9 +4,10 @@ use crate::terlan_hir::ModuleInterface;
 
 use super::super::{
     interface_qualified_type_names, interface_type_names, normalize_type_param_name,
-    parse_type_expr, pretty_type, qualify_type_names, substitute_type_vars, Type,
+    parse_type_expr,
 };
-use super::{parse_trait_instance_from_text, trait_instance_key};
+use super::imported_type_text_refs;
+use crate::terlan_syntax::{lexer::lex, TokenKind};
 
 /// Qualifies provider-local trait arguments from interface metadata.
 ///
@@ -18,18 +19,12 @@ pub(in super::super) fn qualify_interface_trait_type_args(
     interface: &ModuleInterface,
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> Vec<String> {
-    let (mut vars, mut next_var) = declared_variables(generic_params);
-    let alias_names = interface_type_names(interface);
-    let qualified_names = interface_qualified_type_names(interface);
+    let names = imported_type_text_refs(&interface_qualified_type_names(interface));
     type_args
         .iter()
-        .map(|arg| {
-            let Some(parsed) = parse_type_expr(arg, &alias_names, &mut vars, &mut next_var) else {
-                return arg.clone();
-            };
-            let qualified = qualify_type_names(&parsed, &qualified_names);
-            let qualified = pretty_type(&substitute_type_vars(&qualified, &variable_names(&vars)));
-            qualify_default_module_type_text(&qualified, interfaces)
+        .map(|text| {
+            qualify_provider_type(text, generic_params, &names, interfaces)
+                .unwrap_or_else(|| text.clone())
         })
         .collect()
 }
@@ -45,12 +40,14 @@ pub(in super::super) fn qualify_interface_trait_type_text(
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> Option<String> {
     let (mut vars, mut next_var) = declared_variables(generic_params);
-    let alias_names = interface_type_names(interface);
-    let qualified_names = interface_qualified_type_names(interface);
-    let parsed = parse_type_expr(text, &alias_names, &mut vars, &mut next_var)?;
-    let qualified = qualify_type_names(&parsed, &qualified_names);
-    let qualified = pretty_type(&substitute_type_vars(&qualified, &variable_names(&vars)));
-    Some(qualify_default_module_type_text(&qualified, interfaces))
+    parse_type_expr(
+        text,
+        &interface_type_names(interface),
+        &mut vars,
+        &mut next_var,
+    )?;
+    let names = imported_type_text_refs(&interface_qualified_type_names(interface));
+    qualify_provider_type(text, generic_params, &names, interfaces)
 }
 
 /// Creates the canonical type-variable namespace for one conformance.
@@ -63,27 +60,50 @@ fn declared_variables(generic_params: &[String]) -> (HashMap<String, usize>, usi
     (vars, generic_params.len())
 }
 
-/// Reifies parsed variables back to their declared source names.
-fn variable_names(vars: &HashMap<String, usize>) -> HashMap<usize, Type> {
-    vars.iter()
-        .map(|(name, id)| {
-            (
-                *id,
-                Type::Named {
-                    module: None,
-                    name: name.clone(),
-                    args: Vec::new(),
-                },
-            )
-        })
-        .collect()
+/// Qualify only names in the original syntax. Diagnostic formatting loses
+/// tuple delimiters, field modifiers and the names of nested type variables.
+fn qualify_provider_type(
+    text: &str,
+    params: &[String],
+    names: &HashMap<String, String>,
+    interfaces: &HashMap<String, ModuleInterface>,
+) -> Option<String> {
+    let source = crate::terlan_hir::qualify_syntax_type_text_with_binders(text, names, params);
+    if !source.contains('.') {
+        return Some(source);
+    }
+    let tokens = lex(&source).ok()?;
+    let mut output = String::new();
+    let mut cursor = 0;
+    let mut i = 0;
+    while i < tokens.len() {
+        let start = &tokens[i];
+        i += 1;
+        if !start.text.starts_with(char::is_lowercase) {
+            continue;
+        }
+        let mut path = start.text.clone();
+        while i + 1 < tokens.len()
+            && tokens[i].kind == TokenKind::Dot
+            && tokens[i + 1].text.starts_with(char::is_alphabetic)
+        {
+            path.push('.');
+            path.push_str(&tokens[i + 1].text);
+            i += 2;
+        }
+        if !path.contains('.') {
+            continue;
+        }
+        output.push_str(&source[cursor..start.start]);
+        output.push_str(&qualified_head(&path, interfaces));
+        cursor = tokens[i - 1].end;
+    }
+    output.push_str(&source[cursor..]);
+    Some(output)
 }
 
-/// Resolves module shorthand to a loaded module's same-named default type.
-fn qualify_default_module_type_text(
-    text: &str,
-    interfaces: &HashMap<String, ModuleInterface>,
-) -> String {
+/// Resolve a module's same-named default type without re-parsing its arguments.
+fn qualified_head(text: &str, interfaces: &HashMap<String, ModuleInterface>) -> String {
     if let Some(qualified) = text.strip_prefix("std.core.") {
         let (owner, name) = qualified.split_once('.').unwrap_or((qualified, qualified));
         if owner == name
@@ -104,20 +124,12 @@ fn qualify_default_module_type_text(
             return owner.to_string();
         }
     }
-    let Some(mut parsed) = parse_trait_instance_from_text(text) else {
-        return text.to_string();
-    };
-    if let Some(interface) = interfaces.get(&parsed.name) {
-        if let Some(default_name) = parsed.name.rsplit('.').next().filter(|name| {
+    if let Some(interface) = interfaces.get(text) {
+        if let Some(name) = text.rsplit('.').next().filter(|name| {
             interface.public_types.contains(*name) || interface.opaque_types.contains(*name)
         }) {
-            parsed.name = format!("{}.{}", parsed.name, default_name);
+            return format!("{text}.{name}");
         }
     }
-    parsed.type_args = parsed
-        .type_args
-        .iter()
-        .map(|arg| qualify_default_module_type_text(arg, interfaces))
-        .collect();
-    trait_instance_key(&parsed).unwrap_or_else(|| text.to_string())
+    text.to_owned()
 }

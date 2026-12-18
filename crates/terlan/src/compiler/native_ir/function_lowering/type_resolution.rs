@@ -90,7 +90,7 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
     constructors: &NativeConstructorLayouts,
 ) -> Option<NativeType> {
     let refined_core = core
-        .filter(|core| core_type_contains_dynamic(core))
+        .filter(|core| core.contains_dynamic())
         .and_then(|_| concrete_textual_core_type(text, constructors));
     let core = refined_core.as_ref().or(core);
     let canonical_variant = core.and_then(|core| canonical_option_variant(core, constructors));
@@ -128,7 +128,7 @@ fn concrete_textual_core_type(
 ) -> Option<CoreType> {
     let mut recovered = crate::terlan_typeck::core_type_from_text(text)?;
     resolve_constructor_types(&mut recovered, constructors);
-    (!core_type_contains_dynamic(&recovered)).then_some(recovered)
+    (!recovered.contains_dynamic()).then_some(recovered)
 }
 
 fn resolve_constructor_types(ty: &mut CoreType, constructors: &NativeConstructorLayouts) {
@@ -197,44 +197,4 @@ fn unique_constructor_core_type(
     matches
         .all(|candidate| candidate == &first)
         .then_some(first)
-}
-
-fn core_type_contains_dynamic(ty: &CoreType) -> bool {
-    match ty {
-        CoreType::ValuedUnion { representation, .. } => core_type_contains_dynamic(representation),
-        CoreType::Dynamic => true,
-        CoreType::Named(name) if name == "Dynamic" => true,
-        CoreType::Apply { args, .. } => args.iter().any(core_type_contains_dynamic),
-        CoreType::List(item) => core_type_contains_dynamic(item),
-        CoreType::Tuple(items) => items.iter().any(|item| match item {
-            crate::terlan_typeck::CoreTupleTypeElem::Type(ty)
-            | crate::terlan_typeck::CoreTupleTypeElem::Field { ty, .. } => {
-                core_type_contains_dynamic(ty)
-            }
-        }),
-        CoreType::Struct { fields, .. } => fields
-            .iter()
-            .any(|field| core_type_contains_dynamic(&field.ty)),
-        CoreType::Map(fields) => fields
-            .iter()
-            .any(|field| core_type_contains_dynamic(&field.value)),
-        CoreType::Arrow {
-            params,
-            return_type,
-        } => {
-            params.iter().any(core_type_contains_dynamic) || core_type_contains_dynamic(return_type)
-        }
-        CoreType::Union(types) => types.iter().any(core_type_contains_dynamic),
-        CoreType::Int
-        | CoreType::Float
-        | CoreType::Number
-        | CoreType::String
-        | CoreType::Binary
-        | CoreType::Atom
-        | CoreType::Bool
-        | CoreType::Term
-        | CoreType::Never
-        | CoreType::AtomLiteral(_)
-        | CoreType::Named(_) => false,
-    }
 }

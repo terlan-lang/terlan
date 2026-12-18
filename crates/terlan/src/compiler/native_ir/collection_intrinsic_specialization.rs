@@ -733,11 +733,13 @@ pub(super) fn specialize_expr(
                         args: vec![CoreType::Named("Unit".to_string())],
                     };
                 }
-                if let Some(result) =
-                    collection_result(intrinsic, || argument_types.first()?.as_ref())
-                {
-                    call.return_type = result;
+                let result = specialized_result(intrinsic, &call.return_type, || {
+                    argument_types.first()?.as_ref()
+                })?;
+                if result != call.return_type {
+                    call.return_type = result.clone();
                 }
+                return Some(result);
             }
             Some(call.return_type.clone())
         }

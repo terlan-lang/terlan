@@ -188,11 +188,9 @@ pub(in crate::compiler::native_ir) fn infer_type(
         }
         CoreExpr::Intrinsic(call) => {
             if let CoreIntrinsicId::Primitive(intrinsic) = &call.id {
-                if let Some(result) = super::super::collection_intrinsic_specialization::receiver_intrinsics::collection_result(
-                    intrinsic, || infer_type(call.args.first()?, variables, templates, module)
-                ) {
-                    return Some(result);
-                }
+                return super::super::collection_intrinsic_specialization::receiver_intrinsics::specialized_result(
+                    intrinsic, &call.return_type, || infer_type(call.args.first()?, variables, templates, module)
+                );
             }
             Some(call.return_type.clone())
         }

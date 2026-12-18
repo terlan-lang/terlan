@@ -95,3 +95,47 @@ impl CoreType {
         }
     }
 }
+
+impl CoreType {
+    pub(crate) fn contains_dynamic(&self) -> bool {
+        match self {
+            CoreType::ValuedUnion { representation, .. } => {
+                CoreType::contains_dynamic(representation)
+            }
+            CoreType::Dynamic => true,
+            CoreType::Named(name) if name == "Dynamic" => true,
+            CoreType::Apply { args, .. } => args.iter().any(CoreType::contains_dynamic),
+            CoreType::List(item) => CoreType::contains_dynamic(item),
+            CoreType::Tuple(items) => items.iter().any(|item| match item {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                    CoreType::contains_dynamic(ty)
+                }
+            }),
+            CoreType::Struct { fields, .. } => fields
+                .iter()
+                .any(|field| CoreType::contains_dynamic(&field.ty)),
+            CoreType::Map(fields) => fields
+                .iter()
+                .any(|field| CoreType::contains_dynamic(&field.value)),
+            CoreType::Arrow {
+                params,
+                return_type,
+            } => {
+                params.iter().any(CoreType::contains_dynamic)
+                    || CoreType::contains_dynamic(return_type)
+            }
+            CoreType::Union(types) => types.iter().any(CoreType::contains_dynamic),
+            CoreType::Int
+            | CoreType::Float
+            | CoreType::Number
+            | CoreType::String
+            | CoreType::Binary
+            | CoreType::Atom
+            | CoreType::Bool
+            | CoreType::Term
+            | CoreType::Never
+            | CoreType::AtomLiteral(_)
+            | CoreType::Named(_) => false,
+        }
+    }
+}

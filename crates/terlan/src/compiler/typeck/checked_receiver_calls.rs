@@ -97,6 +97,7 @@ pub(super) mod inline_html;
 pub(crate) struct ReceiverCalls {
     html: inline_html::Blocks,
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
+    results: HashMap<(usize, usize, CorePrimitiveIntrinsic), Option<CoreType>>,
     member_arities: HashMap<MemberSite, Option<usize>>,
     trait_providers: HashMap<CallSite, Option<String>>,
     host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
@@ -329,6 +330,68 @@ impl ReceiverCalls {
         let _restore = activate(self);
         action()
     }
+}
+
+/// Imported names can change during lowering. Key checked results by the
+/// selected primitive and source range so aliases and receivers agree.
+pub(super) fn record_result(
+    expr: &SyntaxExprOutput,
+    result: &Type,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) {
+    ACTIVE.with_borrow_mut(|active| {
+        let Some(calls) = active else { return };
+        let Some(site) = CallSite::new(expr) else {
+            return;
+        };
+        let id = if site.receiver_syntax {
+            let Some(Some(CapturedReceiverCall::Primitive(_, _, id))) = calls.sites.get(&site)
+            else {
+                return;
+            };
+            id.clone()
+        } else {
+            let (module, function) = if let Some(module) = &site.qualifier {
+                (
+                    ctx.module_aliases.get(module).unwrap_or(module),
+                    &site.method,
+                )
+            } else if let Some([import]) = ctx.function_imports.get(&site.method).map(Vec::as_slice)
+            {
+                (&import.module, &import.function)
+            } else {
+                return;
+            };
+            let Some(id) = super::core_intrinsic_lowering::core_primitive_intrinsic(
+                module, function, site.arity,
+            ) else {
+                return;
+            };
+            id
+        };
+        let checked = checked_type(&apply_subst(result, subst), ctx.current_type_parameters);
+        calls
+            .results
+            .entry((site.start, site.end, id))
+            .and_modify(|previous| {
+                // Conflicting speculative checks do not prove a result.
+                if *previous != checked {
+                    *previous = None;
+                }
+            })
+            .or_insert(checked);
+    });
+}
+
+pub(super) fn result(span: Span, id: &CorePrimitiveIntrinsic) -> Option<CoreType> {
+    ACTIVE.with_borrow(|active| {
+        active
+            .as_ref()?
+            .results
+            .get(&(span.start, span.end, id.clone()))?
+            .clone()
+    })
 }
 
 pub(super) fn record(expr: &SyntaxExprOutput, call: Option<ReceiverCall>) {

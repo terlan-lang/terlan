@@ -143,8 +143,18 @@ pub(super) fn core_primitive_expr(
     args: Vec<CoreExpr>,
     span: Span,
 ) -> CoreExpr {
+    // A polymorphic primitive has no concrete result in the registry alone.
+    // Use its checked instantiation for both proof summaries and executable Core.
+    let mut return_type = core_primitive_intrinsic_return_type(&intrinsic);
+    if return_type.contains_dynamic()
+        || matches!(&return_type, CoreType::Named(name) if name == "Map")
+    {
+        if let Some(checked) = super::checked_receiver_calls::result(span, &intrinsic) {
+            return_type = checked;
+        }
+    }
     CoreExpr::Intrinsic(CoreIntrinsicCall {
-        return_type: core_primitive_intrinsic_return_type(&intrinsic),
+        return_type,
         effects: core_primitive_intrinsic_effects(&intrinsic),
         id: CoreIntrinsicId::Primitive(intrinsic),
         args,

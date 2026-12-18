@@ -55,3 +55,52 @@ fn typed_collection_constructors_preserve_all_type_arguments() {
         assert!(args.is_empty());
     }
 }
+
+/// The VM can reconstruct a missing result from the operand. Check the same
+/// source here before specialization, including root calls in proof summaries.
+#[test]
+fn checked_intrinsics_keep_generic_and_nominal_results_in_core() {
+    use CorePrimitiveIntrinsic as P;
+    let syntax = parse_module_as_syntax_output(include_str!(
+        "../../../../../../tests/types/IntrinsicResultTest.terl"
+    ))
+    .unwrap();
+    let interfaces = checked_in_std_interfaces_for_module(&syntax);
+    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+    let (diagnostics, inputs) = crate::terlan_typeck::checked_lowering::capture(|| {
+        type_check_syntax_module_output(&syntax, &resolved)
+    });
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let core = inputs.lower(|| lower_syntax_module_output_to_core(&syntax, &resolved));
+    let result = |name: &str, id| {
+        let function = core.functions.iter().find(|f| f.name == name).unwrap();
+        let Some(CoreExpr::Intrinsic(call)) = &function.clauses[0].body.core_expr else {
+            panic!("expected a primitive result in {name}")
+        };
+        assert_eq!(call.id, CoreIntrinsicId::Primitive(id));
+        assert!(
+            !call.return_type.contains_dynamic(),
+            "{name}: {:?}",
+            call.return_type
+        );
+        call.return_type.clone()
+    };
+    let mut generic = result("first", P::ListFirst);
+    let lookup = result("lookup", P::MapGet);
+    assert_ne!(generic, lookup);
+    generic.visit_names_mut(&mut |name| {
+        if name == "T" {
+            *name = "Mode".into();
+        }
+    });
+    assert_eq!(generic, lookup);
+    assert_eq!(result("converted", P::MapGet), lookup);
+    assert_eq!(
+        result("step", P::IteratorNext),
+        result("next", P::IteratorNext)
+    );
+    let CoreType::Tuple(fields) = result("take", P::MapTake) else {
+        panic!("take must return the optional value and remaining map")
+    };
+    assert_eq!(fields[0], CoreTupleTypeElem::Type(lookup));
+}

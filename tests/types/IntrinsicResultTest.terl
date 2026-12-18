@@ -1,0 +1,87 @@
+module tests.types.IntrinsicResultTest.
+
+import std.collections.Iterator.{next as advance}.
+import std.collections.Map.{ToMap}.
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+
+pub type Mode: Int = OFF = 1 | ON = 2.
+
+first[T](values: List[T]): Option[T] ->
+    values.first().
+
+lookup(values: Map[String, Mode]): Option[Mode] ->
+    values.get("a").
+
+next(items: Iterator[Mode]): Option[Iterator.Step[Mode]] ->
+    items.next().
+
+@test
+pub generic_return(): Bool ->
+    let values = [Mode.ON];
+    type_of(first(values)) == type_of(values.first())
+        and type_of(first(values)) != type_of([2].first()).
+
+@test
+pub nested_map(): Bool ->
+    let values = Map({"a", Mode.ON});
+    case lookup(values) {
+        Some(mode) -> type_of(mode) == type_of(Mode.ON);
+        None -> false
+    }.
+
+@test
+pub iterator_step(): Bool ->
+    let values = Set(Mode.ON);
+    case next(values.iterator()) {
+        Some({value: x, next: tail}) ->
+            type_of(x) == type_of(Mode.ON) and type_of(tail) == type_of([Mode.ON].iterator());
+        None -> false
+    }.
+
+take(values: Map[String, Mode]): {Option[Mode], Map[String, Mode]} ->
+    Map.take(values, "a").
+
+step(items: Iterator[Mode]): Option[Iterator.Step[Mode]] ->
+    advance(items).
+
+@test
+pub imported_and_qualified_results(): Bool ->
+    let values = Map({"a", Mode.ON});
+    when {
+        {Some(selected), rest} <- take(values);
+        Some({value: value, next: _}) <- step([selected].iterator())
+    } else {
+        _ -> false
+    };
+    value == Mode.ON and rest.is_empty() and values.contains_key("a").
+
+converted(): Option[Mode] ->
+    [{"a", Mode.ON}].to_map().get("a").
+
+@test
+pub trait_conversion(): Bool ->
+    case converted() {
+        Some(mode) -> mode == Mode.ON and type_of(mode) != Int;
+        None -> false
+    }.
+
+string_value(value: String): Bool ->
+    let values = [{"a", value}].to_map();
+    values.get("a") == Some("ok")
+        and (case values.get("a") {
+            Some(x) -> type_of(x) == type_of(value) and type_of(x) == String;
+            None -> false
+        }).
+
+binary_value(value: Binary): Bool ->
+    let values = [{"a", value}].to_map();
+    values.get("a") == Some("ok")
+        and (case values.get("a") {
+            Some(x) -> type_of(x) == type_of(value) and type_of(x) != String;
+            None -> false
+        }).
+
+@test
+pub map_payload_layout(): Bool ->
+    string_value("ok") and binary_value("ok").

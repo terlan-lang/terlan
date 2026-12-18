@@ -753,6 +753,21 @@ fn tagged_union_variant<'a>(
     })
 }
 
+/// Transparent aliases can expose a tagged tuple while its context still
+/// uses the applied Option or Result. Expressions and patterns must project
+/// the same payload from that context.
+pub(super) fn applied_variant_payload<'a>(ty: &'a CoreType, tag: &str) -> Option<&'a CoreType> {
+    let CoreType::Apply { constructor, args } = ty else {
+        return None;
+    };
+    match (constructor.rsplit('.').next()?, tag, args.as_slice()) {
+        ("Option", "some", [value])
+        | ("Result", "ok", [value, _])
+        | ("Result", "error", [_, value]) => Some(value),
+        _ => None,
+    }
+}
+
 pub(super) fn tagged_variant_name(tag: &str) -> Option<String> {
     if tag == "error" {
         return Some("Err".to_string());

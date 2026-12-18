@@ -30,7 +30,7 @@ impl CoreEffectSet {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 /// Compiler-owned primitive intrinsic identity.
 ///
 /// Inputs: resolved intrinsic operation. Output: closed primitive enum.

@@ -249,23 +249,8 @@ pub(in crate::compiler::native_ir) fn structural_tuple_variant(
     let CorePattern::Atom(expected) = tag else {
         return None;
     };
-    if let CoreType::Apply { constructor, args } = ty {
-        match (
-            constructor.rsplit('.').next(),
-            expected.as_str(),
-            args.as_slice(),
-        ) {
-            (Some("Option"), "some", [value]) => {
-                return Some(tagged_tuple("some", value.clone()));
-            }
-            (Some("Result"), "ok", [value, _]) => {
-                return Some(tagged_tuple("ok", value.clone()));
-            }
-            (Some("Result"), "error", [_, reason]) => {
-                return Some(tagged_tuple("error", reason.clone()));
-            }
-            _ => {}
-        }
+    if let Some(value) = super::super::collection_values::applied_variant_payload(ty, expected) {
+        return Some(tagged_tuple(expected, value.clone()));
     }
     let CoreType::Union(variants) = ty else {
         return None;
@@ -297,57 +282,24 @@ fn tagged_tuple(atom: &str, value: CoreType) -> CoreType {
     ])
 }
 
-fn applied_element<'a>(ty: &'a CoreType, name: &str) -> Option<&'a CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some(name) && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
-}
-
-/// Returns one payload from a two-parameter `Result` application.
-fn applied_result_element(ty: &CoreType, index: usize) -> Option<&CoreType> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Result") && args.len() == 2 =>
-        {
-            args.get(index)
-        }
-        _ => None,
-    }
-}
-
 /// Resolves a unary constructor payload from generic or expanded alias types.
 pub(super) fn constructor_payload_type<'a>(ty: &'a CoreType, name: &str) -> Option<&'a CoreType> {
-    let constructor = name.rsplit('.').next()?;
-    let applied = match constructor {
-        "Some" => applied_element(ty, "Option"),
-        "Ok" => applied_result_element(ty, 0),
-        "Err" => applied_result_element(ty, 1),
-        _ => None,
+    let expected_tag = match name.rsplit('.').next()? {
+        "Some" => "some",
+        "Ok" => "ok",
+        "Err" => "error",
+        _ => return None,
     };
-    applied.or_else(|| {
-        let expected_tag = match constructor {
-            "Some" => "some",
-            "Ok" => "ok",
-            "Err" => "error",
-            _ => return None,
-        };
-        let CoreType::Union(variants) = ty else {
+    let CoreType::Union(variants) = ty else {
+        return super::super::collection_values::applied_variant_payload(ty, expected_tag);
+    };
+    variants.iter().find_map(|variant| {
+        let CoreType::Tuple(elements) = variant else {
             return None;
         };
-        variants.iter().find_map(|variant| {
-            let CoreType::Tuple(elements) = variant else {
-                return None;
-            };
-            let tag = tuple_element_type(elements.first()?)?;
-            let payload = tuple_element_type(elements.get(1)?)?;
-            matches!(tag, CoreType::AtomLiteral(actual) if actual == expected_tag)
-                .then_some(payload)
-        })
+        let tag = tuple_element_type(elements.first()?)?;
+        let payload = tuple_element_type(elements.get(1)?)?;
+        matches!(tag, CoreType::AtomLiteral(actual) if actual == expected_tag).then_some(payload)
     })
 }
 
