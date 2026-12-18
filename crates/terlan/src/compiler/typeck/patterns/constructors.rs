@@ -278,6 +278,9 @@ fn unify_constructor_pattern_return(
                 )
             }))
         }
+        // An atom pattern narrows the scrutinee. It does not assign an
+        // arbitrary Atom to the constructor's singleton result.
+        Type::Atom if matches!(actual, Type::LiteralAtom(_)) => Ok(()),
         _ => unify(actual, expected, subst),
     }
 }

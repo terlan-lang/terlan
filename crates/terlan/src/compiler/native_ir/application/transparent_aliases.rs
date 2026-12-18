@@ -255,7 +255,7 @@ fn expand_aliases(
             }
             for parameter in &mut function.params {
                 if parameter.core_ty.is_none() {
-                    parameter.core_ty = core_type_from_source_text(&parameter.ty);
+                    parameter.core_ty = signature_storage_type(&parameter.ty);
                 }
                 if let Some(ty) = &mut parameter.core_ty {
                     *ty = resolve(
@@ -269,7 +269,7 @@ fn expand_aliases(
                 }
             }
             if function.core_return_type.is_none() {
-                function.core_return_type = core_type_from_source_text(&function.return_type);
+                function.core_return_type = signature_storage_type(&function.return_type);
             }
             if let Some(ty) = &mut function.core_return_type {
                 *ty = resolve(
@@ -318,21 +318,8 @@ fn resolve(
                 .iter()
                 .map(|arg| resolve(arg, module, imports, aliases, visiting, expand_recursive))
                 .collect::<Vec<_>>();
-            use super::super::generic_specialization::computed_type_projection;
-            if let Some(projected) =
-                computed_type_projection(constructor).and_then(|project| project(&args))
-            {
+            if let Some(projected) = native_application(constructor, &args) {
                 return projected;
-            }
-            // The standard opaque List owns the builtin list representation.
-            // Qualification must not introduce a second managed identity, and
-            // unrelated nominal types named List must remain distinct.
-            if matches!(
-                constructor.as_str(),
-                "std.collections.List" | "std.collections.List.List"
-            ) && args.len() == 1
-            {
-                return CoreType::List(Box::new(args[0].clone()));
             }
             if let Some((key, alias)) = find_alias(constructor, module, imports, aliases) {
                 if alias.recursive && !expand_recursive {

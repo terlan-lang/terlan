@@ -138,6 +138,7 @@ pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
         (_, Type::Term) => true,
         (Type::Int, Type::Number) => true,
         (Type::Float, Type::Number) => true,
+        (Type::LiteralBool(_), Type::Bool) => true,
         (Type::LiteralInt(_), Type::Int) => true,
         (Type::LiteralInt(_), Type::Number) => true,
         (Type::LiteralAtom(_), Type::Atom) => true,
@@ -300,28 +301,23 @@ pub(super) fn unify(
         }
         (Type::Int, Type::Number) => Ok(()),
         (Type::Float, Type::Number) => Ok(()),
-        (Type::LiteralInt(_), Type::Number) => Ok(()),
         (Type::Number, Type::LiteralInt(_)) => Ok(()),
         (Type::Number, Type::Int) | (Type::Number, Type::Float) => {
             Err("expected Number but found Int/Float".to_string())
         }
-        (Type::LiteralAtom(left_atom), Type::LiteralAtom(right_atom))
-            if left_atom == right_atom =>
-        {
-            Ok(())
-        }
-        (Type::LiteralInt(left_int), Type::LiteralInt(right_int)) if left_int == right_int => {
-            Ok(())
-        }
+        // Singleton contracts admit the same value only. A wider
+        // primitive type cannot prove which value will arrive.
+        (Type::LiteralAtom(a), Type::LiteralAtom(b)) if a == b => Ok(()),
+        (Type::LiteralInt(a), Type::LiteralInt(b)) if a == b => Ok(()),
+        (Type::LiteralBool(a), Type::LiteralBool(b)) if a == b => Ok(()),
+        (Type::Bool, Type::LiteralBool(_)) => Ok(()),
         (Type::Binary, literal) if js_string_literal(literal).is_some() => Ok(()),
         (Type::Int, Type::Int)
         | (Type::Float, Type::Float)
         | (Type::Number, Type::Number)
         | (Type::Atom, Type::Atom)
         | (Type::Atom, Type::LiteralAtom(_))
-        | (Type::LiteralAtom(_), Type::Atom)
         | (Type::Int, Type::LiteralInt(_))
-        | (Type::LiteralInt(_), Type::Int)
         | (Type::Binary, Type::Binary)
         | (Type::Bool, Type::Bool) => Ok(()),
         (Type::Map(lhs_fields), Type::Map(rhs_fields)) => {

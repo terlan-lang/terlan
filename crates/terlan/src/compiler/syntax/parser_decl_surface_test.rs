@@ -594,6 +594,6 @@ pub type AnyBox = exists T. Box[T].
             panic!("expected type declaration");
         };
         assert_eq!(any_box.name, "AnyBox");
-        assert_eq!(any_box.variants[0].text, "exists T.Box[T]");
+        assert_eq!(any_box.variants[0].text, "exists T. Box[T]");
     }
 }

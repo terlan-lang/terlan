@@ -1,0 +1,184 @@
+module tests.types.TypeExecutionTest.
+
+import std.collections.List.
+import std.core.Unit.
+import std.vm.{BitString, Bytes}.
+
+identity[T](value: T): T ->
+    value.
+
+unit_value(value: Unit): Unit ->
+    value.
+
+int_value(value: Int): Int ->
+    value.
+
+float_value(value: Float): Float ->
+    value.
+
+bool_value(value: Bool): Bool ->
+    value.
+
+atom_value(value: Atom): Atom ->
+    value.
+
+literal_tag(value: Atom["ready"]): Atom["ready"] ->
+    value.
+
+string_value(value: String): String ->
+    value.
+
+binary_value(value: Binary): Binary ->
+    value.
+
+bytes_value(value: Bytes): Bytes ->
+    value.
+
+bits_value(value: BitString): BitString ->
+    value.
+
+empty_value(value: List[Never]): List[Never] ->
+    value.
+
+array_value(value: Array[3, Int]): Array[3, Int] ->
+    value.
+
+record_value(value: {score: Int}): {score: Int} ->
+    value.
+
+tuple_value(value: {String, Int}): {String, Int} ->
+    value.
+
+callback_value(value: (Int) -> Int): (Int) -> Int ->
+    value.
+
+dynamic_value(): Dynamic -> 19.
+
+literal_value(): 7 -> 7.
+
+next_value(value: 7): Int ->
+    value + 1.
+
+pub struct Row {
+    score: Int,
+}.
+
+type Choice = Atom["none"] | {Atom["row"], Row}.
+
+read(choice: Choice): Int ->
+    case choice {
+        {Atom["row"], row} -> row.score;
+        Atom["none"] -> 0
+    }.
+
+@test
+pub scalar_values(): Bool ->
+    unit_value(Unit) == Unit
+        and int_value(-31) == -31
+        and float_value(1.75) == 1.75
+        and bool_value(true)
+        and not bool_value(false)
+        and atom_value(Atom["ready"]) == literal_tag(Atom["ready"])
+        and next_value(literal_value()) == 8
+        and dynamic_value() == 19.
+
+@test
+pub text_and_binary_values(): Bool ->
+    let text = string_value("café");
+    let bytes = bytes_value(Bytes.from_utf8(text));
+    let bits = bits_value(BitString.from_bytes(bytes, 13));
+    text == "café"
+        and binary_value("abc") == "abc"
+        and bytes.length() == 5
+        and bits.bit_length() == 13.
+
+@test
+pub aggregate_values(): Bool ->
+    let row = Row {score: 41};
+    let pair = tuple_value({"answer", row.score});
+    let record = record_value({score: row.score + 1});
+    let values = array_value(#[7, 9, 11]);
+    pair == {"answer", 41}
+        and record.score == 42
+        and values[1] == 9
+        and empty_value([]) == []
+        and read({Atom["row"], identity(row)}) == 41
+        and read(Atom["none"]) == 0.
+
+@test
+pub generic_and_function_values(): Bool ->
+    let offset = identity(3);
+    let add = callback_value((value: Int) -> value + offset);
+    add(4) == 7 and identity("terlan") == "terlan".
+
+integer_number(): Number -> 41.
+
+floating_number(): Number -> 1.75.
+
+forwarded(): Number ->
+    integer_number().
+
+term_text(): Term -> "ok".
+
+@test
+pub abstract_results(): Bool ->
+    forwarded() == 41 and floating_number() == 1.75 and term_text() == "ok".
+
+pub opaque type ClockEffect.
+
+invoke(callback: Callable[{Int}, Int, Effects[ClockEffect]]): Int ->
+    callback(1).
+
+increment(value: Int): Int ->
+    value + 1.
+
+produce(): Callable[{Int}, Int, Effects[ClockEffect]] ->
+    (x: Int) -> x + 1.
+
+call_pair(callback: Callable[{Int, Int}, Int, Effects[ClockEffect]]): Int ->
+    callback(4, 3).
+
+call_empty(callback: Callable[Unit, Int, Effects[ClockEffect]]): Int ->
+    callback().
+
+difference(a: Int, b: Int): Int ->
+    a - b.
+
+base(): Int -> 4.
+
+@test
+pub callable_values(): Bool ->
+    let add = produce();
+    invoke(increment) == 2 and add(4) == 5 and call_pair(difference) == 1 and call_empty(base) == 4.
+
+confirmed(value: true): true ->
+    value.
+
+denied(): false -> false.
+
+@test
+pub boolean_singletons(): Bool ->
+    confirmed(true) and denied() == false.
+
+pub opaque type Box[T].
+
+pub type AnyBox = exists T. Box[T].
+
+hidden(values: List[AnyBox]): List[AnyBox] ->
+    values.
+
+@test
+pub existential_container(): Bool ->
+    hidden([]) == [].
+
+pub type Ready.
+
+is_ready(tag: Atom): Bool ->
+    case tag {
+        Ready -> true;
+        _ -> false
+    }.
+
+@test
+pub pattern_narrowing(): Bool ->
+    is_ready(Ready) and not is_ready(Atom["waiting"]).

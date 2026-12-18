@@ -1,5 +1,36 @@
 use super::*;
 
+/// Project checked applications only when choosing native storage. Callable's
+/// effect row constrains admission, but is not an extra runtime argument.
+pub(super) fn native_application(constructor: &str, args: &[CoreType]) -> Option<CoreType> {
+    use crate::compiler::native_ir::generic_specialization::computed_type_projection;
+
+    match (constructor, args) {
+        ("std.collections.List" | "std.collections.List.List", [item]) => {
+            Some(CoreType::List(Box::new(item.clone())))
+        }
+        ("Callable" | "std.core.Callable.Callable", [domain, result, _effects]) => {
+            let params = match domain {
+                CoreType::Tuple(items) => items
+                    .iter()
+                    .map(|item| match item {
+                        CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                            ty.clone()
+                        }
+                    })
+                    .collect(),
+                CoreType::Named(name) if name == "Unit" => Vec::new(),
+                ty => vec![ty.clone()],
+            };
+            Some(CoreType::Arrow {
+                params,
+                return_type: Box::new(result.clone()),
+            })
+        }
+        _ => computed_type_projection(constructor).and_then(|project| project(args)),
+    }
+}
+
 /// Resolve one layer from the qualified owner. Nested references close at
 /// this alias, even when its variants were written with unqualified names.
 pub(super) fn recursive_union(
@@ -139,6 +170,16 @@ pub(super) fn collect_alias_references(
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_) => {}
+    }
+}
+
+/// A checked integer singleton has Int storage in a value position. Numeric
+/// type arguments (including array sizes) must retain their exact value.
+pub(super) fn signature_storage_type(text: &str) -> Option<CoreType> {
+    if text.trim().parse::<i64>().is_ok() {
+        Some(CoreType::Int)
+    } else {
+        core_type_from_source_text(text)
     }
 }
 

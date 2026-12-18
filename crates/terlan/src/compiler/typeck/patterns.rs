@@ -424,6 +424,9 @@ pub(super) fn check_syntax_pattern(
         SyntaxPatternKind::Wildcard
         | SyntaxPatternKind::Ignore
         | SyntaxPatternKind::Placeholder => Ok(()),
+        // A case can inspect a known literal against several patterns.
+        // Match the primitive domain here, not the assignment contract.
+        SyntaxPatternKind::Int if matches!(expected, Type::LiteralInt(_)) => Ok(()),
         SyntaxPatternKind::Int => unify(&expected, &Type::Int, subst),
         SyntaxPatternKind::Float => unify(&expected, &Type::Float, subst),
         SyntaxPatternKind::String => unify(&expected, &Type::Binary, subst),
@@ -448,7 +451,10 @@ pub(super) fn check_syntax_pattern(
                 };
             }
             if atom == "true" || atom == "false" {
-                return unify(&expected, &Type::Bool, subst);
+                return match expected {
+                    Type::LiteralBool(_) => Ok(()),
+                    _ => unify(&expected, &Type::Bool, subst),
+                };
             }
             if is_literal_atom(atom) {
                 unify(&expected, &Type::LiteralAtom(atom.to_string()), subst)

@@ -334,7 +334,7 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
         "String" => Some(CoreType::String),
         "Binary" | "Text" => Some(CoreType::Binary),
         "Atom" => Some(CoreType::Atom),
-        "Bool" => Some(CoreType::Bool),
+        "Bool" | "true" | "false" => Some(CoreType::Bool),
         "Term" => Some(CoreType::Term),
         "Dynamic" => Some(CoreType::Dynamic),
         "Never" => Some(CoreType::Never),

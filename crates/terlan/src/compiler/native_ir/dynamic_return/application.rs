@@ -1,4 +1,4 @@
-//! Close generated dynamic boundaries using already resolved callable results.
+//! Close abstract return types using already resolved callable results.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -7,8 +7,9 @@ use crate::terlan_typeck::{CoreModule, CoreType};
 
 type Results = super::super::NativeFunctionCoreTypes;
 
-fn dynamic(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Dynamic) || matches!(ty, CoreType::Named(name) if name == "Dynamic")
+fn open_result(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Dynamic | CoreType::Number | CoreType::Term)
+        || matches!(ty, CoreType::Named(name) if name == "Dynamic")
 }
 
 /// Retains only unambiguous results for an exact resolved name and arity.
@@ -18,7 +19,7 @@ fn results(cores: &[CoreModule]) -> Results {
         for function in &core.functions {
             let result = super::inferred_dynamic_return_type(function)
                 .or_else(|| function.core_return_type.clone())
-                .filter(|ty| !dynamic(ty))
+                .filter(|ty| !open_result(ty))
                 .map(Arc::new);
             let key = (format!("{}.{}", core.module, function.name), function.arity);
             results
@@ -42,7 +43,7 @@ fn results(cores: &[CoreModule]) -> Results {
 /// Run after call and case normalization. Function lowering already uses this
 /// call-aware recovery; admission and managed-layout assembly must see the same
 /// result. The application operates on cloned CoreIR; its checked inputs and
-/// source interfaces retain their declared Dynamic result. Do not wrap a control
+/// source interfaces retain their declared result. Do not wrap a control
 /// body in a cast: that obscures structured cases and suspension boundaries.
 /// Each successful step closes a previously unresolved boundary, so the
 /// fixed point terminates even when unresolved dynamic calls form a cycle.
@@ -52,7 +53,7 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
             .iter()
             .flat_map(|core| &core.functions)
             .any(|function| {
-                function.core_return_type.as_ref().is_some_and(dynamic)
+                function.core_return_type.as_ref().is_some_and(open_result)
                     && super::inferred_dynamic_return_type(function).is_none()
             })
         {
@@ -62,7 +63,7 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
         let mut changed = false;
         for core in cores.iter_mut() {
             if !core.functions.iter().any(|function| {
-                function.core_return_type.as_ref().is_some_and(dynamic)
+                function.core_return_type.as_ref().is_some_and(open_result)
                     && super::inferred_dynamic_return_type(function).is_none()
             }) {
                 continue;
@@ -75,7 +76,7 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
                 }
             }
             for function in &mut core.functions {
-                if !function.core_return_type.as_ref().is_some_and(dynamic)
+                if !function.core_return_type.as_ref().is_some_and(open_result)
                     || super::inferred_dynamic_return_type(function).is_some()
                 {
                     continue;
@@ -98,10 +99,15 @@ pub(in crate::compiler::native_ir) fn close_application_returns(cores: &mut [Cor
                     .collect();
                 let Some(result) =
                     super::super::structured_case::core_expr_type(body, &variables, &visible)
-                        .filter(|ty| !dynamic(ty))
+                        .filter(|ty| !open_result(ty))
                 else {
                     continue;
                 };
+                if matches!(function.core_return_type, Some(CoreType::Number))
+                    && !matches!(result, CoreType::Int | CoreType::Float)
+                {
+                    continue;
+                }
                 function.return_type = result.contract_text();
                 function.core_return_type = Some(result);
                 changed = true;

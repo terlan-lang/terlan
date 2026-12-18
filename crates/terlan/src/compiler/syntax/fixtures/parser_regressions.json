@@ -2740,7 +2740,7 @@
     "source": "module sample.Main. type Value = _."
   },
   {
-    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Type(TypeDecl { name: \"Value\", params: [], variants: [TypeExpr { text: \"exists T.List[T]\", span: Span { start: 33, end: 50 } }], variant_docs: [[]], representation: None, valued_arms: [], implements: [], is_public: false, is_opaque: false, docs: [], span: Span { start: 20, end: 51 } })], declaration_annotations: [[]], span: Span { start: 0, end: 51 } }",
+    "expected": "Module { name: \"sample.Main\", docs: [], declarations: [Type(TypeDecl { name: \"Value\", params: [], variants: [TypeExpr { text: \"exists T. List[T]\", span: Span { start: 33, end: 50 } }], variant_docs: [[]], representation: None, valued_arms: [], implements: [], is_public: false, is_opaque: false, docs: [], span: Span { start: 20, end: 51 } })], declaration_annotations: [[]], span: Span { start: 0, end: 51 } }",
     "mode": "module",
     "source": "module sample.Main. type Value = exists T. List[T]."
   },
@@ -3015,7 +3015,7 @@
     "source": "module shapes. trait Producer[F[+_, -_]] { value(x: F[A, B]): F[A, B]. }."
   },
   {
-    "expected": "Module { name: \"shapes\", docs: [], declarations: [Type(TypeDecl { name: \"Box\", params: [], variants: [TypeExpr { text: \"exists Value.{value: Value}\", span: Span { start: 26, end: 54 } }], variant_docs: [[]], representation: None, valued_arms: [], implements: [], is_public: false, is_opaque: false, docs: [], span: Span { start: 15, end: 55 } })], declaration_annotations: [[]], span: Span { start: 0, end: 55 } }",
+    "expected": "Module { name: \"shapes\", docs: [], declarations: [Type(TypeDecl { name: \"Box\", params: [], variants: [TypeExpr { text: \"exists Value. {value: Value}\", span: Span { start: 26, end: 54 } }], variant_docs: [[]], representation: None, valued_arms: [], implements: [], is_public: false, is_opaque: false, docs: [], span: Span { start: 15, end: 55 } })], declaration_annotations: [[]], span: Span { start: 0, end: 55 } }",
     "mode": "module",
     "source": "module shapes. type Box = exists Value. {value: Value}."
   },

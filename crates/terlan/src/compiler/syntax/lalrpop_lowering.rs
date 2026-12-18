@@ -232,9 +232,10 @@ fn normalize_type_spacing(source: &str) -> String {
         }
         index += 1;
     }
+    // Qualified names already use tight dots. Removing spaces after
+    // every dot would turn an existential binder into a qualified name.
     output
         .trim()
-        .replace(". ", ".")
         .replace("[ + _]", "[+_]")
         .replace("[ - _]", "[-_]")
 }

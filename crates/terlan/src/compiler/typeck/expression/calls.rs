@@ -294,20 +294,8 @@ fn exact_local_call_expected_arg_types(
     )
 }
 
-/// Infers one expression with a contextual expected type when supported.
-///
-/// Inputs:
-/// - `expr`: argument expression.
-/// - `expected`: expected parameter type from the receiving call.
-/// - `locals`, `ctx`, `subst`, and `errors`: active expression inference state.
-///
-/// Output:
-/// - Contextually inferred type for supported forms.
-/// - `None` when the expression has no contextual inference behavior.
-///
-/// Transformation:
-/// - Uses field expectations to check record literals and exact JavaScript
-///   strings. Function expectations resolve overloaded module member values.
+/// Use the expected type to resolve record fields, literals and overloaded
+/// function values. Ordinary Boolean expressions still infer Bool.
 pub(crate) fn infer_syntax_expr_with_expected(
     expr: &SyntaxExprOutput,
     expected: &Type,
@@ -317,6 +305,9 @@ pub(crate) fn infer_syntax_expr_with_expected(
     errors: &mut Vec<String>,
 ) -> Option<Type> {
     match expr.kind {
+        SyntaxExprKind::Var | SyntaxExprKind::Atom if matches!(expected, Type::LiteralBool(_)) => {
+            expr.text.as_deref()?.parse().ok().map(Type::LiteralBool)
+        }
         SyntaxExprKind::Binary | SyntaxExprKind::Map => {
             let expected = qualify_imported_named_heads(&apply_subst(expected, subst), ctx);
             let expected = expand_type_aliases(&expected, ctx.aliases);

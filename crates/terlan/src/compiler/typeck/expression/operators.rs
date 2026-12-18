@@ -4,6 +4,15 @@ use super::*;
 #[path = "operators_test.rs"]
 mod tests;
 
+/// Arithmetic accepts integer singletons without making the inverse
+/// assignment (an arbitrary Number to an exact integer) legal.
+fn check_numeric_operand(value: &Type, subst: &mut HashMap<TypeVarId, Type>) -> Result<(), String> {
+    if is_int_like(&apply_subst(value, subst)) {
+        return Ok(());
+    }
+    unify(value, &Type::Number, subst)
+}
+
 /// Infers a binary operator expression.
 ///
 /// Inputs:
@@ -88,7 +97,7 @@ fn infer_unary_operator(
 ) -> Type {
     match op {
         "-" => {
-            if let Err(message) = unify(value, &Type::Number, subst) {
+            if let Err(message) = check_numeric_operand(value, subst) {
                 errors.push(message);
             }
             let normalized = apply_subst(value, subst);
@@ -101,13 +110,13 @@ fn infer_unary_operator(
             }
         }
         "not" | "!" => {
-            if let Err(message) = unify(value, &Type::Bool, subst) {
+            if let Err(message) = unify(&Type::Bool, value, subst) {
                 errors.push(message);
             }
             Type::Bool
         }
         "~" => {
-            if let Err(message) = unify(value, &Type::Int, subst) {
+            if let Err(message) = unify(&Type::Int, value, subst) {
                 errors.push(message);
             }
             Type::Int
@@ -144,11 +153,11 @@ fn infer_syntax_binary_types(
         {
             Type::Binary
         }
-        SyntaxBinaryOp::Add | SyntaxBinaryOp::Sub | SyntaxBinaryOp::Mul => {
-            if let Err(message) = unify(left, &Type::Number, subst) {
+        SyntaxBinaryOp::Add | SyntaxBinaryOp::Sub | SyntaxBinaryOp::Mul | SyntaxBinaryOp::Div => {
+            if let Err(message) = check_numeric_operand(left, subst) {
                 errors.push(format!("left side {}", message));
             }
-            if let Err(message) = unify(right, &Type::Number, subst) {
+            if let Err(message) = check_numeric_operand(right, subst) {
                 errors.push(format!("right side {}", message));
             }
 
@@ -162,42 +171,16 @@ fn infer_syntax_binary_types(
                 Type::Number
             }
         }
-        SyntaxBinaryOp::Div => {
-            if let Err(message) = unify(left, &Type::Number, subst) {
-                errors.push(format!("left side {}", message));
-            }
-            if let Err(message) = unify(right, &Type::Number, subst) {
-                errors.push(format!("right side {}", message));
-            }
-
-            let normalized_left = apply_subst(left, subst);
-            let normalized_right = apply_subst(right, subst);
-            if is_int_like(&normalized_left) && is_int_like(&normalized_right) {
-                Type::Int
-            } else if normalized_left == Type::Float || normalized_right == Type::Float {
-                Type::Float
-            } else {
-                Type::Number
-            }
-        }
-        SyntaxBinaryOp::DivRem => {
-            if let Err(message) = unify(left, &Type::Int, subst) {
-                errors.push(format!("left side {}", message));
-            }
-            if let Err(message) = unify(right, &Type::Int, subst) {
-                errors.push(format!("right side {}", message));
-            }
-            Type::Int
-        }
-        SyntaxBinaryOp::ShiftLeft
+        SyntaxBinaryOp::DivRem
+        | SyntaxBinaryOp::ShiftLeft
         | SyntaxBinaryOp::ShiftRight
         | SyntaxBinaryOp::BitAnd
         | SyntaxBinaryOp::BitXor
         | SyntaxBinaryOp::BitOr => {
-            if let Err(message) = unify(left, &Type::Int, subst) {
+            if let Err(message) = unify(&Type::Int, left, subst) {
                 errors.push(format!("left side {}", message));
             }
-            if let Err(message) = unify(right, &Type::Int, subst) {
+            if let Err(message) = unify(&Type::Int, right, subst) {
                 errors.push(format!("right side {}", message));
             }
             Type::Int

@@ -295,7 +295,9 @@ fn substitute_expr(
         | CoreExpr::Atom(_)
         | CoreExpr::Var(_) => expr.clone(),
         _ => {
-            outcome.direct_use = true;
+            // An unsupported sibling is only an escape if it can observe
+            // this binding. Unknown expression forms still fail closed.
+            outcome.direct_use |= expr_observes_local(expr, target);
             expr.clone()
         }
     }

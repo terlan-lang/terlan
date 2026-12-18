@@ -67,3 +67,116 @@ fn source_programs_execute_on_the_vm() {
     );
     assert_eq!(status, ExitCode::SUCCESS);
 }
+
+/// Check every discovered type case against the entry actually run in the VM.
+/// Generic helpers and exact forwarders can be specialized away, so their
+/// source names need not survive as individual native functions.
+#[test]
+fn type_cases_enter_their_own_compiled_functions() {
+    use crate::runtime::native_image::debug::tvm_debug_source_sha256;
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+
+    let path = repo_root().join("tests/types/TypeExecutionTest.terl");
+    let source = std::fs::read_to_string(&path).unwrap();
+    let formatted =
+        crate::terlan_syntax::format_validated_source_module(&source).expect("format type cases");
+    assert_eq!(formatted, source, "the executed type cases must round-trip");
+    let digest = tvm_debug_source_sha256(source.as_bytes());
+    let module = parse_module_as_syntax_output(&source).expect("type case syntax");
+    let expected = super::discover_tests(&module).expect("valid type cases");
+    assert!(!expected.is_empty());
+    let dir = TestDirectory::new("language-features", "type-cases");
+    let manifest = dir.join("results.json");
+    let status = super::run(
+        CliCommand {
+            verb: Some("test".into()),
+            args: vec![
+                path.display().to_string(),
+                "--target".into(),
+                "terlan-vm".into(),
+                "--emit-test-result-manifest".into(),
+                manifest.display().to_string(),
+            ],
+        },
+        CliState {
+            out_dir: dir.join("out"),
+            cache_dir: Some(dir.join("cache")),
+            ..CliState::default()
+        },
+    );
+    assert_eq!(status, ExitCode::SUCCESS);
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
+    assert_eq!(report["target"], "terlan-vm");
+    assert_eq!(report["passed"], expected.len());
+    assert_eq!(report["failed"], 0);
+    assert_eq!(report["not_executed"], 0);
+    let functions = report["native_callable_evidence"]["declarations"]
+        .as_array()
+        .unwrap();
+    let tests = report["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), expected.len());
+    for test in expected {
+        let case = tests
+            .iter()
+            .find(|case| case["name"] == test.name)
+            .unwrap_or_else(|| panic!("missing {}", test.name));
+        assert_eq!(case["status"], "passed", "{}", test.name);
+        let entered = case["entered_native_callables"].as_array().unwrap();
+        assert!(
+            functions.iter().any(|entry| {
+                entry["module"] == report["module_name"]
+                    && entry["function"] == test.name
+                    && entry["source_sha256"] == digest
+                    && entered.contains(&entry["callable_id"])
+            }),
+            "no matching VM entry for {}",
+            test.name
+        );
+    }
+}
+
+/// A failed build alone could hide an unrelated lowering error. Require the
+/// intended type diagnostic as well as rejection by the executable test path.
+#[test]
+fn invalid_contracts_stop_before_vm_execution() {
+    use crate::terlan_hir::{
+        checked_in_std_interfaces_for_module, resolve_syntax_module_output_with_interfaces,
+    };
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+    use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
+
+    for (body, expected, actual) in [
+        ("only(value: 7): Int -> value.\ninvalid(n: Int): Int -> only(n).", "7", "Int"),
+        ("invalid(n: Int): 7 -> n.", "7", "Int"),
+        ("invalid(tag: Atom): Atom[\"ready\"] -> tag.", "ready", "Atom"),
+        ("only(value: true): true -> value.\ninvalid(): Bool -> only(false).", "true", "false"),
+        ("pub opaque type Box[T].\npub type Hidden = exists T. Box[T].\ntake(value: Box[Int]): Int -> 3.\ninvalid(value: Hidden): Int -> take(value).", "Box[Int]", "exists"),
+        ("pub opaque type ClockEffect.\npure_call(f: (Int) -> Int): Int -> f(1).\ninvalid(f: Callable[{Int}, Int, Effects[ClockEffect]]): Int -> pure_call(f).", "EmptyEffects", "ClockEffect"),
+    ] {
+        let source = format!("module types.RejectedTest.\n{body}\n@test\npub unreachable_test(): Bool -> true.\n");
+        let module = parse_module_as_syntax_output(&source).expect("valid test syntax");
+        let interfaces = checked_in_std_interfaces_for_module(&module);
+        let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
+        let diagnostics = type_check_syntax_module_output(&module, &resolved);
+        assert!(diagnostics.iter().any(|d| {
+            matches!(d.severity, DiagSeverity::Error) && d.message.contains(expected) && d.message.contains(actual)
+        }), "{body}: {diagnostics:?}");
+
+        let dir = TestDirectory::new("language-features", "rejected-types");
+        let path = dir.join("RejectedTest.terl");
+        std::fs::write(&path, source).unwrap();
+        let status = super::run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![path.display().to_string(), "--target".into(), "terlan-vm".into()],
+            },
+            CliState {
+                out_dir: dir.join("out"),
+                cache_dir: Some(dir.join("cache")),
+                ..CliState::default()
+            },
+        );
+        assert_eq!(status, ExitCode::from(1), "{body}");
+    }
+}
