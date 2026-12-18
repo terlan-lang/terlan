@@ -5,7 +5,7 @@ module self_host.ProjectedCanonicalIrPlan.
 
 import self_host.ProjectedTypeResolutionSyntax.{ProjectedTypeResolution}.
 import self_host.SelfHostIrSyntax.{IrParameter, IrStructField, IrStructLayout}.
-import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTryRegionPlan}.
 import self_host.{CanonicalLexer, CanonicalToken, ProjectedCanonicalType, ProjectedTypeParser, ProjectionAdapter}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
@@ -43,6 +43,10 @@ canonical_type(value: String, resolution: ProjectedTypeResolution): Result[Strin
         }
     }.
 
+/**
+ * Leave missing types available for operand inference and lowering diagnostics.
+ * Only an explicit type can contribute a canonical identity.
+ */
 @pure
 canonical_optional(
     value: Option[String],
@@ -51,42 +55,12 @@ canonical_optional(
 ): Result[Option[String], String] ->
     case value {
         None -> Ok(None);
+        Some(type_name) where type_name == "" -> Ok(None);
         Some(type_name) ->
-            let canonical_input =
-                if {
-                    type_name == "" -> "Dynamic";
-                    _ -> type_name
-                };
-            case canonical_type(canonical_input, resolution) {
+            case canonical_type(type_name, resolution) {
                 Err(message) -> Err(String.concat([context, ": ", message]));
                 Ok(canonical) -> Ok(Some(canonical))
             }
-    }.
-
-@pure
-canonical_required(
-    value: Option[String],
-    resolution: ProjectedTypeResolution,
-    context: String,
-): Result[Option[String], String] ->
-    case value {
-        None ->
-            case canonical_type("Dynamic", resolution) {
-                Err(message) -> Err(String.concat([context, ": ", message]));
-                Ok(canonical) -> Ok(Some(canonical))
-            };
-        Some(_type_name) -> canonical_optional(value, resolution, context)
-    }.
-
-@pure
-canonical_instruction_result(
-    value: SemanticInstructionPlan,
-    resolution: ProjectedTypeResolution,
-): Result[Option[String], String] ->
-    let context = String.concat(["instruction ", value.opcode, " result"]);
-    case value.result {
-        None -> canonical_optional(value.resolved_type, resolution, context);
-        Some(_name) -> canonical_required(value.resolved_type, resolution, context)
     }.
 
 @pure
@@ -98,34 +72,13 @@ canonical_optional_types(
     case values {
         [] -> Ok(List[Option[String]]());
         [value | rest] ->
-            case canonical_required(value, resolution, context) {
+            case canonical_optional(value, resolution, context) {
                 Err(message) -> Err(message);
                 Ok(canonical) ->
                     case canonical_optional_types(rest, resolution, context) {
                         Err(message) -> Err(message);
                         Ok(output) -> Ok([canonical | output])
                     }
-            }
-    }.
-
-@pure
-parameter_type(value: String): String ->
-    if {
-        value == "" -> "Dynamic";
-        _ -> value
-    }.
-
-@pure
-canonical_return_type(
-    value: Option[String],
-    resolution: ProjectedTypeResolution,
-): Result[Option[String], String] ->
-    case value {
-        None -> Ok(None);
-        Some(type_name) ->
-            case canonical_type(parameter_type(type_name), resolution) {
-                Err(message) -> Err(String.concat(["function return: ", message]));
-                Ok(canonical) -> Ok(Some(canonical))
             }
     }.
 
@@ -137,7 +90,7 @@ parameters(
     case values {
         [] -> Ok(List[IrParameter]());
         [value | rest] ->
-            case canonical_type(parameter_type(value.type_name), resolution) {
+            case canonical_type(value.type_name, resolution) {
                 Err(message) -> Err(String.concat(["parameter ", value.name, ": ", message]));
                 Ok(type_name) ->
                     case parameters(rest, resolution) {
@@ -148,6 +101,56 @@ parameters(
     }.
 
 @pure
+region(
+    value: SemanticRegionPlan,
+    resolution: ProjectedTypeResolution,
+): Result[SemanticRegionPlan, String] ->
+    when {
+        Ok(inputs) <- parameters(value.parameters, resolution);
+        Ok(body) <- blocks(value.blocks, resolution);
+        Ok(result_type) <- canonical_optional(value.resolved_type, resolution, value.label)
+    } else {
+        Err(message) -> Err(message)
+    };
+    Ok(SemanticRegionPlan(value.label, inputs, body, value.result, result_type)).
+
+@pure
+regions(
+    values: List[SemanticRegionPlan],
+    resolution: ProjectedTypeResolution,
+): Result[List[SemanticRegionPlan], String] ->
+    case values {
+        [] -> Ok(List[SemanticRegionPlan]());
+        [value | rest] ->
+            when {
+                Ok(first) <- region(value, resolution);
+                Ok(tail) <- regions(rest, resolution)
+            } else {
+                Err(message) -> Err(message)
+            };
+            Ok([first | tail])
+    }.
+
+@pure
+try_regions(
+    value: Option[SemanticTryRegionPlan],
+    resolution: ProjectedTypeResolution,
+): Result[Option[SemanticTryRegionPlan], String] ->
+    case value {
+        None -> Ok(None);
+        Some(plan) ->
+            when {
+                Ok(protected) <- region(plan.protected, resolution);
+                Ok(success) <- region(plan.success, resolution);
+                Ok(failure) <- region(plan.failure, resolution);
+                Ok(cleanup) <- regions(plan.cleanup, resolution)
+            } else {
+                Err(message) -> Err(message)
+            };
+            Ok(Some(SemanticTryRegionPlan(protected, success, failure, cleanup)))
+    }.
+
+@pure
 instructions(
     values: List[SemanticInstructionPlan],
     resolution: ProjectedTypeResolution,
@@ -155,33 +158,36 @@ instructions(
     case values {
         [] -> Ok(List[SemanticInstructionPlan]());
         [value | rest] ->
-            case canonical_instruction_result(value, resolution) {
-                Err(message) -> Err(message);
-                Ok(resolved_type) ->
-                    case canonical_optional_types(
+            let context = String.append("instruction ", value.opcode);
+            when {
+                Ok(result_type) <-
+                    canonical_optional(
+                        value.resolved_type,
+                        resolution,
+                        String.append(context, " result"),
+                    );
+                Ok(operand_types) <-
+                    canonical_optional_types(
                         value.operand_types,
                         resolution,
-                        String.concat(["instruction ", value.opcode, " operand"]),
-                    ) {
-                        Err(message) -> Err(message);
-                        Ok(operand_types) ->
-                            case instructions(rest, resolution) {
-                                Err(message) -> Err(message);
-                                Ok(output) ->
-                                    Ok(
-                                        [SemanticInstructionPlan(
-    value.opcode,
-    value.result,
-    value.operands,
-    operand_types,
-    resolved_type,
-    value.continuation_ordinal,
-    value.try_region,
-) | output],
-                                    )
-                            }
-                    }
-            }
+                        String.append(context, " operand"),
+                    );
+                Ok(nested) <- try_regions(value.try_region, resolution);
+                Ok(tail) <- instructions(rest, resolution)
+            } else {
+                Err(message) -> Err(message)
+            };
+            let instruction =
+                SemanticInstructionPlan(
+                    value.opcode,
+                    value.result,
+                    value.operands,
+                    operand_types,
+                    result_type,
+                    value.continuation_ordinal,
+                    nested,
+                );
+            Ok([instruction | tail])
     }.
 
 @pure
@@ -216,7 +222,7 @@ functions(
             case parameters(value.parameters, resolution) {
                 Err(message) -> Err(message);
                 Ok(function_parameters) ->
-                    case canonical_return_type(value.resolved_return_type, resolution) {
+                    case canonical_optional(value.resolved_return_type, resolution, "function return") {
                         Err(message) -> Err(message);
                         Ok(return_type) ->
                             case blocks(value.blocks, resolution) {
