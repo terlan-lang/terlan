@@ -5,8 +5,9 @@ use std::sync::{Arc, OnceLock};
 use bytes::Bytes;
 
 use super::{
-    managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap,
-    AllocationClass, ManagedMemoryError, ManagedTypeDescriptor, SemanticTypeId, TvmRef,
+    heap::SequenceSource, layout::MAX_MANAGED_OBJECT_BYTES, managed_binary_semantic_id,
+    managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap, AllocationClass,
+    ManagedMemoryError, ManagedTypeDescriptor, SemanticTypeId, TvmRef,
 };
 
 /// Bytes reserved for the canonical sequence byte-length prefix.
@@ -100,7 +101,7 @@ impl ActorHeap {
     /// Reads one managed string after owner, generation, and semantic-type checks.
     pub fn read_string(&self, value: TvmRef<ManagedString>) -> Result<&str, ManagedMemoryError> {
         require_semantic_type(self, value, managed_string_semantic_id())?;
-        if let Some(value) = self.external_string_bytes(value)? {
+        if let Some(value) = self.external_sequence_bytes(value)? {
             return std::str::from_utf8(value).map_err(|_| ManagedMemoryError::InvalidUtf8);
         }
         std::str::from_utf8(sequence_bytes(self.read(value)?)?)
@@ -137,7 +138,7 @@ impl ActorHeap {
         let mut has_external_storage = false;
         if value_length < EXTERNAL_STRING_MIN_BYTES {
             for value in values {
-                if self.external_string_bytes(*value)?.is_some() {
+                if self.external_sequence_bytes(*value)?.is_some() {
                     has_external_storage = true;
                     break;
                 }
@@ -177,7 +178,8 @@ impl ActorHeap {
             .len()
             .checked_add(right_length)
             .ok_or(ManagedMemoryError::InvalidSequenceLength)?;
-        if value_length >= EXTERNAL_STRING_MIN_BYTES || self.external_string_bytes(right)?.is_some()
+        if value_length >= EXTERNAL_STRING_MIN_BYTES
+            || self.external_sequence_bytes(right)?.is_some()
         {
             let mut output = Vec::with_capacity(value_length);
             output.extend_from_slice(literal.as_bytes());
@@ -218,14 +220,11 @@ impl ActorHeap {
         value: Bytes,
     ) -> Result<TvmRef<ManagedString>, ManagedMemoryError> {
         std::str::from_utf8(&value).map_err(|_| ManagedMemoryError::InvalidUtf8)?;
-        let length =
-            u64::try_from(value.len()).map_err(|_| ManagedMemoryError::InvalidSequenceLength)?;
-        let descriptor = self.sequence_descriptor(
+        allocate_external_sequence(
+            self,
             managed_string_semantic_id(),
-            MANAGED_SEQUENCE_HEADER_BYTES,
-            AllocationClass::Large,
-        )?;
-        self.allocate_external_string_storage(descriptor, &length.to_le_bytes(), value)
+            SequenceSource::Shared(value),
+        )
     }
 
     /// Allocates one immutable byte sequence in this actor's managed heap.
@@ -239,6 +238,9 @@ impl ActorHeap {
     /// Reads one managed byte sequence after owner, generation, and type checks.
     pub fn read_bytes(&self, value: TvmRef<ManagedBytes>) -> Result<&[u8], ManagedMemoryError> {
         require_semantic_type(self, value, managed_bytes_semantic_id())?;
+        if let Some(value) = self.external_sequence_bytes(value)? {
+            return Ok(value);
+        }
         sequence_bytes(self.read(value)?)
     }
 
@@ -284,11 +286,27 @@ impl ActorHeap {
 }
 
 /// Builds a deterministic actor-local sequence descriptor and payload.
+fn allocate_external_sequence<T>(
+    heap: &mut ActorHeap,
+    semantic: SemanticTypeId,
+    source: SequenceSource<'_>,
+) -> Result<TvmRef<T>, ManagedMemoryError> {
+    let descriptor = heap.sequence_descriptor(
+        semantic,
+        MANAGED_SEQUENCE_HEADER_BYTES,
+        AllocationClass::Large,
+    )?;
+    heap.allocate_external_sequence_storage(descriptor, source)
+}
+
 fn allocate_sequence<T>(
     heap: &mut ActorHeap,
     semantic: SemanticTypeId,
     value: &[u8],
 ) -> Result<TvmRef<T>, ManagedMemoryError> {
+    if value.len() > MAX_MANAGED_OBJECT_BYTES - MANAGED_SEQUENCE_HEADER_BYTES {
+        return allocate_external_sequence(heap, semantic, SequenceSource::Borrowed(value));
+    }
     let length =
         u64::try_from(value.len()).map_err(|_| ManagedMemoryError::InvalidSequenceLength)?;
     let size = MANAGED_SEQUENCE_HEADER_BYTES

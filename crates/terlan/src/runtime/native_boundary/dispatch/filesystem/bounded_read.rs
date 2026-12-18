@@ -4,7 +4,7 @@ use std::io::Read;
 
 use super::{dispatch_file_error, DispatchError, NativeBoundaryValue};
 
-const MAXIMUM_BOUNDED_READ_BYTES: usize = 1_073_741_824;
+use crate::terlan_native_boundary::dispatch::MAXIMUM_BOUNDED_READ_BYTES;
 
 pub(super) fn read_bounded_file(
     operation: &str,

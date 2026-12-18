@@ -379,3 +379,57 @@ fn mixed_payload_limit_applies_to_aggregates_and_borrowed_ranges() {
     assert_eq!(heap.read_string(inline), Ok("abcd"));
     heap.allocate_bytes(b"").unwrap();
 }
+
+#[test]
+fn large_bytes_keep_their_contents_and_quota_after_collection_and_transfer() {
+    let payload = vec![0xff; MAX_MANAGED_OBJECT_BYTES - MANAGED_SEQUENCE_HEADER_BYTES + 1];
+    let charge = payload.len() + MANAGED_SEQUENCE_HEADER_BYTES;
+    let actor = |id, limit| {
+        ActorHeap::new(
+            ActorId::new(id).unwrap(),
+            HeapLimits::new(8, limit).unwrap(),
+        )
+        .unwrap()
+    };
+    let mut source = actor(81, charge);
+    let bytes = source.allocate_bytes(&payload).unwrap();
+    assert_eq!(source.allocated_bytes(), MANAGED_SEQUENCE_HEADER_BYTES);
+    assert_eq!(
+        source.allocate_bytes(b""),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    let mut roots = [ManagedRoot::new(
+        source.owner(),
+        RootLocation::ActorState { slot: 0 },
+        bytes.erase(),
+    )];
+    source.collect(&mut roots, charge * 2).unwrap();
+    let live = roots[0].reference();
+    assert_eq!(source.read_bytes(live.cast()).unwrap(), payload);
+    let mut short = actor(82, charge - 1);
+    assert_eq!(
+        source.copy_message_graph_to(live, managed_bytes_semantic_id(), &mut short, 1, charge * 2),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+    assert_eq!(short.object_count(), 0);
+    let mut target = actor(83, charge);
+    let fragment = source
+        .copy_message_graph_to(
+            live,
+            managed_bytes_semantic_id(),
+            &mut target,
+            1,
+            charge * 2,
+        )
+        .unwrap();
+    source.collect(&mut [], charge * 2).unwrap();
+    assert_eq!(source.object_count(), 0);
+    assert_eq!(
+        target.read_bytes(fragment.root_reference().cast()).unwrap(),
+        payload
+    );
+    assert_eq!(
+        target.allocate_bytes(b""),
+        Err(ManagedMemoryError::AllocationLimitExceeded)
+    );
+}

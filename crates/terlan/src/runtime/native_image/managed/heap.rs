@@ -28,7 +28,7 @@ use descriptor_cache::{
 use object_table::{ObjectMetadata, ObjectTable};
 use support::{
     align_up, next_token, read_reference, reference_with_token, relocate_object_fields,
-    write_reference, ExternalStrings,
+    write_reference, ExternalSequences,
 };
 pub use support::{CollectionStats, HeapLimits};
 
@@ -41,6 +41,12 @@ const REUSE_UNDERUTILIZED_BYTES: usize = 64 * 1024;
 const REUSE_UNDERUTILIZED_LIMIT: u8 = 8;
 const TOKEN_RESERVATION_SIZE: u32 = 1_024;
 static NEXT_HEAP_TOKEN: AtomicU32 = AtomicU32::new(1);
+
+/// Borrowed payloads are copied only after the actor passes its quota check.
+pub(super) enum SequenceSource<'a> {
+    Borrowed(&'a [u8]),
+    Shared(Bytes),
+}
 
 /// Independently collectible managed heap owned by exactly one actor.
 #[derive(Debug)]
@@ -55,7 +61,7 @@ pub struct ActorHeap {
     next_collection_bytes: usize,
     space: Vec<u8>,
     objects: ObjectTable,
-    external_strings: ExternalStrings,
+    external_sequences: ExternalSequences,
     collections: u64,
     reuse_underutilized_count: u8,
 }
@@ -82,7 +88,7 @@ impl ActorHeap {
             next_collection_bytes: limits.soft_bytes,
             space: Vec::with_capacity(limits.soft_bytes.min(INITIAL_HEAP_BYTES)),
             objects: ObjectTable::default(),
-            external_strings: ExternalStrings::default(),
+            external_sequences: ExternalSequences::default(),
             collections: 0,
             reuse_underutilized_count: 0,
         })
@@ -119,7 +125,7 @@ impl ActorHeap {
             Err(error) => {
                 self.space.truncate(space_len);
                 self.objects.truncate_from(space_len);
-                self.external_strings.truncate_from(space_len);
+                self.external_sequences.truncate_from(space_len);
                 Err(error)
             }
         }
@@ -529,7 +535,7 @@ impl ActorHeap {
         let objects_before = self.objects.len();
         let new_token = next_token();
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
-        let mut new_external_strings = ExternalStrings::default();
+        let mut new_external_sequences = ExternalSequences::default();
         // Ordered copying cannot move any object before the first hole.
         // Copy that entire run with its existing alignment padding.
         let prefix = forwarding
@@ -548,7 +554,7 @@ impl ActorHeap {
             for ((offset, _), destination) in stable.iter().zip(unchanged) {
                 *destination = *offset as u32;
             }
-            new_external_strings.copy_prefix(&self.external_strings, end);
+            new_external_sequences.copy_prefix(&self.external_sequences, end);
         }
         let prefix_end = new_space.len();
         for ((old_offset, metadata), destination) in moving.iter().zip(remaining) {
@@ -563,8 +569,8 @@ impl ActorHeap {
                 .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
             new_space.extend_from_slice(source);
             *destination = new_offset as u32;
-            if let Some(external) = self.external_strings.get(old_offset) {
-                new_external_strings.insert(new_offset, external.clone());
+            if let Some(external) = self.external_sequences.get(old_offset) {
+                new_external_sequences.insert(new_offset, external.clone());
             }
         }
 
@@ -589,7 +595,7 @@ impl ActorHeap {
         self.token = new_token;
         self.space = new_space;
         self.objects.compact(&forwarding, prefix);
-        self.external_strings = new_external_strings;
+        self.external_sequences = new_external_sequences;
         self.adapt_collection_threshold();
         self.collections = self.collections.saturating_add(1);
         Ok(CollectionStats {
@@ -605,7 +611,7 @@ impl ActorHeap {
     pub fn reclaim_all(&mut self) {
         self.space.clear();
         self.objects.clear();
-        self.external_strings.clear();
+        self.external_sequences.clear();
         self.reset_collection_threshold();
         self.reuse_underutilized_count = 0;
         self.retire_token(self.token);
@@ -624,7 +630,7 @@ impl ActorHeap {
         let retired = self.token;
         self.space.clear();
         self.objects.clear();
-        self.external_strings.clear();
+        self.external_sequences.clear();
         self.reset_collection_threshold();
         if self.reuse_underutilized_count >= REUSE_UNDERUTILIZED_LIMIT {
             self.space
@@ -687,7 +693,7 @@ impl ActorHeap {
         while let Some(index) = queue.pop_front() {
             live_end = live_end.max(index + 1);
             let (offset, metadata) = &self.objects.entries[index];
-            let external_bytes = self.external_strings.get(offset).map_or(0, Bytes::len);
+            let external_bytes = self.external_sequences.get(offset).map_or(0, Bytes::len);
             work = work
                 .checked_add(metadata.descriptor.size() + external_bytes + METADATA_WORK_BYTES)
                 .ok_or(ManagedMemoryError::CollectionBudgetExceeded)?;

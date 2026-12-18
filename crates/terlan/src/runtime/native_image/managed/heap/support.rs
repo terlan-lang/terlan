@@ -1,8 +1,8 @@
 //! Pointer encoding and relocation helpers for actor-local heaps.
 
 use super::{
-    ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectTable, TvmRef, INITIAL_HEAP_BYTES,
-    NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
+    ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectTable, SequenceSource, TvmRef,
+    INITIAL_HEAP_BYTES, NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
 };
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -45,13 +45,13 @@ impl HeapLimits {
 
 /// External payloads are charged per live header, even when storage is shared.
 #[derive(Clone, Debug, Default)]
-pub(super) struct ExternalStrings {
+pub(super) struct ExternalSequences {
     values: BTreeMap<usize, Bytes>,
     bytes: usize,
 }
 
-impl ExternalStrings {
-    /// Transfer strings whose live headers keep their original offsets.
+impl ExternalSequences {
+    /// Transfer sequences whose live headers keep their original offsets.
     pub(super) fn copy_prefix(&mut self, source: &Self, end: usize) {
         for (&offset, value) in source.values.range(..end) {
             self.insert(offset, value.clone());
@@ -93,16 +93,16 @@ impl ActorHeap {
         let remaining = self
             .limits
             .hard_bytes
-            .saturating_sub(self.external_strings.bytes);
+            .saturating_sub(self.external_sequences.bytes);
         if end > remaining || end > OFFSET_MASK {
             return Err(ManagedMemoryError::AllocationLimitExceeded);
         }
         Ok(())
     }
 
-    /// Includes both semispace padding and separately owned string storage.
-    fn payload_bytes(&self) -> usize {
-        self.space.len() + self.external_strings.bytes
+    /// Includes both semispace padding and separately owned sequence storage.
+    pub(in crate::runtime::native_image::managed) fn payload_bytes(&self) -> usize {
+        self.space.len() + self.external_sequences.bytes
     }
 
     /// Reports whether allocation has crossed the actor's adaptive collection
@@ -132,31 +132,41 @@ impl ActorHeap {
         self.next_collection_bytes = self.limits.soft_bytes;
     }
 
-    /// Allocates one String ABI placeholder backed by immutable external bytes.
-    pub(crate) fn allocate_external_string_storage<T>(
+    /// Allocates one sequence header backed by immutable external bytes.
+    pub(in crate::runtime::native_image::managed) fn allocate_external_sequence_storage<T>(
         &mut self,
         descriptor: Arc<ManagedTypeDescriptor>,
-        length: &[u8],
-        value: Bytes,
+        source: SequenceSource<'_>,
     ) -> Result<TvmRef<T>, ManagedMemoryError> {
+        let length = match &source {
+            SequenceSource::Borrowed(value) => value.len(),
+            SequenceSource::Shared(value) => value.len(),
+        };
         let offset = align_up(self.space.len(), descriptor.alignment())?;
         let end = offset
             .checked_add(descriptor.size())
-            .and_then(|end| end.checked_add(value.len()))
+            .and_then(|end| end.checked_add(length))
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
         self.check_payload_limit(end)?;
-        let reference = self.allocate_reference_free_parts(descriptor, &[length])?;
-        self.external_strings.insert(offset, value);
+        let header = u64::try_from(length)
+            .map_err(|_| ManagedMemoryError::InvalidSequenceLength)?
+            .to_le_bytes();
+        let value = match source {
+            SequenceSource::Borrowed(value) => Bytes::copy_from_slice(value),
+            SequenceSource::Shared(value) => value,
+        };
+        let reference = self.allocate_reference_free_parts(descriptor, &[&header])?;
+        self.external_sequences.insert(offset, value);
         Ok(reference)
     }
 
-    /// Returns immutable out-of-line String bytes for one exact live reference.
-    pub(crate) fn external_string_bytes<T>(
+    /// Returns immutable out-of-line sequence bytes for one exact live reference.
+    pub(crate) fn external_sequence_bytes<T>(
         &self,
         reference: TvmRef<T>,
     ) -> Result<Option<&Bytes>, ManagedMemoryError> {
         let offset = self.resolve_offset(reference)?;
-        Ok(self.external_strings.get(&offset))
+        Ok(self.external_sequences.get(&offset))
     }
 
     /// Draws a fresh generation from an owner-local reservation.

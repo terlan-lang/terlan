@@ -41,7 +41,7 @@ impl ActorHeap {
             next_collection_bytes: receiver.next_collection_bytes,
             space: receiver.space.clone(),
             objects: receiver.objects.clone(),
-            external_strings: receiver.external_strings.clone(),
+            external_sequences: receiver.external_sequences.clone(),
             collections: receiver.collections,
             reuse_underutilized_count: receiver.reuse_underutilized_count,
         };
@@ -70,11 +70,10 @@ impl ActorHeap {
                         .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let copied = if let Some(external) = self.external_strings.get(source_offset) {
-                staged.allocate_external_string_storage(
+            let copied = if let Some(external) = self.external_sequences.get(source_offset) {
+                staged.allocate_external_sequence_storage(
                     metadata.descriptor.clone(),
-                    &payload,
-                    external.clone(),
+                    SequenceSource::Shared(external.clone()),
                 )?
             } else {
                 staged.allocate::<()>(metadata.descriptor.clone(), &payload, &references)?
@@ -173,7 +172,7 @@ impl ActorHeap {
         }
         self.space.truncate(start);
         self.objects.truncate_from(start);
-        self.external_strings.truncate_from(start);
+        self.external_sequences.truncate_from(start);
         Ok(())
     }
 
@@ -198,7 +197,7 @@ impl ActorHeap {
                     .objects
                     .get(&offset)
                     .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
-                let external_bytes = self.external_strings.get(&offset).map_or(0, Bytes::len);
+                let external_bytes = self.external_sequences.get(&offset).map_or(0, Bytes::len);
                 payload_bytes = payload_bytes
                     .checked_add(metadata.descriptor.size() + external_bytes)
                     .ok_or(ManagedMemoryError::MessageTransferBudgetExceeded)?;

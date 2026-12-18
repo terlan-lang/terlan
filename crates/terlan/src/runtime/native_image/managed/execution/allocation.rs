@@ -1,6 +1,34 @@
 //! Managed allocation requests from generated native code.
 
+use super::super::{SemanticTypeId, MANAGED_SEQUENCE_HEADER_BYTES};
 use super::*;
+
+impl ManagedExecutionRuntime {
+    /// Budget a sequence and its enclosing result after the actor has parked.
+    /// Both the retained external bytes and the aligned object headers count.
+    pub(crate) fn sequence_result_budget(&self, owner_id: u64, result: &TvmBoundaryType) -> usize {
+        let occupied = self
+            .heaps
+            .get(&owner_id)
+            .map_or(0, ActorHeap::payload_bytes);
+        let wrapper = match result {
+            TvmBoundaryType::Managed(id) => self
+                .layouts
+                .layouts(SemanticTypeId::from_bytes(*id))
+                .iter()
+                .map(|layout| layout.managed().size() + layout.managed().alignment() - 1)
+                .max()
+                .unwrap_or_default(),
+            _ => 0,
+        };
+        let header = MANAGED_SEQUENCE_HEADER_BYTES;
+        self.limits
+            .hard_bytes
+            .saturating_sub(occupied)
+            .saturating_sub(header + std::mem::align_of::<u64>() - 1)
+            .saturating_sub(wrapper)
+    }
+}
 
 /// Performs pointer checks and converts bounded ABI storage into Rust slices.
 pub(super) fn managed_allocate_inner(

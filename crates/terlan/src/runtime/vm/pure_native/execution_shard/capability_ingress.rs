@@ -194,7 +194,7 @@ impl PureNativeExecutionShard {
     ) -> Result<PureNativeCapabilityWait, String> {
         let epoch = self.require_active_epoch("begin_capability_call")?;
         self.ensure_owner_not_cancelled(owner)?;
-        let request = {
+        let mut request = {
             let context = PureNativeExecutionContext::new(owner, &mut self.execution);
             self.boundary
                 .capability_request_for_actor(&context, suspension)?
@@ -209,6 +209,23 @@ impl PureNativeExecutionShard {
                 .collect_parked_owner_at_safepoint(owner.as_u64())?;
             None
         };
+        // A bounded read must fail through FileError while the worker still
+        // owns the open file. Preserve invalid caller limits for validation.
+        if matches!(
+            request.operation.as_str(),
+            "std.io.file.read_text_bounded" | "std.io.file.read_bytes_bounded"
+        ) {
+            if let [_, NativeBoundaryTerm::Int(limit)] = request.arguments.as_mut_slice() {
+                let maximum = crate::terlan_native_boundary::dispatch::MAXIMUM_BOUNDED_READ_BYTES;
+                if (0..=maximum as i64).contains(limit) {
+                    let available = self
+                        .execution
+                        .managed_ref()
+                        .sequence_result_budget(owner.as_u64(), &request.result_type);
+                    *limit = (*limit).min(available as i64);
+                }
+            }
+        }
         let admitted_atoms = if matches!(
             request.operation.as_str(),
             "std.vm.cluster.send"

@@ -6,6 +6,8 @@ mod abi1_evidence_producers;
 mod aot_failure;
 #[path = "support/aot_fixture_directory.rs"]
 mod aot_fixture_directory;
+#[path = "bounded_file_reads.rs"]
+mod bounded_file_reads;
 #[path = "direct_aot.rs"]
 mod direct_aot;
 #[path = "direct_aot_cache.rs"]

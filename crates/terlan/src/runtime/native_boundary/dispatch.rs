@@ -7,6 +7,9 @@
 
 use crate::terlan_native::{json, path, postgres, regex, toml};
 
+/// Maximum caller-supplied bound accepted by the regular file read operations.
+pub(crate) const MAXIMUM_BOUNDED_READ_BYTES: usize = 1_073_741_824;
+
 mod archive;
 mod args;
 mod arity;

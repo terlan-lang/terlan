@@ -65,7 +65,7 @@ impl ActorHeap {
         metadata
             .descriptor
             .size()
-            .checked_add(self.external_strings.get(&offset).map_or(0, Bytes::len))
+            .checked_add(self.external_sequences.get(&offset).map_or(0, Bytes::len))
             .ok_or(ManagedMemoryError::AllocationLimitExceeded)
     }
 
@@ -89,7 +89,7 @@ impl ActorHeap {
             retained = retained
                 .checked_add(metadata.descriptor.size())
                 .and_then(|bytes| {
-                    bytes.checked_add(self.external_strings.get(&offset).map_or(0, Bytes::len))
+                    bytes.checked_add(self.external_sequences.get(&offset).map_or(0, Bytes::len))
                 })
                 .ok_or(ManagedMemoryError::AllocationLimitExceeded)?;
             for reference_offset in metadata.descriptor.reference_offsets() {

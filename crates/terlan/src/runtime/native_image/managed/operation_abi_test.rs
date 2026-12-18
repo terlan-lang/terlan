@@ -1027,7 +1027,7 @@ fn response_sized_string_prepend_uses_collectible_external_storage() {
         .expect("prepend response body")
         .cast::<ManagedString>();
     assert!(heap
-        .external_string_bytes(result)
+        .external_sequence_bytes(result)
         .expect("external lookup")
         .is_some());
     assert_eq!(
