@@ -1616,6 +1616,7 @@ vm-multicore-work-stealing-check: vm-multicore-work-stealing-policy-check tvm-ao
 # Tests execution-shard epoch guards reject stale I/O completions across migrations
 tvm-aot-multicore-io-epoch-check: vm-multicore-work-stealing-check
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::stale_io_completion_cannot_cross_execution_shard_epoch -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::pure_native::execution_shard::execution_shard_test::io::external_wakes_cannot_skip_mailbox_selection -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::serve::handler_cache::invocation::invocation_test::parked_generated_handler_migrates_one_hundred_times_then_resumes_once -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib commands::serve::handler_cache::invocation::invocation_test::persistent_shard_actors_resume_only_from_exact_typed_io_wake -- --exact
 

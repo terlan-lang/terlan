@@ -576,6 +576,7 @@ impl AotHandlerInvocation {
         self.suspension.as_ref().ok_or_else(|| {
             "error[serve.aot.invocation]: native handler invocation is no longer active".to_string()
         })?;
+        self.wait.require_external_receive()?;
         Ok(self.wait.clone())
     }
 

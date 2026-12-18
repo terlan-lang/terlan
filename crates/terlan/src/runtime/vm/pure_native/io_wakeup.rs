@@ -3,6 +3,7 @@
 use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::native_image::TvmBoundaryType;
 use crate::runtime::vm::execution_shard_protocol::{VmExecutionShardId, VmShardEpoch};
+use crate::runtime::vm::process::receive::{ReceiveAction, TypedReceive};
 use crate::runtime::vm::process::VmProcessId;
 use crate::runtime::vm::ReplValue;
 
@@ -21,6 +22,8 @@ pub(crate) struct PureNativeIoWait {
     request_id: u64,
     /// Generated continuation entry authorized to resume.
     continuation_id: u64,
+    /// Cursor operations must resume against the owning actor's mailbox.
+    action: ReceiveAction,
     /// Exact value type accepted from the completed VM I/O operation.
     boundary_type: TvmBoundaryType,
 }
@@ -46,9 +49,8 @@ impl PureNativeIoWait {
                 suspension.operation()
             ));
         }
-        let receive =
-            crate::runtime::vm::process::receive::TypedReceive::decode(suspension.arguments())
-                .map_err(|error| format!("error[pure_native_io.type]: {error}"))?;
+        let receive = TypedReceive::decode(suspension.arguments())
+            .map_err(|error| format!("error[pure_native_io.type]: {error}"))?;
         receive.check_owner(owner.as_u64())?;
         let boundary_type = receive.payload;
         Ok(Self {
@@ -57,8 +59,21 @@ impl PureNativeIoWait {
             owner,
             request_id: suspension.request_id(),
             continuation_id: suspension.continuation_id(),
+            action: receive.action,
             boundary_type,
         })
+    }
+
+    /// An external value cannot stand in for a message ID, inspection or
+    /// removal, even when the payload and cursor have identical native types.
+    pub(crate) fn require_external_receive(&self) -> Result<(), String> {
+        if self.action != ReceiveAction::First {
+            return Err(
+                "error[pure_native_io.mailbox]: selective receive requires the actor mailbox"
+                    .into(),
+            );
+        }
+        Ok(())
     }
 
     /// Returns the runtime value type accepted by this wait.
@@ -89,6 +104,7 @@ impl PureNativeIoWait {
             owner: self.owner,
             request_id: self.request_id,
             continuation_id: self.continuation_id,
+            action: self.action,
             boundary_type: self.boundary_type.clone(),
         }
     }
@@ -117,7 +133,7 @@ impl PureNativeIoWait {
                 expected.continuation_id
             ));
         }
-        Ok(())
+        self.require_external_receive()
     }
 }
 

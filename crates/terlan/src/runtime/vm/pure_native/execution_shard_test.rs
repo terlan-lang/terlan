@@ -395,88 +395,9 @@ fn cancelled_non_request_call_preserves_independent_child_lifetime() {
     shard.finish_completed_call(child).unwrap();
 }
 
-/// Typed external-I/O backend used to test generation-fenced completions.
-#[derive(Debug, Default)]
-struct TypedIoEpochBackend;
-
-impl NativeImageBackend for TypedIoEpochBackend {
-    fn call_frame(
-        &mut self,
-        context: &mut crate::runtime::vm::pure_native::PureNativeExecutionContext<'_>,
-        request_id: u64,
-        _export_id: u64,
-        _args: &[ReplValue],
-    ) -> Result<TvmControlFrame, String> {
-        Ok(TvmControlFrame::Transition {
-            request_id,
-            owner_id: context.owner_id(),
-            continuation_id: 31,
-            operation: TvmTransitionOperation::Receive,
-            arguments: TvmBoundaryType::Int.transition_words().to_vec(),
-            values: Vec::new(),
-        })
-    }
-
-    fn resume_frame(
-        &mut self,
-        context: &mut crate::runtime::vm::pure_native::PureNativeExecutionContext<'_>,
-        request_id: u64,
-        continuation_id: u64,
-        values: Vec<i64>,
-    ) -> Result<TvmControlFrame, String> {
-        if continuation_id != 31 || values != [42] {
-            return Err("unexpected typed I/O resume".to_string());
-        }
-        Ok(TvmControlFrame::Success {
-            request_id,
-            owner_id: context.owner_id(),
-            value: 1,
-        })
-    }
-
-    fn shutdown(&mut self) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn shutdown_owner(
-        &mut self,
-        context: &mut crate::runtime::vm::pure_native::PureNativeExecutionContext<'_>,
-    ) -> Result<(), String> {
-        let owner_id = context.owner_id();
-        context.managed().release_owner(owner_id);
-        Ok(())
-    }
-
-    fn fork_box(&self) -> Result<Box<dyn NativeImageBackend>, String> {
-        Ok(Box::<Self>::default())
-    }
-}
-
-/// Creates one typed-I/O image whose local identities repeat after recovery.
-fn typed_io_epoch_boundary(image_identity: &str, digest: u8) -> PureNativeBoundary {
-    PureNativeBoundary {
-        artifact: Some(ResolvedPureArtifact {
-            image_identity: image_identity.to_string(),
-            descriptor_digest: [digest; 32],
-            exports: vec![PureNativeExportSpec {
-                id: 17,
-                module: "local.TypedIo".to_string(),
-                function: "wait".to_string(),
-                arity: 0,
-                parameters: Vec::new(),
-                result: TvmBoundaryType::Bool,
-            }],
-            continuations: vec![TvmContinuationDescriptor {
-                id: 31,
-                parameters: vec![TvmBoundaryType::Int],
-                results: vec![TvmBoundaryType::Bool],
-            }]
-            .into(),
-        }),
-        backend: Some(Box::<TypedIoEpochBackend>::default()),
-        call_cache: None,
-    }
-}
+#[path = "execution_shard_io_test.rs"]
+mod io;
+use io::typed_io_epoch_boundary;
 
 /// In-process backend that retains actor-owned state before failing a resume.
 #[derive(Debug, Default)]
