@@ -1,13 +1,13 @@
 //! VM-owned length-prefixed framing benchmark workloads.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::Serialize;
 
 use crate::runtime::vm::framing::{VmFramingError, VmInMemoryFrameReader};
 use crate::runtime::vm::tcp::VmTcpRuntime;
 
-use super::unix_timestamp_seconds;
+use super::{command_buffer, unix_timestamp_seconds, VmRuntimeError, VmRuntimeResult};
 
 /// Framing workload selected by the standalone VM benchmark command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,7 +19,7 @@ pub(super) enum BenchmarkFramingWorkload {
 }
 
 impl BenchmarkFramingWorkload {
-    pub(super) fn parse(value: &str) -> Result<Self, String> {
+    pub(super) fn parse(value: &str) -> VmRuntimeResult<Self> {
         match value {
             "roundtrip" => Ok(Self::Roundtrip),
             "truncated" => Ok(Self::Truncated),
@@ -27,7 +27,7 @@ impl BenchmarkFramingWorkload {
             "invalid-utf8" => Ok(Self::InvalidUtf8),
             _ => Err(format!(
                 "terlan-vm benchmark-in-memory-framing --workload expects `roundtrip`, `truncated`, `malformed-length`, or `invalid-utf8`, got `{value}`"
-            )),
+            ).into()),
         }
     }
 
@@ -109,9 +109,9 @@ pub(super) fn benchmark_in_memory_framing(
     iterations: usize,
     payload_bytes: usize,
     workload: BenchmarkFramingWorkload,
-) -> Result<String, String> {
+) -> VmRuntimeResult<String> {
     if iterations == 0 {
-        return Err("framing benchmark iterations must be greater than 0".to_string());
+        return Err("framing benchmark iterations must be greater than 0".into());
     }
     let durations = match workload {
         BenchmarkFramingWorkload::Roundtrip => benchmark_roundtrips(iterations, payload_bytes)?,
@@ -125,10 +125,10 @@ pub(super) fn benchmark_in_memory_framing(
             benchmark_invalid_utf8_frames(iterations, payload_bytes)?
         }
     };
-    render_report(iterations, payload_bytes, workload, &durations)
+    render_report(iterations, payload_bytes, workload, durations)
 }
 
-fn benchmark_roundtrips(iterations: usize, payload_bytes: usize) -> Result<Vec<Duration>, String> {
+fn benchmark_roundtrips(iterations: usize, payload_bytes: usize) -> VmRuntimeResult<Vec<u128>> {
     let mut tcp = VmTcpRuntime::new();
     let listener = tcp.listen("bench.framing")?;
     let client = tcp.connect("bench.framing", "benchmark.client")?;
@@ -141,7 +141,7 @@ fn benchmark_roundtrips(iterations: usize, payload_bytes: usize) -> Result<Vec<D
     let mut reader = VmInMemoryFrameReader::new(server, buffer_limit)
         .map_err(|error| format!("framing reader init failed: {error:?}"))?;
     let payload = deterministic_payload(payload_bytes);
-    let mut durations = Vec::with_capacity(iterations);
+    let mut durations = command_buffer(iterations, "reserve --iterations samples")?;
 
     for _ in 0..iterations {
         let start = Instant::now();
@@ -153,9 +153,9 @@ fn benchmark_roundtrips(iterations: usize, payload_bytes: usize) -> Result<Vec<D
             .map_err(|error| format!("framing read failed: {error:?}"))?
             .ok_or_else(|| "framing benchmark expected immediate frame".to_string())?;
         if decoded != payload {
-            return Err("framing benchmark decoded payload mismatch".to_string());
+            return Err("framing benchmark decoded payload mismatch".into());
         }
-        durations.push(start.elapsed());
+        durations.push(start.elapsed().as_nanos());
     }
     Ok(durations)
 }
@@ -163,12 +163,12 @@ fn benchmark_roundtrips(iterations: usize, payload_bytes: usize) -> Result<Vec<D
 fn benchmark_truncated_frames(
     iterations: usize,
     payload_bytes: usize,
-) -> Result<Vec<Duration>, String> {
+) -> VmRuntimeResult<Vec<u128>> {
     let payload = deterministic_payload(payload_bytes);
     let declared_len = u32::try_from(payload_bytes.saturating_add(1))
         .map_err(|_| "truncated framing payload exceeds u32 length prefix".to_string())?;
     let buffer_limit = payload_bytes.saturating_add(5).max(8);
-    let mut durations = Vec::with_capacity(iterations);
+    let mut durations = command_buffer(iterations, "reserve --iterations samples")?;
 
     for iteration in 0..iterations {
         let address = format!("bench.framing.truncated.{iteration}");
@@ -194,22 +194,22 @@ fn benchmark_truncated_frames(
             Err(failure) => failure,
             Ok(Some(_)) => {
                 return Err(
-                    "truncated framing benchmark unexpectedly decoded a complete frame".to_string(),
+                    "truncated framing benchmark unexpectedly decoded a complete frame".into(),
                 )
             }
             Ok(None) => {
                 return Err(
-                    "truncated framing benchmark remained pending after peer half-close"
-                        .to_string(),
+                    "truncated framing benchmark remained pending after peer half-close".into(),
                 )
             }
         };
         if failure != VmFramingError::FramingEof {
             return Err(format!(
                 "truncated framing benchmark expected FramingEof, got {failure:?}"
-            ));
+            )
+            .into());
         }
-        durations.push(start.elapsed());
+        durations.push(start.elapsed().as_nanos());
     }
     Ok(durations)
 }
@@ -217,11 +217,11 @@ fn benchmark_truncated_frames(
 fn benchmark_malformed_length_frames(
     iterations: usize,
     payload_bytes: usize,
-) -> Result<Vec<Duration>, String> {
+) -> VmRuntimeResult<Vec<u128>> {
     let buffer_limit = payload_bytes.saturating_add(4).max(8);
     let impossible_len = u32::try_from(buffer_limit.saturating_add(1))
         .map_err(|_| "malformed framing buffer exceeds u32 length prefix".to_string())?;
-    let mut durations = Vec::with_capacity(iterations);
+    let mut durations = command_buffer(iterations, "reserve --iterations samples")?;
 
     for iteration in 0..iterations {
         let address = format!("bench.framing.malformed.{iteration}");
@@ -246,9 +246,10 @@ fn benchmark_malformed_length_frames(
         if failure != VmFramingError::FramingOverflow {
             return Err(format!(
                 "malformed framing benchmark expected FramingOverflow, got {failure:?}"
-            ));
+            )
+            .into());
         }
-        durations.push(start.elapsed());
+        durations.push(start.elapsed().as_nanos());
     }
     Ok(durations)
 }
@@ -256,12 +257,12 @@ fn benchmark_malformed_length_frames(
 fn benchmark_invalid_utf8_frames(
     iterations: usize,
     payload_bytes: usize,
-) -> Result<Vec<Duration>, String> {
+) -> VmRuntimeResult<Vec<u128>> {
     let buffer_limit = payload_bytes.saturating_add(4).max(8);
     let invalid_len = payload_bytes.max(1);
     let mut payload = deterministic_payload(invalid_len);
     payload[0] = 0xff;
-    let mut durations = Vec::with_capacity(iterations);
+    let mut durations = command_buffer(iterations, "reserve --iterations samples")?;
 
     for iteration in 0..iterations {
         let address = format!("bench.framing.invalid-utf8.{iteration}");
@@ -285,9 +286,9 @@ fn benchmark_invalid_utf8_frames(
             .map_err(|error| format!("invalid UTF-8 frame read failed: {error:?}"))?
             .ok_or_else(|| "invalid UTF-8 frame remained pending".to_string())?;
         if std::str::from_utf8(&decoded).is_ok() {
-            return Err("invalid UTF-8 benchmark unexpectedly decoded text".to_string());
+            return Err("invalid UTF-8 benchmark unexpectedly decoded text".into());
         }
-        durations.push(start.elapsed());
+        durations.push(start.elapsed().as_nanos());
     }
     Ok(durations)
 }
@@ -302,7 +303,7 @@ fn percentile(sorted_values: &[u128], percentile: usize) -> u128 {
     if sorted_values.is_empty() {
         return 0;
     }
-    let index = ((sorted_values.len() - 1) * percentile).div_ceil(100);
+    let index = (((sorted_values.len() - 1) as u128 * percentile as u128).div_ceil(100)) as usize;
     sorted_values[index]
 }
 
@@ -310,9 +311,8 @@ fn render_report(
     iterations: usize,
     payload_bytes: usize,
     workload: BenchmarkFramingWorkload,
-    durations: &[Duration],
-) -> Result<String, String> {
-    let mut nanos = durations.iter().map(Duration::as_nanos).collect::<Vec<_>>();
+    mut nanos: Vec<u128>,
+) -> VmRuntimeResult<String> {
     nanos.sort_unstable();
     let total_ns = nanos.iter().copied().sum::<u128>();
     let measurement_name = workload.measurement_name();
@@ -354,7 +354,13 @@ fn render_report(
     };
     serde_json::to_string_pretty(&report)
         .map(|json| format!("{json}\n"))
-        .map_err(|error| format!("failed to serialize framing benchmark report: {error}"))
+        .map_err(|error| {
+            VmRuntimeError::sourced(
+                "vm.framing_report",
+                "serialize framing benchmark report",
+                error,
+            )
+        })
 }
 
 #[cfg(test)]

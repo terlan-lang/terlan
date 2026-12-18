@@ -32,5 +32,7 @@ mod managed_continuation_aot;
 mod provider_closure;
 #[path = "tvm_transition_rejection.rs"]
 mod tvm_transition_rejection;
+#[path = "vm_command_limits.rs"]
+mod vm_command_limits;
 #[path = "vm_supervision_runtime.rs"]
 mod vm_supervision_runtime;

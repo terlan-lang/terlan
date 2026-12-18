@@ -30,7 +30,7 @@ use runtime::vm::persistent_actor_store::{
     VmPersistentActorDurability, VmPersistentActorEvent, VmPersistentActorId,
     VmPersistentActorSchema, VmPersistentActorSnapshot,
 };
-use runtime::vm::ReplValue;
+use runtime::vm::{ReplValue, VmRuntimeError, VmRuntimeResult};
 
 use framing_benchmark::{benchmark_in_memory_framing, BenchmarkFramingWorkload};
 use inspection::inspect_local_vm;
@@ -52,6 +52,15 @@ use execution::*;
 #[path = "main_test.rs"]
 #[cfg(test)]
 mod main_test;
+
+/// Parseable command counts can still exceed the addressable size of a Vec.
+fn command_buffer<T>(count: usize, operation: &'static str) -> VmRuntimeResult<Vec<T>> {
+    let mut buffer = Vec::new();
+    buffer
+        .try_reserve_exact(count)
+        .map_err(|error| VmRuntimeError::sourced("vm.command_capacity", operation, error))?;
+    Ok(buffer)
+}
 
 /// Runs the standalone VM command using process arguments.
 pub fn run_from_env() -> ExitCode {

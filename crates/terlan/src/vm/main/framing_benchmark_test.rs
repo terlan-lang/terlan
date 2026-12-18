@@ -33,7 +33,7 @@ fn framing_workload_parser_rejects_unknown_names() {
         Ok(BenchmarkFramingWorkload::InvalidUtf8)
     );
     assert_eq!(
-            BenchmarkFramingWorkload::parse("overflow").expect_err("unknown workload"),
+            BenchmarkFramingWorkload::parse("overflow").expect_err("unknown workload").to_string(),
             "terlan-vm benchmark-in-memory-framing --workload expects `roundtrip`, `truncated`, `malformed-length`, or `invalid-utf8`, got `overflow`"
         );
 }

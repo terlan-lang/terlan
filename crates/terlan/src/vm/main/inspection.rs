@@ -1,7 +1,9 @@
 use super::VmInspectSubject;
 
 /// Standalone inspection cannot observe another VM until an attachment transport exists.
-pub(super) fn inspect_local_vm(subject: VmInspectSubject) -> Result<String, String> {
+pub(super) fn inspect_local_vm(
+    subject: VmInspectSubject,
+) -> crate::runtime::vm::VmRuntimeResult<String> {
     let selected = match subject {
         VmInspectSubject::Processes => "processes".to_string(),
         VmInspectSubject::Supervisors => "supervisors".to_string(),
@@ -10,7 +12,7 @@ pub(super) fn inspect_local_vm(subject: VmInspectSubject) -> Result<String, Stri
     };
     Err(format!(
         "error[vm_inspect_unavailable]: live VM inspection is not connected for {selected}; no runtime snapshot was collected"
-    ))
+    ).into())
 }
 
 // Retained renderer for the planned live inspection integration.

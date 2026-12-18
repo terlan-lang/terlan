@@ -89,7 +89,7 @@ pub(super) fn parse_run_args(args: &[String]) -> VmCommand {
 /// Builds the public persistent actor export manifest printed by the CLI.
 pub(super) fn render_persistent_actor_export_manifest(
     args: &VmPersistentActorExportCommandArgs,
-) -> Result<String, String> {
+) -> VmRuntimeResult<String> {
     let export = build_persistent_actor_export(
         VmPersistentActorExportInput {
             actor_id: &args.actor_id,
@@ -112,7 +112,7 @@ pub(super) fn render_persistent_actor_export_manifest(
 /// Builds the public persistent actor restore validation report printed by the CLI.
 pub(super) fn render_persistent_actor_restore_plan(
     args: &VmPersistentActorRestoreCommandArgs,
-) -> Result<String, String> {
+) -> VmRuntimeResult<String> {
     let export = build_persistent_actor_export(
         VmPersistentActorExportInput {
             actor_id: &args.actor_id,
@@ -178,7 +178,7 @@ struct VmPersistentActorExportInput<'a> {
 fn build_persistent_actor_export(
     args: VmPersistentActorExportInput<'_>,
     compacted: bool,
-) -> Result<VmPersistentActorExport, String> {
+) -> VmRuntimeResult<VmPersistentActorExport> {
     let actor_id = VmPersistentActorId::new(args.actor_id.to_string())?;
     let schema = VmPersistentActorSchema::new(args.schema_id.to_string(), args.schema_version)?;
     let snapshot = VmPersistentActorSnapshot::new(
@@ -193,15 +193,14 @@ fn build_persistent_actor_export(
             last_event_sequence: args.last_event_sequence,
         },
     )?;
-    let mut events = Vec::with_capacity(args.retained_event_count);
-    for offset in 0..args.retained_event_count {
-        let sequence = args
-            .last_event_sequence
-            .checked_add(offset as u64)
-            .and_then(|value| value.checked_add(1))
-            .ok_or_else(|| {
-                "error[vm_persistent_actor_export]: retained event sequence overflow".to_string()
-            })?;
+    // Validate the entire sequence before allocating or constructing any event.
+    let last = args
+        .last_event_sequence
+        .checked_add(args.retained_event_count as u64)
+        .ok_or("error[vm_persistent_actor_export]: retained event sequence overflow")?;
+    let mut events = command_buffer(args.retained_event_count, "reserve --event-count entries")?;
+    for previous in args.last_event_sequence..last {
+        let sequence = previous + 1;
         events.push(VmPersistentActorEvent::new(
             actor_id.clone(),
             schema.clone(),
@@ -361,7 +360,7 @@ pub(super) fn parse_benchmark_in_memory_framing_args(args: &[String]) -> VmComma
                 };
                 let parsed = match BenchmarkFramingWorkload::parse(value) {
                     Ok(parsed) => parsed,
-                    Err(error) => return VmCommand::Error(error),
+                    Err(error) => return VmCommand::Error(error.into()),
                 };
                 workload = parsed;
                 index += 2;
@@ -417,7 +416,7 @@ pub(super) fn run_path(
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
-) -> crate::runtime::vm::VmRuntimeResult<()> {
+) -> VmRuntimeResult<()> {
     if is_tvm_image_path(source) {
         run_tvm_image(
             source,
@@ -430,7 +429,7 @@ pub(super) fn run_path(
     } else if is_vm_artifact_path(source) {
         Err(tvm_json_runtime_removed_error(source).into())
     } else {
-        run_source_file(source, entry, result_mode, output).map_err(Into::into)
+        run_source_file(source, entry, result_mode, output)
     }
 }
 

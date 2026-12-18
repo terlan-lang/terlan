@@ -371,7 +371,7 @@ pub(super) fn parse_export_persistent_actor_args(args: &[String]) -> VmCommand {
                     "--schema-version",
                 ) {
                     Ok(value) => value,
-                    Err(message) => return VmCommand::Error(message),
+                    Err(message) => return VmCommand::Error(message.into()),
                 };
                 index += 2;
             }
@@ -399,7 +399,7 @@ pub(super) fn parse_export_persistent_actor_args(args: &[String]) -> VmCommand {
                     "--snapshot-generation",
                 ) {
                     Ok(value) => value,
-                    Err(message) => return VmCommand::Error(message),
+                    Err(message) => return VmCommand::Error(message.into()),
                 };
                 index += 2;
             }
@@ -507,7 +507,7 @@ pub(super) fn parse_restore_persistent_actor_args(args: &[String]) -> VmCommand 
                     match parse_positive_u64(value, "restore-persistent-actor", "--schema-version")
                     {
                         Ok(value) => value,
-                        Err(message) => return VmCommand::Error(message),
+                        Err(message) => return VmCommand::Error(message.into()),
                     };
                 index += 2;
             }
@@ -535,7 +535,7 @@ pub(super) fn parse_restore_persistent_actor_args(args: &[String]) -> VmCommand 
                     "--snapshot-generation",
                 ) {
                     Ok(value) => value,
-                    Err(message) => return VmCommand::Error(message),
+                    Err(message) => return VmCommand::Error(message.into()),
                 };
                 index += 2;
             }
@@ -626,12 +626,12 @@ pub(super) fn parse_restore_persistent_actor_args(args: &[String]) -> VmCommand 
     VmCommand::RestorePersistentActor { args: parsed }
 }
 
-pub(super) fn parse_positive_u64(value: &str, command: &str, flag: &str) -> Result<u64, String> {
+pub(super) fn parse_positive_u64(value: &str, command: &str, flag: &str) -> VmRuntimeResult<u64> {
     let parsed = value.parse::<u64>().map_err(|_| {
         format!("terlan-vm {command} {flag} expects a positive integer, got `{value}`")
     })?;
     if parsed == 0 {
-        return Err(format!("terlan-vm {command} {flag} must be greater than 0"));
+        return Err(format!("terlan-vm {command} {flag} must be greater than 0").into());
     }
     Ok(parsed)
 }

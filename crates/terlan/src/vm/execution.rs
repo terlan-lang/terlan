@@ -7,9 +7,9 @@ pub(super) fn run_source_file(
     entry: &str,
     result_mode: RunResultMode,
     output: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> VmRuntimeResult<()> {
     let _ = (source, entry, result_mode, output);
-    Err(aot_cutover_error("source execution"))
+    Err(aot_cutover_error("source execution").into())
 }
 
 /// Selects how the standalone VM exposes the value returned by an entrypoint.
@@ -38,14 +38,15 @@ pub(super) fn unix_timestamp_seconds() -> u64 {
         .unwrap_or(0)
 }
 
-pub(super) fn evaluate_test_result(value: ReplValue) -> Result<(), String> {
+pub(super) fn evaluate_test_result(value: ReplValue) -> VmRuntimeResult<()> {
     match value {
         ReplValue::Bool(true) => Ok(()),
-        ReplValue::Bool(false) => Err("terlan-vm test-eval failed: returned false".to_string()),
+        ReplValue::Bool(false) => Err("terlan-vm test-eval failed: returned false".into()),
         other => Err(format!(
             "terlan-vm test-eval expects Bool return, found {}",
             other.render()
-        )),
+        )
+        .into()),
     }
 }
 

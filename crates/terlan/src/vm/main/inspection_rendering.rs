@@ -7,7 +7,7 @@ use crate::vm::VmInspectSubject;
 pub(crate) fn render_inspection_subject(
     snapshot: &VmRuntimeInspectionSnapshot,
     subject: VmInspectSubject,
-) -> Result<String, String> {
+) -> crate::runtime::vm::VmRuntimeResult<String> {
     match subject {
         VmInspectSubject::Processes => Ok(render_processes(snapshot)),
         VmInspectSubject::Supervisors => Ok(render_supervisors(snapshot)),
@@ -58,7 +58,10 @@ fn render_resources(snapshot: &VmRuntimeInspectionSnapshot) -> String {
     lines.join("\n")
 }
 
-fn render_process(snapshot: &VmRuntimeInspectionSnapshot, pid: &str) -> Result<String, String> {
+fn render_process(
+    snapshot: &VmRuntimeInspectionSnapshot,
+    pid: &str,
+) -> crate::runtime::vm::VmRuntimeResult<String> {
     let process = snapshot
         .processes
         .iter()
