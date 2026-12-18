@@ -189,5 +189,18 @@ fn sql_payloads_keep_their_kind_even_when_the_text_is_a_keyword() {
         let raw = &projected[5];
         assert_eq!(raw.terminal, "sql-raw-text", "{source}");
         assert_eq!(&source[raw.span.start..raw.span.end], payload);
+
+        let ebnf = crate::ebnf_projection::project(
+            &source,
+            &["sql", "_", "true", "html"],
+            &[("@lexical:UpperIdent", "[A-Z][a-z]+")],
+        )
+        .unwrap();
+        let body = &ebnf[5];
+        assert!(
+            body.terminal.starts_with("@predicate:SQL payload"),
+            "{source}"
+        );
+        assert_eq!(&source[body.start..body.end], payload);
     }
 }

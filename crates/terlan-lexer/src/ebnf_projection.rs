@@ -235,6 +235,7 @@ pub fn project(
             "@predicate:opening brace of a nominal keyed value or pattern"
         } else {
             match token.kind {
+                TokenKind::SqlRawText => "@predicate:SQL payload with balanced braces and interpolation islands outside quoted text and nested comments",
                 _ if token.text == "_" => "_",
                 // SQL is a contextual introducer only for the balanced typed raw
                 // form; calls, bindings and declarations retain the identifier.
@@ -263,7 +264,6 @@ pub fn project(
                     ));
                 }
                 TokenKind::String => "@predicate:double-quoted text with balanced interpolation islands and backslash escapes",
-                TokenKind::SqlRawText => "@predicate:SQL payload with balanced braces and interpolation islands outside quoted text and nested comments",
                 _ => &token.text,
             }
         };
