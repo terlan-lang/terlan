@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::commands::build::vm_artifact::native_image::TestImageOptions;
+
 /// Supported backend runner for `terlc test`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TestTarget {
@@ -28,6 +30,17 @@ pub(super) struct TestArgs {
     pub(super) emit_test_result_manifest: Option<PathBuf>,
 }
 
+impl TestArgs {
+    /// Source filters select the coverage denominator. Every coverage run
+    /// must keep the actual callable entries visible to the VM.
+    pub(super) fn image_options(&self, incremental: bool) -> TestImageOptions {
+        TestImageOptions {
+            incremental,
+            declaration_coverage: self.coverage,
+        }
+    }
+}
+
 /// Parses command-local arguments for `terlc test`.
 ///
 /// Inputs:
@@ -53,7 +66,7 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
     let mut benchmark_samples = 10usize;
     let mut benchmark_tuning_seen = false;
     let mut no_run = false;
-    let mut coverage = false;
+    let mut coverage_flag = false;
     let mut coverage_threshold = None;
     let mut coverage_sources = Vec::new();
     let mut emit_test_manifest = None;
@@ -120,10 +133,10 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                 i += 2;
             }
             "--coverage" => {
-                if coverage {
+                if coverage_flag {
                     return Err("duplicate --coverage".to_string());
                 }
-                coverage = true;
+                coverage_flag = true;
                 i += 1;
             }
             "--coverage-threshold" => {
@@ -142,7 +155,6 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                 if coverage_threshold.replace(threshold).is_some() {
                     return Err("duplicate --coverage-threshold".to_string());
                 }
-                coverage = true;
                 i += 2;
             }
             "--coverage-source" => {
@@ -154,7 +166,6 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                     return Err(format!("duplicate --coverage-source: {value}"));
                 }
                 coverage_sources.push(source);
-                coverage = true;
                 i += 2;
             }
             "--emit-test-manifest" => {
@@ -200,6 +211,7 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
     if no_run && benchmark {
         return Err("--no-run cannot be combined with --bench".to_string());
     }
+    let coverage = coverage_flag || coverage_threshold.is_some() || !coverage_sources.is_empty();
     if no_run && coverage {
         return Err("--no-run cannot be combined with declaration coverage".to_string());
     }

@@ -692,10 +692,10 @@ pub(super) fn compile_serve_native_application_image_with_metadata(
     .map_err(build_error_message)
 }
 
-/// Keep explicit coverage images separate from ordinary test and build caches.
+/// Keep declaration coverage images separate from ordinary test and build caches.
 pub(crate) struct TestImageOptions {
     pub(crate) incremental: bool,
-    pub(crate) explicit_coverage: bool,
+    pub(crate) declaration_coverage: bool,
 }
 
 /// Compiles a test image by moving its complete CoreIR closure into lowering.
@@ -719,7 +719,7 @@ pub(crate) fn compile_test_native_image_owned(
         RootedNativeApplicationInput {
             roots,
             debug_inputs,
-            policy: if options.explicit_coverage {
+            policy: if options.declaration_coverage {
                 NativeCodegenPolicy::DeclarationCoverage
             } else {
                 NativeCodegenPolicy::Development

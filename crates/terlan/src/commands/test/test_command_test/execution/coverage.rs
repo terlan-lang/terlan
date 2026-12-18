@@ -237,37 +237,58 @@ fn explicit_same_project_paths_aggregate_coverage_before_threshold() {
 ///   admitting declarations from imported standard-library modules.
 #[test]
 fn standalone_test_inputs_own_their_declaration_coverage() {
-    let root = std::env::temp_dir().join(format!(
-        "terlan_standalone_coverage_test_{}_{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time")
-            .as_nanos()
-    ));
-    fs::create_dir_all(&root).expect("create standalone coverage directory");
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("tests");
+    fs::create_dir(&root).unwrap();
     let test = root.join("StandaloneCoverageTest.terl");
+    // Ordinary lowering can erase both of these forwarders. Warming the
+    // normal image must not make their calls invisible to either test path.
     fs::write(
         &test,
-        "module tests.StandaloneCoverageTest.\n\npub increment(value: Int): Int ->\n    value + 1.\n\n@test\npub standalone_declarations_are_covered(): Bool ->\n    increment(1) == 2.\n",
+        r#"module tests.StandaloneCoverageTest.
+
+identity(value: Int): Int -> value.
+forward(value: Int): Int -> identity(value).
+
+pub increment(value: Int): Int -> value + 1.
+
+@test
+pub standalone_declarations_are_covered(): Bool -> increment(forward(1)) == 2.
+"#,
     )
-    .expect("write standalone coverage test");
-
-    let coverage_args = |path: &std::path::Path| CliCommand {
-        verb: Some("test".to_string()),
-        args: vec![
-            path.to_string_lossy().into_owned(),
-            "--coverage".to_string(),
-            "--coverage-threshold".to_string(),
-            "100".to_string(),
-        ],
+    .unwrap();
+    let execute = |path: &std::path::Path, flags: &[&str]| {
+        let mut args = vec![path.display().to_string()];
+        args.extend(flags.iter().map(|flag| flag.to_string()));
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState {
+                out_dir: dir.path().join("out"),
+                cache_dir: Some(dir.path().join("cache")),
+                ..CliState::default()
+            },
+        )
     };
-    let file_result = run(coverage_args(&test), CliState::default());
-    let directory_result = run(coverage_args(&root), CliState::default());
-    let _ = fs::remove_dir_all(&root);
-
-    assert_eq!(file_result, ExitCode::SUCCESS);
-    assert_eq!(directory_result, ExitCode::SUCCESS);
+    assert_eq!(execute(&test, &[]), ExitCode::SUCCESS);
+    assert_eq!(
+        execute(&test, &["--coverage-threshold", "100"]),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(
+        execute(&root, &["--coverage", "--coverage-threshold", "100"]),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(
+        execute(&test, &["--coverage-threshold", "100", "--coverage"]),
+        ExitCode::SUCCESS
+    );
+    assert_eq!(
+        execute(&test, &["--coverage", "--coverage"]),
+        ExitCode::from(2)
+    );
 }
 
 /// Verifies unrelated standalone directories remain separate native suites.

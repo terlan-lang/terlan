@@ -22,9 +22,7 @@ use super::style::TestOutputStyle;
 use super::vm_runner::run_discovered_terlan_vm_tests;
 use super::wasm::run_wasm_tests;
 use crate::commands::build::vm_artifact::native_debug::NativeDebugInput;
-use crate::commands::build::vm_artifact::native_image::{
-    compile_test_native_image_owned, TestImageOptions,
-};
+use crate::commands::build::vm_artifact::native_image::compile_test_native_image_owned;
 use crate::commands::dev_dependencies;
 use crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic;
 use crate::terlan_typeck::{CoreImportKind, CoreModule};
@@ -474,10 +472,7 @@ pub(super) fn run_terlan_vm_test_file(
             application_cores,
             &test_roots,
             &debug_inputs,
-            TestImageOptions {
-                incremental: state.incremental,
-                explicit_coverage: !args.coverage_sources.is_empty(),
-            },
+            args.image_options(state.incremental),
         )
     }) {
         Ok(image) => image,

@@ -5,7 +5,7 @@
 pub(crate) enum NativeCodegenPolicy {
     /// Fast code generation with independently reusable module objects.
     Development,
-    /// Preserve source calls when the caller requested explicit declaration coverage.
+    /// Preserve source calls when the caller requested declaration coverage.
     DeclarationCoverage,
     /// Speed-optimized generated code with modular units for live serving.
     Serve,

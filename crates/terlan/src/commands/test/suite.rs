@@ -25,9 +25,7 @@ use super::project_context::{
 use super::style::TestOutputStyle;
 use super::vm_runner::run_discovered_terlan_vm_tests;
 use crate::commands::build::vm_artifact::native_debug::NativeDebugInput;
-use crate::commands::build::vm_artifact::native_image::{
-    compile_test_native_image_owned, TestImageOptions,
-};
+use crate::commands::build::vm_artifact::native_image::compile_test_native_image_owned;
 use crate::validation::target_profile::TargetProfile;
 use crate::CliState;
 
@@ -706,10 +704,7 @@ fn run_terlan_vm_test_file_group(
                 image_cores,
                 &test_roots,
                 &debug_inputs,
-                TestImageOptions {
-                    incremental: true,
-                    explicit_coverage: !args.coverage_sources.is_empty(),
-                },
+                args.image_options(true),
             )
         }) {
             Ok(image) => image,
