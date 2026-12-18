@@ -1,7 +1,6 @@
 //! Scalar `Case` elimination before NativeIR admission.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::collections::HashSet;
 
 mod binding_steps;
 mod eager_operands;
@@ -31,8 +30,6 @@ struct ScalarPatternPlan {
 struct ScalarCaseLowerer {
     /// Next compiler-generated scrutinee identity.
     scrutinee_ordinal: u64,
-    /// Checked local return types used to preserve structured case joins.
-    function_core_types: super::NativeFunctionCoreTypes,
 }
 
 /// Eliminates supported scalar `Case` expressions from one CoreIR module.
@@ -41,23 +38,8 @@ struct ScalarCaseLowerer {
 /// clauses become existing `If` control flow, while pattern captures are
 /// introduced independently around guards and selected bodies.
 pub(super) fn lower_scalar_cases(core: &mut CoreModule) -> Result<(), String> {
-    let mut function_core_types = HashMap::new();
-    for function in &core.functions {
-        let Some(return_type) = &function.core_return_type else {
-            continue;
-        };
-        function_core_types.insert(
-            (function.name.clone(), function.arity),
-            Arc::new(return_type.clone()),
-        );
-        function_core_types.insert(
-            (format!("{}.{}", core.module, function.name), function.arity),
-            Arc::new(return_type.clone()),
-        );
-    }
     let mut lowerer = ScalarCaseLowerer {
         scrutinee_ordinal: 0,
-        function_core_types,
     };
     for function in &mut core.functions {
         lowerer.normalize_function_head(function)?;
@@ -177,114 +159,6 @@ impl ScalarCaseLowerer {
                 let normalized = self.normalize_let_bindings(bindings, body, case_depth)?;
                 return self.rewrite(&normalized, case_depth);
             }
-
-            // A retained structured case is control flow, not an eager scalar
-            // value. Carry the lexical continuation into every selected arm
-            // so a suspending arm can compose with transitions that follow
-            // the binding. This is the CoreIR form of bind associativity:
-            //
-            //     let value = case subject { pattern -> selected };
-            //     continuation(value)
-            //
-            // becomes:
-            //
-            //     case subject {
-            //         pattern -> let value = selected; continuation(value)
-            //     }
-            //
-            // Only the selected arm executes, so source evaluation order and
-            // cleanup behavior are preserved. Scalar cases have already been
-            // eliminated into `If`; this route therefore owns the structured
-            // constructor/record/list cases retained for NativeIR lowering.
-            let rewritten_bindings = bindings
-                .iter()
-                .map(|binding| {
-                    Ok(CoreLetBinding {
-                        pattern: binding.pattern.clone(),
-                        value: self.rewrite(&binding.value, case_depth)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            let rewritten_body = self.rewrite(body, case_depth)?;
-            if let Some(binding_index) = rewritten_bindings
-                .iter()
-                .position(|binding| matches!(binding.value, CoreExpr::Case { .. }))
-            {
-                let selected_binding = &rewritten_bindings[binding_index];
-                let identity_continuation = binding_index + 1 == rewritten_bindings.len()
-                    && matches!(
-                        (&selected_binding.pattern, &rewritten_body),
-                        (CorePattern::Var(binding), CoreExpr::Var(result)) if binding == result
-                    );
-                if !identity_continuation {
-                    if case_depth >= MAX_SCALAR_CASE_DEPTH {
-                        return Err(format!(
-                            "error[native_ir.case_continuation_depth]: structured case continuation nesting exceeds {MAX_SCALAR_CASE_DEPTH} expressions"
-                        ));
-                    }
-                    let CoreExpr::Case {
-                        scrutinee,
-                        mut clauses,
-                    } = selected_binding.value.clone()
-                    else {
-                        unreachable!("structured case binding selected by match predicate")
-                    };
-                    let result_core_type = super::structured_case::core_expr_type(
-                        &CoreExpr::Case {
-                            scrutinee: scrutinee.clone(),
-                            clauses: clauses.clone(),
-                        },
-                        &HashMap::new(),
-                        &self.function_core_types,
-                    );
-                    // Distributing a continuation without the checked join
-                    // type narrows each lexical binding to its selected
-                    // constructor variant (`Some[T]` or `None`). A later use
-                    // then cannot safely recover the original `Option[T]`
-                    // identity. Retain the ordinary let/case boundary when
-                    // the normalizer lacks enough lexical evidence; structured
-                    // lowering already evaluates that case exactly once.
-                    let Some(result_core_type) = result_core_type else {
-                        return Ok(CoreExpr::Let {
-                            bindings: rewritten_bindings,
-                            body: Box::new(rewritten_body),
-                        });
-                    };
-                    let remaining = rewritten_bindings[binding_index + 1..].to_vec();
-                    for clause in &mut clauses {
-                        let mut continuation_bindings = Vec::with_capacity(1 + remaining.len());
-                        continuation_bindings.push(CoreLetBinding {
-                            pattern: selected_binding.pattern.clone(),
-                            value: contextualize_control_result(
-                                clause.body.clone(),
-                                &result_core_type,
-                            ),
-                        });
-                        continuation_bindings.extend(remaining.clone());
-                        clause.body = self.rewrite(
-                            &CoreExpr::Let {
-                                bindings: continuation_bindings,
-                                body: Box::new(rewritten_body.clone()),
-                            },
-                            case_depth + 1,
-                        )?;
-                    }
-                    let distributed = CoreExpr::Case { scrutinee, clauses };
-                    let prefix = rewritten_bindings[..binding_index].to_vec();
-                    return Ok(if prefix.is_empty() {
-                        distributed
-                    } else {
-                        CoreExpr::Let {
-                            bindings: prefix,
-                            body: Box::new(distributed),
-                        }
-                    });
-                }
-            }
-            return Ok(CoreExpr::Let {
-                bindings: rewritten_bindings,
-                body: Box::new(rewritten_body),
-            });
         }
         if let CoreExpr::Lam {
             params,
@@ -468,6 +342,10 @@ impl ScalarCaseLowerer {
                 }
                 self.rewrite_many(guards, case_depth)?;
             }
+            // A case initializer joins at the binding. Moving its lexical
+            // suffix into every arm duplicates all remaining effects and
+            // grows exponentially for a sequence of independent cases.
+            // Suspending bindings already have a shared join continuation.
             CoreExpr::Let { bindings, body } => {
                 for binding in bindings {
                     binding.value = self.rewrite(&binding.value, case_depth)?;

@@ -752,18 +752,8 @@ pub evaluate(): Bool ->
         .expect("emit sequential suspending case object");
 }
 
-/// Verifies a structured case carries its lexical suffix into each arm.
-///
-/// Inputs:
-/// - A suspending wrapper selected from one `Result` constructor arm.
-/// - A later native cleanup transition after the case-valued binding.
-///
-/// Output:
-/// - The source lowers through NativeIR and native object emission.
-///
-/// Transformation:
-/// - Proves structured control distributes the later continuation into the
-///   selected arm, allowing the wrapper suspension and cleanup to compose.
+/// A suspending wrapper in one arm must rejoin the shared cleanup
+/// with the same result type as the direct arm.
 #[test]
 fn structured_case_value_composes_suspending_wrapper_with_later_cleanup() {
     let syntax = parse_module_as_syntax_output(

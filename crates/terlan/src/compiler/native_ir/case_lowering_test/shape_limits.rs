@@ -140,3 +140,38 @@ fn grouped_literals_lower_iteratively_with_structured_steps() {
     }
     assert_eq!(*cursor, step(CoreExpr::Int(42)));
 }
+
+/// Each read and the final cleanup must have a single owner even after
+/// both application passes have visited the case-valued bindings.
+#[test]
+fn sequential_structured_cases_share_their_lexical_suffix() {
+    let source = r#"
+module case_sequence.
+pub type Hit = {Atom["hit"], value: Int}.
+pub type Miss = Atom["miss"].
+pub type Lookup = Hit | Miss.
+@compiler.native {probe.read}
+read(): Lookup.
+@compiler.native {probe.finish}
+finish(): Bool.
+pub evaluate(): Bool ->
+"#;
+    let mut source = source.to_string();
+    for index in 0..8 {
+        source.push_str(&format!(
+            "    let found{index} = case read() {{ Hit(_) -> true; Miss -> false }};\n"
+        ));
+    }
+    source.push_str("    finish().\n");
+    let mut module = core(&source);
+    let reads = [("read".to_string(), 0)].into_iter().collect();
+    let finish = [("finish".to_string(), 0)].into_iter().collect();
+    for _ in 0..2 {
+        lower_scalar_cases(&mut module).expect("normalize sequential cases");
+        let body = function_body_mut(&mut module, "evaluate");
+        use super::super::call_composition::suspending_call_count;
+        assert_eq!(suspending_call_count(body, &reads), 8);
+        assert_eq!(suspending_call_count(body, &finish), 1);
+    }
+    super::NativeModule::lower_application(&[&module]).expect("lower shared joins");
+}
