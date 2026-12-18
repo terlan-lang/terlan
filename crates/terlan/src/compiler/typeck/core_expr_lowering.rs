@@ -1,6 +1,4 @@
-use super::core_intrinsic_lowering::{
-    core_intrinsic_call_expr_from_syntax, core_intrinsic_expr_from_parts,
-};
+use super::core_intrinsic_lowering::{core_intrinsic_call_expr_from_syntax, core_primitive_expr};
 use super::core_pattern_lowering::{core_pattern_from_syntax, core_patterns_from_syntax_slice};
 use super::core_sql_lowering::sql_query_core_expr_from_syntax;
 use super::*;
@@ -326,10 +324,10 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
                     .collect::<Option<Vec<_>>>()?,
             });
         }
-        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), false, false),
-        CapturedReceiverCall::Overload(checked, order) => (checked, order, false, false),
-        CapturedReceiverCall::Mutable(checked, order) => (checked, order, false, true),
-        CapturedReceiverCall::Primitive(checked, order) => (checked, order, true, false),
+        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), None, false),
+        CapturedReceiverCall::Overload(checked, order) => (checked, order, None, false),
+        CapturedReceiverCall::Mutable(checked, order, id) => (checked, order, id, true),
+        CapturedReceiverCall::Primitive(checked, order, id) => (checked, order, Some(id), false),
         CapturedReceiverCall::Indexed(mut call) => {
             let (receiver, key) = if callee.kind == SyntaxExprKind::FieldAccess {
                 let [key] = arguments else {
@@ -437,16 +435,16 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
         }
         args.insert(slot, core_expr_from_syntax(&default)?);
     }
-    let call = if primitive {
-        core_intrinsic_expr_from_parts(&checked.module, &checked.function, args, expr.span.into())?
-    } else if mutable {
-        if args.is_empty() {
-            return None;
-        }
+    let call = if mutable {
+        let method = if primitive.is_some() {
+            checked.function.clone()
+        } else {
+            callee.text.clone()?
+        };
         let receiver = args.remove(0);
         CoreExpr::MutableReceiverCall {
             receiver: Box::new(receiver),
-            method: callee.text.clone()?,
+            method,
             target: Some(CoreCallableIdentity {
                 module: checked.module,
                 function: checked.function,
@@ -455,6 +453,8 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
             args,
             effects: super::core_intrinsic_lowering::core_receiver_mutation_effect_set(),
         }
+    } else if let Some(id) = primitive {
+        core_primitive_expr(id, args, expr.span.into())
     } else {
         CoreExpr::RemoteCall {
             type_args: checked.type_arguments,

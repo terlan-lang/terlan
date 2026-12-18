@@ -95,11 +95,10 @@ create(excluded_identity: String, ttl_seconds: Int): String ->
  */
 allocate(excluded_identity: String, ttl_seconds: Int, rotating: Bool, attempts: Int): String ->
     if {
-        attempts == 0 -> Effect.run(
-            Effect.fail[String, String](
-                "error[http.session.identity_collision]: could not allocate a distinct session identity",
-            ),
-        );
+        attempts == 0 -> Effect.fail[String, String](
+            "error[http.session.identity_collision]: could not allocate a distinct session identity",
+        )
+            .run();
         _ -> let identity = candidate(32);
         let accepted =
             if {

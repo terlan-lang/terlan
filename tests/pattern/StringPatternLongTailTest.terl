@@ -18,7 +18,8 @@ pub route_like_case_capture_matches_request_path(): Bool ->
 @test
 pub path_like_let_capture_binds_file_parts(): Bool ->
     case "assets/docs/readme.txt" {
-        "assets/${bucket}/${file}.txt" -> assert_equal("docs/readme", bucket + "/" + file)
+        "assets/${bucket}/${file}.txt" -> assert_equal("docs/readme", bucket + "/" + file);
+        _ -> false
     }.
 
 @test

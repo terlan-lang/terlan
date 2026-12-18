@@ -2,6 +2,7 @@
   "schema": "terlan.language-feature-coverage.v1",
   "positive_test_files": [
     "tests/language/LanguageFeatureCoverageTest.terl",
+    "tests/language/ReceiverDispatchTest.terl",
     "tests/operator/OperatorCoverageTest.terl",
     "tests/pattern/PatternMatchingTest.terl",
     "tests/comparison/ComparisonTest.terl",
@@ -438,7 +439,7 @@
       "js": "partial",
       "lsp": "supported",
       "diagnostic": null,
-      "positive_tests": ["receiver_methods_execute"],
+      "positive_tests": ["receiver_methods_execute", "checked_receivers_keep_their_provider", "collection_receivers_keep_lexical_writeback"],
       "adversarial_tests": [],
       "source_fragments": [
         "crates/terlan/src/compiler/syntax/parse_tree.rs::pub struct MethodDecl",

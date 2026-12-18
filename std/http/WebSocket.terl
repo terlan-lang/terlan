@@ -182,7 +182,7 @@ append_policy(endpoint: Endpoint, policy: Policy): Endpoint ->
     Endpoint {
         max_pending_frames: endpoint.max_pending_frames,
         max_frame_bytes: endpoint.max_frame_bytes,
-        #policies: List.concat(endpoint.#policies, [policy]),
+        #policies: endpoint.#policies.concat([policy]),
     }.
 
 /**
@@ -317,7 +317,7 @@ pub (endpoint: Endpoint) restorable_stateful_paired_callbacks(
                     first_player,
                     second_player,
                 ),
-            (sequence: Int) -> room_prefix + Int.to_string(sequence),
+            (sequence: Int) -> room_prefix + sequence.to_string(),
             retention_ms,
             retained_room_capacity,
             matched_delivery(matched),

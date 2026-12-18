@@ -9,11 +9,8 @@ use crate::terlan_syntax::{
 
 use super::signature_loading::TypeResolutionEnvironment;
 use super::{
-    collect_local_syntax_struct_fields, expand_imported_aliases_except_named,
-    normalize_trait_type_text, normalize_type_param_name, parse_generic_bounds,
-    parse_structural_implication_bounds, parse_type_expr, qualify_type_names,
-    source_imported_module_names, FunctionBound, FunctionScheme, InterfaceSignatureContext,
-    QualifiedTypeName, Type, TypeAlias, TypeVarId,
+    collect_local_syntax_struct_fields, normalize_trait_type_text, source_imported_module_names,
+    FunctionScheme, InterfaceSignatureContext, QualifiedTypeName, Type, TypeAlias,
 };
 
 /// Receiver-method candidate used by expression dispatch.
@@ -717,33 +714,18 @@ fn receiver_method_dispatch_signature(
     pure: bool,
     environment: TypeResolutionEnvironment<'_>,
 ) -> Option<ReceiverMethodDispatchSignature> {
-    let TypeResolutionEnvironment {
-        alias_names,
-        imported_type_names,
-        imported_type_aliases,
-        local_aliases,
-    } = environment;
-    let mut vars = HashMap::new();
-    let mut next_var: TypeVarId = 0;
-    for param in generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
-
-    let receiver_type = parse_type_expr(
-        &receiver.annotation.text,
-        alias_names,
-        &mut vars,
-        &mut next_var,
+    let annotations = std::iter::once(receiver)
+        .chain(params)
+        .map(|param| param.annotation.text.clone())
+        .collect::<Vec<_>>();
+    let mut scheme = super::signature_loading::function_decl_to_scheme(
+        &annotations,
+        &return_type.text,
+        generic_params,
+        generic_bounds,
+        environment,
     )?;
-    let receiver_type = expand_imported_aliases_except_named(
-        &receiver_type,
-        imported_type_aliases,
-        imported_type_names,
-        local_aliases,
-    );
-    let receiver_type = qualify_type_names(&receiver_type, imported_type_names);
-
+    let receiver_type = scheme.params.remove(0);
     let param_names = params
         .iter()
         .map(|param| param.name.clone())
@@ -752,72 +734,12 @@ fn receiver_method_dispatch_signature(
         .iter()
         .map(|param| param.default.clone().map(std::sync::Arc::new))
         .collect::<Vec<_>>();
-    let params = params
-        .iter()
-        .map(|param| {
-            let parsed = parse_type_expr(
-                &param.annotation.text,
-                alias_names,
-                &mut vars,
-                &mut next_var,
-            )?;
-            let parsed = expand_imported_aliases_except_named(
-                &parsed,
-                imported_type_aliases,
-                imported_type_names,
-                local_aliases,
-            );
-            Some(qualify_type_names(&parsed, imported_type_names))
-        })
-        .collect::<Option<Vec<_>>>()?;
-
-    let ret = parse_type_expr(&return_type.text, alias_names, &mut vars, &mut next_var)?;
-    let ret = expand_imported_aliases_except_named(
-        &ret,
-        imported_type_aliases,
-        imported_type_names,
-        local_aliases,
-    );
-    let ret = qualify_type_names(&ret, imported_type_names);
-
-    let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names)?;
-    parsed_bounds.extend(parse_structural_implication_bounds(
-        generic_params,
-        &vars,
-        alias_names,
-    )?);
-    let bounds = parsed_bounds
-        .into_iter()
-        .map(|bound| FunctionBound {
-            trait_name: bound.trait_name,
-            trait_args: bound
-                .trait_args
-                .into_iter()
-                .map(|arg| {
-                    let arg = expand_imported_aliases_except_named(
-                        &arg,
-                        imported_type_aliases,
-                        imported_type_names,
-                        local_aliases,
-                    );
-                    qualify_type_names(&arg, imported_type_names)
-                })
-                .collect(),
-        })
-        .collect();
-
     Some(ReceiverMethodDispatchSignature {
         imported_from: None,
         source_name: None,
         overload: None,
         receiver_type,
-        scheme: FunctionScheme {
-            skip_inference: Vec::new(),
-            params,
-            ret,
-            generic_params: generic_params.to_vec(),
-            bounds,
-        },
+        scheme,
         param_names,
         param_defaults,
         receiver_mutable: receiver.is_mutable,

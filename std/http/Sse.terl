@@ -97,7 +97,7 @@ append_source(endpoint: Endpoint, source: EventSource): Endpoint ->
         keep_alive_ms: endpoint.keep_alive_ms,
         #response_headers: endpoint.#response_headers,
         #callbacks: endpoint.#callbacks,
-        #producers: List.concat(endpoint.#producers, [source]),
+        #producers: endpoint.#producers.concat([source]),
     }.
 
 /**
@@ -153,7 +153,7 @@ pub (endpoint: Endpoint) callbacks(
         max_event_bytes: endpoint.max_event_bytes,
         keep_alive_ms: endpoint.keep_alive_ms,
         #response_headers: endpoint.#response_headers,
-        #callbacks: List.concat(endpoint.#callbacks, [configured]),
+        #callbacks: endpoint.#callbacks.concat([configured]),
         #producers: endpoint.#producers,
     }.
 

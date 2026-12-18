@@ -185,24 +185,80 @@ pub(super) fn receiver_call_target<'a>(
     base.map(|target| (target, 0))
 }
 
+/// A checked collection operation can be reached through a transparent alias.
+/// Resolve only the representation needed for the built-in operation. Keep
+/// nominal receiver identity intact for user methods and opaque declarations.
+pub(super) fn collection_command_type(
+    mut receiver: CoreType,
+    method: &str,
+    arity: usize,
+    types: &NominalTypes,
+) -> CoreType {
+    use crate::compiler::native_ir::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic;
+    let mut seen = std::collections::HashSet::new();
+    while typed_receiver_intrinsic(&receiver, method, arity).is_none() {
+        let owner = match &receiver {
+            CoreType::Named(owner)
+            | CoreType::Apply {
+                constructor: owner, ..
+            } => owner,
+            _ => break,
+        };
+        if !seen.insert(owner.clone()) || types.get(owner).is_none_or(|ty| ty.opaque) {
+            break;
+        }
+        let Some(body) = receiver_storage_type(&receiver, types) else {
+            break;
+        };
+        receiver = body;
+    }
+    receiver
+}
+
 /// Validates one provider selected by type checking without re-resolving it.
 pub(super) fn checked_receiver_call_target<'a>(
     identity: &crate::terlan_typeck::CoreCallableIdentity,
     source_method: &str,
     args: &[CoreExpr],
-    receiver_type: &CoreType,
+    receiver_type: &mut CoreType,
     targets: &'a ReceiverTargets,
-) -> Option<(&'a ReceiverTarget, usize)> {
+    types: &NominalTypes,
+) -> Result<Option<(&'a ReceiverTarget, usize)>, String> {
+    use crate::compiler::native_ir::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic;
+    use crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic;
+
+    let arity = args.len() + 1;
+    let mismatch = |receiver_type: &CoreType| {
+        format!(
+            "error[native_ir.checked_receiver_target]: `{}.{}/{arity}` no longer matches its checked receiver type `{receiver_type:?}`",
+            identity.module, identity.function,
+        )
+    };
+    // Collection mutations keep their lexical place until writeback. Their
+    // checked provider names a built-in operation, with no application body.
+    if let Some(id) = core_primitive_intrinsic(&identity.module, &identity.function, arity) {
+        let storage = collection_command_type(receiver_type.clone(), source_method, arity, types);
+        if !typed_receiver_intrinsic(&storage, source_method, arity)
+            .is_some_and(|(typed, _)| typed == id && super::intrinsic_receiver_command(&typed))
+        {
+            return Err(mismatch(receiver_type));
+        }
+        *receiver_type = storage;
+        return Ok(None);
+    }
     let mut matching = targets
-        .get(&(source_method.to_string(), args.len() + 1))?
-        .iter()
+        .get(&(source_method.to_string(), arity))
+        .into_iter()
+        .flatten()
         .filter(|target| {
             target.module == identity.module
                 && target.function == identity.function
                 && receiver_matches(target, receiver_type)
         });
-    let target = matching.next()?;
-    matching.next().is_none().then_some((target, 0))
+    match (matching.next(), matching.next()) {
+        (Some(target), None) => Ok(Some((target, 0))),
+        _ => Err(mismatch(receiver_type)),
+    }
 }
 
 pub(super) fn seed_receiver_callbacks(

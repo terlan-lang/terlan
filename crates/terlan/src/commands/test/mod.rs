@@ -5,6 +5,8 @@ mod batch;
 mod coverage;
 mod discovery;
 mod execution;
+#[cfg(test)]
+mod language_feature_full_coverage_test;
 mod manifest;
 mod manifest_evidence;
 #[cfg(test)]

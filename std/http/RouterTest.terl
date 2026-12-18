@@ -45,16 +45,16 @@ pub users(router: Router): Router ->
     router.use(require_user).get("/:id", home).
 
 pub sample_router(): Router ->
-    let router = Router.get(Router(), "/", home);
-    let router_2 = Router.map_response(router, add_response_context);
-    let router_3 = Router.options(router_2, "/", home);
-    let router_4 = Router.overload(router_3, Atom["reject"], 64);
-    let router_5 = Router.lifecycle(router_4, lifecycle_policy);
-    let router_6 = Router.sse(router_5, "/events", Sse.endpoint_with_keep_alive(16, 4_096, 15_000));
-    let router_7 = Router.websocket(router_6, "/socket", WebSocket.endpoint(16, 4_096));
-    let router_8 = Router.group(router_7, "/users", users);
-    let router_9 = Router.fallback(router_8, not_found);
-    Router.error(router_9, render_error).
+    let router = Router().get("/", home);
+    let router_2 = router.map_response(add_response_context);
+    let router_3 = router_2.options("/", home);
+    let router_4 = router_3.overload(Atom["reject"], 64);
+    let router_5 = router_4.lifecycle(lifecycle_policy);
+    let router_6 = router_5.sse("/events", Sse.endpoint_with_keep_alive(16, 4_096, 15_000));
+    let router_7 = router_6.websocket("/socket", WebSocket.endpoint(16, 4_096));
+    let router_8 = router_7.group("/users", users);
+    let router_9 = router_8.fallback(not_found);
+    router_9.error(render_error).
 
 @test
 pub router_builder_records_route_group_fallback_and_error_steps(): Bool ->

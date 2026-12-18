@@ -305,14 +305,6 @@ pub(super) fn infer_syntax_receiver_method_call(
                     crate::terlan_typeck::checked_receiver_calls::used_provider(provider);
                 }
                 let adapters = adapted.map_or_else(Default::default, |adapted| adapted.adapters);
-                let primitive_provider = candidate.imported_from.as_deref().is_some_and(|module| {
-                    crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
-                        module,
-                        candidate.source_name.as_deref().unwrap_or(method),
-                        arg_types.len() + 1,
-                    )
-                    .is_some()
-                });
                 let function = candidate
                     .overload
                     .as_ref()
@@ -324,88 +316,41 @@ pub(super) fn infer_syntax_receiver_method_call(
                             && expr.arg_names.iter().any(Option::is_some))
                         .then_some(method)
                     });
-                if let Some(function) = function {
-                    if primitive_provider && candidate.source_name.is_none() {
+                if function.is_none() {
+                    if let Some(result) = projected_result {
                         *subst = trial_subst;
+                        return Some(result);
+                    }
+                    if let Some(ty) = infer_fixed_key_method(
+                        expr,
+                        method,
+                        candidate,
+                        receiver_type,
+                        &effective_arg_types,
+                        ctx,
+                        subst,
+                    ) {
                         return Some(ty);
                     }
-                    let Some(call) = checked_receiver_overload(
-                        expr,
-                        candidate,
-                        function,
-                        arg_types,
-                        ctx,
-                        &trial_subst,
-                    ) else {
-                        errors.push(format!("cannot lower receiver overload `{method}`"));
-                        return Some(Type::Dynamic);
-                    };
-                    if candidate.receiver_mutable {
-                        crate::terlan_typeck::checked_receiver_calls::record_mutable(
-                            expr,
-                            Some(call),
-                        );
-                    } else if primitive_provider {
-                        crate::terlan_typeck::checked_receiver_calls::record_primitive(
-                            expr,
-                            Some(call),
-                        );
-                    } else {
-                        crate::terlan_typeck::checked_receiver_calls::record_overload(
-                            expr,
-                            Some(call),
-                        );
-                    }
-                    crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
-                        expr, adapters,
-                    );
-                    *subst = trial_subst;
-                    return Some(ty);
                 }
-                if let Some(result) = projected_result {
-                    *subst = trial_subst;
-                    return Some(result);
-                }
-                if let Some(ty) = infer_fixed_key_method(
+                let call = checked_receiver_overload(
                     expr,
-                    method,
                     candidate,
-                    receiver_type,
-                    &effective_arg_types,
+                    function.unwrap_or(method),
+                    arg_types,
                     ctx,
-                    subst,
-                ) {
-                    return Some(ty);
-                }
-                // Mutable receivers must remain `MutableReceiverCall` nodes so
-                // lowering can write the updated collection back to its
-                // lexical binding. Encoding them as ordinary remote-call
-                // overloads preserves the provider but silently drops the
-                // mutation.
-                // Primitive std receivers must also remain unrecorded here:
-                // CoreIR lowering replaces them with closed intrinsic IDs.
-                // Recording `std.core.String.length`, for example, would
-                // retain a remote call that JS and Rust emitters cannot lower.
-                let retained_provider = if !primitive_provider {
-                    checked_receiver_overload(expr, candidate, method, arg_types, ctx, &trial_subst)
-                        .map(|call| {
-                            if candidate.receiver_mutable {
-                                crate::terlan_typeck::checked_receiver_calls::record_mutable(
-                                    expr,
-                                    Some(call),
-                                );
-                            } else {
-                                crate::terlan_typeck::checked_receiver_calls::record_overload(
-                                    expr,
-                                    Some(call),
-                                );
-                            }
-                        })
-                        .is_some()
-                } else {
-                    false
-                };
-                if has_overloads && !retained_provider {
+                    &trial_subst,
+                );
+                if let Some(call) = call {
+                    crate::terlan_typeck::checked_receiver_calls::record_resolved(
+                        expr,
+                        call,
+                        candidate.receiver_mutable,
+                    );
+                } else if function.is_some() {
+                    errors.push(format!("cannot lower receiver overload `{method}`"));
+                    return Some(Type::Dynamic);
+                } else if has_overloads {
                     crate::terlan_typeck::checked_receiver_calls::record_overload(expr, None);
                 }
                 crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
@@ -940,9 +885,10 @@ pub(super) fn infer_syntax_primitive_receiver_method_call(
                     }
                 }
             }
-            crate::terlan_typeck::checked_receiver_calls::record_primitive(
+            crate::terlan_typeck::checked_receiver_calls::record_resolved(
                 expr,
-                Some((call, order)),
+                (call, order),
+                false,
             );
             Some(ty)
         })

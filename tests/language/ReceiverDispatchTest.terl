@@ -1,0 +1,35 @@
+module tests.language.ReceiverDispatchTest.
+
+import std.collections.List.
+import std.core.Effect.
+import std.core.Effect.{run as execute}.
+import std.test.Test.{assert_equal}.
+
+pub struct Local {
+    value: Int,
+}.
+
+pub (action: Local) run(): Int ->
+    action.value + 1.
+
+complete(action: Effect[Int]): Int ->
+    action.run().
+
+@test
+pub checked_receivers_keep_their_provider(): Bool ->
+    let local = Local {value: 6};
+    let plan = Effect.succeed(5);
+    assert_equal(7, local.run())
+        and assert_equal(5, complete(plan))
+        and assert_equal(5, plan.execute())
+        and assert_equal(Effect.run(plan), plan.run())
+        and assert_equal(11, Effect.succeed(11).run()).
+
+@test
+pub collection_receivers_keep_lexical_writeback(): Bool ->
+    let values = List(Local {value: 4});
+    let original = values;
+    values.push(Local {value: 8});
+    assert_equal(1, original.length())
+        and assert_equal(2, values.length())
+        and assert_equal(9, values[1].run()).

@@ -73,7 +73,7 @@ pub(super) fn infer_syntax_local_call(
                 .map(Vec::as_slice);
             let scheme = match checked {
                 Some([scheme]) if !symbol.receiver_method => Some(scheme.clone()),
-                _ => parse_symbol_scheme(symbol),
+                _ => local_symbol_scheme(symbol, ctx),
             };
             if let Some(scheme) = scheme {
                 let effective_arg_types = complete_defaulted_local_call_arg_types(
@@ -144,7 +144,7 @@ pub(super) fn infer_syntax_local_call(
         .local_fns
         .get(&(function_name.to_string(), effective_arg_types.len()))
     {
-        if let Some(scheme) = parse_symbol_scheme(symbol) {
+        if let Some(scheme) = local_symbol_scheme(symbol, ctx) {
             match infer_function_with_explicit_type_args(
                 &scheme,
                 Some(function_name),
@@ -180,6 +180,29 @@ pub(super) fn infer_syntax_local_call(
     }
 
     Type::Dynamic
+}
+
+/// In a direct call the first argument supplies the receiver. Use the same
+/// resolved declaration as dot syntax so aliases, bounds and linked type
+/// variables survive. HIR stores the first local declaration for each arity.
+fn local_symbol_scheme(symbol: &FunctionSymbol, ctx: &ExprInferContext) -> Option<FunctionScheme> {
+    if symbol.receiver_method {
+        let key = (symbol.name.clone(), symbol.arity.checked_sub(1)?);
+        let method = ctx
+            .receiver_methods
+            .get(&key)?
+            .iter()
+            .find(|method| method.imported_from.is_none())?;
+        // The local signature already uses the declaration's type environment.
+        // Requalifying it as an import would turn intrinsic List into a local name.
+        let mut scheme = method.scheme.clone();
+        scheme.params.insert(0, method.receiver_type.clone());
+        if !scheme.skip_inference.is_empty() {
+            scheme.skip_inference.insert(0, false);
+        }
+        return Some(scheme);
+    }
+    parse_symbol_scheme(symbol)
 }
 
 fn local_arity_error(name: &str, supplied: usize, ctx: &ExprInferContext) -> Option<String> {

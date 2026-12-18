@@ -1,4 +1,4 @@
-//! Carries checked foreign receiver projections into Core lowering.
+//! Carries checked receiver targets and argument projections into Core lowering.
 
 use super::observation_guard::ObservationGuard;
 use super::types::ArraySize;
@@ -191,8 +191,8 @@ pub(super) enum CapturedReceiverCall {
     CallableField,
     Adapter(ReceiverCall),
     Overload(ReceiverCall, Vec<usize>),
-    Mutable(ReceiverCall, Vec<usize>),
-    Primitive(ReceiverCall, Vec<usize>),
+    Mutable(ReceiverCall, Vec<usize>, Option<CorePrimitiveIntrinsic>),
+    Primitive(ReceiverCall, Vec<usize>, CorePrimitiveIntrinsic),
     Indexed(CoreIntrinsicCall),
 }
 
@@ -319,19 +319,26 @@ pub(super) fn record_overload(expr: &SyntaxExprOutput, call: Option<(ReceiverCal
     );
 }
 
-/// Retains the exact provider while preserving mutable receiver semantics.
-pub(super) fn record_mutable(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
-    record_capture(
-        expr,
-        call.map(|(call, order)| CapturedReceiverCall::Mutable(call, order)),
+/// Resolve canonical names once, including aliased and ordinary receiver calls.
+/// Mutators need lexical writeback even when the operation is a primitive.
+pub(super) fn record_resolved(
+    expr: &SyntaxExprOutput,
+    (call, order): (ReceiverCall, Vec<usize>),
+    mutable: bool,
+) {
+    let intrinsic = super::core_intrinsic_lowering::core_primitive_intrinsic(
+        &call.module,
+        &call.function,
+        expr.children.len() + call.defaults.len(),
     );
-}
-
-pub(super) fn record_primitive(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
-    record_capture(
-        expr,
-        call.map(|(call, order)| CapturedReceiverCall::Primitive(call, order)),
-    );
+    let target = if mutable {
+        CapturedReceiverCall::Mutable(call, order, intrinsic)
+    } else if let Some(id) = intrinsic {
+        CapturedReceiverCall::Primitive(call, order, id)
+    } else {
+        CapturedReceiverCall::Overload(call, order)
+    };
+    record_capture(expr, Some(target));
 }
 
 /// Records the exact executable module selected for a trait receiver call.
@@ -436,8 +443,8 @@ pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> 
             CapturedReceiverCall::CallableField
             | CapturedReceiverCall::Indexed(_)
             | CapturedReceiverCall::Overload(_, _)
-            | CapturedReceiverCall::Mutable(_, _)
-            | CapturedReceiverCall::Primitive(_, _) => Some(call.clone()),
+            | CapturedReceiverCall::Mutable(..)
+            | CapturedReceiverCall::Primitive(..) => Some(call.clone()),
             CapturedReceiverCall::Adapter(adapter) => adapter
                 .fixed_keys
                 .is_none_or(|operation| {

@@ -23,13 +23,13 @@ pub counter_events(_request: Request): Response ->
     counter_events_response().
 
 pub live_channels(router: Router): Router ->
-    let routed = Router.use(router, require_user);
-    let routed_2 = Router.sse(routed, "/events/counter", Sse.endpoint_with_keep_alive(32, 8_192, 10_000));
-    Router.websocket(routed_2, "/ws/counter", WebSocket.endpoint(32, 8_192)).
+    let routed = router.use(require_user);
+    let routed_2 = routed.sse("/events/counter", Sse.endpoint_with_keep_alive(32, 8_192, 10_000));
+    routed_2.websocket("/ws/counter", WebSocket.endpoint(32, 8_192)).
 
 pub application_router(): Router ->
-    let router = Router.get(Router(), "/", home);
-    Router.group(router, "/live", live_channels).
+    let router = Router().get("/", home);
+    router.group("/live", live_channels).
 
 @test
 pub live_channel_sse_handler_records_queued_events(): Bool ->
@@ -53,24 +53,18 @@ pub live_channel_callbacks_execute(): Bool ->
 @test
 pub live_channel_sse_route_changes_the_router(): Bool ->
     let empty = Router();
-    Router.sse(
-        Router.use(empty, require_user),
-        "/events/counter",
-        Sse.endpoint_with_keep_alive(32, 8_192, 10_000),
-    ) != empty.
+    empty.use(require_user).sse("/events/counter", Sse.endpoint_with_keep_alive(32, 8_192, 10_000)) != empty.
 
 @test
 pub live_channel_websocket_route_changes_the_router(): Bool ->
     let empty = Router();
     let sse_only =
-        Router.sse(
-            Router.use(empty, require_user),
-            "/events/counter",
-            Sse.endpoint_with_keep_alive(32, 8_192, 10_000),
-        );
+        empty
+            .use(require_user)
+            .sse("/events/counter", Sse.endpoint_with_keep_alive(32, 8_192, 10_000));
     let channels = live_channels(empty);
     channels != sse_only.
 
 @test
 pub live_channel_group_records_nested_routes(): Bool ->
-    application_router() != Router.get(Router(), "/", home).
+    application_router() != Router().get("/", home).

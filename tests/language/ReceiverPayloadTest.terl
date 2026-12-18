@@ -1,0 +1,30 @@
+module tests.language.ReceiverPayloadTest.
+
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.vm.Bytes.
+import std.vm.Bytes.{Bytes as VmBytes}.
+
+pub struct Input {
+    text: String,
+}.
+
+(input: Input) payload(prefix: String = ""): Option[VmBytes] ->
+    Some(Bytes.from_utf8(prefix + input.text)).
+
+@test
+pub direct_and_dot_calls_preserve_imported_payloads(): Bool ->
+    let input = Input {text: "ab"};
+    let numbers = List(1, 2);
+    (case payload(input, "c") {
+        None -> false;
+        Some(value) -> value.length() == 3 and numbers.length() == 2
+    })
+        and (case input.payload("c") {
+            None -> false;
+            Some(value) -> value.length() == 3
+        })
+        and (case payload(input) {
+            None -> false;
+            Some(value) -> value.length() == 2
+        }).

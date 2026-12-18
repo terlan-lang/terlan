@@ -48,14 +48,8 @@ pub cancel(): Int -> Effect.run(Effect.map(cancelled(), must_not_run)).
 
 #[test]
 fn compiled_effect_comprehension_terminal_guards_exit_the_owner() {
-    let source =
-        include_str!("../../../../../../tests/language/EffectfulComprehensionFailureTest.terl")
-            .replace(
-                "module tests.language.EffectfulComprehensionFailureTest.",
-                "module effect_terminal.",
-            );
     assert_terminal_entries(
-        &source,
+        include_str!("../../../../../../tests/fixtures/effects/effect_terminal.terl"),
         &[
             (
                 "propagates_typed_guard_failure",

@@ -2,9 +2,9 @@ module tests.comparison.ComparisonTest.
 
 import std.test.Test.{assert_equal}.
 
-pub type Ready.
+type Ready.
 
-pub type Done.
+type Done.
 
 @test
 pub integer_equality_compares_values(): Bool ->

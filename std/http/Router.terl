@@ -160,7 +160,7 @@ route_info(entries: List[Entry]): List[RouteInfo] ->
     }.
 
 append_entry(router: Router, entry: Entry): Router ->
-    Router {#entries: List.concat(router.#entries, [entry])}.
+    Router {#entries: router.#entries.concat([entry])}.
 
 append_target(router: Router, entry: Entry): Router ->
     append_entry(
@@ -545,7 +545,7 @@ pub (router: Router) sse(pattern: String, endpoint: SseEndpoint): Router ->
  * admission.
  */
 pub (router: Router) use(middleware: Middleware): Router ->
-    let offset = List.length(group_middleware(router.#entries, 0));
+    let offset = group_middleware(router.#entries, 0).length();
     let entries = [scope_entry(entry, [middleware], [], offset, 0) | entry <- router.#entries];
     append_entry(Router {#entries: entries}, MiddlewareEntry(middleware)).
 
@@ -558,7 +558,7 @@ pub (router: Router) use(middleware: Middleware): Router ->
  * order after a handler or short-circuit response is produced.
  */
 pub (router: Router) map_response(middleware: ResponseMiddleware): Router ->
-    let offset = List.length(group_response_middleware(router.#entries, 0));
+    let offset = group_response_middleware(router.#entries, 0).length();
     let entries = [scope_entry(entry, [], [middleware], 0, offset) | entry <- router.#entries];
     append_entry(Router {#entries: entries}, ResponseMiddlewareEntry(middleware)).
 
@@ -640,15 +640,15 @@ pub (router: Router) group(prefix: String, configure: GroupBuilder): Router ->
     let fallbacks = group_fallbacks(prefix, child.#entries, 0);
     let middleware = group_middleware(router.#entries, 0);
     let response_middleware = group_response_middleware(router.#entries, 0);
-    let scoped = [scope_entry(entry, middleware, response_middleware, 0, 0) | entry <- List.concat(entries, fallbacks)];
-    let grouped = Router {#entries: List.concat(opened.#entries, scoped)};
+    let scoped = [scope_entry(entry, middleware, response_middleware, 0, 0) | entry <- entries.concat(fallbacks)];
+    let grouped = Router {#entries: opened.#entries.concat(scoped)};
     let closed = append_entry(grouped, GroupEndEntry);
     let inherited =
         case scope_error(router.#entries, 0) {
             [] -> scope_error(child.#entries, 0);
             _ -> []
         };
-    Router {#entries: List.concat(closed.#entries, inherited)}.
+    Router {#entries: closed.#entries.concat(inherited)}.
 
 scope_error(entries: List[Entry], depth: Int): List[Entry] ->
     case entries {
@@ -685,7 +685,7 @@ group_fallbacks(prefix: String, entries: List[Entry], depth: Int): List[Entry] -
         [FallbackEntry(handler, middleware, response_middleware) | rest] where depth == 0 ->
             let methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
             let routes = [method_fallback_route(method, prefixed(prefix, "*"), handler, middleware, response_middleware) | method <- methods];
-            List.concat(routes, group_fallbacks(prefix, rest, depth));
+            routes.concat(group_fallbacks(prefix, rest, depth));
         [_ | rest] -> group_fallbacks(prefix, rest, depth)
     }.
 
@@ -865,7 +865,7 @@ pub run_response_pipeline(
 insert_callbacks[T](values: List[T], offset: Int, callbacks: List[T]): List[T] ->
     case {callbacks, offset, values} {
         {[], _, _} -> values;
-        {_, 0, _} -> List.concat(callbacks, values);
+        {_, 0, _} -> callbacks.concat(values);
         {_, _, [head | tail]} -> [head | insert_callbacks(tail, offset - 1, callbacks)];
         _ -> callbacks
     }.

@@ -1,17 +1,15 @@
-module tests.language.EffectfulComprehensionFailureTest.
+module effect_terminal.
 
 import std.core.{Effect, GuardResult}.
 
-@test
 pub propagates_typed_guard_failure(): Bool ->
     let values = [1];
     let planned = [value | value <- values, Effect.fail("denied")];
-    let _result = Effect.run(planned);
+    let _result = planned.run();
     true.
 
-@test
 pub propagates_guard_cancellation(): Bool ->
     let values = [1];
     let planned = [value | value <- values, Effect.cancelled()];
-    let _result = Effect.run(planned);
+    let _result = planned.run();
     true.

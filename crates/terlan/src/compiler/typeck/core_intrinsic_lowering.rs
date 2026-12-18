@@ -131,16 +131,25 @@ fn core_local_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option
         ("Float", 1) => CorePrimitiveIntrinsic::FloatFromString,
         _ => core_primitive_intrinsic("std.core.Type", function, args.len())?,
     };
-    Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
+    let args = args
+        .iter()
+        .map(core_expr_from_syntax)
+        .collect::<Option<_>>()?;
+    Some(core_primitive_expr(intrinsic, args, expr.span.into()))
+}
+
+pub(super) fn core_primitive_expr(
+    intrinsic: CorePrimitiveIntrinsic,
+    args: Vec<CoreExpr>,
+    span: Span,
+) -> CoreExpr {
+    CoreExpr::Intrinsic(CoreIntrinsicCall {
         return_type: core_primitive_intrinsic_return_type(&intrinsic),
         effects: core_primitive_intrinsic_effects(&intrinsic),
         id: CoreIntrinsicId::Primitive(intrinsic),
-        args: args
-            .iter()
-            .map(core_expr_from_syntax)
-            .collect::<Option<_>>()?,
-        span: expr.span.into(),
-    }))
+        args,
+        span,
+    })
 }
 
 /// Typed intrinsics take precedence over the primitive registry. Preserve
@@ -501,16 +510,7 @@ fn intrinsic_or_args(
     span: Span,
 ) -> Result<CoreExpr, Vec<CoreExpr>> {
     if let Some(intrinsic) = core_primitive_intrinsic(module, function, args.len()) {
-        let return_type = core_primitive_intrinsic_return_type(&intrinsic);
-        let effects = core_primitive_intrinsic_effects(&intrinsic);
-
-        return Ok(CoreExpr::Intrinsic(CoreIntrinsicCall {
-            id: CoreIntrinsicId::Primitive(intrinsic),
-            args,
-            return_type,
-            effects,
-            span,
-        }));
+        return Ok(core_primitive_expr(intrinsic, args, span));
     }
 
     let Some(capability) = core_runtime_capability(module, function, args.len()) else {

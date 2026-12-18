@@ -8,9 +8,9 @@ import std.core.Unit.
 import std.test.Test.{assert_equal}.
 import std.vm.Bytes.
 
-pub type Ready.
+type Ready.
 
-pub type Done.
+type Done.
 
 pub type Status = Ready | Done.
 
@@ -420,18 +420,19 @@ pub let_tuple_destructuring_binds_values(): Bool ->
 @test
 pub let_list_destructuring_binds_exact_entries(): Bool ->
     case [3, 4] {
-        [left, right] -> assert_equal(7, left + right)
+        [left, right] -> assert_equal(7, left + right);
+        _ -> false
     }.
 
 @test
 pub let_list_cons_destructuring_binds_tail(): Bool ->
-    case [3, 4, 5] {
-        [head | tail] ->
-            case tail {
-                [next, last] -> assert_equal(12, head + next + last);
-                _ -> false
-            }
-    }.
+    when {
+        [head | tail] <- [3, 4, 5];
+        [next, last] <- tail
+    } else {
+        _ -> false
+    };
+    assert_equal(12, head + next + last).
 
 @test
 pub let_constructor_destructuring_binds_payloads(): Bool ->

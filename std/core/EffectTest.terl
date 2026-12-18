@@ -14,10 +14,10 @@ next_effect(value: Int): Effect[Int] ->
 
 @pure
 handler_plan(value: Int): Effect[Int] ->
-    Effect.map(Effect.succeed(value), increment).
+    Effect.succeed(value).map(increment).
 
 run_completed(effect: Effect[Int]): Int ->
-    Effect.run(effect).
+    effect.run().
 
 @test
 pub failure_is_inert_until_run(): Bool ->
@@ -37,21 +37,21 @@ pub cancellation_is_inert_until_run(): Bool ->
 
 @test
 pub succeed_wraps_completed_value(): Bool ->
-    assert_equal(7, Effect.run(Effect.succeed(7))).
+    assert_equal(7, Effect.succeed(7).run()).
 
 @test
 pub map_transforms_completed_value(): Bool ->
-    let planned = Effect.map(Effect.succeed(7), increment);
-    assert_equal(8, Effect.run(planned)).
+    let planned = Effect.succeed(7).map(increment);
+    assert_equal(8, planned.run()).
 
 @test
 pub flat_map_sequences_completed_value(): Bool ->
-    let planned = Effect.flat_map(Effect.succeed(7), next_effect);
-    assert_equal(14, Effect.run(planned)).
+    let planned = Effect.succeed(7).flat_map(next_effect);
+    assert_equal(14, planned.run()).
 
 @test
 pub pure_handler_plan_is_executed_at_the_vm_boundary(): Bool ->
-    assert_equal(42, Effect.run(handler_plan(41))).
+    assert_equal(42, handler_plan(41).run()).
 
 @test
 pub run_executes_completed_value_at_vm_boundary(): Bool ->

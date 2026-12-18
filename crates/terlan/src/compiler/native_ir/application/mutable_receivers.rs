@@ -227,6 +227,7 @@ fn binding_receiver(
     locals: &HashMap<String, CoreType>,
     module: &str,
     targets: &ReceiverTargets,
+    types: &NominalTypes,
 ) -> Option<(String, bool)> {
     // Sequence temporaries cannot collide with source identifiers.
     let (owner, function, receiver, arity) = match &binding.value {
@@ -273,7 +274,7 @@ fn binding_receiver(
         return None;
     }
     super::super::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic(
-        receiver_type,
+        &target_selection::collection_command_type(receiver_type.clone(), function, arity, types),
         function,
         arity,
     )
@@ -318,30 +319,20 @@ fn resolve_expr(
             for argument in args.iter_mut() {
                 resolve_expr(argument, module, variables, functions, targets, types)?;
             }
-            let Some(receiver_type) =
+            let Some(mut receiver_type) =
                 infer_core_type(receiver, variables, functions, targets, types, module)
             else {
                 return Ok(());
             };
             let target = if let Some(identity) = checked_target.as_ref() {
-                Some(
-                    checked_receiver_call_target(
-                        identity,
-                        method,
-                        args,
-                        &receiver_type,
-                        targets,
-                    )
-                        .ok_or_else(|| {
-                            format!(
-                                "error[native_ir.checked_receiver_target]: `{}.{}/{}` no longer matches its checked receiver type `{:?}`",
-                                identity.module,
-                                identity.function,
-                                args.len() + 1,
-                                receiver_type,
-                            )
-                        })?,
-                )
+                checked_receiver_call_target(
+                    identity,
+                    method,
+                    args,
+                    &mut receiver_type,
+                    targets,
+                    types,
+                )?
             } else {
                 receiver_call_target(
                     method,
@@ -562,7 +553,7 @@ fn resolve_expr(
             let mut locals = variables.clone();
             let mut rewritten = Vec::with_capacity(bindings.len());
             for mut binding in std::mem::take(bindings) {
-                let receiver = binding_receiver(&binding, &locals, module, targets);
+                let receiver = binding_receiver(&binding, &locals, module, targets, types);
                 resolve_expr(
                     &mut binding.value,
                     module,
