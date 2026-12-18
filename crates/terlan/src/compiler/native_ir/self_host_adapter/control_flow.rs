@@ -350,6 +350,7 @@ pub(super) fn native_function(
     return_type: NativeType,
     body: NativeExpr,
 ) -> NativeFunction {
+    let body = body.canonical_scalar_body(&params, return_type);
     NativeFunction {
         export_id: stable_export_id(module_name, &function.name, function.arity),
         name: function.name.clone(),

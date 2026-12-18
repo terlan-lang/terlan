@@ -194,6 +194,86 @@ pub(crate) enum NativeExpr {
 }
 
 impl NativeExpr {
+    /// Give direct Core expressions and ABI-1 scalar moves the same native form.
+    /// Keep the original body if any part needs ownership or control-flow tracking.
+    pub(super) fn canonical_scalar_body(self, params: &[NativeType], result: NativeType) -> Self {
+        if !matches!(self, Self::Let { .. } | Self::If { .. })
+            || !params.iter().chain([&result]).all(|ty| {
+                matches!(
+                    ty,
+                    NativeType::Unit | NativeType::Int | NativeType::Bool | NativeType::Float
+                )
+            })
+        {
+            return self;
+        }
+        self.resolve_scalar_moves(params.len(), &mut Vec::new())
+            .unwrap_or(self)
+    }
+
+    /// The scope contains only literals and references to original parameters.
+    /// A computed value may trap, so it must never be copied or discarded.
+    fn resolve_scalar_moves(&self, arity: usize, scope: &mut Vec<Self>) -> Option<Self> {
+        let resolve = |expr: &Self, scope: &mut Vec<Self>| expr.resolve_scalar_moves(arity, scope);
+        match self {
+            Self::Unit | Self::Int(_) | Self::Bool(_) | Self::Float(_) => Some(self.clone()),
+            Self::Param(i) if *i < arity => Some(self.clone()),
+            Self::Param(i) => scope.get(*i - arity).cloned(),
+            Self::Binary {
+                operator,
+                operand_type,
+                left,
+                right,
+            } => Some(Self::Binary {
+                operator: *operator,
+                operand_type: *operand_type,
+                left: Box::new(resolve(left, scope)?),
+                right: Box::new(resolve(right, scope)?),
+            }),
+            Self::Let { bindings, body } => {
+                let base = scope.len();
+                // Returning the last binding directly evaluates it exactly once,
+                // in the scope preceding that binding.
+                let (bindings, result) = match (bindings.split_last(), body.as_ref()) {
+                    (Some((last, prefix)), Self::Param(index))
+                        if *index == arity + base + prefix.len() =>
+                    {
+                        (prefix, last)
+                    }
+                    _ => (bindings.as_slice(), body.as_ref()),
+                };
+                for binding in bindings {
+                    let value = resolve(binding, scope)?;
+                    if !matches!(
+                        value,
+                        Self::Unit | Self::Int(_) | Self::Bool(_) | Self::Float(_) | Self::Param(_)
+                    ) {
+                        return None;
+                    }
+                    scope.push(value);
+                }
+                let value = resolve(result, scope);
+                scope.truncate(base);
+                value
+            }
+            Self::If { clauses } => {
+                let mut resolved = Vec::with_capacity(clauses.len());
+                for (condition, branch) in clauses {
+                    let condition = resolve(condition, scope)?;
+                    let branch = resolve(branch, scope)?;
+                    if clauses.len() == 1 && condition == Self::Bool(true) {
+                        return Some(branch);
+                    }
+                    resolved.push((condition, branch));
+                }
+                Some(Self::If { clauses: resolved })
+            }
+            _ => None,
+        }
+    }
+}
+
+impl NativeExpr {
     /// Appends every managed descriptor reachable from this expression.
     pub(crate) fn collect_managed_encodings(&self, encodings: &mut Vec<Arc<[u8]>>) {
         match self {

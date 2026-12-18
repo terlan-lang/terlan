@@ -184,3 +184,62 @@ fn public_backend_preserves_output_directory_failure() {
     assert!(error.source().unwrap().is::<std::io::Error>());
     assert_eq!(std::fs::read(file).unwrap(), b"existing");
 }
+
+/// Check source lowering, ABI admission, strict equivalence and VM execution together.
+#[cfg(feature = "native-codegen")]
+#[test]
+fn scalar_moves_match_source_and_execute_in_a_sealed_image() {
+    use crate::runtime::vm::{pure_native::PureNativeExecutionShard, ReplValue};
+    use crate::self_host_native_backend::{compare_native_ir, publish_application_image};
+
+    let source = include_str!("../../../../../compiler/self_host/corpus/backend/Arithmetic.terl");
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source).unwrap();
+    let resolved = crate::terlan_hir::resolve_syntax_module_output(&syntax).module;
+    let core = crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved);
+    let module = "self_host_fixture.Arithmetic";
+    let instruction = |opcode: &str, result: &str, operands: &[&str]| IrInstruction {
+        opcode: opcode.into(),
+        result: Some(result.into()),
+        operands: operands.iter().map(|operand| (*operand).into()).collect(),
+        operand_types: vec![Some("Int".into()); operands.len()],
+        type_name: "Int".into(),
+        continuation_ordinal: None,
+        try_region: None,
+    };
+    let mut add = function(
+        module,
+        "add",
+        vec![
+            instruction("move", "%1", &["left"]),
+            instruction("move", "%2", &["right"]),
+            instruction("add-small", "%0", &["%1", "%2"]),
+        ],
+        "%0",
+    );
+    add.arity = 2;
+    add.parameters = ["left", "right"]
+        .map(|name| IrParameter {
+            name: name.into(),
+            type_name: "Int".into(),
+        })
+        .into();
+    let json = serde_json::to_string(&envelope(module, add)).unwrap();
+    let application = [crate::self_host_ir::decode_and_validate(&json).unwrap()];
+    let report = compare_native_ir(&[core], &application).unwrap();
+    assert_eq!(
+        report.rust_core_fingerprints,
+        report.self_hosted_fingerprints
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("arithmetic.tvm");
+    publish_application_image(&application, &image).unwrap();
+    let mut shard = PureNativeExecutionShard::load_image(&image).unwrap();
+    let value = shard
+        .call(
+            "self_host_fixture.Arithmetic.add",
+            &[ReplValue::Int(47), ReplValue::Int(-5)],
+        )
+        .unwrap();
+    assert_eq!(value, ReplValue::Int(42));
+    shard.shutdown().unwrap();
+}

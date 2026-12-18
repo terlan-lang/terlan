@@ -626,9 +626,22 @@ fn scalar_replacement_participates_in_production_admission() {
     assert!(is_scalar_candidate(&function(projected_sum()), &layouts()));
 }
 
+/// Check both projection order and scalar type after removing temporary slots.
+fn assert_projected_sum(body: &NativeExpr) {
+    assert_eq!(
+        *body,
+        NativeExpr::Binary {
+            operator: NativeBinaryOperator::Add,
+            operand_type: super::NativeType::Int,
+            left: Box::new(NativeExpr::Int(20)),
+            right: Box::new(NativeExpr::Int(22)),
+        }
+    );
+}
+
 /// Emits allocation-free NativeIR for a live projection-only aggregate.
 #[test]
-fn production_lowering_emits_only_scalar_field_locals() {
+fn production_lowering_emits_projected_scalars_without_allocation() {
     let mut stable_ids = std::collections::HashSet::new();
     let (native, continuations) = lower_native_function(
         "projection",
@@ -638,18 +651,7 @@ fn production_lowering_emits_only_scalar_field_locals() {
     )
     .expect("projection lowering");
 
-    assert!(matches!(
-        native.body,
-        NativeExpr::Let { ref bindings, ref body }
-            if bindings == &[NativeExpr::Int(20), NativeExpr::Int(22)]
-                && matches!(body.as_ref(), NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Add,
-                    left,
-                    right,
-                    ..
-                } if left.as_ref() == &NativeExpr::Param(0)
-                    && right.as_ref() == &NativeExpr::Param(1))
-    ));
+    assert_projected_sum(&native.body);
     assert!(continuations.is_empty());
 }
 
@@ -686,19 +688,7 @@ pub projected(): Int ->\n\
         .find(|function| function.name == "projected")
         .expect("projected native function");
 
-    assert!(
-        matches!(
-            function.body,
-            NativeExpr::Let { ref bindings, ref body }
-                if bindings == &[NativeExpr::Int(20), NativeExpr::Int(22)]
-                    && matches!(body.as_ref(), NativeExpr::Binary {
-                        operator: NativeBinaryOperator::Add,
-                        ..
-                    })
-        ),
-        "body={:?}",
-        function.body
-    );
+    assert_projected_sum(&function.body);
 }
 
 /// Carries tuple destructuring through source checking and application lowering.
@@ -723,19 +713,7 @@ pub tuple_sum(): Int ->\n\
         .find(|function| function.name == "tuple_sum")
         .expect("tuple_sum native function");
 
-    assert!(
-        matches!(
-            function.body,
-            NativeExpr::Let { ref bindings, ref body }
-                if bindings == &[NativeExpr::Int(20), NativeExpr::Int(22)]
-                    && matches!(body.as_ref(), NativeExpr::Binary {
-                        operator: NativeBinaryOperator::Add,
-                        ..
-                    })
-        ),
-        "body={:?}",
-        function.body
-    );
+    assert_projected_sum(&function.body);
 }
 
 /// Carries a later local destructuring through source and native lowering.
@@ -761,26 +739,7 @@ pub tuple_sum(): Int ->\n\
         .find(|function| function.name == "tuple_sum")
         .expect("tuple_sum native function");
 
-    assert!(
-        matches!(
-            function.body,
-            NativeExpr::Let { ref bindings, ref body }
-                if bindings == &[
-                    NativeExpr::Int(20),
-                    NativeExpr::Int(22),
-                    NativeExpr::Param(0),
-                    NativeExpr::Param(1),
-                ] && matches!(body.as_ref(), NativeExpr::Binary {
-                    operator: NativeBinaryOperator::Add,
-                    left,
-                    right,
-                    ..
-                } if left.as_ref() == &NativeExpr::Param(2)
-                    && right.as_ref() == &NativeExpr::Param(3))
-        ),
-        "body={:?}",
-        function.body
-    );
+    assert_projected_sum(&function.body);
 }
 
 /// Executes tuple-pattern machine code without a managed allocator callback.

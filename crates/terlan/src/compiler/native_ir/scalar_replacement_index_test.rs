@@ -186,16 +186,6 @@ pub local(): Int ->\n\
         .find(|function| function.name == "local")
         .expect("local native function");
 
-    assert!(matches!(
-        direct.body,
-        NativeExpr::Let { ref bindings, ref body }
-            if bindings == &[NativeExpr::Int(10), NativeExpr::Int(20)]
-                && body.as_ref() == &NativeExpr::Param(0)
-    ));
-    assert!(matches!(
-        local.body,
-        NativeExpr::Let { ref bindings, ref body }
-            if bindings == &[NativeExpr::Int(30), NativeExpr::Int(40)]
-                && body.as_ref() == &NativeExpr::Param(1)
-    ));
+    assert_eq!(direct.body, NativeExpr::Int(10));
+    assert_eq!(local.body, NativeExpr::Int(40));
 }

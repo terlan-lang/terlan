@@ -437,6 +437,7 @@ pub(super) fn lower_native_function_with_callables(
             lifted.source_arity = source_arity;
         }
     }
+    let body = body.canonical_scalar_body(&native_params, return_type);
     Ok((
         NativeFunction {
             export_id,

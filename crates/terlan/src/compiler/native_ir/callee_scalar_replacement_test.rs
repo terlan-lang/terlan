@@ -76,19 +76,15 @@ fn private_projection_calls_lower_to_scalar_native_ir() {
         .find(|function| function.name == "local")
         .expect("local native function");
 
-    for function in [direct, local] {
-        assert!(
-            matches!(
-                function.body,
-                NativeExpr::Let { ref bindings, ref body }
-                    if bindings.len() == 2
-                        && matches!(body.as_ref(), NativeExpr::Binary {
-                            operator: NativeBinaryOperator::Add,
-                            ..
-                        })
-            ),
-            "unexpected scalar replacement body: {:#?}",
-            function.body
+    for (function, left, right) in [(direct, 20, 22), (local, 30, 12)] {
+        assert_eq!(
+            function.body,
+            NativeExpr::Binary {
+                operator: NativeBinaryOperator::Add,
+                operand_type: super::NativeType::Int,
+                left: Box::new(NativeExpr::Int(left)),
+                right: Box::new(NativeExpr::Int(right)),
+            }
         );
         assert_eq!(function.params, Vec::new());
     }
