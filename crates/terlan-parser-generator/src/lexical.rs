@@ -48,7 +48,7 @@ fn expand<'a>(
             let child = rules
                 .get(name.as_str())
                 .ok_or_else(|| error(root, expr, "undefined lexical reference"))?;
-            if !active.insert(name) {
+            if !active.insert(name.as_str()) {
                 return Err(error(
                     root,
                     expr,
@@ -96,7 +96,7 @@ pub(crate) fn parser_rules<'a>(
 ) -> BTreeSet<&'a str> {
     fn visit<'a>(expr: &'a EbnfGrammarExpr, names: &mut Vec<&'a str>) {
         match &expr.kind {
-            Kind::Nonterminal { name } => names.push(name),
+            Kind::Nonterminal { name } => names.push(name.as_str()),
             Kind::Sequence { items } | Kind::Alternation { items } => {
                 for item in items {
                     visit(item, names);

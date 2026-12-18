@@ -73,7 +73,7 @@ fn main() {
     let contract = terlan_grammar::ebnf::compile_ebnf(&scanner_grammar).unwrap();
     let scanner = terlan_parser_generator::generate_with_scanner(
         &contract,
-        &[Rule::External("Program")],
+        &[Rule::Program],
         &["identifier"],
     )
     .unwrap();
@@ -93,7 +93,7 @@ fn main() {
     let contract = terlan_grammar::ebnf::compile_ebnf(&lexical_grammar).unwrap();
     let lexical = terlan_parser_generator::generate_with_lexical_rules(
         &contract,
-        &[Rule::External("Program")],
+        &[Rule::Program],
         &[],
         &[Rule::External("Name")],
     )
@@ -114,7 +114,7 @@ fn main() {
         ("changed", source.replace("\"*\"", "\"/\"")),
     ] {
         let grammar = terlan_grammar::ebnf::compile_ebnf(&source).expect("read EBNF");
-        let generated = terlan_parser_generator::generate(&grammar, &[Rule::External("Program")])
+        let generated = terlan_parser_generator::generate(&grammar, &[Rule::Program])
             .expect("emit from EBNF without handwritten productions");
         let path = out.join(format!("{name}.lalrpop"));
         fs::write(&path, generated).expect("write generated build artifact");

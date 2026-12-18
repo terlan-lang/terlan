@@ -8,7 +8,7 @@ use terlan::compiler::syntax::parse_module_as_syntax_output;
 
 #[derive(Serialize)]
 struct SurfaceDeclaration {
-    class: String,
+    class: terlan_grammar::OwnedRule,
     symbol_name: String,
     is_public: bool,
 }
@@ -55,15 +55,15 @@ fn run(arguments: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     Ok(fs::write(output, encoded).map_err(|error| format!("cannot write {output}: {error}"))?)
 }
 
-fn symbol_name(class: &str, payload: &Value) -> String {
-    if class == "ImportDecl" {
+fn symbol_name(class: &terlan_grammar::OwnedRule, payload: &Value) -> String {
+    if class == &terlan_grammar::OwnedRule::ImportDecl {
         return String::new();
     }
     ["name", "module_name", "trait_name", "target_name"]
         .into_iter()
         .find_map(|field| payload.get(field).and_then(Value::as_str))
         .or_else(|| {
-            (class == "ShapeDecl")
+            (class == &terlan_grammar::OwnedRule::ShapeDecl)
                 .then(|| raw_shape_name(payload))
                 .flatten()
         })
@@ -71,12 +71,12 @@ fn symbol_name(class: &str, payload: &Value) -> String {
         .to_owned()
 }
 
-fn is_public(class: &str, payload: &Value) -> bool {
+fn is_public(class: &terlan_grammar::OwnedRule, payload: &Value) -> bool {
     payload
         .get("is_public")
         .and_then(Value::as_bool)
         .unwrap_or_else(|| {
-            class == "ShapeDecl"
+            class == &terlan_grammar::OwnedRule::ShapeDecl
                 && payload
                     .get("text")
                     .and_then(Value::as_str)

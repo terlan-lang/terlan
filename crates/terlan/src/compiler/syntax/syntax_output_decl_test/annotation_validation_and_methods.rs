@@ -315,7 +315,10 @@ pub(super) fn syntax_output_preserves_receiver_methods_as_method_decls() {
     .expect("method syntax output");
 
     assert_eq!(output.declarations.len(), 1);
-    assert_eq!(output.declarations[0].class, "MethodDecl");
+    assert_eq!(
+        output.declarations[0].class,
+        terlan_grammar::OwnedRule::MethodDecl
+    );
     match &output.declarations[0].payload {
         SyntaxDeclarationPayload::Method {
             receiver,
@@ -618,7 +621,10 @@ pub(super) fn syntax_output_normalizes_config_declarations() {
     .expect("config syntax output");
 
     assert_eq!(output.declarations.len(), 1);
-    assert_eq!(output.declarations[0].class, "ConfigDecl");
+    assert_eq!(
+        output.declarations[0].class,
+        terlan_grammar::OwnedRule::ConfigDecl
+    );
     match &output.declarations[0].payload {
         SyntaxDeclarationPayload::Config {
             name,
@@ -692,7 +698,10 @@ pub(super) fn interface_syntax_output_marks_source_kind() {
 
     assert_eq!(output.source_kind, SyntaxSourceKind::Interface);
     assert_eq!(output.declarations.len(), 1);
-    assert_eq!(output.declarations[0].class, "ExportDecl");
+    assert_eq!(
+        output.declarations[0].class,
+        terlan_grammar::OwnedRule::ExportDecl
+    );
     match &output.declarations[0].payload {
         SyntaxDeclarationPayload::Export { items } => {
             assert_eq!(items.len(), 1);

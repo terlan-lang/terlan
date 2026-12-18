@@ -36,7 +36,7 @@ enum Editor {
 #[serde(deny_unknown_fields)]
 struct Case {
     id: String,
-    rule: String,
+    rule: terlan_grammar::OwnedRule,
     compiler: Compiler,
     ebnf: Compiler,
     contextual: Option<String>,
@@ -80,9 +80,7 @@ fn shared_syntax_conformance_corpus_matches_contract() {
     let mut failures = Vec::new();
     for case in manifest.cases {
         assert!(
-            grammar
-                .rule(terlan_grammar::Rule::from_name(&case.rule))
-                .is_some(),
+            grammar.rule(case.rule.as_rule()).is_some(),
             "{}: unknown rule {}",
             case.id,
             case.rule
@@ -98,7 +96,7 @@ fn shared_syntax_conformance_corpus_matches_contract() {
             "{}: explain every grammar/contextual difference",
             case.id
         );
-        match recognizer.recognizes("SyntaxSpec", source) {
+        match recognizer.recognizes(terlan_grammar::OwnedRule::SyntaxSpec, source) {
             Ok(accepted) if accepted == (case.ebnf == Compiler::Accept) => {}
             actual => failures.push(format!(
                 "{} [{}]: EBNF expected {:?}, found {actual:?}",

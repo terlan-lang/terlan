@@ -46,11 +46,23 @@ fn module_syntax_output_wraps_ebnf_contract_and_metadata() {
     assert_eq!(output.schema, SYNTAX_MODULE_OUTPUT_SCHEMA);
     assert_eq!(output.source_kind, SyntaxSourceKind::Module);
     assert_eq!(output.module_name, "demo");
-    assert_eq!(output.contract.entry_rule.as_deref(), Some("Program"));
+    assert_eq!(
+        output.contract.entry_rule,
+        Some(terlan_grammar::OwnedRule::Program)
+    );
     assert_eq!(output.declarations.len(), 3);
-    assert_eq!(output.declarations[0].class, "ImportDecl");
-    assert_eq!(output.declarations[1].class, "TypeDecl");
-    assert_eq!(output.declarations[2].class, "FunctionDecl");
+    assert_eq!(
+        output.declarations[0].class,
+        terlan_grammar::OwnedRule::ImportDecl
+    );
+    assert_eq!(
+        output.declarations[1].class,
+        terlan_grammar::OwnedRule::TypeDecl
+    );
+    assert_eq!(
+        output.declarations[2].class,
+        terlan_grammar::OwnedRule::FunctionDecl
+    );
     match &output.declarations[0].payload {
         SyntaxDeclarationPayload::Import {
             import_kind,
@@ -327,7 +339,7 @@ fn syntax_output_accepts_pure_annotation_on_method() {
     let method = output
         .declarations
         .iter()
-        .find(|declaration| declaration.class == "MethodDecl")
+        .find(|declaration| declaration.class == terlan_grammar::OwnedRule::MethodDecl)
         .expect("method declaration");
     assert_eq!(method.annotations[0].path, vec!["pure"]);
 }
@@ -709,7 +721,10 @@ fn syntax_output_preserves_annotation_schema_declarations() {
     )
     .expect("annotation schema syntax output");
 
-    assert_eq!(output.declarations[0].class, "AnnotationSchemaDecl");
+    assert_eq!(
+        output.declarations[0].class,
+        terlan_grammar::OwnedRule::AnnotationSchemaDecl
+    );
     match &output.declarations[0].payload {
         SyntaxDeclarationPayload::AnnotationSchema {
             path,

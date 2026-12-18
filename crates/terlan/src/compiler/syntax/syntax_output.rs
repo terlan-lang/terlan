@@ -228,7 +228,7 @@ fn module_as_syntax_output(
         .map(|(index, declaration)| {
             Ok(SyntaxDeclarationOutput {
                 index,
-                class: contract_decl_class(declaration).to_string(),
+                class: contract_decl_class(declaration),
                 span: decl_span(declaration).into(),
                 docs: declaration_docs(declaration),
                 annotations: module

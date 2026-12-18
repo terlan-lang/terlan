@@ -64,8 +64,8 @@ fn predicates<'a>(
     found: &mut BTreeSet<&'a str>,
 ) {
     match &expr.kind {
-        Kind::Nonterminal { name } if visited.insert(name) => {
-            if let Some(rule) = grammar.rule(Rule::from_name(name)) {
+        Kind::Nonterminal { name } if visited.insert(name.as_str()) => {
+            if let Some(rule) = grammar.rule(name.as_rule()) {
                 predicates(grammar, &rule.expr, visited, found);
             }
         }

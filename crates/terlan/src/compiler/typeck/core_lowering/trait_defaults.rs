@@ -73,7 +73,7 @@ pub(in crate::compiler::typeck) fn providers(module: &mut SyntaxModuleOutput) {
                 generic_bounds.push(format!("{name}[{}]", params.join(", ")));
                 providers.push(SyntaxDeclarationOutput {
                     index: declaration.index,
-                    class: "function".to_owned(),
+                    class: terlan_grammar::OwnedRule::FunctionDecl,
                     span: method.span,
                     docs: Vec::new(),
                     annotations: Vec::new(),

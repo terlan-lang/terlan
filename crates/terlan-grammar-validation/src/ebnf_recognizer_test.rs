@@ -9,10 +9,18 @@ fn recognizer(source: &str) -> Recognizer {
 fn handles_left_recursion_ambiguity_and_complete_input() {
     let grammar = recognizer(r#"Start ::= Start "+" Start | "x" ."#);
     for source in ["x", "x+x", "x+x+x"] {
-        assert_eq!(grammar.recognizes("Start", source), Ok(true), "{source}");
+        assert_eq!(
+            grammar.recognizes(OwnedRule::External("Start".into()), source),
+            Ok(true),
+            "{source}"
+        );
     }
     for source in ["", "x+", "x x", "xyz", "x trailing"] {
-        assert_eq!(grammar.recognizes("Start", source), Ok(false), "{source}");
+        assert_eq!(
+            grammar.recognizes(OwnedRule::External("Start".into()), source),
+            Ok(false),
+            "{source}"
+        );
     }
 }
 
@@ -20,28 +28,44 @@ fn handles_left_recursion_ambiguity_and_complete_input() {
 fn handles_nullable_cycles_and_late_nullable_completion() {
     let grammar = recognizer(r#"Start ::= Empty Empty { [ "x" ] } . Empty ::= [ Empty ] ."#);
     for source in ["", "x", "x x x"] {
-        assert_eq!(grammar.recognizes("Start", source), Ok(true));
+        assert_eq!(
+            grammar.recognizes(OwnedRule::External("Start".into()), source),
+            Ok(true)
+        );
     }
-    assert_eq!(grammar.recognizes("Start", "y"), Ok(false));
+    assert_eq!(
+        grammar.recognizes(OwnedRule::External("Start".into()), "y"),
+        Ok(false)
+    );
     let grammar = recognizer(r#"Start ::= "x"+ ."#);
-    assert_eq!(grammar.recognizes("Start", ""), Ok(false));
-    assert_eq!(grammar.recognizes("Start", "x x"), Ok(true));
+    assert_eq!(
+        grammar.recognizes(OwnedRule::External("Start".into()), ""),
+        Ok(false)
+    );
+    assert_eq!(
+        grammar.recognizes(OwnedRule::External("Start".into()), "x x"),
+        Ok(true)
+    );
 }
 
 #[test]
 fn errors_are_not_syntax_rejections() {
     let grammar = recognizer("Start ::= ? opaque syntax ? .");
     assert!(grammar
-        .recognizes("Start", "input")
+        .recognizes(OwnedRule::External("Start".into()), "input")
         .unwrap_err()
         .contains("unsupported"));
-    assert!(grammar.recognizes("Missing", "").is_err());
+    assert!(grammar
+        .recognizes(OwnedRule::External("Missing".into()), "")
+        .is_err());
     let grammar = recognizer(r#"Start ::= { "x" } ."#);
     assert!(grammar
-        .recognizes_with_budget("Start", "x", 1)
+        .recognizes_with_budget(OwnedRule::External("Start".into()), "x", 1)
         .unwrap_err()
         .contains("budget"));
-    assert!(grammar.recognizes("Start", &"x".repeat(16_385)).is_err());
+    assert!(grammar
+        .recognizes(OwnedRule::External("Start".into()), &"x".repeat(16_385))
+        .is_err());
     assert!(Recognizer::new(&compile_ebnf("Start ::= Missing .").unwrap()).is_err());
 }
 
@@ -49,51 +73,60 @@ fn errors_are_not_syntax_rejections() {
 fn lexical_roots_use_the_grammar_and_preserve_token_boundaries() {
     let grammar = Recognizer::new(&canonical_terlan_syntax_contract().unwrap()).unwrap();
     for (rule, source) in [
-        ("LowerIdent", "some_name9"),
-        ("UpperIdent", "Thing"),
-        ("Binding", "_value"),
-        ("Int", "0xff"),
-        ("Int", "0b101"),
-        ("Int", "0o17"),
-        ("Float", "1.25e-3"),
-        ("Float", "12e2"),
-        ("Expr", "0xFE+1"),
-        ("Expr", "a <= b"),
-        ("StringLiteral", r#""hello \"世界\"""#),
-        ("SyntaxSpec", "module contract.Cases. // trailing\n"),
-        ("SyntaxSpec", "modulecontract.Cases."),
+        (OwnedRule::LowerIdent, "some_name9"),
+        (OwnedRule::UpperIdent, "Thing"),
+        (OwnedRule::Binding, "_value"),
+        (OwnedRule::Int, "0xff"),
+        (OwnedRule::Int, "0b101"),
+        (OwnedRule::Int, "0o17"),
+        (OwnedRule::Float, "1.25e-3"),
+        (OwnedRule::Float, "12e2"),
+        (OwnedRule::Expr, "0xFE+1"),
+        (OwnedRule::Expr, "a <= b"),
+        (OwnedRule::StringLiteral, r#""hello \"世界\"""#),
         (
-            "SyntaxSpec",
+            OwnedRule::SyntaxSpec,
+            "module contract.Cases. // trailing\n",
+        ),
+        (OwnedRule::SyntaxSpec, "modulecontract.Cases."),
+        (
+            OwnedRule::SyntaxSpec,
             "/* before */ module /* between */ contract.Cases.",
         ),
     ] {
         assert_eq!(
-            grammar.recognizes(rule, source),
+            grammar.recognizes(rule.clone(), source),
             Ok(true),
             "{rule}: {source}"
         );
     }
     for (rule, source) in [
-        ("LowerIdent", "module"),
-        ("LowerIdent", "ab cd"),
-        ("Binding", "_ value"),
-        ("Int", "0b102"),
-        ("Int", "1.0"),
-        ("Int", "123abc"),
-        ("Float", "1e+"),
-        ("StringLiteral", r#""unterminated"#),
-        ("Declaration", "modulecontract.Cases."),
-        ("Expr", "a < = b"),
+        (OwnedRule::LowerIdent, "module"),
+        (OwnedRule::LowerIdent, "ab cd"),
+        (OwnedRule::Binding, "_ value"),
+        (OwnedRule::Int, "0b102"),
+        (OwnedRule::Int, "1.0"),
+        (OwnedRule::Int, "123abc"),
+        (OwnedRule::Float, "1e+"),
+        (OwnedRule::StringLiteral, r#""unterminated"#),
+        (OwnedRule::Declaration, "modulecontract.Cases."),
+        (OwnedRule::Expr, "a < = b"),
     ] {
         assert_eq!(
-            grammar.recognizes(rule, source),
+            grammar.recognizes(rule.clone(), source),
             Ok(false),
             "{rule}: {source}"
         );
     }
     let changed = recognizer(r#"Start ::= LowerIdent . LowerIdent ::= "only" ."#);
-    assert_eq!(changed.recognizes("Start", "only"), Ok(true));
-    assert_eq!(changed.recognizes("Start", "other"), Ok(false));
+    assert_eq!(
+        changed.recognizes(OwnedRule::External("Start".into()), "only"),
+        Ok(true)
+    );
+    assert_eq!(
+        changed.recognizes(OwnedRule::External("Start".into()), "other"),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -108,7 +141,11 @@ fn raw_blocks_balance_delimiters_without_interpreting_payloads() {
         "{ 世界 }",
         r#"{ "escaped \" } quote" }"#,
     ] {
-        assert_eq!(grammar.recognizes("RawBlock", source), Ok(true), "{source}");
+        assert_eq!(
+            grammar.recognizes(OwnedRule::RawBlock, source),
+            Ok(true),
+            "{source}"
+        );
     }
     for source in [
         "{",
@@ -121,7 +158,7 @@ fn raw_blocks_balance_delimiters_without_interpreting_payloads() {
         "{} trailing",
     ] {
         assert_eq!(
-            grammar.recognizes("RawBlock", source),
+            grammar.recognizes(OwnedRule::RawBlock, source),
             Ok(false),
             "{source}"
         );

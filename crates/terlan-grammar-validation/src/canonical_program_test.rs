@@ -6,6 +6,7 @@ use crate::canonical_program_fixture::{
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
+use terlan_grammar::OwnedRule;
 use terlan_grammar::Rule;
 
 fn find<'a>(node: &'a SyntaxNode, rule: Rule<'_>) -> Option<&'a SyntaxNode> {
@@ -169,7 +170,9 @@ fn generated_program_matches_real_source_declaration_corpus() {
     for pair in parts[1..].chunks_exact(2) {
         let (source, _) = pair[1].split_once("\n---\n").unwrap();
         let source = source.trim();
-        let expected = recognizer.recognizes("SyntaxSpec", source).unwrap();
+        let expected = recognizer
+            .recognizes(OwnedRule::SyntaxSpec, source)
+            .unwrap();
         checked += 1;
         let result = source_tokens(source).and_then(|tokens| {
             SyntaxSpecParser::new()

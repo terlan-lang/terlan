@@ -14,7 +14,7 @@ use crate::terlan_syntax::ebnf::EbnfSourceSpan;
 /// annotations, and normalized payload for downstream compiler phases.
 pub struct SyntaxDeclarationOutput {
     pub index: usize,
-    pub class: String,
+    pub class: terlan_grammar::OwnedRule,
     pub span: EbnfSourceSpan,
     pub docs: Vec<String>,
     pub annotations: Vec<SyntaxAnnotationOutput>,

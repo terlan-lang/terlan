@@ -24,7 +24,7 @@ pub(crate) fn lexical_alias(
             Kind::Terminal { .. } | Kind::Special { .. } => 1,
             Kind::Nonterminal { name } if lexical.contains(&name.as_str()) => 1,
             Kind::Nonterminal { name } => {
-                if !active.insert(name) {
+                if !active.insert(name.as_str()) {
                     return None;
                 }
                 let result = cost(rules.get(name.as_str())?, rules, lexical, active);

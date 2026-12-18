@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use terlan_grammar::OwnedRule;
 
 #[cfg(test)]
 use crate::terlan_syntax::{
@@ -110,20 +111,20 @@ fn parse_module_as_contract_mode(
 ///   sequence that references the module header, module name, and declarations.
 pub(crate) fn module_as_contract(module: &Module) -> EbnfCompileResult<EbnfGrammarContract> {
     let mut rules = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<OwnedRule> = HashSet::new();
     let mut program_items = Vec::new();
 
     push_terminal_rule(
-        "ModuleDecl",
-        "ModuleDecl",
+        &OwnedRule::ModuleDecl,
+        OwnedRule::ModuleDecl.as_str(),
         module.span,
         &mut rules,
         &mut seen,
     );
-    program_items.push(nonterminal_expr("Program", 0, "ModuleDecl", module.span));
-    program_items.push(nonterminal_expr("Program", 1, "ModuleName", module.span));
+    program_items.push(nonterminal_expr(0, OwnedRule::ModuleDecl, module.span));
+    program_items.push(nonterminal_expr(1, OwnedRule::ModuleName, module.span));
     push_terminal_rule(
-        "ModuleName",
+        &OwnedRule::ModuleName,
         module.name.clone(),
         module.span,
         &mut rules,
@@ -133,13 +134,13 @@ pub(crate) fn module_as_contract(module: &Module) -> EbnfCompileResult<EbnfGramm
     for (index, declaration) in module.declarations.iter().enumerate() {
         let class = contract_decl_class(declaration);
         let span = decl_span(declaration);
-        program_items.push(nonterminal_expr("Program", index + 2, class, span));
-        push_terminal_rule(class, class, span, &mut rules, &mut seen);
+        program_items.push(nonterminal_expr(index + 2, class.clone(), span));
+        push_terminal_rule(&class, class.as_str(), span, &mut rules, &mut seen);
     }
 
     rules.push(EbnfGrammarRule {
         id: "rule:Program".to_string(),
-        name: "Program".to_string(),
+        name: OwnedRule::Program,
         span: module.span.into(),
         name_span: module.span.into(),
         expr: EbnfGrammarExpr {
@@ -153,7 +154,7 @@ pub(crate) fn module_as_contract(module: &Module) -> EbnfCompileResult<EbnfGramm
 
     Ok(EbnfGrammarContract {
         format_version: 1,
-        entry_rule: Some("Program".to_string()),
+        entry_rule: Some(OwnedRule::Program),
         rules,
     })
 }
@@ -161,7 +162,6 @@ pub(crate) fn module_as_contract(module: &Module) -> EbnfCompileResult<EbnfGramm
 /// Builds a nonterminal expression for one generated contract rule reference.
 ///
 /// Inputs:
-/// - `rule_name`: owner rule name used in generated expression identifiers.
 /// - `index`: sequence index for stable generated IDs.
 /// - `name`: referenced nonterminal name.
 /// - `span`: source span attached to the generated expression.
@@ -171,13 +171,11 @@ pub(crate) fn module_as_contract(module: &Module) -> EbnfCompileResult<EbnfGramm
 ///
 /// Transformation:
 /// - Encodes contract structure metadata without inspecting source text.
-fn nonterminal_expr(rule_name: &str, index: usize, name: &str, span: Span) -> EbnfGrammarExpr {
+fn nonterminal_expr(index: usize, name: OwnedRule, span: Span) -> EbnfGrammarExpr {
     EbnfGrammarExpr {
-        id: format!("rule:{rule_name}/expr/seq:{index}"),
+        id: format!("rule:Program/expr/seq:{index}"),
         span: span.into(),
-        kind: EbnfGrammarExprKind::Nonterminal {
-            name: name.to_string(),
-        },
+        kind: EbnfGrammarExprKind::Nonterminal { name },
     }
 }
 
@@ -197,16 +195,16 @@ fn nonterminal_expr(rule_name: &str, index: usize, name: &str, span: Span) -> Eb
 /// - De-duplicates declaration-class rules while preserving first-observed span
 ///   information for the contract output.
 fn push_terminal_rule(
-    name: &str,
+    name: &OwnedRule,
     value: impl Into<String>,
     span: Span,
     rules: &mut Vec<EbnfGrammarRule>,
-    seen: &mut HashSet<String>,
+    seen: &mut HashSet<OwnedRule>,
 ) {
-    if seen.insert(name.to_string()) {
+    if seen.insert(name.clone()) {
         rules.push(EbnfGrammarRule {
             id: format!("rule:{name}"),
-            name: name.to_string(),
+            name: name.clone(),
             span: span.into(),
             name_span: span.into(),
             expr: EbnfGrammarExpr {
@@ -262,25 +260,25 @@ pub(crate) fn decl_span(declaration: &Decl) -> Span {
 /// - Collapses parser-specific variants into contract-facing rule names. Export
 ///   declarations are interface summaries only in current canonical Terlan; the
 ///   normal source parser rejects them before this mapping is reached.
-pub(crate) fn contract_decl_class(declaration: &Decl) -> &'static str {
+pub(crate) fn contract_decl_class(declaration: &Decl) -> OwnedRule {
     match declaration {
-        Decl::Import(_) => "ImportDecl",
-        Decl::Export(_) => "ExportDecl",
-        Decl::Constant(_) => "ConstantDecl",
-        Decl::ConstFunction(_) => "ConstFunctionDecl",
-        Decl::Type(ty) if ty.is_opaque => "OpaqueTypeDecl",
-        Decl::Type(_) => "TypeDecl",
-        Decl::Struct(_) => "StructDecl",
-        Decl::Constructor(_) => "ConstructorDecl",
-        Decl::Function(_) => "FunctionDecl",
-        Decl::Method(_) => "MethodDecl",
-        Decl::Trait(_) => "TraitDecl",
-        Decl::TraitImpl(_) => "TraitImplDecl",
-        Decl::AnnotationSchema(_) => "AnnotationSchemaDecl",
-        Decl::Template(_) => "TemplateDecl",
-        Decl::Shape(_) => "ShapeDecl",
-        Decl::Raw(raw) if is_config_decl_kind(&raw.kind) => "ConfigDecl",
-        Decl::Raw(_) => "RawDecl",
+        Decl::Import(_) => OwnedRule::ImportDecl,
+        Decl::Export(_) => OwnedRule::ExportDecl,
+        Decl::Constant(_) => OwnedRule::ConstantDecl,
+        Decl::ConstFunction(_) => OwnedRule::ConstFunctionDecl,
+        Decl::Type(ty) if ty.is_opaque => OwnedRule::OpaqueTypeDecl,
+        Decl::Type(_) => OwnedRule::TypeDecl,
+        Decl::Struct(_) => OwnedRule::StructDecl,
+        Decl::Constructor(_) => OwnedRule::ConstructorDecl,
+        Decl::Function(_) => OwnedRule::FunctionDecl,
+        Decl::Method(_) => OwnedRule::MethodDecl,
+        Decl::Trait(_) => OwnedRule::TraitDecl,
+        Decl::TraitImpl(_) => OwnedRule::TraitImplDecl,
+        Decl::AnnotationSchema(_) => OwnedRule::AnnotationSchemaDecl,
+        Decl::Template(_) => OwnedRule::TemplateDecl,
+        Decl::Shape(_) => OwnedRule::ShapeDecl,
+        Decl::Raw(raw) if is_config_decl_kind(&raw.kind) => OwnedRule::ConfigDecl,
+        Decl::Raw(_) => OwnedRule::RawDecl,
     }
 }
 

@@ -1,6 +1,7 @@
 //! Runs the existing source acceptance corpus without the monolithic compiler.
 use crate::ebnf_recognizer::Recognizer;
 use terlan_grammar::syntax_contract::validated_canonical_terlan_syntax_contract;
+use terlan_grammar::OwnedRule;
 
 #[test]
 fn canonical_ebnf_acceptance_matches_shared_source_corpus() {
@@ -33,7 +34,7 @@ fn canonical_ebnf_acceptance_matches_shared_source_corpus() {
         );
         let source = sources.remove(id).unwrap();
         let expected = case["ebnf"].as_str().unwrap() == "accept";
-        match recognizer.recognizes("SyntaxSpec", source) {
+        match recognizer.recognizes(OwnedRule::SyntaxSpec, source) {
             Ok(actual) if actual == expected => {}
             actual => failures.push(format!("{id}: expected {expected}, got {actual:?}")),
         }
@@ -52,14 +53,14 @@ fn annotation_keys_and_values_share_the_same_qualified_name_prefix() {
         "@tag{Build.Mode: Fast}",
     ] {
         assert_eq!(
-            recognizer.recognizes("Annotation", source),
+            recognizer.recognizes(OwnedRule::Annotation, source),
             Ok(true),
             "{source}"
         );
     }
     for source in ["@tag{build.mode:}", "@tag{build..mode}"] {
         assert_eq!(
-            recognizer.recognizes("Annotation", source),
+            recognizer.recognizes(OwnedRule::Annotation, source),
             Ok(false),
             "{source}"
         );
@@ -87,7 +88,11 @@ fn canonical_expression_refactoring_preserves_source_forms() {
         "value <- read(); value",
         "quote value + 1",
     ] {
-        assert_eq!(recognizer.recognizes("Expr", source), Ok(true), "{source}");
+        assert_eq!(
+            recognizer.recognizes(OwnedRule::Expr, source),
+            Ok(true),
+            "{source}"
+        );
     }
     for source in [
         "first(,)",
@@ -98,7 +103,11 @@ fn canonical_expression_refactoring_preserves_source_forms() {
         "items[0].field = value",
         "value = 1",
     ] {
-        assert_eq!(recognizer.recognizes("Expr", source), Ok(false), "{source}");
+        assert_eq!(
+            recognizer.recognizes(OwnedRule::Expr, source),
+            Ok(false),
+            "{source}"
+        );
     }
     for source in [
         "module sample.Main.",
@@ -107,7 +116,7 @@ fn canonical_expression_refactoring_preserves_source_forms() {
         "module sample.Main. choose(x) -> x.",
     ] {
         assert_eq!(
-            recognizer.recognizes("SyntaxSpec", source),
+            recognizer.recognizes(OwnedRule::SyntaxSpec, source),
             Ok(true),
             "{source}"
         );

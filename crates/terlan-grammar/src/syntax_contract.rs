@@ -1,4 +1,4 @@
-use crate::Rule;
+use crate::{OwnedRule, Rule};
 use std::{collections::BTreeSet, sync::OnceLock};
 
 use super::ebnf_lexer::{EbnfLexer, EbnfTokenKind};
@@ -391,7 +391,7 @@ pub fn validate_ebnf_source(source: &str, strict: bool) -> EbnfCompileResult<Ebn
         .map(|rule| rule.name.clone())
         .collect::<BTreeSet<_>>();
     let mut undefined_symbols = Vec::new();
-    let mut references = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
+    let mut references = std::collections::BTreeMap::<OwnedRule, BTreeSet<OwnedRule>>::new();
     for rule in &contract.rules {
         let mut rule_references = BTreeSet::new();
         collect_generic_references(
@@ -417,7 +417,11 @@ pub fn validate_ebnf_source(source: &str, strict: bool) -> EbnfCompileResult<Ebn
             pending.extend(referenced.iter().cloned());
         }
     }
-    let entry = contract.entry_rule.as_deref().unwrap_or("<missing>");
+    let entry = contract
+        .entry_rule
+        .as_ref()
+        .map(OwnedRule::as_str)
+        .unwrap_or("<missing>");
     let mut unreachable_symbols = contract
         .rules
         .iter()
@@ -467,8 +471,8 @@ pub fn validate_ebnf_source(source: &str, strict: bool) -> EbnfCompileResult<Ebn
 fn collect_generic_references(
     source: &str,
     expr: &EbnfGrammarExpr,
-    names: &BTreeSet<String>,
-    references: &mut BTreeSet<String>,
+    names: &BTreeSet<OwnedRule>,
+    references: &mut BTreeSet<OwnedRule>,
     findings: &mut Vec<EbnfValidationFinding>,
 ) {
     match &expr.kind {
@@ -518,7 +522,7 @@ fn source_line(source: &str, byte: usize) -> usize {
 pub fn validate_syntax_contract(contract: &EbnfGrammarContract) -> Vec<SyntaxContractDiagnostic> {
     let mut diagnostics = Vec::new();
 
-    if contract.entry_rule.as_deref().map(Rule::from_name) != Some(Rule::SyntaxSpec) {
+    if contract.entry_rule.as_ref().map(OwnedRule::as_rule) != Some(Rule::SyntaxSpec) {
         diagnostics.push(SyntaxContractDiagnostic {
             span: Span::new(0, 0),
             message: "syntax contract entry rule must be SyntaxSpec".to_string(),
@@ -688,16 +692,16 @@ fn require_all_rules_reachable(
     contract: &EbnfGrammarContract,
     diagnostics: &mut Vec<SyntaxContractDiagnostic>,
 ) {
-    let Some(entry_rule) = contract.entry_rule.as_deref() else {
+    let Some(entry_rule) = contract.entry_rule.as_ref() else {
         return;
     };
     let mut reachable = BTreeSet::new();
-    let mut pending = vec![entry_rule.to_string()];
+    let mut pending = vec![entry_rule.clone()];
     while let Some(name) = pending.pop() {
         if !reachable.insert(name.clone()) {
             continue;
         }
-        let Some(rule) = contract.rule(Rule::from_name(&name)) else {
+        let Some(rule) = contract.rule(name.as_rule()) else {
             continue;
         };
         collect_rule_references(&rule.expr, &mut pending);
@@ -713,7 +717,7 @@ fn require_all_rules_reachable(
 }
 
 /// Collects direct nonterminal references from one EBNF expression tree.
-fn collect_rule_references(expr: &EbnfGrammarExpr, references: &mut Vec<String>) {
+fn collect_rule_references(expr: &EbnfGrammarExpr, references: &mut Vec<OwnedRule>) {
     match &expr.kind {
         EbnfGrammarExprKind::Nonterminal { name } => references.push(name.clone()),
         EbnfGrammarExprKind::Sequence { items } | EbnfGrammarExprKind::Alternation { items } => {
@@ -738,7 +742,7 @@ fn collect_rule_references(expr: &EbnfGrammarExpr, references: &mut Vec<String>)
 /// nonterminal.
 fn expr_references_rule(expr: &EbnfGrammarExpr, rule_name: Rule<'_>) -> bool {
     match &expr.kind {
-        EbnfGrammarExprKind::Nonterminal { name } => name == rule_name.as_str(),
+        EbnfGrammarExprKind::Nonterminal { name } => name.as_rule() == rule_name,
         EbnfGrammarExprKind::Sequence { items } | EbnfGrammarExprKind::Alternation { items } => {
             items
                 .iter()

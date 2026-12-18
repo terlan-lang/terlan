@@ -80,11 +80,15 @@ fn generate_internal(
     let lexical_roots: Vec<_> = lexical_roots.iter().map(|root| root.as_str()).collect();
     let mut rules = BTreeMap::new();
     for rule in &grammar.rules {
-        if !valid_name(&rule.name) {
-            return Err(error(&rule.name, &rule.expr, "invalid rule identifier"));
+        if !valid_name(rule.name.as_str()) {
+            return Err(error(
+                rule.name.as_str(),
+                &rule.expr,
+                "invalid rule identifier",
+            ));
         }
         if rules.insert(rule.name.as_str(), &rule.expr).is_some() {
-            return Err(error(&rule.name, &rule.expr, "duplicate rule"));
+            return Err(error(rule.name.as_str(), &rule.expr, "duplicate rule"));
         }
     }
     if entries.is_empty() || entries.iter().any(|entry| !rules.contains_key(entry)) {
@@ -125,7 +129,7 @@ fn generate_internal(
         if !lexical_roots.is_empty() && !reachable.contains(rule.name.as_str()) {
             continue;
         }
-        let helper = if lexical_patterns.contains_key(&rule.name) {
+        let helper = if lexical_patterns.contains_key(rule.name.as_str()) {
             let terminal = format!("@lexical:{}", rule.name);
             emitter.terminals.insert(terminal.clone());
             let helper = format!("EbnfGeneratedLexical{}", emitter.ordinal);
@@ -134,17 +138,17 @@ fn generate_internal(
             emitter.helpers.push(format!("#[inline]\n{helper}: Vec<SyntaxNode> = <start:@L> {literal} <end:@R> => vec![SyntaxNode::terminal({literal}, start, end)];\n"));
             helper
         } else {
-            emitter.expression(&rule.name, &rule.expr)?
+            emitter.expression(rule.name.as_str(), &rule.expr)?
         };
         let public = if entries.contains(&rule.name.as_str()) {
             "pub "
         } else {
             ""
         };
-        if public.is_empty() && inline::lexical_alias(&rule.name, &rules, &lexical_roots) {
+        if public.is_empty() && inline::lexical_alias(rule.name.as_str(), &rules, &lexical_roots) {
             output.push_str("#[inline]\n");
         }
-        let identity = match Rule::from_name(&rule.name) {
+        let identity = match rule.name.as_rule() {
             Rule::External(name) => format!("Rule::External({})", quoted(name)),
             known => format!("Rule::{known}"),
         };

@@ -15,7 +15,7 @@ fn parses_simple_rules() {
     .expect("parse ebnf");
 
     assert_eq!(grammar.rules.len(), 3);
-    assert!(grammar.rule(Rule::External("Program")).is_some());
+    assert!(grammar.rule(Rule::Program).is_some());
     assert!(matches!(
         grammar.rule(Rule::Declaration).unwrap().expr.kind,
         EbnfGrammarExprKind::Alternation { .. }
@@ -32,7 +32,7 @@ fn parses_canonical_terlan_ebnf() {
 
     assert_eq!(grammar.rules.len(), Rule::ALL.len());
     for (definition, &rule) in grammar.rules.iter().zip(Rule::ALL) {
-        assert_eq!(Rule::from_name(&definition.name), rule);
+        assert_eq!(definition.name.as_rule(), rule);
         assert_eq!(grammar.rule(rule), Some(definition));
     }
     assert!(matches!(
@@ -47,7 +47,7 @@ fn parse_ebnf_returns_grammar_contract() {
     let output = parse_ebnf("Program ::= Symbol .\nSymbol ::= \"a\" .").expect("compile ebnf");
 
     assert_eq!(output.format_version, 1);
-    assert_eq!(output.entry_rule, Some("Program".to_string()));
+    assert_eq!(output.entry_rule, Some(OwnedRule::Program));
     assert_eq!(output.rules.len(), 2);
 }
 
@@ -57,10 +57,10 @@ fn compiles_ebnf_to_grammar_contract() {
     let output = compile_ebnf("Program ::= Symbol .\nSymbol ::= \"a\" .").expect("compile ebnf");
 
     assert_eq!(output.format_version, 1);
-    assert_eq!(output.entry_rule, Some("Program".to_string()));
+    assert_eq!(output.entry_rule, Some(OwnedRule::Program));
     assert_eq!(output.rules.len(), 2);
-    assert_eq!(output.rules[0].name, "Program");
-    assert_eq!(output.rules[1].name, "Symbol");
+    assert_eq!(output.rules[0].name.as_rule(), Rule::Program);
+    assert_eq!(output.rules[1].name.as_rule(), Rule::External("Symbol"));
 }
 
 /// Verifies the contract entry point assigns rule and expression spans.
@@ -70,11 +70,9 @@ fn compiles_ebnf_to_spanned_contract() {
         compile_ebnf_contract("Program ::= Symbol .\nSymbol ::= \"a\" .").expect("compile ebnf");
 
     assert_eq!(output.format_version, 1);
-    assert_eq!(output.entry_rule, Some("Program".to_string()));
+    assert_eq!(output.entry_rule, Some(OwnedRule::Program));
     assert_eq!(output.rules.len(), 2);
-    let program = output
-        .rule(Rule::External("Program"))
-        .expect("Program rule");
+    let program = output.rule(Rule::Program).expect("Program rule");
     assert_eq!(program.id, "rule:Program");
     assert_eq!(program.expr.id, "rule:Program/expr");
     assert!(program.span.end > program.span.start);
@@ -110,6 +108,25 @@ fn compiles_ebnf_to_json() {
     let value = serde_json::from_str::<serde_json::Value>(&json).expect("json output");
     assert_eq!(value["entry_rule"], "Program");
     assert_eq!(value["rules"].as_array().map(|rules| rules.len()), Some(2));
+}
+
+#[test]
+fn rule_identities_survive_a_contract_round_trip() {
+    let source = r#"ScriptBody ::= CustomBody . CustomBody ::= "ok" ."#;
+    let original = compile_ebnf(source).unwrap();
+    let json = serde_json::to_value(&original).unwrap();
+    assert_eq!(json["entry_rule"], "ScriptBody");
+    assert_eq!(json["rules"][0]["expr"]["name"], "CustomBody");
+    let restored: EbnfGrammarContract = serde_json::from_value(json).unwrap();
+    assert_eq!(restored, original);
+    assert_eq!(restored.entry_rule, Some(OwnedRule::ScriptBody));
+    let body = restored.rule(Rule::ScriptBody).unwrap();
+    assert!(matches!(
+        &body.expr.kind,
+        EbnfGrammarExprKind::Nonterminal { name }
+            if name.as_rule() == Rule::External("CustomBody")
+    ));
+    assert!(restored.rule(Rule::External("ScriptBody")).is_none());
 }
 
 /// Verifies unterminated comments report a specific parse diagnostic.
@@ -197,7 +214,7 @@ impl ContractSummary {
                 .rule(name)
                 .unwrap_or_else(|| panic!("missing rule {name}"));
             RuleSummary {
-                name: rule.name.clone(),
+                name: rule.name.to_string(),
                 id: rule.id.clone(),
                 expr_id: rule.expr.id.clone(),
                 kind: expr_kind_name(&rule.expr).to_string(),
@@ -210,7 +227,8 @@ impl ContractSummary {
             entry_rule: contract
                 .entry_rule
                 .clone()
-                .expect("canonical grammar has entry rule"),
+                .expect("canonical grammar has entry rule")
+                .to_string(),
             rule_count: contract.rules.len(),
             key_rules,
         }

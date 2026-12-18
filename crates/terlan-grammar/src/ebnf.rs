@@ -3,7 +3,7 @@ use crate::span::Span;
 use serde::{Deserialize, Serialize};
 
 pub use crate::ebnf_lexer::{EbnfError, EbnfParseResult};
-use crate::Rule;
+use crate::{OwnedRule, Rule};
 
 /// Serializable source span used in EBNF contract artifacts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -51,7 +51,7 @@ impl From<EbnfSourceSpan> for Span {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EbnfGrammarContract {
     pub format_version: u32,
-    pub entry_rule: Option<String>,
+    pub entry_rule: Option<OwnedRule>,
     pub rules: Vec<EbnfGrammarRule>,
 }
 
@@ -67,7 +67,7 @@ impl EbnfGrammarContract {
     /// Transformation:
     /// - Performs a linear lookup over the compiled rule list.
     pub fn rule(&self, name: Rule<'_>) -> Option<&EbnfGrammarRule> {
-        self.rules.iter().find(|rule| rule.name == name.as_str())
+        self.rules.iter().find(|rule| rule.name.as_rule() == name)
     }
 }
 
@@ -75,7 +75,7 @@ impl EbnfGrammarContract {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EbnfGrammarRule {
     pub id: String,
-    pub name: String,
+    pub name: OwnedRule,
     pub span: EbnfSourceSpan,
     pub name_span: EbnfSourceSpan,
     pub expr: EbnfGrammarExpr,
@@ -94,7 +94,7 @@ pub struct EbnfGrammarExpr {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EbnfGrammarExprKind {
-    Nonterminal { name: String },
+    Nonterminal { name: OwnedRule },
     Terminal { value: String },
     CharacterClass { chars: String },
     Special { text: String },
@@ -293,7 +293,7 @@ impl EbnfParser {
         assign_expr_ids(&mut expr, format!("{rule_id}/expr"));
         Ok(EbnfGrammarRule {
             id: rule_id,
-            name,
+            name: OwnedRule::from_name(&name),
             span: span_union(name_token.span, dot.span).into(),
             name_span: name_token.span.into(),
             expr,
@@ -386,7 +386,9 @@ impl EbnfParser {
                 EbnfGrammarExpr {
                     id: String::new(),
                     span: span.into(),
-                    kind: EbnfGrammarExprKind::Nonterminal { name },
+                    kind: EbnfGrammarExprKind::Nonterminal {
+                        name: OwnedRule::from_name(&name),
+                    },
                 }
             }
             EbnfTokenKind::Terminal(value) => {

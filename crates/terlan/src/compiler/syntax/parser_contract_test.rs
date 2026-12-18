@@ -25,15 +25,18 @@ fn module_contract_includes_program_entry_and_declarations() {
     )
     .expect("parse to contract");
 
-    assert_eq!(output.entry_rule.as_deref(), Some("Program"));
-    assert!(output
-        .rules
-        .iter()
-        .any(|rule| rule.name == "Program" || rule.name == "ModuleDecl"));
+    assert_eq!(
+        output.entry_rule.as_ref().map(OwnedRule::as_rule),
+        Some(terlan_grammar::Rule::Program)
+    );
+    assert!(output.rules.iter().any(|rule| matches!(
+        rule.name.as_rule(),
+        terlan_grammar::Rule::Program | terlan_grammar::Rule::ModuleDecl
+    )));
     let module_name_rule = output
         .rules
         .iter()
-        .find(|rule| rule.name == "ModuleName")
+        .find(|rule| rule.name.as_rule() == terlan_grammar::Rule::ModuleName)
         .expect("module name rule");
     assert!(matches!(
         module_name_rule.expr.kind,
@@ -69,8 +72,14 @@ fn interface_contract_follows_same_rules() {
     )
     .expect("parse interface contract");
 
-    assert_eq!(output.entry_rule.as_deref(), Some("Program"));
-    assert!(output.rules.iter().any(|rule| rule.name == "ExportDecl"));
+    assert_eq!(
+        output.entry_rule.as_ref().map(OwnedRule::as_rule),
+        Some(terlan_grammar::Rule::Program)
+    );
+    assert!(output
+        .rules
+        .iter()
+        .any(|rule| rule.name.as_rule() == terlan_grammar::Rule::ExportDecl));
 }
 
 /// Verifies the normal source contract path cannot reintroduce export-list
@@ -128,7 +137,7 @@ fn contract_output_is_serializable_via_grammar_contract_path() {
 
     let raw = serde_json::to_string(&output).expect("to json");
     let decoded = serde_json::from_str::<EbnfGrammarContract>(&raw).expect("from json");
-    assert_eq!(decoded.entry_rule, Some("Program".to_string()));
+    assert_eq!(decoded.entry_rule, Some(OwnedRule::Program));
     assert_eq!(decoded.rules.len(), output.rules.len());
 }
 
@@ -154,5 +163,5 @@ fn module_decl_class_mapping_is_stable() {
             span: crate::terlan_syntax::span::Span::new(0, 0),
         },
     ));
-    assert_eq!(class, "ConfigDecl");
+    assert_eq!(class, OwnedRule::ConfigDecl);
 }

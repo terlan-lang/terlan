@@ -219,7 +219,7 @@ fn callable(
         .collect();
     SyntaxDeclarationOutput {
         index: declaration.index,
-        class: "function".to_string(),
+        class: terlan_grammar::OwnedRule::FunctionDecl,
         span: declaration.span,
         docs: Vec::new(),
         annotations: Vec::new(),

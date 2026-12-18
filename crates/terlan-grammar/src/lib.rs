@@ -9,4 +9,4 @@ pub mod tree;
 pub mod syntax_contract;
 
 mod rule;
-pub use rule::Rule;
+pub use rule::{OwnedRule, Rule};

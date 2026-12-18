@@ -1,5 +1,6 @@
 use super::annotation_schemas::collect_user_annotation_schemas;
 use super::*;
+use terlan_grammar::OwnedRule;
 
 /// Validates compiler-known annotation schemas before syntax output is returned.
 ///
@@ -20,19 +21,24 @@ pub(super) fn validate_builtin_annotation_schemas(
     for declaration in declarations {
         for annotation in &declaration.annotations {
             if annotation_path_matches(annotation, &["test"]) {
-                validate_marker_annotation(annotation, declaration, &["FunctionDecl"], "@test")?;
+                validate_marker_annotation(
+                    annotation,
+                    declaration,
+                    &[OwnedRule::FunctionDecl],
+                    "@test",
+                )?;
             } else if annotation_path_matches(annotation, &["benchmark"]) {
                 validate_marker_annotation(
                     annotation,
                     declaration,
-                    &["FunctionDecl"],
+                    &[OwnedRule::FunctionDecl],
                     "@benchmark",
                 )?;
             } else if annotation_path_matches(annotation, &["pure"]) {
                 validate_marker_annotation(
                     annotation,
                     declaration,
-                    &["FunctionDecl", "MethodDecl"],
+                    &[OwnedRule::FunctionDecl, OwnedRule::MethodDecl],
                     "@pure",
                 )?;
             } else if annotation_path_matches(annotation, &["compiler", "inline"]) {
@@ -40,15 +46,15 @@ pub(super) fn validate_builtin_annotation_schemas(
                     annotation,
                     declaration,
                     &[
-                        "TypeDecl",
-                        "OpaqueTypeDecl",
-                        "StructDecl",
-                        "ConstructorDecl",
-                        "FunctionDecl",
-                        "MethodDecl",
-                        "TraitDecl",
-                        "TraitImplDecl",
-                        "TemplateDecl",
+                        OwnedRule::TypeDecl,
+                        OwnedRule::OpaqueTypeDecl,
+                        OwnedRule::StructDecl,
+                        OwnedRule::ConstructorDecl,
+                        OwnedRule::FunctionDecl,
+                        OwnedRule::MethodDecl,
+                        OwnedRule::TraitDecl,
+                        OwnedRule::TraitImplDecl,
+                        OwnedRule::TemplateDecl,
                     ],
                     "@compiler.inline",
                 )?;
@@ -257,19 +263,19 @@ fn annotation_target_matches_declaration(
     declaration: &SyntaxDeclarationOutput,
 ) -> bool {
     matches!(
-        (target, declaration.class.as_str()),
-        ("module", "ModuleDecl")
-            | ("import", "ImportDecl")
-            | ("type", "TypeDecl")
-            | ("opaque_type", "OpaqueTypeDecl")
-            | ("struct", "StructDecl")
-            | ("constructor", "ConstructorDecl")
-            | ("trait", "TraitDecl")
-            | ("impl", "TraitImplDecl")
-            | ("function", "FunctionDecl")
-            | ("method", "MethodDecl")
-            | ("template", "TemplateDecl")
-            | ("config", "ConfigDecl")
+        (target, &declaration.class),
+        ("module", OwnedRule::ModuleDecl)
+            | ("import", OwnedRule::ImportDecl)
+            | ("type", OwnedRule::TypeDecl)
+            | ("opaque_type", OwnedRule::OpaqueTypeDecl)
+            | ("struct", OwnedRule::StructDecl)
+            | ("constructor", OwnedRule::ConstructorDecl)
+            | ("trait", OwnedRule::TraitDecl)
+            | ("impl", OwnedRule::TraitImplDecl)
+            | ("function", OwnedRule::FunctionDecl)
+            | ("method", OwnedRule::MethodDecl)
+            | ("template", OwnedRule::TemplateDecl)
+            | ("config", OwnedRule::ConfigDecl)
     )
 }
 
@@ -381,7 +387,7 @@ fn annotation_path_matches(annotation: &SyntaxAnnotationOutput, path: &[&str]) -
 fn validate_marker_annotation(
     annotation: &SyntaxAnnotationOutput,
     declaration: &SyntaxDeclarationOutput,
-    targets: &[&str],
+    targets: &[OwnedRule],
     label: &str,
 ) -> EbnfCompileResult<()> {
     validate_annotation_target(annotation, declaration, targets, label)?;
@@ -413,7 +419,7 @@ fn validate_compiler_key_annotation(
     validate_annotation_target(
         annotation,
         declaration,
-        &["FunctionDecl", "MethodDecl"],
+        &[OwnedRule::FunctionDecl, OwnedRule::MethodDecl],
         label,
     )?;
     if !annotation.entries.is_empty() {
@@ -459,16 +465,16 @@ fn validate_target_vm_annotation(
         annotation,
         declaration,
         &[
-            "TypeDecl",
-            "OpaqueTypeDecl",
-            "StructDecl",
-            "ConstructorDecl",
-            "FunctionDecl",
-            "MethodDecl",
-            "TraitDecl",
-            "TraitImplDecl",
-            "TemplateDecl",
-            "ConfigDecl",
+            OwnedRule::TypeDecl,
+            OwnedRule::OpaqueTypeDecl,
+            OwnedRule::StructDecl,
+            OwnedRule::ConstructorDecl,
+            OwnedRule::FunctionDecl,
+            OwnedRule::MethodDecl,
+            OwnedRule::TraitDecl,
+            OwnedRule::TraitImplDecl,
+            OwnedRule::TemplateDecl,
+            OwnedRule::ConfigDecl,
         ],
         "@target.vm",
     )?;
@@ -518,16 +524,16 @@ fn validate_target_js_annotation(
         annotation,
         declaration,
         &[
-            "TypeDecl",
-            "OpaqueTypeDecl",
-            "StructDecl",
-            "ConstructorDecl",
-            "FunctionDecl",
-            "MethodDecl",
-            "TraitDecl",
-            "TraitImplDecl",
-            "TemplateDecl",
-            "ConfigDecl",
+            OwnedRule::TypeDecl,
+            OwnedRule::OpaqueTypeDecl,
+            OwnedRule::StructDecl,
+            OwnedRule::ConstructorDecl,
+            OwnedRule::FunctionDecl,
+            OwnedRule::MethodDecl,
+            OwnedRule::TraitDecl,
+            OwnedRule::TraitImplDecl,
+            OwnedRule::TemplateDecl,
+            OwnedRule::ConfigDecl,
         ],
         "@target.js",
     )?;
@@ -576,10 +582,10 @@ fn validate_target_js_annotation(
 fn validate_annotation_target(
     annotation: &SyntaxAnnotationOutput,
     declaration: &SyntaxDeclarationOutput,
-    targets: &[&str],
+    targets: &[OwnedRule],
     label: &str,
 ) -> EbnfCompileResult<()> {
-    if targets.contains(&declaration.class.as_str()) {
+    if targets.contains(&declaration.class) {
         return Ok(());
     }
     annotation_error(

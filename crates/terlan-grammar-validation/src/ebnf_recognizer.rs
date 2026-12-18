@@ -7,13 +7,20 @@
 use std::collections::{BTreeMap, HashSet};
 
 use regex::Regex;
+use terlan_grammar::OwnedRule;
 
 use terlan_grammar::ebnf::{EbnfGrammarContract, EbnfGrammarExpr, EbnfGrammarExprKind as Kind};
 
 #[path = "ebnf_string_recognizer.rs"]
 mod strings;
 
-const LEXICAL_ROOTS: &[&str] = &["LowerIdent", "UpperIdent", "Binding", "Int", "Float"];
+const LEXICAL_ROOTS: &[OwnedRule] = &[
+    OwnedRule::LowerIdent,
+    OwnedRule::UpperIdent,
+    OwnedRule::Binding,
+    OwnedRule::Int,
+    OwnedRule::Float,
+];
 // Global keywords from the language's lexical policy. Contextual words (as, mut,
 // annotation, etc.) remain identifiers. Kept independent of compiler token kinds.
 const RESERVED: &[&str] = &[
@@ -61,7 +68,7 @@ const SQL_PREDICATE: &str = "SQL payload with balanced braces and interpolation 
 enum Symbol {
     Rule(usize),
     Literal(String),
-    Lexical(String, Regex),
+    Lexical(OwnedRule, Regex),
     End,
     InternalEntry,
     RawText,
@@ -80,7 +87,7 @@ struct Production {
 
 /// Independent bounded EBNF recognizer used to check generated-parser agreement.
 pub struct Recognizer {
-    names: BTreeMap<String, usize>,
+    names: BTreeMap<OwnedRule, usize>,
     productions: Vec<Production>,
     by_rule: Vec<Vec<usize>>,
     punctuation: Vec<String>,
@@ -129,7 +136,7 @@ impl Recognizer {
         }
         for rule in &grammar.rules {
             let lhs = result.names[&rule.name];
-            let symbol = if LEXICAL_ROOTS.contains(&rule.name.as_str()) {
+            let symbol = if LEXICAL_ROOTS.contains(&rule.name) {
                 let pattern = lexical_pattern(grammar, &rule.expr, &mut vec![rule.name.clone()])?;
                 Symbol::Lexical(
                     rule.name.clone(),
@@ -273,7 +280,7 @@ impl Recognizer {
             {
                 let pattern = *self
                     .names
-                    .get("Pattern")
+                    .get(&OwnedRule::Pattern)
                     .ok_or("refutable prefix requires Pattern")?;
                 let lhs = self.by_rule.len();
                 self.by_rule.push(Vec::new());
@@ -329,13 +336,13 @@ impl Recognizer {
 
     /// Checks whether the complete source matches an entry rule.
     /// Inputs over 16 KiB, unknown entries, and exhausted recognition budgets fail.
-    pub fn recognizes(&self, entry: &str, source: &str) -> Result<bool, String> {
+    pub fn recognizes(&self, entry: OwnedRule, source: &str) -> Result<bool, String> {
         self.recognizes_with_budget(entry, source, 250_000)
     }
 
     fn recognizes_with_budget(
         &self,
-        entry: &str,
+        entry: OwnedRule,
         source: &str,
         mut budget: usize,
     ) -> Result<bool, String> {
@@ -344,7 +351,7 @@ impl Recognizer {
         }
         let root = *self
             .names
-            .get(entry)
+            .get(&entry)
             .ok_or_else(|| format!("unknown entry rule {entry}"))?;
         let mut chart: Vec<Column> = (0..=source.len()).map(|_| Column::default()).collect();
         for &production in &self.by_rule[root] {
@@ -496,7 +503,7 @@ impl Recognizer {
                 let value = &rest[..end];
                 if end == 0
                     || !pattern.is_match(value)
-                    || (matches!(name.as_str(), "LowerIdent" | "Binding")
+                    || (matches!(name, OwnedRule::LowerIdent | OwnedRule::Binding)
                         && RESERVED.contains(&value))
                 {
                     return Ok(None);
@@ -716,7 +723,7 @@ fn skip_trivia(source: &str, mut position: usize) -> Result<usize, String> {
 fn lexical_pattern(
     grammar: &EbnfGrammarContract,
     expr: &EbnfGrammarExpr,
-    stack: &mut Vec<String>,
+    stack: &mut Vec<OwnedRule>,
 ) -> Result<String, String> {
     Ok(match &expr.kind {
         Kind::Terminal { value } => regex::escape(value),
@@ -725,7 +732,7 @@ fn lexical_pattern(
                 return Err(format!("recursive lexical rule {name}"));
             }
             let rule = grammar
-                .rule(terlan_grammar::Rule::from_name(name))
+                .rule(name.as_rule())
                 .ok_or_else(|| format!("undefined lexical rule {name}"))?;
             stack.push(name.clone());
             let pattern = lexical_pattern(grammar, &rule.expr, stack)?;
