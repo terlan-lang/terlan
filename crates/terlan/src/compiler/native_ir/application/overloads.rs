@@ -273,7 +273,7 @@ fn rewrite_expr(
         CoreExpr::List(items) => {
             let item_types =
                 rewrite_items(items, current_module, environment, groups, returns, aliases)?;
-            Some(CoreType::List(Box::new(common_type(&item_types))))
+            common_type(item_types).map(|item| CoreType::List(Box::new(item)))
         }
         CoreExpr::ListCons { head, tail } => {
             let head = rewrite_expr(head, current_module, environment, groups, returns, aliases)?;
@@ -286,20 +286,17 @@ fn rewrite_expr(
         CoreExpr::Tuple(items) => {
             let item_types =
                 rewrite_items(items, current_module, environment, groups, returns, aliases)?;
-            Some(CoreType::Tuple(
-                item_types
-                    .into_iter()
-                    .map(|item| CoreTupleTypeElem::Type(item.unwrap_or(CoreType::Dynamic)))
-                    .collect(),
-            ))
+            item_types
+                .into_iter()
+                .map(|item| item.map(CoreTupleTypeElem::Type))
+                .collect::<Option<Vec<_>>>()
+                .map(CoreType::Tuple)
         }
         CoreExpr::Array(items) => {
             let item_types =
                 rewrite_items(items, current_module, environment, groups, returns, aliases)?;
-            Some(CoreType::Apply {
-                constructor: "Array".to_string(),
-                args: vec![common_type(&item_types)],
-            })
+            common_type(item_types)
+                .map(|item| super::super::collections::array_type(items.len(), item))
         }
         CoreExpr::Call {
             function,
@@ -505,14 +502,7 @@ fn rewrite_expr(
         } => {
             let left = rewrite_expr(left, current_module, environment, groups, returns, aliases)?;
             let right = rewrite_expr(right, current_module, environment, groups, returns, aliases)?;
-            if matches!(
-                operator.as_str(),
-                "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or"
-            ) {
-                Some(CoreType::Bool)
-            } else {
-                left.or(right)
-            }
+            super::super::expression::infer_core_binary_type(operator, left, right)
         }
         CoreExpr::If { clauses } => {
             let mut branch_types = Vec::new();
@@ -534,7 +524,7 @@ fn rewrite_expr(
                     aliases,
                 )?);
             }
-            Some(common_type(&branch_types))
+            common_type(branch_types)
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type = rewrite_expr(
@@ -563,7 +553,7 @@ fn rewrite_expr(
                     aliases,
                 )?);
             }
-            Some(common_type(&branch_types))
+            common_type(branch_types)
         }
         CoreExpr::Try {
             body,
@@ -579,6 +569,9 @@ fn rewrite_expr(
                 returns,
                 aliases,
             )?];
+            if !of_clauses.is_empty() {
+                branch_types.clear();
+            }
             for clause in of_clauses.iter_mut().chain(catch_clauses.iter_mut()) {
                 if let Some(guard) = &mut clause.guard {
                     rewrite_expr(guard, current_module, environment, groups, returns, aliases)?;
@@ -610,15 +603,14 @@ fn rewrite_expr(
                     aliases,
                 )?;
             }
-            Some(common_type(&branch_types))
+            common_type(branch_types)
         }
         CoreExpr::Index { base, index } => {
             let base = rewrite_expr(base, current_module, environment, groups, returns, aliases)?;
             rewrite_expr(index, current_module, environment, groups, returns, aliases)?;
-            match base {
-                Some(CoreType::List(item)) => Some(*item),
-                _ => None,
-            }
+            base.as_ref()
+                .and_then(|ty| super::super::collections::projection_type(ty, index))
+                .cloned()
         }
         CoreExpr::ConstructorCall {
             constructor,
@@ -693,17 +685,22 @@ fn rewrite_expr(
                     returns,
                     aliases,
                 )?;
-                types.push(crate::terlan_typeck::CoreMapTypeField {
+                types.push(value.map(|value| crate::terlan_typeck::CoreMapTypeField {
                     key: field.key.clone(),
                     operator: if field.required { ":" } else { "?:" }.into(),
                     readonly: false,
-                    value: value.unwrap_or(CoreType::Dynamic),
-                });
+                    value,
+                }));
             }
             // Compare list element types by field identity. The expressions
             // above must retain source evaluation order.
-            types.sort_unstable_by(|a, b| a.key.cmp(&b.key));
-            Some(CoreType::Map(types))
+            types
+                .into_iter()
+                .collect::<Option<Vec<_>>>()
+                .map(|mut fields| {
+                    fields.sort_unstable_by(|a, b| a.key.cmp(&b.key));
+                    CoreType::Map(fields)
+                })
         }
         CoreExpr::Intrinsic(call) => {
             rewrite_items(
@@ -860,17 +857,11 @@ fn rewrite_fields(
     Ok(())
 }
 
-/// Collapses equal inferred branches and otherwise returns `Dynamic`.
-fn common_type(types: &[Option<CoreType>]) -> CoreType {
-    let mut known = types.iter().flatten();
-    let Some(first) = known.next() else {
-        return CoreType::Dynamic;
-    };
-    if known.all(|candidate| candidate == first) {
-        first.clone()
-    } else {
-        CoreType::Dynamic
-    }
+/// Missing branch evidence must not become an overload match.
+fn common_type(types: Vec<Option<CoreType>>) -> Option<CoreType> {
+    types.into_iter().try_fold(CoreType::Never, |prior, next| {
+        super::super::structured_case::merge_control_types(prior, next?)
+    })
 }
 
 /// Receiver dispatch prefixes the type arguments with a private witness.

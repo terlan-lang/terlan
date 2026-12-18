@@ -125,15 +125,19 @@ pub(super) fn check(
                         if params.len() != args.len() {
                             return Err(reject(format!("incomplete record {}", pretty_type(&ty))));
                         }
-                        pending.extend(fields.iter().map(|field| {
-                            construction::interface_field_type(
+                        for field in fields {
+                            let ty = construction::interface_field_type(
                                 provider,
                                 params,
                                 &field.annotation,
                                 args,
                                 ctx,
                             )
-                        }));
+                            .ok_or_else(|| {
+                                reject(format!("invalid field type for {name}.{}", field.name))
+                            })?;
+                            pending.push(ty);
+                        }
                         continue;
                     }
                 }

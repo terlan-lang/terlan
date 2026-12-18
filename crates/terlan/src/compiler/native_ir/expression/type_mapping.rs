@@ -8,12 +8,11 @@ use super::{scalar_types, NativeType};
 
 pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeType> {
     match core {
-        // Compiler-owned existential carrier, not a source-level Dynamic cast.
-        // '$' cannot begin a user type name.
+        // A Number whose scalar kind varies at runtime carries its checked
+        // Int or Float tag in the same envelope as existential values.
+        Some(CoreType::Number) => erased_reference(),
         Some(CoreType::Named(name)) if name == super::super::effect_values::ERASED_VALUE_TYPE => {
-            crate::runtime::native_image::managed::managed_erased_value_semantic_id()
-                .ok()
-                .map(NativeType::ManagedRef)
+            erased_reference()
         }
         Some(CoreType::Named(name)) if name == "Unit" => Some(NativeType::Unit),
         Some(CoreType::AtomLiteral(name)) if matches!(name.as_str(), "Unit" | "unit") => {
@@ -129,6 +128,12 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
         }
         _ => None,
     }
+}
+
+fn erased_reference() -> Option<NativeType> {
+    crate::runtime::native_image::managed::managed_erased_value_semantic_id()
+        .ok()
+        .map(NativeType::ManagedRef)
 }
 
 fn closed_managed_type(core: &CoreType) -> bool {

@@ -131,23 +131,37 @@ pub(super) fn infer_syntax_call_expr(
             ctx,
             subst,
         );
+        // Sibling callbacks share one instantiation. The final call check
+        // still owns acceptance and diagnostics, including overload choice.
+        let mut evidence = HashMap::new();
         for (index, arg) in expr.children.iter().skip(1).enumerate() {
-            let expected = parameters.as_ref().and_then(|all| all.get(index));
-            if callback_arguments::needs_context(arg) {
-                let params = match expected {
-                    Some(Type::Function { params, .. } | Type::Callable { params, .. }) => {
-                        params.as_slice()
+            let expected = parameters
+                .as_ref()
+                .and_then(|all| all.get(index))
+                .map(|ty| apply_subst(ty, &evidence));
+            if callback_arguments::needs_context(arg)
+                || super::construction::overloaded_module_member(arg, ctx)
+            {
+                let before = errors.len();
+                let actual = infer_syntax_expr_in_context(
+                    arg,
+                    expected.as_ref(),
+                    locals,
+                    ctx,
+                    subst,
+                    errors,
+                );
+                if let Some(contract) =
+                    expected.filter(|ty| errors.len() == before && max_type_var(ty).is_some())
+                {
+                    let mut trial = evidence.clone();
+                    if function_inference::check_argument(&contract, &actual, ctx, &mut trial)
+                        .is_ok()
+                    {
+                        evidence = trial;
                     }
-                    _ => &[],
-                };
-                arg_types[index] =
-                    infer_syntax_fun_expr_with_parameters(arg, params, locals, ctx, subst, errors);
-            } else if super::construction::overloaded_module_member(arg, ctx) {
-                arg_types[index] = expected
-                    .and_then(|ty| {
-                        infer_syntax_expr_with_expected(arg, ty, locals, ctx, subst, errors)
-                    })
-                    .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors));
+                }
+                arg_types[index] = actual;
             }
         }
     }
@@ -214,14 +228,11 @@ fn infer_syntax_call_arg_types(
                     errors.push(format!("unresolved value `{name}`"));
                 }
             }
-            expected_arg_types
+            let expected = expected_arg_types
                 .as_ref()
-                .and_then(|expected| expected.get(index))
-                .and_then(Option::as_ref)
-                .and_then(|expected| {
-                    infer_syntax_expr_with_expected(arg, expected, locals, ctx, subst, errors)
-                })
-                .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors))
+                .and_then(|all| all.get(index))
+                .and_then(Option::as_ref);
+            infer_syntax_expr_in_context(arg, expected, locals, ctx, subst, errors)
         })
         .collect()
 }
@@ -296,7 +307,7 @@ fn exact_local_call_expected_arg_types(
 
 /// Use the expected type to resolve record fields, literals and overloaded
 /// function values. Ordinary Boolean expressions still infer Bool.
-pub(crate) fn infer_syntax_expr_with_expected(
+pub(super) fn infer_contextual_leaf(
     expr: &SyntaxExprOutput,
     expected: &Type,
     locals: &HashMap<String, Type>,

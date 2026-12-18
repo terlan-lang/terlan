@@ -470,6 +470,7 @@ impl NativeModule {
             &mut normalized_cores,
         );
         super::dynamic_return::close_application_returns(&mut normalized_cores);
+        super::dynamic_return::lower_numbers(&mut normalized_cores);
         // Late receiver specialization and contextual constructor annotations
         // introduce fresh Option/collection aliases after generic expansion.
         // Close those generated types before admitting managed image layouts.

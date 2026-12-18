@@ -8,10 +8,11 @@ use crate::terlan_typeck::field_visibility::{
 
 use super::{
     alias_constructor_schemes, apply_subst, bind_var, expand_type_aliases,
-    instantiate_constructor_scheme, is_literal_atom, is_map_type, next_constructor_type_var,
-    normalize_union, parse_interface_constructor_schemes, parse_type_expr, portable_list_element,
-    pretty_type, split_module_name, unify, ConstructorScheme, ExprInferContext, MapFieldType, Type,
-    TypeAlias, TypeVarId,
+    instantiate_constructor_scheme, is_literal_atom, is_map_type, max_type_var,
+    next_constructor_type_var, next_function_type_var, normalize_union,
+    parse_interface_constructor_schemes, parse_type_expr, portable_list_element, pretty_type,
+    split_module_name, unify, ConstructorScheme, ExprInferContext, MapFieldType, Type, TypeAlias,
+    TypeVarId,
 };
 
 mod binary_layout;
@@ -250,75 +251,33 @@ pub(super) fn as_exhaustive_union_variants(ty: &Type) -> Vec<Type> {
     }
 }
 
-/// Builds the broad type shape required by a structural pattern.
-///
-/// Inputs:
-/// - `pattern`: syntax-output pattern being checked against an unconstrained
-///   generic type variable.
-///
-/// Output:
-/// - A broad `Type` that represents the minimum structural shape required by
-///   the pattern.
-///
-/// Transformation:
-/// - Preserves structural containers such as tuples, lists, and maps while
-///   assigning `Dynamic` to value-binding leaves. Literal leaves keep their
-///   primitive type so generic pattern payloads can be constrained without
-///   inventing constructor-specific rules.
-fn syntax_pattern_shape_type(pattern: &SyntaxPatternOutput) -> Type {
+/// Shape constraints have independent inference variables. A list shares
+/// one element across its head and tail. Nested patterns refine those
+/// variables through the same checks as fully declared types.
+fn structural_pattern_type(
+    pattern: &SyntaxPatternOutput,
+    mut fresh: impl FnMut() -> Type,
+) -> Option<Type> {
     match pattern.kind {
-        SyntaxPatternKind::Int => Type::Int,
-        SyntaxPatternKind::Float => Type::Float,
-        SyntaxPatternKind::String | SyntaxPatternKind::StringPattern => Type::Binary,
-        SyntaxPatternKind::Atom => {
-            let atom = pattern.text.as_deref().unwrap_or_default();
-            if atom == "true" || atom == "false" {
-                Type::Bool
-            } else if is_literal_atom(atom) {
-                Type::LiteralAtom(atom.to_string())
-            } else {
-                Type::Atom
-            }
-        }
-        SyntaxPatternKind::Tuple => Type::Tuple(
-            pattern
-                .children
-                .iter()
-                .map(syntax_pattern_shape_type)
-                .collect(),
-        ),
-        SyntaxPatternKind::Alias => pattern
-            .children
-            .first()
-            .map(syntax_pattern_shape_type)
-            .unwrap_or(Type::Dynamic),
-        SyntaxPatternKind::List | SyntaxPatternKind::ListCons => Type::List(Box::new(
-            pattern
-                .children
-                .first()
-                .map(syntax_pattern_shape_type)
-                .unwrap_or(Type::Dynamic),
+        SyntaxPatternKind::Tuple => Some(Type::Tuple(
+            pattern.children.iter().map(|_| fresh()).collect(),
         )),
-        SyntaxPatternKind::Map | SyntaxPatternKind::MapField => Type::Map(
+        SyntaxPatternKind::List | SyntaxPatternKind::ListCons => {
+            Some(Type::List(Box::new(fresh())))
+        }
+        SyntaxPatternKind::Map => Some(Type::Map(
             pattern
                 .fields
                 .iter()
                 .map(|field| MapFieldType {
                     key: field.key.clone(),
-                    value: syntax_pattern_shape_type(&field.value),
+                    value: fresh(),
                     required: true,
                     readonly: false,
                 })
                 .collect(),
-        ),
-        SyntaxPatternKind::Wildcard
-        | SyntaxPatternKind::Var
-        | SyntaxPatternKind::StringCapture
-        | SyntaxPatternKind::BinaryLayout
-        | SyntaxPatternKind::Constructor
-        | SyntaxPatternKind::Ignore
-        | SyntaxPatternKind::Placeholder
-        | SyntaxPatternKind::Record => Type::Dynamic,
+        )),
+        _ => None,
     }
 }
 
@@ -366,6 +325,32 @@ pub(super) fn check_syntax_pattern(
             },
             subst,
         );
+    }
+
+    if let Type::Var(id) = &expected {
+        let mut next = next_function_type_var(std::slice::from_ref(&expected), subst).max(
+            locals
+                .values()
+                .filter_map(max_type_var)
+                .max()
+                .map_or(0, |id| id + 1),
+        );
+        if let Some(ctx) = ctx {
+            next = next
+                .max(ctx.fresh_type_var_floor)
+                .max(ctx.next_inference_var.get());
+        }
+        if let Some(shape) = structural_pattern_type(pattern, || {
+            let fresh = Type::Var(next);
+            next += 1;
+            fresh
+        }) {
+            if let Some(ctx) = ctx {
+                ctx.reserve_fresh_types([&shape]);
+            }
+            bind_var(*id, shape.clone(), subst)?;
+            return check_syntax_pattern(pattern, &shape, aliases, ctx, locals, subst);
+        }
     }
 
     if let (SyntaxPatternKind::Tuple | SyntaxPatternKind::Record, Type::Union(variants)) =
@@ -487,11 +472,6 @@ pub(super) fn check_syntax_pattern(
                 })
         }
         SyntaxPatternKind::Tuple => match &expected {
-            Type::Var(id) => {
-                bind_var(*id, syntax_pattern_shape_type(pattern), subst)?;
-                let specialized = apply_subst(&Type::Var(*id), subst);
-                check_syntax_pattern(pattern, &specialized, aliases, ctx, locals, subst)
-            }
             Type::Tuple(variant_items) => {
                 if variant_items.len() != pattern.children.len() {
                     return Err(format!(

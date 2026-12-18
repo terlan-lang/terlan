@@ -800,13 +800,19 @@ pub(crate) fn check_syntax_public_constructor_return_visibility(
                 vars.insert(normalize_type_param_name(param), next_var);
                 next_var += 1;
             }
-            let ret = parse_type_expr(
+            let Some(ret) = parse_type_expr(
                 &clause.return_type.text,
                 alias_names,
                 &mut vars,
                 &mut next_var,
-            )
-            .unwrap_or(Type::Dynamic);
+            ) else {
+                diagnostics.push(Diagnostic {
+                    span: clause.return_type.span.into(),
+                    message: format!("invalid return type for constructor {name}"),
+                    severity: DiagSeverity::Error,
+                });
+                continue;
+            };
 
             if let Some(private_type) =
                 first_private_local_type_name(&ret, &resolved.local_type_names)

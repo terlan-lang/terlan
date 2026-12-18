@@ -1,0 +1,105 @@
+module tests.types.NumberTest.
+
+import std.vm.{Message, Process}.
+
+choose(flag: Bool): Number ->
+    if {
+        flag -> 1;
+        _ -> 2.5
+    }.
+
+precision(flag: Bool): Number ->
+    case flag {
+        true -> 9_007_199_254_740_993;
+        false -> 0.25
+    }.
+
+forward(flag: Bool): Number ->
+    choose(flag).
+
+twice(value: Number): Number ->
+    value + value.
+
+pub increase(value: Number): Number ->
+    1 + value.
+
+@test
+pub mixed_results(): Bool ->
+    choose(true) == 1 and choose(false) == 2.5 and forward(true) == 1 and forward(false) == 2.5.
+
+@test
+pub integer_precision(): Bool ->
+    let large = precision(true);
+    large == 9_007_199_254_740_993
+        and large != 9_007_199_254_740_992
+        and large - 9_007_199_254_740_992 == 1
+        and precision(false) == 0.25.
+
+@test
+pub arithmetic(): Bool ->
+    let fractional = choose(false);
+    twice(choose(true)) == 2
+        and twice(fractional) == 5.0
+        and increase(choose(true)) == 2
+        and increase(2.5) == 3.5
+        and -fractional == -2.5
+        and fractional > choose(true)
+        and choose(true) + fractional == 3.5
+        and 1.5 * fractional == 3.75.
+
+pub product(a: Number, b: Number): Number ->
+    (a + 1) * (b - 1).
+
+pub plus(a: Number): Float ->
+    a + 0.5.
+
+pub recurse(count: Int, flag: Bool): Number ->
+    if {
+        count <= 0 -> choose(flag);
+        _ -> recurse(count - 1, flag)
+    }.
+
+local(flag: Bool): Bool ->
+    let value =
+        if {
+            flag -> 13;
+            _ -> 0.5
+        };
+    let other =
+        case flag {
+            true -> choose(false);
+            false -> 2
+        };
+    if {
+        flag -> value + value == 26 and other * value == 32.5;
+        _ -> value + value == 1.0 and value * other == 1.0
+    }.
+
+@test
+pub flowing_values(): Bool ->
+    local(true)
+        and local(false)
+        and recurse(40, true) == 1
+        and recurse(40, false) == 2.5
+        and product(choose(true), choose(false)) == 3.0
+        and product(2.5, 2) == 3.5
+        and plus(choose(false)) == 3.0
+        and plus(choose(true)) == 1.5.
+
+observed(id: Int): Number ->
+    let current = Process.current[Int]();
+    _ <- current.send(Message.wrap[Int](id));
+    if {
+        id == 1 -> 5;
+        _ -> 0.5
+    }.
+
+@test
+pub operands_run_once_in_order(): Bool ->
+    let sum = observed(1) - observed(2);
+    let zero = Process.current[Int]();
+    _ <- zero.send(Message.wrap[Int](3));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    let last = Process.receive[Int]().unwrap();
+    sum == 4.5 and first == 1 and second == 2 and last == 3.

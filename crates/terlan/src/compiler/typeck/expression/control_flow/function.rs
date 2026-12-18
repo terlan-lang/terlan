@@ -3,22 +3,20 @@ use super::*;
 /// Infers an anonymous function expression.
 pub(crate) fn infer_syntax_fun_expr(
     expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    infer_syntax_fun_expr_with_parameters(expr, &[], locals, ctx, subst, errors)
-}
-
-pub(crate) fn infer_syntax_fun_expr_with_parameters(
-    expr: &SyntaxExprOutput,
-    expected_parameters: &[Type],
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-    errors: &mut Vec<String>,
-) -> Type {
+    let contract = expected.map(|ty| expand_type_aliases(&apply_subst(ty, subst), ctx.aliases));
+    let (expected_parameters, expected_result) = match &contract {
+        Some(Type::Function { params, ret } | Type::Callable { params, ret, .. }) => {
+            ctx.reserve_fresh_types(params.iter().chain(std::iter::once(ret.as_ref())));
+            (params.as_slice(), Some(ret.as_ref()))
+        }
+        _ => (&[][..], None),
+    };
     let union = expr
         .clauses
         .iter()
@@ -48,10 +46,11 @@ pub(crate) fn infer_syntax_fun_expr_with_parameters(
                     let Some(annotation) =
                         clause.parameter_types.get(index).and_then(Option::as_ref)
                     else {
-                        return expected_parameters
-                            .get(index)
-                            .cloned()
-                            .unwrap_or(Type::Dynamic);
+                        return expected_parameters.get(index).cloned().unwrap_or_else(|| {
+                            let id = next_variable;
+                            next_variable += 1;
+                            Type::Var(id)
+                        });
                     };
                     match parse_type_expr(
                         &annotation.text,
@@ -93,8 +92,14 @@ pub(crate) fn infer_syntax_fun_expr_with_parameters(
                     errors.push(error);
                 }
             }
-            let inferred =
-                infer_syntax_expr(&clause.body, &clause_locals, ctx, &mut clause_subst, errors);
+            let inferred = infer_syntax_expr_in_context(
+                &clause.body,
+                expected_result,
+                &clause_locals,
+                ctx,
+                &mut clause_subst,
+                errors,
+            );
             super::super::super::binding_type_observations::record(
                 &clause.patterns,
                 &clause_locals,

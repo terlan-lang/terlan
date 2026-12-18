@@ -112,7 +112,7 @@ pub liquidity(flag: Bool): Bool ->
 "#;
     let diagnostics = crate::terlan_typeck::test_support::check_syntax_output(source);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-    assert!(!is_numeric_comparison_operand(&Type::Union(vec![
+    assert!(!is_numeric_operand(&Type::Union(vec![
         Type::LiteralInt(0),
         Type::Bool
     ])));

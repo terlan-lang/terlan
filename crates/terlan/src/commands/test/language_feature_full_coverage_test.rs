@@ -173,6 +173,21 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        ("invalid(n: Number): Int -> n.", "Int", "Number"),
+        ("invalid(n: Number): Float -> n.", "Float", "Number"),
+        ("only(n: Int): Int -> n.\ninvalid(n: Number): Int -> only(n).", "Int", "Number"),
+        ("invalid(n: Number): Int -> n div 2.", "Int", "Number"),
+        ("invalid(flag: Bool): Number -> if { flag -> 0.5; _ -> \"no\" }.", "Number", "Binary"),
+        ("invalid(): Int -> {1, \"bad\"}[1].", "Int", "Binary"),
+        ("invalid(): Int -> {1, 2}[2].", "out of bounds", "index 2"),
+        ("invalid(n: Number): Int -> #[1, 2][n].", "Int", "Number"),
+        ("invalid(): ((String) -> Int) -> (value) -> value div 2.", "Int", "Binary"),
+        ("invalid(): Int -> [\"bad\"][0].", "Int", "Binary"),
+        ("invalid(): Int -> {1, \"bad\"}[3 div 2].", "Int", "Binary"),
+        ("invalid(): Int -> 42[0].", "IndexGet", "42"),
+        ("invalid[T]({x, y}: T): Int -> x + y.", "Int", "Number"),
+        ("overflow(value: 9_223_372_036_854_775_808): Int -> 3.", "invalid type signature", "overflow"),
+        ("nested(value: List[9_223_372_036_854_775_808]): Int -> 3.", "invalid type signature", "nested"),
         ("invalid(): Int -> #[1].", "Int", "Array[1, Int]"),
         ("invalid(): Int -> #[1, 2][2].", "out of bounds", "Array[2, Int]"),
         ("take(v: Array[2, Int]): Int -> v[1].\ninvalid(): Int -> take(#[1, 2, 3]).", "Array[2, Int]", "Array[3, Int]"),

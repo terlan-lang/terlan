@@ -4,13 +4,13 @@ use super::*;
 #[path = "operators_test.rs"]
 mod tests;
 
-/// Arithmetic accepts integer singletons without making the inverse
-/// assignment (an arbitrary Number to an exact integer) legal.
+/// Accept known numeric operands directly. Only unresolved operands need
+/// a constraint, with Number as the expected type.
 fn check_numeric_operand(value: &Type, subst: &mut HashMap<TypeVarId, Type>) -> Result<(), String> {
-    if is_int_like(&apply_subst(value, subst)) {
+    if is_numeric_operand(&apply_subst(value, subst)) {
         return Ok(());
     }
-    unify(value, &Type::Number, subst)
+    unify(&Type::Number, value, subst)
 }
 
 /// Infers a binary operator expression.
@@ -397,7 +397,7 @@ fn unify_ordered_types(
 ///   `{1, "a"} != {2, "a"}` to typecheck as ordinary structural equality.
 fn are_broadly_equal(left: &Type, right: &Type) -> bool {
     left == right
-        || (is_numeric_comparison_operand(left) && is_numeric_comparison_operand(right))
+        || (is_numeric_operand(left) && is_numeric_operand(right))
         || (is_atom_comparison_operand(left) && is_atom_comparison_operand(right))
         || (is_string_like(left) && is_string_like(right))
         || matches!((left, right), (Type::Bool, Type::Bool))
@@ -464,11 +464,15 @@ fn are_structurally_equal_compatible(left: &Type, right: &Type) -> bool {
 
 /// Returns whether two non-identical literal or primitive types can be ordered.
 fn are_broadly_ordered(left: &Type, right: &Type) -> bool {
-    is_numeric_comparison_operand(left) && is_numeric_comparison_operand(right)
+    is_numeric_operand(left) && is_numeric_operand(right)
 }
 
-fn is_numeric_comparison_operand(ty: &Type) -> bool {
-    matches!(ty, Type::Float | Type::Number) || is_int_like(ty)
+fn is_numeric_operand(ty: &Type) -> bool {
+    match ty {
+        Type::Int | Type::LiteralInt(_) | Type::Float | Type::Number => true,
+        Type::Union(arms) => !arms.is_empty() && arms.iter().all(is_numeric_operand),
+        _ => false,
+    }
 }
 
 fn is_atom_comparison_operand(ty: &Type) -> bool {

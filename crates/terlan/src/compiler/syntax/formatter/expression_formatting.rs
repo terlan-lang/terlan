@@ -329,7 +329,7 @@ fn format_clause_body(expr: &Expr, indent: usize) -> String {
         return format_let_expr(bindings, else_clauses, body.as_deref(), indent);
     }
 
-    let requires_group = matches!(expr, Expr::Sequence(_));
+    let requires_group = matches!(expr, Expr::Sequence(_) | Expr::Fun { .. });
     let rendered = if requires_group {
         format_expr(expr, 0)
     } else {

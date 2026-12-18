@@ -174,7 +174,7 @@ fn unknown_element_invalidates_collection_witness_without_skipping_later_element
     let variables = HashMap::from([("values".into(), CoreType::List(Box::new(CoreType::Int)))]);
     assert_eq!(
         specialize_expr(&mut expression, &variables, &HashMap::new(), "app.Branches"),
-        Some(CoreType::List(Box::new(CoreType::Dynamic)))
+        None
     );
     let CoreExpr::List(items) = expression else {
         panic!("unknown element must not invent a list schema")

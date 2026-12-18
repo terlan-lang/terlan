@@ -186,23 +186,14 @@ pub(super) fn check_syntax_callable_clauses(
         let inferred = if bounds_error {
             Type::Dynamic
         } else {
-            infer_syntax_expr_with_expected(
+            infer_syntax_expr_in_context(
                 &clause.body,
-                &expected_return,
+                Some(&expected_return),
                 &locals,
                 &local_expr_ctx,
                 &mut subst,
                 &mut local_errors,
             )
-            .unwrap_or_else(|| {
-                infer_syntax_expr(
-                    &clause.body,
-                    &locals,
-                    &local_expr_ctx,
-                    &mut subst,
-                    &mut local_errors,
-                )
-            })
         };
 
         for error in local_errors {

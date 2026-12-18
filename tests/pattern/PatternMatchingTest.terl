@@ -338,13 +338,13 @@ pub function_head_where_guard_orders_clauses(): Bool ->
 pub typed_function_head_where_guard_uses_signature(): Bool ->
     assert_equal("negative", classify_typed_guarded(-1)).
 
-pub clause_add_pair_from_function_head[T](_Arg1: T): Int.
+pub clause_add_pair_from_function_head[T](_Arg1: T): Number.
 clause_add_pair_from_function_head({left, right}) ->
     left + right;
 clause_add_pair_from_function_head(_) ->
     0.
 
-pub add_pair_from_function_head[T]({left, right}: T): Int ->
+pub add_pair_from_function_head[T]({left, right}: T): Number ->
     left + right.
 
 pub add_typed_pair_from_function_head({left, right}: {Int, Int}): Int ->

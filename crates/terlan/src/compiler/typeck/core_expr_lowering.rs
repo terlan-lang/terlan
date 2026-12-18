@@ -10,8 +10,10 @@ use calls::{
     core_named_call_expr_from_syntax, core_remote_call_expr_from_syntax,
 };
 
+mod constant_index;
 #[path = "core_expr_lowering/name_case.rs"]
 mod name_case;
+pub(crate) use constant_index::constant_index;
 use name_case::{starts_with_ascii_lowercase, starts_with_ascii_uppercase};
 #[path = "core_expr_lowering/grouped_let.rs"]
 mod grouped_let;

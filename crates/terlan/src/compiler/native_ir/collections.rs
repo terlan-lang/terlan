@@ -58,6 +58,26 @@ pub(super) fn fixed_array(ty: &CoreType) -> Option<(usize, &CoreType)> {
     Some((size.strip_prefix("$const:")?.parse().ok()?, element))
 }
 
+/// Keep the declared size in every pass that constructs an array type.
+pub(super) fn array_type(length: usize, element: CoreType) -> CoreType {
+    CoreType::Apply {
+        constructor: "Array".into(),
+        args: vec![CoreType::Named(format!("$const:{length}")), element],
+    }
+}
+
+/// A tuple needs evidence for the selected position, unlike a homogeneous
+/// collection. Both overload selection and lowering use the same proof.
+pub(super) fn projection_type<'a>(base: &'a CoreType, index: &CoreExpr) -> Option<&'a CoreType> {
+    if let CoreType::Tuple(fields) = base {
+        let slot = crate::terlan_typeck::core_expr_lowering::constant_index(index)?;
+        return match fields.get(usize::try_from(slot).ok()?)? {
+            CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => Some(ty),
+        };
+    }
+    super::collection_intrinsic_specialization::indexed_element(base)
+}
+
 /// Inventories one type and every nested collection argument exactly once.
 fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
     match ty {

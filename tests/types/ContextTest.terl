@@ -1,0 +1,46 @@
+module tests.types.ContextTest.
+
+offset(flag: Bool, seed: Int): ((Int) -> Int) ->
+    let captured = seed;
+    if {
+        flag -> ((value) -> captured + value);
+        _ -> ((value) -> captured - value)
+    }.
+
+choose(flag: Bool): ((Int) -> Int) ->
+    case flag {
+        true -> ((value) -> value + 1);
+        false -> ((value) -> value - 1)
+    }.
+
+apply(callback: (Int) -> Int): Int ->
+    callback(3).
+
+@test
+pub declared_and_argument_contracts(): Bool ->
+    let add = offset(true, 10);
+    let subtract = offset(false, 10);
+    let up = choose(true);
+    let down = choose(false);
+    add(2) == 12 and subtract(2) == 8 and up(4) == 5 and down(4) == 3 and apply((x) -> x + 3) == 6.
+
+project(): Int ->
+    let pair = {12, "hello"};
+    pair[0] + {"first", 5}[3 div 2].
+
+@test
+pub distinct_tuple_elements(): Bool ->
+    project() == 17 and {3, "hello"}[1] == "hello".
+
+@test
+pub pattern_and_index_types(): Bool ->
+    let read = (([head | tail]) -> {head, tail[0]});
+    let {a, b} = read([4, 5]);
+    a + b == 9 and [7, 8][0] == 7.
+
+pipe[A, B, C](value: A, first: (A) -> B, second: (B) -> C): C ->
+    second(first(value)).
+
+@test
+pub sibling_callback_types(): Bool ->
+    pipe(3, (v) -> v + 1, (next) -> next + 2) == 6.

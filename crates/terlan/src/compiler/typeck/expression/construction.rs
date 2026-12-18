@@ -494,13 +494,21 @@ fn infer_qualified_interface_struct_field(
         return Some(Type::Dynamic);
     }
 
-    Some(interface_field_type(
-        interface,
-        generic_params,
-        &field_signature.annotation,
-        args,
-        ctx,
-    ))
+    Some(
+        interface_field_type(
+            interface,
+            generic_params,
+            &field_signature.annotation,
+            args,
+            ctx,
+        )
+        .unwrap_or_else(|| {
+            errors.push(format!(
+                "invalid type for imported field {qualified_name}.{field}"
+            ));
+            Type::Dynamic
+        }),
+    )
 }
 
 /// Resolve the provider's type names before substituting the caller's actual
@@ -511,26 +519,21 @@ pub(super) fn interface_field_type(
     annotation: &str,
     args: &[Type],
     ctx: &ExprInferContext<'_>,
-) -> Type {
-    let mut vars = HashMap::new();
-    let mut next_var: TypeVarId = 0;
-    for param in generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
+) -> Option<Type> {
+    let mut vars = generic_params
+        .iter()
+        .enumerate()
+        .map(|(index, param)| (normalize_type_param_name(param), index))
+        .collect();
+    let mut next_var = generic_params.len();
     let mut type_names = interface_type_names(interface);
     type_names.extend(unique_global_alias_short_names(ctx.aliases));
-    let parsed =
-        parse_type_expr(annotation, &type_names, &mut vars, &mut next_var).unwrap_or(Type::Dynamic);
+    let parsed = parse_type_expr(annotation, &type_names, &mut vars, &mut next_var)?;
     let parsed = expand_type_aliases(&parsed, &interface_type_aliases(interface));
     let parsed = qualify_type_names(&parsed, &interface_qualified_type_names(interface));
     let parsed = expand_interface_global_aliases(&parsed, ctx.aliases);
-    let mapping = generic_params
-        .iter()
-        .enumerate()
-        .map(|(index, _)| (index, args[index].clone()))
-        .collect::<HashMap<_, _>>();
-    substitute_type_vars(&parsed, &mapping)
+    let mapping = args.iter().cloned().enumerate().collect();
+    Some(substitute_type_vars(&parsed, &mapping))
 }
 
 /// Infers `Module.function` as an imported function value.

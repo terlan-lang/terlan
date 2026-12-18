@@ -254,8 +254,7 @@ pub(super) fn specialize_expr(
             Some(ty)
         }
         CoreExpr::List(items) => {
-            let element = specialize_elements(items, variables, functions, module)
-                .unwrap_or(CoreType::Dynamic);
+            let element = specialize_elements(items, variables, functions, module)?;
             let ty = CoreType::List(Box::new(element));
             preserve_inferred_list_type(expr, &ty, functions, module);
             Some(ty)
@@ -946,5 +945,5 @@ mod support;
 #[path = "collection_intrinsic_specialization/branch_test.rs"]
 mod branch_test;
 
-pub(super) use support::list_element;
 use support::*;
+pub(super) use support::{indexed_element, list_element};

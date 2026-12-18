@@ -100,7 +100,7 @@ pub(super) fn check_syntax_module_functions(
                         diagnostics.push(Diagnostic {
                             span: declaration.span.into(),
                             message: format!(
-                                "missing type signature for function {} / {}",
+                                "invalid type signature for function {} / {}",
                                 name,
                                 params.len()
                             ),
@@ -509,23 +509,14 @@ fn check_syntax_constructor_clauses(
         constructor_expr_ctx.current_bounds = &scheme.bounds;
         let mut local_errors = Vec::new();
         let expected_return = expand_interface_global_aliases(&scheme.ret, aliases);
-        let inferred = infer_syntax_expr_with_expected(
+        let inferred = infer_syntax_expr_in_context(
             &clause.body,
-            &expected_return,
+            Some(&expected_return),
             &locals,
             &constructor_expr_ctx,
             &mut subst,
             &mut local_errors,
-        )
-        .unwrap_or_else(|| {
-            infer_syntax_expr(
-                &clause.body,
-                &locals,
-                &constructor_expr_ctx,
-                &mut subst,
-                &mut local_errors,
-            )
-        });
+        );
 
         for error in local_errors {
             diagnostics.push(expression_error_to_diagnostic(error, span));

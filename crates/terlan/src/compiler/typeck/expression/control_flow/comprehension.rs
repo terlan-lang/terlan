@@ -472,6 +472,7 @@ fn infer_iterable_comprehension_element_type(
 ///   caller's `locals` map is not mutated.
 pub(crate) fn infer_syntax_let_expr(
     expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -506,8 +507,9 @@ pub(crate) fn infer_syntax_let_expr(
         }
     }
 
-    let success_type = infer_syntax_expr(
+    let success_type = infer_syntax_expr_in_context(
         &expr.children[expr.patterns.len()],
+        expected,
         &scoped,
         ctx,
         subst,
@@ -536,7 +538,7 @@ pub(crate) fn infer_syntax_let_expr(
         ctx,
         subst,
         errors,
-        success_type,
-        binding_types,
+        (success_type, binding_types),
+        expected,
     )
 }

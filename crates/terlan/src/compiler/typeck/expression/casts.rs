@@ -22,12 +22,11 @@ pub(super) fn infer_syntax_cast_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let source_type = expr
-        .children
-        .first()
-        .map(|child| infer_syntax_expr(child, locals, ctx, subst, errors))
-        .unwrap_or(Type::Dynamic);
-    let target_text = expr.text.as_deref().unwrap_or("Dynamic");
+    let ([source], Some(target_text)) = (expr.children.as_slice(), expr.text.as_deref()) else {
+        errors.push("cast requires a source and target type".to_string());
+        return Type::Dynamic;
+    };
+    let source_type = infer_syntax_expr(source, locals, ctx, subst, errors);
     let mut vars = HashMap::new();
     let mut next_var = 0;
     let target_type = parse_type_expr(target_text, ctx.alias_names, &mut vars, &mut next_var)

@@ -17,13 +17,15 @@ pub(super) fn check_syntax_function_clause_exhaustiveness(
     };
     let mut vars = HashMap::new();
     let mut next_var: TypeVarId = 0;
-    let expected = parse_type_expr(
+    let Some(expected) = parse_type_expr(
         first_param_annotation,
         alias_names,
         &mut vars,
         &mut next_var,
-    )
-    .unwrap_or(Type::Dynamic);
+    ) else {
+        // Signature checking reports invalid annotations before coverage.
+        return;
+    };
     let patterns = clauses
         .iter()
         .filter_map(|(patterns, _, guarded)| {

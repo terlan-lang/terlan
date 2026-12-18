@@ -13,7 +13,10 @@ use crate::terlan_typeck::{
     CoreExpr, CoreIntrinsicId, CorePattern, CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
 };
 
-use super::super::{native_type, NativeConstructorLayouts, NativeExpr, NativeType};
+use super::super::{
+    expression::infer_core_binary_type, native_type, NativeConstructorLayouts, NativeExpr,
+    NativeType,
+};
 pub(super) use super::type_disjoint::type_excludes_pattern;
 
 #[path = "applied_identity.rs"]
@@ -125,20 +128,8 @@ fn core_expr_type_impl(
                 .cloned()
         }
         CoreExpr::Index { base, index } => {
-            let CoreExpr::Int(index) = index.as_ref() else {
-                return None;
-            };
-            let index = usize::try_from(*index).ok()?;
-            match core_expr_type_impl(base, types, functions, constructors)? {
-                CoreType::Tuple(elements) => elements.get(index).map(tuple_element_type).cloned(),
-                CoreType::List(element) => Some(*element),
-                CoreType::Apply { constructor, args }
-                    if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
-                {
-                    args.into_iter().next()
-                }
-                _ => None,
-            }
+            let base = core_expr_type_impl(base, types, functions, constructors)?;
+            super::super::collections::projection_type(&base, index).cloned()
         }
         CoreExpr::Cast { expr, target_type }
             if matches!(target_type, CoreType::Dynamic)
@@ -179,11 +170,7 @@ fn core_expr_type_impl(
             "+" | "-" | "*" | "/" => {
                 let left = core_expr_type_impl(left, types, functions, constructors)?;
                 let right = core_expr_type_impl(right, types, functions, constructors)?;
-                if left == CoreType::Float || right == CoreType::Float {
-                    Some(CoreType::Float)
-                } else {
-                    Some(left)
-                }
+                infer_core_binary_type(operator, Some(left.clone()), Some(right)).or(Some(left))
             }
             _ => None,
         },
@@ -301,9 +288,12 @@ fn case_result_type(
     complete_control_result(result?, inherited_none)
 }
 
-/// Adds every variable introduced by one structural pattern to a lexical type
-/// environment using the already checked scrutinee type.
-fn bind_pattern_types(pattern: &CorePattern, ty: &CoreType, types: &mut HashMap<String, CoreType>) {
+/// Bind structural variables using the checked scrutinee type.
+pub(in crate::compiler::native_ir) fn bind_pattern_types(
+    pattern: &CorePattern,
+    ty: &CoreType,
+    types: &mut HashMap<String, CoreType>,
+) {
     match pattern {
         CorePattern::Var(name) => {
             types.insert(name.clone(), ty.clone());
@@ -410,9 +400,7 @@ fn control_result_type<'a>(
     complete_control_result(result?, inherited_none)
 }
 
-/// Reconstructs a checked tagged union whose transparent constructors were
-/// lowered to distinct tuple or atom variants in CoreIR.
-/// Joins compatible values while retaining closed constructor variants and labels.
+/// Reconstructs checked joins while retaining constructor variants and labels.
 pub(in crate::compiler::native_ir) fn merge_control_types(
     expected: CoreType,
     found: CoreType,

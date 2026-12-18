@@ -1,17 +1,8 @@
 use super::*;
 
-/// Infers a bracket index read.
-///
-/// Inputs:
-/// - `expr`: syntax-output index expression.
-/// - `locals`, `ctx`, `subst`, and `errors`: active expression inference state.
-///
-/// Output:
-/// - Element type for fixed arrays or trait-selected `IndexGet` return type.
-///
-/// Transformation:
-/// - Checks array bounds when possible, otherwise delegates to
-///   `IndexGet.get_at` trait dispatch.
+/// Preserve each fixed position's checked type before trying nominal IndexGet.
+/// Arrays have a common element type, but heterogeneous tuples need an
+/// exact position. A missing projection is never evidence for a result type.
 pub(super) fn infer_syntax_index(
     expr: &SyntaxExprOutput,
     locals: &HashMap<String, Type>,
@@ -19,45 +10,70 @@ pub(super) fn infer_syntax_index(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let target_type = expr
-        .children
-        .first()
-        .map(|value| infer_syntax_expr(value, locals, ctx, subst, errors))
-        .unwrap_or(Type::Dynamic);
-    let index_type = expr
-        .children
-        .get(1)
-        .map(|index| infer_syntax_expr(index, locals, ctx, subst, errors))
-        .unwrap_or(Type::Dynamic);
-
-    match target_type {
-        Type::Array { size, elem } => match index_type {
-            Type::LiteralInt(index) => {
-                if let types::ArraySize::Known(size_value) = size {
-                    if index < 0 || index as usize >= size_value {
-                        errors.push(format!(
-                            "index {} is out of bounds for {}\nvalid indices: 0..{}",
-                            index,
-                            pretty_type(&Type::Array {
-                                size,
-                                elem: elem.clone(),
-                            }),
-                            size_value.saturating_sub(1)
-                        ));
-                    }
-                }
-                *elem
+    let [target, index] = expr.children.as_slice() else {
+        errors.push("index read requires a target and an index".to_string());
+        return Type::Dynamic;
+    };
+    let target = infer_syntax_expr(target, locals, ctx, subst, errors);
+    let key_expr = index;
+    let index = infer_syntax_expr(index, locals, ctx, subst, errors);
+    let resolved = expand_type_aliases(&apply_subst(&target, subst), ctx.aliases);
+    let key = expand_type_aliases(&apply_subst(&index, subst), ctx.aliases);
+    let length = match &resolved {
+        Type::Tuple(items) => Some(items.len()),
+        Type::Array {
+            size: types::ArraySize::Known(n),
+            ..
+        } => Some(*n),
+        _ => None,
+    };
+    let position = match &key {
+        Type::LiteralInt(n) => Some(*n),
+        Type::Int
+            if length.is_some()
+                && matches!(
+                    key_expr.kind,
+                    SyntaxExprKind::BinaryOp | SyntaxExprKind::UnaryOp
+                ) =>
+        {
+            core_expr_lowering::core_expr_from_syntax(key_expr)
+                .as_ref()
+                .and_then(core_expr_lowering::constant_index)
+        }
+        _ => None,
+    };
+    if let (Some(length), Some(position)) = (length, position) {
+        if let Some(slot) = usize::try_from(position).ok().filter(|slot| *slot < length) {
+            if let Type::Tuple(items) = &resolved {
+                return items[slot].clone();
             }
-            Type::Int => *elem,
-            Type::Var(_) | Type::Dynamic | Type::Number => *elem,
-            _ => {
-                errors.push(format!("expected Int found {}", pretty_type(&index_type)));
-                Type::Dynamic
-            }
-        },
-        _ => infer_index_get_trait_call(&target_type, &index_type, ctx, subst, errors)
-            .unwrap_or(Type::Dynamic),
+        } else {
+            errors.push(format!(
+                "index {position} is out of bounds for {}\nvalid indices: 0..{}",
+                pretty_type(&resolved),
+                length.saturating_sub(1)
+            ));
+            return Type::Dynamic;
+        }
     }
+    let element = match &resolved {
+        Type::Array { elem, .. } => Some(elem.as_ref()),
+        other => portable_list_element(other),
+    };
+    if let Some(elem) = element {
+        if let Err(message) = unify(&Type::Int, &key, subst) {
+            errors.push(message);
+        }
+        return elem.clone();
+    }
+    infer_index_get_trait_call(&target, &index, ctx, subst, errors).unwrap_or_else(|| {
+        errors.push(format!(
+            "no IndexGet.get_at implementation for [{}, {}]",
+            pretty_type(&resolved),
+            pretty_type(&key)
+        ));
+        Type::Dynamic
+    })
 }
 
 /// Infers bracket assignment through `IndexSet`.

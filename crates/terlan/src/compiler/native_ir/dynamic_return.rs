@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreTupleTypeElem, CoreType};
 
 mod application;
+mod numbers;
 pub(super) use application::{close_application_returns, specialize_open_inputs};
+pub(super) use numbers::lower_numbers;
 
 /// Recovers one concrete return type from a compiler-generated dynamic entry.
 ///

@@ -13,12 +13,12 @@ mod sql;
 mod values;
 
 use binary_layout::infer_syntax_binary_layout;
+pub(crate) use calls::qualified_constrained_methods;
 pub(super) use calls::syntax_callee_name;
 use calls::{
     infer_syntax_call_expr, infer_syntax_function_value_call, infer_syntax_macro_call,
     qualify_imported_named_heads, trait_method_candidate_matches_call,
 };
-pub(crate) use calls::{infer_syntax_expr_with_expected, qualified_constrained_methods};
 use casts::infer_syntax_cast_expr;
 use construction::{
     infer_generic_struct_construction, infer_imported_module_member_function_value_with_expected,
@@ -26,9 +26,8 @@ use construction::{
     infer_syntax_template_instantiation, public_record_field,
 };
 use control_flow::{
-    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_fun_expr_with_parameters,
-    infer_syntax_if_expr, infer_syntax_let_expr, infer_syntax_list_comprehension,
-    infer_syntax_try_expr,
+    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_if_expr, infer_syntax_let_expr,
+    infer_syntax_list_comprehension, infer_syntax_try_expr,
 };
 use function_inference::*;
 pub(super) use function_inference::{bind_explicit_call_type_args, refine_by_syntax_guard};
@@ -350,6 +349,20 @@ pub(super) fn infer_syntax_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
+    infer_syntax_expr_in_context(expr, None, locals, ctx, subst, errors)
+}
+
+/// The expected type supplies evidence to value-producing children only.
+/// Infer the actual result even when a contract is available so the caller
+/// can still reject incompatible annotations, arguments and branch results.
+pub(super) fn infer_syntax_expr_in_context(
+    expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Type {
     let _call_observation = super::call_observations::expression(expr);
     // Unrelated live bindings still own their variable IDs. Callee generics
     // must not capture those IDs merely because they are absent from its args.
@@ -363,6 +376,11 @@ pub(super) fn infer_syntax_expr(
         ..*ctx
     };
     let ctx = &scoped_ctx;
+    if let Some(expected) = expected {
+        if let Some(ty) = calls::infer_contextual_leaf(expr, expected, locals, ctx, subst, errors) {
+            return ty;
+        }
+    }
     if let Some(union) = expr
         .raw
         .as_deref()
@@ -504,19 +522,19 @@ pub(super) fn infer_syntax_expr(
         SyntaxExprKind::IndexAssign => infer_syntax_index_assign(expr, locals, ctx, subst, errors),
         SyntaxExprKind::Map => infer_syntax_map_expr(expr, &[], locals, ctx, subst, errors),
         SyntaxExprKind::BinaryLayout => infer_syntax_binary_layout(expr, locals, subst, errors),
-        SyntaxExprKind::Case => infer_syntax_case_expr(expr, locals, ctx, subst, errors),
-        SyntaxExprKind::Try => infer_syntax_try_expr(expr, locals, ctx, subst, errors),
-        SyntaxExprKind::If => infer_syntax_if_expr(expr, locals, ctx, subst, errors),
+        SyntaxExprKind::Case => infer_syntax_case_expr(expr, expected, locals, ctx, subst, errors),
+        SyntaxExprKind::Try => infer_syntax_try_expr(expr, expected, locals, ctx, subst, errors),
+        SyntaxExprKind::If => infer_syntax_if_expr(expr, expected, locals, ctx, subst, errors),
         SyntaxExprKind::ListComprehension => {
             infer_syntax_list_comprehension(expr, locals, ctx, subst, errors)
         }
-        SyntaxExprKind::Let => infer_syntax_let_expr(expr, locals, ctx, subst, errors),
+        SyntaxExprKind::Let => infer_syntax_let_expr(expr, expected, locals, ctx, subst, errors),
         SyntaxExprKind::Cast => infer_syntax_cast_expr(expr, locals, ctx, subst, errors),
         SyntaxExprKind::Call => infer_syntax_call_expr(expr, locals, ctx, subst, errors),
         SyntaxExprKind::FunctionCall => {
             infer_syntax_function_value_call(expr, locals, ctx, subst, errors)
         }
-        SyntaxExprKind::Fun => infer_syntax_fun_expr(expr, locals, ctx, subst, errors),
+        SyntaxExprKind::Fun => infer_syntax_fun_expr(expr, expected, locals, ctx, subst, errors),
         SyntaxExprKind::RemoteFunRef => Type::Function {
             params: vec![Type::Dynamic; expr.arity],
             ret: Box::new(Type::Dynamic),
@@ -588,11 +606,14 @@ pub(super) fn infer_syntax_expr(
             .map(|inner| infer_syntax_expr(inner, locals, ctx, subst, errors))
             .unwrap_or(Type::Dynamic),
         SyntaxExprKind::Sequence => {
-            let mut result = Type::Dynamic;
-            for item in &expr.children {
-                result = infer_syntax_expr(item, locals, ctx, subst, errors);
+            let Some((last, effects)) = expr.children.split_last() else {
+                errors.push("sequence requires a result expression".to_string());
+                return Type::Dynamic;
+            };
+            for effect in effects {
+                infer_syntax_expr(effect, locals, ctx, subst, errors);
             }
-            result
+            infer_syntax_expr_in_context(last, expected, locals, ctx, subst, errors)
         }
     }
 }
@@ -609,20 +630,18 @@ fn infer_syntax_map_expr(
         expr.fields
             .iter()
             .map(|field| {
-                let value = expected
+                let contract = expected
                     .iter()
                     .find(|candidate| candidate.key == field.key)
-                    .and_then(|candidate| {
-                        infer_syntax_expr_with_expected(
-                            &field.value,
-                            &candidate.value,
-                            locals,
-                            ctx,
-                            subst,
-                            errors,
-                        )
-                    })
-                    .unwrap_or_else(|| infer_syntax_expr(&field.value, locals, ctx, subst, errors));
+                    .map(|field| &field.value);
+                let value = infer_syntax_expr_in_context(
+                    &field.value,
+                    contract,
+                    locals,
+                    ctx,
+                    subst,
+                    errors,
+                );
                 MapFieldType {
                     key: field.key.clone(),
                     value,

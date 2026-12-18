@@ -5,8 +5,8 @@ pub(super) fn infer_syntax_let_else(
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
-    success_type: Type,
-    binding_types: Vec<Type>,
+    (success_type, binding_types): (Type, Vec<Type>),
+    expected: Option<&Type>,
 ) -> Type {
     reject_success_binding_references(expr, locals, errors);
     check_binding_exhaustiveness(expr, &binding_types, ctx, errors);
@@ -43,7 +43,15 @@ pub(super) fn infer_syntax_let_else(
         return normalize_union(branches);
     }
     branches.extend(expr.clauses.iter().map(|clause| {
-        infer_fallback_clause(clause, &fallback_match_type, locals, ctx, subst, errors)
+        infer_fallback_clause(
+            clause,
+            &fallback_match_type,
+            expected,
+            locals,
+            ctx,
+            subst,
+            errors,
+        )
     }));
     normalize_union(branches)
 }
@@ -94,6 +102,7 @@ fn check_binding_exhaustiveness(
 fn infer_fallback_clause(
     clause: &crate::terlan_syntax::SyntaxClauseOutput,
     match_type: &Type,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
@@ -133,8 +142,14 @@ fn infer_fallback_clause(
         );
     }
     apply_subst_to_locals(&mut clause_locals, &clause_subst);
-    let branch_type =
-        infer_syntax_expr(&clause.body, &clause_locals, ctx, &mut clause_subst, errors);
+    let branch_type = infer_syntax_expr_in_context(
+        &clause.body,
+        expected,
+        &clause_locals,
+        ctx,
+        &mut clause_subst,
+        errors,
+    );
     super::super::super::binding_type_observations::record(
         &clause.patterns,
         &clause_locals,

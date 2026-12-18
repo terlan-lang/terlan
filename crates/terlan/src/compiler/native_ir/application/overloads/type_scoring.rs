@@ -98,6 +98,8 @@ fn type_match_score_at(
         }
     }
     match (expected, actual) {
+        // An empty literal contributes no element preference to a list overload.
+        (CoreType::List(_), CoreType::List(element)) if **element == CoreType::Never => Some(4),
         (CoreType::Dynamic | CoreType::Term, _) | (_, CoreType::Dynamic) => Some(1),
         (CoreType::Number, CoreType::Int | CoreType::Float | CoreType::Number) => Some(2),
         (CoreType::Atom, CoreType::AtomLiteral(_)) => Some(4),

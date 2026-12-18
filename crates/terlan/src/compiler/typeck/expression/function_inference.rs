@@ -223,52 +223,14 @@ pub(super) fn contextual_argument_types(
         }
     }
     trait_bounds::refine_record_field_types(&scheme, ctx, &mut trial, floor);
-    // The known arguments can select a trait implementation whose outputs
-    // determine the callback parameters. Use the same evidence as the final
-    // call check before falling back to Dynamic for unsolved parameters.
+    // Instantiation already reserved the callee variables. Keep them inside
+    // partially solved parameter shapes so the callback can refine them.
     refine_call_local_trait_bounds(&scheme, ctx, &mut trial, floor);
-
     Some(
         scheme
             .params
             .iter()
-            .map(|ty| {
-                let ty = expand_type_aliases(&apply_subst(ty, &trial), ctx.aliases);
-                match ty {
-                    Type::Function { params, ret } => Type::Function {
-                        params: params
-                            .into_iter()
-                            .map(|param| {
-                                if max_type_var(&param).is_some_and(|id| id >= floor) {
-                                    Type::Dynamic
-                                } else {
-                                    param
-                                }
-                            })
-                            .collect(),
-                        ret,
-                    },
-                    Type::Callable {
-                        params,
-                        ret,
-                        effects,
-                    } => crate::terlan_typeck::types::callable_type(
-                        params
-                            .into_iter()
-                            .map(|param| {
-                                if max_type_var(&param).is_some_and(|id| id >= floor) {
-                                    Type::Dynamic
-                                } else {
-                                    param
-                                }
-                            })
-                            .collect(),
-                        *ret,
-                        *effects,
-                    ),
-                    _ => ty,
-                }
-            })
+            .map(|ty| expand_type_aliases(&apply_subst(ty, &trial), ctx.aliases))
             .collect(),
     )
 }
@@ -462,7 +424,7 @@ fn declared_list_domain(
     declared.then_some(domain)
 }
 
-fn check_argument(
+pub(super) fn check_argument(
     expected: &Type,
     actual: &Type,
     ctx: &ExprInferContext<'_>,

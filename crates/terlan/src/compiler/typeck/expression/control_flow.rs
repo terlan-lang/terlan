@@ -7,7 +7,7 @@ pub(super) use comprehension::{infer_syntax_let_expr, infer_syntax_list_comprehe
 mod function;
 mod let_else;
 mod valued_coverage;
-pub(super) use function::{infer_syntax_fun_expr, infer_syntax_fun_expr_with_parameters};
+pub(super) use function::infer_syntax_fun_expr;
 use let_else::infer_syntax_let_else;
 
 /// Infers a case expression.
@@ -24,6 +24,7 @@ use let_else::infer_syntax_let_else;
 ///   locals, applies guards, and normalizes branch body types.
 pub(super) fn infer_syntax_case_expr(
     expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -90,8 +91,14 @@ pub(super) fn infer_syntax_case_expr(
             }
 
             apply_subst_to_locals(&mut clause_locals, &clause_subst);
-            let branch_type =
-                infer_syntax_expr(&clause.body, &clause_locals, ctx, &mut clause_subst, errors);
+            let branch_type = infer_syntax_expr_in_context(
+                &clause.body,
+                expected,
+                &clause_locals,
+                ctx,
+                &mut clause_subst,
+                errors,
+            );
             super::super::binding_type_observations::record(
                 &clause.patterns,
                 &clause_locals,
@@ -572,6 +579,7 @@ fn case_patterns_accept_type(
 ///   preserving recoverable diagnostics.
 pub(super) fn infer_syntax_try_expr(
     expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -580,7 +588,16 @@ pub(super) fn infer_syntax_try_expr(
     let protected_type = expr
         .children
         .first()
-        .map(|body| infer_syntax_expr(body, locals, ctx, subst, errors))
+        .map(|body| {
+            infer_syntax_expr_in_context(
+                body,
+                expected.filter(|_| expr.clauses.is_empty()),
+                locals,
+                ctx,
+                subst,
+                errors,
+            )
+        })
         .unwrap_or(Type::Dynamic);
     let mut branches = Vec::new();
 
@@ -615,8 +632,14 @@ pub(super) fn infer_syntax_try_expr(
                 );
             }
 
-            let branch_type =
-                infer_syntax_expr(&clause.body, &clause_locals, ctx, &mut clause_subst, errors);
+            let branch_type = infer_syntax_expr_in_context(
+                &clause.body,
+                expected,
+                &clause_locals,
+                ctx,
+                &mut clause_subst,
+                errors,
+            );
             super::super::binding_type_observations::record(
                 &clause.patterns,
                 &clause_locals,
@@ -654,8 +677,14 @@ pub(super) fn infer_syntax_try_expr(
             );
         }
 
-        let branch_type =
-            infer_syntax_expr(&clause.body, &clause_locals, ctx, &mut clause_subst, errors);
+        let branch_type = infer_syntax_expr_in_context(
+            &clause.body,
+            expected,
+            &clause_locals,
+            ctx,
+            &mut clause_subst,
+            errors,
+        );
         super::super::binding_type_observations::record(
             &clause.patterns,
             &clause_locals,
@@ -686,6 +715,7 @@ pub(super) fn infer_syntax_try_expr(
 ///   and normalizes branch result types.
 pub(super) fn infer_syntax_if_expr(
     expr: &SyntaxExprOutput,
+    expected: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
@@ -703,8 +733,14 @@ pub(super) fn infer_syntax_if_expr(
                     errors.push(message);
                 }
             }
-            let branch_type =
-                infer_syntax_expr(&clause.body, locals, ctx, &mut clause_subst, errors);
+            let branch_type = infer_syntax_expr_in_context(
+                &clause.body,
+                expected,
+                locals,
+                ctx,
+                &mut clause_subst,
+                errors,
+            );
             apply_subst(&branch_type, &clause_subst)
         })
         .collect::<Vec<_>>();

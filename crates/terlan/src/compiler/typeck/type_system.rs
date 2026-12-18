@@ -134,6 +134,7 @@ pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
         return true;
     }
     match (lhs, rhs) {
+        (Type::List(item), Type::List(_)) if **item == Type::Never => true,
         (_, Type::Dynamic) => true,
         (_, Type::Term) => true,
         (Type::Int, Type::Number) => true,
@@ -230,8 +231,7 @@ pub(super) fn unify(
         (Type::Placeholder, Type::Placeholder) => Ok(()),
         (Type::Term, _) => Ok(()),
         (_, Type::Never) => Ok(()),
-        // An existing alternative needs no inference. Trying a different
-        // member first can bind an independent generic to a concrete type.
+        // Matching an existing alternative must not rebind an independent generic.
         (Type::Union(members), member) if members.contains(member) => Ok(()),
         (Type::Var(left_id), Type::Var(right_id)) if left_id == right_id => Ok(()),
         (Type::Var(id), rhs) => bind_var(*id, rhs.clone(), subst),
@@ -299,8 +299,8 @@ pub(super) fn unify(
             }
             Ok(())
         }
-        (Type::Int, Type::Number) => Ok(()),
-        (Type::Float, Type::Number) => Ok(()),
+        // Widening into Number is a subtype check. Unification must never
+        // narrow a Number argument, return value or invariant type parameter.
         (Type::Number, Type::LiteralInt(_)) => Ok(()),
         (Type::Number, Type::Int) | (Type::Number, Type::Float) => {
             Err("expected Number but found Int/Float".to_string())

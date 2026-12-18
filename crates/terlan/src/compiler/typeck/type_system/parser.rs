@@ -57,7 +57,7 @@ pub(crate) fn parse_type_expr(
 
     let src = compact_spaces(input);
     if src.is_empty() {
-        return Some(Type::Dynamic);
+        return None;
     }
     if src == "_" {
         return Some(Type::Placeholder);
@@ -103,9 +103,12 @@ pub(crate) fn parse_type_expr(
 
     if is_list_type(&src) {
         let inner = &src[1..src.len() - 1];
-        return Some(Type::List(Box::new(
-            parse_type_expr(inner.trim(), aliases, vars, next_var).unwrap_or(Type::Dynamic),
-        )));
+        return Some(Type::List(Box::new(parse_type_expr(
+            inner.trim(),
+            aliases,
+            vars,
+            next_var,
+        )?)));
     }
 
     if let Some((base, args)) = split_named_type(&src) {
@@ -187,6 +190,9 @@ pub(crate) fn parse_type_expr(
         ));
     }
 
+    if crate::terlan_syntax::integer_literals::normalize_integer(&src).is_some() {
+        return crate::terlan_syntax::integer_literals::parse_integer(&src).map(Type::LiteralInt);
+    }
     Some(map_named_or_var(&src, aliases, vars, next_var))
 }
 
@@ -627,13 +633,6 @@ pub(crate) fn map_named_or_var(
         return ty;
     }
     match text {
-        _ if crate::terlan_syntax::integer_literals::normalize_integer(text).is_some() => {
-            if let Some(value) = crate::terlan_syntax::integer_literals::parse_integer(text) {
-                Type::LiteralInt(value)
-            } else {
-                Type::Dynamic
-            }
-        }
         _ if text.contains('.') => {
             let (module, name) = split_module_name(text);
             Type::Named {
