@@ -495,6 +495,7 @@ fn audit(root: &Path, api_boundary_input: Option<&Path>) -> Result<Value, AuditE
     let mut files = Vec::new();
     for member_source in [
         root.join("crates/terlan/src"),
+        root.join("crates/terlan-project-manifest/src"),
         root.join("std"),
         root.join("tools/rust_boundary_audit/src"),
     ] {

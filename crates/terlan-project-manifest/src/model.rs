@@ -1,4 +1,4 @@
-pub(crate) use terlan_http_native::tls_config::{
+pub use terlan_http_native::tls_config::{
     Config as ProjectServerTls, Mode as ProjectServerTlsMode, Provider as ProjectServerTlsProvider,
 };
 
@@ -14,21 +14,21 @@ pub(crate) use terlan_http_native::tls_config::{
 /// - Stores the package identity, declared source roots, and requested artifact
 ///   kind after project package validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectManifest {
-    pub(crate) package: ProjectPackage,
-    pub(crate) sql_verifier: Option<String>,
-    pub(crate) source_roots: Vec<String>,
-    pub(crate) artifact: ProjectArtifactKind,
-    pub(crate) scripts: Vec<ProjectScript>,
-    pub(crate) wasm_target: Option<ProjectWasmTarget>,
-    pub(crate) wasi_target: Option<ProjectWasiTarget>,
-    pub(crate) web_assets: Option<ProjectWebAssets>,
-    pub(crate) server_profile: Option<ProjectServerProfile>,
-    pub(crate) server_tls: Option<ProjectServerTls>,
-    pub(crate) native_rust: Option<ProjectNativeRust>,
-    pub(crate) accelerator: Option<ProjectAccelerator>,
-    pub(crate) deployment: Option<ProjectDeployment>,
-    pub(crate) dependencies: Vec<ProjectDependency>,
+pub struct ProjectManifest<Contract> {
+    pub package: ProjectPackage,
+    pub sql_verifier: Option<String>,
+    pub source_roots: Vec<String>,
+    pub artifact: ProjectArtifactKind,
+    pub scripts: Vec<ProjectScript>,
+    pub wasm_target: Option<ProjectWasmTarget>,
+    pub wasi_target: Option<ProjectWasiTarget>,
+    pub web_assets: Option<ProjectWebAssets>,
+    pub server_profile: Option<ProjectServerProfile>,
+    pub server_tls: Option<ProjectServerTls>,
+    pub native_rust: Option<ProjectNativeRust>,
+    pub accelerator: Option<ProjectAccelerator<Contract>>,
+    pub deployment: Option<ProjectDeployment>,
+    pub dependencies: Vec<ProjectDependency>,
 }
 
 /// Cloud-portable deployment intent from `[deploy]` and its child sections.
@@ -37,35 +37,35 @@ pub(crate) struct ProjectManifest {
 /// or secret values. Compiler-derived release, route, handler, and source
 /// identities remain outside this user-authored structure.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectDeployment {
-    pub(crate) environment: Vec<String>,
-    pub(crate) secrets: Vec<String>,
-    pub(crate) migrations: Vec<String>,
-    pub(crate) outbound_network: Vec<String>,
-    pub(crate) rollback: ProjectRollbackCompatibility,
-    pub(crate) health: Option<ProjectDeployHealth>,
-    pub(crate) resources: Option<ProjectDeployResources>,
+pub struct ProjectDeployment {
+    pub environment: Vec<String>,
+    pub secrets: Vec<String>,
+    pub migrations: Vec<String>,
+    pub outbound_network: Vec<String>,
+    pub rollback: ProjectRollbackCompatibility,
+    pub health: Option<ProjectDeployHealth>,
+    pub resources: Option<ProjectDeployResources>,
 }
 
 /// HTTP health-check intent for the single native service profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectDeployHealth {
-    pub(crate) path: String,
-    pub(crate) interval_secs: u64,
-    pub(crate) timeout_secs: u64,
+pub struct ProjectDeployHealth {
+    pub path: String,
+    pub interval_secs: u64,
+    pub timeout_secs: u64,
 }
 
 /// Portable runtime resource hints, not provider instance selections.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectDeployResources {
-    pub(crate) cpu_millis: u64,
-    pub(crate) memory_mb: u64,
-    pub(crate) processes: u64,
+pub struct ProjectDeployResources {
+    pub cpu_millis: u64,
+    pub memory_mb: u64,
+    pub processes: u64,
 }
 
 /// Rollback admission policy carried into the Cloud release contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectRollbackCompatibility {
+pub enum ProjectRollbackCompatibility {
     Stateless,
     MigrationCompatible,
     Manual,
@@ -73,10 +73,10 @@ pub(crate) enum ProjectRollbackCompatibility {
 
 /// Versioned package-relative accelerator descriptor reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectAccelerator {
-    pub(crate) schema: u64,
-    pub(crate) descriptor: String,
-    pub(crate) contract: Option<crate::compiler::accelerator::AcceleratorDescriptor>,
+pub struct ProjectAccelerator<Contract> {
+    pub schema: u64,
+    pub descriptor: String,
+    pub contract: Option<Contract>,
 }
 
 /// Parsed package metadata from `[package]`.
@@ -91,15 +91,15 @@ pub(crate) struct ProjectAccelerator {
 /// Transformation:
 /// - Keeps only fields admitted into the A0.42.1 project package boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectPackage {
-    pub(crate) name: String,
-    pub(crate) version: String,
-    pub(crate) namespace: Option<String>,
-    pub(crate) description: Option<String>,
-    pub(crate) license: Option<String>,
-    pub(crate) repository: Option<String>,
-    pub(crate) compiler: Option<String>,
-    pub(crate) links: Vec<String>,
+pub struct ProjectPackage {
+    pub name: String,
+    pub version: String,
+    pub namespace: Option<String>,
+    pub description: Option<String>,
+    pub license: Option<String>,
+    pub repository: Option<String>,
+    pub compiler: Option<String>,
+    pub links: Vec<String>,
 }
 
 /// Parsed project-local runnable script alias.
@@ -116,9 +116,9 @@ pub(crate) struct ProjectPackage {
 ///   runnable files can be discovered without becoming production startup
 ///   entrypoints.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectScript {
-    pub(crate) name: String,
-    pub(crate) path: String,
+pub struct ProjectScript {
+    pub name: String,
+    pub path: String,
 }
 
 /// Parsed executable artifact kind from `[build]`.
@@ -133,7 +133,7 @@ pub(crate) struct ProjectScript {
 /// - Narrows manifest text to the package artifact modes admitted by the
 ///   current 0.0.1 package contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectArtifactKind {
+pub enum ProjectArtifactKind {
     TerlanVm,
     Library,
     WasmCore,
@@ -156,7 +156,7 @@ impl ProjectArtifactKind {
     /// Transformation:
     /// - Converts the enum to the package-contract string used in diagnostics
     ///   and build metadata.
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             ProjectArtifactKind::TerlanVm => "terlan-vm",
             ProjectArtifactKind::Library => "library",
@@ -181,13 +181,13 @@ impl ProjectArtifactKind {
 /// Transformation:
 /// - Records the target contract without enabling Wasm byte emission.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectWasmTarget {
-    pub(crate) profile: ProjectWasmProfile,
-    pub(crate) exports: Vec<String>,
-    pub(crate) bridge: Option<String>,
-    pub(crate) capabilities: Vec<String>,
-    pub(crate) world: Option<String>,
-    pub(crate) validation_engine: Option<String>,
+pub struct ProjectWasmTarget {
+    pub profile: ProjectWasmProfile,
+    pub exports: Vec<String>,
+    pub bridge: Option<String>,
+    pub capabilities: Vec<String>,
+    pub world: Option<String>,
+    pub validation_engine: Option<String>,
 }
 
 /// Supported reserved WebAssembly manifest profiles.
@@ -198,7 +198,7 @@ pub(crate) struct ProjectWasmTarget {
 /// Output:
 /// - Typed Wasm target profile marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectWasmProfile {
+pub enum ProjectWasmProfile {
     Core,
     Browser,
     Component,
@@ -206,7 +206,7 @@ pub(crate) enum ProjectWasmProfile {
 
 impl ProjectWasmProfile {
     /// Returns the manifest spelling for the Wasm profile.
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             ProjectWasmProfile::Core => "core",
             ProjectWasmProfile::Browser => "browser",
@@ -226,11 +226,11 @@ impl ProjectWasmProfile {
 /// Transformation:
 /// - Records the target contract without enabling WASI component emission.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectWasiTarget {
-    pub(crate) profile: ProjectWasiProfile,
-    pub(crate) world: Option<String>,
-    pub(crate) capabilities: Vec<String>,
-    pub(crate) validation_engine: Option<String>,
+pub struct ProjectWasiTarget {
+    pub profile: ProjectWasiProfile,
+    pub world: Option<String>,
+    pub capabilities: Vec<String>,
+    pub validation_engine: Option<String>,
 }
 
 /// Supported reserved WASI manifest profiles.
@@ -241,7 +241,7 @@ pub(crate) struct ProjectWasiTarget {
 /// Output:
 /// - Typed WASI target profile marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectWasiProfile {
+pub enum ProjectWasiProfile {
     Cli,
     Http,
     Worker,
@@ -249,7 +249,7 @@ pub(crate) enum ProjectWasiProfile {
 
 impl ProjectWasiProfile {
     /// Returns the manifest spelling for the WASI profile.
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             ProjectWasiProfile::Cli => "cli",
             ProjectWasiProfile::Http => "http",
@@ -270,13 +270,13 @@ impl ProjectWasiProfile {
 /// - Keeps the user-facing asset shape independent from Rsbuild/Rspack config
 ///   while preserving enough metadata for later packaging translation.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectWebAssets {
-    pub(crate) directory: String,
-    pub(crate) public_path: Option<String>,
-    pub(crate) inline_limit: Option<u64>,
-    pub(crate) rsbuild_config: Option<String>,
-    pub(crate) html_template: Option<String>,
-    pub(crate) styles: Vec<String>,
+pub struct ProjectWebAssets {
+    pub directory: String,
+    pub public_path: Option<String>,
+    pub inline_limit: Option<u64>,
+    pub rsbuild_config: Option<String>,
+    pub html_template: Option<String>,
+    pub styles: Vec<String>,
 }
 
 /// Parsed server deployment profile from `[server]`.
@@ -291,7 +291,7 @@ pub(crate) struct ProjectWebAssets {
 /// - Narrows profile text to explicit lifecycle environments so production
 ///   checks do not depend on unchecked strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectServerProfile {
+pub enum ProjectServerProfile {
     Development,
     Test,
     Staging,
@@ -310,12 +310,12 @@ pub(crate) enum ProjectServerProfile {
 /// - Records the Rust crate directory and VM helper executable contract
 ///   without building Cargo targets or mutating the host environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectNativeRust {
-    pub(crate) crate_name: String,
-    pub(crate) path: String,
-    pub(crate) helper: String,
-    pub(crate) helper_env: String,
-    pub(crate) features: Vec<String>,
+pub struct ProjectNativeRust {
+    pub crate_name: String,
+    pub path: String,
+    pub helper: String,
+    pub helper_env: String,
+    pub features: Vec<String>,
 }
 
 /// Parsed project dependency metadata.
@@ -332,10 +332,10 @@ pub(crate) struct ProjectNativeRust {
 /// - Keeps the manifest alias, dependency scope, and source kind without
 ///   fetching, resolving, linking, or packaging the dependency.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ProjectDependency {
-    pub(crate) alias: String,
-    pub(crate) scope: ProjectDependencyScope,
-    pub(crate) source: ProjectDependencySource,
+pub struct ProjectDependency {
+    pub alias: String,
+    pub scope: ProjectDependencyScope,
+    pub source: ProjectDependencySource,
 }
 
 /// Scope where a project dependency applies.
@@ -350,7 +350,7 @@ pub(crate) struct ProjectDependency {
 /// - Separates local Terlan package dependencies from target ecosystem
 ///   dependency metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectDependencyScope {
+pub enum ProjectDependencyScope {
     Local,
     Target(ProjectTarget),
 }
@@ -367,7 +367,7 @@ pub(crate) enum ProjectDependencyScope {
 /// - Narrows manifest target names to package metadata scopes currently
 ///   recognized by the compiler roadmap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectTarget {
+pub enum ProjectTarget {
     Js,
     Rust,
 }
@@ -384,7 +384,7 @@ pub(crate) enum ProjectTarget {
 /// - Preserves `path`, `git`, `npm`, and `cargo` dependency source
 ///   kinds without performing dependency resolution.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ProjectDependencySource {
+pub enum ProjectDependencySource {
     Path {
         path: String,
     },

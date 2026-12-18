@@ -1,10 +1,8 @@
 # Build Project Manifest Internals
 
-This file owns `terlan.toml` package-contract parsing for `terlc build`. The
-implementation in `project_manifest.rs` is centered on a deliberately small
-manifest subset, so the build command can recognize project roots without
-silently treating them as plain source directories or pretending unsupported
-package-manager integrations are available.
+The `terlan-project-manifest` crate parses and validates `terlan.toml` from
+source text. The compiler reads project files in `project_manifest.rs` and
+checks the accelerator descriptor against the declared schema.
 
 ## Responsibilities
 
@@ -157,7 +155,10 @@ Important invariants:
 
 ## Testing Notes
 
-- Parser tests live in `project_manifest_test.rs`.
+- Run the parser and dependency tests with
+  `cargo test --locked -p terlan-project-manifest`.
+- The compiler tests descriptor loading and the VM TLS bridge in
+  `commands::build::project_manifest`.
 - Build-command behavior is covered by
   `build_command_rejects_project_manifest_before_silent_directory_scan`,
   `build_command_compiles_project_manifest_source_root`, and

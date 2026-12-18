@@ -50,7 +50,7 @@ pub(super) fn parse_section(
     line: &str,
     path: &Path,
     line_no: usize,
-) -> Result<ProjectManifestSection, String> {
+) -> Result<ProjectManifestSection, ManifestError> {
     let section = line
         .strip_prefix('[')
         .and_then(|inner| inner.strip_suffix(']'))
@@ -78,26 +78,19 @@ pub(super) fn parse_section(
         "target.wasm" => Ok(ProjectManifestSection::TargetWasm),
         "target.wasi" => Ok(ProjectManifestSection::TargetWasi),
         other => {
-            if other.starts_with("integration.") && other["integration.".len()..].trim().is_empty()
-            {
-                Err(format!(
-                    "{}:{}: unsupported project manifest section `{}`",
-                    path.display(),
-                    line_no,
-                    other
-                ))
-            } else if other.starts_with("integration.") {
-                Ok(ProjectManifestSection::IntegrationFlow)
+            if let Some(name) = other.strip_prefix("integration.") {
+                if !name.trim().is_empty() {
+                    return Ok(ProjectManifestSection::IntegrationFlow);
+                }
             } else if let Some(target) = parse_target_dependency_section(other) {
-                Ok(ProjectManifestSection::TargetDependencies(target))
-            } else {
-                Err(format!(
-                    "{}:{}: unsupported project manifest section `{}`",
-                    path.display(),
-                    line_no,
-                    other
-                ))
+                return Ok(ProjectManifestSection::TargetDependencies(target));
             }
+            Err(ManifestError(format!(
+                "{}:{}: unsupported project manifest section `{}`",
+                path.display(),
+                line_no,
+                other
+            )))
         }
     }
 }

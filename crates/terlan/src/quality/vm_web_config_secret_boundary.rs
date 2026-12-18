@@ -34,13 +34,6 @@ const REQUIRED_TLS_STD_ANCHORS: &[&str] = &[
     "pub internal(server_name: String): Config",
 ];
 
-const REQUIRED_PORT_STD_ANCHORS: &[&str] = &[
-    "pub struct EnvVar",
-    "pub struct Command",
-    "environment: List[EnvVar]",
-    "pub env(key: String, value: String): EnvVar",
-];
-
 const REQUIRED_MANIFEST_ANCHORS: &[&str] = &[
     "tls_config::Settings as ProjectServerTlsBuilder",
     "parse_server_profile",
@@ -254,16 +247,11 @@ pub fn run_vm_web_config_secret_boundary(
         "typed TLS stdlib config",
     )?);
     diagnostics.extend(validate_postgres_contract(root)?);
-    diagnostics.extend(validate_required_terms(
-        root,
-        "std/vm/Port.terl",
-        REQUIRED_PORT_STD_ANCHORS,
-        "typed process environment config",
-    )?);
+    diagnostics.extend(validate_port_contract(root)?);
     diagnostics.extend(validate_secret_contract(root)?);
     diagnostics.extend(validate_required_terms(
         root,
-        "crates/terlan/src/commands/build/project_manifest/config.rs",
+        "crates/terlan-project-manifest/src/config.rs",
         REQUIRED_MANIFEST_ANCHORS,
         "project manifest config validation",
     )?);
@@ -275,7 +263,7 @@ pub fn run_vm_web_config_secret_boundary(
     )?);
     diagnostics.extend(validate_required_terms(
         root,
-        "crates/terlan/src/commands/build/project_manifest/parser.rs",
+        "crates/terlan-project-manifest/src/parser.rs",
         REQUIRED_PROJECT_MANIFEST_ANCHORS,
         "project manifest unknown-key validation",
     )?);
@@ -390,6 +378,12 @@ fn validate_required_terms(
 struct RequiredParameter {
     name: &'static str,
     annotation: &'static str,
+}
+
+impl RequiredParameter {
+    fn matches(self, name: &str, annotation: &str) -> bool {
+        name == self.name && normalized_type(annotation) == normalized_type(self.annotation)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -557,52 +551,98 @@ fn validate_postgres_contract(root: &Path) -> QualityResult<Vec<String>> {
     Ok(diagnostics)
 }
 
+fn validate_port_contract(root: &Path) -> QualityResult<Vec<String>> {
+    const RELATIVE: &str = "std/vm/Port.terl";
+    let module = parse_terlan_contract(root, RELATIVE, "typed process environment config")?;
+    let mut diagnostics = validate_value_constructor(
+        RELATIVE,
+        &module.declarations,
+        "EnvVar",
+        &[
+            RequiredParameter {
+                name: "key",
+                annotation: "String",
+            },
+            RequiredParameter {
+                name: "value",
+                annotation: "String",
+            },
+        ],
+    );
+    let command_matches = module.declarations.iter().any(|declaration| {
+        matches!(
+            &declaration.payload,
+            SyntaxDeclarationPayload::Struct { name, is_public: true, fields, .. }
+                if name == "Command" && fields.iter().any(|field|
+                    field.name == "environment" && normalized_type(&field.annotation.text) == "List[EnvVar]")
+        )
+    });
+    if !command_matches {
+        diagnostics.push(format!(
+            "{RELATIVE}: missing public `Command` struct with `environment: List[EnvVar]`"
+        ));
+    }
+    Ok(diagnostics)
+}
+
 fn validate_secret_contract(root: &Path) -> QualityResult<Vec<String>> {
     const RELATIVE: &str = "std/core/Secret.terl";
     let module = parse_terlan_contract(root, RELATIVE, "non-loggable Secret stdlib value")?;
     let mut diagnostics = validate_callables(RELATIVE, &module.declarations, SECRET_CALLABLES);
-    let secret_matches = module.declarations.iter().any(|declaration| {
-        matches!(
-            &declaration.payload,
-            SyntaxDeclarationPayload::Struct {
-                name,
-                is_public: true,
-                fields,
-                ..
-            } if name == "Secret"
-                && fields.len() == 1
-                && fields[0].name == "value"
-                && normalized_type(&fields[0].annotation.text) == "String"
-        )
-    });
-    if !secret_matches {
-        diagnostics.push(format!(
-            "{RELATIVE}: missing public `Secret` struct with one `value: String` field"
-        ));
-    }
-    let constructor_matches = module.declarations.iter().any(|declaration| {
-        matches!(
-            &declaration.payload,
-            SyntaxDeclarationPayload::Constructor {
-                name,
-                params,
-                is_public: true,
-                clauses,
-            } if name == "Secret"
-                && params.is_empty()
-                && clauses.len() == 1
-                && clauses[0].params.len() == 1
-                && clauses[0].params[0].name == "value"
-                && normalized_type(&clauses[0].params[0].annotation.text) == "String"
-                && normalized_type(&clauses[0].return_type.text) == "Secret"
-        )
-    });
-    if !constructor_matches {
-        diagnostics.push(format!(
-            "{RELATIVE}: missing public constructor `Secret(value: String): Secret`"
-        ));
-    }
+    diagnostics.extend(validate_value_constructor(
+        RELATIVE,
+        &module.declarations,
+        "Secret",
+        &[RequiredParameter {
+            name: "value",
+            annotation: "String",
+        }],
+    ));
     Ok(diagnostics)
+}
+
+fn validate_value_constructor(
+    relative: &str,
+    declarations: &[crate::terlan_syntax::SyntaxDeclarationOutput],
+    owner: &str,
+    expected: &[RequiredParameter],
+) -> Vec<String> {
+    let mut diagnostics = Vec::new();
+    let signature = expected
+        .iter()
+        .map(|field| format!("{}: {}", field.name, field.annotation))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let structure = declarations.iter().any(|declaration| {
+        matches!(
+            &declaration.payload,
+            SyntaxDeclarationPayload::Struct { name, is_public: true, fields, .. }
+                if name == owner && fields.len() == expected.len() && expected.iter().all(|required|
+                    fields.iter().any(|field| required.matches(&field.name, &field.annotation.text)))
+        )
+    });
+    if !structure {
+        diagnostics.push(format!(
+            "{relative}: missing public `{owner}` struct with fields `{signature}`"
+        ));
+    }
+    let constructor = declarations.iter().any(|declaration| {
+        matches!(
+            &declaration.payload,
+            SyntaxDeclarationPayload::Constructor { name, params, is_public: true, clauses }
+                if name == owner && params.is_empty() && clauses.len() == 1
+                    && clauses[0].params.len() == expected.len()
+                    && clauses[0].params.iter().zip(expected).all(|(param, required)|
+                        !param.is_varargs && required.matches(&param.name, &param.annotation.text))
+                    && normalized_type(&clauses[0].return_type.text) == owner
+        )
+    });
+    if !constructor {
+        diagnostics.push(format!(
+            "{relative}: missing public constructor `{owner}({signature}): {owner}`"
+        ));
+    }
+    diagnostics
 }
 
 fn parse_terlan_contract(
@@ -678,11 +718,7 @@ fn callable_matches(payload: &SyntaxDeclarationPayload, required: RequiredCallab
         && params
             .iter()
             .zip(required.params)
-            .all(|(actual, expected)| {
-                actual.name == expected.name
-                    && normalized_type(&actual.annotation.text)
-                        == normalized_type(expected.annotation)
-            })
+            .all(|(param, required)| required.matches(&param.name, &param.annotation.text))
         && normalized_type(&return_type.text) == normalized_type(required.return_type)
 }
 
@@ -692,10 +728,7 @@ fn receiver_matches(
 ) -> bool {
     match (actual, expected) {
         (None, None) => true,
-        (Some(actual), Some(expected)) => {
-            actual.name == expected.name
-                && normalized_type(&actual.annotation.text) == normalized_type(expected.annotation)
-        }
+        (Some(actual), Some(expected)) => expected.matches(&actual.name, &actual.annotation.text),
         _ => false,
     }
 }
@@ -731,7 +764,7 @@ fn render_callable(required: RequiredCallable) -> String {
 
 fn validate_required_test_terms(root: &Path) -> QualityResult<Vec<String>> {
     let files = [
-        "crates/terlan/src/commands/build/project_manifest_test.rs",
+        "crates/terlan-project-manifest/src/project_manifest_test.rs",
         "crates/terlan/src/commands/build/project_manifest/vm_tls_test.rs",
         "crates/terlan/src/commands/serve/compose_test.rs",
         "crates/terlan/src/commands/run/run_test.rs",

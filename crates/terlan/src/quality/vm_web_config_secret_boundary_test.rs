@@ -80,8 +80,12 @@ pub (pool: Pool) transaction[T](body: (Connection) -> Result[T, Error]): Result[
         self.write(
             "std/vm/Port.terl",
             r#"
-pub struct EnvVar pub struct Command environment: List[EnvVar]
-pub env(key: String, value: String): EnvVar
+module std.vm.Port.
+pub struct EnvVar {key: String, value: String}.
+pub struct Command {environment: List[EnvVar]}.
+pub constructor EnvVar {
+    (key: String, value: String): EnvVar -> EnvVar {key: key, value: value}
+}.
 "#,
         )?;
         self.write(
@@ -103,7 +107,7 @@ pub (secret: Secret) trace(): String -> redacted().
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/build/project_manifest/config.rs",
+            "crates/terlan-project-manifest/src/config.rs",
             r#"
 tls_config::Settings as ProjectServerTlsBuilder parse_server_profile
 "#,
@@ -119,7 +123,7 @@ passphrase_env
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/build/project_manifest/parser.rs",
+            "crates/terlan-project-manifest/src/parser.rs",
             r#"
 unsupported [target.wasm] key unsupported section
 validate_server_profile_defaults
@@ -174,7 +178,7 @@ POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD docker compose
 "#,
         )?;
         self.write(
-            "crates/terlan/src/commands/build/project_manifest_test.rs",
+            "crates/terlan-project-manifest/src/project_manifest_test.rs",
             r#"
 project_manifest_rejects_server_tls_without_mode
 project_manifest_rejects_server_tls_auto_without_domains
@@ -298,6 +302,42 @@ fn vm_web_config_secret_boundary_accepts_repository_sources() {
 }
 
 #[test]
+fn vm_web_config_secret_boundary_checks_port_declarations_instead_of_comments() {
+    let repo = TestRepo::new("port-declarations").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    let source = fs::read_to_string(repo.root().join("std/vm/Port.terl")).expect("Port source");
+    for (original, replacement, diagnostic) in [
+        (
+            "pub constructor EnvVar",
+            "constructor EnvVar",
+            "public constructor `EnvVar",
+        ),
+        (
+            "(key: String, value: String)",
+            "(value: String, key: String)",
+            "public constructor `EnvVar",
+        ),
+        (
+            "environment: List[EnvVar]",
+            "environment: List[String]",
+            "public `Command` struct",
+        ),
+        (
+            "pub struct EnvVar",
+            "struct EnvVar",
+            "public `EnvVar` struct",
+        ),
+    ] {
+        let changed = format!("// {original}\n{}", source.replace(original, replacement));
+        repo.write("std/vm/Port.terl", &changed)
+            .expect("rewrite Port source");
+        let error =
+            run_vm_web_config_secret_boundary(repo.root()).expect_err("invalid Port contract");
+        assert!(error.contains(diagnostic), "{error}");
+    }
+}
+
+#[test]
 fn vm_web_config_secret_boundary_requires_secret_constructor() {
     let repo = TestRepo::new("secret-constructor").expect("fixture");
     repo.write_complete_fixture().expect("write fixture");
@@ -343,7 +383,7 @@ fn vm_web_config_secret_boundary_requires_package_tls_policy() {
     for (owner, legacy, anchor) in [
         (
             "std/http/native/src/tls_config.rs",
-            "crates/terlan/src/commands/build/project_manifest/config.rs",
+            "crates/terlan-project-manifest/src/config.rs",
             "mode manual requires cert and key",
         ),
         (

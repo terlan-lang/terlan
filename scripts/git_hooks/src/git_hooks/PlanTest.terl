@@ -587,6 +587,11 @@ pub focused_support_crates_do_not_select_the_monolithic_workspace(): Bool ->
     ) == ["shell", "rust-reports", "native-planning", "process-owner", "type-fuzz"].
 
 @test
+pub manifest_tests_run_independently_and_parser_changes_check_consumers(): Bool ->
+    Plan.execution_lanes(["crates/terlan-project-manifest/src/dependencies_test.rs"]) == ["shell", "project-manifest", "rust-reports"]
+        and Plan.execution_lanes(["crates/terlan-project-manifest/src/parser.rs"]) == ["shell", "commands-build", "rust-reports"].
+
+@test
 pub workspace_changes_supersede_focused_support_tests(): Bool ->
     let lanes =
         Plan.execution_lanes(

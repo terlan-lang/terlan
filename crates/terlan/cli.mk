@@ -389,16 +389,16 @@ http-observability-check:
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::observability_and_packages::package_validation_test::build_http_response_appends_validated_dynamic_headers -- --exact
 
 http-tls-check:
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_accepts_absent_server_tls_config -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_server_tls_auto_config -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_server_tls_internal_config -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_server_tls_manual_config -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_auto_without_domains -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_auto_manual_or_internal_fields -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_internal_with_public_fields -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_manual_acme_provider -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_manual_without_key -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_server_tls_without_mode -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_accepts_absent_server_tls_config -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_parses_server_tls_auto_config -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_parses_server_tls_internal_config -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_parses_server_tls_manual_config -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_auto_without_domains -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_auto_manual_or_internal_fields -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_internal_with_public_fields -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_manual_acme_provider -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_manual_without_key -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_server_tls_without_mode -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_accepts_adjacent_project_manifest_tls -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_rejects_invalid_adjacent_project_manifest_tls -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_rejects_missing_manual_tls_files -- --exact
@@ -638,20 +638,20 @@ formal-cli-phase-contract-gate:
 	$(TERLC_EXACT_TEST) tests::check_constructor_error_manifest_test::constructor_errors::run_check_single_file_rejects_public_constructor_private_return_before_core_phase -- --exact
 
 formal-cli-build-gate:
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_package_name_with_default_source_root -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_explicit_source_roots -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_missing_package_name -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_missing_package_version -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_invalid_package_name -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_invalid_package_version -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_unsupported_artifact_kind -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_accepts_reserved_empty_dependency_sections -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_parses_dependency_source_metadata -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_legacy_target_package_metadata -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_registry_dependency_in_local_scope -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_wrong_target_dependency_source -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_dependency_without_version -- --exact
-	$(TERLC_EXACT_TEST) commands::build::project_manifest::project_manifest_test::project_manifest_rejects_unsupported_section -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_parses_package_name_with_default_source_root -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_parses_explicit_source_roots -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_missing_package_name -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_missing_package_version -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_invalid_package_name -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_invalid_package_version -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_unsupported_artifact_kind -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_accepts_reserved_empty_dependency_sections -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_parses_dependency_source_metadata -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_rejects_legacy_target_package_metadata -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_rejects_registry_dependency_in_local_scope -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_rejects_wrong_target_dependency_source -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_rejects_dependency_without_version -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib project_manifest_test::project_manifest_rejects_unsupported_section -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_emits_terlan_vm_artifact -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_defaults_to_terlan_vm_artifact -- --exact
 	$(TERLC_EXACT_TEST) commands::build::build_test::tests::artifact_test::vm_artifacts::build_command_defaults_project_directory_to_terlan_vm_artifacts -- --exact

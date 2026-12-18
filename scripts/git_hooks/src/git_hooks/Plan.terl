@@ -302,6 +302,7 @@ pub workspace(paths: List[String]): Bool ->
 focused_manifest(path: String): Bool ->
     path == "crates/terlan-native-planning/Cargo.toml"
         or path == "crates/terlan-process-owner/Cargo.toml"
+        or path == "crates/terlan-project-manifest/Cargo.toml"
         or path == "crates/terlan-type-fuzz/Cargo.toml"
         or path == "crates/terlan-test-orchestrator/Cargo.toml"
         or path == "tools/rust_boundary_audit/Cargo.toml".
@@ -353,6 +354,18 @@ pub process_owner(paths: List[String]): Bool ->
     affected(paths, "crates/terlan-process-owner/", ".rs")
         or affected(paths, "crates/terlan-process-owner/Cargo.toml", "").
 
+project_manifest(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan-project-manifest/", ".rs")
+        or affected(paths, "crates/terlan-project-manifest/Cargo.toml", "").
+
+manifest_implementation(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            project_manifest([path]) and not String.ends_with(path, "_test.rs")
+                or manifest_implementation(rest)
+    }.
+
 pub type_fuzz(paths: List[String]): Bool ->
     affected(paths, "crates/terlan-type-fuzz/", ".rs")
         or affected(paths, "crates/terlan-type-fuzz/Cargo.toml", "")
@@ -393,6 +406,7 @@ non_owned_rust(paths: List[String]): Bool ->
                 and not String.starts_with(path, "crates/terlan-test-orchestrator/")
                 and not String.starts_with(path, "crates/terlan-native-planning/")
                 and not String.starts_with(path, "crates/terlan-process-owner/")
+                and not String.starts_with(path, "crates/terlan-project-manifest/")
                 and not String.starts_with(path, "crates/terlan-type-fuzz/")
                 and not String.starts_with(path, "tools/rust_boundary_audit/")
                 and not String.starts_with(path, "tree-sitter-terlan/")
@@ -422,10 +436,11 @@ pub commands_run(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/run/", ".rs").
 
 pub commands_build(paths: List[String]): Bool ->
-    affected(paths, "crates/terlan/src/commands/build/", ".rs")
-        and not affected(paths, "crates/terlan/src/commands/build/vm_artifact/low_memory.rs", "")
-        and not commands_build_cache(paths)
-        and not commands_vm_artifact(paths).
+    manifest_implementation(paths)
+        or affected(paths, "crates/terlan/src/commands/build/", ".rs")
+            and not affected(paths, "crates/terlan/src/commands/build/vm_artifact/low_memory.rs", "")
+            and not commands_build_cache(paths)
+            and not commands_vm_artifact(paths).
 
 pub commands_vm_artifact(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/vm_artifact/", ".rs")
@@ -787,6 +802,7 @@ focused_clippy_sources(paths: List[String]): Bool ->
                 not RustFormatting.is_source(path) -> focused_clippy_sources(rest);
                 String.starts_with(path, "crates/terlan-native-planning/")
                     or String.starts_with(path, "crates/terlan-process-owner/")
+                    or String.starts_with(path, "crates/terlan-project-manifest/")
                     or String.starts_with(path, "crates/terlan-type-fuzz/")
                     or String.starts_with(path, "crates/terlan-test-orchestrator/")
                     or String.starts_with(path, "tools/rust_boundary_audit/") -> focused_clippy_sources(rest);
@@ -920,10 +936,13 @@ pub lanes(paths: List[String]): List[String] ->
                         process_owner(paths) -> ["process-owner"];
                         _ -> List[String]()
                     },
-                    if {
-                        type_fuzz(paths) -> ["type-fuzz"];
-                        _ -> List[String]()
-                    },
+                    selected(
+                        project_manifest(paths)
+                            and not commands_build(paths)
+                            and not other_commands(paths),
+                        "project-manifest",
+                        selected(type_fuzz(paths), "type-fuzz", List[String]()),
+                    ),
                 ),
             ),
         );
@@ -1132,6 +1151,7 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "native-reachability"
         or lane == "native-planning"
         or lane == "process-owner"
+        or lane == "project-manifest"
         or lane == "type-fuzz"
         or lane == "test-orchestrator"
         or lane == "rust-boundary-audit"
@@ -1186,6 +1206,7 @@ test_lane_priority(): List[String] ->
         "native-reachability",
         "native-planning",
         "process-owner",
+        "project-manifest",
         "type-fuzz",
         "test-orchestrator",
         "rust-boundary-audit",

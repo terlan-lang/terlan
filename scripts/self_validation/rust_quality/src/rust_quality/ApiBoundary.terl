@@ -415,6 +415,7 @@ owner(path: String): String ->
             or String.starts_with(path, "crates/terlan/src/runtime/native_boundary/") -> "native-boundary-errors";
         String.starts_with(path, "crates/terlan/src/runtime/") -> "runtime-errors";
         String.starts_with(path, "crates/terlan/src/commands/")
+            or String.starts_with(path, "crates/terlan-project-manifest/src/")
             or String.starts_with(path, "crates/terlan/src/vm/") -> "command-errors";
         String.starts_with(path, "crates/terlan/src/benchmark/") -> "benchmark-errors";
         String.starts_with(path, "crates/terlan/src/quality/") -> "quality-errors";

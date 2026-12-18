@@ -5,44 +5,26 @@ use lexical::{parse_section, strip_comment};
 use super::config::validate_server_profile_defaults;
 use super::*;
 
-/// Reads and parses a Terlan project manifest file.
-///
-/// Inputs:
-/// - `path`: filesystem path to `terlan.toml`.
-///
-/// Output:
-/// - `Ok(ProjectManifest)` when the file matches the A0.42.2 package and
-///   dependency metadata shape.
-/// - `Err(String)` when the file cannot be read or has unsupported manifest
-///   syntax.
-///
-/// Transformation:
-/// - Reads UTF-8 text from disk, then delegates to the manifest parser with the
-///   path included in diagnostics.
-pub(crate) fn read_project_manifest(path: &Path) -> Result<ProjectManifest, String> {
-    let source = fs::read_to_string(path)
-        .map_err(|err| format!("cannot read project manifest {}: {err}", path.display()))?;
-    let mut manifest = parse_project_manifest(&source, path)?;
-    if let Some(accelerator) = manifest.accelerator.as_mut() {
-        let package_root = path.parent().unwrap_or_else(|| Path::new("."));
-        let contract = crate::compiler::accelerator::AcceleratorDescriptor::read(
-            package_root,
-            Path::new(&accelerator.descriptor),
-        )?;
-        if contract.schema != accelerator.schema {
-            return Err(format!(
-                "{}: [accelerator] schema `{}` does not match descriptor schema `{}`",
-                path.display(),
-                accelerator.schema,
-                contract.schema
-            ));
-        }
-        accelerator.contract = Some(contract);
+/// A manifest diagnostic with its source location.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestError(String);
+
+impl std::fmt::Display for ManifestError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
     }
-    Ok(manifest)
 }
 
-/// Parses the A0.42.2 Terlan project package manifest shape.
+impl std::error::Error for ManifestError {}
+
+impl From<String> for ManifestError {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+/// Parses a project manifest. The caller supplies the accelerator contract type
+/// and loads that contract separately after validating the descriptor path.
 ///
 /// Inputs:
 /// - `source`: manifest text.
@@ -51,7 +33,7 @@ pub(crate) fn read_project_manifest(path: &Path) -> Result<ProjectManifest, Stri
 /// Output:
 /// - `Ok(ProjectManifest)` with package identity, source roots, artifact kind,
 ///   and dependency metadata.
-/// - `Err(String)` for missing package name, unsupported sections, unsupported
+/// - `Err(ManifestError)` for missing package name, unsupported sections, unsupported
 ///   keys, malformed strings, malformed arrays, invalid artifact kinds, or
 ///   malformed dependency metadata.
 ///
@@ -81,7 +63,10 @@ pub(crate) fn read_project_manifest(path: &Path) -> Result<ProjectManifest, Stri
 ///     `{ cargo = "polars", version = "0.54.4", features = ["lazy", "csv"] }`
 /// - Defaults source roots to `["src"]` and artifact to `terlan-vm` when
 ///   `[build]` omits them.
-pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<ProjectManifest, String> {
+pub fn parse_project_manifest<Contract>(
+    source: &str,
+    path: &Path,
+) -> Result<ProjectManifest<Contract>, ManifestError> {
     let mut section = ProjectManifestSection::Root;
     let mut package_name = None;
     let mut package_version = None;
@@ -146,11 +131,11 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
         let (key, value) = split_key_value(line, path, line_no)?;
         match section {
             ProjectManifestSection::Root => {
-                return Err(format!(
+                return Err(ManifestError(format!(
                     "{}:{}: manifest keys must appear inside a supported project manifest section",
                     path.display(),
                     line_no
-                ));
+                )));
             }
             ProjectManifestSection::Package => match key {
                 "name" => {
@@ -194,12 +179,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     package_links = Some(links);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [package] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Build => match key {
@@ -211,12 +196,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     artifact = Some(parse_artifact_kind(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [build] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::WebAssets => match key {
@@ -239,12 +224,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     web_assets.rsbuild_config = Some(parse_string(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [web.assets] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Scripts => {
@@ -252,11 +237,11 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     .iter()
                     .any(|script: &ProjectScript| script.name == key)
                 {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: [scripts] alias `{key}` is declared more than once",
                         path.display(),
                         line_no
-                    ));
+                    )));
                 }
                 scripts.push(parse_script_entry(key, value, path, line_no)?);
             }
@@ -265,12 +250,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     server_profile = Some(parse_server_profile(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [server] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Serve => match key {
@@ -286,12 +271,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     let _ = parse_non_negative_u64(value, path, line_no)?;
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [serve] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::ServerTls => match key {
@@ -331,12 +316,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     server_tls.trust_local = Some(parse_bool(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [server.tls] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::NativeRust => match key {
@@ -356,12 +341,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     native_rust_features = Some(parse_string_array(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [native.rust] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Accelerator => match key {
@@ -372,12 +357,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     accelerator.descriptor = Some(parse_string(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [accelerator] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Deploy => match key {
@@ -397,12 +382,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     deployment.rollback = Some(parse_rollback_compatibility(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [deploy] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::DeployHealth => match key {
@@ -418,12 +403,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                         Some(parse_non_negative_u64(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [deploy.health] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::DeployResources => match key {
@@ -440,12 +425,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                         Some(parse_non_negative_u64(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [deploy.resources] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::Dependencies => {
@@ -486,12 +471,12 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     wasm_validation_engine = Some(parse_string(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [target.wasm] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::TargetWasi => match key {
@@ -508,24 +493,24 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                     wasi_validation_engine = Some(parse_string(value, path, line_no)?);
                 }
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [target.wasi] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
             ProjectManifestSection::IntegrationFlow => match key {
                 "traits" | "host" | "port" | "compose_service" | "migrations" | "wait_secs"
                 | "http_checks" | "websocket_checks" => {}
                 _ => {
-                    return Err(format!(
+                    return Err(ManifestError(format!(
                         "{}:{}: unsupported [integration.*] key `{}`",
                         path.display(),
                         line_no,
                         key
-                    ));
+                    )));
                 }
             },
         }
@@ -538,10 +523,10 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
         )
     })?;
     if name.trim().is_empty() {
-        return Err(format!(
+        return Err(ManifestError(format!(
             "{}: project manifest [package] name cannot be empty",
             path.display()
-        ));
+        )));
     }
     validate_package_name(&name, path)?;
 
@@ -552,10 +537,10 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
         )
     })?;
     if version.trim().is_empty() {
-        return Err(format!(
+        return Err(ManifestError(format!(
             "{}: project manifest [package] version cannot be empty",
             path.display()
-        ));
+        )));
     }
     validate_package_version(&version, path)?;
     if let Some(namespace) = package_namespace.as_deref() {
@@ -610,10 +595,10 @@ pub(crate) fn parse_project_manifest(source: &str, path: &Path) -> Result<Projec
                 && dep.scope == ProjectDependencyScope::Local
                 && matches!(dep.source, ProjectDependencySource::Git { .. })
         }) {
-            return Err(format!(
+            return Err(ManifestError(format!(
                 "{}: build.sql_verifier `{alias}` must name a direct pinned Git dependency",
                 path.display()
-            ));
+            )));
         }
     }
 

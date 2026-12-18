@@ -1743,8 +1743,8 @@ device-target-planner-check: native-no-std-target-feasibility-check
 terlan-package-git-source-check:
 	$(RUST_TEST) -p terlan --lib --features validation-union package_git_source_test
 	$(TERLAN_QUALITY) package-git-source
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::build::project_manifest::project_manifest_test::project_manifest_parses_dependency_source_metadata -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib commands::build::project_manifest::project_manifest_test::project_manifest_rejects_git_dependency_without_rev -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_parses_dependency_source_metadata -- --exact
+	$(EXACT_CARGO_TEST) -p terlan-project-manifest --lib dependencies_test::project_manifest_rejects_git_dependency_without_rev -- --exact
 
 
 # Verifies the package lockfile contract

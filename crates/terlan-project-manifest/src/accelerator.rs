@@ -11,7 +11,10 @@ pub(super) struct ProjectAcceleratorBuilder {
 
 impl ProjectAcceleratorBuilder {
     /// Finalizes the accelerator descriptor reference declared by a package.
-    pub(super) fn finish(self, manifest_path: &Path) -> Result<Option<ProjectAccelerator>, String> {
+    pub(super) fn finish<Contract>(
+        self,
+        manifest_path: &Path,
+    ) -> Result<Option<ProjectAccelerator<Contract>>, String> {
         if self.schema.is_none() && self.descriptor.is_none() {
             return Ok(None);
         }

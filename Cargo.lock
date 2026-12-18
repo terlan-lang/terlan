@@ -4090,6 +4090,7 @@ dependencies = [
  "terlan-native-planning",
  "terlan-net-native",
  "terlan-process-owner",
+ "terlan-project-manifest",
  "terlan-runtime-abi",
  "terlan-service-foundation",
  "terlan-source-cache",
@@ -4306,6 +4307,13 @@ dependencies = [
  "rustix 1.1.6",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "terlan-project-manifest"
+version = "0.0.11"
+dependencies = [
+ "terlan-http-native",
 ]
 
 [[package]]
