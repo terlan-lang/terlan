@@ -766,3 +766,20 @@ pub(crate) fn is_lower_identifier(name: &str) -> bool {
     }
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
+
+/// Allocate declaration binders in source order before parsing an annotation.
+pub(in crate::compiler::typeck) fn generic_type_variables(
+    params: &[String],
+) -> (HashMap<String, TypeVarId>, TypeVarId) {
+    let vars = params
+        .iter()
+        .enumerate()
+        .map(|(index, param)| {
+            (
+                crate::terlan_typeck::normalize_type_param_name(param),
+                index,
+            )
+        })
+        .collect();
+    (vars, params.len())
+}

@@ -61,8 +61,16 @@ pub(super) fn parameters(
 
     let name = syntax_callee_name(expr)?;
     let arity = arguments.len();
-    if expr.remote.is_none() && (locals.contains_key(name) || builtin_call(name, arity).is_some()) {
-        return None;
+    if expr.remote.is_none() {
+        if let Some(local) = locals.get(name) {
+            return match apply_subst(local, subst) {
+                Type::Function { params, .. } | Type::Callable { params, .. } => Some(params),
+                _ => None,
+            };
+        }
+        if builtin_call(name, arity).is_some() {
+            return None;
+        }
     }
     // Named field initializers have no function symbol. Use their declared
     // types before checking lambda bodies, in the caller's argument order.
@@ -219,11 +227,11 @@ fn for_signature(
         *known.get_mut(slot)? = qualify_imported_named_heads(argument, ctx);
         slots.push(slot);
     }
-    let mut parameters = contextual_argument_types(scheme, &known, &expr.type_args, ctx, subst)?;
+    let parameters = contextual_argument_types(scheme, &known, &expr.type_args, ctx, subst)?;
     Some(
         slots
             .into_iter()
-            .map(|slot| std::mem::replace(&mut parameters[slot], Type::Dynamic))
+            .map(|slot| parameters[slot].clone())
             .collect(),
     )
 }

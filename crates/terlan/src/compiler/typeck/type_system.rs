@@ -22,7 +22,6 @@ pub(super) use return_type::unify_return_type;
 pub(crate) mod parser;
 mod special;
 mod standard_aliases;
-pub(super) use special::portable_list_element;
 mod substitution;
 mod text;
 
@@ -40,11 +39,12 @@ pub(super) use interface::{
 };
 pub(super) use map_fields::{map_fields_is_subtype, unify_map_fields};
 pub(super) use parser::{
-    alias_constructor_param_names_from_variants, is_map_type, parse_type_expr, split_named_type,
+    alias_constructor_param_names_from_variants, generic_type_variables, is_map_type,
+    parse_type_expr, split_named_type,
 };
 pub(super) use special::{
     are_template_html_equivalent_types, are_unit_equivalent_types, is_unit_literal_type,
-    is_unit_named_type,
+    is_unit_named_type, portable_list_element,
 };
 pub(super) use substitution::{
     canonical_observation_type, existential_types_are_alpha_equivalent, expand_type_aliases,

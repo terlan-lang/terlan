@@ -168,16 +168,6 @@ fn check_trait_method_alias_implications(
     }
 }
 
-fn generic_type_variables(generic_params: &[String]) -> (HashMap<String, TypeVarId>, TypeVarId) {
-    let mut vars = HashMap::new();
-    let mut next_var = 0;
-    for param in generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
-    (vars, next_var)
-}
-
 fn check_alias_annotations<'a>(
     annotations: impl IntoIterator<Item = &'a SyntaxTypeOutput>,
     vars: &mut HashMap<String, TypeVarId>,

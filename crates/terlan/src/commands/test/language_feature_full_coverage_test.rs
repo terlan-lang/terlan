@@ -188,6 +188,7 @@ fn invalid_contracts_stop_before_vm_execution() {
         ("invalid[T]({x, y}: T): Int -> x + y.", "Int", "Number"),
         ("overflow(value: 9_223_372_036_854_775_808): Int -> 3.", "invalid type signature", "overflow"),
         ("nested(value: List[9_223_372_036_854_775_808]): Int -> 3.", "invalid type signature", "nested"),
+        ("invalid(call: (Int) -> Int, n: Number): Int -> call(n).", "Int", "Number"),
         ("invalid(): Int -> #[1].", "Int", "Array[1, Int]"),
         ("invalid(): Int -> #[1, 2][2].", "out of bounds", "Array[2, Int]"),
         ("take(v: Array[2, Int]): Int -> v[1].\ninvalid(): Int -> take(#[1, 2, 3]).", "Array[2, Int]", "Array[3, Int]"),

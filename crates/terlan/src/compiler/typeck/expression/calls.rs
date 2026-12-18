@@ -420,21 +420,9 @@ fn infer_syntax_call_with_arg_types(
                     errors.push("function-valued fields do not accept named arguments".to_string());
                     return Type::Dynamic;
                 }
-                if params.len() != arg_types.len() {
-                    errors.push(format!(
-                        "function arity mismatch: expected {} args, found {}",
-                        params.len(),
-                        arg_types.len()
-                    ));
-                    return Type::Dynamic;
-                }
-                for (expected, actual) in params.iter().zip(arg_types) {
-                    if let Err(message) = unify(expected, actual, subst) {
-                        errors.push(message);
-                    }
-                }
+                let result = function_value::check_call(params, ret, arg_types, ctx, subst, errors);
                 super::super::checked_receiver_calls::record_callable_field(expr);
-                return apply_subst(ret.as_ref(), subst);
+                return result;
             }
             if !matches!(callee_type, Type::Dynamic) {
                 let field = callee.text.as_deref().unwrap_or_default();
@@ -562,22 +550,7 @@ fn infer_syntax_call_with_arg_types(
         if let Some(Type::Function { params, ret } | Type::Callable { params, ret, .. }) =
             locals.get(function_name).map(|ty| apply_subst(ty, subst))
         {
-            if params.len() != arg_types.len() {
-                errors.push(format!(
-                    "function arity mismatch: expected {} args, found {}",
-                    params.len(),
-                    arg_types.len()
-                ));
-                return Type::Dynamic;
-            }
-
-            for (expected, actual) in params.iter().zip(arg_types.iter()) {
-                if let Err(message) = unify(expected, actual, subst) {
-                    errors.push(message);
-                }
-            }
-
-            return apply_subst(ret.as_ref(), subst);
+            return function_value::check_call(&params, &ret, arg_types, ctx, subst, errors);
         }
 
         if is_constructor_name(function_name) {

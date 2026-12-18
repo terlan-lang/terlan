@@ -520,12 +520,7 @@ pub(super) fn interface_field_type(
     args: &[Type],
     ctx: &ExprInferContext<'_>,
 ) -> Option<Type> {
-    let mut vars = generic_params
-        .iter()
-        .enumerate()
-        .map(|(index, param)| (normalize_type_param_name(param), index))
-        .collect();
-    let mut next_var = generic_params.len();
+    let (mut vars, mut next_var) = generic_type_variables(generic_params);
     let mut type_names = interface_type_names(interface);
     type_names.extend(unique_global_alias_short_names(ctx.aliases));
     let parsed = parse_type_expr(annotation, &type_names, &mut vars, &mut next_var)?;
