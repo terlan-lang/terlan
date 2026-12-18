@@ -250,12 +250,6 @@ pub json(value: JsonEncodable, status: Int = 200): Response ->
     json_text(json_to_string(encode(value)), status).
 
 /**
- * Builds an integer JSON body directly from its decimal representation.
- */
-pub json(response: Response, value: Int): Response ->
-    response.json_payload(to_string(value)).
-
-/**
  * Replaces the body and content type while preserving the configured status and headers.
  */
 pub (response: Response) json(value: JsonEncodable): Response ->

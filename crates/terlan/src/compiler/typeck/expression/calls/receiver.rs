@@ -468,10 +468,6 @@ fn checked_receiver_overload(
     crate::terlan_typeck::checked_receiver_calls::ReceiverCall,
     Vec<usize>,
 )> {
-    // Type checking has selected this exact declaration. Preserve that
-    // provider for local receiver methods as well as imported methods so Core
-    // and native lowering never have to reconstruct the selection from a
-    // method name and an inferred receiver type.
     let module = candidate
         .imported_from
         .as_deref()
@@ -516,6 +512,9 @@ fn checked_receiver_overload(
                     .push((slot + 1, candidate.param_defaults.get(slot)?.clone()?)),
             }
         }
+    }
+    if !candidate.receiver_mutable {
+        call.retain_overloaded_receiver(ctx, args.len() + 1, &candidate.receiver_type);
     }
     Some((call, order))
 }

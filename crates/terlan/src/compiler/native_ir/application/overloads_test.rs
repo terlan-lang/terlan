@@ -172,14 +172,13 @@ pub impl Measure for Int { (value: Int) measure(): Int -> value. }.
 "#,
     ]);
 }
-
-/// A checked trait target remains authoritative when an empty collection still
-/// carries its declaration binder instead of the concrete element type.
+/// Keep checked trait dispatch for empty collections.
 #[test]
 fn concrete_trait_receiver_uses_checked_empty_collection_type() {
     let candidate = OverloadCandidate {
         module: "app.Template".to_string(),
         selected_import: false,
+        receiver_method: false,
         private_trait_impl: false,
         trait_method: true,
         generic_trait_method: false,
@@ -195,6 +194,7 @@ fn concrete_trait_receiver_uses_checked_empty_collection_type() {
 
     let selected = select_candidate(
         std::slice::from_ref(&candidate),
+        false,
         &[erased],
         "app.JoinHtml[List[app.Html]].join",
         "app.Consumer",

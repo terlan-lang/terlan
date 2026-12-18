@@ -26,35 +26,14 @@ pub struct Duration {
 /**
  * Constructs a duration from milliseconds.
  *
- * Input: finite millisecond count.
+ * Input: finite millisecond count, defaulting to zero.
  * Output: `Duration` carrying the supplied millisecond value.
  * Transformation: stores the numeric payload without unit conversion.
  */
 pub constructor Duration {
-    (milliseconds: Float): Duration ->
+    (milliseconds: Float = 0.0): Duration ->
         Duration {milliseconds: milliseconds}
 }.
-
-/**
- * Returns a zero duration.
- *
- * Input: no value input.
- * Output: `Duration` with a `0.0` millisecond payload.
- * Transformation: constructs the neutral duration value.
- */
-pub zero(): Duration ->
-    Duration(0.0).
-
-/**
- * Creates a duration from milliseconds.
- *
- * Input: finite millisecond count.
- * Output: `Duration` carrying the supplied millisecond value.
- * Transformation: stores milliseconds directly so the representation remains
- * target-neutral.
- */
-pub from_milliseconds(milliseconds: Float): Duration ->
-    Duration(milliseconds).
 
 /**
  * Creates a duration from seconds.

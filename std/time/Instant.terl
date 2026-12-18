@@ -39,17 +39,6 @@ pub constructor Instant {
 }.
 
 /**
- * Creates an instant from milliseconds.
- *
- * Input: finite millisecond timestamp.
- * Output: `Instant` carrying the supplied millisecond value.
- * Transformation: stores milliseconds directly so the representation remains
- * target-neutral.
- */
-pub from_milliseconds(milliseconds: Float): Instant ->
-    Instant(milliseconds).
-
-/**
  * Adds a duration to an instant.
  *
  * Input: one `Instant` and one `Duration`.
@@ -78,4 +67,4 @@ pub (instant: Instant) subtract_duration(duration: Duration): Instant ->
  * difference as a portable duration.
  */
 pub (later: Instant) duration_since(earlier: Instant): Duration ->
-    std.time.Duration.from_milliseconds(later.milliseconds - earlier.milliseconds).
+    Duration(later.milliseconds - earlier.milliseconds).

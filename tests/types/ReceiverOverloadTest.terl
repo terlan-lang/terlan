@@ -1,0 +1,19 @@
+module tests.types.ReceiverOverloadTest.
+
+pub struct Packet {
+    code: Int,
+}.
+
+pub render[T](value: T, status: Int): Int ->
+    status.
+
+pub (packet: Packet) render[T](value: T): Int ->
+    packet.code.
+
+via_generic[T](packet: Packet, value: T): Int ->
+    packet.render(value).
+
+@test
+pub distinguishes_free_and_receiver_calls(): Bool ->
+    let packet = Packet {code: 19};
+    packet.render(3) == 19 and via_generic(packet, 4) == 19 and render("payload", 3) == 3.

@@ -6,7 +6,7 @@
  */
 module benchmark.BinaryProtocolBenchmarkTest.
 
-import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, DecodedField, DecodedProtocol, DuplicateField, InvalidWidth, ProtocolShape, UnsupportedTarget, compact_frame_shape, compose_header_body, decode_exact, decode_prefixed_body, decoded_bytes_field, decoded_int_field, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, make_byte_span, make_rest, make_uint, protocol_field, protocol_shape, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, DecodedField, DecodedProtocol, DuplicateField, InvalidWidth, ProtocolField, ProtocolShape, UnsupportedTarget, compact_frame_shape, compose_header_body, decode_exact, decode_prefixed_body, decoded_bytes_field, decoded_int_field, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, make_byte_span, make_rest, make_uint, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -36,14 +36,14 @@ pub benchmark_protocol(fields: List[DecodedField], body: Bytes): DecodedProtocol
     {fields, body}.
 
 pub fixed_header_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "benchmark_fixed_header",
         BigEndian,
         List(
-            protocol_field("request_id", make_uint(32)),
-            protocol_field("flags", make_uint(8)),
-            protocol_field("sequence", make_uint(16)),
-            protocol_field("checksum", make_byte_span(2)),
+            ProtocolField("request_id", make_uint(32)),
+            ProtocolField("flags", make_uint(8)),
+            ProtocolField("sequence", make_uint(16)),
+            ProtocolField("checksum", make_byte_span(2)),
         ),
         false,
     ).
@@ -152,10 +152,10 @@ pub repeat_invalid_width_1000(): Bool ->
     repeat_invalid_width(1_000).
 
 pub duplicate_capture_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "duplicate_capture",
         BigEndian,
-        List(protocol_field("capture", make_uint(8)), protocol_field("capture", make_uint(16))),
+        List(ProtocolField("capture", make_uint(8)), ProtocolField("capture", make_uint(16))),
         false,
     ).
 
@@ -205,10 +205,10 @@ pub repeat_unsupported_backend_1000(): Bool ->
 
 pub variable_body_shape(): Result[ProtocolShape, BinaryConstructError] ->
     let header =
-        protocol_shape(
+        ProtocolShape(
             "benchmark_outer_header",
             BigEndian,
-            List(protocol_field("stream_id", make_uint(16)), protocol_field("flags", make_uint(8))),
+            List(ProtocolField("stream_id", make_uint(16)), ProtocolField("flags", make_uint(8))),
             false,
         );
     compose_header_body(header, compact_frame_shape()).

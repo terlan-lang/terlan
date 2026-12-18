@@ -1,6 +1,6 @@
 module std.binary.CountedLengthTest.
 
-import std.binary.Binary.{BigEndian, BinaryDescriptor, CountedLength, DecodedField, EndianPolicy, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolShape, TruncatedPayload, UnknownDescriptor, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, split_protocol_header, validate_descriptor, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryDescriptor, CountedLength, DecodedField, EndianPolicy, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, ProtocolShapeAlias, TruncatedPayload, UnknownDescriptor, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, split_protocol_header, validate_descriptor, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,13 +11,13 @@ import std.vm.{BitString, Bytes}.
  * A counted payload followed by a structured trailer, with a separate suffix.
  */
 pub frame_shape(endian: EndianPolicy, maximum: Int): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "counted_frame",
         endian,
         List(
-            protocol_field("length", make_uint(16)),
-            protocol_field("payload", make_counted_bytes(CountedLength("length", maximum))),
-            protocol_field("trailer", make_uint(8)),
+            ProtocolField("length", make_uint(16)),
+            ProtocolField("payload", CountedLength("length", maximum).make_counted_bytes()),
+            ProtocolField("trailer", make_uint(8)),
         ),
         false,
     ).
@@ -27,12 +27,12 @@ pub frame_shape(endian: EndianPolicy, maximum: Int): ProtocolShape ->
  */
 pub rejects_source(source: String, first: BinaryDescriptor): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "invalid_source",
             BigEndian,
             List(
-                protocol_field("length", first),
-                protocol_field("payload", make_counted_bytes(CountedLength(source, 8))),
+                ProtocolField("length", first),
+                ProtocolField("payload", CountedLength(source, 8).make_counted_bytes()),
             ),
             false,
         );
@@ -85,7 +85,7 @@ pub counted_bytes_roundtrip_little_endian_and_alias(): Bool ->
             protocol_shape_set(
                 "wire",
                 List(frame_shape(LittleEndian, 8)),
-                List(protocol_shape_alias("current", "counted_frame")),
+                List(ProtocolShapeAlias("current", "counted_frame")),
             );
         Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", value);
         Ok(decoded) <- protocol_shape_set_decode(set, "current", encoded);
@@ -106,12 +106,12 @@ pub counted_bytes_reject_missing_forward_self_and_noninteger_sources(): Bool ->
 @test
 pub counted_bytes_reject_forward_source(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "forward",
             BigEndian,
             List(
-                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
-                protocol_field("length", make_uint(16)),
+                ProtocolField("payload", CountedLength("length", 8).make_counted_bytes()),
+                ProtocolField("length", make_uint(16)),
             ),
             false,
         );
@@ -123,11 +123,11 @@ pub counted_bytes_reject_forward_source(): Bool ->
 @test
 pub counted_lengths_reject_invalid_metadata(): Bool ->
     when {
-        Err(empty_source) <- validate_descriptor(make_counted_bytes(CountedLength("", 8)));
-        Err(negative_bound) <- validate_descriptor(make_counted_bits(CountedLength("length", -1)));
+        Err(empty_source) <- validate_descriptor(CountedLength("", 8).make_counted_bytes());
+        Err(negative_bound) <- validate_descriptor(CountedLength("length", -1).make_counted_bits());
         Err(overflow_bound) <-
             validate_descriptor(
-                make_counted_bytes(CountedLength("length", 1_152_921_504_606_846_976)),
+                CountedLength("length", 1_152_921_504_606_846_976).make_counted_bytes(),
             )
     } else {
         _ -> false
@@ -139,12 +139,12 @@ pub counted_lengths_reject_invalid_metadata(): Bool ->
 @test
 pub counted_lengths_reject_negative_and_over_limit_values_before_slicing(): Bool ->
     let signed =
-        protocol_shape(
+        ProtocolShape(
             "signed",
             BigEndian,
             List(
-                protocol_field("length", make_int_bits(8)),
-                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+                ProtocolField("length", make_int_bits(8)),
+                ProtocolField("payload", CountedLength("length", 8).make_counted_bytes()),
             ),
             false,
         );
@@ -224,12 +224,12 @@ pub counted_lengths_enforce_bounds_during_encoding(): Bool ->
 @test
 pub counted_lengths_reject_large_wire_counts_without_allocation(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "large_count",
             BigEndian,
             List(
-                protocol_field("length", make_uint(56)),
-                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+                ProtocolField("length", make_uint(56)),
+                ProtocolField("payload", CountedLength("length", 8).make_counted_bytes()),
             ),
             false,
         );
@@ -255,13 +255,13 @@ pub counted_fixed_header_helpers_stop_at_first_variable_field(): Bool ->
 @test
 pub counted_bits_pack_unaligned_payload_and_following_fields(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "bits",
             BigEndian,
             List(
-                protocol_field("length", make_uint(3)),
-                protocol_field("payload", make_counted_bits(CountedLength("length", 7))),
-                protocol_field("trailer", make_uint(8)),
+                ProtocolField("length", make_uint(3)),
+                ProtocolField("payload", CountedLength("length", 7).make_counted_bits()),
+                ProtocolField("trailer", make_uint(8)),
             ),
             false,
         );
@@ -281,12 +281,12 @@ pub counted_bits_pack_unaligned_payload_and_following_fields(): Bool ->
 @test
 pub counted_bits_allow_zero_and_require_exact_width(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "bits",
             BigEndian,
             List(
-                protocol_field("length", make_uint(8)),
-                protocol_field("payload", make_counted_bits(CountedLength("length", 8))),
+                ProtocolField("length", make_uint(8)),
+                ProtocolField("payload", CountedLength("length", 8).make_counted_bits()),
             ),
             false,
         );
@@ -313,22 +313,22 @@ pub counted_bits_allow_zero_and_require_exact_width(): Bool ->
 @test
 pub counted_bytes_require_alignment_and_bits_reject_truncation(): Bool ->
     let bytes =
-        protocol_shape(
+        ProtocolShape(
             "unaligned",
             BigEndian,
             List(
-                protocol_field("length", make_uint(3)),
-                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+                ProtocolField("length", make_uint(3)),
+                ProtocolField("payload", CountedLength("length", 8).make_counted_bytes()),
             ),
             false,
         );
     let bits =
-        protocol_shape(
+        ProtocolShape(
             "truncated_bits",
             BigEndian,
             List(
-                protocol_field("length", make_uint(8)),
-                protocol_field("payload", make_counted_bits(CountedLength("length", 16))),
+                ProtocolField("length", make_uint(8)),
+                ProtocolField("payload", CountedLength("length", 16).make_counted_bits()),
             ),
             false,
         );
@@ -343,15 +343,15 @@ pub counted_bytes_require_alignment_and_bits_reject_truncation(): Bool ->
 @test
 pub multiple_counted_fields_keep_independent_lengths_and_terminal_rest(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "multiple",
             BigEndian,
             List(
-                protocol_field("first_length", make_uint(8)),
-                protocol_field("first", make_counted_bytes(CountedLength("first_length", 8))),
-                protocol_field("second_length", make_uint(8)),
-                protocol_field("second", make_counted_bytes(CountedLength("second_length", 8))),
-                protocol_field("rest", make_rest()),
+                ProtocolField("first_length", make_uint(8)),
+                ProtocolField("first", CountedLength("first_length", 8).make_counted_bytes()),
+                ProtocolField("second_length", make_uint(8)),
+                ProtocolField("second", CountedLength("second_length", 8).make_counted_bytes()),
+                ProtocolField("rest", make_rest()),
             ),
             true,
         );

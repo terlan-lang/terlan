@@ -209,7 +209,40 @@ pub(super) struct ReceiverCall {
     pub(super) callback_parameters: Vec<(usize, Vec<Option<CoreType>>)>,
 }
 
+/// Compiler-only dispatch evidence consumed before monomorphization. The
+/// provider and arity do not distinguish a receiver from a free overload.
+pub(crate) const RECEIVER_TYPE_EVIDENCE: &str = "$terlan.receiver.evidence";
+
 impl ReceiverCall {
+    pub(super) fn retain_overloaded_receiver(
+        &mut self,
+        ctx: &super::expression::ExprInferContext<'_>,
+        arity: usize,
+        receiver: &Type,
+    ) {
+        let key = (self.function.clone(), arity + self.defaults.len());
+        let overloaded = if self.module == ctx.current_module {
+            // The local signature table only contains free functions.
+            ctx.signatures.contains_key(&key)
+        } else {
+            ctx.interface_map
+                .get(&self.module)
+                .and_then(|provider| provider.function_overloads.get(&key))
+                .is_some_and(|group| group.iter().any(|signature| !signature.receiver_method))
+        };
+        if overloaded {
+            if let Some(ty) = checked_type(receiver, ctx.current_type_parameters) {
+                self.type_arguments.insert(
+                    0,
+                    CoreType::Apply {
+                        constructor: RECEIVER_TYPE_EVIDENCE.to_owned(),
+                        args: vec![ty],
+                    },
+                );
+            }
+        }
+    }
+
     pub(super) fn new(
         module: &str,
         function: &str,

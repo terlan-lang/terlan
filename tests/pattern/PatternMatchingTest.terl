@@ -1,6 +1,6 @@
 module tests.pattern.PatternMatchingTest.
 
-import std.binary.Binary.{compact_frame_shape, decode_fixed_header, decoded_int_field, decoded_protocol, decoded_protocol_int_value, decoded_protocol_remaining_bytes, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, tcp_header_shape}.
+import std.binary.Binary.{ProtocolShapeAlias, compact_frame_shape, decode_fixed_header, decoded_int_field, decoded_protocol, decoded_protocol_int_value, decoded_protocol_remaining_bytes, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, tcp_header_shape}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -262,7 +262,7 @@ pub binary_protocol_shape_helpers_roundtrip_aliased_compact_frame(): Bool ->
             decoded_int_field("length", 2),
         );
     let decoded = decoded_protocol(fields, Bytes.from_list([170, 187]));
-    let aliases = List(protocol_shape_alias("current", "compact_frame"));
+    let aliases = List(ProtocolShapeAlias("current", "compact_frame"));
     when {
         Ok(set) <- protocol_shape_set("frames", List(compact_frame_shape()), aliases);
         Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", decoded);

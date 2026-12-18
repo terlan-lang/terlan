@@ -65,6 +65,7 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                     .push(OverloadCandidate {
                         module: provider.module.clone(),
                         selected_import: true,
+                        receiver_method: function.receiver_method,
                         private_trait_impl: false,
                         trait_method: false,
                         generic_trait_method: false,

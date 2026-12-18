@@ -53,7 +53,7 @@ pub parse_iso(source: String): Option[Date] ->
                 _ -> None
             };
             if {
-                to_iso(date) == source -> Some(date);
+                date.to_iso() == source -> Some(date);
                 _ -> None
             };
         _ -> None

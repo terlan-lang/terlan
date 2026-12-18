@@ -24,3 +24,43 @@ impl CoreFunction {
         })
     }
 }
+
+impl CoreFunctionSource {
+    /// Debug records and VM counters both key on the source callable. Assign
+    /// an ordinal before pruning or specialization, while all declarations
+    /// and their original spans are present. Default arity adapters retain
+    /// the same identity. Byte offsets must not enter the executable cache.
+    pub(crate) fn distinguish_overloads(functions: &mut [CoreFunction]) {
+        let mut spans = std::collections::HashMap::<_, Vec<usize>>::new();
+        for source in functions.iter().filter_map(|f| f.source.as_ref()) {
+            if let Some(span) = source.declaration_span {
+                let key = (source.function.as_str(), source.arity);
+                spans.entry(key).or_default().push(span.start);
+            }
+        }
+        let overloaded = spans
+            .into_iter()
+            .filter_map(|((name, arity), mut offsets)| {
+                if offsets.len() < 2 {
+                    return None;
+                }
+                offsets.sort_unstable();
+                offsets.dedup();
+                (offsets.len() > 1).then(|| ((name.to_owned(), arity), offsets))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        if overloaded.is_empty() {
+            return;
+        }
+        for source in functions.iter_mut().filter_map(|f| f.source.as_mut()) {
+            let Some(span) = source.declaration_span else {
+                continue;
+            };
+            if let Some(offsets) = overloaded.get(&(source.function.clone(), source.arity)) {
+                if let Ok(index) = offsets.binary_search(&span.start) {
+                    source.function.push_str(&format!("$overload_{index}"));
+                }
+            }
+        }
+    }
+}

@@ -87,10 +87,7 @@ std.binary.Binary.decode_protocol_fields	std/binary/BinaryTest.terl	decode_prefi
 std.binary.Binary.decode_protocol_integer	std/binary/BinaryTest.terl	decode_prefixed_body_decodes_little_endian_signed_scalars
 std.binary.Binary.decode_protocol_bytes	std/binary/BinaryTest.terl	decode_prefixed_body_decodes_fixed_byte_fields
 std.binary.Binary.decode_protocol_tail	std/binary/BinaryTest.terl	decode_prefixed_body_decodes_big_endian_scalars_and_body
-std.binary.Binary.protocol_field	std/binary/BinaryTest.terl	custom_protocol_shape_preserves_declared_fields
-std.binary.Binary.protocol_shape	std/binary/BinaryTest.terl	custom_protocol_shape_preserves_declared_fields
 std.binary.Binary.protocol_name	std/binary/BinaryTest.terl	protocol_name_uses_structural_evidence_across_metadata_types
-std.binary.Binary.protocol_shape_alias	std/binary/BinaryTest.terl	protocol_shape_set_resolves_direct_and_alias_names
 std.binary.Binary.protocol_shape_set	std/binary/BinaryTest.terl	protocol_shape_set_preserves_declaration_order
 std.binary.Binary.protocol_shape_set_decode	std/binary/BinaryTest.terl	protocol_shape_set_decodes_direct_and_alias_names
 std.binary.Binary.protocol_shape_set_encode_exact	std/binary/BinaryTest.terl	protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip
@@ -215,14 +212,11 @@ std.test.Shrink.shrink_object	std/test/ShrinkTest.terl	shrink_object_simplifies_
 std.test.Shrink.guard_self	std/test/ShrinkTest.terl	guard_self_removes_original_candidate
 std.test.Shrink.limit	std/test/ShrinkTest.terl	limit_bounds_candidate_count
 std.time.Duration.Duration	std/time/DurationTest.terl	constructor_stores_milliseconds
-std.time.Duration.zero	std/time/DurationTest.terl	zero_returns_zero_milliseconds
-std.time.Duration.from_milliseconds	std/time/DurationTest.terl	from_milliseconds_preserves_payload
 std.time.Duration.from_seconds	std/time/DurationTest.terl	from_seconds_converts_to_milliseconds
 std.time.Duration.to_seconds	std/time/DurationTest.terl	to_seconds_converts_from_milliseconds
 std.time.Duration.add	std/time/DurationTest.terl	add_sums_millisecond_payloads
 std.time.Duration.subtract	std/time/DurationTest.terl	subtract_differences_millisecond_payloads
 std.time.Instant.Instant	std/time/InstantTest.terl	constructor_stores_milliseconds
-std.time.Instant.from_milliseconds	std/time/InstantTest.terl	from_milliseconds_preserves_payload
 std.time.Instant.add_duration	std/time/InstantTest.terl	add_duration_advances_instant
 std.time.Instant.subtract_duration	std/time/InstantTest.terl	subtract_duration_moves_instant_backward
 std.time.Instant.duration_since	std/time/InstantTest.terl	duration_since_returns_millisecond_difference

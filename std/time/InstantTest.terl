@@ -1,31 +1,30 @@
 module std.time.InstantTest.
 
 import std.test.Test.{assert_equal}.
-import std.time.Duration.
-import std.time.Instant.{Instant, add_duration, duration_since, from_milliseconds, subtract_duration}.
+import std.time.{Duration, Instant}.
 
 @test
 pub constructor_stores_milliseconds(): Bool ->
     assert_equal(1000.5, Instant(1000.5).milliseconds).
 
 @test
-pub from_milliseconds_preserves_payload(): Bool ->
-    assert_equal(42.25, from_milliseconds(42.25).milliseconds).
+pub constructor_preserves_fractional_milliseconds(): Bool ->
+    assert_equal(-42.25, Instant(-42.25).milliseconds).
 
 @test
 pub add_duration_advances_instant(): Bool ->
-    let instant = from_milliseconds(100.0);
-    let duration = std.time.Duration.from_milliseconds(25.5);
-    assert_equal(125.5, add_duration(instant, duration).milliseconds).
+    let instant = Instant(100.0);
+    let duration = Duration(25.5);
+    assert_equal(125.5, instant.add_duration(duration).milliseconds).
 
 @test
 pub subtract_duration_moves_instant_backward(): Bool ->
-    let instant = from_milliseconds(100.0);
-    let duration = std.time.Duration.from_milliseconds(25.5);
-    assert_equal(74.5, subtract_duration(instant, duration).milliseconds).
+    let instant = Instant(100.0);
+    let duration = Duration(25.5);
+    assert_equal(74.5, instant.subtract_duration(duration).milliseconds).
 
 @test
 pub duration_since_returns_millisecond_difference(): Bool ->
-    let later = from_milliseconds(110.25);
-    let earlier = from_milliseconds(100.0);
-    assert_equal(10.25, duration_since(later, earlier).milliseconds).
+    let later = Instant(110.25);
+    let earlier = Instant(100.0);
+    assert_equal(10.25, later.duration_since(earlier).milliseconds).

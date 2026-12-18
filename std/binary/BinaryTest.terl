@@ -1,6 +1,6 @@
 module std.binary.BinaryTest.
 
-import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, copy_protocol_fields, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decode_protocol_bits, decode_protocol_bytes, decode_protocol_integer, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, decoded_protocol_value, encode_exact, encode_prefix, encode_protocol_bits, encode_protocol_bytes, encode_protocol_int, encode_protocol_uint, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_shape_fixed_bits, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_field, validate_protocol_shape}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
@@ -9,7 +9,7 @@ import std.vm.{BitString, Bytes}.
 
 @test
 pub counted_length_records_explicit_dependency(): Bool ->
-    let descriptor = make_counted_bytes(CountedLength("length", 64));
+    let descriptor = CountedLength("length", 64).make_counted_bytes();
     case descriptor.counted {
         Some(length) ->
             assert_equal("length", length.source)
@@ -23,12 +23,12 @@ pub counted_length_records_explicit_dependency(): Bool ->
 @test
 pub counted_length_rejects_nonpreceding_sources(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "forward",
             BigEndian,
             List(
-                protocol_field("payload", make_counted_bits(CountedLength("length", 64))),
-                protocol_field("length", make_uint(8)),
+                ProtocolField("payload", CountedLength("length", 64).make_counted_bits()),
+                ProtocolField("length", make_uint(8)),
             ),
             false,
         );
@@ -88,9 +88,9 @@ pub accepts_protocol_shape_set(value: ProtocolShapeSet): ProtocolShapeSet ->
 
 @test
 pub protocol_name_uses_structural_evidence_across_metadata_types(): Bool ->
-    let field = protocol_field("payload", make_rest());
-    let shape = protocol_shape("frame", BigEndian, List(field), true);
-    let alias = protocol_shape_alias("current", "frame");
+    let field = ProtocolField("payload", make_rest());
+    let shape = ProtocolShape("frame", BigEndian, List(field), true);
+    let alias = ProtocolShapeAlias("current", "frame");
     case protocol_shape_set("wire", List(shape), List(alias)) {
         Err(_reason) -> false;
         Ok(set) ->
@@ -269,10 +269,10 @@ pub compact_frame_shape_records_terminal_payload(): Bool ->
 @test
 pub custom_protocol_shape_preserves_declared_fields(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "custom",
             LittleEndian,
-            List(protocol_field("id", make_uint(8)), protocol_field("payload", make_rest())),
+            List(ProtocolField("id", make_uint(8)), ProtocolField("payload", make_rest())),
             true,
         );
     let fields = shape.fields;
@@ -283,7 +283,7 @@ pub custom_protocol_shape_preserves_declared_fields(): Bool ->
 
 @test
 pub protocol_shape_set_preserves_declaration_order(): Bool ->
-    let alias = accepts_protocol_shape_alias(protocol_shape_alias("current", "compact_frame"));
+    let alias = accepts_protocol_shape_alias(ProtocolShapeAlias("current", "compact_frame"));
     case protocol_shape_set("wire", List(tcp_header_shape(), compact_frame_shape()), List(alias)) {
         Err(_reason) -> false;
         Ok(set) ->
@@ -301,7 +301,7 @@ pub protocol_shape_set_resolves_direct_and_alias_names(): Bool ->
             protocol_shape_set(
                 "wire",
                 List(tcp_header_shape(), compact_frame_shape()),
-                List(protocol_shape_alias("current", "compact_frame")),
+                List(ProtocolShapeAlias("current", "compact_frame")),
             );
         {Ok(header), Ok(frame)} <-
             {
@@ -315,14 +315,14 @@ pub protocol_shape_set_resolves_direct_and_alias_names(): Bool ->
 
 @test
 pub protocol_shape_set_resolves_prefix_collisions_exactly(): Bool ->
-    let frame = protocol_shape("frame", BigEndian, List(protocol_field("kind", make_uint(8))), false);
-    let frame_v2 = protocol_shape("frame_v2", BigEndian, List(protocol_field("kind", make_uint(16))), false);
+    let frame = ProtocolShape("frame", BigEndian, List(ProtocolField("kind", make_uint(8))), false);
+    let frame_v2 = ProtocolShape("frame_v2", BigEndian, List(ProtocolField("kind", make_uint(16))), false);
     when {
         Ok(set) <-
             protocol_shape_set(
                 "frames",
                 List(frame, frame_v2),
-                List(protocol_shape_alias("latest", "frame_v2")),
+                List(ProtocolShapeAlias("latest", "frame_v2")),
             );
         {Ok(first), Ok(second), Ok(alias)} <-
             {
@@ -362,10 +362,10 @@ pub protocol_shape_set_rejects_duplicate_direct_names(): Bool ->
 pub protocol_shape_set_rejects_duplicate_and_colliding_aliases(): Bool ->
     let duplicate_aliases =
         List(
-            protocol_shape_alias("current", "tcp_header"),
-            protocol_shape_alias("current", "compact_frame"),
+            ProtocolShapeAlias("current", "tcp_header"),
+            ProtocolShapeAlias("current", "compact_frame"),
         );
-    let colliding_alias = List(protocol_shape_alias("tcp_header", "compact_frame"));
+    let colliding_alias = List(ProtocolShapeAlias("tcp_header", "compact_frame"));
     let shapes = List(tcp_header_shape(), compact_frame_shape());
     case {
         protocol_shape_set("duplicate_alias", shapes, duplicate_aliases),
@@ -379,8 +379,8 @@ pub protocol_shape_set_rejects_duplicate_and_colliding_aliases(): Bool ->
 pub protocol_shape_set_rejects_invalid_alias_metadata(): Bool ->
     let shapes = List(tcp_header_shape());
     case {
-        protocol_shape_set("empty_name", shapes, List(protocol_shape_alias("", "tcp_header"))),
-        protocol_shape_set("empty_target", shapes, List(protocol_shape_alias("current", ""))),
+        protocol_shape_set("empty_name", shapes, List(ProtocolShapeAlias("", "tcp_header"))),
+        protocol_shape_set("empty_target", shapes, List(ProtocolShapeAlias("current", ""))),
     } {
         {Err(InvalidShapeAlias), Err(InvalidShapeAlias)} -> true;
         _ -> false
@@ -389,14 +389,14 @@ pub protocol_shape_set_rejects_invalid_alias_metadata(): Bool ->
 @test
 pub protocol_shape_set_rejects_alias_chains_and_missing_targets(): Bool ->
     let shapes = List(tcp_header_shape());
-    let missing_target = protocol_shape_set("missing", shapes, List(protocol_shape_alias("current", "absent")));
+    let missing_target = protocol_shape_set("missing", shapes, List(ProtocolShapeAlias("current", "absent")));
     let alias_chain =
         protocol_shape_set(
             "chain",
             shapes,
             List(
-                protocol_shape_alias("current", "tcp_header"),
-                protocol_shape_alias("latest", "current"),
+                ProtocolShapeAlias("current", "tcp_header"),
+                ProtocolShapeAlias("latest", "current"),
             ),
         );
     case {missing_target, alias_chain} {
@@ -422,7 +422,7 @@ pub protocol_shape_set_decodes_direct_and_alias_names(): Bool ->
             protocol_shape_set(
                 "wire",
                 List(compact_frame_shape()),
-                List(protocol_shape_alias("current", "compact_frame")),
+                List(ProtocolShapeAlias("current", "compact_frame")),
             );
         {Ok(direct), Ok(alias)} <-
             {
@@ -456,7 +456,7 @@ pub protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip(): Bool ->
             protocol_shape_set(
                 "wire",
                 List(compact_frame_shape()),
-                List(protocol_shape_alias("current", "compact_frame")),
+                List(ProtocolShapeAlias("current", "compact_frame")),
             );
         Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", decoded)
     } else {
@@ -489,7 +489,7 @@ pub protocol_shape_set_encodes_prefix_for_direct_and_alias_names(): Bool ->
             protocol_shape_set(
                 "wire",
                 List(compact_frame_shape()),
-                List(protocol_shape_alias("current", "compact_frame")),
+                List(ProtocolShapeAlias("current", "compact_frame")),
             );
         {Ok(direct), Ok(alias)} <-
             {
@@ -543,7 +543,7 @@ pub compact_frame_shape_passes_validation(): Bool ->
 
 @test
 pub protocol_shape_rejects_empty_name(): Bool ->
-    let shape = protocol_shape("", BigEndian, List(protocol_field("id", make_uint(8))), false);
+    let shape = ProtocolShape("", BigEndian, List(ProtocolField("id", make_uint(8))), false);
     case validate_protocol_shape(shape) {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
@@ -551,7 +551,7 @@ pub protocol_shape_rejects_empty_name(): Bool ->
 
 @test
 pub protocol_shape_rejects_empty_field_list(): Bool ->
-    let shape = protocol_shape("empty", BigEndian, List(), false);
+    let shape = ProtocolShape("empty", BigEndian, List(), false);
     case validate_protocol_shape(shape) {
         Err(reason) -> assert_equal(UnknownDescriptor, reason);
         Ok(_shape) -> false
@@ -560,10 +560,10 @@ pub protocol_shape_rejects_empty_field_list(): Bool ->
 @test
 pub protocol_shape_rejects_duplicate_field_names(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "duplicate",
             BigEndian,
-            List(protocol_field("id", make_uint(8)), protocol_field("id", make_uint(16))),
+            List(ProtocolField("id", make_uint(8)), ProtocolField("id", make_uint(16))),
             false,
         );
     case validate_protocol_shape(shape) {
@@ -574,10 +574,10 @@ pub protocol_shape_rejects_duplicate_field_names(): Bool ->
 @test
 pub protocol_shape_rejects_multiple_rest_fields(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "multiple_rest",
             BigEndian,
-            List(protocol_field("payload", make_rest()), protocol_field("extra", make_rest())),
+            List(ProtocolField("payload", make_rest()), ProtocolField("extra", make_rest())),
             true,
         );
     case validate_protocol_shape(shape) {
@@ -588,10 +588,10 @@ pub protocol_shape_rejects_multiple_rest_fields(): Bool ->
 @test
 pub protocol_shape_rejects_non_terminal_rest_field(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "non_terminal_rest",
             BigEndian,
-            List(protocol_field("payload", make_rest()), protocol_field("checksum", make_uint(16))),
+            List(ProtocolField("payload", make_rest()), ProtocolField("checksum", make_uint(16))),
             true,
         );
     case validate_protocol_shape(shape) {
@@ -602,10 +602,10 @@ pub protocol_shape_rejects_non_terminal_rest_field(): Bool ->
 @test
 pub protocol_shape_rejects_terminal_flag_drift(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "terminal_flag_drift",
             BigEndian,
-            List(protocol_field("id", make_uint(8))),
+            List(ProtocolField("id", make_uint(8))),
             true,
         );
     case validate_protocol_shape(shape) {
@@ -674,13 +674,13 @@ pub decode_prefixed_body_exposes_compact_frame_body(): Bool ->
 @test
 pub decode_prefixed_body_decodes_little_endian_signed_scalars(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "little_scalars",
             LittleEndian,
             List(
-                protocol_field("unsigned", make_uint(16)),
-                protocol_field("signed", make_int_bits(16)),
-                protocol_field("body", make_rest()),
+                ProtocolField("unsigned", make_uint(16)),
+                ProtocolField("signed", make_int_bits(16)),
+                ProtocolField("body", make_rest()),
             ),
             true,
         );
@@ -702,10 +702,10 @@ pub decode_prefixed_body_decodes_little_endian_signed_scalars(): Bool ->
 @test
 pub decode_prefixed_body_decodes_fixed_byte_fields(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "byte_prefix",
             BigEndian,
-            List(protocol_field("prefix", make_byte_span(2)), protocol_field("body", make_rest())),
+            List(ProtocolField("prefix", make_byte_span(2)), ProtocolField("body", make_rest())),
             true,
         );
     let payload = Bytes.from_list([1, 2, 3]);
@@ -721,12 +721,12 @@ pub decode_prefixed_body_decodes_fixed_byte_fields(): Bool ->
 @test
 pub decode_prefixed_body_decodes_adjacent_bit_spans(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "bit_spans",
             BigEndian,
             List(
-                protocol_field("prefix", make_bit_span(3)),
-                protocol_field("suffix", make_bit_span(5)),
+                ProtocolField("prefix", make_bit_span(3)),
+                ProtocolField("suffix", make_bit_span(5)),
             ),
             false,
         );
@@ -745,19 +745,19 @@ pub decode_prefixed_body_decodes_adjacent_bit_spans(): Bool ->
 
 @test
 pub decode_prefixed_body_rejects_truncated_oversized_and_unaligned_fields(): Bool ->
-    let oversized = protocol_shape("oversized", BigEndian, List(protocol_field("value", make_uint(64))), false);
+    let oversized = ProtocolShape("oversized", BigEndian, List(ProtocolField("value", make_uint(64))), false);
     let truncated_bits =
-        protocol_shape(
+        ProtocolShape(
             "truncated_bits",
             BigEndian,
-            List(protocol_field("value", make_bit_span(9))),
+            List(ProtocolField("value", make_bit_span(9))),
             false,
         );
     let unaligned_rest =
-        protocol_shape(
+        ProtocolShape(
             "unaligned_rest",
             BigEndian,
-            List(protocol_field("value", make_uint(4)), protocol_field("body", make_rest())),
+            List(ProtocolField("value", make_uint(4)), ProtocolField("body", make_rest())),
             true,
         );
     case {
@@ -821,13 +821,13 @@ pub encode_prefix_omits_terminal_body(): Bool ->
 @test
 pub encode_exact_applies_little_endian_and_fixed_bytes(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "little_fields",
             LittleEndian,
             List(
-                protocol_field("unsigned", make_uint(16)),
-                protocol_field("signed", make_int_bits(16)),
-                protocol_field("prefix", make_byte_span(2)),
+                ProtocolField("unsigned", make_uint(16)),
+                ProtocolField("signed", make_int_bits(16)),
+                ProtocolField("prefix", make_byte_span(2)),
             ),
             false,
         );
@@ -848,12 +848,12 @@ pub encode_exact_applies_little_endian_and_fixed_bytes(): Bool ->
 @test
 pub encode_exact_roundtrips_adjacent_bit_spans(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "bit_spans",
             BigEndian,
             List(
-                protocol_field("prefix", make_bit_span(3)),
-                protocol_field("suffix", make_bit_span(5)),
+                ProtocolField("prefix", make_bit_span(3)),
+                ProtocolField("suffix", make_bit_span(5)),
             ),
             false,
         );
@@ -882,9 +882,9 @@ pub encode_rejects_invalid_values_and_bit_value_types(): Bool ->
             Bytes.from_list([]),
         );
     let missing = test_decoded_protocol(List(test_decoded_int_field("version", 1)), Bytes.from_list([]));
-    let bits_shape = protocol_shape("bits", BigEndian, List(protocol_field("value", make_bit_span(8))), false);
+    let bits_shape = ProtocolShape("bits", BigEndian, List(ProtocolField("value", make_bit_span(8))), false);
     let bits = test_decoded_protocol(List(test_decoded_int_field("value", 1)), Bytes.from_list([]));
-    let unaligned_shape = protocol_shape("unaligned", BigEndian, List(protocol_field("value", make_uint(7))), false);
+    let unaligned_shape = ProtocolShape("unaligned", BigEndian, List(ProtocolField("value", make_uint(7))), false);
     let unaligned = test_decoded_protocol(List(test_decoded_int_field("value", 1)), Bytes.from_list([]));
     case {
         encode_exact(compact_frame_shape(), overflow),
@@ -902,8 +902,8 @@ pub encode_rejects_invalid_values_and_bit_value_types(): Bool ->
 
 @test
 pub encode_rejects_bitstring_width_mismatch_and_unaligned_output(): Bool ->
-    let aligned_shape = protocol_shape("aligned", BigEndian, List(protocol_field("value", make_bit_span(8))), false);
-    let partial_shape = protocol_shape("partial", BigEndian, List(protocol_field("value", make_bit_span(3))), false);
+    let aligned_shape = ProtocolShape("aligned", BigEndian, List(ProtocolField("value", make_bit_span(8))), false);
+    let partial_shape = ProtocolShape("partial", BigEndian, List(ProtocolField("value", make_bit_span(3))), false);
     let short_value =
         test_decoded_protocol(
             List(test_decoded_bits_field("value", BitString.from_bytes(Bytes.from_list([254]), 7))),
@@ -942,10 +942,10 @@ pub compose_header_body_rejects_terminal_rest_header(): Bool ->
 @test
 pub compose_header_body_rejects_mixed_endian_shapes(): Bool ->
     let body =
-        protocol_shape(
+        ProtocolShape(
             "little_body",
             LittleEndian,
-            List(protocol_field("value", make_uint(16))),
+            List(ProtocolField("value", make_uint(16))),
             false,
         );
     case compose_header_body(tcp_header_shape(), body) {
@@ -1007,13 +1007,13 @@ pub split_protocol_header_stops_before_terminal_rest(): Bool ->
 @test
 pub split_protocol_header_counts_byte_descriptors(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "byte_prefix",
             BigEndian,
             List(
-                protocol_field("prefix", make_byte_span(2)),
-                protocol_field("kind", make_uint(8)),
-                protocol_field("body", make_rest()),
+                ProtocolField("prefix", make_byte_span(2)),
+                ProtocolField("kind", make_uint(8)),
+                ProtocolField("body", make_rest()),
             ),
             true,
         );
@@ -1026,7 +1026,7 @@ pub split_protocol_header_counts_byte_descriptors(): Bool ->
 
 @test
 pub split_protocol_header_rejects_unaligned_shapes(): Bool ->
-    let shape = protocol_shape("unaligned", BigEndian, List(protocol_field("flags", make_uint(7))), false);
+    let shape = ProtocolShape("unaligned", BigEndian, List(ProtocolField("flags", make_uint(7))), false);
     case split_protocol_header(shape, Bytes.from_list([127])) {
         Err(reason) -> assert_equal(InvalidAlignment, reason);
         Ok(_parts) -> false
@@ -1042,10 +1042,10 @@ pub split_protocol_header_rejects_short_frames(): Bool ->
 @test
 pub split_protocol_header_rejects_invalid_shapes_before_slicing(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "duplicate",
             BigEndian,
-            List(protocol_field("id", make_uint(8)), protocol_field("id", make_uint(8))),
+            List(ProtocolField("id", make_uint(8)), ProtocolField("id", make_uint(8))),
             false,
         );
     case split_protocol_header(shape, Bytes.from_list([1, 2])) {
@@ -1062,8 +1062,8 @@ pub decode_exact_rejects_trailing_payload(): Bool ->
 
 @test
 pub protocol_field_helpers_preserve_order_width_and_uniqueness(): Bool ->
-    let length = protocol_field("length", make_uint(8));
-    let body = protocol_field("body", make_byte_span(2));
+    let length = ProtocolField("length", make_uint(8));
+    let body = ProtocolField("body", make_byte_span(2));
     let fields = copy_protocol_fields([length, body], List[ProtocolField]());
     when {
         Ok(false) <- validate_protocol_field([body], length, Map[String, Bool](), false);

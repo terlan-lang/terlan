@@ -1,6 +1,6 @@
 module std.binary.BinaryCodecTest.
 
-import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, CountedLength, DecodedProtocol, InvalidAlignment, InvalidValue, InvalidWidth, LittleEndian, ProtocolShape, TrailingPayload, TruncatedPayload, bits_codec, bounded_bytes_codec, bytes_codec, construct, decode_exact, decode_prefix, decoded_protocol, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_remaining_bytes, dependent_codec, int_bits_codec, make_counted_bytes, make_rest, make_uint, mapped_codec, pair_codec, protocol_codec, protocol_field, protocol_shape, repeated_codec, rest_codec, uint_codec}.
+import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, CountedLength, DecodedProtocol, InvalidAlignment, InvalidValue, InvalidWidth, LittleEndian, ProtocolField, ProtocolShape, TrailingPayload, TruncatedPayload, bits_codec, bounded_bytes_codec, bytes_codec, construct, decode_exact, decode_prefix, decoded_protocol, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_remaining_bytes, dependent_codec, int_bits_codec, make_counted_bytes, make_rest, make_uint, mapped_codec, pair_codec, protocol_codec, repeated_codec, rest_codec, uint_codec}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -54,11 +54,9 @@ pub sensor_to_wire(value: Sensor): Result[{Int, Int}, BinaryConstructError] ->
     }.
 
 pub sensor_codec(): BinaryCodec[Sensor] ->
-    mapped_codec(
-        pair_codec(uint_codec(8, BigEndian), int_bits_codec(16, BigEndian)),
-        sensor_from_wire,
-        sensor_to_wire,
-    ).
+    uint_codec(8, BigEndian)
+        .pair_codec(int_bits_codec(16, BigEndian))
+        .mapped_codec(sensor_from_wire, sensor_to_wire).
 
 pub packed_bytes(values: List[Int]): BitString ->
     let bytes = Bytes.from_list(values);
@@ -157,7 +155,7 @@ pub rest_codec_consumes_complete_bytes_and_rejects_partial_bytes(): Bool ->
 
 @test
 pub pair_codecs_pack_partial_bits_without_padding(): Bool ->
-    let codec = pair_codec(uint_codec(3, BigEndian), uint_codec(5, BigEndian));
+    let codec = uint_codec(3, BigEndian).pair_codec(uint_codec(5, BigEndian));
     when {
         Ok(encoded) <- construct(codec, {5, 22});
         Ok({left, right}) <- decode_exact(codec, packed_bytes([182]))
@@ -195,7 +193,7 @@ pub mapped_codec_preserves_wire_and_user_validation_errors(): Bool ->
 
 @test
 pub dependent_codecs_validate_counted_payloads_in_both_directions(): Bool ->
-    let codec = dependent_codec(uint_codec(8, BigEndian), (count: Int) -> bounded_bytes_codec(count, 4));
+    let codec = uint_codec(8, BigEndian).dependent_codec((count: Int) -> bounded_bytes_codec(count, 4));
     when {
         Ok({{count, value}, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 99]));
         Ok(encoded) <- construct(codec, {count, value});
@@ -216,10 +214,8 @@ pub dependent_codecs_validate_counted_payloads_in_both_directions(): Bool ->
 @test
 pub counted_record_lists_roundtrip_without_discarding_trailing_data(): Bool ->
     let codec =
-        dependent_codec(
-            uint_codec(8, BigEndian),
-            (count: Int) -> repeated_codec(sensor_codec(), count, 4),
-        );
+        uint_codec(8, BigEndian)
+            .dependent_codec((count: Int) -> sensor_codec().repeated_codec(count, 4));
     when {
         Ok({{count, records}, suffix}) <- decode_prefix(codec, packed_bytes([2, 1, 0, 10, 2, 255, 254, 99]));
         [first, second] <- records;
@@ -237,13 +233,13 @@ pub counted_record_lists_roundtrip_without_discarding_trailing_data(): Bool ->
 @test
 pub repeated_codecs_validate_empty_counts_bounds_lengths_and_element_errors(): Bool ->
     when {
-        Ok({values, suffix}) <- decode_prefix(repeated_codec(sensor_codec(), 0, 0), packed_bytes([99]));
-        Ok(encoded) <- construct(repeated_codec(sensor_codec(), 0, 0), values);
-        Err(negative) <- decode_prefix(repeated_codec(sensor_codec(), -1, 4), packed_bytes([]));
-        Err(limit) <- decode_prefix(repeated_codec(sensor_codec(), 5, 4), packed_bytes([]));
-        Err(mismatch) <- construct(repeated_codec(sensor_codec(), 1, 4), values);
-        Err(truncated) <- decode_prefix(repeated_codec(sensor_codec(), 2, 4), packed_bytes([1, 0, 10]));
-        Err(invalid) <- construct(repeated_codec(sensor_codec(), 1, 4), List(Sensor {id: 0, reading: 1}))
+        Ok({values, suffix}) <- decode_prefix(sensor_codec().repeated_codec(0, 0), packed_bytes([99]));
+        Ok(encoded) <- construct(sensor_codec().repeated_codec(0, 0), values);
+        Err(negative) <- decode_prefix(sensor_codec().repeated_codec(-1, 4), packed_bytes([]));
+        Err(limit) <- decode_prefix(sensor_codec().repeated_codec(5, 4), packed_bytes([]));
+        Err(mismatch) <- construct(sensor_codec().repeated_codec(1, 4), values);
+        Err(truncated) <- decode_prefix(sensor_codec().repeated_codec(2, 4), packed_bytes([1, 0, 10]));
+        Err(invalid) <- construct(sensor_codec().repeated_codec(1, 4), List(Sensor {id: 0, reading: 1}))
     } else {
         _ -> false
     };
@@ -257,20 +253,20 @@ pub repeated_codecs_validate_empty_counts_bounds_lengths_and_element_errors(): B
         and assert_equal(InvalidValue, invalid).
 
 pub counted_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "counted",
         BigEndian,
         List(
-            protocol_field("length", make_uint(8)),
-            protocol_field("payload", make_counted_bytes(CountedLength("length", 4))),
-            protocol_field("trailer", make_uint(8)),
+            ProtocolField("length", make_uint(8)),
+            ProtocolField("payload", CountedLength("length", 4).make_counted_bytes()),
+            ProtocolField("trailer", make_uint(8)),
         ),
         false,
     ).
 
 @test
 pub protocol_codec_separates_unconsumed_suffix_from_its_value(): Bool ->
-    let codec = protocol_codec(counted_shape());
+    let codec = counted_shape().protocol_codec();
     when {
         Ok({value, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 7, 99]));
         Some(bytes) <- decoded_protocol_bytes_value(value, "payload");
@@ -296,15 +292,15 @@ pub protocol_codec_separates_unconsumed_suffix_from_its_value(): Bool ->
 @test
 pub protocol_codec_terminal_rest_belongs_to_the_decoded_value(): Bool ->
     let shape =
-        protocol_shape(
+        ProtocolShape(
             "rest",
             BigEndian,
-            List(protocol_field("kind", make_uint(8)), protocol_field("body", make_rest())),
+            List(ProtocolField("kind", make_uint(8)), ProtocolField("body", make_rest())),
             true,
         );
     when {
-        Ok(value) <- decode_exact(protocol_codec(shape), packed_bytes([7, 170, 187]));
-        Ok(encoded) <- construct(protocol_codec(shape), value)
+        Ok(value) <- decode_exact(shape.protocol_codec(), packed_bytes([7, 170, 187]));
+        Ok(encoded) <- construct(shape.protocol_codec(), value)
     } else {
         _ -> false
     };

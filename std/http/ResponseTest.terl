@@ -244,4 +244,5 @@ pub json_static_accepts_existing_json(): Bool ->
 
 @test
 pub json_integer_body_and_status_are_independent(): Bool ->
-    Response().json(42).with_status(201) == Response.json(42, 201).
+    Response().json(42).with_status(201) == Response.json(42, 201)
+        and Response().with_status(202).json(-9_007_199_254_740_993) == Response.json_text("-9007199254740993", 202).

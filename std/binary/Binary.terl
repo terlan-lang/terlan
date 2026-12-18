@@ -598,13 +598,13 @@ pub make_bit_span(width: Int): BinaryDescriptor ->
 /**
  * Creates a byte segment with an explicit count source and maximum byte size.
  */
-pub make_counted_bytes(length: CountedLength): BinaryDescriptor ->
+pub (length: CountedLength) make_counted_bytes(): BinaryDescriptor ->
     BinaryDescriptor {kind: BytesSegment, width: 0, terminal: false, counted: Some(length)}.
 
 /**
  * Creates a bit segment with an explicit count source and maximum bit size.
  */
-pub make_counted_bits(length: CountedLength): BinaryDescriptor ->
+pub (length: CountedLength) make_counted_bits(): BinaryDescriptor ->
     BinaryDescriptor {kind: BitsSegment, width: 0, terminal: false, counted: Some(length)}.
 
 /**
@@ -612,29 +612,6 @@ pub make_counted_bits(length: CountedLength): BinaryDescriptor ->
  */
 pub make_rest(): BinaryDescriptor ->
     BinaryDescriptor(RestSegment, 0, true).
-
-/**
- * Creates a named protocol field descriptor.
- */
-pub protocol_field(name: String, descriptor: BinaryDescriptor): ProtocolField ->
-    ProtocolField(name, descriptor).
-
-/**
- * Creates a named protocol shape descriptor.
- */
-pub protocol_shape(
-    name: String,
-    endian: EndianPolicy,
-    fields: List[ProtocolField],
-    terminal_rest: Bool,
-): ProtocolShape ->
-    ProtocolShape(name, endian, fields, terminal_rest).
-
-/**
- * Creates one exact protocol shape alias.
- */
-pub protocol_shape_alias(name: String, target: String): ProtocolShapeAlias ->
-    ProtocolShapeAlias(name, target).
 
 /**
  * Creates and validates a reusable protocol shape set.
@@ -1004,20 +981,20 @@ resolve_descriptor_width(
  * Returns a golden TCP-like fixed header shape.
  */
 pub tcp_header_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "tcp_header",
         BigEndian,
         List(
-            protocol_field("source_port", make_uint(16)),
-            protocol_field("destination_port", make_uint(16)),
-            protocol_field("sequence_number", make_uint(32)),
-            protocol_field("ack_number", make_uint(32)),
-            protocol_field("data_offset", make_uint(4)),
-            protocol_field("reserved", make_bit_span(4)),
-            protocol_field("flags", make_uint(8)),
-            protocol_field("window_size", make_uint(16)),
-            protocol_field("checksum", make_uint(16)),
-            protocol_field("urgent_pointer", make_uint(16)),
+            ProtocolField("source_port", make_uint(16)),
+            ProtocolField("destination_port", make_uint(16)),
+            ProtocolField("sequence_number", make_uint(32)),
+            ProtocolField("ack_number", make_uint(32)),
+            ProtocolField("data_offset", make_uint(4)),
+            ProtocolField("reserved", make_bit_span(4)),
+            ProtocolField("flags", make_uint(8)),
+            ProtocolField("window_size", make_uint(16)),
+            ProtocolField("checksum", make_uint(16)),
+            ProtocolField("urgent_pointer", make_uint(16)),
         ),
         false,
     ).
@@ -1026,14 +1003,14 @@ pub tcp_header_shape(): ProtocolShape ->
  * Returns a golden compact frame shape with a terminal payload.
  */
 pub compact_frame_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "compact_frame",
         BigEndian,
         List(
-            protocol_field("version", make_uint(4)),
-            protocol_field("kind", make_uint(4)),
-            protocol_field("length", make_uint(16)),
-            protocol_field("payload", make_rest()),
+            ProtocolField("version", make_uint(4)),
+            ProtocolField("kind", make_uint(4)),
+            ProtocolField("length", make_uint(16)),
+            ProtocolField("payload", make_rest()),
         ),
         true,
     ).
@@ -1172,8 +1149,7 @@ pub rest_codec(): BinaryCodec[VmBytes] ->
 /**
  * Maps an explicit wire codec to a user type with checked operations both ways.
  */
-pub mapped_codec[A, B](
-    wire: BinaryCodec[A],
+pub (wire: BinaryCodec[A]) mapped_codec[B](
     decode: (A) -> Result[B, BinaryDecodeError],
     encode: (B) -> Result[A, BinaryConstructError],
 ): BinaryCodec[B] ->
@@ -1197,13 +1173,13 @@ pub mapped_codec[A, B](
 /**
  * Composes two explicitly typed codecs in wire order without padding.
  */
-pub pair_codec[A, B](first: BinaryCodec[A], second: BinaryCodec[B]): BinaryCodec[{A, B}] ->
-    dependent_codec(first, (_value: A) -> second).
+pub (first: BinaryCodec[A]) pair_codec[B](second: BinaryCodec[B]): BinaryCodec[{A, B}] ->
+    first.dependent_codec((_value: A) -> second).
 
 /**
  * Selects the second codec explicitly from the first value, in both directions.
  */
-pub dependent_codec[A, B](first: BinaryCodec[A], next: (A) -> BinaryCodec[B]): BinaryCodec[{A, B}] ->
+pub (first: BinaryCodec[A]) dependent_codec[B](next: (A) -> BinaryCodec[B]): BinaryCodec[{A, B}] ->
     BinaryCodec(
         (payload: BitString) ->
             case decode_prefix(first, payload) {
@@ -1231,7 +1207,7 @@ pub dependent_codec[A, B](first: BinaryCodec[A], next: (A) -> BinaryCodec[B]): B
 /**
  * Repeats a typed record codec with an explicit count and resource bound.
  */
-pub repeated_codec[T](item: BinaryCodec[T], count: Int, maximum: Int): BinaryCodec[List[T]] ->
+pub (item: BinaryCodec[T]) repeated_codec(count: Int, maximum: Int): BinaryCodec[List[T]] ->
     BinaryCodec(
         (payload: BitString) ->
             if {
@@ -1249,7 +1225,7 @@ pub repeated_codec[T](item: BinaryCodec[T], count: Int, maximum: Int): BinaryCod
 /**
  * Wraps an explicit protocol shape for composition and checked user-type mapping.
  */
-pub protocol_codec(shape: ProtocolShape): BinaryCodec[DecodedProtocol] ->
+pub (shape: ProtocolShape) protocol_codec(): BinaryCodec[DecodedProtocol] ->
     BinaryCodec(
         (payload: BitString) -> decode_protocol_codec(shape, payload),
         (value: DecodedProtocol) -> construct_protocol_codec(shape, value),
@@ -1568,7 +1544,7 @@ pub compose_protocol_body_fields(
     terminal_rest: Bool,
 ): ProtocolShape ->
     case body {
-        [] -> protocol_shape(name, endian, output, terminal_rest);
+        [] -> ProtocolShape(name, endian, output, terminal_rest);
         [field | next] ->
             let _pushed = output.push(field);
             compose_protocol_body_fields(next, output, name, endian, terminal_rest)

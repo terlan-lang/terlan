@@ -229,7 +229,14 @@ pub(super) fn resolve_call_result(
                 .then_some(ty)
             })
             .collect::<Vec<_>>();
-        let selected = select_candidate(candidates, &inputs, function, current_module, aliases)?;
+        let selected = select_candidate(
+            candidates,
+            false,
+            &inputs,
+            function,
+            current_module,
+            aliases,
+        )?;
         module.clone_from(&selected.module);
         function.clone_from(&selected.internal_name);
         if selected.generic_params.is_empty() {

@@ -145,7 +145,7 @@ fn complete_matrix() -> &'static str {
     {
       "id": "protocol_field",
       "type": "ProtocolField",
-      "canonical_example": "protocol_field(\"source_port\", make_uint(16))",
+      "canonical_example": "ProtocolField(\"source_port\", make_uint(16))",
       "runtime": "metadata-only",
       "positive_tests": ["tcp_header_first_field_is_source_port_uint16"],
       "adversarial_tests": ["duplicate_protocol_field_names_are_rejected"]
@@ -153,7 +153,7 @@ fn complete_matrix() -> &'static str {
     {
       "id": "protocol_shape",
       "type": "ProtocolShape",
-      "canonical_example": "protocol_shape(\"tcp_header\", BigEndian, fields, false)",
+      "canonical_example": "ProtocolShape(\"tcp_header\", BigEndian, fields, false)",
       "runtime": "metadata-only",
       "positive_tests": ["compact_frame_shape_records_terminal_payload"],
       "adversarial_tests": ["multiple_rest_fields_are_rejected"]
@@ -161,7 +161,7 @@ fn complete_matrix() -> &'static str {
     {
       "id": "protocol_shape_alias",
       "type": "ProtocolShapeAlias",
-      "canonical_example": "protocol_shape_alias(\"current\", \"compact_frame\")",
+      "canonical_example": "ProtocolShapeAlias(\"current\", \"compact_frame\")",
       "runtime": "metadata-only",
       "positive_tests": ["protocol_shape_set_resolves_direct_and_alias_names"],
       "adversarial_tests": ["protocol_shape_set_rejects_alias_chains_and_missing_targets"]

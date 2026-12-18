@@ -7,7 +7,7 @@ import std.time.Date.
 pub iso_dates_roundtrip(): Bool ->
     case Date.parse_iso("2026-08-04") {
         Some(date) ->
-            Date.to_iso(date) == "2026-08-04"
+            date.to_iso() == "2026-08-04"
                 and date.year == 2_026
                 and date.month == 8
                 and date.day == 4;
@@ -33,9 +33,7 @@ pub leap_days_and_day_differences_are_exact(): Bool ->
     } else {
         _ -> false
     };
-    Date.days_between(start, leap_day) == 1
-        and Date.days_between(start, end) == 2
-        and Date.is_before(start, end).
+    start.days_between(leap_day) == 1 and start.days_between(end) == 2 and start.is_before(end).
 
 @test
 pub utc_today_is_a_valid_canonical_date(): Bool ->
@@ -45,4 +43,4 @@ pub utc_today_is_a_valid_canonical_date(): Bool ->
         and today.month <= 12
         and today.day >= 1
         and today.day <= 31
-        and Date.to_iso(today) != "".
+        and today.to_iso() != "".

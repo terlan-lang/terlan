@@ -77,17 +77,17 @@ end on a byte boundary.
 Declare the dependency and resource bound using `CountedLength(source, maximum)`:
 
 ```terlan
-import std.binary.Binary.{BigEndian, CountedLength, ProtocolShape, make_counted_bytes, make_uint, protocol_field, protocol_shape}.
+import std.binary.Binary.{BigEndian, CountedLength, ProtocolField, ProtocolShape, make_counted_bytes, make_uint}.
 import std.collections.List.
 
 pub frame_shape(): ProtocolShape ->
-    protocol_shape(
+    ProtocolShape(
         "frame",
         BigEndian,
         List(
-            protocol_field("length", make_uint(16)),
-            protocol_field("payload", make_counted_bytes(CountedLength("length", 4_096))),
-            protocol_field("trailer", make_uint(8)),
+            ProtocolField("length", make_uint(16)),
+            ProtocolField("payload", CountedLength("length", 4_096).make_counted_bytes()),
+            ProtocolField("trailer", make_uint(8)),
         ),
         false,
     ).
@@ -119,8 +119,8 @@ no automatic field discovery or generated user-type implementations.
 
 ## Explicit typed composition
 
-`pair_codec(first, second)` combines two codecs in wire order and returns a
-codec for `{A, B}`. `mapped_codec(wire, decode, encode)` uses caller-supplied
+`first.pair_codec(second)` combines two codecs in wire order and returns a
+codec for `{A, B}`. `wire.mapped_codec(decode, encode)` uses caller-supplied
 checked mappings to connect that representation to a user-defined type:
 
 ```terlan
@@ -141,8 +141,7 @@ pub reading_to_wire(reading: Reading): Result[{Int, Int}, BinaryConstructError] 
     Ok({reading.id, reading.value}).
 
 pub reading_codec(): BinaryCodec[Reading] ->
-    mapped_codec(
-        pair_codec(uint_codec(8, BigEndian), int_bits_codec(16, BigEndian)),
+    uint_codec(8, BigEndian).pair_codec(int_bits_codec(16, BigEndian)).mapped_codec(
         reading_from_wire,
         reading_to_wire,
     ).
@@ -153,18 +152,18 @@ A codec can also be constructed directly with
 there is no field discovery, automatic implementation, or implicit conversion
 from a descriptor or record.
 
-`dependent_codec(first, next)` selects the second codec from the decoded first
+`first.dependent_codec(next)` selects the second codec from the decoded first
 value. Construction uses the same explicit first value, so count/data
 mismatches are rejected rather than repaired. For example,
-`dependent_codec(uint_codec(16, BigEndian), (count: Int) -> bounded_bytes_codec(count, 4_096))`
+`uint_codec(16, BigEndian).dependent_codec((count: Int) -> bounded_bytes_codec(count, 4_096))`
 represents `{Int, Bytes}` with an explicit length prefix and maximum body size.
 
-`repeated_codec(item, count, maximum)` supports counted lists of typed records.
+`item.repeated_codec(count, maximum)` supports counted lists of typed records.
 It checks the count and maximum before traversal and validates the list length
 on construction. A zero count preserves the entire input as the suffix.
 Nested and repeated codecs compose through the same typed operations.
 
-`protocol_codec(shape)` wraps an existing checked `ProtocolShape` as
+`shape.protocol_codec()` wraps an existing checked `ProtocolShape` as
 `BinaryCodec[DecodedProtocol]`, ready for explicit `mapped_codec` conversion.
 It requires byte-aligned input. Without terminal `Rest`, the unconsumed bytes
 are returned as the codec suffix and the decoded value has an empty body;

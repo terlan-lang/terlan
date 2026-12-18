@@ -27,6 +27,7 @@ pub(super) fn collect(
             };
             let candidate = OverloadCandidate {
                 selected_import: false,
+                receiver_method: function.receiver_method,
                 module: core.module.clone(),
                 private_trait_impl: !function.public,
                 trait_method: true,
@@ -171,6 +172,7 @@ fn collect_declaration_site_methods(
             };
             let candidate = OverloadCandidate {
                 selected_import: false,
+                receiver_method: function.receiver_method,
                 module: core.module.clone(),
                 private_trait_impl: !(conformance.public && function.public),
                 trait_method: true,

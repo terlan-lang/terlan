@@ -696,3 +696,45 @@ pub read(): Bool ->
     assert_eq!(check("50"), ExitCode::SUCCESS);
     assert_ne!(check("51"), ExitCode::SUCCESS);
 }
+
+/// A call to one overload cannot cover another declaration of the same arity.
+#[test]
+fn receiver_and_free_overload_have_independent_vm_hits() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = dir.path().join("OverloadTest.terl");
+    let run_case = |body: &str, threshold: &str| {
+        let program = format!(
+            r#"module probe.OverloadTest.
+pub struct Packet {{ code: Int }}.
+pub render[T](value: T, status: Int): Int -> status.
+pub (packet: Packet) render[T](value: T): Int -> packet.code.
+@test
+pub execute(): Bool -> {body}.
+"#
+        );
+        fs::write(&fixture, program).unwrap();
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![
+                    fixture.display().to_string(),
+                    "--coverage-source".into(),
+                    fixture.display().to_string(),
+                    "--coverage-threshold".into(),
+                    threshold.into(),
+                ],
+            },
+            CliState::default(),
+        )
+    };
+    let receiver = "Packet {code: 19}.render(3) == 19";
+    let free = r#"render("payload", 3) == 3"#;
+    for only in [receiver, free] {
+        assert_eq!(run_case(only, "66"), ExitCode::SUCCESS);
+        assert_eq!(run_case(only, "67"), ExitCode::FAILURE);
+    }
+    assert_eq!(
+        run_case(&format!("{receiver} and {free}"), "100"),
+        ExitCode::SUCCESS
+    );
+}

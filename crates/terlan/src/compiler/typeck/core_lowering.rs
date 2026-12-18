@@ -231,6 +231,7 @@ pub fn lower_syntax_module_output_to_core(
         }
     }
     constructor_functions::retain_sources(&mut core);
+    CoreFunctionSource::distinguish_overloads(&mut core.functions);
     let macro_functions = module
         .declarations
         .iter()
@@ -751,8 +752,7 @@ fn core_syntax_native_operations(
 
 /// Lowers exact syntax-backed callable declarations into typed CoreIR.
 ///
-/// The resolver interface also contains compatibility projections and
-/// qualified import signatures. Executable CoreIR must instead retain one
+/// Executable CoreIR retains one
 /// function per source declaration so bodies, native annotations, and typed
 /// overload identities stay aligned before application-wide qualification.
 fn core_syntax_functions(

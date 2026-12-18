@@ -7,6 +7,8 @@ use crate::terlan_typeck::{core_type_contract_text, CoreTupleTypeElem};
 
 mod callable_lookup;
 mod patterns;
+mod selection;
+use selection::select_candidate;
 mod selected_imports;
 use patterns::bind_pattern_type;
 mod trait_methods;
@@ -23,6 +25,7 @@ use type_scoring::{argument_contract, nominal_field_type, type_match_score};
 struct OverloadCandidate {
     module: String,
     selected_import: bool,
+    receiver_method: bool,
     private_trait_impl: bool,
     trait_method: bool,
     generic_trait_method: bool,
@@ -41,7 +44,7 @@ struct AliasBody {
 
 type AliasBodies = HashMap<String, AliasBody>;
 
-pub(in crate::compiler::native_ir) const RECEIVER_TYPE_EVIDENCE: &str = "$terlan.receiver.evidence";
+pub(in crate::compiler::native_ir) use crate::terlan_typeck::checked_receiver_calls::RECEIVER_TYPE_EVIDENCE;
 
 mod deferred;
 pub(super) use deferred::resolve_typed_overloads;
@@ -134,7 +137,7 @@ fn collect_overload_groups(
     cores: &[CoreModule],
 ) -> Result<HashMap<OverloadKey, Vec<OverloadCandidate>>, String> {
     let mut declarations =
-        HashMap::<OverloadKey, Vec<(Vec<CoreType>, CoreType, Vec<String>)>>::new();
+        HashMap::<OverloadKey, Vec<(Vec<CoreType>, CoreType, Vec<String>, bool)>>::new();
     for core in cores {
         for function in &core.functions {
             let Some(parameters) = function
@@ -155,6 +158,7 @@ fn collect_overload_groups(
                     parameters,
                     result,
                     super::super::generic_specialization::generic_parameters(function),
+                    function.receiver_method,
                 ));
         }
     }
@@ -174,17 +178,20 @@ fn collect_overload_groups(
             .into_iter()
             .enumerate()
             .map(
-                |(index, (parameters, result, generic_params))| OverloadCandidate {
-                    module: module.clone(),
-                    selected_import: false,
-                    private_trait_impl: false,
-                    trait_method: false,
-                    generic_trait_method: false,
-                    arity,
-                    internal_name: format!("{name}__terlan_overload_{index}"),
-                    parameters,
-                    result,
-                    generic_params,
+                |(index, (parameters, result, generic_params, receiver_method))| {
+                    OverloadCandidate {
+                        receiver_method,
+                        module: module.clone(),
+                        selected_import: false,
+                        private_trait_impl: false,
+                        trait_method: false,
+                        generic_trait_method: false,
+                        arity,
+                        internal_name: format!("{name}__terlan_overload_{index}"),
+                        parameters,
+                        result,
+                        generic_params,
+                    }
                 },
             )
             .collect();
@@ -311,7 +318,6 @@ fn rewrite_expr(
                     return Ok(Some((**return_type).clone()));
                 }
             }
-            type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
             if function == "IndexGet.get_at" && args.len() == 2 {
@@ -330,8 +336,13 @@ fn rewrite_expr(
             if let Some(candidates) =
                 local_overload_candidates(current_module, function, args.len(), groups)
             {
+                // Selected-import rewriting also traverses unrelated calls.
+                // Only consume the witness when choosing the actual target.
+                let receiver_only = receiver_type_evidence(type_args).is_some();
+                type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
                 let selected = select_candidate(
                     candidates,
+                    receiver_only,
                     &argument_types,
                     function,
                     current_module,
@@ -402,10 +413,14 @@ fn rewrite_expr(
         } => {
             let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
-            type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
             if let Some(candidates) = groups.get(&(module.clone(), function.clone(), args.len())) {
+                // Selected-import rewriting also traverses unrelated calls.
+                // Only consume the witness when choosing the actual target.
+                let receiver_only = receiver_type_evidence(type_args).is_some();
+                type_scoring::refine_receiver(type_args, &mut argument_types, aliases);
                 let selected = select_candidate(
                     candidates,
+                    receiver_only,
                     &argument_types,
                     function,
                     current_module,
@@ -843,94 +858,6 @@ fn rewrite_fields(
         )?;
     }
     Ok(())
-}
-
-/// Selects the unique most-specific candidate accepted by inferred arguments.
-fn select_candidate<'a>(
-    candidates: &'a [OverloadCandidate],
-    arguments: &[Option<CoreType>],
-    source_name: &str,
-    current_module: &str,
-    aliases: &AliasBodies,
-) -> Result<&'a OverloadCandidate, String> {
-    if std::env::var_os("TERLAN_NATIVE_AOT_TRACE").is_some() {
-        eprintln!(
-            "[native-aot overload] module={current_module} call={source_name}/{} arguments={} candidates={:?}",
-            arguments.len(),
-            argument_contract(arguments),
-            candidates
-                .iter()
-                .map(|candidate| (
-                    candidate.module.as_str(),
-                    candidate.internal_name.as_str(),
-                    candidate
-                        .parameters
-                        .iter()
-                        .map(CoreType::contract_text)
-                        .collect::<Vec<_>>(),
-                    candidate.selected_import,
-                    candidate.private_trait_impl,
-                    candidate.trait_method,
-                    candidate.generic_trait_method,
-                ))
-                .collect::<Vec<_>>(),
-        );
-    }
-    // A single explicit import has already been selected and typechecked by the
-    // frontend. Likewise, a unique trait template's generic arguments are
-    // checked by monomorphization. Neither needs overload scoring here.
-    if let [candidate] = candidates {
-        if (candidate.selected_import || candidate.trait_method)
-            && (!candidate.private_trait_impl || candidate.module == current_module)
-        {
-            return Ok(candidate);
-        }
-    }
-    let mut matches = candidates
-        .iter()
-        .filter_map(|candidate| {
-            if candidate.private_trait_impl && candidate.module != current_module {
-                return None;
-            }
-            let mut score = 0usize;
-            let mut substitution = HashMap::new();
-            for (expected, actual) in candidate.parameters.iter().zip(arguments) {
-                let Some(actual) = actual else {
-                    continue;
-                };
-                if let Some(value) = type_match_score(expected, actual, aliases) {
-                    score += value;
-                } else if !candidate.generic_params.is_empty() {
-                    super::super::generic_specialization::unify(
-                        expected,
-                        actual,
-                        &candidate.generic_params,
-                        &mut substitution,
-                    )
-                    .ok()?;
-                } else {
-                    return None;
-                }
-            }
-            Some((score, candidate))
-        })
-        .collect::<Vec<_>>();
-    matches.sort_by_key(|candidate| std::cmp::Reverse(candidate.0));
-    let Some((best_score, best)) = matches.first().copied() else {
-        return Err(format!(
-            "error[native_ir.overload_no_match]: `{source_name}/{}` has no overload matching `{}`",
-            arguments.len(),
-            argument_contract(arguments)
-        ));
-    };
-    if matches.get(1).is_some_and(|next| next.0 == best_score) {
-        return Err(format!(
-            "error[native_ir.overload_ambiguous]: `{source_name}/{}` remains ambiguous for `{}`",
-            arguments.len(),
-            argument_contract(arguments)
-        ));
-    }
-    Ok(best)
 }
 
 /// Collapses equal inferred branches and otherwise returns `Dynamic`.
