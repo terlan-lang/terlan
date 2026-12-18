@@ -146,9 +146,7 @@ pub(super) fn core_primitive_expr(
     // A polymorphic primitive has no concrete result in the registry alone.
     // Use its checked instantiation for both proof summaries and executable Core.
     let mut return_type = core_primitive_intrinsic_return_type(&intrinsic);
-    if return_type.contains_dynamic()
-        || matches!(&return_type, CoreType::Named(name) if name == "Map")
-    {
+    if return_type.contains_deferred() {
         if let Some(checked) = super::checked_receiver_calls::result(span, &intrinsic) {
             return_type = checked;
         }
@@ -674,51 +672,53 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         | CorePrimitiveIntrinsic::ListConcat
         | CorePrimitiveIntrinsic::ListSubtract
         | CorePrimitiveIntrinsic::ListPush
-        | CorePrimitiveIntrinsic::ListClear => {
-            CoreType::List(Box::new(CoreType::Named("Dynamic".to_string())))
-        }
+        | CorePrimitiveIntrinsic::ListClear => CoreType::List(Box::new(CoreType::Deferred)),
         CorePrimitiveIntrinsic::ListIsEmpty => CoreType::Bool,
         CorePrimitiveIntrinsic::ListLength => CoreType::Int,
-        CorePrimitiveIntrinsic::ListGet => CoreType::Dynamic,
+        CorePrimitiveIntrinsic::ListGet => CoreType::Deferred,
         CorePrimitiveIntrinsic::ListFirst => CoreType::Apply {
             constructor: "Option".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::ListRest => CoreType::Apply {
             constructor: "Option".to_string(),
-            args: vec![CoreType::List(Box::new(CoreType::Named(
-                "Dynamic".to_string(),
-            )))],
+            args: vec![CoreType::List(Box::new(CoreType::Deferred))],
         },
         CorePrimitiveIntrinsic::IteratorNext => CoreType::Apply {
             constructor: "Option".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::MapNew
         | CorePrimitiveIntrinsic::MapFromEntries
         | CorePrimitiveIntrinsic::MapPut
         | CorePrimitiveIntrinsic::MapRemove
-        | CorePrimitiveIntrinsic::MapClear => CoreType::Named("Map".to_string()),
+        | CorePrimitiveIntrinsic::MapClear => CoreType::Apply {
+            constructor: "Map".into(),
+            args: vec![CoreType::Deferred, CoreType::Deferred],
+        },
         CorePrimitiveIntrinsic::MapIsEmpty | CorePrimitiveIntrinsic::MapContainsKey => {
             CoreType::Bool
         }
         CorePrimitiveIntrinsic::MapSize => CoreType::Int,
         CorePrimitiveIntrinsic::MapGet => CoreType::Apply {
             constructor: "Option".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::MapTake => CoreType::Tuple(vec![
             CoreTupleTypeElem::Type(CoreType::Apply {
                 constructor: "Option".to_string(),
-                args: vec![CoreType::Named("Dynamic".to_string())],
+                args: vec![CoreType::Deferred],
             }),
-            CoreTupleTypeElem::Type(CoreType::Named("Map".to_string())),
+            CoreTupleTypeElem::Type(CoreType::Apply {
+                constructor: "Map".into(),
+                args: vec![CoreType::Deferred, CoreType::Deferred],
+            }),
         ]),
         CorePrimitiveIntrinsic::MapIterator => CoreType::Apply {
             constructor: "Iterator".into(),
             args: vec![CoreType::Tuple(vec![
-                CoreTupleTypeElem::Type(CoreType::Dynamic),
-                CoreTupleTypeElem::Type(CoreType::Dynamic),
+                CoreTupleTypeElem::Type(CoreType::Deferred),
+                CoreTupleTypeElem::Type(CoreType::Deferred),
             ])],
         },
         CorePrimitiveIntrinsic::SetNew
@@ -727,32 +727,29 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         | CorePrimitiveIntrinsic::SetRemove
         | CorePrimitiveIntrinsic::SetClear => CoreType::Apply {
             constructor: "Set".to_string(),
-            args: vec![CoreType::Dynamic],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::SetIsEmpty | CorePrimitiveIntrinsic::SetContains => CoreType::Bool,
         CorePrimitiveIntrinsic::SetSize => CoreType::Int,
         CorePrimitiveIntrinsic::ListIterator | CorePrimitiveIntrinsic::SetIterator => {
             CoreType::Apply {
                 constructor: "Iterator".to_string(),
-                args: vec![CoreType::Dynamic],
+                args: vec![CoreType::Deferred],
             }
         }
         CorePrimitiveIntrinsic::TaskDone => CoreType::Apply {
             constructor: "std.core.Task.Task".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::TaskFailed => CoreType::Apply {
             constructor: "Task".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::TaskResult => CoreType::Apply {
             constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Dynamic".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
+            args: vec![CoreType::Deferred, CoreType::Named("Error".to_string())],
         },
-        CorePrimitiveIntrinsic::VmEffectRun => CoreType::Dynamic,
+        CorePrimitiveIntrinsic::VmEffectRun => CoreType::Deferred,
         CorePrimitiveIntrinsic::VmDebuggerBreak
         | CorePrimitiveIntrinsic::VmProcessYield
         | CorePrimitiveIntrinsic::VmProcessSendInt
@@ -773,22 +770,19 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
             args: vec![
                 CoreType::Apply {
                     constructor: "NativeBridge".to_string(),
-                    args: vec![CoreType::Named("Dynamic".to_string())],
+                    args: vec![CoreType::Deferred],
                 },
                 CoreType::Named("Error".to_string()),
             ],
         },
         CorePrimitiveIntrinsic::VmNativeBridgeCall => CoreType::Apply {
             constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("Dynamic".to_string()),
-                CoreType::Named("Error".to_string()),
-            ],
+            args: vec![CoreType::Deferred, CoreType::Named("Error".to_string())],
         },
         CorePrimitiveIntrinsic::VmNativeBridgeDispose
         | CorePrimitiveIntrinsic::VmNativeBridgeStop => CoreType::Apply {
             constructor: "NativeBridge".to_string(),
-            args: vec![CoreType::Named("Dynamic".to_string())],
+            args: vec![CoreType::Deferred],
         },
         CorePrimitiveIntrinsic::VmBytesFromUtf8
         | CorePrimitiveIntrinsic::VmBytesFromList

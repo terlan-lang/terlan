@@ -119,9 +119,9 @@ pub(super) fn specialize_intrinsic_arguments(
     }
     if let (CoreIntrinsicId::Primitive(id), Some(Some(actual))) = (&call.id, types.first_mut()) {
         if super::super::empty_list_values::is_bottom_list(actual) {
-            if let Some(element) = list_result_element(id, &call.return_type)
-                .filter(|ty| !ty.contains_dynamic() && **ty != CoreType::Never)
-            {
+            if let Some(element) = list_result_element(id, &call.return_type).filter(|ty| {
+                !ty.contains_dynamic() && !ty.contains_deferred() && **ty != CoreType::Never
+            }) {
                 let expected = CoreType::List(Box::new(element.clone()));
                 super::super::empty_list_values::coerce(&mut call.args[0], actual, &expected);
                 *actual = expected;
@@ -189,8 +189,8 @@ pub(super) fn specialize_variable(
 /// Empty constructors retain uninhabited slots when no consumer supplies a type.
 pub(super) fn normalize_empty_collection_constructor(call: &mut CoreIntrinsicCall) {
     if call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
-        && (is_dynamic_type(&call.return_type)
-            || list_element(&call.return_type).is_some_and(is_dynamic_type))
+        && (is_deferred_type(&call.return_type)
+            || list_element(&call.return_type).is_some_and(is_deferred_type))
     {
         call.return_type = CoreType::List(Box::new(CoreType::Never));
     }
@@ -201,7 +201,7 @@ pub(super) fn normalize_empty_collection_constructor(call: &mut CoreIntrinsicCal
                     && args.len() == 2 =>
             {
                 for slot in args {
-                    if is_dynamic_type(slot) {
+                    if is_deferred_type(slot) {
                         *slot = CoreType::Never;
                     }
                 }

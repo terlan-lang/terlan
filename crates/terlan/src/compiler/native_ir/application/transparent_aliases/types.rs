@@ -168,6 +168,7 @@ pub(super) fn collect_alias_references(
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_) => {}
@@ -504,6 +505,7 @@ fn constructor_context_evidence(
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_) => ConstructorContextEvidence::default(),

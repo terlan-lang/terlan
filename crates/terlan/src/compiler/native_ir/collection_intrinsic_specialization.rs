@@ -721,7 +721,7 @@ pub(super) fn specialize_expr(
             normalize_empty_collection_constructor(call);
             if let CoreIntrinsicId::Primitive(intrinsic) = &call.id {
                 if *intrinsic == CorePrimitiveIntrinsic::SetNew
-                    && set_element(&call.return_type).is_some_and(is_dynamic_type)
+                    && set_element(&call.return_type).is_some_and(is_deferred_type)
                 {
                     // An unconstrained empty set has no observable element
                     // representation. Give it the zero-sized Unit witness so
@@ -828,12 +828,14 @@ pub(super) fn specialize_expr(
                     .clone();
             }
             let unresolved_list = super::empty_list_values::is_bottom_list(target_type)
-                || list_element(target_type).is_some_and(is_dynamic_type);
+                || list_element(target_type)
+                    .is_some_and(|ty| ty.contains_dynamic() || ty.contains_deferred());
             if unresolved_list
                 && inferred.as_ref().is_some_and(|inferred| {
                     matches!(inferred, CoreType::List(_))
                         && !super::empty_list_values::is_bottom_list(inferred)
-                        && !list_element(inferred).is_some_and(is_dynamic_type)
+                        && !inferred.contains_dynamic()
+                        && !inferred.contains_deferred()
                 })
             {
                 *target_type = inferred.expect("guard requires an inferred concrete list");

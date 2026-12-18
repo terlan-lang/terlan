@@ -915,6 +915,9 @@ pub(super) fn needs_contextual_type(expr: &CoreExpr) -> bool {
 }
 
 pub(in crate::compiler::native_ir) fn contains_implicit_generic_type(ty: &CoreType) -> bool {
+    if ty.contains_deferred() {
+        return true;
+    }
     let mut names = HashSet::new();
     collect_implicit_generic_params(ty, &mut names);
     !names.is_empty()

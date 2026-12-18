@@ -89,6 +89,9 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
     text: &str,
     constructors: &NativeConstructorLayouts,
 ) -> Option<NativeType> {
+    if core.is_some_and(CoreType::contains_deferred) {
+        return None;
+    }
     let refined_core = core
         .filter(|core| core.contains_dynamic())
         .and_then(|_| concrete_textual_core_type(text, constructors));
@@ -178,6 +181,7 @@ fn resolve_constructor_types(ty: &mut CoreType, constructors: &NativeConstructor
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_) => {}

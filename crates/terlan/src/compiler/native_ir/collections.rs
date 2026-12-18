@@ -175,6 +175,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_)

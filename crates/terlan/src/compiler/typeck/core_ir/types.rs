@@ -19,6 +19,9 @@ pub enum CoreType {
     Bool,
     Term,
     Dynamic,
+    /// An intrinsic result slot still awaiting evidence from its operands.
+    /// This is not a source type and cannot participate in dispatch or layout.
+    Deferred,
     Never,
     AtomLiteral(String),
     /// The declaration owns identity. Only physical lowering uses its backing type.
@@ -238,6 +241,7 @@ impl CoreType {
             CoreType::Bool => "Bool".to_string(),
             CoreType::Term => "Term".to_string(),
             CoreType::Dynamic => "Dynamic".to_string(),
+            CoreType::Deferred => "<deferred>".to_string(),
             CoreType::Never => "Never".to_string(),
             CoreType::AtomLiteral(name) => format!("AtomLiteral({name})"),
             CoreType::ValuedUnion {

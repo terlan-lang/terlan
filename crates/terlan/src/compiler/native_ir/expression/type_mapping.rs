@@ -7,6 +7,9 @@ use crate::terlan_typeck::{CoreExpr, CoreTupleTypeElem, CoreType};
 use super::{scalar_types, NativeType};
 
 pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeType> {
+    if core.is_some_and(CoreType::contains_deferred) {
+        return None;
+    }
     match core {
         // A Number whose scalar kind varies at runtime carries its checked
         // Int or Float tag in the same envelope as existential values.
@@ -150,7 +153,7 @@ fn closed_managed_type(core: &CoreType) -> bool {
         | CoreType::Bool
         | CoreType::Never
         | CoreType::AtomLiteral(_) => true,
-        CoreType::Number | CoreType::Term | CoreType::Dynamic => false,
+        CoreType::Number | CoreType::Term | CoreType::Dynamic | CoreType::Deferred => false,
         CoreType::Named(name) => {
             name.contains('.')
                 || name.starts_with('$')

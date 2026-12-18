@@ -28,6 +28,9 @@ pub(in crate::compiler::native_ir) fn unify(
     generic_params: &[String],
     substitution: &mut HashMap<String, CoreType>,
 ) -> Result<(), String> {
+    if template.contains_deferred() || concrete.contains_deferred() {
+        return Err("unresolved intrinsic result cannot determine a generic argument".into());
+    }
     // Imported standard String identities and the primitive have the same
     // representation. Normalize before recording generic substitutions so
     // later arguments cannot disagree solely because they crossed an interface.

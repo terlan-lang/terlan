@@ -120,7 +120,7 @@ fn fingerprint(state: &CoreType, layouts: &HashMap<String, CoreType>) -> Result<
                 }
             }
             CoreType::Map(fields) => pending.extend(fields.iter().map(|f| &f.value)),
-            CoreType::Arrow { .. } | CoreType::Dynamic | CoreType::Term => {
+            CoreType::Arrow { .. } | CoreType::Deferred | CoreType::Dynamic | CoreType::Term => {
                 return Err(
                     "error[native_ir.persistence_binding]: state must be closed data".into(),
                 );

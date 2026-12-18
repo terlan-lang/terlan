@@ -176,9 +176,12 @@ pub(super) fn core_primitive_intrinsic_resolves_persistent_map_take() {
         CoreType::Tuple(vec![
             CoreTupleTypeElem::Type(CoreType::Apply {
                 constructor: "Option".to_string(),
-                args: vec![CoreType::Named("Dynamic".to_string())],
+                args: vec![CoreType::Deferred],
             }),
-            CoreTupleTypeElem::Type(CoreType::Named("Map".to_string())),
+            CoreTupleTypeElem::Type(CoreType::Apply {
+                constructor: "Map".into(),
+                args: vec![CoreType::Deferred, CoreType::Deferred]
+            }),
         ])
     );
     assert_eq!(

@@ -244,7 +244,7 @@ fn non_constructor(value: &CoreType) -> bool {
                 && (js_binding_registry::typescript_record_shape(name).is_some()
                     || js_binding_registry::is_callable(name))
         }
-        CoreType::Dynamic | CoreType::Term | CoreType::Union(_) => false,
+        CoreType::Deferred | CoreType::Dynamic | CoreType::Term | CoreType::Union(_) => false,
         _ => true,
     }
 }

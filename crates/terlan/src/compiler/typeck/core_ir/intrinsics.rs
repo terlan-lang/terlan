@@ -638,7 +638,7 @@ impl CoreIntrinsicId {
     /// Transformation:
     /// - Delegates to the namespace-specific intrinsic identity while keeping
     ///   backend-specific names out of CoreIR.
-    fn registry_key(&self) -> String {
+    pub(crate) fn registry_key(&self) -> String {
         match self {
             Self::Primitive(intrinsic) => intrinsic.registry_key().to_string(),
             Self::Runtime(capability) => capability.registry_key().to_string(),

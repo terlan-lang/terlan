@@ -79,7 +79,7 @@ fn checked_intrinsics_keep_generic_and_nominal_results_in_core() {
         };
         assert_eq!(call.id, CoreIntrinsicId::Primitive(id));
         assert!(
-            !call.return_type.contains_dynamic(),
+            !call.return_type.contains_dynamic() && !call.return_type.contains_deferred(),
             "{name}: {:?}",
             call.return_type
         );
@@ -106,4 +106,55 @@ fn checked_intrinsics_keep_generic_and_nominal_results_in_core() {
         panic!("take must return the optional value and remaining map")
     };
     assert_eq!(fields[0], CoreTupleTypeElem::Type(lookup));
+}
+
+/// Both forms are empty, so executing the None branch alone cannot tell
+/// whether the compiler preserved the explicit element contract.
+#[test]
+fn explicit_dynamic_is_distinct_from_an_unsolved_result() {
+    let result = |constructor: &str| {
+        let source = format!(
+            r#"
+module probe.OpenTest.
+import std.collections.List.
+import std.core.Option.{{None, Some}}.
+pub unconstrained_empty(): Bool ->
+    case {constructor}.first() {{ None -> true; Some(_) -> false }}.
+"#
+        );
+        let syntax = parse_module_as_syntax_output(&source).unwrap();
+        let interfaces = checked_in_std_interfaces_for_module(&syntax);
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        let (diagnostics, inputs) = crate::terlan_typeck::checked_lowering::capture(|| {
+            type_check_syntax_module_output(&syntax, &resolved)
+        });
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let core = inputs.lower(|| lower_syntax_module_output_to_core(&syntax, &resolved));
+        let function = core
+            .functions
+            .iter()
+            .find(|f| f.name == "unconstrained_empty")
+            .unwrap();
+        let Some(CoreExpr::Case { scrutinee, .. }) = &function.clauses[0].body.core_expr else {
+            panic!("expected case");
+        };
+        let CoreExpr::Intrinsic(call) = scrutinee.as_ref() else {
+            panic!("expected list intrinsic")
+        };
+        assert_eq!(
+            call.id,
+            CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListFirst)
+        );
+        call.return_type.clone()
+    };
+    let open = result("List()");
+    assert!(
+        open.contains_deferred() && !open.contains_dynamic(),
+        "{open:?}"
+    );
+    let dynamic = result("List[Dynamic]()");
+    assert!(
+        dynamic.contains_dynamic() && !dynamic.contains_deferred(),
+        "{dynamic:?}"
+    );
 }

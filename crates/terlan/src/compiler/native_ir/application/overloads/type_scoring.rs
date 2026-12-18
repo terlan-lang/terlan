@@ -74,6 +74,9 @@ pub(super) fn type_match_score(
     actual: &CoreType,
     aliases: &AliasBodies,
 ) -> Option<usize> {
+    if expected.contains_deferred() || actual.contains_deferred() {
+        return None;
+    }
     type_match_score_at(expected, actual, aliases, 0)
 }
 
@@ -271,6 +274,26 @@ pub(super) fn argument_contract(arguments: &[Option<CoreType>]) -> String {
 mod tests {
     use super::*;
     use crate::compiler::native_ir::source_constructor_test::check_sources;
+
+    #[test]
+    fn deferred_payload_is_not_dispatch_or_storage_evidence() {
+        let open = CoreType::List(Box::new(CoreType::Deferred));
+        let aliases = AliasBodies::new();
+        for other in [&open, &CoreType::Dynamic, &CoreType::Term] {
+            assert_eq!(type_match_score(other, &open, &aliases), None);
+            assert_eq!(type_match_score(&open, other, &aliases), None);
+        }
+        let mut bindings = std::collections::HashMap::new();
+        assert!(unify(
+            &CoreType::Named("T".into()),
+            &open,
+            &["T".into()],
+            &mut bindings
+        )
+        .is_err());
+        assert!(bindings.is_empty());
+        assert!(crate::compiler::native_ir::expression::native_type(Some(&open), "Int").is_none());
+    }
 
     #[test]
     fn overloaded_receivers_keep_generic_variant_payloads() {

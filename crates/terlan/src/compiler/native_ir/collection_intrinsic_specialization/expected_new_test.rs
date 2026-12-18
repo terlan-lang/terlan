@@ -69,7 +69,7 @@ fn unrelated_or_wrong_arity_constructors_do_not_acquire_payload_context() {
 #[test]
 fn empty_map_schema_closes_only_unconstrained_standard_slots() {
     for owner in ["Map", "std.collections.Map.Map", "package.Map"] {
-        for value in [CoreType::Dynamic, CoreType::Int] {
+        for value in [CoreType::Deferred, CoreType::Dynamic, CoreType::Int] {
             let declared = CoreType::Apply {
                 constructor: owner.into(),
                 args: vec![CoreType::String, value.clone()],
@@ -82,7 +82,7 @@ fn empty_map_schema_closes_only_unconstrained_standard_slots() {
                 span: crate::terlan_syntax::span::Span { start: 0, end: 0 },
             };
             super::super::normalize_empty_collection_constructor(&mut call);
-            let expected = if owner != "package.Map" && value == CoreType::Dynamic {
+            let expected = if owner != "package.Map" && value == CoreType::Deferred {
                 CoreType::Apply {
                     constructor: owner.into(),
                     args: vec![CoreType::String, CoreType::Never],
@@ -338,6 +338,10 @@ fn push_specialization_refines_empty_values_without_retyping_initializers() {
 fn unresolved_list_cast_tracks_specialized_mutation_result() {
     let concrete = CoreType::List(Box::new(CoreType::Int));
     for (unresolved, receiver) in [
+        (
+            CoreType::List(Box::new(CoreType::Deferred)),
+            concrete.clone(),
+        ),
         (
             CoreType::List(Box::new(CoreType::Never)),
             CoreType::List(Box::new(CoreType::Never)),

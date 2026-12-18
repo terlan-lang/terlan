@@ -12,6 +12,9 @@ use super::{
 };
 
 pub(super) fn infer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {
+    if call.return_type.contains_deferred() {
+        return None;
+    }
     if matches!(call.id, CoreIntrinsicId::ErasedValueIs(_)) {
         return Some(NativeType::Bool);
     }
@@ -37,6 +40,14 @@ pub(super) fn lower_intrinsic(
     function_types: &HashMap<(String, usize), NativeType>,
     constructors: &NativeConstructorLayouts,
 ) -> Result<NativeExpr, String> {
+    if call.return_type.contains_deferred() {
+        return Err(format!(
+            "error[native_ir.unresolved_intrinsic]: {} has no concrete result at {}..{}",
+            call.id.registry_key(),
+            call.span.start,
+            call.span.end
+        ));
+    }
     if matches!(call.id, CoreIntrinsicId::VmProcessEntry(_)) {
         let [entry] = call.args.as_slice() else {
             return Err(

@@ -356,6 +356,7 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_)

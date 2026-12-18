@@ -271,6 +271,9 @@ pub(super) fn unify(
     }
 
     match (&left, &right) {
+        // A generic consumer must preserve its argument's dynamic contract.
+        // A dynamic parameter still places no constraints on its caller.
+        (Type::Var(id), Type::Dynamic) => bind_var(*id, Type::Dynamic, subst),
         (Type::Dynamic, _) | (_, Type::Dynamic) => Ok(()),
         (Type::Placeholder, Type::Placeholder) => Ok(()),
         (Type::Term, _) => Ok(()),

@@ -112,3 +112,10 @@ pub declared_empty_results(): Bool ->
         and empty_rest() == None
         and empty_text() == None
         and empty_binary() == None.
+
+@test
+pub unconstrained_empty(): Bool ->
+    case List().first() {
+        None -> true;
+        Some(_) -> false
+    }.

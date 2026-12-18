@@ -89,6 +89,7 @@ impl CoreType {
             | Self::Atom
             | Self::Bool
             | Self::Term
+            | Self::Deferred
             | Self::Dynamic
             | Self::Never
             | Self::AtomLiteral(_) => {}
@@ -98,44 +99,44 @@ impl CoreType {
 
 impl CoreType {
     pub(crate) fn contains_dynamic(&self) -> bool {
-        match self {
-            CoreType::ValuedUnion { representation, .. } => {
-                CoreType::contains_dynamic(representation)
+        self.any_type(|ty| {
+            matches!(ty, Self::Dynamic) || matches!(ty, Self::Named(name) if name == "Dynamic")
+        })
+    }
+
+    pub(crate) fn contains_deferred(&self) -> bool {
+        self.any_type(|ty| matches!(ty, Self::Deferred))
+    }
+
+    fn any_type(&self, predicate: fn(&Self) -> bool) -> bool {
+        let nested = |ty: &Self| ty.any_type(predicate);
+        predicate(self)
+            || match self {
+                Self::ValuedUnion { representation, .. } => nested(representation),
+                Self::Apply { args, .. } | Self::Union(args) => args.iter().any(nested),
+                Self::List(item) => nested(item),
+                Self::Tuple(items) => items.iter().any(|item| match item {
+                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => nested(ty),
+                }),
+                Self::Struct { fields, .. } => fields.iter().any(|field| nested(&field.ty)),
+                Self::Map(fields) => fields.iter().any(|field| nested(&field.value)),
+                Self::Arrow {
+                    params,
+                    return_type,
+                } => params.iter().any(nested) || nested(return_type),
+                Self::Int
+                | Self::Float
+                | Self::Number
+                | Self::String
+                | Self::Binary
+                | Self::Atom
+                | Self::Bool
+                | Self::Term
+                | Self::Dynamic
+                | Self::Deferred
+                | Self::Never
+                | Self::AtomLiteral(_)
+                | Self::Named(_) => false,
             }
-            CoreType::Dynamic => true,
-            CoreType::Named(name) if name == "Dynamic" => true,
-            CoreType::Apply { args, .. } => args.iter().any(CoreType::contains_dynamic),
-            CoreType::List(item) => CoreType::contains_dynamic(item),
-            CoreType::Tuple(items) => items.iter().any(|item| match item {
-                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                    CoreType::contains_dynamic(ty)
-                }
-            }),
-            CoreType::Struct { fields, .. } => fields
-                .iter()
-                .any(|field| CoreType::contains_dynamic(&field.ty)),
-            CoreType::Map(fields) => fields
-                .iter()
-                .any(|field| CoreType::contains_dynamic(&field.value)),
-            CoreType::Arrow {
-                params,
-                return_type,
-            } => {
-                params.iter().any(CoreType::contains_dynamic)
-                    || CoreType::contains_dynamic(return_type)
-            }
-            CoreType::Union(types) => types.iter().any(CoreType::contains_dynamic),
-            CoreType::Int
-            | CoreType::Float
-            | CoreType::Number
-            | CoreType::String
-            | CoreType::Binary
-            | CoreType::Atom
-            | CoreType::Bool
-            | CoreType::Term
-            | CoreType::Never
-            | CoreType::AtomLiteral(_)
-            | CoreType::Named(_) => false,
-        }
     }
 }

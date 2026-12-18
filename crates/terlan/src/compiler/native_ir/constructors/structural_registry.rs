@@ -274,6 +274,7 @@ pub(super) fn install_type<'a>(
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::AtomLiteral(_)

@@ -185,8 +185,8 @@ pub(super) fn set_element(ty: &CoreType) -> Option<&CoreType> {
     }
 }
 
-pub(super) fn is_dynamic_type(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Dynamic) || matches!(ty, CoreType::Named(name) if name == "Dynamic")
+pub(super) fn is_deferred_type(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Deferred)
 }
 
 pub(super) fn option(element: CoreType) -> CoreType {

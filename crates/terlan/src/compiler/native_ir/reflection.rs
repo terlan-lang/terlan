@@ -65,6 +65,11 @@ pub(super) fn install(layouts: &mut NativeConstructorLayouts) -> Result<(), Stri
 }
 
 fn token(ty: &CoreType) -> Result<CoreExpr, String> {
+    if ty.contains_deferred() {
+        return Err(
+            "error[native_ir.type_identity]: cannot reflect an unresolved intrinsic result".into(),
+        );
+    }
     let canonical = expression::managed_semantic_contract(ty);
     let id = SemanticTypeId::from_canonical(&canonical)
         .map_err(|error| format!("error[native_ir.type_identity]: {error}"))?;
@@ -167,7 +172,7 @@ fn reflect(
         },
         CoreType::Union(ref variants) => union_token(variants)?,
         CoreType::AtomLiteral(_) => token(&CoreType::Atom)?,
-        CoreType::Dynamic | CoreType::Term => return Err(
+        CoreType::Deferred | CoreType::Dynamic | CoreType::Term => return Err(
             "error[native_ir.type_identity]: reflection requires a concrete operand or runtime tag"
                 .into(),
         ),

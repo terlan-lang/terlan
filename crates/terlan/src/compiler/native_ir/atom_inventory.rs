@@ -144,6 +144,7 @@ pub(super) fn collect_type(ty: &CoreType, atoms: &mut BTreeSet<String>) {
         | CoreType::Atom
         | CoreType::Bool
         | CoreType::Term
+        | CoreType::Deferred
         | CoreType::Dynamic
         | CoreType::Never
         | CoreType::Named(_) => {}

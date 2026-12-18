@@ -48,7 +48,11 @@ pub(crate) fn bind_explicit_call_type_args(
                 continue;
             }
         }
-        unify(&Type::Var(var), &supplied, subst)?;
+        // An explicit argument fixes the binder, including Dynamic and Never
+        // which ordinarily provide no constraints in compatibility checks.
+        if supplied != Type::Var(var) {
+            bind_var(var, supplied, subst)?;
+        }
     }
 
     Ok(())

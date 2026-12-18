@@ -411,7 +411,9 @@ fn core_type_to_typescript(ty: &CoreType) -> String {
         CoreType::Int | CoreType::Float | CoreType::Number => "number".to_string(),
         CoreType::String | CoreType::Binary => "string".to_string(),
         CoreType::Bool => "boolean".to_string(),
-        CoreType::Term | CoreType::Dynamic | CoreType::Atom => "unknown".to_string(),
+        CoreType::Term | CoreType::Dynamic | CoreType::Deferred | CoreType::Atom => {
+            "unknown".to_string()
+        }
         CoreType::Never => "never".to_string(),
         CoreType::AtomLiteral(atom) => typescript_string_literal(atom),
         CoreType::Named(name) => typer_type_to_typescript(name),

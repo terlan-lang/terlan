@@ -7,7 +7,7 @@ use super::*;
 ///
 /// Output:
 /// - Test passes when only `run/1` resolves and its CoreIR metadata records a
-///   dynamic result plus VM effect execution.
+///   deferred result plus VM effect execution.
 ///
 /// Transformation:
 /// - Keeps inert Effect construction separate from the runtime boundary at the
@@ -32,7 +32,7 @@ fn effect_run_maps_to_effectful_vm_intrinsic() {
         call.id,
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmEffectRun)
     );
-    assert_eq!(call.return_type, CoreType::Dynamic);
+    assert_eq!(call.return_type, CoreType::Deferred);
     assert_eq!(call.effects, core_vm_effect_execution_set());
     assert!(call.contract_text().starts_with("Intrinsic(vm.effect.run;"));
     assert_eq!(core_primitive_intrinsic("std.core.Effect", "run", 0), None);
