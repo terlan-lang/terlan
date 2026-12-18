@@ -53,7 +53,7 @@ fn substitute_expr(
             outcome.projections = outcome.projections.saturating_add(1);
             CoreExpr::Var(alias.clone())
         }
-        CoreExpr::Index { base, index } if matches!(base.as_ref(), CoreExpr::Var(name) if name == target) =>
+        CoreExpr::Index { base, index } if matches!(super::super::collections::tuple_base(base).map_or(base.as_ref(), |(value, _)| value), CoreExpr::Var(name) if name == target) =>
         {
             let Some(aliases) = indexed_aliases else {
                 outcome.direct_use = true;

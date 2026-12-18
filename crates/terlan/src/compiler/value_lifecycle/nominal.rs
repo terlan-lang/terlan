@@ -1,8 +1,12 @@
 //! Preserve nominal evidence until valued arms are replaced by their scalars.
 use super::*;
 use crate::terlan_typeck::{
-    type_system::{parser::parse_type_expr, LocalOpaqueAliases},
-    Type,
+    core_expr_lowering::{constant_index, core_expr_from_syntax},
+    type_system::{
+        array_literal_type, parser::parse_type_expr, projected_call_result, sequence_element,
+        LocalOpaqueAliases,
+    },
+    MapFieldType, Type,
 };
 
 type Scope = HashMap<String, Type>;
@@ -54,8 +58,11 @@ pub(super) fn validate_nominal_valued_union_uses(
     if has_opaque {
         declarations.opaque = LocalOpaqueAliases::new(module);
     }
+    // A placeholder here records a missing component of a partial shape.
+    // It cannot establish a nominal identity, even through generic calls.
+    // The full checker owns malformed and unresolved signature diagnostics.
     let parse = |text: &str| {
-        parse_type_expr(text, &names, &mut HashMap::new(), &mut 0).unwrap_or(Type::Dynamic)
+        parse_type_expr(text, &names, &mut HashMap::new(), &mut 0).unwrap_or(Type::Placeholder)
     };
     let mut constants = Scope::new();
     for declaration in &module.declarations {
@@ -98,13 +105,18 @@ pub(super) fn validate_nominal_valued_union_uses(
                 return_type,
                 ..
             } => {
-                declarations.functions.insert(
-                    (name.clone(), params.len()),
-                    (
-                        params.iter().map(|p| parse(&p.annotation.text)).collect(),
-                        parse(&return_type.text),
-                    ),
-                );
+                // One signature has one type-variable namespace. Parsing each
+                // parameter separately would alias unrelated generic arguments.
+                let mut vars = HashMap::new();
+                let mut next = 0;
+                let mut part = |text: &str| {
+                    parse_type_expr(text, &names, &mut vars, &mut next).unwrap_or(Type::Placeholder)
+                };
+                let params: Vec<_> = params.iter().map(|p| part(&p.annotation.text)).collect();
+                let result = part(&return_type.text);
+                declarations
+                    .functions
+                    .insert((name.clone(), params.len()), (params, result));
             }
             _ => {}
         }
@@ -172,8 +184,8 @@ fn named(name: &str, args: Vec<Type>) -> Type {
     }
 }
 
-// Never denotes a payload absent from this arm. Dynamic means that an
-// existing payload lacks proof and cannot inherit evidence from a sibling.
+// Never denotes an absent payload. Conflicting or missing owners cannot
+// acquire evidence from a sibling, including in an Option or Result.
 fn join_branches(left: Type, right: Type) -> Type {
     if left == right || right == Type::Never {
         return left;
@@ -205,7 +217,7 @@ fn join_branches(left: Type, right: Type) -> Type {
                     .collect(),
             )
         }
-        _ => Type::Dynamic,
+        _ => Type::Placeholder,
     }
 }
 
@@ -223,32 +235,43 @@ fn payload<'a>(constructor: &str, ty: Option<&'a Type>) -> Option<&'a Type> {
 
 // Bind only what is proven by the scrutinee. An unknown or shadowed name
 // must never inherit evidence from an outer binding.
-fn bind(pattern: &SyntaxPatternOutput, ty: Option<&Type>, scope: &mut Scope) {
-    if pattern.kind == SyntaxPatternKind::Var {
-        if let Some(name) = &pattern.text {
-            scope.insert(name.clone(), ty.cloned().unwrap_or(Type::Dynamic));
+impl Declarations<'_> {
+    fn bind(&self, pattern: &SyntaxPatternOutput, ty: Option<&Type>, scope: &mut Scope) {
+        if matches!(
+            pattern.kind,
+            SyntaxPatternKind::Var | SyntaxPatternKind::Alias
+        ) {
+            if let Some(name) = &pattern.text {
+                scope.remove(name);
+                if let Some(ty) = ty {
+                    scope.insert(name.clone(), ty.clone());
+                }
+            }
+        }
+        for (i, child) in pattern.children.iter().enumerate() {
+            let projected = match (&pattern.kind, ty) {
+                (SyntaxPatternKind::Alias, _) => ty,
+                (SyntaxPatternKind::Tuple, Some(Type::Tuple(items))) => items.get(i),
+                (SyntaxPatternKind::ListCons, _) if i == 1 => ty,
+                (SyntaxPatternKind::List | SyntaxPatternKind::ListCons, Some(collection)) => {
+                    sequence_element(collection)
+                }
+                (SyntaxPatternKind::Constructor, _) if i == 0 => {
+                    payload(pattern.text.as_deref().unwrap_or_default(), ty)
+                }
+                _ => None,
+            };
+            self.bind(child, projected, scope);
+        }
+        for field in &pattern.fields {
+            self.bind(
+                &field.value,
+                ty.and_then(|owner| self.field(owner, &field.key)),
+                scope,
+            );
         }
     }
-    for (i, child) in pattern.children.iter().enumerate() {
-        let projected = match (&pattern.kind, ty) {
-            (SyntaxPatternKind::Tuple, Some(Type::Tuple(items))) => items.get(i),
-            (SyntaxPatternKind::ListCons, _) if i == 1 => ty,
-            (SyntaxPatternKind::List | SyntaxPatternKind::ListCons, Some(Type::List(elem))) => {
-                Some(elem.as_ref())
-            }
-            (SyntaxPatternKind::Constructor, _) if i == 0 => {
-                payload(pattern.text.as_deref().unwrap_or_default(), ty)
-            }
-            _ => None,
-        };
-        bind(child, projected, scope);
-    }
-    for field in &pattern.fields {
-        bind(&field.value, None, scope);
-    }
-}
 
-impl Declarations<'_> {
     // Overload selection happens later. Retain only payloads shared by
     // every applicable clause, including defaulted and variadic calls.
     fn constructor_result(&self, name: &str, arity: usize) -> Option<Type> {
@@ -276,7 +299,13 @@ impl Declarations<'_> {
         }
     }
 
-    fn field(&self, owner: &Type, name: &str) -> Option<&Type> {
+    fn field<'b>(&'b self, owner: &'b Type, name: &str) -> Option<&'b Type> {
+        if let Type::Map(fields) = owner {
+            return fields
+                .iter()
+                .find(|f| f.key == name)
+                .map(|field| &field.value);
+        }
         let Type::Named {
             module: None,
             name: record,
@@ -340,9 +369,9 @@ impl Declarations<'_> {
         scope: &Scope,
         errors: &mut Vec<ValueLifecycleDiagnostic>,
     ) -> Type {
-        let mut inferred = Type::Dynamic;
+        let mut inferred = Type::Placeholder;
         let mut branch_result = false;
-        let mut branch_input = Type::Dynamic;
+        let mut branch_input = Type::Placeholder;
         let mut signature = None;
         let mut constructor = None;
         let mut callee = None;
@@ -357,7 +386,7 @@ impl Declarations<'_> {
                 let mut local = scope.clone();
                 for (index, pattern) in expr.patterns.iter().enumerate() {
                     let value = self.visit(&args[index], None, &local, errors);
-                    bind(pattern, Some(&value), &mut local);
+                    self.bind(pattern, Some(&value), &mut local);
                     if let Some(Some(guard)) = expr.let_guards.get(index) {
                         self.visit(guard, None, &local, errors);
                     }
@@ -379,9 +408,6 @@ impl Declarations<'_> {
                         .filter(|name| !scope.contains_key(*name))
                         .and_then(|name| self.constructor_result(name, args.len()));
                 }
-                if let Some((_, result)) = signature {
-                    inferred = result.clone();
-                }
             }
             SyntaxExprKind::Case | SyntaxExprKind::If if !expr.clauses.is_empty() => {
                 branch_result = true;
@@ -393,11 +419,13 @@ impl Declarations<'_> {
             }
             _ => {}
         }
-        let mut tuple = Vec::new();
+        let mut components = Vec::new();
         for (i, child) in args.iter().enumerate() {
             let required = match (expr.kind, expected) {
                 (SyntaxExprKind::Tuple, Some(Type::Tuple(items))) => items.get(i),
-                (SyntaxExprKind::List, Some(Type::List(item))) => Some(item.as_ref()),
+                (SyntaxExprKind::List | SyntaxExprKind::Array, Some(collection)) => {
+                    sequence_element(collection)
+                }
                 _ => signature
                     .and_then(|(params, _)| params.get(i))
                     .or_else(|| payload(callee?, expected)),
@@ -411,10 +439,16 @@ impl Declarations<'_> {
                         Some("Some") => named("Option", vec![value]),
                         Some("Ok") => named("Result", vec![value, Type::Never]),
                         Some("Err") => named("Result", vec![Type::Never, value]),
-                        _ => Type::Dynamic,
+                        _ => Type::Placeholder,
                     };
                 }
-                SyntaxExprKind::Tuple => tuple.push(value),
+                SyntaxExprKind::Tuple
+                | SyntaxExprKind::List
+                | SyntaxExprKind::Array
+                | SyntaxExprKind::ListCons
+                | SyntaxExprKind::Index
+                | SyntaxExprKind::Call
+                | SyntaxExprKind::FunctionCall => components.push(value),
                 SyntaxExprKind::Case => branch_input = value,
                 SyntaxExprKind::FieldAccess => {
                     if let Some(field) = expr
@@ -431,16 +465,66 @@ impl Declarations<'_> {
         if let Some(result) = constructor {
             inferred = result;
         }
-        if expr.kind == SyntaxExprKind::Tuple {
-            inferred = Type::Tuple(tuple);
+        if let Some((params, result)) = signature {
+            inferred =
+                projected_call_result(params, result, &components).unwrap_or(Type::Placeholder);
         }
+        match expr.kind {
+            SyntaxExprKind::Tuple => inferred = Type::Tuple(components),
+            SyntaxExprKind::List | SyntaxExprKind::Array => {
+                let element = components
+                    .into_iter()
+                    .reduce(join_branches)
+                    .unwrap_or(Type::Never);
+                inferred = if expr.kind == SyntaxExprKind::Array {
+                    array_literal_type(args.len(), element)
+                } else {
+                    Type::List(Box::new(element))
+                };
+            }
+            SyntaxExprKind::ListCons => {
+                if let [head, tail] = components.as_slice() {
+                    if let Some(rest) = sequence_element(tail) {
+                        inferred = Type::List(Box::new(join_branches(head.clone(), rest.clone())));
+                    }
+                }
+            }
+            SyntaxExprKind::Index => {
+                if let [base, _] = components.as_slice() {
+                    let item = match base {
+                        Type::Tuple(items) => core_expr_from_syntax(&args[1])
+                            .as_ref()
+                            .and_then(constant_index)
+                            .and_then(|n| usize::try_from(n).ok())
+                            .and_then(|slot| items.get(slot)),
+                        other => sequence_element(other),
+                    };
+                    if let Some(item) = item {
+                        inferred = item.clone();
+                    }
+                }
+            }
+            _ => {}
+        }
+        let mut fields = Vec::new();
         for field in &expr.fields {
-            self.visit(
-                &field.value,
-                self.field(&inferred, &field.key),
-                scope,
-                errors,
-            );
+            let contract = if expr.kind == SyntaxExprKind::Map {
+                expected.and_then(|owner| self.field(owner, &field.key))
+            } else {
+                self.field(&inferred, &field.key)
+            };
+            let value = self.visit(&field.value, contract, scope, errors);
+            if expr.kind == SyntaxExprKind::Map {
+                fields.push(MapFieldType {
+                    key: field.key.clone(),
+                    value,
+                    required: field.required,
+                    readonly: false,
+                });
+            }
+        }
+        if expr.kind == SyntaxExprKind::Map {
+            inferred = Type::Map(fields);
         }
 
         let checked = expr
@@ -461,7 +545,7 @@ impl Declarations<'_> {
         for clause in expr.clauses.iter().chain(&expr.catch_clauses) {
             let mut local = scope.clone();
             for pattern in &clause.patterns {
-                bind(pattern, Some(&branch_input), &mut local);
+                self.bind(pattern, Some(&branch_input), &mut local);
             }
             if let Some(guard) = &clause.guard {
                 self.visit(guard, None, &local, errors);

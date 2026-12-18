@@ -66,12 +66,34 @@ pub(super) fn array_type(length: usize, element: CoreType) -> CoreType {
     }
 }
 
+/// A positional projection consumes a proven constant. Dynamic or invalid
+/// indices must remain visible to the normal IndexGet checks.
+pub(super) fn tuple_slot(base: &CoreType, index: &CoreExpr) -> Option<usize> {
+    let CoreType::Tuple(fields) = base else {
+        return None;
+    };
+    let slot = crate::terlan_typeck::core_expr_lowering::constant_index(index)?;
+    usize::try_from(slot).ok().filter(|i| *i < fields.len())
+}
+
+/// Retain the checked tuple shape on the base until scalar replacement has
+/// decided whether the aggregate can be eliminated.
+pub(super) fn tuple_base(expr: &CoreExpr) -> Option<(&CoreExpr, &CoreType)> {
+    match expr {
+        CoreExpr::Cast {
+            expr,
+            target_type: ty @ CoreType::Tuple(_),
+        } => Some((expr, ty)),
+        _ => None,
+    }
+}
+
 /// A tuple needs evidence for the selected position, unlike a homogeneous
 /// collection. Both overload selection and lowering use the same proof.
 pub(super) fn projection_type<'a>(base: &'a CoreType, index: &CoreExpr) -> Option<&'a CoreType> {
     if let CoreType::Tuple(fields) = base {
-        let slot = crate::terlan_typeck::core_expr_lowering::constant_index(index)?;
-        return match fields.get(usize::try_from(slot).ok()?)? {
+        let slot = tuple_slot(base, index)?;
+        return match &fields[slot] {
             CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => Some(ty),
         };
     }

@@ -60,6 +60,50 @@ use crate::terlan_typeck::{
     Variance,
 };
 
+/// Project an intrinsic collection without assuming that any generic with
+/// a similarly named constructor implements the standard indexing contract.
+pub(crate) fn sequence_element(ty: &Type) -> Option<&Type> {
+    match ty {
+        Type::Array { elem, .. } => Some(elem),
+        other => portable_list_element(other),
+    }
+}
+
+pub(crate) fn array_literal_type(length: usize, element: Type) -> Type {
+    Type::Array {
+        size: ArraySize::Known(length),
+        elem: Box::new(element),
+    }
+}
+
+/// Pre-folding nominal evidence must come from the supplied operands. Only
+/// instantiate a result when the same substitution reproduces every generic
+/// parameter exactly. Compatibility with Dynamic is insufficient evidence.
+pub(crate) fn projected_call_result(params: &[Type], result: &Type, args: &[Type]) -> Option<Type> {
+    use super::max_type_var;
+    if max_type_var(result).is_none() {
+        return Some(result.clone());
+    }
+    if params.len() != args.len() || args.iter().any(|arg| max_type_var(arg).is_some()) {
+        return None;
+    }
+    let mut subst = HashMap::new();
+    for (param, arg) in params.iter().zip(args) {
+        if max_type_var(param).is_some() {
+            unify(param, arg, &mut subst).ok()?;
+        }
+    }
+    if params
+        .iter()
+        .zip(args)
+        .any(|(param, arg)| max_type_var(param).is_some() && apply_subst(param, &subst) != *arg)
+    {
+        return None;
+    }
+    let projected = apply_subst(result, &subst);
+    max_type_var(&projected).is_none().then_some(projected)
+}
+
 /// Normalizes a set of union variants.
 ///
 /// Inputs:

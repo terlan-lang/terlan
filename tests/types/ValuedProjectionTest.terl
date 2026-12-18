@@ -1,0 +1,67 @@
+module tests.types.ValuedProjectionTest.
+
+import std.collections.List.
+
+pub type Mode: Int = OFF = 1 | ON = 2.
+
+pub type Signal: Int = STOP = 1 | GO = 2.
+
+pub struct Box {
+    mode: Mode,
+}.
+
+from_box(b: Box): Mode ->
+    case b {
+        Box {mode: x} -> x
+    }.
+
+from_record(b: {mode: Mode}): Mode ->
+    case b {
+        {mode: x} -> x
+    }.
+
+from_literal(): Mode ->
+    let b = {mode: Mode.ON};
+    b.mode.
+
+from_list(): Mode ->
+    let values = [Mode.ON];
+    case values {
+        [first | _] -> first;
+        [] -> Mode.OFF
+    }.
+
+from_index(values: List[Mode]): Mode ->
+    values[0].
+
+from_array(values: Array[2, Mode]): Mode ->
+    values[1].
+
+from_pair(values: {Signal, Mode}): Mode ->
+    values[1].
+
+identity[T](value: T): T ->
+    value.
+
+right[A, B](_first: A, last: B): B ->
+    last.
+
+from_generic(): Mode ->
+    identity(right(Signal.GO, Mode.OFF)).
+
+@test
+pub fields_retain_owner(): Bool ->
+    from_box(Box {mode: Mode.OFF}) == Mode.OFF
+        and from_record({mode: Mode.ON}) == Mode.ON
+        and from_literal() == Mode.ON.
+
+@test
+pub collection_items_retain_owner(): Bool ->
+    from_list() == Mode.ON
+        and from_index([Mode.OFF]) == Mode.OFF
+        and from_array(#[Mode.OFF, Mode.ON]) == Mode.ON
+        and from_pair({Signal.GO, Mode.OFF}) == Mode.OFF.
+
+@test
+pub independently_inferred_owners(): Bool ->
+    from_generic() == Mode.OFF.

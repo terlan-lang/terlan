@@ -320,16 +320,11 @@ fn rewrite_expr(
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
             if function == "IndexGet.get_at" && args.len() == 2 {
-                match argument_types.first().and_then(Option::as_ref) {
-                    Some(CoreType::List(element)) => return Ok(Some(*element.clone())),
-                    Some(CoreType::Apply { constructor, args })
-                        if constructor == "Array"
-                            || constructor.rsplit('.').next() == Some("List") =>
-                    {
-                        return Ok(args.last().cloned());
+                if let Some(base) = argument_types.first().and_then(Option::as_ref) {
+                    let projected = super::super::collections::projection_type(base, &args[1]);
+                    if projected.is_some() || matches!(base, CoreType::Tuple(_)) {
+                        return Ok(projected.cloned());
                     }
-                    Some(CoreType::Tuple(_)) => return Ok(None),
-                    _ => {}
                 }
             }
             if let Some(candidates) =

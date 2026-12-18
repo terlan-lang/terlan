@@ -96,12 +96,13 @@ fn replace_nested(
         CoreExpr::Index { base, index } => {
             let base = replace_nested(base, layouts, ordinal);
             let index = replace_nested(index, layouts, ordinal);
-            if direct_fixed_index(&base, &index).is_some() {
+            let literal = super::collections::tuple_base(&base).map_or(&base, |(value, _)| value);
+            if direct_fixed_index(literal, &index).is_some() {
                 let source = format!("$native_sroa_index_source_{}", *ordinal);
                 replace_let(
                     vec![CoreLetBinding {
                         pattern: CorePattern::Var(source.clone()),
-                        value: base,
+                        value: literal.clone(),
                     }],
                     CoreExpr::Index {
                         base: Box::new(CoreExpr::Var(source)),

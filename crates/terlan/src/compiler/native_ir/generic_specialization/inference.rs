@@ -273,6 +273,22 @@ pub(in crate::compiler::native_ir) fn infer_type(
             infer_type(expr, variables, templates, module)
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
+        CoreExpr::Index { base, index } => {
+            let ty = infer_type(base, variables, templates, module)?;
+            super::super::collections::projection_type(&ty, index).cloned()
+        }
+        CoreExpr::Call {
+            function,
+            args,
+            type_args,
+        } if function == "IndexGet.get_at" && args.len() == 2 => {
+            let ty = infer_type(&args[0], variables, templates, module)?;
+            super::super::collections::projection_type(&ty, &args[1])
+                .cloned()
+                .or_else(|| {
+                    infer_call_type(function, args, type_args, variables, templates, module)
+                })
+        }
         CoreExpr::Call { function, args, .. }
             if function.rsplit('.').next() == Some("unwrap") && args.len() == 1 =>
         {

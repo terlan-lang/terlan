@@ -163,6 +163,29 @@ impl ScalarCaseLowerer {
 
     /// Rewrites one expression and every executable child expression.
     fn rewrite(&mut self, expr: &CoreExpr, case_depth: usize) -> Result<CoreExpr, String> {
+        // A tuple that escaped scalar replacement (e.g. a function
+        // parameter) still has a positional contract. Reuse the ordinary
+        // tuple destructurer, including its single evaluation of the base.
+        if let CoreExpr::Index { base, index } = expr {
+            if let Some((_, tuple @ CoreType::Tuple(fields))) = super::collections::tuple_base(base)
+            {
+                if let Some(slot) = super::collections::tuple_slot(tuple, index) {
+                    let name = self.scalar_temporary();
+                    let mut patterns = vec![CorePattern::Wildcard; fields.len()];
+                    patterns[slot] = CorePattern::Var(name.clone());
+                    let projection = CoreExpr::Case {
+                        scrutinee: base.clone(),
+                        clauses: vec![CoreCaseClause {
+                            pattern: CorePattern::Tuple(patterns),
+                            guard: None,
+                            binding_success: false,
+                            body: CoreExpr::Var(name),
+                        }],
+                    };
+                    return self.rewrite(&projection, case_depth);
+                }
+            }
+        }
         if let CoreExpr::Let { bindings, body } = expr {
             if bindings
                 .iter()

@@ -56,11 +56,7 @@ pub(super) fn infer_syntax_index(
             return Type::Dynamic;
         }
     }
-    let element = match &resolved {
-        Type::Array { elem, .. } => Some(elem.as_ref()),
-        other => portable_list_element(other),
-    };
-    if let Some(elem) = element {
+    if let Some(elem) = sequence_element(&resolved) {
         if let Err(message) = unify(&Type::Int, &key, subst) {
             errors.push(message);
         }

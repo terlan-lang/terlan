@@ -348,6 +348,16 @@ pub(super) fn specialize_expr(
         CoreExpr::Index { base, index } => {
             let base_type = specialize_expr(base, variables, functions, module);
             specialize_expr(index, variables, functions, module);
+            if let Some(tuple @ CoreType::Tuple(_)) = &base_type {
+                let item = super::collections::projection_type(tuple, index)?.clone();
+                if super::collections::tuple_base(base).is_none() {
+                    **base = CoreExpr::Cast {
+                        expr: std::mem::replace(base, Box::new(CoreExpr::Int(0))),
+                        target_type: tuple.clone(),
+                    };
+                }
+                return Some(item);
+            }
             let element = base_type.as_ref().and_then(indexed_element)?.clone();
             let base = std::mem::replace(base, Box::new(CoreExpr::List(Vec::new())));
             let index = std::mem::replace(index, Box::new(CoreExpr::Int(0)));
@@ -390,6 +400,19 @@ pub(super) fn specialize_expr(
                 specialize_parameter_arguments(args, &argument_types, signature, functions, module);
             }
             if function == "IndexGet.get_at" && args.len() == 2 {
+                if let Some(tuple @ CoreType::Tuple(_)) = &argument_types[0] {
+                    let item = super::collections::projection_type(tuple, &args[1])?.clone();
+                    let index = args.pop()?;
+                    let base = args.pop()?;
+                    *expr = CoreExpr::Index {
+                        base: Box::new(CoreExpr::Cast {
+                            expr: Box::new(base),
+                            target_type: tuple.clone(),
+                        }),
+                        index: Box::new(index),
+                    };
+                    return Some(item);
+                }
                 if let Some(element) = argument_types[0].as_ref().and_then(indexed_element) {
                     let return_type = element.clone();
                     *expr = CoreExpr::Intrinsic(CoreIntrinsicCall {
