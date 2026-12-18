@@ -149,14 +149,7 @@ pub(super) fn lower(
                 function_types,
                 constructors,
             )?;
-            let encoded_layout = encode_aggregate_layout(&descriptor)
-                .map_err(|error| error.to_string())?
-                .into();
-            return Ok(Some(NativeExpr::Construct {
-                descriptor,
-                encoded_layout,
-                fields: vec![field],
-            }));
+            return construct_member(descriptor, field).map(Some);
         }
     }
     // A generic record literal carries the nominal constructor but not
@@ -236,14 +229,38 @@ pub(super) fn lower(
             constructors,
         )?
     };
+    construct_member(descriptor, field).map(Some)
+}
+
+pub(super) fn box_member(
+    target: &CoreType,
+    source: NativeType,
+    field: NativeExpr,
+) -> Result<NativeExpr, String> {
+    let (_, descriptor) = layouts(target)?
+        .into_iter()
+        .find(|(kind, _)| *kind == source)
+        .ok_or_else(|| {
+            format!(
+                "error[native_ir.union_member]: no layout for {source:?} in {}",
+                target.contract_text()
+            )
+        })?;
+    construct_member(descriptor, field)
+}
+
+fn construct_member(
+    descriptor: Arc<ManagedAggregateDescriptor>,
+    field: NativeExpr,
+) -> Result<NativeExpr, String> {
     let encoded_layout = encode_aggregate_layout(&descriptor)
         .map_err(|error| error.to_string())?
         .into();
-    Ok(Some(NativeExpr::Construct {
+    Ok(NativeExpr::Construct {
         descriptor,
         encoded_layout,
         fields: vec![field],
-    }))
+    })
 }
 
 /// Select by qualified identity. A constructor alone cannot choose between

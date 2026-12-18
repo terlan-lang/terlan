@@ -408,8 +408,10 @@ pub(super) fn check_syntax_pattern(
         return Ok(());
     }
 
-    if let (SyntaxPatternKind::Tuple | SyntaxPatternKind::Record, Type::Union(variants)) =
-        (&pattern.kind, &expected)
+    if let (
+        SyntaxPatternKind::Tuple | SyntaxPatternKind::Record | SyntaxPatternKind::Map,
+        Type::Union(variants),
+    ) = (&pattern.kind, &expected)
     {
         let mut candidates = Vec::new();
         for variant in variants {
@@ -431,13 +433,13 @@ pub(super) fn check_syntax_pattern(
         if merge_pattern_candidates(candidates, locals, subst) {
             return Ok(());
         }
-        let shape = if pattern.kind == SyntaxPatternKind::Tuple {
-            "tuple pattern".to_string()
-        } else {
-            format!(
+        let shape = match pattern.kind {
+            SyntaxPatternKind::Tuple => "tuple pattern".to_string(),
+            SyntaxPatternKind::Map => "map pattern".to_string(),
+            _ => format!(
                 "record pattern {}",
                 pattern.text.as_deref().unwrap_or_default()
-            )
+            ),
         };
         return Err(format!("expected {} found {shape}", pretty_type(&expected)));
     }
@@ -609,9 +611,22 @@ pub(super) fn check_syntax_pattern(
                     |imported| imported.name == *expected_name && imported.module == *module,
                 );
                 if matches {
+                    // Empty patterns also require a declared record, even when
+                    // there is no projected field to trigger field lookup.
+                    let ctx =
+                        ctx.ok_or_else(|| format!("missing declaration for struct {name}"))?;
+                    if pattern.fields.is_empty()
+                        && !super::expression::has_struct_declaration(
+                            module.as_deref(),
+                            expected_name,
+                            ctx,
+                        )
+                    {
+                        return Err(format!(
+                            "record pattern requires a declared struct, found {name}"
+                        ));
+                    }
                     for field in &pattern.fields {
-                        let ctx =
-                            ctx.ok_or_else(|| format!("missing declaration for struct {name}"))?;
                         let field_type = super::expression::checked_struct_field(
                             module.as_deref(),
                             expected_name,

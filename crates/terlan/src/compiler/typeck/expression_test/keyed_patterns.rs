@@ -105,3 +105,56 @@ fn keyed_literals_refine_only_the_field_values_they_cover() {
     let errors = check_syntax_output(valid);
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+fn keyed_union_fields_must_come_from_the_same_member() {
+    let source = |arms: &str, result: &str| {
+        format!(
+            "module sample.Alternatives. pub type Missing.
+         pub type Pair = {{score: Int, name: String}} | {{ok: Bool, score: String}} | Missing.
+         pub read(value: Pair): {result} -> case value {{ {arms} }}."
+        )
+    };
+    for arms in [
+        "{score: n} -> n; Missing -> 0",
+        "{ok: _, name: _} -> 1; _ -> 0",
+        "{name: _, score: n} -> n; Missing -> 0",
+        "{ok: _, score: n} -> n; _ -> 0",
+    ] {
+        assert!(
+            !check_syntax_output(&source(arms, "Int")).is_empty(),
+            "{arms}"
+        );
+    }
+    for (arms, result) in [
+        ("{score: n} -> n; Missing -> 0", "Int | String"),
+        ("{name: _, score: n} -> n; _ -> 0", "Int"),
+        ("{score: n, name: _} -> n; _ -> 0", "Int"),
+    ] {
+        let errors = check_syntax_output(&source(arms, result));
+        assert!(errors.is_empty(), "{arms}: {errors:?}");
+    }
+}
+
+#[test]
+fn empty_record_patterns_require_struct_ownership() {
+    let source = |owner: &str| {
+        format!(
+            "module sample.Empty. {owner}
+         pub read(value: Ticket): Int -> case value {{ Ticket {{}} -> 1; _ -> 0 }}."
+        )
+    };
+    for (definition, valid) in [
+        ("pub opaque type Ticket.", false),
+        ("pub struct Ticket { code: Int }.", true),
+    ] {
+        let errors = check_syntax_output(&source(definition));
+        assert_eq!(errors.is_empty(), valid, "{definition}: {errors:?}");
+        let provider = format!("module sample.Provider. {definition}");
+        let errors = check_syntax_output_with_interface(
+            &source("import sample.Provider.{Ticket}."),
+            &provider,
+        );
+        assert_eq!(errors.is_empty(), valid, "{definition}: {errors:?}");
+    }
+}

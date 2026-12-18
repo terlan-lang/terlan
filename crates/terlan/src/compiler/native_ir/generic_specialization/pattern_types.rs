@@ -118,6 +118,28 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
             }
         }
         CorePattern::Map(fields) => {
+            if matches!(ty, CoreType::Union(_)) {
+                // Check the whole shape before joining individual bindings.
+                // A key from an incompatible sibling cannot supply a field.
+                let mut candidates = Vec::new();
+                for member in super::super::structured_case::keyed_members(ty, fields) {
+                    let mut bindings = HashMap::new();
+                    bind_pattern_types(pattern, member, &mut bindings);
+                    candidates.push(bindings);
+                }
+                if let Some(first) = candidates.first() {
+                    for name in first.keys() {
+                        if let Some(joined) = super::indexed_union(
+                            candidates
+                                .iter()
+                                .map(|candidate| candidate.get(name).cloned()),
+                        ) {
+                            variables.insert(name.clone(), joined);
+                        }
+                    }
+                }
+                return;
+            }
             for field in fields {
                 if let Some(field_type) = named_field_type(ty, &field.key)
                     .or_else(|| map_elements(ty).map(|(_, value)| value))

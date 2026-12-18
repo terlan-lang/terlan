@@ -340,6 +340,20 @@ fn infer_field_on_type(
     }
 }
 
+pub(in crate::compiler::typeck) fn has_struct_declaration(
+    module: Option<&str>,
+    name: &str,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    if let Some(owner) = module.filter(|owner| *owner != ctx.current_module) {
+        return ctx
+            .interface_map
+            .get(owner)
+            .is_some_and(|interface| interface.struct_fields.contains_key(name));
+    }
+    ctx.struct_schemes.contains_key(name) || ctx.struct_fields.contains_key(name)
+}
+
 /// Field access and destructuring must agree on identity, visibility and substitution.
 pub(in crate::compiler::typeck) fn checked_struct_field(
     module: Option<&str>,

@@ -1,6 +1,6 @@
 module tests.types.UnionPatternTest.
 
-import std.collections.List.
+import std.collections.{List, Map}.
 
 pub type Empty.
 
@@ -24,3 +24,65 @@ pub discriminate_list_lengths_and_non_list_values(): Bool ->
 @test
 pub discriminate_nested_fields(): Bool ->
     flag({score: {active: true}}) == 1 and flag({score: {active: false}}) == 2.
+
+pub type Entry[T] = {payload: T} | Empty.
+
+pub type Totals = {score: Int, name: String} | {ok: Bool, score: Int}.
+
+pub type Mixed = {score: Int, name: String} | {ok: Bool, score: String}.
+
+payload[T](value: Entry[T], fallback: T): T ->
+    case value {
+        {payload: x} -> x;
+        Empty -> fallback
+    }.
+
+score(item: Totals): Int ->
+    case item {
+        {score: x} -> x
+    }.
+
+mixed(item: Mixed): Int | String ->
+    case item {
+        {score: x} -> x
+    }.
+
+lookup(item: Map[String, Int] | Empty): Int ->
+    case item {
+        {score: x} -> x;
+        Empty -> 10;
+        _ -> 0
+    }.
+
+nested(item: {inner: {score: Int} | Empty}): Int ->
+    case item {
+        {inner: {score: n}} -> n;
+        {inner: Empty} -> 0
+    }.
+
+@test
+pub keep_member_offsets_and_payloads(): Bool ->
+    score({score: 7, name: "test"}) == 7
+        and score({ok: true, score: 9}) == 9
+        and (case mixed({score: 7, name: "test"}) {
+            7 -> true;
+            _ -> false
+        })
+        and (case mixed({ok: true, score: "nine"}) {
+            "nine" -> true;
+            _ -> false
+        }).
+
+@test
+pub keep_generic_and_nested_payloads(): Bool ->
+    payload({payload: 42}, 0) == 42
+        and payload({payload: "nine"}, "") == "nine"
+        and payload(Empty, 7) == 7
+        and nested({inner: {score: 42}}) == 42
+        and nested({inner: Empty}) == 0.
+
+@test
+pub distinguish_absent_key_from_other_union_member(): Bool ->
+    lookup(Map[String, Int]({"score", 8})) == 8
+        and lookup(Map[String, Int]()) == 0
+        and lookup(Empty) == 10.
