@@ -9,40 +9,34 @@ type Request = {reply: Process[Int], delay: Int, value: Int}.
  * Project the payload on both sides of a suspension.
  */
 pub spawn_811(): Unit ->
-    let task = Message.unwrap[Request](Process.receive[Request]());
-    _ <- Process.sleep(Process.timer(task.delay));
-    Process.send[Int](task.reply, Message.wrap[Int](task.value + 1)).
+    let task = Process.receive[Request]().unwrap();
+    _ <- Process.timer(task.delay).sleep();
+    task.reply.send(Message.wrap[Int](task.value + 1)).
 
 @test
 pub local_actor_message(): Bool ->
     let worker = Process.entry[Request](811).spawn();
     let task = {reply: Process.current[Int](), delay: 1, value: 41};
-    _ <- Process.send[Request](worker, Message.wrap[Request](task));
-    Message.unwrap[Int](Process.receive[Int]()) == 42.
+    _ <- worker.send(Message.wrap[Request](task));
+    Process.receive[Int]().unwrap() == 42.
 
 @test
 pub inline_actor_message(): Bool ->
     let worker = Process.entry[Request](811).spawn();
-    _ <-
-        Process.send[Request](
-            worker,
-            Message.wrap[Request]({reply: Process.current[Int](), delay: 1, value: 22}),
-        );
-    Message.unwrap[Int](Process.receive[Int]()) == 23.
+    _ <- worker.send(Message.wrap[Request]({reply: Process.current[Int](), delay: 1, value: 22}));
+    Process.receive[Int]().unwrap() == 23.
 
 @test
 pub selective_receive_preserves_skipped_messages_in_order(): Bool ->
     let me = Process.current[Int]();
-    _ <- Process.send[Int](me, Message.wrap[Int](1));
-    _ <- Process.send[Int](me, Message.wrap[Int](2));
-    _ <- Process.send[Int](me, Message.wrap[Int](3));
+    _ <- me.send(Message.wrap[Int](1));
+    _ <- me.send(Message.wrap[Int](2));
+    _ <- me.send(Message.wrap[Int](3));
     let threshold = 2;
     let selected = Process.receive_where[Int]((value: Int) -> value >= threshold);
     let first = Process.receive[Int]();
     let last = Process.receive[Int]();
-    Message.unwrap[Int](selected) == 2
-        and Message.unwrap[Int](first) == 1
-        and Message.unwrap[Int](last) == 3.
+    selected.unwrap() == 2 and first.unwrap() == 1 and last.unwrap() == 3.
 
 matches_after_yield(value: String): Bool ->
     _ <- Process.yield_now();
@@ -52,22 +46,20 @@ matches_after_yield(value: String): Bool ->
 pub selective_receive_preserves_managed_payloads_and_other_types(): Bool ->
     let text = Process.current[String]();
     let number = Process.current[Int]();
-    _ <- Process.send[String](text, Message.wrap[String]("skip"));
-    _ <- Process.send[Int](number, Message.wrap[Int](7));
-    _ <- Process.send[String](text, Message.wrap[String]("take"));
+    _ <- text.send(Message.wrap[String]("skip"));
+    _ <- number.send(Message.wrap[Int](7));
+    _ <- text.send(Message.wrap[String]("take"));
     let selected = Process.receive_where[String]((value: String) -> matches_after_yield(value));
     let other = Process.receive[Int]();
     let skipped = Process.receive[String]();
-    Message.unwrap[String](selected) == "take"
-        and Message.unwrap[Int](other) == 7
-        and Message.unwrap[String](skipped) == "skip".
+    selected.unwrap() == "take" and other.unwrap() == 7 and skipped.unwrap() == "skip".
 
 @test
 pub selective_receive_waits_for_a_later_match(): Bool ->
     let worker = Process.entry[Request](811).spawn();
     let me = Process.current[Int]();
-    _ <- Process.send[Int](me, Message.wrap[Int](1));
-    _ <- Process.send[Request](worker, Message.wrap[Request]({reply: me, delay: 2, value: 41}));
+    _ <- me.send(Message.wrap[Int](1));
+    _ <- worker.send(Message.wrap[Request]({reply: me, delay: 2, value: 41}));
     let selected = Process.receive_where[Int]((value: Int) -> value == 42);
     let skipped = Process.receive[Int]();
-    Message.unwrap[Int](selected) == 42 and Message.unwrap[Int](skipped) == 1.
+    selected.unwrap() == 42 and skipped.unwrap() == 1.

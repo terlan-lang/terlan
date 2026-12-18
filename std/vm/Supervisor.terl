@@ -134,7 +134,7 @@ pub struct SupervisorSnapshot {
 /**
  * Admits and starts an image entry in the calling actor's supervision tree.
  * Names are local to that owner. Time policies use monotonic VM clock ticks.
- * Ordinary Process.spawn remains unsupervised.
+ * Ordinary `entry.spawn()` remains unsupervised.
  */
 @target.vm {process_mailbox: true}
 @compiler.native {std.vm.supervisor.start_child}

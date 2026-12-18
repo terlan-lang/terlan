@@ -19,7 +19,7 @@ pub store(): Result[Persistence[Inventory], SupervisorError] ->
     policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
 
 pub spawn_731(): Unit ->
-    let parent = Message.unwrap[Process[Int]](Process.receive[Process[Int]]());
+    let parent = Process.receive[Process[Int]]().unwrap();
     let state = Inventory {units: 41, bins: [{3, "ready"}]};
     let committed =
         (when {
@@ -30,11 +30,11 @@ pub spawn_731(): Unit ->
             _ -> 0
         };
         41);
-    _ <- Process.send[Int](parent, Message.wrap[Int](committed));
-    Process.fail(Process.exit_reason(7)).
+    _ <- parent.send(Message.wrap[Int](committed));
+    Process.exit_reason(7).fail().
 
 pub spawn_732(): Unit ->
-    let parent = Message.unwrap[Process[Int]](Process.receive[Process[Int]]());
+    let parent = Process.receive[Process[Int]]().unwrap();
     let restored =
         (when {
             Ok(binding) <- store();
@@ -51,7 +51,7 @@ pub spawn_732(): Unit ->
                 and status == "ready" -> snapshot.state.units;
             _ -> 0
         });
-    _ <- Process.send[Int](parent, Message.wrap[Int](restored));
+    _ <- parent.send(Message.wrap[Int](restored));
     _ <- Process.receive[Process[Int]]();
     Unit.
 
@@ -69,22 +69,22 @@ pub restart(path: String): Bool ->
         );
     let recovery = Supervisor.recovery[Process[Int]](path, "Stock", 2, Process.entry[Process[Int]](732));
     when {
-        Ok(first) <- Supervisor.start_persistent_child[Process[Int]](policy, spec, recovery)
+        Ok(first) <- policy.start_persistent_child(spec, recovery)
     } else {
         _ -> false
     };
     let parent = Process.current[Int]();
-    _ <- Process.send[Process[Int]](first, Message.wrap[Process[Int]](parent));
-    let committed = Message.unwrap[Int](Process.receive[Int]());
+    _ <- first.send(Message.wrap[Process[Int]](parent));
+    let committed = Process.receive[Int]().unwrap();
     when {
-        Ok(next) <- Supervisor.current_child[Process[Int]](policy, spec)
+        Ok(next) <- policy.current_child(spec)
     } else {
         _ -> false
     };
-    _ <- Process.send[Process[Int]](next, Message.wrap[Process[Int]](parent));
-    let restored = Message.unwrap[Int](Process.receive[Int]());
+    _ <- next.send(Message.wrap[Process[Int]](parent));
+    let restored = Process.receive[Int]().unwrap();
     when {
-        Ok(_) <- Supervisor.stop_child[Process[Int]](policy, spec)
+        Ok(_) <- policy.stop_child(spec)
     } else {
         _ -> false
     };

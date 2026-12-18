@@ -40,11 +40,11 @@ struct SendRequest[T] {
 
 receive_value[T](_witness: List[T]): T ->
     let message = Process.receive[T]();
-    Message.unwrap[T](message).
+    message.unwrap().
 
 send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
     let message = Message.wrap[T](request.value);
-    Process.send[T](request.process, message).
+    request.process.send(message).
 
 /**
  * Builds a typed task handle for a statically spawned task entry.
@@ -105,7 +105,7 @@ pub (task: Task[T]) cancel[T](): Unit ->
 pub (task: Task[T]) monitor[T](): Unit ->
     case task {
         {TaskTag, process, _witness} ->
-            let _monitor = Process.monitor[TaskCommand[T]](process);
+            let _monitor = process.monitor();
             Unit
     }.
 
@@ -115,7 +115,7 @@ pub (task: Task[T]) monitor[T](): Unit ->
 @target.vm {process_mailbox: true}
 pub (task: Task[T]) relate_peer[T](): Unit ->
     case task {
-        {TaskTag, process, _witness} -> Process.link[TaskCommand[T]](process)
+        {TaskTag, process, _witness} -> process.link()
     }.
 
 /**

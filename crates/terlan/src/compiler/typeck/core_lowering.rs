@@ -10,6 +10,8 @@ mod default_arguments;
 #[path = "core_lowering/implementation_dependencies.rs"]
 mod implementation_dependencies;
 mod imported_atoms;
+mod imported_callee;
+use imported_callee::imported_callee;
 mod imported_nominals;
 #[path = "core_lowering/native_declarations.rs"]
 mod native_declarations;
@@ -554,42 +556,21 @@ fn canonicalize_core_expr_selected_function_imports(
     imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
     bound: &std::collections::HashSet<String>,
 ) {
-    if expr.kind == SyntaxExprKind::FieldAccess {
-        if let (Some(base), Some(field)) = (expr.children.first(), expr.text.as_deref()) {
-            if matches!(base.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {
-                if let Some(alias) = base.text.as_deref().filter(|alias| !bound.contains(*alias)) {
-                    if let Some(targets) = imports.get(&format!("{alias}.{field}")) {
-                        let selected = super::checked_receiver_calls::member_arity(expr);
-                        let mut candidates = targets
-                            .iter()
-                            .filter(|target| selected.is_none() || target.arity == selected);
-                        if let (Some(target), None) = (candidates.next(), candidates.next()) {
-                            if let Some(arity) = target.arity {
-                                expr.kind = SyntaxExprKind::RemoteFunRef;
-                                expr.remote = Some(target.module.clone());
-                                expr.text = Some(target.function.clone());
-                                expr.arity = arity;
-                                expr.children.clear();
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if expr.kind == SyntaxExprKind::Var {
-        if let Some(local_name) = expr.text.as_deref() {
-            if !bound.contains(local_name) {
-                if let Some([target]) = imports.get(local_name).map(Vec::as_slice) {
-                    if let Some(arity) = target.arity {
-                        expr.kind = SyntaxExprKind::RemoteFunRef;
-                        expr.remote = Some(target.module.clone());
-                        expr.text = Some(target.function.clone());
-                        expr.arity = arity;
-                    }
-                }
-            }
-        }
+    canonicalize_imports_at_site(expr, imports, bound, None);
+}
+
+fn canonicalize_imports_at_site(
+    expr: &mut SyntaxExprOutput,
+    imports: &HashMap<String, Vec<ImportedFunctionTarget>>,
+    bound: &std::collections::HashSet<String>,
+    invoked_arity: Option<usize>,
+) {
+    if let Some((target, arity)) = imported_callee(expr, imports, bound, invoked_arity) {
+        expr.kind = SyntaxExprKind::RemoteFunRef;
+        expr.remote = Some(target.module.clone());
+        expr.text = Some(target.function.clone());
+        expr.arity = arity;
+        expr.children.clear();
     }
     if expr.kind == SyntaxExprKind::Let {
         let mut success_bound = bound.clone();
@@ -675,7 +656,8 @@ fn canonicalize_core_expr_selected_function_imports(
         {
             continue;
         }
-        canonicalize_core_expr_selected_function_imports(child, imports, bound);
+        let arity = (expr.kind == SyntaxExprKind::Call && index == 0).then_some(expr.arity);
+        canonicalize_imports_at_site(child, imports, bound, arity);
     }
     for guard in expr.let_guards.iter_mut().flatten() {
         canonicalize_core_expr_selected_function_imports(guard, imports, bound);

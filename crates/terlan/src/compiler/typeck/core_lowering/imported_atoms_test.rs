@@ -171,3 +171,41 @@ fn singleton_aliases_follow_each_resolved_selection() {
         );
     }
 }
+
+#[test]
+fn selected_singleton_method_keeps_its_receiver_even_when_renamed() {
+    let provider = r#"module provider.
+pub type On.
+pub type Off.
+pub type Mode = On | Off.
+pub (mode: Mode) accepts(n: Int): Bool -> mode == On and n > 0.
+pub (mode: Mode) enabled(): Bool -> mode == On.
+"#;
+    for (import, value) in [("On", "On"), ("On as Active", "Active")] {
+        let core = lower_with_provider(
+            &format!("module consumer.\nimport provider.{{{import}}}.\npub test(): Bool -> {value}.accepts(3).\npub active(): Bool -> {value}.enabled().\n"),
+            provider,
+        );
+        for (name, method, args) in [
+            (
+                "test",
+                "accepts",
+                vec![CoreExpr::Atom("on".into()), CoreExpr::Int(3)],
+            ),
+            ("active", "enabled", vec![CoreExpr::Atom("on".into())]),
+        ] {
+            let function = core.functions.iter().find(|f| f.name == name).unwrap();
+            let body = &function.clauses[0].body.core_expr;
+            let Some(CoreExpr::RemoteCall {
+                function,
+                args: actual,
+                ..
+            }) = body
+            else {
+                panic!("expected {method} receiver call, got {body:?}");
+            };
+            assert_eq!(function, method);
+            assert_eq!(actual, &args);
+        }
+    }
+}

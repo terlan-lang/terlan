@@ -65,11 +65,11 @@ struct ReplyRequest[T] {
 
 receive_value[T](_witness: List[T]): T ->
     let message = Process.receive[T]();
-    Message.unwrap[T](message).
+    message.unwrap().
 
 send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
     let message = Message.wrap[T](request.value);
-    Process.send[T](request.process, message).
+    request.process.send(message).
 
 send_reply_value[T](request: ReplyRequest[T]): Unit ->
     let reply = GenServerReply(request.request_id, request.value);
@@ -78,7 +78,7 @@ send_reply_value[T](request: ReplyRequest[T]): Unit ->
 /**
  * Builds a source-owned service handle after initialization succeeds.
  *
- * The caller creates the statically known entry with `Process.spawn`; this
+ * The caller creates the statically known entry with `entry.spawn()`; this
  * function owns only GenServer policy and never invokes framework magic.
  */
 @target.vm {process_mailbox: true}
@@ -152,7 +152,7 @@ pub (server: ServerRef[Value]) stop[Value](request_id: Int): Value ->
  */
 @target.vm {process_mailbox: true}
 pub timeout(ticks: Int): Unit ->
-    Process.sleep(Process.timer(ticks)).
+    Process.timer(ticks).sleep().
 
 /**
  * Thin policy wrapper for VM-owned symmetric links.
@@ -160,7 +160,7 @@ pub timeout(ticks: Int): Unit ->
 @target.vm {process_mailbox: true}
 pub (server: ServerRef[Value]) relate_peer[Value](): Unit ->
     case server {
-        {GenServerTag, process, _witness} -> Process.link[GenServerCommand[Value]](process)
+        {GenServerTag, process, _witness} -> process.link()
     }.
 
 /**
@@ -170,7 +170,7 @@ pub (server: ServerRef[Value]) relate_peer[Value](): Unit ->
 pub (server: ServerRef[Value]) monitor[Value](): Unit ->
     case server {
         {GenServerTag, process, _witness} ->
-            let _monitor = Process.monitor[GenServerCommand[Value]](process);
+            let _monitor = process.monitor();
             Unit
     }.
 
@@ -180,7 +180,7 @@ pub (server: ServerRef[Value]) monitor[Value](): Unit ->
 @target.vm {process_mailbox: true}
 pub (server: ServerRef[Value]) cancel[Value](): Unit ->
     case server {
-        {GenServerTag, process, _witness} -> Process.cancel[GenServerCommand[Value]](process)
+        {GenServerTag, process, _witness} -> process.cancel()
     }.
 
 pub serve_state[Value](state: Value): Unit ->

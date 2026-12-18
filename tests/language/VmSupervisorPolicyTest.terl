@@ -1,22 +1,22 @@
 module tests.language.VmSupervisorPolicyTest.
 
 import std.test.Test.{assert_equal}.
-import std.vm.Supervisor.{OneForAll, OneForOne, Permanent, RestForOne, Temporary, Transient, restart_backoff, selects_child, should_restart, shutdown_expired, within_intensity}.
+import std.vm.Supervisor.{OneForAll, OneForOne, Permanent, RestForOne, Temporary, Transient, restart_backoff, shutdown_expired, within_intensity}.
 
 @test
 pub restart_strategies_select_ordered_children(): Bool ->
-    assert_equal(true, selects_child(OneForOne, 2, 2))
-        and assert_equal(false, selects_child(OneForOne, 2, 3))
-        and assert_equal(true, selects_child(OneForAll, 2, 1))
-        and assert_equal(false, selects_child(RestForOne, 2, 1))
-        and assert_equal(true, selects_child(RestForOne, 2, 3)).
+    assert_equal(true, OneForOne.selects_child(2, 2))
+        and assert_equal(false, OneForOne.selects_child(2, 3))
+        and assert_equal(true, OneForAll.selects_child(2, 1))
+        and assert_equal(false, RestForOne.selects_child(2, 1))
+        and assert_equal(true, RestForOne.selects_child(2, 3)).
 
 @test
 pub restart_classes_and_intensity_are_explicit_policy(): Bool ->
-    assert_equal(true, should_restart(Permanent, false))
-        and assert_equal(false, should_restart(Transient, false))
-        and assert_equal(true, should_restart(Transient, true))
-        and assert_equal(false, should_restart(Temporary, true))
+    assert_equal(true, Permanent.should_restart(false))
+        and assert_equal(false, Transient.should_restart(false))
+        and assert_equal(true, Transient.should_restart(true))
+        and assert_equal(false, Temporary.should_restart(true))
         and assert_equal(true, within_intensity(2, 3))
         and assert_equal(false, within_intensity(3, 3)).
 

@@ -12,20 +12,20 @@ pub spawn_41(): Unit ->
 
 pub start_task(): Task[Int] ->
     let entry = Process.entry[TaskCommand[Int]](41);
-    let process = Process.spawn[TaskCommand[Int]](entry);
+    let process = entry.spawn();
     Task.start[Int](process, 0).
 
 @test
 pub result_returns_the_completed_value(): Bool ->
     let task = start_task();
-    let value = Task.result[Int](task, 1);
-    let _cancelled = Task.cancel[Int](task);
+    let value = task.result(1);
+    let _cancelled = task.cancel();
     assert_equal(42, value).
 
 @test
 pub monitored_linked_task_returns_its_result(): Bool ->
     let entry = Process.entry[TaskCommand[Int]](41);
-    let process = Process.spawn[TaskCommand[Int]](entry);
+    let process = entry.spawn();
     let task = Task.make_task[Int](process, 0);
     let _monitored = task.monitor();
     let _linked = task.relate_peer();
@@ -38,16 +38,16 @@ pub await_reply_skips_a_stale_request_id(): Bool ->
     let owner = Process.current[TaskReply[Int]]();
     let stale = Message.wrap[TaskReply[Int]](TaskReply(1, 13));
     let current = Message.wrap[TaskReply[Int]](TaskReply(2, 42));
-    let _first = Process.send[TaskReply[Int]](owner, stale);
-    let _second = Process.send[TaskReply[Int]](owner, current);
+    let _first = owner.send(stale);
+    let _second = owner.send(current);
     assert_equal(42, Task.await_reply[Int](2, 0)).
 
 @test
 pub repeated_results_are_correlated_before_cancel(): Bool ->
     let task = start_task();
-    let first = Task.result[Int](task, 1);
-    let second = Task.result[Int](task, 2);
-    let _cancelled = Task.cancel[Int](task);
+    let first = task.result(1);
+    let second = task.result(2);
+    let _cancelled = task.cancel();
     assert_equal(42, first) and assert_equal(42, second).
 
 @test

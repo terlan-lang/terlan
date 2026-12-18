@@ -50,11 +50,11 @@ struct ReplyRequest[T] {
 
 receive_value[T](_witness: List[T]): T ->
     let message = Process.receive[T]();
-    Message.unwrap[T](message).
+    message.unwrap().
 
 send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
     let message = Message.wrap[T](request.value);
-    Process.send[T](request.process, message).
+    request.process.send(message).
 
 send_reply_value[T](request: ReplyRequest[T]): Unit ->
     let reply = AgentReply(request.request_id, request.value);

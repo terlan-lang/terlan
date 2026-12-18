@@ -214,7 +214,7 @@ select_message[T](actor: Process[T], predicate: (T) -> Bool, cursor: Int): Messa
     let id = next_message_id[T](actor, cursor);
     let candidate = inspect_message[T](actor, id);
     if {
-        predicate(Message.unwrap[T](candidate)) -> accept_message[T](actor, id);
+        predicate(candidate.unwrap()) -> accept_message[T](actor, id);
         _ -> select_message[T](actor, predicate, id)
     }.
 
