@@ -68,28 +68,6 @@ pub trait Supervised[P] {
 }.
 
 /**
- * Builds one source-owned policy value; the VM owns its mutable graph.
- */
-@target.vm {process_mailbox: true}
-pub root(name: Int, strategy: RestartStrategy, restart_limit: Int, restart_window: Int): Supervisor ->
-    Supervisor(name, strategy, restart_limit, restart_window).
-
-/**
- * Builds a typed child declaration without exposing a host tuple protocol.
- */
-@target.vm {process_mailbox: true}
-pub child_spec[P](
-    id: Int,
-    value: P,
-    restart_class: RestartClass,
-    order: Int,
-    initial_backoff: Int,
-    maximum_backoff: Int,
-    shutdown_timeout: Int,
-): ChildSpec[P] ->
-    ChildSpec(id, value, restart_class, order, initial_backoff, maximum_backoff, shutdown_timeout).
-
-/**
  * A rejected admission, lookup, persistence, or shutdown operation.
  */
 pub struct SupervisorError {
@@ -173,12 +151,6 @@ pub type Recovery[T] =
           version: Int,
           restore_entry: Entry[T]
       }.
-
-/**
- * Builds the durable store and recovery-entry binding for one child.
- */
-pub recovery[T](path: String, schema: String, version: Int, restore_entry: Entry[T]): Recovery[T] ->
-    Recovery(path, schema, version, restore_entry).
 
 /**
  * Registers a durable child with distinct initial and recovery entry points.

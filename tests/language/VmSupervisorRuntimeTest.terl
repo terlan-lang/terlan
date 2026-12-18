@@ -4,7 +4,7 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.vm.Process.{ActorMessage, Entry, Process}.
-import std.vm.Supervisor.{OneForAll, OneForOne, Permanent, RecoveryState, RestForOne, RestartStrategy, Temporary, Transient}.
+import std.vm.Supervisor.{ChildSpec, OneForAll, OneForOne, Permanent, Recovery, RecoveryState, RestForOne, RestartStrategy, Supervisor, Temporary, Transient}.
 import std.vm.{Bytes, Message, Process, Supervisor}.
 
 /**
@@ -53,18 +53,9 @@ pub replay_counter(state: RecoveryState): Int ->
     }.
 
 pub durable_restart(path: String): Bool ->
-    let root = Supervisor.root(701, OneForOne, 3, 100);
-    let spec =
-        Supervisor.child_spec[Entry[Process[Int]]](
-            1,
-            Process.entry[Process[Int]](701),
-            Permanent,
-            0,
-            0,
-            0,
-            0,
-        );
-    let recovery = Supervisor.recovery[Process[Int]](path, "Counter", 1, Process.entry[Process[Int]](702));
+    let root = Supervisor(701, OneForOne, 3, 100);
+    let spec = ChildSpec(1, Process.entry[Process[Int]](701), Permanent, 0, 0, 0, 0);
+    let recovery = Recovery(path, "Counter", 1, Process.entry[Process[Int]](702));
     case root.start_persistent_child(spec, recovery) {
         Ok(original) ->
             let parent = Process.current[Int]();
@@ -121,8 +112,8 @@ pub spawn_703(): Unit ->
 
 @test
 pub supervision_enforces_restart_intensity(): Bool ->
-    let root = Supervisor.root(703, OneForOne, 2, 100);
-    let spec = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](703), Permanent, 0, 0, 0, 0);
+    let root = Supervisor(703, OneForOne, 2, 100);
+    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 0, 0, 0);
     when {
         Ok(_) <- root.start_child(spec);
         Ok(snapshot) <- root.snapshot()
@@ -139,9 +130,9 @@ pub spawn_704(): Unit ->
 
 @test
 pub restart_classes_control_actual_process_exits(): Bool ->
-    let root = Supervisor.root(704, OneForOne, 2, 100);
-    let normal = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](704), Transient, 0, 0, 0, 0);
-    let failed = Supervisor.child_spec[Entry[Int]](2, Process.entry[Int](703), Temporary, 1, 0, 0, 0);
+    let root = Supervisor(704, OneForOne, 2, 100);
+    let normal = ChildSpec(1, Process.entry[Int](704), Transient, 0, 0, 0, 0);
+    let failed = ChildSpec(2, Process.entry[Int](703), Temporary, 1, 0, 0, 0);
     _ <- root.start_child(normal);
     _ <- root.start_child(failed);
     when {
@@ -164,10 +155,10 @@ pub spawn_705(): Unit ->
     Unit.
 
 pub group_restarts(strategy: RestartStrategy, expected: Int): Bool ->
-    let root = Supervisor.root(705, strategy, 3, 100);
-    let last = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](705), Permanent, 2, 0, 0, 0);
-    let first = Supervisor.child_spec[Entry[Int]](2, Process.entry[Int](705), Permanent, 0, 0, 0, 0);
-    let middle = Supervisor.child_spec[Entry[Int]](3, Process.entry[Int](705), Permanent, 1, 0, 0, 0);
+    let root = Supervisor(705, strategy, 3, 100);
+    let last = ChildSpec(1, Process.entry[Int](705), Permanent, 2, 0, 0, 0);
+    let first = ChildSpec(2, Process.entry[Int](705), Permanent, 0, 0, 0, 0);
+    let middle = ChildSpec(3, Process.entry[Int](705), Permanent, 1, 0, 0, 0);
     when {
         Ok(old_last) <- root.start_child(last);
         Ok(old_first) <- root.start_child(first);
@@ -202,8 +193,8 @@ pub rest_for_one_uses_declaration_order(): Bool ->
 
 @test
 pub backoff_defers_replacement_until_the_vm_deadline(): Bool ->
-    let root = Supervisor.root(706, OneForOne, 1, 100);
-    let spec = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
+    let root = Supervisor(706, OneForOne, 1, 100);
+    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
     when {
         Ok(_) <- root.start_child(spec);
         Ok(before) <- root.snapshot();
@@ -227,8 +218,8 @@ pub backoff_defers_replacement_until_the_vm_deadline(): Bool ->
 
 @test
 pub stopping_during_backoff_prevents_a_replacement(): Bool ->
-    let root = Supervisor.root(707, OneForOne, 3, 100);
-    let spec = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
+    let root = Supervisor(707, OneForOne, 3, 100);
+    let spec = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 2, 8, 0);
     when {
         Ok(_) <- root.start_child(spec);
         Ok(_) <- root.stop_child(spec)
@@ -252,8 +243,8 @@ pub stopping_during_backoff_prevents_a_replacement(): Bool ->
  */
 @test
 pub shutdown_stops_a_blocked_child_by_the_deadline(): Bool ->
-    let root = Supervisor.root(708, OneForOne, 3, 100);
-    let spec = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](705), Permanent, 0, 0, 0, 2);
+    let root = Supervisor(708, OneForOne, 3, 100);
+    let spec = ChildSpec(1, Process.entry[Int](705), Permanent, 0, 0, 0, 2);
     when {
         Ok(_) <- root.start_child(spec);
         Ok(before) <- root.snapshot();
@@ -281,9 +272,9 @@ pub shutdown_stops_a_blocked_child_by_the_deadline(): Bool ->
 
 @test
 pub intensity_exhaustion_cancels_other_pending_restarts(): Bool ->
-    let root = Supervisor.root(709, OneForOne, 1, 100);
-    let first = Supervisor.child_spec[Entry[Int]](1, Process.entry[Int](703), Permanent, 0, 3, 8, 0);
-    let second = Supervisor.child_spec[Entry[Int]](2, Process.entry[Int](703), Permanent, 1, 3, 8, 0);
+    let root = Supervisor(709, OneForOne, 1, 100);
+    let first = ChildSpec(1, Process.entry[Int](703), Permanent, 0, 3, 8, 0);
+    let second = ChildSpec(2, Process.entry[Int](703), Permanent, 1, 3, 8, 0);
     when {
         Ok(_) <- root.start_child(first);
         Ok(_) <- root.start_child(second)

@@ -68,9 +68,6 @@ pub start[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
     let _sent = send_value(SendRequest {process: process, value: command});
     agent.
 
-pub make_agent[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
-    Agent(process, initial).
-
 @target.vm {process_mailbox: true}
 pub serve[T](witness: T): Unit ->
     let command = receive_value(List[AgentCommand[T]]());

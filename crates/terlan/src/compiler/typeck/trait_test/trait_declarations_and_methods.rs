@@ -767,13 +767,11 @@ pub(super) fn syntax_output_accepts_std_vm_gen_server_source_policy() {
         "\
 module vm_gen_server_source_policy.\n\
 \n\
-import std.vm.GenServer.{CallReply, init_succeeded}.\n\
+import std.vm.GenServer.{CallReply}.\n\
 \n\
 pub transition(state: Int, request: Int): CallReply[Int, Int] ->\n\
     CallReply(request, state).\n\
 \n\
-pub initialized(): Bool ->\n\
-    init_succeeded(true).\n\
 ",
         "std/vm/GenServer.terl",
     );

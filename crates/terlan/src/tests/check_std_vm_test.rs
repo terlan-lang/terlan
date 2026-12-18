@@ -144,38 +144,23 @@ pub queue_update(agent: Agent[Int]): Int ->\n\
     assert!(manifest_text.contains(r#""name":"core","status":"ok""#));
 }
 
-/// Verifies VM GenServer contracts pass the check pipeline.
-///
-/// Inputs:
-/// - A temporary Terlan module importing `std.vm.GenServer` and implementing
-///   `GenServer[...]` without a `terminate` method.
-///
-/// Output:
-/// - Test assertion only; `terlc check --emit-phase-manifest` must succeed
-///   with parse, resolve, typecheck, and CoreIR phases complete.
-///
-/// Transformation:
-/// - Runs the public command path and confirms generated `.typi` default
-///   method markers remain visible to typechecking under the VM profile.
+/// Checks construction of a generic reply through the public compiler command.
 #[test]
-fn run_check_single_file_accepts_vm_gen_server_default_terminate_before_runtime_execution() {
-    let dir = make_temp_dir("check_single_file_vm_gen_server_default_terminate_rejected");
-    let source = dir.join("vm_gen_server_default_terminate.terl");
+fn run_check_single_file_accepts_vm_gen_server_call_reply_before_runtime_execution() {
+    let dir = make_temp_dir("check_single_file_vm_gen_server_call_reply_rejected");
+    let source = dir.join("vm_gen_server_call_reply.terl");
     fs::write(
         &source,
         "\
-module vm_gen_server_default_terminate.\n\
+module vm_gen_server_call_reply.\n\
 \n\
-import std.vm.GenServer.{CallReply, init_succeeded}.\n\
+import std.vm.GenServer.{CallReply}.\n\
 \n\
 pub transition(state: Int, request: Int): CallReply[Int, Int] ->\n\
-    CallReply(state, request).\n\
-\n\
-pub init_ok(): Bool ->\n\
-    init_succeeded(true).\n",
+    CallReply(state, request).\n",
     )
     .expect("write VM GenServer source");
-    let manifest = dir.join("vm_gen_server_default_terminate.phase-manifest.json");
+    let manifest = dir.join("vm_gen_server_call_reply.phase-manifest.json");
 
     let exit = commands::check::run(
         CliCommand {
@@ -201,14 +186,14 @@ pub init_ok(): Bool ->\n\
 ///
 /// Inputs:
 /// - A temporary Terlan module importing `std.vm.GenServer` and calling
-///   `GenServer.start(server)`.
+///   `ServerRef(process, 0)`.
 ///
 /// Output:
 /// - Test assertion only; `terlc check --emit-phase-manifest` must succeed
 ///   with parse, resolve, typecheck, and CoreIR phases complete.
 ///
 /// Transformation:
-/// - Runs the public command path and confirms GenServer process startup is a
+/// - Runs the public command path and confirms GenServer handle construction is a
 ///   valid source-level VM operation before runtime execution.
 #[test]
 fn run_check_single_file_accepts_vm_gen_server_operation_before_runtime_execution() {
@@ -219,12 +204,11 @@ fn run_check_single_file_accepts_vm_gen_server_operation_before_runtime_executio
         "\
 module vm_gen_server_operation.\n\
 \n\
-import std.vm.GenServer.{start}.\n\
 import std.vm.GenServer.{GenServerCommand, ServerRef}.\n\
 import std.vm.Process.Process.\n\
 \n\
 pub start_server(process: Process[GenServerCommand[Int]]): ServerRef[Int] ->\n\
-    start[Int](process, 0).\n",
+    ServerRef(process, 0).\n",
     )
     .expect("write VM GenServer operation source");
     let manifest = dir.join("vm_gen_server_operation.phase-manifest.json");
@@ -253,7 +237,7 @@ pub start_server(process: Process[GenServerCommand[Int]]): ServerRef[Int] ->\n\
 ///
 /// Inputs:
 /// - A temporary Terlan module importing `std.vm.Task` and calling
-///   `Task.start(() -> 1)` in a function body.
+///   `Task(process, 0)` in a function body.
 ///
 /// Output:
 /// - Test assertion only; `terlc check --emit-phase-manifest` must succeed
@@ -271,12 +255,11 @@ fn run_check_single_file_accepts_vm_task_operation_before_runtime_execution() {
         "\
 module vm_task_operation.\n\
 \n\
-import std.vm.Task.\n\
 import std.vm.Process.Process.\n\
 import std.vm.Task.{Task, TaskCommand}.\n\
 \n\
 pub start_work(process: Process[TaskCommand[Int]]): Task[Int] ->\n\
-    Task.start[Int](process, 0).\n",
+    Task(process, 0).\n",
     )
     .expect("write VM Task operation source");
     let manifest = dir.join("vm_task_operation.phase-manifest.json");

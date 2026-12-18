@@ -434,7 +434,7 @@ std.vm.Scheduler.update_load	std/vm/SchedulerTest.terl	least_connections_uses_lo
 std.vm.Scheduler.request_migration	std/vm/SchedulerTest.terl	migration_plan_commits_in_order
 std.vm.Scheduler.advance_migration	std/vm/SchedulerTest.terl	migration_plan_commits_in_order
 std.vm.Scheduler.events_after	std/vm/SchedulerTest.terl	placement_preserves_original_plan_and_event_replay
-std.vm.Task.start	std/vm/TaskTest.terl	result_returns_the_completed_value
+std.vm.Task.Task	std/vm/TaskTest.terl	result_returns_the_completed_value
 std.vm.Task.result	std/vm/TaskTest.terl	result_returns_the_completed_value
 std.vm.Task.cancel	std/vm/TaskTest.terl	repeated_results_are_correlated_before_cancel
 std.core.Ordering.Comparison.lt	std/core/OrderingTest.terl	less_is_lt

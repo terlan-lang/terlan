@@ -22,7 +22,7 @@ pub spawn_37(): Unit ->
     Agent.serve[Int](0).
 
 pub spawn_38(): Unit ->
-    GenServer.serve[Int](0).
+    GenServer.serve[Int](73).
 
 pub spawn_39(): Unit ->
     Task.serve[Int](42).
@@ -71,11 +71,9 @@ pub agent_service_orders_state_and_preserves_pending_replies(): Bool ->
 
 @test
 pub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): Bool ->
-    let rejected = not GenServer.init_succeeded(false);
-    let accepted = GenServer.init_succeeded(true);
     let entry = Process.entry[GenServerCommand[Int]](38);
     let process = entry.spawn();
-    let server = GenServer.start[Int](process, 0);
+    let server = ServerRef(process, 0);
     let _monitored = server.monitor();
     let _linked = server.relate_peer();
     let reply_to = Process.current[GenServerReply[Int]]();
@@ -87,9 +85,7 @@ pub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): B
     let _timeout = GenServer.timeout(1);
     let after_cast = server.call(2, 21);
     let final_state = server.stop(3);
-    rejected
-        and accepted
-        and assert_equal(0, initial)
+    assert_equal(73, initial)
         and assert_equal(43, queued)
         and assert_equal(20, after_cast)
         and assert_equal(21, final_state).
@@ -98,7 +94,7 @@ pub gen_server_init_call_cast_timeout_terminate_and_policy_wrappers_execute(): B
 pub task_result_monitor_and_cancel_execute_from_terlan(): Bool ->
     let entry = Process.entry[TaskCommand[Int]](39);
     let process = entry.spawn();
-    let task = Task.start[Int](process, 0);
+    let task = Task(process, 0);
     let _monitored = task.monitor();
     let value = task.result(1);
     let _cancelled = task.cancel();

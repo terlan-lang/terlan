@@ -6,7 +6,7 @@ import std.core.Result.
 import std.core.Result.{Ok}.
 import std.io.Directory.
 import std.vm.Process.{ActorMessage, Entry, Process}.
-import std.vm.Supervisor.{OneForOne, Permanent, Persistence, SupervisorError}.
+import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Persistence, Recovery, Supervisor, SupervisorError}.
 import std.vm.{Message, Process, Supervisor}.
 
 pub struct Inventory {
@@ -15,7 +15,7 @@ pub struct Inventory {
 }.
 
 pub store(): Result[Persistence[Inventory], SupervisorError] ->
-    let policy = Supervisor.root(731, OneForOne, 3, 100);
+    let policy = Supervisor(731, OneForOne, 3, 100);
     policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
 
 pub spawn_731(): Unit ->
@@ -56,18 +56,9 @@ pub spawn_732(): Unit ->
     Unit.
 
 pub restart(path: String): Bool ->
-    let policy = Supervisor.root(731, OneForOne, 3, 100);
-    let spec =
-        Supervisor.child_spec[Entry[Process[Int]]](
-            1,
-            Process.entry[Process[Int]](731),
-            Permanent,
-            0,
-            0,
-            0,
-            0,
-        );
-    let recovery = Supervisor.recovery[Process[Int]](path, "Stock", 2, Process.entry[Process[Int]](732));
+    let policy = Supervisor(731, OneForOne, 3, 100);
+    let spec = ChildSpec(1, Process.entry[Process[Int]](731), Permanent, 0, 0, 0, 0);
+    let recovery = Recovery(path, "Stock", 2, Process.entry[Process[Int]](732));
     when {
         Ok(first) <- policy.start_persistent_child(spec, recovery)
     } else {

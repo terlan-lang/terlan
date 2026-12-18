@@ -76,28 +76,6 @@ send_reply_value[T](request: ReplyRequest[T]): Unit ->
     send_value(SendRequest {process: request.reply_to, value: reply}).
 
 /**
- * Builds a source-owned service handle after initialization succeeds.
- *
- * The caller creates the statically known entry with `entry.spawn()`; this
- * function owns only GenServer policy and never invokes framework magic.
- */
-@target.vm {process_mailbox: true}
-pub start[Value](process: std.vm.Process[GenServerCommand[Value]], witness: Value): ServerRef[Value] ->
-    ServerRef(process, witness).
-
-/**
- * Converts a callback's initialization outcome into explicit service policy.
- */
-pub init_succeeded(init_ok: Bool): Bool ->
-    init_ok.
-
-pub make_ref[Value](
-    process: std.vm.Process[GenServerCommand[Value]],
-    witness: Value,
-): ServerRef[Value] ->
-    ServerRef(process, witness).
-
-/**
  * Runs a replacement-policy server loop.
  *
  * Calls reply with the prior state and install their request as the next

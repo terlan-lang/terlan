@@ -13,7 +13,7 @@ pub spawn_41(): Unit ->
 pub start_task(): Task[Int] ->
     let entry = Process.entry[TaskCommand[Int]](41);
     let process = entry.spawn();
-    Task.start[Int](process, 0).
+    Task(process, 0).
 
 @test
 pub result_returns_the_completed_value(): Bool ->
@@ -26,7 +26,7 @@ pub result_returns_the_completed_value(): Bool ->
 pub monitored_linked_task_returns_its_result(): Bool ->
     let entry = Process.entry[TaskCommand[Int]](41);
     let process = entry.spawn();
-    let task = Task.make_task[Int](process, 0);
+    let task = Task(process, 0);
     let _monitored = task.monitor();
     let _linked = task.relate_peer();
     let value = task.result(7);

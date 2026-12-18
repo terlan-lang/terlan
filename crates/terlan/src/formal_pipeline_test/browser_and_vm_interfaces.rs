@@ -341,19 +341,18 @@ fn embedded_std_interfaces_include_vm_contracts() {
     let supervisor = interfaces
         .get("std.vm.Supervisor")
         .expect("embedded VM supervisor interface");
-    assert!(supervisor.public_types.contains("Supervisor"));
-    assert!(supervisor.public_types.contains("ChildSpec"));
+    for (name, tag) in [
+        ("Supervisor", "supervisor"),
+        ("ChildSpec", "supervisor_child"),
+        ("Recovery", "supervisor_recovery"),
+    ] {
+        assert!(supervisor.public_types.contains(name));
+        assert!(supervisor.type_bodies[name][0].contains(&format!(r#"Atom["{tag}"]"#)));
+    }
     assert!(supervisor.public_types.contains("RestartStrategy"));
     assert!(supervisor.public_types.contains("RestartClass"));
-    assert!(supervisor
-        .functions
-        .contains_key(&("child_spec".to_string(), 7)));
-    let supervisor_root = supervisor
-        .functions
-        .get(&("root".to_string(), 4))
-        .expect("Supervisor.root source policy");
-    assert!(!supervisor_root.receiver_method);
-    assert!(!supervisor_root.receiver_mutable);
+    assert_eq!(supervisor.type_params["ChildSpec"], ["P"]);
+    assert_eq!(supervisor.type_params["Recovery"], ["T"]);
     let selects_child = supervisor
         .functions
         .get(&("selects_child".to_string(), 3))
@@ -368,7 +367,8 @@ fn embedded_std_interfaces_include_vm_contracts() {
     assert!(gen_server.public_types.contains("CallReply"));
     assert!(gen_server.public_types.contains("ServerRef"));
     assert!(gen_server.public_types.contains("GenServerCommand"));
-    assert!(gen_server.functions.contains_key(&("start".to_string(), 2)));
+    assert_eq!(gen_server.type_params["ServerRef"], ["Value"]);
+    assert!(gen_server.type_bodies["ServerRef"][0].contains("GenServerCommand[Value]"));
     let call = gen_server
         .functions
         .get(&("call".to_string(), 3))
@@ -435,7 +435,8 @@ fn embedded_std_interfaces_include_vm_contracts() {
         .expect("embedded VM Task interface");
     assert!(task.public_types.contains("Task"));
     assert!(task.public_types.contains("TaskCommand"));
-    assert!(task.functions.contains_key(&("start".to_string(), 2)));
+    assert_eq!(task.type_params["Task"], ["T"]);
+    assert!(task.type_bodies["Task"][0].contains("TaskCommand[T]"));
     let result = task
         .functions
         .get(&("result".to_string(), 2))

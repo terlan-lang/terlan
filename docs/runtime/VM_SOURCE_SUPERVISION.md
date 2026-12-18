@@ -1,11 +1,11 @@
 # Supervised processes from Terlan
 
 `Process.spawn` starts an ordinary unsupervised process. Use
-`std.vm.Supervisor.start_child[T](supervisor, spec)` to register an executable
+`supervisor.start_child(spec)` to register an executable
 `ChildSpec[Process.Entry[T]]` in the VM graph and start a supervised process.
 The result is `Result[Process[T], SupervisorError]`.
 
-`Supervisor.root` and `child_spec` build immutable declarations. Admission owns
+`Supervisor(...)` and `ChildSpec(...)` build immutable declarations. Admission owns
 the mutable graph. Supervisor names belong to the calling actor; reusing a name
 with a different policy fails. The owner’s exit terminates its supervised
 children and revokes pending restarts.

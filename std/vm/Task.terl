@@ -47,16 +47,6 @@ send_value[T: ActorMessage](request: SendRequest[T]): Unit ->
     request.process.send(message).
 
 /**
- * Builds a typed task handle for a statically spawned task entry.
- */
-@target.vm {process_mailbox: true}
-pub start[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T] ->
-    Task(process, witness).
-
-pub make_task[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T] ->
-    Task(process, witness).
-
-/**
  * Publishes a completed value until the owner reads or cancels the task.
  */
 @target.vm {process_mailbox: true}
