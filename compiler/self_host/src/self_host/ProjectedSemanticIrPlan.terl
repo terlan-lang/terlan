@@ -13,7 +13,7 @@ import self_host.ProjectedEmbeddedControlIrPlan.{EmbeddedBranchPlan}.
 import self_host.ProjectedEmbeddedGeneralControlIrPlan.{embedded_case_at, embedded_if_any_at, root_embedded_case_blocks, root_refutable_let_blocks}.
 import self_host.ProjectedEmbeddedIfIrPlan.{root_embedded_if_blocks}.
 import self_host.ProjectedExpressionIrPlan.{lower_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_or_dynamic, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, present_type, register, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
@@ -574,7 +574,7 @@ try_blocks_with_handlers(
             returned_result(body_blocks, body_plan.result),
             body_plan.result_type,
         );
-    let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+    let result_type = present_type(expression_type(node, facts, parameters));
     when {
         Some(success_plan) <-
             success_region(
@@ -1389,7 +1389,7 @@ lambda_function_plan(
                     receiver_command = false,
                     type_parameters = List[String](),
                     parameters = parameters,
-                    resolved_return_type = resolved_or_dynamic(expression.result_type),
+                    resolved_return_type = present_type(expression.result_type),
                     blocks = projected_function_blocks(
                         body,
                         "",

@@ -12,7 +12,7 @@ import self_host.ProjectedEmbeddedControlIrPlan.{EmbeddedBranchPlan}.
 import self_host.ProjectedEmbeddedGeneralControlIrPlan.{embedded_case_at, embedded_if_any_at, root_embedded_case_blocks, root_refutable_let_blocks}.
 import self_host.ProjectedEmbeddedIfIrPlan.{root_embedded_if_blocks}.
 import self_host.ProjectedExpressionIrPlan.{lower_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_or_dynamic, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.

@@ -4,7 +4,7 @@
 module self_host.ProjectedNestedControlIrPlan.
 
 import self_host.ProjectedExpressionIrPlan.{lower_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, concat_instructions, nested_if_result_type, node_size, pattern_parameters, register, resolved_or_dynamic, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, concat_instructions, nested_if_result_type, node_size, pattern_parameters, present_type, register, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
@@ -150,7 +150,7 @@ pub linear_binding(
                 "move",
                 some_string(pattern.text),
                 [source.result],
-                resolved_or_dynamic(source.result_type),
+                present_type(source.result_type),
             ),
         ];
         _ -> List[SemanticInstructionPlan]()

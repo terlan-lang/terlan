@@ -4,7 +4,7 @@
 module self_host.ProjectedEmbeddedControlIrPlan.
 
 import self_host.ProjectedExpressionIrPlan.{lower_expression, matching_plan_result_type}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, concat_blocks, concat_instructions, expression_type, node_size, pattern_parameters, register, resolved_or_dynamic, shallow_pattern_bindings, shallow_pattern_bindings_with_source, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, concat_blocks, concat_instructions, expression_type, node_size, pattern_parameters, present_type, register, shallow_pattern_bindings, shallow_pattern_bindings_with_source, shallow_pattern_operands, shallow_pattern_supported, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
 import self_host.ProjectedNestedControlIrPlan.{ExpressionNodePair, ExpressionNodeQuad, ExpressionNodeTriple, expression_node_pair, expression_node_quad, expression_node_triple, linear_binding}.
@@ -323,7 +323,7 @@ embedded_case_two_blocks(
         matching_plan_result_type(
             first_body_plan.result_type,
             second_body_plan.result_type,
-            resolved_or_dynamic(expression_type(node, facts, parameters)),
+            present_type(expression_type(node, facts, parameters)),
         );
     EmbeddedBranchPlan(
         [

@@ -1,7 +1,9 @@
 # gate	source
+type-resolution	compiler/self_host/src/self_host/ProjectedArrayIrPlanTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedArrayTypeMergeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedBindingRootTypeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedCallableArgumentTypecheckTest.terl
+type-resolution	compiler/self_host/src/self_host/ProjectedCanonicalIrPlanTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedCanonicalTypeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedComprehensionTypedCoreTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedDynamicCallTypeMergeTest.terl

@@ -694,45 +694,32 @@ pub register(node_id: Int): String ->
 pub indexed_label(prefix: String, index: Int): String ->
     String.append(prefix, Int.to_string(index)).
 
+/**
+ * A missing or empty fact cannot override a checked type for the same node.
+ * Keep explicit Dynamic distinct from the absence of a type.
+ */
+pub present_type(value: Option[String]): Option[String] ->
+    case value {
+        Some(name) where name != "" -> Some(name);
+        _ -> None
+    }.
+
 fact_type(byte_offset: Int, values: List[InferredTypeFact]): Option[String] ->
     case values {
         [] -> None;
-        [value | rest] -> select_fact_type(byte_offset, value, rest)
-    }.
-
-result_fact_type(
-    byte_offset: Int,
-    values: List[InferredTypeFact],
-    current: Option[String],
-): Option[String] ->
-    case values {
-        [] -> current;
         [value | rest] ->
-            if {
-                value.byte_offset == byte_offset and value.type_name != None -> value.type_name;
-                _ -> result_fact_type(byte_offset, rest, current)
+            case present_type(value.type_name) {
+                Some(name) where value.byte_offset == byte_offset -> Some(name);
+                _ -> fact_type(byte_offset, rest)
             }
-    }.
-
-select_fact_type(
-    byte_offset: Int,
-    value: InferredTypeFact,
-    rest: List[InferredTypeFact],
-): Option[String] ->
-    if {
-        value.byte_offset == byte_offset -> case value.type_name {
-            Some(name) -> Some(name);
-            None -> fact_type(byte_offset, rest)
-        };
-        _ -> fact_type(byte_offset, rest)
     }.
 
 fact_type_by_node(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
     case values {
         [] -> None;
         [value | rest] ->
-            if {
-                value.node_id == node_id and value.type_name != None -> value.type_name;
+            case present_type(value.type_name) {
+                Some(name) where value.node_id == node_id -> Some(name);
                 _ -> fact_type_by_node(node_id, rest)
             }
     }.
@@ -745,7 +732,7 @@ parameter_type(name: String, values: List[IrParameter]): Option[String] ->
 
 select_parameter_type(name: String, value: IrParameter, rest: List[IrParameter]): Option[String] ->
     if {
-        value.name == name -> Some(value.type_name);
+        value.name == name -> present_type(Some(value.type_name));
         _ -> parameter_type(name, rest)
     }.
 
@@ -754,12 +741,6 @@ pub some_string(value: String): Option[String] ->
 
 pub none_string(): Option[String] ->
     None.
-
-pub resolved_or_dynamic(value: Option[String]): Option[String] ->
-    case value {
-        Some(type_name) where type_name != "" -> Some(type_name);
-        _ -> Some("Dynamic")
-    }.
 
 last_expression_type(
     values: List[ProjectedExpressionNode],
@@ -778,8 +759,8 @@ pub expression_type(
     parameters: List[IrParameter],
 ): Option[String] ->
     if {
-        String.starts_with(node.text, "$type:") -> Some(String.utf8_slice(node.text, 6, String.byte_size(node.text) - 6));
-        node.kind == "dynamic-call" -> result_fact_type(node.start_byte, facts, None);
+        String.starts_with(node.text, "$type:") -> present_type(Some(String.utf8_slice(node.text, 6, String.byte_size(node.text) - 6)));
+        node.kind == "dynamic-call" -> fact_type(node.start_byte, facts);
         node.kind == "identifier"
             or node.kind == "atom"
             or node.kind == "binding"
@@ -1290,7 +1271,7 @@ parameter_annotation_type(value: ParameterSyntax): String ->
 
 pub resolved_return(declared: String, inferred: Option[String]): Option[String] ->
     if {
-        declared == "" -> resolved_or_dynamic(inferred);
+        declared == "" -> present_type(inferred);
         _ -> some_string(declared)
     }.
 
@@ -1323,7 +1304,7 @@ pub nested_if_result_type(
     case first.result_type {
         Some(first_name) ->
             nested_if_second_result_type(first_name, second.result_type, source, facts, parameters);
-        None -> resolved_or_dynamic(expression_type(source, facts, parameters))
+        None -> present_type(expression_type(source, facts, parameters))
     }.
 
 nested_if_second_result_type(
@@ -1335,5 +1316,5 @@ nested_if_second_result_type(
 ): Option[String] ->
     case second_type {
         Some(second_name) where first_name == second_name -> some_string(first_name);
-        _ -> resolved_or_dynamic(expression_type(source, facts, parameters))
+        _ -> present_type(expression_type(source, facts, parameters))
     }.

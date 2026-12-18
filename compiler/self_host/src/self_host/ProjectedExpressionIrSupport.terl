@@ -3,7 +3,7 @@
  */
 module self_host.ProjectedExpressionIrSupport.
 
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, expression_type, last_string, node_opcode, parameter_named, register, resolved_or_dynamic, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, expression_type, last_string, node_opcode, parameter_named, present_type, register, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
@@ -193,7 +193,7 @@ pub mutable_receiver_type(
     parameters: List[IrParameter],
 ): Option[String] ->
     case callee.children {
-        [receiver | _] -> resolved_or_dynamic(expression_type(receiver, facts, parameters));
+        [receiver | _] -> present_type(expression_type(receiver, facts, parameters));
         [] -> fallback
     }.
 

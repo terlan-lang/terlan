@@ -4,7 +4,7 @@
 module self_host.ProjectedExpressionIrPlan.
 
 import self_host.ProjectedExpressionIrSupport.{ExpressionPair, ExpressionTriple, call_identity, call_opcode, call_operands, expression_instructions, expression_operand_types, expression_pair, expression_result, expression_triple, leaf_if_long_supported, leaf_if_supported, leaf_if_three_supported, mutable_receiver_callee, mutable_receiver_type, record_field_name, record_source_type, resolved_method, structural_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, expression_type, expression_type_at, indexed_label, lambda_captures, lambda_symbol, last_string, literal_operands, nested_if_result_type, node_opcode, node_size, none_string, parameter_named, parameter_names, pattern_parameters, register, resolved_or_dynamic, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, expression_type, expression_type_at, indexed_label, lambda_captures, lambda_symbol, last_string, literal_operands, nested_if_result_type, node_opcode, node_size, none_string, parameter_named, parameter_names, pattern_parameters, present_type, register, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
@@ -379,7 +379,7 @@ lower_let_binding(
                 opcode = "move",
                 result = some_string(pattern.text),
                 operands = [source.result],
-                resolved_type = resolved_or_dynamic(source.result_type),
+                resolved_type = present_type(source.result_type),
             ),
         ];
         _ -> List[SemanticInstructionPlan]()
@@ -632,7 +632,7 @@ lower_leaf_if_three_bound(
     let third_id = second_id + node_size(second_clause);
     let third_body_id = third_id + 1 + node_size(third_condition);
     let third_body_plan = lower_expression(third_body, third_body_id, facts, parameters);
-    let fallback_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+    let fallback_type = present_type(expression_type_at(node, node_id, facts, parameters));
     let tail_type =
         matching_plan_result_type(
             second_body_plan.result_type,
@@ -844,7 +844,7 @@ lower_lambda(
     parameters: List[IrParameter],
 ): ExpressionPlan ->
     let result = register(node_id);
-    let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+    let result_type = present_type(expression_type_at(node, node_id, facts, parameters));
     let captures = lambda_captures(node, parameters);
     ExpressionPlan(
         node_id + node_size(node),
@@ -871,7 +871,7 @@ lower_list_flat_map(
             let source_plan = lower_expression(source, node_id + 1, facts, parameters);
             let callback_plan = lower_expression(callback, node_id + 1 + node_size(source), facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+            let result_type = present_type(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -910,7 +910,7 @@ lower_dynamic_call(
             let callee_plan = lower_expression(callee, node_id + 1, facts, parameters);
             let lowered = lower_call_arguments(arguments, callee_plan.next_id, facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+            let result_type = present_type(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -941,7 +941,7 @@ lower_array(
 ): ExpressionPlan ->
     let lowered = lower_node_children(node, node_id + 1, facts, parameters);
     let result = register(node_id);
-    let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+    let result_type = present_type(expression_type_at(node, node_id, facts, parameters));
     ExpressionPlan(
         node_id + node_size(node),
         result,
@@ -1081,7 +1081,7 @@ lower_record_access(
         [source, type_name, field] ->
             let source_plan = lower_expression(source, node_id + 1, facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
+            let result_type = present_type(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
