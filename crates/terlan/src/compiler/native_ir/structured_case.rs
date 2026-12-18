@@ -195,10 +195,20 @@ pub(super) fn pattern_plan(
     if let (NativeType::ManagedRef(semantic), Some(union @ CoreType::Union(_))) =
         (value_type, core_type)
     {
-        if let Some(kind) = literal_kind(pattern) {
-            if super::union_values::is_boxed(union) {
-                // A boxed union stores a member discriminator and a single payload.
-                // Test its kind before reading the payload, even inside a constructor.
+        if super::union_values::is_boxed(union) {
+            // Validate the discriminant before projecting the payload. Collection
+            // patterns also need the selected member's element contract.
+            let member = match pattern {
+                CorePattern::List(_) | CorePattern::ListCons { .. } => {
+                    Some(list_variant_type(Some(union))?)
+                }
+                _ => None,
+            };
+            let kind = member
+                .map(native_core_type)
+                .transpose()?
+                .or_else(|| literal_kind(pattern));
+            if let Some(kind) = kind {
                 let Some((_, layout)) = super::union_values::layouts(union)?
                     .into_iter()
                     .find(|(member, _)| *member == kind)
@@ -209,14 +219,14 @@ pub(super) fn pattern_plan(
                     });
                 };
                 let discriminant = layout.discriminant().ok_or_else(|| {
-                    "error[native_ir.union_layout]: boxed literal has no discriminant".to_string()
+                    "error[native_ir.union_layout]: boxed member has no discriminant".to_string()
                 })?;
                 let selected = NativeExpr::ManagedOperation {
                     encoded: Arc::from(encode_managed_variant_is_operation(semantic, discriminant)),
                     args: vec![value.clone()],
                 };
                 let payload = project(value, semantic, 0, kind)?;
-                let mut plan = pattern_plan(pattern, payload, kind, None, constructors, depth)?;
+                let mut plan = pattern_plan(pattern, payload, kind, member, constructors, depth)?;
                 plan.predicate = bool_and(selected, plan.predicate);
                 return Ok(plan);
             }

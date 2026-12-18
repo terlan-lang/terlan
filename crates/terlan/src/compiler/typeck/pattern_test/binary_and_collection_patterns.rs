@@ -870,3 +870,37 @@ fn list_prefix_coverage_needs_all_shorter_lengths() {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 }
+
+#[test]
+fn union_list_bindings_retain_the_member_type_and_length_constraints() {
+    let check = |arms: &str| {
+        check_syntax_output(&format!(
+            "module sample.Sequence. pub type Empty.
+            pub read(xs: List[Int] | Empty): Int -> case xs {{ {arms} }}."
+        ))
+    };
+    let errors = check("[1] -> 12; [head | tail] -> head; [] -> 0; Empty -> 12");
+    assert!(errors.is_empty(), "{errors:?}");
+    for arms in [
+        "[1 | _] -> 1; Empty -> 12",
+        "[] -> 0; Empty -> 12",
+        "[_ | _] -> 1; [] -> 0",
+    ] {
+        let errors = check(arms);
+        assert!(
+            errors.iter().any(|e| e.message.contains("non-exhaustive")),
+            "{arms}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn union_list_patterns_cannot_skip_element_checks() {
+    for pattern in [r#"["bogus" | _]"#, r#"["bogus"]"#] {
+        let source = format!(
+            "module sample.Sequence. pub type Empty.
+            pub read(xs: List[Int] | Empty): Int -> case xs {{ {pattern} -> 3; _ -> 0 }}."
+        );
+        assert!(!check_syntax_output(&source).is_empty(), "{source}");
+    }
+}

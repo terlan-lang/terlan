@@ -78,3 +78,30 @@ fn unrelated_imported_map_cannot_supply_keyed_fields() {
     );
     assert!(!errors.is_empty());
 }
+
+#[test]
+fn keyed_literals_refine_only_the_field_values_they_cover() {
+    for (ty, arms) in [
+        ("Int", "{score: 1} -> 1"),
+        (
+            "Bool",
+            "{score: true} -> 1; {score: false} where false -> 2",
+        ),
+        ("{active: Bool}", "{score: {active: true}} -> 1"),
+    ] {
+        let source = format!(
+            "module sample.Restricted. pub read(item: {{score: {ty}}}): Int -> case item {{ {arms} }}."
+        );
+        let errors = check_syntax_output(&source);
+        assert!(
+            errors.iter().any(|e| e.message.contains("non-exhaustive")),
+            "{source}: {errors:?}"
+        );
+    }
+    let valid = "module sample.Partition.
+        pub read(item: {score: {active: Bool}}): Int -> case item {
+            {score: {active: true}} -> 1; {score: {active: false}} -> 2
+        }.";
+    let errors = check_syntax_output(valid);
+    assert!(errors.is_empty(), "{errors:?}");
+}

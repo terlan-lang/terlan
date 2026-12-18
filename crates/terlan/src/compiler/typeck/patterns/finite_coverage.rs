@@ -256,6 +256,29 @@ fn refine(
                 Type::Union(items[1..].to_vec())
             },
         ))),
+        Type::Map(fields) if pattern.kind == SyntaxPatternKind::Map => {
+            for field in &pattern.fields {
+                let Some(index) = fields
+                    .iter()
+                    .position(|entry| entry.required && entry.key == field.key)
+                else {
+                    continue;
+                };
+                let ty = &fields[index].value;
+                if covers(&field.value, ty, aliases) {
+                    continue;
+                }
+                if let Some((left, right)) = refine(&field.value, ty, aliases, depth + 1)? {
+                    let replace = |value| {
+                        let mut refined = fields.clone();
+                        refined[index].value = value;
+                        Type::Map(refined)
+                    };
+                    return Ok(Some((replace(left), replace(right))));
+                }
+            }
+            Ok(None)
+        }
         Type::Tuple(items) => {
             if let Some((offset, children)) = tuple_children(pattern, items) {
                 for (index, child) in children.iter().enumerate() {

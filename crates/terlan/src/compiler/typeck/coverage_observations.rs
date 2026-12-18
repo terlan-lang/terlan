@@ -45,40 +45,60 @@ pub(super) fn analyze_case(
         } else {
             "open_scalar_requires_catch_all"
         });
-    } else if let Type::List(item) = &expanded {
-        if !matches!(**item, Type::Never) {
-            check_list_lengths(patterns, &mut result);
+    } else if portable_list_element(&expanded).is_some_and(|item| !matches!(item, Type::Never)) {
+        match list_coverage(patterns) {
+            ListCoverage::Complete => {
+                result.exhaustive = Some(true);
+                result.reason = None;
+            }
+            ListCoverage::Missing(missing) => {
+                result.exhaustive = Some(false);
+                result.reason = Some("uncovered_list_length");
+                result.error = Some((
+                    0,
+                    format!("non-exhaustive case expression: missing list of length {missing}"),
+                ));
+            }
+            ListCoverage::Restricted => {}
         }
     }
     result
+}
+
+enum ListCoverage {
+    Complete,
+    Missing(usize),
+    Restricted,
 }
 
 /// A prefix with n heads only covers lengths n and above. Track exact
 /// lengths below the shortest open tail, without enumerating list values.
 /// If element tests are restrictive, length coverage alone cannot prove
 /// totality, but it can still prove a missing length.
-fn check_list_lengths(patterns: &[(SyntaxPatternOutput, bool)], result: &mut Analysis) {
+fn list_coverage(patterns: &[(SyntaxPatternOutput, bool)]) -> ListCoverage {
     use SyntaxPatternKind as Kind;
-    let mut exact = std::collections::BTreeSet::new();
-    let mut minimum = usize::MAX;
-    let mut restricted = false;
+    // A restrictive arm may precede an unrestricted arm of the same
+    // length. Track possible matches separately from guaranteed coverage.
+    let mut possible = Lengths::default();
+    let mut guaranteed = Lengths::default();
     for (pattern, guarded) in patterns {
         if *guarded {
             continue;
         }
         let mut current = pattern;
         let mut count = 0;
+        let mut restricted = false;
         loop {
             match current.kind {
                 Kind::Alias => {
                     let Some(inner) = current.children.first() else {
-                        return;
+                        return ListCoverage::Restricted;
                     };
                     current = inner;
                 }
                 Kind::ListCons => {
                     let [head, tail] = current.children.as_slice() else {
-                        return;
+                        return ListCoverage::Restricted;
                     };
                     restricted |= !unrestricted_pattern(head);
                     count += 1;
@@ -86,35 +106,60 @@ fn check_list_lengths(patterns: &[(SyntaxPatternOutput, bool)], result: &mut Ana
                 }
                 Kind::List => {
                     restricted |= !current.children.iter().all(unrestricted_pattern);
-                    exact.insert(count + current.children.len());
+                    let length = count + current.children.len();
+                    possible.exact.insert(length);
+                    if !restricted {
+                        guaranteed.exact.insert(length);
+                    }
                     break;
                 }
                 _ if unrestricted_pattern(current) => {
                     if count == 0 {
-                        result.exhaustive = Some(true);
-                        result.reason = None;
-                        return;
+                        return ListCoverage::Complete;
                     }
-                    minimum = minimum.min(count);
+                    possible.prefix(count);
+                    if !restricted {
+                        guaranteed.prefix(count);
+                    }
                     break;
                 }
-                _ => return,
+                Kind::Atom if matches!(current.text.as_deref(), Some("[]" | "nil")) => {
+                    possible.exact.insert(count);
+                    if !restricted {
+                        guaranteed.exact.insert(count);
+                    }
+                    break;
+                }
+                // Other top-level patterns can target sibling union members.
+                _ if count == 0 => break,
+                _ => return ListCoverage::Restricted,
             }
         }
     }
-    let missing = (0..=exact.len())
-        .find(|n| !exact.contains(n))
-        .unwrap_or(exact.len());
-    if missing < minimum {
-        result.exhaustive = Some(false);
-        result.reason = Some("uncovered_list_length");
-        result.error = Some((
-            0,
-            format!("non-exhaustive case expression: missing list of length {missing}"),
-        ));
-    } else if !restricted {
-        result.exhaustive = Some(true);
-        result.reason = None;
+    if let Some(missing) = possible.first_missing() {
+        ListCoverage::Missing(missing)
+    } else if guaranteed.first_missing().is_some() {
+        ListCoverage::Restricted
+    } else {
+        ListCoverage::Complete
+    }
+}
+
+#[derive(Default)]
+struct Lengths {
+    exact: std::collections::BTreeSet<usize>,
+    minimum: Option<usize>,
+}
+
+impl Lengths {
+    fn prefix(&mut self, length: usize) {
+        self.minimum = Some(self.minimum.map_or(length, |n| n.min(length)));
+    }
+
+    fn first_missing(&self) -> Option<usize> {
+        (0..=self.exact.len())
+            .take_while(|n| self.minimum.is_none_or(|minimum| *n < minimum))
+            .find(|n| !self.exact.contains(n))
     }
 }
 
@@ -161,9 +206,18 @@ fn analyze_patterns(
     // literal. Subtraction can check this without inventing sibling variants.
     let tagged_product = check_tagged_products
         && matches!(&expanded, Type::Tuple(items) if matches!(items.first(), Some(Type::LiteralAtom(_))));
-    if remaining.len() <= 1 && !tagged_product && !has_finite_fields(&expanded) {
+    let keyed_product = check_tagged_products && matches!(&expanded, Type::Map(_));
+    if remaining.len() <= 1 && !tagged_product && !keyed_product && !has_finite_fields(&expanded) {
         result.reason = Some("finite_domain_not_available");
         return result;
+    }
+    if matches!(expanded, Type::Union(_))
+        && remaining
+            .iter()
+            .any(|ty| portable_list_element(ty).is_some())
+        && matches!(list_coverage(patterns), ListCoverage::Complete)
+    {
+        remaining.retain(|ty| portable_list_element(ty).is_none());
     }
     for (index, (pattern, guarded)) in patterns.iter().enumerate() {
         if *guarded {

@@ -170,8 +170,10 @@ pub(super) fn syntax_pattern_subsumes_variant(
                 .zip(variant_items.iter())
                 .all(|(p, t)| syntax_pattern_subsumes_variant(p, t, aliases))
         }
-        (SyntaxPatternKind::List, Type::List(_)) => true,
-        (SyntaxPatternKind::ListCons, Type::List(_)) => true,
+        // Length coverage for a list requires the complete set of clauses.
+        (SyntaxPatternKind::List, Type::List(item)) => {
+            pattern.children.is_empty() && matches!(*item, Type::Never)
+        }
         (SyntaxPatternKind::Map, Type::Map(fields)) => pattern.fields.iter().all(|field| {
             fields.iter().any(|entry| {
                 entry.required
@@ -368,6 +370,44 @@ pub(super) fn check_syntax_pattern(
         }
     }
 
+    // The VM projects a list using one concrete layout. Check the entire
+    // pattern against that member, including element tests and tail bindings.
+    if matches!(
+        pattern.kind,
+        SyntaxPatternKind::List | SyntaxPatternKind::ListCons
+    ) || (pattern.kind == SyntaxPatternKind::Atom
+        && matches!(pattern.text.as_deref(), Some("[]" | "nil")))
+    {
+        let list = if let Type::Union(variants) = &expected {
+            let mut lists = variants
+                .iter()
+                .filter(|ty| portable_list_element(ty).is_some());
+            let first = lists.next();
+            if lists.next().is_some() {
+                return Err("list pattern requires one unambiguous List member".into());
+            }
+            first.unwrap_or(&expected)
+        } else {
+            &expected
+        };
+        let element = match list {
+            Type::Dynamic | Type::Term => &Type::Dynamic,
+            _ => portable_list_element(list)
+                .ok_or_else(|| format!("expected {} found list pattern", pretty_type(&expected)))?,
+        };
+        if pattern.kind == SyntaxPatternKind::ListCons {
+            let [head, tail] = pattern.children.as_slice() else {
+                return Err("list prefix pattern requires a head and tail".into());
+            };
+            check_syntax_pattern(head, element, aliases, ctx, locals, subst)?;
+            return check_syntax_pattern(tail, list, aliases, ctx, locals, subst);
+        }
+        for item in &pattern.children {
+            check_syntax_pattern(item, element, aliases, ctx, locals, subst)?;
+        }
+        return Ok(());
+    }
+
     if let (SyntaxPatternKind::Tuple | SyntaxPatternKind::Record, Type::Union(variants)) =
         (&pattern.kind, &expected)
     {
@@ -444,12 +484,6 @@ pub(super) fn check_syntax_pattern(
             if atom.starts_with('_') {
                 return Ok(());
             }
-            if atom == "[]" || atom == "nil" {
-                return match &expected {
-                    Type::List(_) | Type::Dynamic | Type::Term => Ok(()),
-                    _ => unify(&expected, &Type::List(Box::new(Type::Dynamic)), subst),
-                };
-            }
             if atom == "true" || atom == "false" {
                 return match expected {
                     Type::LiteralBool(_) => Ok(()),
@@ -520,45 +554,7 @@ pub(super) fn check_syntax_pattern(
                 pretty_type(&expected)
             )),
         },
-        SyntaxPatternKind::List => {
-            if let Some(elem) = portable_list_element(&expected) {
-                for item in &pattern.children {
-                    check_syntax_pattern(item, elem, aliases, ctx, locals, subst)?;
-                }
-                return Ok(());
-            }
-
-            match &expected {
-                Type::Dynamic | Type::Term => {
-                    for item in &pattern.children {
-                        check_syntax_pattern(item, &Type::Dynamic, aliases, ctx, locals, subst)?;
-                    }
-                    Ok(())
-                }
-                _ => unify(&expected, &Type::List(Box::new(Type::Dynamic)), subst).map(|_| ()),
-            }
-        }
-        SyntaxPatternKind::ListCons => {
-            if let Some(elem) = portable_list_element(&expected) {
-                if let Some(head) = pattern.children.first() {
-                    check_syntax_pattern(head, elem, aliases, ctx, locals, subst)?;
-                }
-                if let Some(tail) = pattern.children.get(1) {
-                    check_syntax_pattern(tail, &expected, aliases, ctx, locals, subst)?;
-                }
-                return Ok(());
-            }
-
-            match &expected {
-                Type::Dynamic | Type::Term => {
-                    for item in &pattern.children {
-                        check_syntax_pattern(item, &Type::Dynamic, aliases, ctx, locals, subst)?;
-                    }
-                    Ok(())
-                }
-                _ => unify(&expected, &Type::List(Box::new(Type::Dynamic)), subst).map(|_| ()),
-            }
-        }
+        SyntaxPatternKind::List | SyntaxPatternKind::ListCons => unreachable!("checked above"),
         SyntaxPatternKind::Map => {
             if !matches!(&expected, Type::Map(_) | Type::Dynamic | Type::Term)
                 && collection_pattern_types(&expected, ctx).is_none()

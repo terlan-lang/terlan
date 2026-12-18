@@ -1,0 +1,26 @@
+module tests.types.UnionPatternTest.
+
+import std.collections.List.
+
+pub type Empty.
+
+read(items: List[Int] | Empty): Int ->
+    case items {
+        [head | tail] -> head + tail.length();
+        [] -> 0;
+        Empty -> 12
+    }.
+
+flag(item: {score: {active: Bool}}): Int ->
+    case item {
+        {score: {active: true}} -> 1;
+        {score: {active: false}} -> 2
+    }.
+
+@test
+pub discriminate_list_lengths_and_non_list_values(): Bool ->
+    read([42]) == 42 and read([1, 2, 3]) == 3 and read([]) == 0 and read(Empty) == 12.
+
+@test
+pub discriminate_nested_fields(): Bool ->
+    flag({score: {active: true}}) == 1 and flag({score: {active: false}}) == 2.

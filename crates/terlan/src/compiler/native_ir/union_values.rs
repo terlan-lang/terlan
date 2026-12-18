@@ -161,7 +161,7 @@ pub(super) fn lower(
     }
     // A generic record literal carries the nominal constructor but not
     // its substitutions. Use the checked member and its registered layout.
-    let record = match (value, target) {
+    let checked_member = match (value, target) {
         (CoreExpr::RecordConstruct { name, .. }, CoreType::Union(members))
             if members.iter().any(|member| {
                 matches!(member,
@@ -170,9 +170,11 @@ pub(super) fn lower(
         {
             Some(record_variant(name, members)?.1)
         }
-        _ => None,
+        // An empty collection's standalone type carries no element
+        // witness. The unique checked collection member supplies it.
+        _ => super::collection_values::transparent_collection_variant(target, value),
     };
-    let source = if let Some(member) = record {
+    let source = if let Some(member) = checked_member {
         super::native_type(Some(member), &member.contract_text())
     } else {
         super::infer_native_type_with_constructors(value, param_types, function_types, constructors)
@@ -214,7 +216,7 @@ pub(super) fn lower(
             target.contract_text()
         ));
     };
-    let field = if let Some(member) = record {
+    let field = if let Some(member) = checked_member {
         super::collection_values::lower_typed_value(
             value,
             member,
