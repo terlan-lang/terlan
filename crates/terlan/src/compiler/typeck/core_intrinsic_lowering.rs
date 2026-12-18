@@ -663,7 +663,6 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::ListNew
         | CorePrimitiveIntrinsic::ListConcat
         | CorePrimitiveIntrinsic::ListSubtract
-        | CorePrimitiveIntrinsic::ListIterator
         | CorePrimitiveIntrinsic::ListPush
         | CorePrimitiveIntrinsic::ListClear => {
             CoreType::List(Box::new(CoreType::Named("Dynamic".to_string())))
@@ -705,10 +704,13 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
             }),
             CoreTupleTypeElem::Type(CoreType::Named("Map".to_string())),
         ]),
-        CorePrimitiveIntrinsic::MapIterator => CoreType::List(Box::new(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::Named("Dynamic".to_string())),
-            CoreTupleTypeElem::Type(CoreType::Named("Dynamic".to_string())),
-        ]))),
+        CorePrimitiveIntrinsic::MapIterator => CoreType::Apply {
+            constructor: "Iterator".into(),
+            args: vec![CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::Dynamic),
+                CoreTupleTypeElem::Type(CoreType::Dynamic),
+            ])],
+        },
         CorePrimitiveIntrinsic::SetNew
         | CorePrimitiveIntrinsic::SetFromList
         | CorePrimitiveIntrinsic::SetAdd
@@ -719,10 +721,12 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         },
         CorePrimitiveIntrinsic::SetIsEmpty | CorePrimitiveIntrinsic::SetContains => CoreType::Bool,
         CorePrimitiveIntrinsic::SetSize => CoreType::Int,
-        CorePrimitiveIntrinsic::SetIterator => CoreType::Apply {
-            constructor: "Iterator".to_string(),
-            args: vec![CoreType::Dynamic],
-        },
+        CorePrimitiveIntrinsic::ListIterator | CorePrimitiveIntrinsic::SetIterator => {
+            CoreType::Apply {
+                constructor: "Iterator".to_string(),
+                args: vec![CoreType::Dynamic],
+            }
+        }
         CorePrimitiveIntrinsic::TaskDone => CoreType::Apply {
             constructor: "std.core.Task.Task".to_string(),
             args: vec![CoreType::Named("Dynamic".to_string())],

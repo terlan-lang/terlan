@@ -1,8 +1,11 @@
-//! Lexical type binding for patterns inside monomorphized generic bodies.
+//! Shared lexical type binding for specialization, collections and structured control.
 
 use std::collections::HashMap;
 
-use crate::compiler::native_ir::standard_abi;
+use crate::compiler::native_ir::{
+    collection_intrinsic_specialization::{list_element, named_field_type},
+    standard_abi,
+};
 use crate::terlan_typeck::{CorePattern, CoreTupleTypeElem, CoreType};
 
 #[cfg(test)]
@@ -62,7 +65,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                 }
             }
         }
-        CorePattern::Tuple(patterns) | CorePattern::List(patterns) => {
+        CorePattern::Tuple(patterns) => {
             let structural_variant = structural_tuple_variant(patterns, ty);
             let structural_ty = structural_variant.as_ref().unwrap_or(ty);
             if let CoreType::Tuple(elements) = structural_ty {
@@ -72,20 +75,46 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
                     };
                     bind_pattern_types(pattern, ty, variables);
                 }
-            } else if let Some(element) = list_element_type(structural_ty) {
-                for pattern in patterns {
-                    bind_pattern_types(pattern, element, variables);
-                }
             } else if let Some(fields) = iterator_step_fields(structural_ty) {
                 for (pattern, field_type) in patterns.iter().zip(fields) {
                     bind_pattern_types(pattern, &field_type, variables);
                 }
             }
         }
-        CorePattern::ListCons { head, tail } => {
-            if let Some(element) = list_element_type(ty) {
+        CorePattern::List(_) | CorePattern::ListCons { .. } => {
+            let Some(list) = list_variant(ty) else { return };
+            let Some(element) = list_element(list) else {
+                return;
+            };
+            if let CorePattern::List(items) = pattern {
+                for item in items {
+                    bind_pattern_types(item, element, variables);
+                }
+            } else if let CorePattern::ListCons { head, tail } = pattern {
                 bind_pattern_types(head, element, variables);
-                bind_pattern_types(tail, ty, variables);
+                bind_pattern_types(tail, list, variables);
+            }
+        }
+        CorePattern::BinaryLayout { fields, .. } => {
+            for field in fields {
+                if field.name == "_" {
+                    continue;
+                }
+                let field_type = match field.descriptor {
+                    crate::terlan_typeck::CoreBinaryPatternDescriptor::Bytes(_)
+                    | crate::terlan_typeck::CoreBinaryPatternDescriptor::Rest => {
+                        CoreType::Named("Bytes".to_string())
+                    }
+                    crate::terlan_typeck::CoreBinaryPatternDescriptor::Bits(_) => {
+                        CoreType::Named("BitString".to_string())
+                    }
+                    crate::terlan_typeck::CoreBinaryPatternDescriptor::UInt(_)
+                    | crate::terlan_typeck::CoreBinaryPatternDescriptor::IntBits(_)
+                    | crate::terlan_typeck::CoreBinaryPatternDescriptor::Utf8
+                    | crate::terlan_typeck::CoreBinaryPatternDescriptor::Utf16
+                    | crate::terlan_typeck::CoreBinaryPatternDescriptor::Utf32 => CoreType::Int,
+                };
+                variables.insert(field.name.clone(), field_type);
             }
         }
         CorePattern::Map(fields) => {
@@ -213,7 +242,11 @@ pub(in crate::compiler::native_ir) fn structural_tuple_variant(
     patterns: &[CorePattern],
     ty: &CoreType,
 ) -> Option<CoreType> {
-    let CorePattern::Atom(expected) = patterns.first()? else {
+    let mut tag = patterns.first()?;
+    while let CorePattern::Alias { pattern, .. } = tag {
+        tag = pattern;
+    }
+    let CorePattern::Atom(expected) = tag else {
         return None;
     };
     if let CoreType::Apply { constructor, args } = ty {
@@ -377,34 +410,14 @@ fn tuple_element_type(element: &CoreTupleTypeElem) -> Option<&CoreType> {
     })
 }
 
-fn list_element_type(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
+/// A list pattern may select a unique list member of a wider union.
+pub(in crate::compiler::native_ir) fn list_variant(ty: &CoreType) -> Option<&CoreType> {
+    if let CoreType::Union(variants) = ty {
+        let mut lists = variants.iter().filter(|v| list_element(v).is_some());
+        let list = lists.next()?;
+        return lists.next().is_none().then_some(list);
     }
-}
-
-fn named_field_type<'a>(ty: &'a CoreType, name: &str) -> Option<&'a CoreType> {
-    match ty {
-        CoreType::Tuple(elements) => elements.iter().find_map(|element| match element {
-            CoreTupleTypeElem::Field { name: field, ty } if field == name => Some(ty),
-            _ => None,
-        }),
-        CoreType::Struct { fields, .. } => fields
-            .iter()
-            .find(|field| field.name == name)
-            .map(|field| &field.ty),
-        CoreType::Map(fields) => fields
-            .iter()
-            .find(|field| field.key == name)
-            .map(|field| &field.value),
-        _ => None,
-    }
+    list_element(ty).map(|_| ty)
 }
 
 fn iterator_step_fields(ty: &CoreType) -> Option<[CoreType; 2]> {

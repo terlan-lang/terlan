@@ -155,7 +155,6 @@ fn core_expr_type_impl(
                 CoreIntrinsicId::Primitive(
                     CorePrimitiveIntrinsic::ListConcat
                         | CorePrimitiveIntrinsic::ListSubtract
-                        | CorePrimitiveIntrinsic::ListIterator
                         | CorePrimitiveIntrinsic::ListPush
                         | CorePrimitiveIntrinsic::ListClear
                 )
@@ -300,78 +299,7 @@ fn case_result_type(
 }
 
 /// Bind structural variables using the checked scrutinee type.
-pub(in crate::compiler::native_ir) fn bind_pattern_types(
-    pattern: &CorePattern,
-    ty: &CoreType,
-    types: &mut HashMap<String, CoreType>,
-) {
-    match pattern {
-        CorePattern::Var(name) => {
-            types.insert(name.clone(), ty.clone());
-        }
-        CorePattern::Alias { alias, pattern } => {
-            types.insert(alias.clone(), ty.clone());
-            bind_pattern_types(pattern, ty, types);
-        }
-        CorePattern::Tuple(patterns) => {
-            let structural =
-                super::super::generic_specialization::structural_tuple_variant(patterns, ty);
-            let structural_ty = structural.as_ref().unwrap_or(ty);
-            let elements = match structural_ty {
-                CoreType::Tuple(elements) => elements.as_slice(),
-                CoreType::Union(variants) => {
-                    let Some(CorePattern::Atom(tag)) = patterns.first() else {
-                        return;
-                    };
-                    let Some(elements) = variants.iter().find_map(|variant| {
-                        let CoreType::Tuple(elements) = variant else {
-                            return None;
-                        };
-                        matches!(
-                            elements.first().map(tuple_element_type),
-                            Some(CoreType::AtomLiteral(candidate)) if candidate == tag
-                        )
-                        .then_some(elements.as_slice())
-                    }) else {
-                        return;
-                    };
-                    elements
-                }
-                _ => return,
-            };
-            for (pattern, element) in patterns.iter().zip(elements) {
-                bind_pattern_types(pattern, tuple_element_type(element), types);
-            }
-        }
-        CorePattern::Constructor { name, args, .. } if name.rsplit('.').next() == Some("Some") => {
-            let Some(element) = option_element_type(Some(ty)) else {
-                return;
-            };
-            if let [argument] = args.as_slice() {
-                bind_pattern_types(argument, element, types);
-            }
-        }
-        CorePattern::List(patterns) => {
-            let Ok(element) = list_element_type(Some(ty)) else {
-                return;
-            };
-            for pattern in patterns {
-                bind_pattern_types(pattern, element, types);
-            }
-        }
-        CorePattern::ListCons { head, tail } => {
-            let Ok(list) = list_variant_type(Some(ty)) else {
-                return;
-            };
-            let Ok(element) = list_element_type(Some(list)) else {
-                return;
-            };
-            bind_pattern_types(head, element, types);
-            bind_pattern_types(tail, list, types);
-        }
-        _ => {}
-    }
-}
+pub(in crate::compiler::native_ir) use super::super::generic_specialization::bind_pattern_types;
 
 /// Returns the runtime tag carried by a transparent standard constructor.
 fn tagged_constructor_atom(constructor: &str) -> Option<String> {
@@ -865,32 +793,16 @@ pub(super) fn list_element_type(
 pub(super) fn list_variant_type(
     core_type: Option<&CoreType>,
 ) -> Result<&CoreType, crate::compiler::native_ir::NativeIrError> {
-    match core_type {
-        Some(CoreType::List(_)) => Ok(core_type.expect("matched concrete list type")),
-        Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
-        {
-            Ok(core_type.expect("matched concrete list type"))
-        }
-        Some(CoreType::Union(variants)) => {
-            let mut lists = variants.iter().filter(|variant| {
-                matches!(variant, CoreType::List(_))
-                    || matches!(
-                        variant,
-                        CoreType::Apply { constructor, args }
-                            if constructor.rsplit('.').next() == Some("List") && args.len() == 1
-                    )
-            });
-            match (lists.next(), lists.next()) {
-                (Some(list), None) => Ok(list),
-                _ => Err("error[native_ir.list_pattern_type]: structural union must contain exactly one List variant".into()),
-            }
-        }
-        _ => Err(format!(
-            "error[native_ir.list_pattern_type]: concrete List type is unavailable from {core_type:?}"
-        )
-        .into()),
+    if let Some(list) = core_type.and_then(super::super::generic_specialization::list_variant) {
+        return Ok(list);
     }
+    if matches!(core_type, Some(CoreType::Union(_))) {
+        return Err("error[native_ir.list_pattern_type]: structural union must contain exactly one List variant".into());
+    }
+    Err(format!(
+        "error[native_ir.list_pattern_type]: concrete List type is unavailable from {core_type:?}"
+    )
+    .into())
 }
 
 pub(super) fn option_element_type(core_type: Option<&CoreType>) -> Option<&CoreType> {

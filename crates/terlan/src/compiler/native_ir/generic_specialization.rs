@@ -57,7 +57,7 @@ pub(super) use nominal_parameters::{
     nominal_parameter_catalog,
 };
 use pattern_types::bind_pattern_types_with_templates;
-pub(super) use pattern_types::{bind_pattern_types, lambda_type_scope, structural_tuple_variant};
+pub(super) use pattern_types::{bind_pattern_types, lambda_type_scope, list_variant};
 pub(super) use templates::{
     computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
     projection_field, projection_type, record_index_key_with, record_key_literal,

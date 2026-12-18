@@ -221,6 +221,7 @@ fn reflect(
 }
 
 struct Scope<'a> {
+    generated_case: bool,
     results: &'a NativeFunctionCoreTypes,
     named: HashMap<String, Option<CoreType>>,
     remote: &'a HashMap<(String, usize), Option<CoreType>>,
@@ -232,7 +233,7 @@ impl Scope<'_> {
         structured_case::core_expr_type_with_constructors(expr, vars, self.results, self.layouts)
     }
 
-    fn rewrite(&self, expr: &mut CoreExpr, vars: &Variables) -> Result<(), String> {
+    fn rewrite(&mut self, expr: &mut CoreExpr, vars: &Variables) -> Result<(), String> {
         match expr {
             CoreExpr::Let { bindings, body } => {
                 let mut scope = vars.clone();
@@ -321,6 +322,7 @@ impl Scope<'_> {
                         call.args[0].contract_text()
                     )
                 })?;
+            self.generated_case |= matches!(ty, CoreType::Union(_));
             *expr = reflect(call, ty, name.is_some())?;
         }
         Ok(())
@@ -378,7 +380,8 @@ pub(in crate::compiler::native_ir) fn lower(
                 results.insert((f.name.clone(), f.arity), ty);
             }
         }
-        let pass = Scope {
+        let mut pass = Scope {
+            generated_case: false,
             named,
             remote: &remote,
             results: &results,
@@ -401,8 +404,12 @@ pub(in crate::compiler::native_ir) fn lower(
                     .filter_map(|g| g.core_expr.as_mut())
                     .chain(clause.body.core_expr.as_mut())
                 {
+                    pass.generated_case = false;
                     pass.rewrite(expr, &vars)
                         .map_err(|e| format!("{e} in {}.{}/{}", core.module, f.name, f.arity))?;
+                    if pass.generated_case {
+                        super::case_lowering::lower_generated_cases(expr)?;
+                    }
                 }
             }
         }

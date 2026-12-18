@@ -53,6 +53,18 @@ pub(super) fn lower_scalar_cases(core: &mut CoreModule) -> Result<(), String> {
     Ok(())
 }
 
+/// Late passes can introduce control flow after the ordinary scalar pass.
+/// Reuse its evaluation order, short-circuit and depth rules. Reserve the
+/// upper half of the ordinal space so earlier temporaries cannot be captured.
+pub(super) fn lower_generated_cases(expr: &mut CoreExpr) -> Result<(), String> {
+    limits::validate(expr, MAX_SCALAR_CASE_CLAUSES, MAX_SCALAR_CASE_DEPTH)?;
+    *expr = ScalarCaseLowerer {
+        scrutinee_ordinal: 1 << 63,
+    }
+    .rewrite(expr, 0)?;
+    Ok(())
+}
+
 impl ScalarCaseLowerer {
     /// Moves a single function clause's structural head patterns into its body.
     ///

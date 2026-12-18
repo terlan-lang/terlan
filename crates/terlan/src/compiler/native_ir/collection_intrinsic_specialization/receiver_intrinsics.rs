@@ -245,3 +245,56 @@ pub(super) fn set_intrinsic_return_type(
         _ => set.clone(),
     }
 }
+
+/// Derive the semantic result from a typed operand. The backend may implement
+/// an iterator with a list, but the two carry different public contracts.
+/// Request the operand lazily to avoid walking unrelated intrinsic arguments.
+pub(in crate::compiler::native_ir) fn collection_result<T: std::borrow::Borrow<CoreType>>(
+    intrinsic: &CorePrimitiveIntrinsic,
+    operand: impl FnOnce() -> Option<T>,
+) -> Option<CoreType> {
+    use CorePrimitiveIntrinsic as P;
+    Some(match intrinsic {
+        P::ListGet
+        | P::ListFirst
+        | P::ListRest
+        | P::ListIterator
+        | P::ListConcat
+        | P::ListSubtract
+        | P::ListPush
+        | P::ListClear => list_intrinsic_return_type(list_element(operand()?.borrow())?, intrinsic),
+        P::MapFromEntries | P::SetFromList => {
+            collection_from_list_type(intrinsic, operand()?.borrow())?
+        }
+        P::MapGet | P::MapTake | P::MapIterator | P::MapPut | P::MapRemove | P::MapClear => {
+            let operand = operand()?;
+            map_elements(operand.borrow())?;
+            map_intrinsic_return_type(intrinsic, operand.borrow())
+        }
+        P::SetIterator | P::SetAdd | P::SetRemove | P::SetClear => {
+            let operand = operand()?;
+            set_element(operand.borrow())?;
+            set_intrinsic_return_type(intrinsic, operand.borrow())
+        }
+        P::IteratorNext => {
+            let operand = operand()?;
+            let iterator = operand.borrow();
+            let element = iterator_element(iterator)?;
+            option(CoreType::Map(vec![
+                crate::terlan_typeck::CoreMapTypeField {
+                    key: "value".to_string(),
+                    operator: ":".to_string(),
+                    readonly: false,
+                    value: element.clone(),
+                },
+                crate::terlan_typeck::CoreMapTypeField {
+                    key: "next".to_string(),
+                    operator: ":".to_string(),
+                    readonly: false,
+                    value: iterator.clone(),
+                },
+            ]))
+        }
+        _ => return None,
+    })
+}

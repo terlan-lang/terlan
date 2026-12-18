@@ -291,6 +291,16 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
         {
             CoreType::List(Box::new(normalize_recursive_managed_type(&args[0])))
         }
+        // Canonicalize only the standard declarations. A user type with
+        // the same terminal name must retain its qualified identity.
+        CoreType::Apply { constructor, args }
+            if standard_abi::iterator(constructor) && args.len() == 1 =>
+        {
+            CoreType::Apply {
+                constructor: "Iterator".into(),
+                args: vec![normalize_recursive_managed_type(&args[0])],
+            }
+        }
         // Standard Set intrinsics use the short constructor in their managed ABI.
         CoreType::Apply { constructor, args }
             if matches!(

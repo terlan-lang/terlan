@@ -710,93 +710,10 @@ pub(super) fn specialize_expr(
                         args: vec![CoreType::Named("Unit".to_string())],
                     };
                 }
-                if let Some(list) = argument_types.first().and_then(Option::as_ref) {
-                    if let Some(element) = list_element(list) {
-                        call.return_type = match intrinsic {
-                            CorePrimitiveIntrinsic::ListGet => element.clone(),
-                            CorePrimitiveIntrinsic::ListFirst => CoreType::Apply {
-                                constructor: "Option".to_string(),
-                                args: vec![element.clone()],
-                            },
-                            CorePrimitiveIntrinsic::ListRest => CoreType::Apply {
-                                constructor: "Option".to_string(),
-                                args: vec![list.clone()],
-                            },
-                            CorePrimitiveIntrinsic::ListIterator => CoreType::Apply {
-                                constructor: "Iterator".to_string(),
-                                args: vec![element.clone()],
-                            },
-                            CorePrimitiveIntrinsic::ListConcat
-                            | CorePrimitiveIntrinsic::ListSubtract
-                            | CorePrimitiveIntrinsic::ListPush
-                            | CorePrimitiveIntrinsic::ListClear => list.clone(),
-                            _ => call.return_type.clone(),
-                        };
-                        if let Some(result) = collection_from_list_type(intrinsic, list) {
-                            call.return_type = result;
-                        }
-                    }
-                }
-                if let Some(map) = argument_types.first().and_then(Option::as_ref) {
-                    if let Some((key, value)) = map_elements(map) {
-                        call.return_type = match intrinsic {
-                            CorePrimitiveIntrinsic::MapGet => option(value.clone()),
-                            CorePrimitiveIntrinsic::MapTake => CoreType::Tuple(vec![
-                                crate::terlan_typeck::CoreTupleTypeElem::Type(option(
-                                    value.clone(),
-                                )),
-                                crate::terlan_typeck::CoreTupleTypeElem::Type(map.clone()),
-                            ]),
-                            CorePrimitiveIntrinsic::MapIterator => CoreType::Apply {
-                                constructor: "Iterator".to_string(),
-                                args: vec![CoreType::Tuple(vec![
-                                    crate::terlan_typeck::CoreTupleTypeElem::Type(key.clone()),
-                                    crate::terlan_typeck::CoreTupleTypeElem::Type(value.clone()),
-                                ])],
-                            },
-                            CorePrimitiveIntrinsic::MapPut
-                            | CorePrimitiveIntrinsic::MapRemove
-                            | CorePrimitiveIntrinsic::MapClear => map.clone(),
-                            _ => call.return_type.clone(),
-                        };
-                    }
-                }
-                if let Some(set) = argument_types.first().and_then(Option::as_ref) {
-                    if let Some(element) = set_element(set) {
-                        call.return_type = match intrinsic {
-                            CorePrimitiveIntrinsic::SetIsEmpty
-                            | CorePrimitiveIntrinsic::SetContains => CoreType::Bool,
-                            CorePrimitiveIntrinsic::SetSize => CoreType::Int,
-                            CorePrimitiveIntrinsic::SetIterator => CoreType::Apply {
-                                constructor: "Iterator".to_string(),
-                                args: vec![element.clone()],
-                            },
-                            CorePrimitiveIntrinsic::SetAdd
-                            | CorePrimitiveIntrinsic::SetRemove
-                            | CorePrimitiveIntrinsic::SetClear => set.clone(),
-                            _ => call.return_type.clone(),
-                        };
-                    }
-                }
-                if *intrinsic == CorePrimitiveIntrinsic::IteratorNext {
-                    if let Some(iterator) = argument_types.first().and_then(Option::as_ref) {
-                        if let Some(element) = iterator_element(iterator) {
-                            call.return_type = option(CoreType::Map(vec![
-                                crate::terlan_typeck::CoreMapTypeField {
-                                    key: "value".to_string(),
-                                    operator: ":".to_string(),
-                                    readonly: false,
-                                    value: element.clone(),
-                                },
-                                crate::terlan_typeck::CoreMapTypeField {
-                                    key: "next".to_string(),
-                                    operator: ":".to_string(),
-                                    readonly: false,
-                                    value: iterator.clone(),
-                                },
-                            ]));
-                        }
-                    }
+                if let Some(result) =
+                    collection_result(intrinsic, || argument_types.first()?.as_ref())
+                {
+                    call.return_type = result;
                 }
             }
             Some(call.return_type.clone())

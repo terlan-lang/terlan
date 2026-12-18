@@ -1,0 +1,59 @@
+module tests.types.CollectionIdentityTest.
+
+import std.collections.{Iterator, List, Map, Set}.
+import std.core.Option.{None, Option, Some}.
+import std.vm.{Message, Process}.
+
+iterate(): Iterator[Int] ->
+    [1].iterator().
+
+some(value: Int): Option[Int] ->
+    Some(value).
+
+@test
+pub semantic_iterator_identity(): Bool ->
+    type_of([1].iterator()) == type_of(iterate())
+        and type_of([1].iterator()) != type_of([1])
+        and type_of([1].iterator()) != type_of([2.0].iterator())
+        and type_of([[1].iterator()]) == type_of([iterate()])
+        and type_of(Set(1).iterator()) == type_of(iterate())
+        and type_of(Map({"one", 1}).iterator()) == type_of([{"one", 1}].iterator()).
+
+@test
+pub element_identity_in_optional_results(): Bool ->
+    type_of([1].first()) != type_of([1.5].first())
+        and type_of([1].rest()) != type_of([2.5].rest())
+        and type_of([[1]].first()) == type_of([1].rest())
+        and type_of([1].first()) == type_of(some(1))
+        and type_of([1].iterator().next()) != type_of([1.5].iterator().next())
+        and type_of(Map({"one", 1}).get("one")) == type_of([1].first())
+        and type_of(Map({"one", 1}).get("one")) != type_of(Map({"one", 2.5}).get("one")).
+
+@test
+pub iterator_step_bindings(): Bool ->
+    case [1].iterator().next() {
+        Some({value: x, next: rest}) -> type_of(x) == Int and type_of(rest) == type_of(iterate());
+        None -> false
+    }.
+
+@test
+pub structural_field_bindings(): Bool ->
+    case {id: 1, code: 2.0} {
+        {id: x, code: y} -> type_of(x) == Int and type_of(y) == Float
+    }.
+
+observe(id: Int): Option[Int] ->
+    let current = Process.current[Int]();
+    _ <- current.send(Message.wrap[Int](id));
+    some(id).
+
+@test
+pub operand_order_and_short_circuit(): Bool ->
+    let equal = type_of(observe(1)) == type_of(observe(2));
+    let lazy = equal or is_type(observe(9), Atom);
+    let current = Process.current[Int]();
+    _ <- current.send(Message.wrap[Int](3));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    let last = Process.receive[Int]().unwrap();
+    equal and lazy and first == 1 and second == 2 and last == 3.

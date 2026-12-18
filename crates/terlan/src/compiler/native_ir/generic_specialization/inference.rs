@@ -5,8 +5,7 @@ use std::collections::{HashMap, HashSet};
 use crate::compiler::native_ir::standard_abi;
 use crate::support::js_binding_registry::{self, RecordFieldBound};
 use crate::terlan_typeck::{
-    CoreExpr, CoreFunction, CoreIntrinsicId, CoreMapTypeField, CorePrimitiveIntrinsic,
-    CoreTupleTypeElem, CoreType,
+    CoreExpr, CoreFunction, CoreIntrinsicId, CoreMapTypeField, CoreTupleTypeElem, CoreType,
 };
 
 use super::generic_unification::contextual_union_argument;
@@ -187,61 +186,16 @@ pub(in crate::compiler::native_ir) fn infer_type(
                 infer_call_type(identity, args, type_args, variables, templates, module)?;
             Some(templates.nominal_constructor_result(identity, inferred, module))
         }
-        CoreExpr::Intrinsic(call)
-            if matches!(
-                call.id,
-                CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListIterator)
-            ) =>
-        {
-            let receiver = infer_type(call.args.first()?, variables, templates, module)?;
-            let element = list_element_type(&receiver)?.clone();
-            Some(CoreType::Apply {
-                constructor: "Iterator".to_string(),
-                args: vec![element],
-            })
+        CoreExpr::Intrinsic(call) => {
+            if let CoreIntrinsicId::Primitive(intrinsic) = &call.id {
+                if let Some(result) = super::super::collection_intrinsic_specialization::receiver_intrinsics::collection_result(
+                    intrinsic, || infer_type(call.args.first()?, variables, templates, module)
+                ) {
+                    return Some(result);
+                }
+            }
+            Some(call.return_type.clone())
         }
-        CoreExpr::Intrinsic(call)
-            if matches!(
-                call.id,
-                CoreIntrinsicId::Primitive(
-                    CorePrimitiveIntrinsic::ListConcat
-                        | CorePrimitiveIntrinsic::ListSubtract
-                        | CorePrimitiveIntrinsic::ListPush
-                        | CorePrimitiveIntrinsic::ListClear
-                )
-            ) =>
-        {
-            infer_type(call.args.first()?, variables, templates, module)
-        }
-        CoreExpr::Intrinsic(call)
-            if call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::MapTake) =>
-        {
-            let receiver = infer_type(call.args.first()?, variables, templates, module)?;
-            super::super::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic(
-                &receiver, "take", call.args.len(),
-            ).map(|(_, result)| result)
-        }
-        CoreExpr::Intrinsic(call)
-            if matches!(
-                call.id,
-                CoreIntrinsicId::Primitive(
-                    CorePrimitiveIntrinsic::MapFromEntries | CorePrimitiveIntrinsic::SetFromList
-                )
-            ) =>
-        {
-            let inferred = if let CoreIntrinsicId::Primitive(intrinsic) = &call.id {
-                call.args.first().and_then(|argument| {
-                    let operand = infer_type(argument, variables, templates, module)?;
-                    super::super::collection_intrinsic_specialization::receiver_intrinsics::collection_from_list_type(
-                        intrinsic, &operand,
-                    )
-                })
-            } else {
-                None
-            };
-            inferred.or_else(|| Some(call.return_type.clone()))
-        }
-        CoreExpr::Intrinsic(call) => Some(call.return_type.clone()),
         CoreExpr::MutableReceiverCall {
             receiver,
             method,
@@ -882,18 +836,6 @@ pub(super) fn explicit_type_bindings(
         .cloned()
         .zip(type_args.iter().cloned())
         .collect())
-}
-
-fn list_element_type(ty: &CoreType) -> Option<&CoreType> {
-    match ty {
-        CoreType::List(element) => Some(element),
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
-        {
-            Some(&args[0])
-        }
-        _ => None,
-    }
 }
 
 pub(super) fn common_concrete_return_type<'a>(
