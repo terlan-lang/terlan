@@ -20,7 +20,7 @@ pub from_seconds_converts_to_milliseconds(): Bool ->
     assert_equal(1500.0, from_seconds(1.5).milliseconds).
 
 @test
-pub to_seconds_converts_Duration(): Bool ->
+pub to_seconds_converts_from_milliseconds(): Bool ->
     assert_equal(1.5, Duration(1500.0).to_seconds()).
 
 @test
