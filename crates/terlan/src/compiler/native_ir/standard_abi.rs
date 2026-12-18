@@ -25,6 +25,13 @@ pub(super) fn message(name: &str) -> bool {
     )
 }
 
+pub(super) fn map(name: &str) -> bool {
+    matches!(
+        name,
+        "Map" | "std.collections.Map" | "std.collections.Map.Map"
+    )
+}
+
 pub(super) fn iterator(name: &str) -> bool {
     matches!(
         name,
@@ -43,6 +50,7 @@ mod tests {
     fn user_records_keep_fields_when_named_like_standard_handles() {
         check_sources(&[r#"
 module user_records.
+pub struct Map[K, V] { key: K, value: V }.
 pub struct Entry[T] { number: Int, item: T }.
 pub struct Message[T] { item: T }.
 pub struct Iterator[T] { item: T }.
@@ -54,8 +62,12 @@ read[T](items: List[Message[T]], fallback: T): T ->
 current[T](items: List[Iterator[T]], fallback: T): T ->
     case items { [] -> fallback; [first | _] -> first.item }.
 
+payload[K, V](item: Map[K, V]): V ->
+    case item { Map {value: found} -> found; _ -> item.value }.
+
 pub check(): Bool ->
-    choose([Entry {number: 0, item: 12}], 42) == 12
+    payload(Map {key: 1, value: 42}) == 42
+        and choose([Entry {number: 0, item: 12}], 42) == 12
         and read([Message {item: 23}], 42) == 23
         and current([Iterator {item: 34}], 42) == 34.
 "#]);

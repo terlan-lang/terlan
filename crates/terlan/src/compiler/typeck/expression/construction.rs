@@ -268,27 +268,7 @@ pub(super) fn public_record_field(
             ref name,
             ref args,
         } if !field.starts_with('#') => {
-            let mut errors = Vec::new();
-            let result = if let Some(module) = module
-                .as_deref()
-                .filter(|owner| *owner != ctx.current_module)
-            {
-                infer_qualified_interface_struct_field(
-                    module,
-                    name,
-                    args,
-                    field,
-                    None,
-                    ctx,
-                    &mut errors,
-                )?
-            } else {
-                if !ctx.struct_schemes.contains_key(name) && !ctx.struct_fields.contains_key(name) {
-                    return None;
-                }
-                infer_field_on_type(record, field, ctx, &mut errors, None)
-            };
-            errors.is_empty().then_some(result)
+            checked_struct_field(module.as_deref(), name, args, field, None, ctx).ok()
         }
         _ => None,
     }
@@ -303,6 +283,14 @@ fn missing_member(field: &str, owner: &str, call: Option<Span>) -> String {
         ))
     } else {
         format!("unknown field {field} on {owner}")
+    }
+}
+
+fn non_struct_member(field: &str, owner: &str, call: Option<Span>) -> String {
+    if call.is_some() {
+        missing_member(field, owner, call)
+    } else {
+        format!("field access requires struct receiver, found {owner}")
     }
 }
 
@@ -327,78 +315,12 @@ fn infer_field_on_type(
             }
         },
         Type::Named { module, name, args } => {
-            let (lookup_field, requested_private) = split_private_field_spelling(field);
-            if let Some(module) = module
-                .as_deref()
-                .filter(|module| *module != ctx.current_module)
-            {
-                if let Some(field_type) = infer_qualified_interface_struct_field(
-                    module, &name, &args, field, call, ctx, errors,
-                ) {
-                    return field_type;
-                }
-            }
-            if let Some(scheme) = ctx.struct_schemes.get(&name) {
-                if scheme.params.len() == args.len() {
-                    if let Some((_, field_type)) = scheme
-                        .fields
-                        .iter()
-                        .find(|(candidate, _)| candidate == lookup_field)
-                    {
-                        if let Some(message) = struct_field_visibility_error(
-                            &name,
-                            lookup_field,
-                            requested_private,
-                            ctx.struct_field_visibility,
-                            ctx.imported_type_names,
-                            ctx.current_module,
-                        ) {
-                            errors.push(message);
-                        }
-                        let mapping = scheme
-                            .params
-                            .iter()
-                            .copied()
-                            .zip(args)
-                            .collect::<HashMap<_, _>>();
-                        return substitute_type_vars(field_type, &mapping);
-                    }
-                }
-            }
-            if let Some(fields) = ctx.struct_fields.get(&name) {
-                if let Some(field_type) = fields.get(lookup_field) {
-                    if let Some(message) = struct_field_visibility_error(
-                        &name,
-                        lookup_field,
-                        requested_private,
-                        ctx.struct_field_visibility,
-                        ctx.imported_type_names,
-                        ctx.current_module,
-                    ) {
-                        errors.push(message);
-                    }
-                    field_type.clone()
-                } else {
-                    errors.push(missing_member(
-                        lookup_field,
-                        &format!("struct {name}"),
-                        call,
-                    ));
+            checked_struct_field(module.as_deref(), &name, &args, field, call, ctx).unwrap_or_else(
+                |message| {
+                    errors.push(message);
                     Type::Dynamic
-                }
-            } else {
-                let owner = pretty_type(&Type::Named {
-                    module,
-                    name,
-                    args: Vec::new(),
-                });
-                errors.push(if call.is_some() {
-                    missing_member(lookup_field, &owner, call)
-                } else {
-                    format!("field access requires struct receiver, found {owner}")
-                });
-                Type::Dynamic
-            }
+                },
+            )
         }
         Type::Map(fields) => fields
             .into_iter()
@@ -418,65 +340,99 @@ fn infer_field_on_type(
     }
 }
 
-/// Resolves one field on a provider-qualified struct receiver.
-///
-/// Inputs:
-/// - `module`, `struct_name`, and `args`: nominal receiver identity and its
-///   instantiated generic arguments.
-/// - `field` includes private spelling. `call` locates an attempted invocation.
-/// - `ctx` and `errors`: loaded interface context and diagnostic sink.
-///
-/// Output:
-/// - `Some(field_type)` when the qualified interface exports the struct,
-///   including `Dynamic` after a field or generic-arity diagnostic.
-/// - `None` when no matching interface struct exists.
-///
-/// Transformation:
-/// - Reconstructs the provider's field type from interface metadata, qualifies
-///   provider-local types, resolves dependency aliases, substitutes receiver arguments, and
-///   enforces cross-module field visibility without requiring a type import.
-fn infer_qualified_interface_struct_field(
+/// Field access and destructuring must agree on identity, visibility and substitution.
+pub(in crate::compiler::typeck) fn checked_struct_field(
+    module: Option<&str>,
+    name: &str,
+    args: &[Type],
+    field: &str,
+    call: Option<Span>,
+    ctx: &ExprInferContext<'_>,
+) -> Result<Type, String> {
+    if let Some(owner) = module.filter(|owner| *owner != ctx.current_module) {
+        return qualified_struct_field(owner, name, args, field, call, ctx);
+    }
+    let (key, private) = split_private_field_spelling(field);
+    let unknown = || missing_member(key, &format!("struct {name}"), call);
+    let ty = if let Some(scheme) = ctx.struct_schemes.get(name) {
+        if scheme.params.len() != args.len() {
+            return Err(format!(
+                "struct {name} expects {} type arguments, found {}",
+                scheme.params.len(),
+                args.len()
+            ));
+        }
+        let (_, ty) = scheme
+            .fields
+            .iter()
+            .find(|(candidate, _)| candidate == key)
+            .ok_or_else(unknown)?;
+        let mapping = scheme
+            .params
+            .iter()
+            .copied()
+            .zip(args.iter().cloned())
+            .collect();
+        substitute_type_vars(ty, &mapping)
+    } else if let Some(fields) = ctx.struct_fields.get(name) {
+        fields.get(key).cloned().ok_or_else(unknown)?
+    } else {
+        return Err(non_struct_member(key, name, call));
+    };
+    if let Some(message) = struct_field_visibility_error(
+        name,
+        key,
+        private,
+        ctx.struct_field_visibility,
+        ctx.imported_type_names,
+        ctx.current_module,
+    ) {
+        return Err(message);
+    }
+    Ok(ty)
+}
+
+fn qualified_struct_field(
     module: &str,
     struct_name: &str,
     args: &[Type],
     field: &str,
     call: Option<Span>,
     ctx: &ExprInferContext<'_>,
-    errors: &mut Vec<String>,
-) -> Option<Type> {
+) -> Result<Type, String> {
     let (field, requested_private) = split_private_field_spelling(field);
-    let interface = ctx.interface_map.get(module)?;
-    let fields = interface.struct_fields.get(struct_name)?;
-    let qualified_name = format!("{}.{}", module, struct_name);
+    let qualified_name = format!("{module}.{struct_name}");
+    let missing = || non_struct_member(field, &qualified_name, call);
+    let interface = ctx.interface_map.get(module).ok_or_else(missing)?;
+    let fields = interface
+        .struct_fields
+        .get(struct_name)
+        .ok_or_else(missing)?;
     let Some(field_signature) = fields.iter().find(|candidate| candidate.name == field) else {
-        errors.push(missing_member(
+        return Err(missing_member(
             field,
             &format!("struct {qualified_name}"),
             call,
         ));
-        return Some(Type::Dynamic);
     };
 
     if field_signature.is_private && module != ctx.current_module {
-        errors.push(format!(
+        return Err(format!(
             "private field {} on imported struct {} cannot be accessed outside defining module",
             field, qualified_name
         ));
-        return Some(Type::Dynamic);
     }
     if field_signature.is_private && !requested_private {
-        errors.push(format!(
+        return Err(format!(
             "private field {} on struct {} must be accessed as #{}",
             field, qualified_name, field
         ));
-        return Some(Type::Dynamic);
     }
     if requested_private && !field_signature.is_private {
-        errors.push(format!(
+        return Err(format!(
             "field {} on struct {} is not declared private",
             field, qualified_name
         ));
-        return Some(Type::Dynamic);
     }
 
     let generic_params = interface
@@ -485,30 +441,22 @@ fn infer_qualified_interface_struct_field(
         .map(Vec::as_slice)
         .unwrap_or_default();
     if generic_params.len() != args.len() {
-        errors.push(format!(
+        return Err(format!(
             "struct {} expects {} type arguments, found {}",
             qualified_name,
             generic_params.len(),
             args.len()
         ));
-        return Some(Type::Dynamic);
     }
 
-    Some(
-        interface_field_type(
-            interface,
-            generic_params,
-            &field_signature.annotation,
-            args,
-            ctx,
-        )
-        .unwrap_or_else(|| {
-            errors.push(format!(
-                "invalid type for imported field {qualified_name}.{field}"
-            ));
-            Type::Dynamic
-        }),
+    interface_field_type(
+        interface,
+        generic_params,
+        &field_signature.annotation,
+        args,
+        ctx,
     )
+    .ok_or_else(|| format!("invalid type for imported field {qualified_name}.{field}"))
 }
 
 /// Resolve the provider's type names before substituting the caller's actual

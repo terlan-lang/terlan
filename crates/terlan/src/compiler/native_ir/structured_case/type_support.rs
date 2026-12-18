@@ -835,17 +835,8 @@ pub(super) fn option_element_type(core_type: Option<&CoreType>) -> Option<&CoreT
 pub(super) fn map_types(
     core_type: Option<&CoreType>,
 ) -> Result<(&CoreType, &CoreType), crate::compiler::native_ir::NativeIrError> {
-    match core_type {
-        Some(CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("Map") && args.len() == 2 =>
-        {
-            Ok((&args[0], &args[1]))
-        }
-        _ => Err(format!(
-            "error[native_ir.map_pattern_type]: concrete Map type is unavailable from {core_type:?}"
-        )
-        .into()),
-    }
+    core_type.and_then(crate::compiler::native_ir::collection_intrinsic_specialization::map_elements)
+        .ok_or_else(|| format!("error[native_ir.map_pattern_type]: concrete Map type is unavailable from {core_type:?}").into())
 }
 
 pub(super) fn struct_field_type<'a>(

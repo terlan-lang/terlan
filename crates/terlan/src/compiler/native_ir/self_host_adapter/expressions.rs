@@ -6,7 +6,7 @@ pub(super) fn map_type_arguments(type_name: &str) -> Result<(&str, &str), String
         .find('[')
         .ok_or_else(|| adapter_error("map_construct", format!("`{source}` is not a Map type")))?;
     let constructor = source[..opening].trim();
-    if constructor.rsplit('.').next() != Some("Map") || !source.ends_with(']') {
+    if !crate::compiler::native_ir::standard_abi::map(constructor) || !source.ends_with(']') {
         return Err(adapter_error(
             "map_construct",
             format!("`{source}` is not a Map type"),
@@ -499,12 +499,13 @@ pub(super) fn imported_call(
             if module_name.rsplit('.').next() == Some("Bytes") && callee == "from_list" {
                 return bytes_from_list_call(instruction, arguments, result_type, values);
             }
-            if module_name.rsplit('.').next() == Some("Map") && callee == "to_map" {
+            if crate::compiler::native_ir::standard_abi::map(module_name) && callee == "to_map" {
                 return map_from_entry_list_call(instruction, arguments, result_type, values);
             }
             if callee == "new"
                 && arguments.is_empty()
-                && matches!(module_name.rsplit('.').next(), Some("List" | "Map"))
+                && (module_name.rsplit('.').next() == Some("List")
+                    || crate::compiler::native_ir::standard_abi::map(module_name))
             {
                 let (expression, constructor_type) = empty_collection_call(instruction, values)?;
                 if constructor_type != result_type {

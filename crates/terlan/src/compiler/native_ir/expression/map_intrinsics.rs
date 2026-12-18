@@ -191,14 +191,8 @@ fn semantic(ty: &CoreType) -> Result<SemanticTypeId, String> {
 }
 
 fn map_arguments(ty: &CoreType) -> Result<(&CoreType, &CoreType), String> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Map") && args.len() == 2 =>
-        {
-            Ok((&args[0], &args[1]))
-        }
-        _ => Err("error[native_ir.map_intrinsic]: map type is not concrete".to_string()),
-    }
+    crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(ty)
+        .ok_or_else(|| "error[native_ir.map_intrinsic]: map type is not concrete".to_string())
 }
 
 fn take_option_type(ty: &CoreType) -> Result<&CoreType, String> {

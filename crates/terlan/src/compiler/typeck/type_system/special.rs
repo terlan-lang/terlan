@@ -20,6 +20,19 @@ pub(in crate::compiler::typeck) fn portable_list_element(ty: &Type) -> Option<&T
     }
 }
 
+/// Extract the standard Map contract only from a complete key/value application.
+pub(in crate::compiler::typeck) fn portable_map_elements(ty: &Type) -> Option<(&Type, &Type)> {
+    let Type::Named { module, name, args } = ty else {
+        return None;
+    };
+    match (module.as_deref(), name.as_str(), args.as_slice()) {
+        (None | Some("std.collections" | "std.collections.Map"), "Map", [key, value]) => {
+            Some((key, value))
+        }
+        _ => None,
+    }
+}
+
 /// Checks whether a type denotes Terlan's canonical Unit type.
 ///
 /// Inputs:

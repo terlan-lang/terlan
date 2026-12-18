@@ -119,6 +119,7 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
                     insert_list(ty, element, layouts)?;
                 }
                 Some("List") if args.len() == 1 => insert_list(ty, &args[0], layouts)?,
+                Some("Map") if !standard_abi::map(constructor) => {}
                 Some("Map") if args.len() == 2 => insert_map(ty, &args[0], &args[1], layouts)?,
                 Some("Set") if args.len() == 1 => insert_set(ty, &args[0], layouts)?,
                 Some("List" | "Map" | "Set") => {
@@ -370,15 +371,14 @@ fn inventory_exprs(
 }
 
 fn inventory_map_entry_list(map: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
-    let CoreType::Apply { constructor, args } = map else {
+    let Some((key, value)) =
+        crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(map)
+    else {
         return Ok(());
     };
-    if constructor.rsplit('.').next() != Some("Map") || args.len() != 2 {
-        return Ok(());
-    }
     let pair = CoreType::Tuple(vec![
-        CoreTupleTypeElem::Type(args[0].clone()),
-        CoreTupleTypeElem::Type(args[1].clone()),
+        CoreTupleTypeElem::Type(key.clone()),
+        CoreTupleTypeElem::Type(value.clone()),
     ]);
     inventory_type(&CoreType::List(Box::new(pair)), layouts)
 }

@@ -8,6 +8,7 @@ use crate::terlan_typeck::{
     CorePrimitiveIntrinsic, CoreProofCoverage, CoreTupleTypeElem, CoreType,
 };
 
+use super::collection_intrinsic_specialization::map_elements;
 use super::generic_specialization::{bind_pattern_types, infer_type, CallableTemplates};
 use super::NativeIrResult;
 
@@ -891,17 +892,6 @@ fn set_element(ty: &CoreType) -> Option<&CoreType> {
             if constructor.rsplit('.').next() == Some("Set") && args.len() == 1 =>
         {
             Some(&args[0])
-        }
-        _ => None,
-    }
-}
-
-fn map_elements(ty: &CoreType) -> Option<(&CoreType, &CoreType)> {
-    match ty {
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Map") && args.len() == 2 =>
-        {
-            Some((&args[0], &args[1]))
         }
         _ => None,
     }

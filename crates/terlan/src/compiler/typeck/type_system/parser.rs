@@ -1,33 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::terlan_typeck::types::{callable_type, ArraySize};
-use crate::terlan_typeck::{atom_type_literal_payload, MapFieldType, Type, TypeAlias, TypeVarId};
+use crate::terlan_typeck::{atom_type_literal_payload, MapFieldType, Type, TypeVarId};
 
+use super::normalize_union;
 use super::text::{
     compact_spaces, is_list_type, is_map_type_expr, is_tuple_type, split_module_name,
     split_top_level_arrow, split_top_level_csv, split_top_level_union, strip_wrapping_parens,
 };
-use super::{expand_type_aliases, normalize_union};
-
-/// Reports whether a type can be treated as a map-like value.
-///
-/// Inputs:
-/// - `ty`: resolved type to inspect.
-/// - `aliases`: type aliases available in the current module.
-///
-/// Output:
-/// - `true` for concrete map types, `Map` aliases, and dynamic top types.
-///
-/// Transformation:
-/// - Expands transparent aliases before checking map compatibility.
-pub(crate) fn is_map_type(ty: &Type, aliases: &HashMap<String, TypeAlias>) -> bool {
-    match expand_type_aliases(ty, aliases) {
-        Type::Named { name, .. } if name == "Map" || name == "map" => true,
-        Type::Map(_) => true,
-        Type::Dynamic | Type::Term => true,
-        _ => false,
-    }
-}
 
 /// Parses a textual type expression into the internal type model.
 ///

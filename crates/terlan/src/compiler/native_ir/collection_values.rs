@@ -595,7 +595,7 @@ fn lower_boundary_collection_value_with_recursive_element(
                 constructor, args, ..
             },
             Some(CollectionShape::Map(key, value)),
-        ) if constructor.rsplit('.').next() == Some("Map") => {
+        ) if super::standard_abi::map(constructor) => {
             let semantic = semantic(expected)?;
             let mut lowered = Vec::with_capacity(args.len().saturating_mul(2));
             for entry in args {
@@ -813,12 +813,8 @@ fn collection_shape(ty: &CoreType) -> Option<CollectionShape<'_>> {
         {
             Some(CollectionShape::List(&args[0]))
         }
-        CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Map") && args.len() == 2 =>
-        {
-            Some(CollectionShape::Map(&args[0], &args[1]))
-        }
-        _ => None,
+        _ => crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(ty)
+            .map(|(key, value)| CollectionShape::Map(key, value)),
     }
 }
 
@@ -838,7 +834,7 @@ pub(super) fn transparent_collection_variant<'a>(
             constructor.rsplit('.').next() == Some("List")
         }
         (CoreExpr::ConstructorCall { constructor, .. }, Some(CollectionShape::Map(_, _))) => {
-            constructor.rsplit('.').next() == Some("Map")
+            super::standard_abi::map(constructor)
         }
         _ => false,
     };

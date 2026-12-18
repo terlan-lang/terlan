@@ -84,7 +84,7 @@ pub(in crate::compiler::typeck) fn subtract_value_pattern(
         .collect())
 }
 
-fn covers_values(
+pub(super) fn covers_values(
     pattern: &SyntaxPatternOutput,
     ty: &Type,
     aliases: &HashMap<String, TypeAlias>,

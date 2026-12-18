@@ -28,3 +28,6 @@ mod record_union_patterns;
 #[cfg(test)]
 #[path = "expression_test/signature_names.rs"]
 mod signature_names;
+
+#[path = "expression_test/keyed_patterns.rs"]
+mod keyed_patterns;

@@ -230,7 +230,7 @@ pub(super) fn is_list_type(source: &AbiType) -> bool {
 
 pub(super) fn is_map_type(source: &AbiType) -> bool {
     source.arguments.len() == 2
-        && (source.constructor == "Map" || source.constructor.ends_with(".Map"))
+        && crate::compiler::native_ir::standard_abi::map(&source.constructor)
 }
 
 pub(super) fn string_capture_kind(text: &str) -> Result<(&str, StringCaptureKind), NativeIrError> {

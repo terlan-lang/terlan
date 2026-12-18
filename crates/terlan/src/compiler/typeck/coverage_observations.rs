@@ -26,16 +26,25 @@ pub(super) fn analyze_case(
 ) -> Analysis {
     let mut result = analyze_patterns(expected, patterns, aliases, true);
     let expanded = expand_interface_global_aliases(expected, aliases);
-    if matches!(
-        expanded,
-        Type::Int | Type::Float | Type::Binary | Type::Atom
-    ) {
-        let covered = patterns
-            .iter()
-            .any(|(pattern, guarded)| !guarded && unrestricted_pattern(pattern));
+    let collection = portable_map_elements(&expanded).is_some();
+    if collection
+        || matches!(
+            expanded,
+            Type::Int | Type::Float | Type::Binary | Type::Atom
+        )
+    {
+        let covered = patterns.iter().any(|(pattern, guarded)| {
+            !guarded
+                && (unrestricted_pattern(pattern)
+                    || (collection && syntax_pattern_subsumes_variant(pattern, &expanded, aliases)))
+        });
         result.exhaustive = Some(covered);
         result.remaining = if covered { Vec::new() } else { vec![expanded] };
-        result.reason = (!covered).then_some("open_scalar_requires_catch_all");
+        result.reason = (!covered).then_some(if collection {
+            "map_requires_catch_all"
+        } else {
+            "open_scalar_requires_catch_all"
+        });
     } else if let Type::List(item) = &expanded {
         if !matches!(**item, Type::Never) {
             check_list_lengths(patterns, &mut result);

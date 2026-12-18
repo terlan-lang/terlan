@@ -1,0 +1,40 @@
+module tests.types.KeyedPatternTest.
+
+import std.collections.{List, Map}.
+
+pub type Scores[T] = Map[String, T].
+
+pick[T](values: Scores[T], fallback: T): T ->
+    case values {
+        {score: score} -> score;
+        _ -> fallback
+    }.
+
+first_score(values: Map[String, List[Int]]): Int ->
+    case values {
+        {score: [head | _]} -> head;
+        _ -> 0
+    }.
+
+by_number(values: Map[Int, String]): String ->
+    case values {
+        {"1": value} -> value;
+        _ -> ""
+    }.
+
+@test
+pub generic_payloads_and_missing_keys(): Bool ->
+    pick(Map[String, Int]({"score", 42}), 0) == 42
+        and pick(Map[String, String]({"score", "ready"}), "") == "ready"
+        and pick(Map[String, Int](), 7) == 7.
+
+@test
+pub nested_payload_and_absent_key(): Bool ->
+    first_score(Map[String, List[Int]]({"score", [41, 42]})) == 41
+        and first_score(Map[String, List[Int]]({"score", []})) == 0
+        and first_score(Map[String, List[Int]]()) == 0.
+
+@test
+pub integer_keys_keep_their_declared_type(): Bool ->
+    by_number(Map[Int, String]({1, "one"})) == "one"
+        and by_number(Map[Int, String]({2, "two"})) == "".

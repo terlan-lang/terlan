@@ -544,17 +544,16 @@ fn inventory_expr<'a>(expr: &'a CoreExpr, layouts: &mut Inventory<'a>) -> Result
 }
 
 fn inventory_map_entry_pair(map: &CoreType, layouts: &mut Inventory<'_>) -> Result<(), String> {
-    let CoreType::Apply { constructor, args } = map else {
+    let Some((key, value)) =
+        crate::compiler::native_ir::collection_intrinsic_specialization::map_elements(map)
+    else {
         return Ok(());
     };
-    if constructor.rsplit('.').next() != Some("Map") || args.len() != 2 {
-        return Ok(());
-    }
     // This synthetic tuple is local, so its references cannot enter the
     // surrounding inventory.
     let pair = CoreType::Tuple(vec![
-        CoreTupleTypeElem::Type(args[0].clone()),
-        CoreTupleTypeElem::Type(args[1].clone()),
+        CoreTupleTypeElem::Type(key.clone()),
+        CoreTupleTypeElem::Type(value.clone()),
     ]);
     let mut local = Inventory::default();
     inventory(&pair, &mut local)?;

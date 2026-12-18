@@ -289,6 +289,10 @@ fn check_clauses_exhaustiveness(
         return;
     }
     if analysis.exhaustive == Some(false) {
+        if analysis.reason == Some("map_requires_catch_all") {
+            errors.push("non-exhaustive case expression: a Map may lack the requested keys; add an unguarded catch-all arm".to_string());
+            return;
+        }
         if analysis.reason == Some("open_scalar_requires_catch_all") {
             errors.push(
                 "non-exhaustive case expression: an open scalar type requires an unguarded catch-all arm (`_ -> ...` or `other -> ...`)".to_string(),

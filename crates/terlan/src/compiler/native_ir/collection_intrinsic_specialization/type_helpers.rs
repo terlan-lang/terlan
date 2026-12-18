@@ -163,10 +163,12 @@ pub(super) fn named_field_type_with_nominals<'a>(
     })
 }
 
-pub(super) fn map_elements(ty: &CoreType) -> Option<(&CoreType, &CoreType)> {
+pub(in crate::compiler::native_ir) fn map_elements(
+    ty: &CoreType,
+) -> Option<(&CoreType, &CoreType)> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Map") && args.len() == 2 =>
+            if crate::compiler::native_ir::standard_abi::map(constructor) && args.len() == 2 =>
         {
             Some((&args[0], &args[1]))
         }

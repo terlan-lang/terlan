@@ -2,17 +2,12 @@ use std::collections::HashMap;
 
 use crate::terlan_syntax::{SyntaxPatternKind, SyntaxPatternOutput};
 
-use crate::terlan_typeck::field_visibility::{
-    split_private_field_spelling, struct_field_visibility_error,
-};
-
 use super::{
     alias_constructor_schemes, apply_subst, bind_var, expand_type_aliases,
-    instantiate_constructor_scheme, is_literal_atom, is_map_type, max_type_var,
-    next_constructor_type_var, next_function_type_var, normalize_union,
-    parse_interface_constructor_schemes, parse_type_expr, portable_list_element, pretty_type,
-    split_module_name, unify, ConstructorScheme, ExprInferContext, MapFieldType, Type, TypeAlias,
-    TypeVarId,
+    instantiate_constructor_scheme, is_literal_atom, max_type_var, next_constructor_type_var,
+    next_function_type_var, normalize_union, parse_interface_constructor_schemes, parse_type_expr,
+    portable_list_element, portable_map_elements, pretty_type, split_module_name, unify,
+    ConstructorScheme, ExprInferContext, MapFieldType, Type, TypeAlias, TypeVarId,
 };
 
 mod binary_layout;
@@ -41,39 +36,53 @@ fn binding_type<'a>(declared: &'a Type, expanded: &'a Type) -> &'a Type {
     expanded
 }
 
-/// Checks record-pattern field visibility against expression context metadata.
-/// Inputs:
-/// - `struct_name`: expected struct type name for the record pattern.
-/// - `field_key`: pattern field key, optionally written as `#field`.
-/// - `ctx`: optional expression inference context with visibility/import data.
-///
-/// Output:
-/// - `Ok(())` when the field key is visibility-compatible, otherwise a
-///   diagnostic message.
-///
-/// Transformation:
-/// - Normalizes private field spelling and delegates the actual visibility rule
-///   to the shared typechecker helper.
-fn check_record_pattern_field_visibility(
-    struct_name: &str,
-    field_key: &str,
+fn collection_pattern_types<'a>(
+    expected: &'a Type,
     ctx: Option<&ExprInferContext<'_>>,
-) -> Result<(), String> {
-    let Some(ctx) = ctx else {
-        return Ok(());
-    };
-    let (field_name, requested_private) = split_private_field_spelling(field_key);
-    if let Some(message) = struct_field_visibility_error(
-        struct_name,
-        field_name,
-        requested_private,
-        ctx.struct_field_visibility,
-        ctx.imported_type_names,
-        ctx.current_module,
-    ) {
-        Err(message)
-    } else {
-        Ok(())
+) -> Option<(&'a Type, &'a Type)> {
+    if let (
+        Type::Named {
+            module: None, name, ..
+        },
+        Some(ctx),
+    ) = (expected, ctx)
+    {
+        if ctx.struct_schemes.contains_key(name) || ctx.struct_fields.contains_key(name) {
+            return None;
+        }
+        if let Some(owner) = ctx.imported_type_names.get(name) {
+            if owner.module.as_deref() != Some("std.collections.Map") || owner.name != "Map" {
+                return None;
+            }
+        }
+    }
+    portable_map_elements(expected)
+}
+
+fn keyed_field_type<'a>(
+    expected: &'a Type,
+    key: &str,
+    ctx: Option<&ExprInferContext<'_>>,
+) -> Result<&'a Type, String> {
+    match expected {
+        Type::Map(fields) => fields
+            .iter()
+            .find(|f| f.key == key)
+            .map(|f| &f.value)
+            .ok_or_else(|| format!("unknown map key {key}")),
+        Type::Dynamic | Type::Term => Ok(&Type::Dynamic),
+        _ => {
+            let (key_type, value) = collection_pattern_types(expected, ctx)
+                .ok_or_else(|| format!("expected {} found map pattern", pretty_type(expected)))?;
+            match key_type {
+                Type::Binary => Ok(value),
+                Type::Int if key.parse::<i64>().is_ok() => Ok(value),
+                _ => Err(format!(
+                    "map pattern key `{key}` cannot be matched as {}",
+                    pretty_type(key_type)
+                )),
+            }
+        }
     }
 }
 
@@ -115,9 +124,12 @@ pub(super) fn syntax_pattern_subsumes_variant(
     match (pattern.kind, variant) {
         (SyntaxPatternKind::Wildcard, _)
         | (SyntaxPatternKind::Var, _)
-        | (SyntaxPatternKind::Alias, _)
         | (SyntaxPatternKind::Ignore, _)
         | (SyntaxPatternKind::Placeholder, _) => true,
+        (SyntaxPatternKind::Alias, ty) => pattern
+            .children
+            .first()
+            .is_some_and(|inner| syntax_pattern_subsumes_variant(inner, &ty, aliases)),
         (SyntaxPatternKind::Int, Type::Int | Type::Union(_)) => true,
         (SyntaxPatternKind::Float, Type::Float | Type::Union(_)) => true,
         (
@@ -160,14 +172,17 @@ pub(super) fn syntax_pattern_subsumes_variant(
         }
         (SyntaxPatternKind::List, Type::List(_)) => true,
         (SyntaxPatternKind::ListCons, Type::List(_)) => true,
-        (SyntaxPatternKind::Map, ty) => match ty {
-            Type::Map(map_type) => pattern
-                .fields
-                .iter()
-                .all(|field| map_type.iter().any(|entry| entry.key == field.key)),
-            _ => is_map_type(&ty, aliases),
-        },
-        (SyntaxPatternKind::MapField, ty) => is_map_type(&ty, aliases),
+        (SyntaxPatternKind::Map, Type::Map(fields)) => pattern.fields.iter().all(|field| {
+            fields.iter().any(|entry| {
+                entry.required
+                    && entry.key == field.key
+                    && finite_coverage::covers_values(&field.value, &entry.value, aliases, 0)
+            })
+        }),
+        // Even a well-typed collection may be empty.
+        (SyntaxPatternKind::Map, ty) => {
+            pattern.fields.is_empty() && portable_map_elements(&ty).is_some()
+        }
         (SyntaxPatternKind::Record, Type::Named { module, name, .. }) => {
             let identity = module.map_or(name.clone(), |module| format!("{module}.{name}"));
             pattern.text.as_deref() == Some(identity.as_str())
@@ -544,61 +559,39 @@ pub(super) fn check_syntax_pattern(
                 _ => unify(&expected, &Type::List(Box::new(Type::Dynamic)), subst).map(|_| ()),
             }
         }
-        SyntaxPatternKind::Map => match &expected {
-            Type::Map(expected_fields) => {
-                for pattern_field in &pattern.fields {
-                    match expected_fields
-                        .iter()
-                        .find(|field| field.key == pattern_field.key)
-                    {
-                        Some(field) => check_syntax_pattern(
-                            &pattern_field.value,
-                            &field.value,
-                            aliases,
-                            ctx,
-                            locals,
-                            subst,
-                        )?,
-                        None => {
-                            return Err(format!("unknown map key {}", pattern_field.key));
-                        }
-                    };
-                }
-                Ok(())
-            }
-            _ if is_map_type(&expected, aliases) => {
-                for pattern_field in &pattern.fields {
-                    check_syntax_pattern(
-                        &pattern_field.value,
-                        &Type::Dynamic,
-                        aliases,
-                        ctx,
-                        locals,
-                        subst,
-                    )?;
-                }
-                Ok(())
-            }
-            _ => Err(format!(
-                "expected {} found map pattern",
-                pretty_type(&expected)
-            )),
-        },
-        SyntaxPatternKind::MapField => {
-            if is_map_type(&expected, aliases) {
-                if let Some(value) = pattern.children.first() {
-                    check_syntax_pattern(value, &Type::Dynamic, aliases, ctx, locals, subst)
-                } else if let Some(field) = pattern.fields.first() {
-                    check_syntax_pattern(&field.value, &Type::Dynamic, aliases, ctx, locals, subst)
-                } else {
-                    Ok(())
-                }
-            } else {
-                Err(format!(
+        SyntaxPatternKind::Map => {
+            if !matches!(&expected, Type::Map(_) | Type::Dynamic | Type::Term)
+                && collection_pattern_types(&expected, ctx).is_none()
+            {
+                return Err(format!(
                     "expected {} found map pattern",
                     pretty_type(&expected)
-                ))
+                ));
             }
+            for field in &pattern.fields {
+                let field_type = keyed_field_type(&expected, &field.key, ctx)?;
+                check_syntax_pattern(&field.value, field_type, aliases, ctx, locals, subst)?;
+            }
+            Ok(())
+        }
+        SyntaxPatternKind::MapField => {
+            let (key, value) = match (
+                pattern.text.as_deref(),
+                pattern.children.first(),
+                pattern.fields.first(),
+            ) {
+                (Some(key), Some(child), _) => (key, child),
+                (_, _, Some(field)) => (field.key.as_str(), field.value.as_ref()),
+                _ => return Err("keyed pattern field requires a key and value".into()),
+            };
+            check_syntax_pattern(
+                value,
+                keyed_field_type(&expected, key, ctx)?,
+                aliases,
+                ctx,
+                locals,
+                subst,
+            )
         }
         SyntaxPatternKind::Record => match &expected {
             Type::Named {
@@ -621,39 +614,21 @@ pub(super) fn check_syntax_pattern(
                 );
                 if matches {
                     for field in &pattern.fields {
-                        check_record_pattern_field_visibility(name, &field.key, ctx)?;
-                        let (key, _) = split_private_field_spelling(&field.key);
-                        let field_type = if let Some(ctx) = ctx {
-                            if let Some(scheme) = ctx.struct_schemes.get(name) {
-                                let (_, ty) = scheme
-                                    .fields
-                                    .iter()
-                                    .find(|(candidate, _)| candidate == key)
-                                    .ok_or_else(|| {
-                                        format!("unknown field {key} on struct {name}")
-                                    })?;
-                                let mapping = scheme
-                                    .params
-                                    .iter()
-                                    .copied()
-                                    .zip(args.iter().cloned())
-                                    .collect();
-                                super::substitute_type_vars(ty, &mapping)
-                            } else if let Some(fields) = ctx.struct_fields.get(name) {
-                                fields.get(key).cloned().ok_or_else(|| {
-                                    format!("unknown field {key} on struct {name}")
-                                })?
-                            } else {
-                                Type::Dynamic
-                            }
-                        } else {
-                            Type::Dynamic
-                        };
+                        let ctx =
+                            ctx.ok_or_else(|| format!("missing declaration for struct {name}"))?;
+                        let field_type = super::expression::checked_struct_field(
+                            module.as_deref(),
+                            expected_name,
+                            args,
+                            &field.key,
+                            None,
+                            ctx,
+                        )?;
                         check_syntax_pattern(
                             &field.value,
                             &field_type,
                             aliases,
-                            ctx,
+                            Some(ctx),
                             locals,
                             subst,
                         )?;

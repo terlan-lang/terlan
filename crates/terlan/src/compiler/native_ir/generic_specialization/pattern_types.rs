@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::compiler::native_ir::{
-    collection_intrinsic_specialization::{list_element, named_field_type},
+    collection_intrinsic_specialization::{list_element, map_elements, named_field_type},
     standard_abi,
 };
 use crate::terlan_typeck::{CorePattern, CoreTupleTypeElem, CoreType};
@@ -120,6 +120,7 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
         CorePattern::Map(fields) => {
             for field in fields {
                 if let Some(field_type) = named_field_type(ty, &field.key)
+                    .or_else(|| map_elements(ty).map(|(_, value)| value))
                     .cloned()
                     .or_else(|| iterator_step_field_type(ty, &field.key))
                 {
