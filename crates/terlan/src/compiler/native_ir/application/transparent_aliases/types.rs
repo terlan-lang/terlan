@@ -159,7 +159,8 @@ pub(super) fn collect_alias_references(
                 collect_alias_references(ty, module, imports, aliases, references);
             }
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String
@@ -491,7 +492,7 @@ fn constructor_context_evidence(
                     ))
                 })
         }
-        CoreType::Arrow { .. } => ConstructorContextEvidence {
+        CoreType::ValuedUnion { .. } | CoreType::Arrow { .. } => ConstructorContextEvidence {
             nominal_boundary: true,
             ..ConstructorContextEvidence::default()
         },

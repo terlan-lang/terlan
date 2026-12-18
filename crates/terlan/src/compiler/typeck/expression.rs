@@ -381,12 +381,7 @@ pub(super) fn infer_syntax_expr_in_context(
             return ty;
         }
     }
-    if let Some(union) = expr
-        .raw
-        .as_deref()
-        .and_then(|raw| raw.strip_prefix("const_union:"))
-        .and_then(|qualified| qualified.rsplit_once('.').map(|(union, _)| union))
-    {
+    if let Some(union) = crate::value_lifecycle::folded_union_owner(expr) {
         let (module, name) = split_module_name(union);
         return Type::Named {
             module,

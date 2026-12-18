@@ -152,7 +152,8 @@ fn contains_parameter(ty: &CoreType, parameters: &[String]) -> bool {
             params.iter().any(|ty| contains_parameter(ty, parameters))
                 || contains_parameter(return_type, parameters)
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

@@ -265,7 +265,8 @@ pub(super) fn install_type<'a>(
             }
             install_type(return_type, layouts, visited)?;
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

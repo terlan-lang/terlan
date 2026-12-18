@@ -52,6 +52,7 @@ impl CoreType {
     /// Visits nominal heads without rewriting field names or atom literals.
     pub(crate) fn visit_names_mut(&mut self, visit: &mut impl FnMut(&mut String)) {
         match self {
+            Self::ValuedUnion { representation, .. } => representation.visit_names_mut(visit),
             Self::Named(name) => visit(name),
             Self::Apply { constructor, args } => {
                 visit(constructor);

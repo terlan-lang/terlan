@@ -347,7 +347,8 @@ fn inventory<'a>(ty: &'a CoreType, layouts: &mut Inventory<'a>) -> Result<(), St
                 })?,
             );
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

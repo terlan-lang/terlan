@@ -14,6 +14,14 @@ use crate::terlan_syntax::{
 const STEP_LIMIT: usize = 10_000;
 const VALUE_SIZE_LIMIT: usize = 1_048_576;
 
+const FOLDED_UNION_PREFIX: &str = "const_union:";
+
+/// Recover the declared owner without discarding its module qualification.
+pub(crate) fn folded_union_owner(expr: &SyntaxExprOutput) -> Option<&str> {
+    let member = expr.raw.as_deref()?.strip_prefix(FOLDED_UNION_PREFIX)?;
+    member.rsplit_once('.').map(|(owner, _)| owner)
+}
+
 mod imports;
 mod nominal;
 use nominal::validate_nominal_valued_union_uses;

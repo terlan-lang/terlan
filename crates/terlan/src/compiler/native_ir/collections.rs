@@ -166,7 +166,8 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
                 inventory_type(item, layouts)?;
             }
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

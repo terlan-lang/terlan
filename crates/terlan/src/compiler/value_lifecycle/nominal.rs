@@ -320,15 +320,8 @@ impl Declarations<'_> {
     // A second pass sees an already folded scalar. Recover the same owner
     // that the expression checker reads, without dropping its module prefix.
     fn union_arm(&self, expr: &SyntaxExprOutput) -> Option<&str> {
-        if let Some(qualified) = expr
-            .raw
-            .as_deref()
-            .and_then(|raw| raw.strip_prefix("const_union:"))
-        {
-            return self
-                .unions
-                .get(qualified.rsplit_once('.')?.0)
-                .map(String::as_str);
+        if let Some(owner) = folded_union_owner(expr) {
+            return self.unions.get(owner).map(String::as_str);
         }
         if !matches!(expr.kind, SyntaxExprKind::Var | SyntaxExprKind::FieldAccess) {
             return None;

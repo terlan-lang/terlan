@@ -21,6 +21,11 @@ pub enum CoreType {
     Dynamic,
     Never,
     AtomLiteral(String),
+    /// The declaration owns identity. Only physical lowering uses its backing type.
+    ValuedUnion {
+        owner: String,
+        representation: Box<CoreType>,
+    },
     Named(String),
     Apply {
         constructor: String,
@@ -235,6 +240,12 @@ impl CoreType {
             CoreType::Dynamic => "Dynamic".to_string(),
             CoreType::Never => "Never".to_string(),
             CoreType::AtomLiteral(name) => format!("AtomLiteral({name})"),
+            CoreType::ValuedUnion {
+                owner,
+                representation,
+            } => {
+                format!("ValuedUnion({owner};{})", representation.contract_text())
+            }
             CoreType::Named(name) => format!("Named({name})"),
             CoreType::Apply { constructor, args } => format!(
                 "Apply({};{})",

@@ -304,7 +304,8 @@ fn collect_nominal_parameters(
             }
             collect_nominal_parameters(return_type, nominal_parameters, inherited);
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String

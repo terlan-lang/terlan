@@ -1,0 +1,9 @@
+module owner.OtherOwner.
+
+pub type Mode: Int = OFF = 1 | ON = 2.
+
+pub other(): Mode ->
+    Mode.ON.
+
+pub default_kind(value: Mode = Mode.ON): Type ->
+    type_of(value).

@@ -134,7 +134,10 @@ pub(crate) fn lower_core_types(interface: &ModuleInterface) -> Vec<CoreTypeDecl>
                 .get(&name)
                 .cloned()
                 .unwrap_or_default();
-            let core_body = core_type_from_body_variants(&body);
+            let core_body = match interface.valued_unions.get(&name) {
+                Some(union) => valued_union_type(&interface.module, &name, &union.representation),
+                None => core_type_from_body_variants(&body),
+            };
             CoreTypeDecl {
                 params: interface
                     .type_params
@@ -150,6 +153,13 @@ pub(crate) fn lower_core_types(interface: &ModuleInterface) -> Vec<CoreTypeDecl>
         .collect()
 }
 
+fn valued_union_type(module: &str, name: &str, representation: &str) -> Option<CoreType> {
+    Some(CoreType::ValuedUnion {
+        owner: format!("{module}.{name}"),
+        representation: Box::new(core_type_from_text(representation)?),
+    })
+}
+
 /// Retains local type representations without exporting private interface data.
 /// Private aliases and generic structs need the same checked bodies and type
 /// parameters as public declarations while compiling their owning module.
@@ -160,6 +170,18 @@ pub(crate) fn core_syntax_type_representations(
         .declarations
         .iter()
         .filter_map(|declaration| match &declaration.payload {
+            SyntaxDeclarationPayload::Type {
+                name,
+                params,
+                representation: Some(representation),
+                ..
+            } => Some((
+                name.clone(),
+                (
+                    params.clone(),
+                    valued_union_type(&module.module_name, name, &representation.text),
+                ),
+            )),
             SyntaxDeclarationPayload::Type {
                 name,
                 params,

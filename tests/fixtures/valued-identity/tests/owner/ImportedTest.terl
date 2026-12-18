@@ -1,0 +1,19 @@
+module owner.ImportedTest.
+
+import owner.OtherOwner.{Mode as OtherMode, default_kind, other}.
+
+pub type Mode: Int = OFF = 1 | ON = 2.
+
+kind[T](value: T): Type ->
+    type_of(value).
+
+@test
+pub imported_owner(): Bool ->
+    kind(OtherMode.ON) != kind(Mode.ON)
+        and kind(OtherMode.ON) == kind(other())
+        and kind(other()) != Int
+        and not is_type(Mode.ON, type_of(other())).
+
+@test
+pub imported_default(): Bool ->
+    default_kind() == type_of(other()) and default_kind() != kind(Mode.ON).

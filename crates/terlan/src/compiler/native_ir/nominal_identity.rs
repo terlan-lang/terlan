@@ -24,8 +24,10 @@ fn nominal_declarations(core: &CoreModule, public_only: bool) -> HashSet<String>
         .iter()
         .filter(|declaration| {
             (!public_only || declaration.visibility != CoreVisibility::Private)
-                && (matches!(declaration.core_body, Some(CoreType::Struct { .. }))
-                    || matches!(declaration.visibility, CoreVisibility::Opaque))
+                && (matches!(
+                    declaration.core_body,
+                    Some(CoreType::Struct { .. } | CoreType::ValuedUnion { .. })
+                ) || matches!(declaration.visibility, CoreVisibility::Opaque))
         })
         .map(|declaration| declaration.name.clone())
         .collect()

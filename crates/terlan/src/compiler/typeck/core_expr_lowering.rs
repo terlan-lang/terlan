@@ -34,6 +34,19 @@ mod lambda;
 /// - Reconstructs typed Core expression nodes from syntax-output kind, text,
 ///   and child expressions, without backend lowering or rendered summary text.
 pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
+    let value = core_expr_value(expr)?;
+    // Constant substitution retains the checked arm even after folding its
+    // payload. Keep the owner available for qualification and specialization.
+    if let Some(owner) = crate::value_lifecycle::folded_union_owner(expr) {
+        return Some(CoreExpr::Cast {
+            expr: Box::new(value),
+            target_type: CoreType::Named(owner.to_owned()),
+        });
+    }
+    Some(value)
+}
+
+fn core_expr_value(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     match expr.kind {
         SyntaxExprKind::HtmlBlock => super::checked_receiver_calls::inline_html::lower(expr),
         SyntaxExprKind::Int => expr

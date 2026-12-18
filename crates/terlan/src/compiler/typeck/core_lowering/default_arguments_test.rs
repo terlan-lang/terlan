@@ -190,7 +190,7 @@ fn script_request_constructor_materializes_imported_defaults() {
 /// - Materializes the provider default, reruns imported constant
 ///   substitution, and lowers the completed call to backend-neutral CoreIR.
 #[test]
-fn imported_valued_union_defaults_lower_to_represented_core_values() {
+fn imported_valued_union_defaults_retain_the_qualified_owner() {
     let provider = parse_interface_module_as_syntax_output(
         "module sample.Layout.\n\
          pub type MemoryOrder: Int = C = 0 | FORTRAN = 1.\n\
@@ -222,7 +222,15 @@ fn imported_valued_union_defaults_lower_to_represented_core_values() {
             type_args: Vec::new(),
             module: "sample.Layout".to_string(),
             function: "eye".to_string(),
-            args: vec![CoreExpr::Int(3), CoreExpr::Int(0)],
+            args: vec![
+                CoreExpr::Int(3),
+                CoreExpr::Cast {
+                    expr: Box::new(CoreExpr::Int(0)),
+                    target_type: crate::terlan_typeck::CoreType::Named(
+                        "sample.Layout.MemoryOrder".into()
+                    ),
+                }
+            ],
         })
     );
 }

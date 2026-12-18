@@ -89,6 +89,7 @@ fn type_cases_enter_their_own_compiled_functions() {
     super::collect_test_files(&repo_root().join("tests/types"), &mut files)
         .expect("discover type suites");
     assert!(!files.is_empty());
+    files.push(repo_root().join("tests/fixtures/valued-identity/tests/owner/ImportedTest.terl"));
     files.sort();
     for path in files {
         check_type_suite(&path);
@@ -176,6 +177,7 @@ fn invalid_contracts_stop_before_vm_execution() {
         ("invalid(v: Dynamic): String -> case v { x where is_type(x, Int) -> x; _ -> \"other\" }.", "Binary", "Int"),
         ("invalid(): Bool -> is_type(3, 5).", "Type", "5"),
         ("invalid(): Bool -> not_present(123).", "unknown function", "not_present/1"),
+        ("type Mode: Int = ON = 1.\ninvalid(): Mode -> 1.", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),
         ("type Mode: Int = ON = 1.\ninvalid(row: {mode: Int}): Mode -> case row { {mode: x} -> x }.", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),
         ("type Mode: Int = ON = 1.\ninvalid(values: Array[2, Int]): Mode -> values[1].", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),
         ("type Mode: Int = ON = 1.\ntype Other: Int = STOP = 1.\ninvalid(values: {Other, Mode}): Mode -> values[0].", "IMPLICIT_VALUED_UNION_CONVERSION", "Mode"),

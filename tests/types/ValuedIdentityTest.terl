@@ -1,0 +1,88 @@
+module tests.types.ValuedIdentityTest.
+
+pub type Mode: Int = OFF = 1 | ON = 2.
+
+pub type Signal: Int = STOP = 1 | GO = 2.
+
+mode(): Mode ->
+    Mode.ON.
+
+signal(): Signal ->
+    Signal.GO.
+
+@test
+pub storage(): Bool ->
+    type_of(Mode.ON) != Int.
+
+@test
+pub owners(): Bool ->
+    type_of(Mode.ON) != type_of(Signal.GO).
+
+@test
+pub returned(): Bool ->
+    type_of(mode()) != type_of(signal()).
+
+@test
+pub inferred(): Bool ->
+    type_of(mode()) == type_of(Mode.ON).
+
+kind[T](value: T): Type ->
+    type_of(value).
+
+from_param(v: Mode): Type ->
+    type_of(v).
+
+@test
+pub param(): Bool ->
+    from_param(Mode.ON) != Int.
+
+@test
+pub specialized(): Bool ->
+    kind(Mode.ON) != kind(Signal.GO).
+
+@test
+pub lists(): Bool ->
+    type_of([mode()]) != type_of([signal()]).
+
+@test
+pub pairs(): Bool ->
+    type_of({mode(), 1}) != type_of({signal(), 1}).
+
+@test
+pub predicate(): Bool ->
+    not is_type(Mode.ON, Int).
+
+@test
+pub read_owner(): Bool ->
+    let value = Mode.ON;
+    type_of(value) != Int.
+
+type Units = Int.
+
+units(): Units -> 2.
+
+type PrivateMode: Int = ON = 2.
+
+@test
+pub checked_parse(): Bool ->
+    type_of(Mode.parse(2)) == type_of(Mode.ON) and not is_type(Mode.parse(2), type_of(Signal.GO)).
+
+@test
+pub transparent_alias(): Bool ->
+    type_of(units()) == Int.
+
+@test
+pub private_owner(): Bool ->
+    kind(PrivateMode.ON) != Int and kind(PrivateMode.ON) != kind(Mode.ON).
+
+const SELECTED: Mode = Mode.ON.
+
+@test
+pub from_const(): Bool ->
+    type_of(SELECTED) == type_of(Mode.OFF).
+
+type Color: String = BLUE = "blue" | RED = "red".
+
+@test
+pub strings(): Bool ->
+    kind(Color.BLUE) != String and kind(Color.RED) == kind(Color.BLUE).

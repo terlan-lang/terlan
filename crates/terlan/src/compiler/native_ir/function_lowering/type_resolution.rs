@@ -169,7 +169,8 @@ fn resolve_constructor_types(ty: &mut CoreType, constructors: &NativeConstructor
         CoreType::Union(types) => types
             .iter_mut()
             .for_each(|ty| resolve_constructor_types(ty, constructors)),
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String
@@ -200,6 +201,7 @@ fn unique_constructor_core_type(
 
 fn core_type_contains_dynamic(ty: &CoreType) -> bool {
     match ty {
+        CoreType::ValuedUnion { representation, .. } => core_type_contains_dynamic(representation),
         CoreType::Dynamic => true,
         CoreType::Named(name) if name == "Dynamic" => true,
         CoreType::Apply { args, .. } => args.iter().any(core_type_contains_dynamic),

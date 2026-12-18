@@ -18,6 +18,9 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
         Some(CoreType::AtomLiteral(name)) if matches!(name.as_str(), "Unit" | "unit") => {
             Some(NativeType::Unit)
         }
+        Some(CoreType::ValuedUnion { representation, .. }) => {
+            native_type(Some(representation), &representation.contract_text())
+        }
         Some(CoreType::Int) => Some(NativeType::Int),
         Some(CoreType::Float) => Some(NativeType::Float),
         Some(CoreType::Bool) => Some(NativeType::Bool),
@@ -138,6 +141,7 @@ fn erased_reference() -> Option<NativeType> {
 
 fn closed_managed_type(core: &CoreType) -> bool {
     match core {
+        CoreType::ValuedUnion { representation, .. } => closed_managed_type(representation),
         CoreType::Int
         | CoreType::Float
         | CoreType::String

@@ -445,7 +445,7 @@ pub(super) fn value_to_expr(value: &ConstValue, span: EbnfSourceSpan) -> SyntaxE
             representation,
         } => {
             let mut expr = value_to_expr(representation, span);
-            expr.raw = Some(format!("const_union:{name}.{arm}"));
+            expr.raw = Some(format!("{FOLDED_UNION_PREFIX}{name}.{arm}"));
             return expr;
         }
     };

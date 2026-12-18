@@ -135,7 +135,8 @@ pub(super) fn collect_type(ty: &CoreType, atoms: &mut BTreeSet<String>) {
             params.iter().for_each(|ty| collect_type(ty, atoms));
             collect_type(return_type, atoms);
         }
-        CoreType::Int
+        CoreType::ValuedUnion { .. }
+        | CoreType::Int
         | CoreType::Float
         | CoreType::Number
         | CoreType::String
