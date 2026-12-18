@@ -97,7 +97,7 @@ pub(super) fn prepare_project_source_interface_closure(
             crate::compiler_timings::memory_fields()
         );
     }
-    inputs.validate()?;
+    inputs.validate().map_err(|error| error.to_string())?;
     let current =
         crate::commands::interface_cache::read_manifest(&context.cache_dir, &syntax.module_name)
             .is_some_and(|manifest| {

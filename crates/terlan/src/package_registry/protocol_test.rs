@@ -9,6 +9,21 @@ use super::output::write_protocol_bundle;
 use super::schema::schema_documents;
 
 #[test]
+fn protocol_output_failure_keeps_the_path_and_io_cause() {
+    let dir = tempfile::tempdir().unwrap();
+    let conflict = dir.path().join("schemas");
+    fs::write(&conflict, b"preserve").unwrap();
+    let error = write_protocol_bundle(dir.path()).unwrap_err();
+    assert_eq!(error.code(), "package.protocol.output");
+    assert_eq!(error.operation(), "create");
+    assert!(error.context().contains(&conflict.display().to_string()));
+    assert!(std::error::Error::source(&error)
+        .unwrap()
+        .is::<std::io::Error>());
+    assert_eq!(fs::read(&conflict).unwrap(), b"preserve");
+}
+
+#[test]
 fn protocol_has_ten_strict_schemas_and_typed_fixtures() {
     let schemas = schema_documents();
     let fixtures = fixture_documents().expect("fixtures");

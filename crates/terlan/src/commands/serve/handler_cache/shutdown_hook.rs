@@ -4,13 +4,14 @@ use crate::runtime::native_image::control::TvmTransitionOperation;
 use crate::runtime::vm::package_native_helper::dispatch_vm_capability_with_program_arguments;
 use crate::runtime::vm::pure_native::{NativeCallTarget, PureNativeExecution};
 use crate::runtime::vm::ReplValue;
+use terlan_http_native::ServiceError;
 
 impl AotHandlerRuntime {
     pub(super) fn hook_target(
         &self,
         callback: &ReplValue,
         arity: usize,
-    ) -> Result<NativeCallTarget<'static>, String> {
+    ) -> Result<NativeCallTarget<'static>, ServiceError> {
         Ok(
             match self
                 .validate_callable(&self.module, callback, arity)
@@ -25,7 +26,7 @@ impl AotHandlerRuntime {
     }
 
     /// Retain the configured capture, without a strong reference back to its owner.
-    pub(super) fn arm_shutdown(&self, callback: &ReplValue) -> Result<(), String> {
+    pub(super) fn arm_shutdown(&self, callback: &ReplValue) -> Result<(), ServiceError> {
         if self.generation.shutdown_hook.get().is_none() {
             let target = self.hook_target(callback, 0)?;
             let _ = self.generation.shutdown_hook.set(target);
@@ -37,7 +38,10 @@ impl AotHandlerRuntime {
 impl AotHandlerGeneration {
     /// The last lease may be released on a protocol thread. Run with a fresh
     /// owner and no request context, while the retiring image is still mapped.
-    pub(super) fn finish_router(&self, target: NativeCallTarget<'static>) -> Result<(), String> {
+    pub(super) fn finish_router(
+        &self,
+        target: NativeCallTarget<'static>,
+    ) -> Result<(), ServiceError> {
         match self.run_router_hook(target, &[])? {
             ReplValue::Unit => Ok(()),
             _ => Err("expected a Unit result from router cleanup".into()),
@@ -50,7 +54,7 @@ impl AotHandlerGeneration {
         &self,
         target: NativeCallTarget<'static>,
         args: &[ReplValue],
-    ) -> Result<ReplValue, String> {
+    ) -> Result<ReplValue, ServiceError> {
         let _scope = crate::service_foundation::RequestContextScope::enter_with_work(None, None);
         let mut shard = self.image.spawn_shard()?;
         let (owner, mut state) = shard.begin_target_call(&target, args)?;

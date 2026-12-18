@@ -1,4 +1,4 @@
-//! Directory interface reuse must never suppress checking a changed body.
+//! Directory checks enforce resource budgets and recheck changed bodies.
 
 use std::{fs, process::Command};
 
@@ -52,4 +52,52 @@ fn edit_local_provider_and_recheck_its_consumers_only_when_needed() {
     }
     check("Int -> x + 2", true, true, &[]);
     check("String -> \"changed\"", false, false, both);
+}
+
+#[cfg(unix)]
+#[test]
+fn non_unicode_budget_settings_are_not_treated_as_missing() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src/app");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        src.join("Example.terl"),
+        "module app.Example.\npub answer(): Int -> 42.\n",
+    )
+    .unwrap();
+    let settings = [
+        "TERLAN_COMPILER_MAX_RSS_MIB",
+        "TERLAN_COMPILER_HARD_TIMEOUT_SECONDS",
+        "TERLAN_COMPILER_PROGRESS_INTERVAL_SECONDS",
+    ];
+    let mut command = Command::new(env!("CARGO_BIN_EXE_terlc"));
+    command
+        .current_dir(root.path())
+        .args(["check", "src", "--timings"]);
+    for name in settings {
+        command.env_remove(name);
+    }
+    for name in settings {
+        let output = command
+            .env(name, OsStr::from_bytes(&[0xff]))
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{log}");
+        assert!(
+            log.contains(&format!(
+                "error[compiler.resource_budget]: {name} must be a positive integer"
+            )),
+            "{log}"
+        );
+        command.env_remove(name);
+    }
+    let valid = command.output().unwrap();
+    assert!(
+        valid.status.success(),
+        "{}",
+        String::from_utf8_lossy(&valid.stderr)
+    );
 }

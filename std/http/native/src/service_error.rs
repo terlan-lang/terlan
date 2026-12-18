@@ -14,6 +14,12 @@ impl ServiceError {
     }
 }
 
+impl From<BoundaryError> for ServiceError {
+    fn from(error: BoundaryError) -> Self {
+        Self(error)
+    }
+}
+
 impl From<String> for ServiceError {
     fn from(message: String) -> Self {
         Self(BoundaryError::message(

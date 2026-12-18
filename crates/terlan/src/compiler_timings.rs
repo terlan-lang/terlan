@@ -16,6 +16,36 @@ static ACTIVE_SCOPES: AtomicUsize = AtomicUsize::new(0);
 static ACTIVE_MONITORS: AtomicUsize = AtomicUsize::new(0);
 static CURRENT_PHASE: OnceLock<Mutex<String>> = OnceLock::new();
 
+/// A malformed limit must never disable enforcement for a compiler invocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BudgetError {
+    NotPositive(&'static str),
+    OutOfRange(&'static str),
+}
+
+impl std::fmt::Display for BudgetError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (name, reason) = match self {
+            Self::NotPositive(name) => (name, "must be a positive integer"),
+            Self::OutOfRange(name) => (name, "exceeds the supported range"),
+        };
+        write!(
+            formatter,
+            "error[compiler.resource_budget]: {name} {reason}"
+        )
+    }
+}
+
+impl std::error::Error for BudgetError {}
+
+fn setting(name: &'static str) -> Result<Option<String>, BudgetError> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => Err(BudgetError::NotPositive(name)),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResourceBudget {
     hard_timeout_seconds: Option<u64>,
@@ -28,13 +58,11 @@ impl ResourceBudget {
         hard_timeout: Option<&str>,
         max_rss: Option<&str>,
         progress_interval: Option<&str>,
-    ) -> Result<Option<Self>, String> {
+    ) -> Result<Option<Self>, BudgetError> {
         let hard_timeout_seconds = parse_positive(HARD_TIMEOUT_ENVIRONMENT, hard_timeout)?;
         let max_rss_mib = parse_positive(MAX_RSS_ENVIRONMENT, max_rss)?;
         if max_rss_mib.is_some_and(|mib| mib > u64::MAX / 1_048_576) {
-            return Err(format!(
-                "error[compiler.resource_budget]: {MAX_RSS_ENVIRONMENT} exceeds the supported range"
-            ));
+            return Err(BudgetError::OutOfRange(MAX_RSS_ENVIRONMENT));
         }
         let explicit_progress = parse_positive(PROGRESS_INTERVAL_ENVIRONMENT, progress_interval)?;
         if hard_timeout_seconds.is_none() && max_rss_mib.is_none() && explicit_progress.is_none() {
@@ -48,16 +76,16 @@ impl ResourceBudget {
         }))
     }
 
-    fn environment() -> Result<Option<Self>, String> {
+    fn environment() -> Result<Option<Self>, BudgetError> {
         Self::parse(
-            std::env::var(HARD_TIMEOUT_ENVIRONMENT).ok().as_deref(),
-            std::env::var(MAX_RSS_ENVIRONMENT).ok().as_deref(),
-            std::env::var(PROGRESS_INTERVAL_ENVIRONMENT).ok().as_deref(),
+            setting(HARD_TIMEOUT_ENVIRONMENT)?.as_deref(),
+            setting(MAX_RSS_ENVIRONMENT)?.as_deref(),
+            setting(PROGRESS_INTERVAL_ENVIRONMENT)?.as_deref(),
         )
     }
 }
 
-fn parse_positive(name: &str, value: Option<&str>) -> Result<Option<u64>, String> {
+fn parse_positive(name: &'static str, value: Option<&str>) -> Result<Option<u64>, BudgetError> {
     let Some(value) = value else {
         return Ok(None);
     };
@@ -66,9 +94,7 @@ fn parse_positive(name: &str, value: Option<&str>) -> Result<Option<u64>, String
         .ok()
         .filter(|value| *value > 0)
         .map(Some)
-        .ok_or_else(|| {
-            format!("error[compiler.resource_budget]: {name} must be a positive integer")
-        })
+        .ok_or(BudgetError::NotPositive(name))
 }
 
 /// Keeps command-line timing enabled for one dispatcher invocation.
@@ -89,19 +115,11 @@ impl Drop for TimingScope {
 }
 
 /// Activates timing and optional hard resource budgets for one CLI command.
-pub(crate) fn scope(active: bool) -> Result<TimingScope, String> {
+pub(crate) fn scope(active: bool) -> Result<TimingScope, BudgetError> {
+    let budget = ResourceBudget::environment()?;
     if active {
         ACTIVE_SCOPES.fetch_add(1, Ordering::Relaxed);
     }
-    let budget = match ResourceBudget::environment() {
-        Ok(budget) => budget,
-        Err(error) => {
-            if active {
-                ACTIVE_SCOPES.fetch_sub(1, Ordering::Relaxed);
-            }
-            return Err(error);
-        }
-    };
     let monitor = budget.map(start_monitor);
     Ok(TimingScope { active, monitor })
 }

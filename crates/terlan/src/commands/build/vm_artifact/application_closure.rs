@@ -79,7 +79,9 @@ pub(super) fn compile_application_closure(
             modules.push(module);
         }
     }
-    snapshot.validate().map_err(BuildOneError::Message)?;
+    snapshot
+        .validate()
+        .map_err(|error| BuildOneError::Message(error.to_string()))?;
     if crate::compiler_timings::native_enabled() {
         eprintln!(
             "terlc native-aot: service.closure: entry={entry} modules={} sources={}",

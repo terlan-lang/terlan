@@ -8,6 +8,29 @@ use std::sync::{
     Arc,
 };
 
+/// A captured source changed or could no longer be read before publication.
+#[derive(Debug)]
+pub(crate) struct SourceChange {
+    path: PathBuf,
+    cause: Option<std::io::Error>,
+}
+
+impl std::fmt::Display for SourceChange {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "project source changed during compilation: {}",
+            self.path.display()
+        )
+    }
+}
+
+impl std::error::Error for SourceChange {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.cause.as_ref().map(|error| error as _)
+    }
+}
+
 /// One immutable generation between serial interface preparation and the
 /// worker join. Never retain the bundle across checked publications.
 #[derive(Default)]
@@ -147,13 +170,14 @@ impl FrontierInputs {
     }
 
     /// Do not accept a graph assembled while an input was edited or removed.
-    pub(crate) fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), SourceChange> {
         for (path, text) in &self.sources {
-            if std::fs::read(path).as_deref().ok() != Some(text.text.as_bytes()) {
-                return Err(format!(
-                    "project source changed during compilation: {}",
-                    path.display()
-                ));
+            let actual = std::fs::read(path);
+            if actual.as_deref().ok() != Some(text.text.as_bytes()) {
+                return Err(SourceChange {
+                    path: path.clone(),
+                    cause: actual.err(),
+                });
             }
         }
         Ok(())
@@ -353,9 +377,13 @@ mod tests {
         assert!(worker.bundle(root).is_none());
         inputs.validate().unwrap();
         std::fs::write(&path, "other").unwrap();
-        assert!(inputs.validate().is_err());
+        let changed = inputs.validate().expect_err("content changed");
+        assert_eq!(changed.path, path);
+        assert!(changed.cause.is_none());
         std::fs::remove_file(&path).unwrap();
-        assert!(inputs.validate().is_err());
+        let removed = inputs.validate().expect_err("source removed");
+        assert_eq!(removed.path, path);
+        assert_eq!(removed.cause.unwrap().kind(), std::io::ErrorKind::NotFound);
     }
 }
 

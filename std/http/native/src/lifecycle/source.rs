@@ -3,6 +3,7 @@
 //! value contract and pairs admitted transitions even on future cancellation.
 use super::ShutdownMode;
 use crate::request_pipeline::RequestFailure;
+use crate::ServiceError;
 use std::rc::Rc;
 use std::sync::Arc;
 use terlan_runtime_abi::{DescriptorValue, DescriptorView, NativeValue as Value};
@@ -14,7 +15,7 @@ pub enum Decision {
 }
 
 /// Decode the singleton and tagged union without admitting arbitrary truthy values.
-pub fn decision<V: DescriptorValue>(value: &V) -> Result<Decision, String> {
+pub fn decision<V: DescriptorValue>(value: &V) -> Result<Decision, ServiceError> {
     match value.descriptor_view() {
         DescriptorView::Record("Lifecycle_allow", []) | DescriptorView::Atom("lifecycle_allow") => {
             return Ok(Decision::Allow)
@@ -31,7 +32,7 @@ pub fn decision<V: DescriptorValue>(value: &V) -> Result<Decision, String> {
 
 /// Executes a typed source callback in the generation that owns its captures.
 pub trait Observer {
-    fn invoke(&self, event: Value) -> Result<Decision, String>;
+    fn invoke(&self, event: Value) -> Result<Decision, ServiceError>;
 }
 
 // At the managed boundary a tagged source tuple is a constructor with
@@ -54,10 +55,12 @@ fn atom(name: &str) -> Value {
     Value::Atom(name.into())
 }
 
-fn authorize(observer: &impl Observer, event: Value) -> Result<(), String> {
+fn authorize(observer: &impl Observer, event: Value) -> Result<(), ServiceError> {
     match observer.invoke(event)? {
         Decision::Allow => Ok(()),
-        Decision::Reject(reason) => Err(format!("error[serve.lifecycle.rejected]: {reason}")),
+        Decision::Reject(reason) => {
+            Err(format!("error[serve.lifecycle.rejected]: {reason}").into())
+        }
     }
 }
 
@@ -96,7 +99,7 @@ pub struct Channel<O: Observer> {
 }
 
 impl<O: Observer> Channel<O> {
-    pub fn bind(owner: Arc<O>, process: i64, stream: i64) -> Result<Rc<Self>, String> {
+    pub fn bind(owner: Arc<O>, process: i64, stream: i64) -> Result<Rc<Self>, ServiceError> {
         authorize(
             &*owner,
             variant("Worker_start", [("process", process.into())]),
@@ -124,7 +127,7 @@ impl<O: Observer> Channel<O> {
         }));
     }
 
-    pub fn start(self: &Rc<Self>, method: &str, path: &str) -> Result<Request<O>, String> {
+    pub fn start(self: &Rc<Self>, method: &str, path: &str) -> Result<Request<O>, ServiceError> {
         authorize(
             &*self.owner,
             variant(

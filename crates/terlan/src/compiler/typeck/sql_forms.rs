@@ -9,7 +9,7 @@ pub(crate) trait SqlVerifier: std::fmt::Debug {
         raw: &str,
         slots: &[&str],
         schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
-    ) -> Result<Option<StatementShape>, String>;
+    ) -> Result<Option<StatementShape>, SqlFormAnalysisError>;
 }
 
 #[derive(Clone, serde::Deserialize)]
@@ -348,8 +348,17 @@ pub(crate) enum SqlParameterBindingError {
 ///   future wrapper lowering can reject incomplete compiler metadata early.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SqlFormAnalysisError {
-    #[cfg(not(test))]
     MissingVerifierAnalysis,
+    VerifierConfiguration(String),
+    VerifierLoad {
+        alias: String,
+        revision: String,
+        reason: String,
+    },
+    VerifierAnalysis {
+        alias: String,
+        reason: String,
+    },
     EmptySql,
     MissingRawSql,
     Binding(SqlParameterBindingError),
@@ -394,7 +403,11 @@ impl SqlFormAnalysisError {
     ///   later typechecker diagnostics.
     pub(crate) fn message(&self) -> String {
         match self {
-            #[cfg(not(test))]
+            Self::VerifierConfiguration(reason) => reason.clone(),
+            Self::VerifierLoad { alias, revision, reason } => {
+                format!("cannot load SQL verifier `{alias}` at {revision}: {reason}")
+            }
+            Self::VerifierAnalysis { alias, reason } => format!("SQL verifier `{alias}`: {reason}"),
             Self::MissingVerifierAnalysis => "SQL templates require package analysis. Configure build.sql_verifier with a pinned driver package exporting sql_analyze".to_string(),
             Self::EmptySql => "SQL form text must not be empty".to_string(),
             Self::MissingRawSql => "SQL form is missing raw SQL text".to_string(),
@@ -493,8 +506,7 @@ pub(crate) fn analyze_sql_form(
             return Err(SqlFormAnalysisError::MissingVerifierAnalysis);
             #[cfg(test)]
             {
-                let shape = crate::validation::sql_verifier::fixture_analysis(raw, None)
-                    .map_err(SqlFormAnalysisError::Package)?;
+                let shape = crate::validation::sql_verifier::fixture_analysis(raw, None)?;
                 (
                     shape.query_kind,
                     shape.transaction_requirement,

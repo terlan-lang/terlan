@@ -76,8 +76,8 @@ pub(super) fn validate_sql_form_parameter_types(
             match verifier.verify(raw, &slots, ctx.database_schema) {
                 Ok(Some(shape)) => crate::terlan_typeck::checked_lowering::record(expr, raw, shape),
                 Ok(None) => {}
-                Err(message) => {
-                    errors.push(spanned_expression_error(expr.span.into(), message));
+                Err(error) => {
+                    errors.push(spanned_expression_error(expr.span.into(), error.message()));
                     return false;
                 }
             }
@@ -154,7 +154,7 @@ pub(super) fn validate_sql_form_row_type(
             ) {
                 Ok(shape) => shape.schema_projection,
                 Err(error) => {
-                    errors.push(spanned_expression_error(expr.span.into(), error));
+                    errors.push(spanned_expression_error(expr.span.into(), error.message()));
                     return;
                 }
             }

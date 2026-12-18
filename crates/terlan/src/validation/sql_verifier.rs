@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use crate::commands::build::{self, project_manifest};
 use crate::database_schema::DatabaseSchemaSnapshot;
-use crate::terlan_typeck::sql_forms::{bind_sql_parameters, SqlVerifier, StatementShape};
+use crate::terlan_typeck::sql_forms::{
+    bind_sql_parameters, SqlFormAnalysisError, SqlVerifier, StatementShape,
+};
 use wasmi::{Config, Engine, Linker, Module, Store, StoreLimitsBuilder};
 
 pub(crate) const CACHE_KEY: &str = "sql-verifier:v1";
@@ -16,7 +18,7 @@ pub(crate) const POSTGRES_TEST_VERIFIER: &[u8] = include_bytes!("fixtures/postgr
 pub(crate) fn fixture_analysis(
     raw: &str,
     schema: Option<&DatabaseSchemaSnapshot>,
-) -> Result<StatementShape, String> {
+) -> Result<StatementShape, SqlFormAnalysisError> {
     static MODULE: std::sync::OnceLock<Module> = std::sync::OnceLock::new();
     let module = MODULE.get_or_init(|| {
         let mut config = Config::default();
@@ -24,15 +26,15 @@ pub(crate) fn fixture_analysis(
         Module::new(&Engine::new(&config), POSTGRES_TEST_VERIFIER)
             .expect("pinned PostgreSQL verifier fixture")
     });
-    let binding = bind_sql_parameters(raw).map_err(|error| error.message().to_string())?;
+    let binding = bind_sql_parameters(raw).map_err(SqlFormAnalysisError::Binding)?;
     run(
         module,
         &binding.sql,
         &vec!["Int"; binding.parameter_count],
         schema,
     )
-    .map_err(|error| error.to_string())?
-    .ok_or_else(|| "fixture did not return query analysis".into())
+    .map_err(|error| SqlFormAnalysisError::Package(error.to_string()))?
+    .ok_or_else(|| SqlFormAnalysisError::Package("fixture did not return query analysis".into()))
 }
 
 struct Selection {
@@ -42,11 +44,12 @@ struct Selection {
     revision: String,
 }
 
-fn selection(source: &Path) -> Result<Option<Selection>, String> {
+fn selection(source: &Path) -> Result<Option<Selection>, SqlFormAnalysisError> {
     let Some(project) = build::owning_project_dir_for_source(source) else {
         return Ok(None);
     };
-    let manifest = project_manifest::read_project_manifest(&project.join("terlan.toml"))?;
+    let manifest = project_manifest::read_project_manifest(&project.join("terlan.toml"))
+        .map_err(SqlFormAnalysisError::VerifierConfiguration)?;
     let Some(alias) = manifest.sql_verifier else {
         return Ok(None);
     };
@@ -60,9 +63,9 @@ fn selection(source: &Path) -> Result<Option<Selection>, String> {
             url,
             revision: rev,
         })),
-        _ => Err(format!(
+        _ => Err(SqlFormAnalysisError::VerifierConfiguration(format!(
             "SQL verifier `{alias}` requires a pinned Git dependency"
-        )),
+        ))),
     }
 }
 
@@ -81,7 +84,7 @@ pub(crate) fn dependency_identity(source: &Path) -> Option<String> {
             ))
         }
         Ok(None) => None,
-        Err(error) => Some(error),
+        Err(error) => Some(error.message()),
     }
 }
 
@@ -93,7 +96,7 @@ struct LoadedVerifier {
 /// Load lazily so modules without SQL incur no verifier instantiation or checkout lookup.
 pub(crate) struct PackageVerifier<'a> {
     source: &'a Path,
-    loaded: OnceCell<Result<Option<LoadedVerifier>, String>>,
+    loaded: OnceCell<Result<Option<LoadedVerifier>, SqlFormAnalysisError>>,
 }
 
 impl std::fmt::Debug for PackageVerifier<'_> {
@@ -119,33 +122,36 @@ impl SqlVerifier for PackageVerifier<'_> {
         raw: &str,
         slots: &[&str],
         schema: Option<&DatabaseSchemaSnapshot>,
-    ) -> Result<Option<StatementShape>, String> {
+    ) -> Result<Option<StatementShape>, SqlFormAnalysisError> {
         let Some(verifier) = self
             .loaded
             .get_or_init(|| load(self.source))
             .as_ref()
             .map_err(Clone::clone)?
         else {
-            return Err("SQL templates require package analysis. Configure build.sql_verifier with a pinned driver package exporting sql_analyze".into());
+            return Err(SqlFormAnalysisError::MissingVerifierAnalysis);
         };
         // Binding diagnostics already come from the Terlan interpolation checker.
         let Ok(binding) = bind_sql_parameters(raw) else {
             return Ok(None);
         };
-        run(&verifier.module, &binding.sql, slots, schema)
-            .map_err(|error| format!("SQL verifier `{}`: {error}", verifier.alias))
+        run(&verifier.module, &binding.sql, slots, schema).map_err(|error| {
+            SqlFormAnalysisError::VerifierAnalysis {
+                alias: verifier.alias.clone(),
+                reason: error.to_string(),
+            }
+        })
     }
 }
 
-fn load(source: &Path) -> Result<Option<LoadedVerifier>, String> {
+fn load(source: &Path) -> Result<Option<LoadedVerifier>, SqlFormAnalysisError> {
     let Some(pin) = selection(source)? else {
         return Ok(None);
     };
-    let load_error = |error: &dyn std::fmt::Display| {
-        format!(
-            "cannot load SQL verifier `{}` at {}: {error}",
-            pin.alias, pin.revision
-        )
+    let load_error = |error: &dyn std::fmt::Display| SqlFormAnalysisError::VerifierLoad {
+        alias: pin.alias.clone(),
+        revision: pin.revision.clone(),
+        reason: error.to_string(),
     };
     let bytes = build::sql_verifier_bytes(&pin.project, &pin.alias, &pin.url, &pin.revision)
         .map_err(|error| load_error(&error))?;

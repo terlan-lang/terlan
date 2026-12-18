@@ -17,19 +17,24 @@ fn resource_budget_requires_positive_bounded_values() {
             progress_interval_seconds: 10,
         }))
     );
-    assert!(super::ResourceBudget::parse(Some("0"), None, None)
-        .expect_err("zero timeout must fail")
-        .contains("TERLAN_COMPILER_HARD_TIMEOUT_SECONDS"));
-    assert!(super::ResourceBudget::parse(None, Some("invalid"), None)
-        .expect_err("invalid RSS must fail")
-        .contains("TERLAN_COMPILER_MAX_RSS_MIB"));
-    assert!(super::ResourceBudget::parse(None, None, Some("0"))
-        .expect_err("zero progress interval must fail")
-        .contains("TERLAN_COMPILER_PROGRESS_INTERVAL_SECONDS"));
-    assert!(
-        super::ResourceBudget::parse(None, Some(&u64::MAX.to_string()), None)
-            .expect_err("unrepresentable RSS limit must fail")
-            .contains("exceeds the supported range")
+    use super::{BudgetError, ResourceBudget};
+    assert_eq!(
+        ResourceBudget::parse(Some("0"), None, None),
+        Err(BudgetError::NotPositive(super::HARD_TIMEOUT_ENVIRONMENT))
+    );
+    assert_eq!(
+        ResourceBudget::parse(None, Some("invalid"), None),
+        Err(BudgetError::NotPositive(super::MAX_RSS_ENVIRONMENT))
+    );
+    assert_eq!(
+        ResourceBudget::parse(None, None, Some("0")),
+        Err(BudgetError::NotPositive(
+            super::PROGRESS_INTERVAL_ENVIRONMENT
+        ))
+    );
+    assert_eq!(
+        ResourceBudget::parse(None, Some(&u64::MAX.to_string()), None),
+        Err(BudgetError::OutOfRange(super::MAX_RSS_ENVIRONMENT))
     );
 }
 

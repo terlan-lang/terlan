@@ -62,7 +62,9 @@ pub(super) fn compile_vm_modules(
     }
     let snapshot = std::sync::Arc::new(snapshot);
     let modules = compile_frontier(paths, state, &snapshot, &mut Vec::new())?;
-    snapshot.validate().map_err(BuildOneError::Message)?;
+    snapshot
+        .validate()
+        .map_err(|error| BuildOneError::Message(error.to_string()))?;
     if state.timings {
         snapshot.report();
     }

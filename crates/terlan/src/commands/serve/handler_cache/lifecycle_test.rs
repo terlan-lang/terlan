@@ -44,7 +44,8 @@ pub router(): Router ->
         .is_some());
     let channel = Channel::bind(runtime.clone(), 7, 42).unwrap();
     let error = channel.start("GET", "/blocked").err().unwrap();
-    assert!(error.contains("denied"), "{error}");
+    assert_eq!(error.code(), "serve.lifecycle.rejected");
+    assert_eq!(error.to_string(), "error[serve.lifecycle.rejected]: denied");
     let request = channel.start("GET", "/allowed").unwrap();
     source::handoff(&*runtime, ShutdownMode::Drain, 1);
     request.finish(&http::Response::new(()));

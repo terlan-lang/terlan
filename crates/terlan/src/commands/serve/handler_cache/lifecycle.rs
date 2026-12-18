@@ -6,10 +6,11 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 use terlan_http_native::lifecycle::source::{self, Channel, Decision, Observer};
+use terlan_http_native::ServiceError;
 use terlan_runtime_abi::NativeValue;
 
 impl Observer for AotHandlerRuntime {
-    fn invoke(&self, event: NativeValue) -> Result<Decision, String> {
+    fn invoke(&self, event: NativeValue) -> Result<Decision, ServiceError> {
         let callback = self
             .active_router()
             .and_then(|router| router.lifecycle_callback())
@@ -24,7 +25,7 @@ impl Observer for AotHandlerRuntime {
 
 /// Snapshot the generations before entering user code. The cache lock
 /// must never span a callback or generation cleanup.
-fn observers(root: &Path) -> Result<Vec<Arc<AotHandlerRuntime>>, String> {
+fn observers(root: &Path) -> Result<Vec<Arc<AotHandlerRuntime>>, ServiceError> {
     let Some(cache) = HANDLER_CACHE.get() else {
         return Ok(Vec::new());
     };
@@ -76,7 +77,7 @@ pub(in crate::commands::serve) struct Connection {
 }
 
 impl Connection {
-    pub(in crate::commands::serve) fn open(root: &Path, id: u64) -> Result<Rc<Self>, String> {
+    pub(in crate::commands::serve) fn open(root: &Path, id: u64) -> Result<Rc<Self>, ServiceError> {
         let process =
             i64::try_from(id).map_err(|_| "error[serve.lifecycle]: process ID overflow")?;
         let channels = observers(root)?
@@ -94,7 +95,7 @@ impl Connection {
         runtime: Arc<AotHandlerRuntime>,
         method: &str,
         path: &str,
-    ) -> Result<Request, String> {
+    ) -> Result<Request, ServiceError> {
         let current = self
             .channels
             .borrow()

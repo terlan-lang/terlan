@@ -34,7 +34,7 @@ fn public_event(value: Value) -> Value {
 }
 
 impl Observer for Log {
-    fn invoke(&self, event: Value) -> Result<Decision, String> {
+    fn invoke(&self, event: Value) -> Result<Decision, ServiceError> {
         let event = public_event(event);
         let Value::Tuple(fields) = &event else {
             panic!("missing event tag")
@@ -51,17 +51,18 @@ impl Observer for Log {
 
 #[test]
 fn policy_decisions_have_closed_shapes() {
-    assert_eq!(decision(&atom("lifecycle_allow")), Ok(Decision::Allow));
+    assert_eq!(decision(&atom("lifecycle_allow")).unwrap(), Decision::Allow);
     assert_eq!(
         decision(&Value::Record {
             name: "Lifecycle_allow".into(),
             fields: vec![]
-        }),
-        Ok(Decision::Allow)
+        })
+        .unwrap(),
+        Decision::Allow
     );
     assert_eq!(
-        decision(&variant("Reject", [("reason", "reason".into())])),
-        Ok(Decision::Reject("reason".into()))
+        decision(&variant("Reject", [("reason", "reason".into())])).unwrap(),
+        Decision::Reject("reason".into())
     );
     for value in [
         Value::Bool(true),
@@ -72,7 +73,12 @@ fn policy_decisions_have_closed_shapes() {
         (atom("reject"), 3_i64).into(),
         (atom("allow"), "reason").into(),
     ] {
-        assert!(decision(&value).is_err());
+        let error = decision(&value).unwrap_err();
+        assert_eq!(error.code(), "serve.lifecycle");
+        assert_eq!(
+            error.to_string(),
+            "error[serve.lifecycle]: expected LifecycleAllow or {reject, String}"
+        );
     }
 }
 
@@ -89,7 +95,12 @@ fn rejected_transitions_never_acquire_the_rejected_resource() {
         });
         let result =
             Channel::bind(log.clone(), 42, 7).and_then(|binding| binding.start("POST", "/"));
-        assert!(result.err().unwrap().contains("refused"));
+        let error = result.err().expect("transition must be rejected");
+        assert_eq!(error.code(), "serve.lifecycle.rejected");
+        assert_eq!(
+            error.to_string(),
+            "error[serve.lifecycle.rejected]: refused"
+        );
         let events = log.events.lock().unwrap();
         assert_eq!(events.len(), count);
         if count == 4 {
@@ -99,6 +110,25 @@ fn rejected_transitions_never_acquire_the_rejected_resource() {
             );
         }
     }
+}
+
+#[test]
+fn callback_failure_keeps_its_own_code_instead_of_becoming_a_rejection() {
+    struct FailingObserver;
+    impl Observer for FailingObserver {
+        fn invoke(&self, _: Value) -> Result<Decision, ServiceError> {
+            Err("error[serve.callback]: no active generation".into())
+        }
+    }
+
+    let error = Channel::bind(Arc::new(FailingObserver), 42, 7)
+        .err()
+        .expect("worker startup must fail");
+    assert_eq!(error.code(), "serve.callback");
+    assert_eq!(
+        error.to_string(),
+        "error[serve.callback]: no active generation"
+    );
 }
 
 #[test]
