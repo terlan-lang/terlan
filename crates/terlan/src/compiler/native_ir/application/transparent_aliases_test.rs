@@ -487,6 +487,25 @@ pub direct(value: String | Bool): String | Bool -> value.
 }
 
 #[test]
+fn recursive_argument_keeps_its_storage_shape_through_nested_aliases() {
+    let mut cores = crate::compiler::native_ir::source_constructor_test::checked_source_cores(&[
+        r#"module recursive_arguments.
+pub struct Node { left: List[Node], right: List[Node] }.
+pub type Identity[T] = T.
+pub direct(value: Node): Node -> value.
+pub wrapped(value: Identity[Identity[Node]]): Identity[Identity[Node]] -> value.
+"#,
+    ]);
+    super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
+    expand_transparent_aliases(&mut cores).expect("expand aliases");
+    let [direct, wrapped] = cores[0].functions.as_slice() else {
+        panic!("expected direct and wrapped functions");
+    };
+    assert_eq!(direct.params[0].core_ty, wrapped.params[0].core_ty);
+    assert_eq!(direct.core_return_type, wrapped.core_return_type);
+}
+
+#[test]
 fn later_alias_passes_do_not_unroll_recursive_storage_again() {
     let aliases = HashMap::from([
         (

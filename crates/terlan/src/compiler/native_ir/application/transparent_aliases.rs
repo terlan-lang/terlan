@@ -309,15 +309,43 @@ fn resolve(
     visiting: &mut HashSet<String>,
     expand_recursive: bool,
 ) -> CoreType {
-    let rebuilt = match ty {
+    resolve_bound(
+        ty,
+        module,
+        imports,
+        aliases,
+        visiting,
+        expand_recursive,
+        &[],
+    )
+}
+
+fn resolve_bound(
+    ty: &CoreType,
+    module: &str,
+    imports: &[String],
+    aliases: &AliasScope<'_>,
+    visiting: &mut HashSet<String>,
+    expand_recursive: bool,
+    arguments: &[CoreType],
+) -> CoreType {
+    let mut child = |ty: &CoreType| {
+        resolve_bound(
+            ty,
+            module,
+            imports,
+            aliases,
+            visiting,
+            expand_recursive,
+            arguments,
+        )
+    };
+    match ty {
         // Unit's public alias and source sentinel share one native storage type,
         // including inside callback signatures and generic aggregate arguments.
         CoreType::AtomLiteral(value) if value == "unit" => CoreType::Named("Unit".into()),
         CoreType::Apply { constructor, args } => {
-            let args = args
-                .iter()
-                .map(|arg| resolve(arg, module, imports, aliases, visiting, expand_recursive))
-                .collect::<Vec<_>>();
+            let args = args.iter().map(&mut child).collect::<Vec<_>>();
             if let Some(projected) = native_application(constructor, &args) {
                 return projected;
             }
@@ -337,20 +365,17 @@ fn resolve(
                     };
                 }
                 if alias.params.len() == args.len() && visiting.insert(key.clone()) {
-                    let values = alias
-                        .params
-                        .iter()
-                        .cloned()
-                        .zip(args)
-                        .collect::<HashMap<_, _>>();
-                    let substituted = substitute(&alias.body, &values);
-                    let resolved = resolve(
-                        &substituted,
+                    let resolved = resolve_bound(
+                        &alias.body,
                         &alias.module,
                         &alias.imports,
-                        aliases,
+                        &AliasScope {
+                            parameters: &alias.params,
+                            ..*aliases
+                        },
                         visiting,
                         expand_recursive,
+                        &args,
                     );
                     visiting.remove(&key);
                     return resolved;
@@ -362,6 +387,16 @@ fn resolve(
             }
         }
         CoreType::Named(name) => {
+            // Arguments were resolved in the caller's scope. Reopening them here
+            // captures caller names and unfolds recursive fields once per alias.
+            if let Some((_, value)) = aliases
+                .parameters
+                .iter()
+                .zip(arguments)
+                .find(|(param, _)| *param == name)
+            {
+                return value.clone();
+            }
             if let Some((key, alias)) = find_alias(name, module, imports, aliases) {
                 if alias.recursive && (!expand_recursive || visiting.contains(&key)) {
                     return CoreType::Named(key);
@@ -391,52 +426,29 @@ fn resolve(
             }
             ty.clone()
         }
-        CoreType::List(element) => CoreType::List(Box::new(resolve(
-            element,
-            module,
-            imports,
-            aliases,
-            visiting,
-            expand_recursive,
-        ))),
+        CoreType::List(element) => CoreType::List(Box::new(child(element))),
         CoreType::Tuple(elements) => CoreType::Tuple(
             elements
                 .iter()
                 .map(|element| match element {
-                    CoreTupleTypeElem::Type(ty) => CoreTupleTypeElem::Type(resolve(
-                        ty,
-                        module,
-                        imports,
-                        aliases,
-                        visiting,
-                        expand_recursive,
-                    )),
+                    CoreTupleTypeElem::Type(ty) => CoreTupleTypeElem::Type(child(ty)),
                     CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
                         name: name.clone(),
-                        ty: resolve(ty, module, imports, aliases, visiting, expand_recursive),
+                        ty: child(ty),
                     },
                 })
                 .collect(),
         ),
         CoreType::Struct { name, fields } => CoreType::Struct {
             name: name.clone(),
-            fields: CoreStructTypeField::map_types(fields, |ty| {
-                resolve(ty, module, imports, aliases, visiting, expand_recursive)
-            }),
+            fields: CoreStructTypeField::map_types(fields, child),
         },
         CoreType::Map(fields) => CoreType::Map(
             fields
                 .iter()
                 .cloned()
                 .map(|mut field| {
-                    field.value = resolve(
-                        &field.value,
-                        module,
-                        imports,
-                        aliases,
-                        visiting,
-                        expand_recursive,
-                    );
+                    field.value = child(&field.value);
                     field
                 })
                 .collect(),
@@ -445,30 +457,16 @@ fn resolve(
             params,
             return_type,
         } => CoreType::Arrow {
-            params: params
-                .iter()
-                .map(|ty| resolve(ty, module, imports, aliases, visiting, expand_recursive))
-                .collect(),
-            return_type: Box::new(resolve(
-                return_type,
-                module,
-                imports,
-                aliases,
-                visiting,
-                expand_recursive,
-            )),
+            params: params.iter().map(&mut child).collect(),
+            return_type: Box::new(child(return_type)),
         },
         CoreType::Union(types) => {
             CoreType::Union(super::super::structured_case::canonical_alias_union(
-                types
-                    .iter()
-                    .map(|ty| resolve(ty, module, imports, aliases, visiting, expand_recursive))
-                    .collect(),
+                types.iter().map(&mut child).collect(),
             ))
         }
         _ => ty.clone(),
-    };
-    rebuilt
+    }
 }
 
 fn resolve_expr(
