@@ -4,20 +4,50 @@ use std::path::{Path, PathBuf};
 use syn::ext::IdentExt;
 use syn::{Expr, Item, Lit, Meta};
 
+/// A test file can share its namespace with a stub from another profile.
+/// Keep the module's feature requirement until the compiled inventory is checked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Owner {
+    pub prefix: String,
+    pub requires_libpq: bool,
+}
+
+fn requires_libpq(predicate: &Meta) -> bool {
+    match predicate {
+        Meta::NameValue(value) if value.path.is_ident("feature") => {
+            matches!(&value.value, Expr::Lit(literal) if matches!(&literal.lit,
+                Lit::Str(feature) if feature.value() == "postgres-libpq"))
+        }
+        Meta::List(list) if list.path.is_ident("all") || list.path.is_ident("any") => {
+            let Ok(items) = list.parse_args_with(
+                syn::punctuated::Punctuated::<Meta, syn::Token![,]>::parse_terminated,
+            ) else {
+                return false;
+            };
+            if list.path.is_ident("all") {
+                items.iter().any(requires_libpq)
+            } else {
+                !items.is_empty() && items.iter().all(requires_libpq)
+            }
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn visit(
     path: &Path,
-    prefix: &str,
+    owner: &Owner,
     stack: &mut Vec<PathBuf>,
-    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<Owner>>,
 ) -> Result<(), String> {
-    visit_file(path, prefix, stack, owners, false)
+    visit_file(path, owner, stack, owners, false)
 }
 
 fn visit_file(
     path: &Path,
-    prefix: &str,
+    owner: &Owner,
     stack: &mut Vec<PathBuf>,
-    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<Owner>>,
     explicit_path: bool,
 ) -> Result<(), String> {
     let path = path
@@ -32,7 +62,7 @@ fn visit_file(
     owners
         .entry(path.clone())
         .or_default()
-        .insert(prefix.into());
+        .insert(owner.clone());
     let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
     let file = syn::parse_file(&source).map_err(|error| format!("{}: {error}", path.display()))?;
     let parent = path.parent().ok_or("Rust module has no parent")?;
@@ -48,24 +78,33 @@ fn visit_file(
         path.with_extension("")
     };
     stack.push(path.clone());
-    let result = items(&file.items, prefix, &directory, parent, stack, owners);
+    let result = items(&file.items, owner, &directory, parent, stack, owners);
     stack.pop();
     result
 }
 
 fn items(
     declarations: &[Item],
-    prefix: &str,
+    owner: &Owner,
     directory: &Path,
     attribute_directory: &Path,
     stack: &mut Vec<PathBuf>,
-    owners: &mut BTreeMap<PathBuf, BTreeSet<String>>,
+    owners: &mut BTreeMap<PathBuf, BTreeSet<Owner>>,
 ) -> Result<(), String> {
     for item in declarations {
         match item {
             Item::Mod(module) => {
                 let name = module.ident.unraw().to_string();
-                let nested = format!("{prefix}{name}::");
+                let nested = Owner {
+                    prefix: format!("{}{name}::", owner.prefix),
+                    requires_libpq: owner.requires_libpq
+                        || module.attrs.iter().any(|attr| {
+                            attr.path().is_ident("cfg")
+                                && attr
+                                    .parse_args::<Meta>()
+                                    .is_ok_and(|predicate| requires_libpq(&predicate))
+                        }),
+                };
                 if let Some((_, declarations)) = &module.content {
                     let child = directory.join(&name);
                     items(declarations, &nested, &child, &child, stack, owners)?;
@@ -104,7 +143,7 @@ fn items(
                 if let Ok(path) = syn::parse2::<syn::LitStr>(item.mac.tokens.clone()) {
                     visit(
                         &attribute_directory.join(path.value()),
-                        prefix,
+                        owner,
                         stack,
                         owners,
                     )?;
@@ -116,7 +155,7 @@ fn items(
                 if let Ok(file) = syn::parse2::<syn::File>(item.mac.tokens.clone()) {
                     items(
                         &file.items,
-                        prefix,
+                        owner,
                         directory,
                         attribute_directory,
                         stack,

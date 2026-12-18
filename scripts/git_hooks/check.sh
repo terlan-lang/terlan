@@ -770,11 +770,6 @@ run_specialized_rust_test_owners() {
   while IFS= read -r path; do
     [[ -n "$path" && -f "$path" ]] || continue
     case "$path" in
-      # serve-runtime-bin selects the unavailable libpq provider in validation-union.
-      crates/terlan/src/commands/db/live_test.rs|\
-      crates/terlan/src/runtime/native/postgres/libpq_test.rs|\
-      crates/terlan/src/runtime/vm/postgres/libpq_*_test.rs)
-        printf '%s\n' "$path" >> "$postgres_changes" ;;
       crates/terlan/src/quality/multicore_tsan_harness_test.rs)
         printf '%s\n' "$path" >> "$multicore_changes" ;;
       *) printf '%s\n' "$path" >> "$union_changes" ;;
@@ -813,8 +808,14 @@ run_specialized_rust_test_owners() {
       cargo test --profile "${TERLAN_CARGO_TEST_PROFILE:-dev}" --locked -p terlan \
         "${target[@]}" -- --list > "$inventory" || return $?
     fi
+    # Resolve feature-gated descendants from their Rust module declarations.
+    # A same-named stub in the union inventory cannot own a libpq test.
+    local owner_options=()
+    if [[ "$profile" == union ]]; then
+      owner_options=(--libpq-paths "$postgres_changes")
+    fi
     "$orchestrator_path" --rust-test-owners "$root" \
-      "$changed" "$inventory" > "$selectors" || return $?
+      "$changed" "$inventory" "${owner_options[@]}" > "$selectors" || return $?
     # Keep owner discovery fail-closed. Required hosted library shards execute
     # the entire validation-union inventory, but exclude the live PostgreSQL tests.
     if [[ "$profile" == union && "$hosted_affected_rust_lanes" == skip &&
@@ -827,8 +828,8 @@ run_specialized_rust_test_owners() {
       echo "pre-commit: early changed Rust test owner ($profile): $filter"
       if [[ "$profile" == union ]]; then
         run_compiler_heavy_rust_tests "$filter" || return $?
-      elif [[ "$profile" == postgres && "$filter" == *::libpq_docker_gate_test::* ]]; then
-        # This module contains only opt-in tests against an isolated server.
+      elif [[ "$profile" == postgres ]]; then
+        # PostgreSQL owners mix protocol checks with isolated Docker tests.
         bash scripts/run_exact_cargo_test.sh --locked -p terlan \
           "${target[@]}" "$filter" -- --include-ignored || return $?
       else

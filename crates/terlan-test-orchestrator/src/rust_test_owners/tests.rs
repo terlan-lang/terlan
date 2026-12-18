@@ -26,7 +26,7 @@ impl Fixture {
             .map(|path| self.0.join(path).display().to_string())
             .collect::<Vec<_>>()
             .join("\n");
-        resolve(&self.0.join("lib.rs"), &paths, inventory)
+        resolve(&self.0.join("lib.rs"), &paths, inventory, None)
     }
 }
 impl Drop for Fixture {
@@ -130,4 +130,51 @@ fn explicit_path_modules_resolve_children_beside_the_selected_file() {
     assert!(fixture
         .resolve(&["http/hooks/checks.rs"], inventory)
         .is_err());
+}
+
+#[test]
+fn nested_driver_tests_follow_the_feature_even_when_a_stub_shares_the_name() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "lib.rs",
+        r#"
+        #[cfg(all(not(feature = "serve-runtime-bin"), feature = "postgres-libpq"))]
+        mod driver;
+        #[cfg(any(feature = "serve-runtime-bin", not(feature = "postgres-libpq")))]
+        #[path = "stub.rs"] mod driver;
+        #[cfg(any(test, feature = "postgres-libpq"))]
+        mod common;
+    "#,
+    );
+    fixture.write("driver.rs", "mod query;");
+    fixture.write("driver/query.rs", r#"#[path = "owned_test.rs"] mod tests;"#);
+    fixture.write("driver/owned_test.rs", "#[test] fn live() {}");
+    fixture.write(
+        "stub.rs",
+        "mod query { mod tests { #[test] fn unavailable() {} } }",
+    );
+    fixture.write("common.rs", "#[test] fn shared() {}");
+    let path = fixture.0.join("driver/owned_test.rs").display().to_string();
+    let changes = format!("{path}\n{}\n{path}", fixture.0.join("common.rs").display());
+    let mut deferred = std::collections::BTreeSet::new();
+    let filters = resolve(
+        &fixture.0.join("lib.rs"),
+        &changes,
+        "driver::query::tests::unavailable: test\ncommon::shared: test",
+        Some(&mut deferred),
+    )
+    .unwrap();
+    assert_eq!(filters, ["common::"]);
+    assert_eq!(deferred, [path.clone()].into());
+    assert!(resolve(&fixture.0.join("lib.rs"), &path, "", None).is_err());
+    assert_eq!(
+        resolve(
+            &fixture.0.join("lib.rs"),
+            &path,
+            "driver::query::tests::live: test",
+            None
+        )
+        .unwrap(),
+        ["driver::query::tests::"]
+    );
 }

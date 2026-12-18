@@ -5,6 +5,8 @@ trap 'status=$?; line=$LINENO; trap - ERR; echo "Git hook regression failed at l
 unset TERLAN_HOOK_SHARED_TARGET TERLAN_HOOK_TERLAN_CACHE_DIR
 unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
 unset CARGO_TARGET_DIR
+# Exercise the default first. The override case below sets its own value.
+unset CARGO_INCREMENTAL
 export TERLAN_HOOK_TIMINGS=0
 export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
@@ -2413,8 +2415,9 @@ fi
   specialized_rust_tests="$PWD/changed.txt"
   printf '%s\n' old/deleted_test.rs new/routes_test.rs \
     new/routes_test.rs crates/terlan/src/commands/db/live_test.rs > "$specialized_rust_tests"
-  mkdir -p crates/terlan/src/{quality,runtime/{native,vm}/postgres}
-  for path in crates/terlan/src/quality/multicore_tsan_harness_test.rs \
+  mkdir -p crates/terlan/src/{quality,runtime/{native,vm}/postgres,native_worker/protocol/postgres/driver}
+  for path in crates/terlan/src/native_worker/protocol/postgres/driver/typed_query_test.rs \
+    crates/terlan/src/quality/multicore_tsan_harness_test.rs \
     crates/terlan/src/runtime/native/postgres/libpq_test.rs \
     crates/terlan/src/runtime/vm/postgres/libpq_worker_test.rs \
     crates/terlan/src/runtime/vm/postgres/libpq_docker_gate_test.rs; do
@@ -2436,9 +2439,14 @@ fi
 [[ -s "$4" ]] || exit 3
 [[ "${OWNER_RESOLVE_FAIL:-0}" == 0 ]] || exit 37
 case "$3" in
-  *.union) printf '%s\n' actual::tests:: ;;
+  *.union)
+    [[ "$5" == --libpq-paths && "$6" == *.postgres ]] || exit 4
+    grep '^crates/terlan/src/' "$3" > "$6"
+    printf '%s\n' actual::tests:: ;;
   *.multicore) printf '%s\n' multicore_tsan_harness_test:: ;;
-  *.postgres) printf '%s\n' commands::db::live_test:: runtime::vm::postgres::libpq_worker::libpq_docker_gate_test:: ;;
+  *.postgres)
+    grep -Fq 'native_worker/protocol/postgres/driver/typed_query_test.rs' "$3" || exit 5
+    printf '%s\n' commands::db::live_test:: runtime::vm::postgres::libpq_worker::libpq_docker_gate_test:: native_worker::protocol::postgres::driver::typed_query::tests:: ;;
 esac
 RESOLVER
   chmod +x "$orchestrator_path"
@@ -2459,7 +2467,8 @@ RESOLVER
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::' postgres-calls
   grep -Fq -- 'libpq_docker_gate_test:: -- --include-ignored' postgres-calls
   grep -Fq -- '--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness multicore_tsan_harness_test::' postgres-calls
-  test "$(wc -l < "${specialized_rust_tests}.postgres")" = 4
+  grep -Fq -- 'typed_query::tests:: -- --include-ignored' postgres-calls
+  test "$(wc -l < "${specialized_rust_tests}.postgres")" = 5
   test "$(wc -l < "${specialized_rust_tests}.multicore")" = 1
   ! grep -q validation-union postgres-calls
   for failure in LIST RESOLVE TEST PG; do
