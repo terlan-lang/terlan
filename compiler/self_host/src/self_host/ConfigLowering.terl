@@ -1,4 +1,6 @@
-/** Self-hosted lowering for canonical configuration declaration headers. */
+/**
+ * Self-hosted lowering for canonical configuration declaration headers.
+ */
 module self_host.ConfigLowering.
 
 import self_host.ConfigSyntax.{ConfigKind, ConfigSyntax, MachineConfig, RawConfig, StaticConfig, TargetConfig}.
@@ -6,11 +8,13 @@ import self_host.Syntax.{ConfigDeclaration}.
 import self_host.{DeclarationSyntax, Delimited}.
 import std.core.{Bool, Int, String}.
 
-
 @pure
 strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
-    if { String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1)); _ -> value }.
+    if {
+        String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
+        _ -> value
+    }.
 
 @pure
 non_machine_prefix_size(kind: ConfigKind): Int ->
@@ -29,9 +33,9 @@ prefix_size(kind: ConfigKind): Int ->
 @pure
 kind(source: String): ConfigKind ->
     if {
-        String.starts_with(source, "target ") -> TargetConfig;
-        String.starts_with(source, "machine ") -> MachineConfig;
-        String.starts_with(source, "static ") -> StaticConfig;
+        source == "target" or String.starts_with(source, "target ") -> TargetConfig;
+        source == "machine" or String.starts_with(source, "machine ") -> MachineConfig;
+        source == "static" or String.starts_with(source, "static ") -> StaticConfig;
         _ -> RawConfig
     }.
 
@@ -39,6 +43,7 @@ kind(source: String): ConfigKind ->
 config_payload(text: String, kind: ConfigKind): String ->
     if {
         kind == RawConfig -> text;
+        text.byte_size() <= prefix_size(kind) -> "";
         _ -> String.trim(text.utf8_slice(prefix_size(kind), text.byte_size() - prefix_size(kind)))
     }.
 
@@ -85,27 +90,47 @@ config_message_after_name(adapter_at: Int, adapter: String): String ->
     }.
 
 @pure
-config_message_after_text(kind: ConfigKind, name: String, adapter_at: Int, adapter: String): String ->
+config_message_after_text(
+    kind: ConfigKind,
+    name: String,
+    adapter_at: Int,
+    adapter: String,
+): String ->
     if {
         kind != RawConfig and name == "" -> "configuration name is empty";
         _ -> config_message_after_name(adapter_at, adapter)
     }.
 
 @pure
-config_message_after_supported(text: String, kind: ConfigKind, name: String, adapter_at: Int, adapter: String): String ->
+config_message_after_supported(
+    text: String,
+    kind: ConfigKind,
+    name: String,
+    adapter_at: Int,
+    adapter: String,
+): String ->
     if {
         text == "" -> "configuration declaration is empty";
         _ -> config_message_after_text(kind, name, adapter_at, adapter)
     }.
 
 @pure
-config_message(supported: Bool, text: String, kind: ConfigKind, name: String, adapter_at: Int, adapter: String): String ->
+config_message(
+    supported: Bool,
+    text: String,
+    kind: ConfigKind,
+    name: String,
+    adapter_at: Int,
+    adapter: String,
+): String ->
     if {
         not supported -> "declaration is not configuration";
         _ -> config_message_after_supported(text, kind, name, adapter_at, adapter)
     }.
 
-/** Lowers simple config headers and retains raw config declarations exactly. */
+/**
+ * Lowers simple config headers and retains raw config declarations exactly.
+ */
 @pure
 pub lower(source: DeclarationSyntax): ConfigSyntax ->
     let text = strip_terminal_dot(source.body);
@@ -116,7 +141,10 @@ pub lower(source: DeclarationSyntax): ConfigSyntax ->
     let adapter = config_adapter(payload, adapter_at);
     let supported = source.class == ConfigDeclaration;
     ConfigSyntax(
-        supported and text != "" and (kind == RawConfig or name != "") and (adapter_at < 0 or adapter != ""),
+        supported
+            and text != ""
+            and (kind == RawConfig or name != "")
+            and (adapter_at < 0 or adapter != ""),
         kind,
         config_output_name(kind, name),
         adapter,

@@ -1,14 +1,19 @@
-/** Positive and negative configuration-lowering contracts. */
+/**
+ * Positive and negative configuration-lowering contracts.
+ */
 module self_host.ConfigLoweringTest.
 
 import self_host.ConfigSyntax.{MachineConfig, TargetConfig}.
 import self_host.{CanonicalSurface, ConfigLowering, DeclarationLowering}.
 
-@pure
-positive_configs(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.Config.\ntarget js with web.react.\nmachine worker.\n",
-    ));
+@test
+pub positive_configs(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.Config.\ntarget js with web.react.\nmachine worker.\n",
+            ),
+        );
     case lowered_module.declarations {
         [target_decl, machine_decl] ->
             let target = ConfigLowering.lower(target_decl);
@@ -23,9 +28,17 @@ positive_configs(): Bool ->
         _ -> false
     }.
 
-@pure
-negative_config(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse("module demo.Config.\ntarget .\n"));
-    case lowered_module.declarations { [declaration] -> not ConfigLowering.lower(declaration).valid; _ -> false }.
+missing_name(source: String): Bool ->
+    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(source));
+    case lowered_module.declarations {
+        [declaration] ->
+            let result = ConfigLowering.lower(declaration);
+            not result.valid and result.message == "configuration name is empty";
+        _ -> false
+    }.
 
-pub self_test(): Bool -> positive_configs() and negative_config().
+@test
+pub configuration_keywords_require_names(): Bool ->
+    missing_name("module demo.Config.\ntarget .\n")
+        and missing_name("module demo.Config.\nmachine .\n")
+        and missing_name("module demo.Config.\nstatic .\n").

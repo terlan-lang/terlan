@@ -8,7 +8,7 @@ import self_host.ProjectedExpressionSyntax.{ProjectedExpressionResult}.
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, FunctionDeclaration, MethodDeclaration}.
-import self_host.{Parser, StructuredExpressionParser}.
+import self_host.{DeclarationMetadataLowering, Parser, StructuredExpressionParser}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.String.
@@ -337,15 +337,17 @@ prepend_reversed_bodies(
     }.
 
 @pure
-declaration_only_native(declaration: ProjectedSurfaceDeclaration): Bool ->
-    String.contains(declaration.text, "@compiler.native").
-
-@pure
 declaration_only_body(declaration: ProjectedSurfaceDeclaration): ProjectedBody ->
+    let allowed = DeclarationMetadataLowering.has_compiler_implementation(declaration.text);
+    let message =
+        if {
+            allowed -> "";
+            _ -> "function body requires an implementation"
+        };
     ProjectedBody(
         Parser.declaration_head(declaration.text),
         declaration.span,
-        ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), ""),
+        ProjectedExpressionResult(allowed, None, List[ProjectedCanonicalToken](), message),
     ).
 
 @pure
@@ -355,7 +357,7 @@ body(
 ): ProjectedBody ->
     let selected = declaration_tokens(tokens, declaration);
     if {
-        not has_top_level_arrow(selected) and declaration_only_native(declaration) -> declaration_only_body(declaration);
+        not has_top_level_arrow(selected) -> declaration_only_body(declaration);
         _ -> ProjectedBody(
             Parser.declaration_head(declaration.text),
             declaration.span,

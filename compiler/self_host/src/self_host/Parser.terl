@@ -109,20 +109,11 @@ without_public(head: String): String ->
     }.
 
 @pure
-declaration_after_method(head: String, text: String): DeclarationClass ->
-    if {
-        String.contains(head, "(") and String.contains(text, ")") and String.contains(text, "->") -> FunctionDeclaration;
-        _ -> UnknownDeclaration
-    }.
-
-@pure
 declaration_after_native(head: String, text: String): DeclarationClass ->
     if {
         String.starts_with(head, "(") -> MethodDeclaration;
-        (String.contains(text, "@compiler.native") or String.contains(text, "@compiler.intrinsic"))
-            and String.contains(head, "(")
-            and String.contains(text, ")") -> FunctionDeclaration;
-        _ -> declaration_after_method(head, text)
+        String.contains(head, "(") and String.contains(text, ")") -> FunctionDeclaration;
+        _ -> UnknownDeclaration
     }.
 
 @pure

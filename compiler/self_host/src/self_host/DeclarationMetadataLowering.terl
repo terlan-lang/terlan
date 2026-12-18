@@ -42,7 +42,7 @@ before(value: String, separator: String): String ->
 annotation(line: String): AnnotationUse ->
     let normalized = String.trim(line);
     let payload = normalized.utf8_slice(1, normalized.byte_size() - 1);
-    AnnotationUse(before(payload, "("), normalized).
+    AnnotationUse(before(payload, "{"), normalized).
 
 @pure
 is_doc(line: String): Bool ->
@@ -105,21 +105,38 @@ scan(lines: List[String], state: MetadataState): MetadataState ->
             }
     }.
 
+@pure
+metadata(text: String): MetadataState ->
+    scan(
+        String.split(text, "\n"),
+        MetadataState(
+            annotations = List[AnnotationUse](),
+            docs = List[String](),
+            body = "",
+            leading = true,
+        ),
+    ).
+
+@pure
+compiler_annotation(values: List[AnnotationUse]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            value.path == "compiler.native"
+                or value.path == "compiler.intrinsic"
+                or compiler_annotation(rest)
+    }.
+
+@pure
+pub has_compiler_implementation(text: String): Bool ->
+    compiler_annotation(metadata(text).annotations).
+
 /**
  * Returns structured metadata and a declaration body ready for typed lowering.
  */
 @pure
 pub prepare(source: DeclarationSyntax): PreparedDeclaration ->
-    let state =
-        scan(
-            String.split(source.body, "\n"),
-            MetadataState(
-                annotations = List[AnnotationUse](),
-                docs = List[String](),
-                body = "",
-                leading = true,
-            ),
-        );
+    let state = metadata(source.body);
     PreparedDeclaration(
         DeclarationSyntax(
             source.class,

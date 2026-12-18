@@ -1,13 +1,18 @@
-/** Positive and negative declaration metadata contracts. */
+/**
+ * Positive and negative declaration metadata contracts.
+ */
 module self_host.DeclarationMetadataLoweringTest.
 
 import self_host.{CanonicalSurface, DeclarationLowering, DeclarationMetadataLowering}.
 
 @pure
 positive_metadata(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.Metadata.\n/** Computes a value. */\n@pure\nvalue(x: Int): Int -> x.\n",
-    ));
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.Metadata.\n/** Computes a value. */\n@pure\nvalue(x: Int): Int -> x.\n",
+            ),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let prepared = DeclarationMetadataLowering.prepare(declaration);
@@ -23,9 +28,10 @@ positive_metadata(): Bool ->
 
 @pure
 negative_metadata(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.Metadata.\nvalue(x: Int): Int -> x.\n",
-    ));
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse("module demo.Metadata.\nvalue(x: Int): Int -> x.\n"),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let prepared = DeclarationMetadataLowering.prepare(declaration);
@@ -34,4 +40,22 @@ negative_metadata(): Bool ->
     }.
 
 @test
-pub self_test(): Bool -> positive_metadata() and negative_metadata().
+pub self_test(): Bool ->
+    positive_metadata() and negative_metadata().
+
+@test
+pub compiler_annotation_retains_its_qualified_operation(): Bool ->
+    let source = "module demo.Operation.\n@compiler.native {demo.ops.read}\npub read(): Int.\n";
+    let lowered = DeclarationLowering.lower(CanonicalSurface.parse(source));
+    when {
+        [declaration] <- lowered.declarations;
+        [operation] <- DeclarationMetadataLowering.prepare(declaration).metadata.annotations
+    } else {
+        _ -> false
+    };
+    operation.path == "compiler.native"
+        and operation.source == "@compiler.native {demo.ops.read}"
+        and DeclarationMetadataLowering.has_compiler_implementation(declaration.body)
+        and not DeclarationMetadataLowering.has_compiler_implementation(
+            "// @compiler.native\npub read(): Int.",
+        ).
