@@ -32,7 +32,7 @@ pub type InvalidPath.
 pub type InvalidLimit.
 
 /**
- * A file exceeded the caller's bounded-read allocation limit.
+ * A file exceeded the caller's byte limit or the actor's available result budget.
  */
 pub type LimitExceeded.
 
@@ -186,9 +186,11 @@ pub read_bytes(path: String): Result[Bytes, FileError] ->
  * Reads at most `maximum_bytes` from one opened file identity.
  *
  * The runtime opens the path once and enforces the limit while reading that
- * handle. Replacing the path concurrently cannot redirect the read, and a
- * file that grows beyond the limit fails before an oversized value is
- * allocated in the VM.
+ * handle. Replacing the path concurrently cannot redirect the read.
+ * Both bounded readers return `LimitExceeded` if the file exceeds the
+ * requested bound or the actor's available result budget. The VM charges
+ * the complete payload to the actor even when it stores the bytes outside
+ * the copying heap.
  */
 @compiler.intrinsic
 pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError] ->

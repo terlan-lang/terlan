@@ -417,15 +417,30 @@ pub read_text_many_equal_contents_compare_by_value(): Bool ->
 
 @test
 pub read_text_many_equal_large_contents_compare_by_value(): Bool ->
-    case read_text_many(["std/js/ArrayBuffer.terl", "std/js/ArrayBuffer.terl"]) {
-        Ok([first | [second | []]]) -> first.contents == second.contents;
+    let _parent = create_all("target");
+    let path = "target/terlan-file-many-large.txt";
+    let block = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let quarter = block + block + block + block;
+    let contents = quarter + quarter + quarter + quarter + "end";
+    let written = write_text(path, contents);
+    let read = read_text_many([path, path]);
+    let removed = delete(path);
+    case {written, read, removed} {
+        {Ok(Unit), Ok([first, second]), Ok(Unit)} ->
+            first.contents == contents and first.contents == second.contents;
         _ -> false
     }.
 
 @test
 pub read_text_many_reports_exact_failing_path(): Bool ->
-    case read_text_many(["std/io/File.terl", "missing-terlan-batch-file.txt", "std/io/Directory.terl"]) {
-        Err(reason) -> reason.code == NotFound and reason.path == "missing-terlan-batch-file.txt";
+    let _parent = create_all("target");
+    let path = "target/terlan-file-many-existing.txt";
+    let missing = "target/terlan-file-many-missing.txt";
+    let written = write_text(path, "exists");
+    let read = read_text_many([path, missing, path]);
+    let removed = delete(path);
+    case {written, read, removed} {
+        {Ok(Unit), Err(reason), Ok(Unit)} -> reason.code == NotFound and reason.path == missing;
         _ -> false
     }.
 
