@@ -33,7 +33,12 @@ pub(super) fn read_reply(
     let mut in_field = false;
     while fields < 4 {
         let mut byte = [0];
-        input.read_exact(&mut byte).map_err(protocol)?;
+        if let Err(error) = input.read_exact(&mut byte) {
+            if header.is_empty() && error.kind() == io::ErrorKind::UnexpectedEof {
+                return Err(missing_reply());
+            }
+            return Err(reply_error(error));
+        }
         header.push(byte[0]);
         if byte[0] == b'\n' {
             break;
@@ -64,7 +69,7 @@ pub(super) fn read_reply(
             DecoderReader::new(&mut line, &STANDARD)
                 .take((limits.transfer + 1) as u64)
                 .read_to_end(&mut bytes)
-                .map_err(protocol)?;
+                .map_err(reply_error)?;
             if bytes.len() > limits.transfer || !line.finished {
                 return Err(protocol("native adapter binary transfer exceeds its bound"));
             }
@@ -79,9 +84,23 @@ pub(super) fn read_reply(
     let mut prefixed = Cursor::new(header).chain(input);
     let message =
         transport::read_message(&mut prefixed, Direction::Reply, Some(request_id), limits)
-            .map_err(protocol)?
-            .ok_or_else(|| protocol("helper exited without replying"))?;
+            .map_err(reply_error)?
+            .ok_or_else(missing_reply)?;
     decode_reply(&message, request_id)
+}
+
+/// A closed pipe before the first byte means the worker failed to answer.
+fn missing_reply() -> super::VmRuntimeError {
+    "error[native_helper_io]: helper exited without replying".into()
+}
+
+/// Preserve transport failures across the header, binary and chunk readers.
+/// Once a frame starts, malformed data and truncation violate the protocol.
+fn reply_error(error: io::Error) -> super::VmRuntimeError {
+    match error.kind() {
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => protocol(error),
+        _ => format!("error[native_helper_io]: {error}").into(),
+    }
 }
 
 fn protocol(error: impl std::fmt::Display) -> super::VmRuntimeError {

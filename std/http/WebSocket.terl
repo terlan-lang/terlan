@@ -110,9 +110,13 @@ delivery(payload: String): Option[String] ->
         _ -> Some(payload)
     }.
 
-stateful_delivery(
+/**
+ * Adapts a paired callback into a state transition that can also run without
+ * a socket. Empty replies suppress delivery only to their respective peer.
+ */
+pub stateful_delivery(
     inbound: (String, Int, String, String, String) -> {String, String, String},
-): StatefulInbound ->
+): (Option[{String, Int, String, String}], String) -> Result[{String, Option[String], Option[String]}, String] ->
     (context: Option[PairContext], frame: String) ->
         case context {
             None ->

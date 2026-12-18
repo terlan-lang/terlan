@@ -171,26 +171,28 @@ impl DeclarationCoverage {
     }
 }
 
-/// Attribute a constructor adapter to its source clause, never to the
-/// generated helper itself. The source arity can differ from the call
-/// arity when arguments are defaulted or variadic.
+/// Specialization may prune the original callable. Attribute a generated
+/// entry only to a real source declaration with the same runtime counter.
+/// Generated helpers without an authored origin never add a declaration.
 fn source_callable(record: &TvmNativeDebugRecord) -> Option<(&str, &str, usize)> {
-    if record.function.starts_with("$constructor_call_")
-        || (record.function.starts_with("$aot_generic_")
-            && record.function.contains(".$constructor_call_"))
-    {
-        let origin = record.source_origin.strip_prefix("generated:")?;
+    if let Some(origin) = record.source_origin.strip_prefix("generated:") {
         let (qualified, arity) = origin.rsplit_once('/')?;
-        let (module, function) = qualified.rsplit_once('.')?;
         let arity = arity.parse().ok()?;
-        return (tvm_coverage_callable_id(module, function, arity) == record.callable_id)
-            .then_some((module, function, arity));
+        // Both components may contain dots. Trait implementations include
+        // the qualified dispatch owner in the function name, and a body
+        // can be specialized into a different module from its source.
+        return qualified.rmatch_indices('.').find_map(|(split, _)| {
+            let module = &qualified[..split];
+            let function = &qualified[split + 1..];
+            (!is_compiler_generated_callable(function)
+                && !function.starts_with("$constructor_call_")
+                && tvm_coverage_callable_id(module, function, arity) == record.callable_id)
+                .then_some((module, function, arity))
+        });
     }
-    (!is_compiler_generated_callable(&record.function)).then_some((
-        &record.module,
-        &record.function,
-        record.arity,
-    ))
+    (!record.function.starts_with("$constructor_call_")
+        && !is_compiler_generated_callable(&record.function))
+    .then_some((&record.module, &record.function, record.arity))
 }
 
 fn is_compiler_generated_callable(function: &str) -> bool {

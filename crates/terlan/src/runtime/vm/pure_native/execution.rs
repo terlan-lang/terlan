@@ -39,8 +39,6 @@ mod transition_validation_test;
 
 use reply::handle_reply;
 pub(crate) use support::repl_value_to_boundary_term;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-use support::transition_capture_types;
 use support::{
     capability_identity, native_actor_exit_error, validate_capability_arguments,
     validate_transition_continuation,

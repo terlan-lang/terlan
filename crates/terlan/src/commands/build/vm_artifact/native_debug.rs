@@ -51,15 +51,19 @@ impl NativeDebugInput {
             .functions
             .iter()
             .filter_map(|function| {
-                let (name, arity) = function
+                let origin = function
                     .source
                     .as_ref()
-                    .filter(|source| source.module == core.module)
-                    .map_or((&function.name, function.arity), |source| {
-                        (&source.function, source.arity)
-                    });
-                function_source_span(core, syntax, name, arity)
-                    .map(|span| ((name.clone(), arity), span))
+                    .filter(|source| source.module == core.module);
+                let (name, arity) = match origin {
+                    Some(source) => (source.runtime_name(), source.arity),
+                    None => (function.name.clone(), function.arity),
+                };
+                let span = origin
+                    .and_then(|source| source.declaration_span)
+                    .map(|span| (span.start, span.end))
+                    .or_else(|| function_source_span(syntax, &name, arity))?;
+                Some(((name, arity), span))
             })
             .collect();
         Self {
@@ -241,26 +245,12 @@ pub(crate) fn encode_native_debug(
     encode_tvm_native_debug(&records).map_err(String::from)
 }
 
-/// Finds the combined declaration span for one exact function identity.
+/// Recover an ordinary declaration when Core has no parser-owned span.
 fn function_source_span(
-    core: &CoreModule,
     syntax: &SyntaxModuleOutput,
     function_name: &str,
     arity: usize,
 ) -> Option<(usize, usize)> {
-    if let Some(span) = core
-        .functions
-        .iter()
-        .filter_map(|function| function.source.as_ref())
-        .find(|source| {
-            source.module == core.module
-                && source.function == function_name
-                && source.arity == arity
-        })
-        .and_then(|source| source.declaration_span)
-    {
-        return Some((span.start, span.end));
-    }
     syntax
         .declarations
         .iter()

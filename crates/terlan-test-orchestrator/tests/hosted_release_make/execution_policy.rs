@@ -51,6 +51,7 @@ set -eu
 printf '%s\n' "$*" >> invoked
 test "$FAIL_PRODUCER" = 0
 echo 'running 1 test'
+echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out'
 "#,
             )
             .unwrap();

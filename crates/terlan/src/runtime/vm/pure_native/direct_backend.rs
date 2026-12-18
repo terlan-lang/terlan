@@ -776,7 +776,7 @@ fn decode_public_result(
 }
 
 /// Splits runtime-injected operation results from continuation captures.
-fn split_continuation_types<'a>(
+pub(super) fn split_continuation_types<'a>(
     injected_type: Option<&TvmBoundaryType>,
     continuation: &'a TvmContinuationDescriptor,
 ) -> Result<(&'a [TvmBoundaryType], &'a [TvmBoundaryType]), String> {
@@ -799,7 +799,7 @@ fn split_continuation_types<'a>(
 }
 
 /// Resolves the exact value injected by one native transition.
-fn transition_injected_type(
+pub(super) fn transition_injected_type(
     operation: &TvmTransitionOperation,
     arguments: &[i64],
 ) -> Result<Option<TvmBoundaryType>, String> {

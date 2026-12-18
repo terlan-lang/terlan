@@ -10,7 +10,7 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.range.Range.
-import std.test.Gen.{Gen, atoms, booleans, constant, elements, filter, floats, frequency, int_range, list_of, map, map_of, object_of, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
+import std.test.Gen.{Gen, atoms, booleans, constant, elements, err_values, filter, floats, frequency, int_range, list_of, map, map_of, object_of, ok_values, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
 import std.test.Test.{assert_equal}.
 
 pub type GeneratedUser = {name: String, age: Int}.
@@ -323,3 +323,15 @@ ok_int_result(): Result[Int, String] ->
 
 err_string_result(): Result[Int, String] ->
     Err("bad").
+
+@test
+pub result_lists_preserve_input_order(): Bool ->
+    let successes = ok_values[String, Int]([7, 9]);
+    let failures = err_values[String, Int](["x", "y"]);
+    successes == [Ok(7), Ok(9)] and failures == [Err("x"), Err("y")].
+
+@test
+pub discard_ratio_includes_the_exact_limit(): Bool ->
+    let samples = int_range(1, 4);
+    samples.discard_ratio_report(50, (value) -> value > 2) == {true, 2, "ok"}
+        and samples.discard_ratio_report(49, (value) -> value > 2) == {false, 2, "discard ratio exceeded"}.

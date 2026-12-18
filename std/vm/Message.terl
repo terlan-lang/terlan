@@ -43,17 +43,3 @@ pub wrap[T](value: T): Message[T].
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub (message: Message[T]) unwrap[T](): T.
-
-/**
- * MessageCodec defines conversion between source values and runtime messages.
- *
- * Input: source payload type `T`.
- * Output: a trait requiring wrapping and unwrapping operations for `Message[T]`.
- * Transformation: gives VM adapters an ordinary trait surface for message
- * encoding without adding send/receive grammar to Terlan source.
- */
-@target.vm {process_mailbox: true}
-pub trait MessageCodec[T] {
-    (value: T) wrap(): Message[T].
-    (message: Message[T]) unwrap(): T.
-}.

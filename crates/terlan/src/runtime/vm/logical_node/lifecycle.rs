@@ -1,69 +1,83 @@
 //! Supervisor-owned lifecycle for one discoverable logical VM node.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::num::NonZeroU16;
 use std::num::NonZeroU64;
+use std::sync::Arc;
 
 use super::super::fixed_scheduler_control::VmFixedSchedulerControl;
 use super::super::scheduler_topology::VmFixedActorRoute;
-use super::protocol::{validate_extra, validate_name, Alive2Request, RegistrationResult};
-use super::state::{ConnectionId, ServerState};
 
-/// One logical node endpoint advertised through EPMD.
+/// One bound node listener in the local test topology.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct VmLogicalNodeEndpoint {
-    name: Vec<u8>,
+    name: String,
     transport_port: NonZeroU16,
-    node_type: u8,
-    protocol: u8,
-    highest_version: u16,
-    lowest_version: u16,
-    extra: Vec<u8>,
 }
 
 impl VmLogicalNodeEndpoint {
-    /// Creates an OTP-compatible endpoint for one Terlan logical node.
+    /// Rejects invalid or oversized names before making them discoverable.
     pub(crate) fn new(
-        name: impl Into<Vec<u8>>,
+        name: String,
         transport_port: NonZeroU16,
-        extra: impl Into<Vec<u8>>,
     ) -> Result<Self, VmLogicalNodeLifecycleError> {
-        let name = name.into();
-        let extra = extra.into();
-        validate_name(&name).map_err(|_| VmLogicalNodeLifecycleError::InvalidNodeName)?;
-        validate_extra(&extra).map_err(|_| VmLogicalNodeLifecycleError::InvalidExtraData)?;
+        if name.is_empty() || name.contains('\0') || name.chars().count() > 255 {
+            return Err(VmLogicalNodeLifecycleError::InvalidNodeName);
+        }
         Ok(Self {
             name,
             transport_port,
-            node_type: 77,
-            protocol: 0,
-            highest_version: 6,
-            lowest_version: 5,
-            extra,
         })
-    }
-
-    /// Returns the registered node name bytes.
-    pub(crate) fn name(&self) -> &[u8] {
-        &self.name
     }
 
     /// Returns the logical node transport port.
     pub(crate) const fn transport_port(&self) -> u16 {
         self.transport_port.get()
     }
+}
 
-    /// Builds the canonical ALIVE2 request for this endpoint.
-    fn alive2_request(&self) -> Alive2Request {
-        Alive2Request {
-            port: self.transport_port(),
-            node_type: self.node_type,
-            protocol: self.protocol,
-            highest_version: self.highest_version,
-            lowest_version: self.lowest_version,
-            name: self.name.clone(),
-            extra: self.extra.clone(),
+/// One local directory per test topology. Each registration has its own identity.
+#[derive(Default)]
+pub(crate) struct NodeDirectory(BTreeMap<String, Arc<VmLogicalNodeEndpoint>>);
+
+impl NodeDirectory {
+    /// Publishes an endpoint once and returns the exact registration needed for removal.
+    pub(crate) fn register(
+        &mut self,
+        endpoint: VmLogicalNodeEndpoint,
+    ) -> Result<Arc<VmLogicalNodeEndpoint>, VmLogicalNodeLifecycleError> {
+        let std::collections::btree_map::Entry::Vacant(slot) = self.0.entry(endpoint.name.clone())
+        else {
+            return Err(VmLogicalNodeLifecycleError::RegistrationRejected);
+        };
+        Ok(Arc::clone(slot.insert(Arc::new(endpoint))))
+    }
+
+    /// Resolves the listener currently registered under this name.
+    pub(crate) fn lookup(&self, name: &str) -> Option<&VmLogicalNodeEndpoint> {
+        self.0.get(name).map(Arc::as_ref)
+    }
+
+    /// Lists the names of all active listeners.
+    pub(crate) fn names(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// A stale supervisor cannot withdraw a new listener with the same name.
+    pub(crate) fn unregister(
+        &mut self,
+        registration: &Arc<VmLogicalNodeEndpoint>,
+    ) -> Result<(), VmLogicalNodeLifecycleError> {
+        if !self
+            .0
+            .get(&registration.name)
+            .is_some_and(|active| Arc::ptr_eq(active, registration))
+        {
+            return Err(VmLogicalNodeLifecycleError::RegistrationOwnershipLost);
         }
+        self.0.remove(&registration.name);
+        Ok(())
     }
 }
 
@@ -78,11 +92,11 @@ pub(crate) enum VmLogicalNodePhase {
     ListenerReady,
     /// The transport router can resolve current actor owners.
     RouterReady,
-    /// One EPMD registration owns the logical endpoint.
+    /// One local registration owns the logical endpoint.
     Registered,
     /// New node transport admission is closed while accepted work drains.
     AdmissionClosed,
-    /// The EPMD registration has been removed.
+    /// The local registration has been removed.
     Unregistered,
     /// All node-owned runtime components have stopped.
     Stopped,
@@ -91,10 +105,8 @@ pub(crate) enum VmLogicalNodePhase {
 /// Typed rejection from the logical-node lifecycle state machine.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum VmLogicalNodeLifecycleError {
-    /// The endpoint node name violates EPMD constraints.
+    /// The endpoint node name violates local constraints.
     InvalidNodeName,
-    /// The endpoint extra payload violates EPMD constraints.
-    InvalidExtraData,
     /// An operation was attempted outside its required lifecycle phase.
     InvalidTransition {
         /// Phase observed before the rejected operation.
@@ -102,9 +114,9 @@ pub(crate) enum VmLogicalNodeLifecycleError {
         /// Stable operation name.
         operation: &'static str,
     },
-    /// EPMD rejected the logical endpoint registration.
+    /// The directory rejected the logical endpoint registration.
     RegistrationRejected,
-    /// The registration disappeared or belongs to another connection.
+    /// The registration disappeared or belongs to another supervisor.
     RegistrationOwnershipLost,
     /// Incoming node work could not resolve a live actor owner.
     TransportRoute(String),
@@ -114,17 +126,16 @@ impl fmt::Display for VmLogicalNodeLifecycleError {
     /// Renders a stable lifecycle diagnostic.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidNodeName => formatter.write_str("invalid EPMD node name"),
-            Self::InvalidExtraData => formatter.write_str("invalid EPMD extra data"),
+            Self::InvalidNodeName => formatter.write_str("invalid local node name"),
             Self::InvalidTransition { phase, operation } => {
                 write!(
                     formatter,
                     "operation `{operation}` is invalid during {phase:?}"
                 )
             }
-            Self::RegistrationRejected => formatter.write_str("EPMD registration was rejected"),
+            Self::RegistrationRejected => formatter.write_str("local registration was rejected"),
             Self::RegistrationOwnershipLost => {
-                formatter.write_str("EPMD registration ownership was lost")
+                formatter.write_str("local registration ownership was lost")
             }
             Self::TransportRoute(reason) => formatter.write_str(reason),
         }
@@ -138,8 +149,7 @@ impl std::error::Error for VmLogicalNodeLifecycleError {}
 pub(crate) struct VmLogicalNodeLifecycle {
     endpoint: VmLogicalNodeEndpoint,
     phase: VmLogicalNodePhase,
-    registration: Option<ConnectionId>,
-    creation: Option<u32>,
+    registration: Option<Arc<VmLogicalNodeEndpoint>>,
 }
 
 impl VmLogicalNodeLifecycle {
@@ -149,7 +159,6 @@ impl VmLogicalNodeLifecycle {
             endpoint,
             phase: VmLogicalNodePhase::Created,
             registration: None,
-            creation: None,
         }
     }
 
@@ -161,11 +170,6 @@ impl VmLogicalNodeLifecycle {
     /// Returns the endpoint owned by this logical node.
     pub(crate) const fn endpoint(&self) -> &VmLogicalNodeEndpoint {
         &self.endpoint
-    }
-
-    /// Returns the EPMD creation value for the live registration.
-    pub(crate) const fn creation(&self) -> Option<u32> {
-        self.creation
     }
 
     /// Records readiness of the complete scheduler pool, not one scheduler.
@@ -199,21 +203,15 @@ impl VmLogicalNodeLifecycle {
         )
     }
 
-    /// Registers exactly one ready logical endpoint in EPMD.
+    /// Publishes exactly one ready logical endpoint.
     pub(crate) fn register(
         &mut self,
-        epmd: &mut ServerState,
-        connection: ConnectionId,
-    ) -> Result<u32, VmLogicalNodeLifecycleError> {
+        directory: &mut NodeDirectory,
+    ) -> Result<(), VmLogicalNodeLifecycleError> {
         self.require_phase(VmLogicalNodePhase::RouterReady, "register")?;
-        let attempt = epmd.register_alive2(connection, &self.endpoint.alive2_request());
-        if attempt.result != RegistrationResult::Ok || !attempt.registered {
-            return Err(VmLogicalNodeLifecycleError::RegistrationRejected);
-        }
-        self.registration = Some(connection);
-        self.creation = Some(attempt.creation);
+        self.registration = Some(directory.register(self.endpoint.clone())?);
         self.phase = VmLogicalNodePhase::Registered;
-        Ok(attempt.creation)
+        Ok(())
     }
 
     /// Returns whether incoming node transport admission is open.
@@ -250,20 +248,15 @@ impl VmLogicalNodeLifecycle {
     /// Removes the exact registration after admission has stopped.
     pub(crate) fn unregister(
         &mut self,
-        epmd: &mut ServerState,
+        directory: &mut NodeDirectory,
     ) -> Result<(), VmLogicalNodeLifecycleError> {
         self.require_phase(VmLogicalNodePhase::AdmissionClosed, "unregister")?;
-        let connection = self
-            .registration
-            .ok_or(VmLogicalNodeLifecycleError::RegistrationOwnershipLost)?;
-        let removed = epmd
-            .unregister_connection(connection)
-            .ok_or(VmLogicalNodeLifecycleError::RegistrationOwnershipLost)?;
-        if removed.name.as_slice() != self.endpoint.name() {
-            return Err(VmLogicalNodeLifecycleError::RegistrationOwnershipLost);
-        }
+        directory.unregister(
+            self.registration
+                .as_ref()
+                .ok_or(VmLogicalNodeLifecycleError::RegistrationOwnershipLost)?,
+        )?;
         self.registration = None;
-        self.creation = None;
         self.phase = VmLogicalNodePhase::Unregistered;
         Ok(())
     }
@@ -280,10 +273,10 @@ impl VmLogicalNodeLifecycle {
     /// Executes fail-stop ordering without depending on scheduler availability.
     pub(crate) fn fail_stop(
         &mut self,
-        epmd: &mut ServerState,
+        directory: &mut NodeDirectory,
     ) -> Result<(), VmLogicalNodeLifecycleError> {
         self.close_admission()?;
-        self.unregister(epmd)?;
+        self.unregister(directory)?;
         self.acknowledge_stopped()
     }
 

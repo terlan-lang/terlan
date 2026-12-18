@@ -93,27 +93,3 @@ pub(in super::super) fn validate_required_defaulted_receiver_call_args(
 
     errors.is_empty()
 }
-
-/// Completes receiver-method argument types by inserting defaulted types.
-///
-/// Inputs:
-/// - `arg_types`: inferred source argument types.
-/// - `arg_names`: optional source names parallel to `arg_types`.
-/// - `param_names`: declaration parameter names.
-/// - `candidate`: selected receiver-method dispatch signature.
-///
-/// Output:
-/// - Argument types in full method parameter order, including expected types
-///   for omitted defaulted parameters.
-///
-/// Transformation:
-/// - Places positional and named arguments into method declaration slots and
-///   fills omitted slots with the selected method scheme's parameter type.
-pub(in super::super) fn complete_defaulted_receiver_call_arg_types(
-    arg_types: &[Type],
-    arg_names: &[Option<String>],
-    param_names: &[&str],
-    candidate: &ReceiverMethodDispatchSignature,
-) -> Vec<Type> {
-    complete_defaulted_call_arg_types(arg_types, arg_names, param_names, &candidate.scheme.params)
-}

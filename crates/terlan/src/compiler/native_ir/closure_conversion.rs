@@ -8,10 +8,12 @@ use crate::terlan_typeck::{
     CoreExpr, CoreFunction, CoreLetBinding, CoreParam, CorePattern, CoreType,
 };
 
+use super::call_composition::DynamicCallSignature;
 use super::{
     contains_process_yield, expr_calls_suspending, free_variables,
-    infer_native_type_with_constructors, lower_expr_with_constructors, native_type,
-    stable_export_id, NativeConstructorLayouts, NativeExpr, NativeFunction, NativeType,
+    infer_native_type_with_constructors, lower_expr_with_constructors,
+    native_type_with_constructors, stable_export_id, NativeConstructorLayouts, NativeExpr,
+    NativeFunction, NativeType,
 };
 
 mod suspension_entry;
@@ -113,12 +115,12 @@ fn lower_escaping_closure_at(
         }
     }
     if let Some(reference) =
-        lower_escaping_function_reference(body, expected, available, callable_shapes)?
+        lower_escaping_function_reference(body, expected, available, callable_shapes, constructors)?
     {
         return Ok(Some((reference, Vec::new())));
     }
-    if let Some(expected_native) =
-        expected.and_then(|ty| native_type(Some(ty), &ty.contract_text()))
+    if let Some(expected_native) = expected
+        .and_then(|ty| native_type_with_constructors(Some(ty), &ty.contract_text(), constructors))
     {
         if !contains_process_yield(body)
             && !expr_calls_suspending(body, suspending)
@@ -328,6 +330,7 @@ pub(super) fn lower_escaping_function_reference(
     expected: Option<&CoreType>,
     params: &HashMap<String, usize>,
     callable_shapes: &HashMap<(String, usize), NativeCallableShape>,
+    constructors: &NativeConstructorLayouts,
 ) -> Result<Option<NativeExpr>, String> {
     let Some(CoreType::Arrow {
         params: expected_params,
@@ -336,18 +339,12 @@ pub(super) fn lower_escaping_function_reference(
     else {
         return Ok(None);
     };
-    let expected_params = expected_params
-        .iter()
-        .map(|ty| native_type(Some(ty), &ty.contract_text()))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            "error[native_ir.closure_signature]: function value has unsupported parameters"
-                .to_string()
-        })?;
-    let expected_result =
-        native_type(Some(return_type), &return_type.contract_text()).ok_or_else(|| {
-            "error[native_ir.closure_signature]: function value has unsupported result".to_string()
-        })?;
+    let DynamicCallSignature {
+        parameters: expected_params,
+        result: expected_result,
+    } = DynamicCallSignature::resolve(expected_params, return_type, constructors).map_err(
+        |reason| format!("error[native_ir.closure_signature]: function value has {reason}"),
+    )?;
     let arity = expected_params.len();
     let identity = match body {
         CoreExpr::RemoteFunRef {
@@ -465,19 +462,12 @@ fn lower_escaping_lambda_at(
             ),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let lambda_types = expected_params
-        .iter()
-        .map(|ty| native_type(Some(ty), &ty.contract_text()))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| {
-            "error[native_ir.closure_signature]: escaping lambda has unsupported parameters"
-                .to_string()
-        })?;
-    let result_type =
-        native_type(Some(return_type), &return_type.contract_text()).ok_or_else(|| {
-            "error[native_ir.closure_signature]: escaping lambda has an unsupported result"
-                .to_string()
-        })?;
+    let DynamicCallSignature {
+        parameters: lambda_types,
+        result: result_type,
+    } = DynamicCallSignature::resolve(expected_params, return_type, constructors).map_err(
+        |reason| format!("error[native_ir.closure_signature]: escaping lambda has {reason}"),
+    )?;
     let suspending_tail = closure_tail_call(lambda_body).is_some_and(|(function, args)| {
         suspending.contains(&(function.clone(), args.len()))
             && super::application_calls::arguments_are_non_suspending(args, suspending)

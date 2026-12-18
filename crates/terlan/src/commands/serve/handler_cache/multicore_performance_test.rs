@@ -16,7 +16,9 @@ use sha2::{Digest, Sha256};
 use crate::runtime::vm::scheduler_topology::{VmSchedulerHostSnapshot, VmSchedulerTopology};
 use crate::runtime::vm::ReplValue;
 
-use super::handler_cache_test_support::compile_native_handler_fixture;
+use super::handler_cache_test_support::{
+    compile_native_handler_fixture, CompiledNativeHandlerFixture,
+};
 use super::AotHandlerGeneration;
 
 #[cfg(test)]
@@ -81,6 +83,15 @@ pub mixed_cpu_load(seed: Int): Int ->
 pub http(_request: Request): Response ->
     Response.text("multicore").
 "#;
+
+fn benchmark_fixture() -> CompiledNativeHandlerFixture {
+    compile_native_handler_fixture(
+        "multicore_performance",
+        "src/app/MulticoreBenchmark.terl",
+        "app_MulticoreBenchmark",
+        SOURCE,
+    )
+}
 
 /// One observed Linux load-average snapshot.
 #[derive(Debug, Serialize)]
@@ -192,12 +203,7 @@ struct MulticorePerformanceReport {
 #[test]
 #[ignore = "records host-specific release performance evidence"]
 fn multicore_runtime_width_matrix_records_workloads_and_owner_overlap() {
-    let fixture = compile_native_handler_fixture(
-        "multicore_performance",
-        "src/app/MulticoreBenchmark.terl",
-        "app_MulticoreBenchmark",
-        SOURCE,
-    );
+    let fixture = benchmark_fixture();
     let hardware = VmSchedulerHostSnapshot::capture();
     let source_revision = source_revision().expect("resolve benchmark source revision");
     let source_tree =

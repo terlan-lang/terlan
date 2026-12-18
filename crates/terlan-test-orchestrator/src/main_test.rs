@@ -450,7 +450,7 @@ fn orchestrator_runs_ignored_contract_once_in_the_library() {
         .any(|phase| phase.name == "generated capability event pump"));
     assert!(ignored
         .iter()
-        .any(|phase| phase.name == "EPMD discovery transport full cycle"));
+        .any(|phase| phase.name == "Logical node discovery transport full cycle"));
     let public_storage = ignored
         .iter()
         .find(|phase| phase.name == "public durable storage AOT restart");

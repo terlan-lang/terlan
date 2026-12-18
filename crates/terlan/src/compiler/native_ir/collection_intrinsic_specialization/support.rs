@@ -569,7 +569,7 @@ pub(super) fn specialize_declared_effect_result(
 }
 
 pub(super) fn is_bytes(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Named(name) if matches!(name.as_str(), "Bytes" | "std.vm.Bytes" | "std.vm.Bytes.Bytes"))
+    matches!(ty, CoreType::Named(name) if super::super::standard_abi::bytes(name))
 }
 
 pub(super) fn is_bitstring(ty: &CoreType) -> bool {

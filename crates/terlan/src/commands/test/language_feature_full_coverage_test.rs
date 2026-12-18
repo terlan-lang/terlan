@@ -126,7 +126,7 @@ fn type_cases_enter_their_own_compiled_functions() {
     }
 }
 
-fn check_type_suite(path: &std::path::Path) {
+pub(super) fn check_type_suite(path: &std::path::Path) {
     use crate::runtime::native_image::debug::tvm_debug_source_sha256;
     use crate::terlan_syntax::parse_module_as_syntax_output;
 
@@ -204,6 +204,8 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        ("import std.core.Option.{Option, Some}.\nconvert[A, B](value: A, f: (A) -> B): B -> f(value).\ncheck(value: Option[String]): Bool -> value == Some(\"seven\").\ninvalid(): Bool -> convert(Some(7), check).", "some, Int", "some, Binary"),
+        ("import std.core.Result.{Ok, Result}.\nconvert[A, B](value: A, f: (A) -> B): B -> f(value).\ninvalid(): Bool -> convert(Ok(7), (item: Result[String, Int]) -> item == Ok(\"seven\")).", "ok, Int", "ok, Binary"),
         ("invalid(v: Dynamic): String -> case v { x where is_type(x, Int) -> x; _ -> \"other\" }.", "Binary", "Int"),
         ("invalid(): Bool -> is_type(3, 5).", "Type", "5"),
         ("invalid(): Bool -> not_present(123).", "unknown function", "not_present/1"),

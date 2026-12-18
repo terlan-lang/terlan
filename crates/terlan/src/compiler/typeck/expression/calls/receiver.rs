@@ -5,8 +5,7 @@ use crate::support::record_property_projection::{overlapping_property_types, Pro
 mod bound_dispatch;
 mod defaults;
 pub(super) use defaults::{
-    complete_defaulted_receiver_call_arg_types, receiver_method_candidates_accepting_call,
-    validate_required_defaulted_receiver_call_args,
+    receiver_method_candidates_accepting_call, validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
 use bound_dispatch::infer_current_bound_receiver_call;
@@ -218,11 +217,16 @@ pub(super) fn infer_syntax_receiver_method_call(
             continue;
         }
         named_errors = Some(Vec::new());
-        let mut effective_arg_types = complete_defaulted_receiver_call_arg_types(
+        if arg_types.len() < candidate.scheme.params.len() {
+            ctx.reserve_fresh_types([receiver_type]);
+        }
+        let mut effective_arg_types = complete_function_arguments(
             arg_types,
             &expr.arg_names,
             &param_names,
-            candidate,
+            &candidate.scheme,
+            ctx,
+            subst,
         );
         contextualize_string_literals(
             expr,
@@ -735,10 +739,12 @@ fn infer_trait_receiver_method_call(
                     &provider_module,
                 );
                 if !expr.arg_names.iter().any(Option::is_some) {
+                    // Only concrete impl declarations have a fixed dispatch owner.
+                    // Their generic IDs are declaration-local, whereas inferred_subst
+                    // contains fresh call IDs and unrelated caller bindings.
                     let dispatch_args = impl_type_args
                         .iter()
-                        .map(|ty| apply_subst(ty, &inferred_subst))
-                        .map(|ty| checked_dispatch_parameter_type(&ty, &provider_module))
+                        .map(|ty| checked_dispatch_parameter_type(ty, &provider_module))
                         .collect::<Option<Vec<_>>>();
                     let type_arguments = expr
                         .type_args

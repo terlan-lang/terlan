@@ -4,7 +4,8 @@ use super::{
     contains_implicit_generic_type, infer_type, CallableTemplates, CoreExpr, CoreType, HashMap,
 };
 use crate::compiler::native_ir::{
-    expression::free_variable_analysis::pattern_bound_names, structured_case::control_type_covers,
+    expression::free_variable_analysis::pattern_bound_names,
+    structured_case::{control_type_covers, merge_control_types},
 };
 use crate::terlan_typeck::CoreCaseClause;
 
@@ -38,8 +39,8 @@ pub(super) fn infer_case_type(
     common_branch_type(inferred)
 }
 
-/// Retains an existing concrete branch type that covers every result, including
-/// a sum alongside one of its variants, without inventing a native layout.
+/// Prefer a declared layout covering every arm. When each arm only contributes
+/// a constructor, use the same join as control-flow lowering.
 pub(super) fn common_branch_type(inferred: Vec<CoreType>) -> Option<CoreType> {
     let concrete = inferred
         .iter()
@@ -54,6 +55,16 @@ pub(super) fn common_branch_type(inferred: Vec<CoreType>) -> Option<CoreType> {
                     .all(|branch| control_type_covers(candidate, branch))
             })
             .map(|candidate| (**candidate).clone())
+            .or_else(|| {
+                // A checked union is a closed contract, not another constructor.
+                // Never extend it to accept an incompatible payload.
+                if concrete.iter().any(|ty| matches!(ty, CoreType::Union(_))) {
+                    return None;
+                }
+                let mut arms = concrete.into_iter().cloned();
+                let first = arms.next()?;
+                arms.try_fold(first, merge_control_types)
+            })
     } else {
         let first = inferred.first()?;
         inferred

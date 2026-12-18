@@ -1,4 +1,4 @@
-use super::imports::{resolve_syntax_import, ImportResolutionTables};
+use super::imports::{finish_type_imports, resolve_syntax_import, ImportResolutionTables};
 use super::interface_conversion::{
     add_syntax_function_symbol, builtin_interfaces, collect_export_payloads,
     resolve_exports_against_defs, syntax_module_output_to_prepared_interface,
@@ -13,8 +13,10 @@ pub(crate) fn resolve_type_imports(
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> HashMap<String, ImportedItem> {
     let mut types = HashMap::new();
+    let mut implicit_types = HashMap::new();
     let mut tables = ImportResolutionTables {
         types: &mut types,
+        implicit_types: &mut implicit_types,
         traits: &mut HashMap::new(),
         constants: &mut HashMap::new(),
         diagnostics: &mut Vec::new(),
@@ -27,6 +29,7 @@ pub(crate) fn resolve_type_imports(
             resolve_syntax_import(module_name, items, interfaces, &mut tables);
         }
     }
+    finish_type_imports(module, implicit_types, &mut types);
     types
 }
 
@@ -68,6 +71,7 @@ pub fn resolve_syntax_module_output_with_interfaces(
     let mut function_symbols = HashMap::new();
     let mut local_type_names = HashMap::new();
     let mut imported_types = HashMap::new();
+    let mut implicit_types = HashMap::new();
     let mut imported_traits = HashMap::new();
     let mut imported_constants = HashMap::new();
 
@@ -87,6 +91,7 @@ pub fn resolve_syntax_module_output_with_interfaces(
                     &interfaces,
                     &mut ImportResolutionTables {
                         types: &mut imported_types,
+                        implicit_types: &mut implicit_types,
                         traits: &mut imported_traits,
                         constants: &mut imported_constants,
                         diagnostics: &mut diagnostics,
@@ -167,6 +172,7 @@ pub fn resolve_syntax_module_output_with_interfaces(
         }
     }
 
+    finish_type_imports(module, implicit_types, &mut imported_types);
     let mut interface = syntax_module_output_to_interface(module);
     for symbol in function_symbols.values() {
         let key = (symbol.name.clone(), symbol.arity);

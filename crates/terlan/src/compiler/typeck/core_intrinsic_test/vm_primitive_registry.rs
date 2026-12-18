@@ -210,22 +210,6 @@ pub(super) fn core_primitive_intrinsic_resolves_persistent_map_take() {
 pub(super) fn vm_library_primitive_registry_keys_are_stable() {
     for (intrinsic, key) in [
         (
-            CorePrimitiveIntrinsic::VmNativeBridgeStart,
-            "vm.native_bridge.start",
-        ),
-        (
-            CorePrimitiveIntrinsic::VmNativeBridgeCall,
-            "vm.native_bridge.call",
-        ),
-        (
-            CorePrimitiveIntrinsic::VmNativeBridgeDispose,
-            "vm.native_bridge.dispose",
-        ),
-        (
-            CorePrimitiveIntrinsic::VmNativeBridgeStop,
-            "vm.native_bridge.stop",
-        ),
-        (
             CorePrimitiveIntrinsic::VmBytesFromUtf8,
             "vm.bytes.from_utf8",
         ),

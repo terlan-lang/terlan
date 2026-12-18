@@ -1,5 +1,7 @@
 module std.http.WebSocketTest.
 
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
 import std.http.WebSocket.
 import std.http.WebSocket.{CloseFrame, Endpoint, Frame, PingFrame, PongFrame, TextFrame}.
 
@@ -104,3 +106,47 @@ pub broadcast_records_topic_and_limits(): Bool ->
     let original = WebSocket.endpoint(3, 512);
     let joined = original.broadcast("news", 8, (frame: String) -> frame);
     joined != original and joined.max_pending_frames == 3 and joined.max_frame_bytes == 512.
+
+@test
+pub paired_endpoints_keep_their_own_state_policies(): Bool ->
+    let original = bounded_endpoint();
+    let inbound = ((state: String, _role: Int, frame: String, _first: String, _second: String) -> {state, frame, ""});
+    let paired = original.stateful_paired_callbacks("wait", "one", "two", "left", inbound, consume);
+    let restored =
+        original
+            .restorable_stateful_paired_callbacks(
+                () -> "wait",
+                () -> "left",
+                "room",
+                "player",
+                "room-",
+                "one",
+                "two",
+                1_000,
+                4,
+                (room: String, _role: Int, _first: String, _second: String) -> room,
+                (_room: String, state: String, _role: Int, _first: String, _second: String) -> state,
+                inbound,
+                consume,
+            );
+    paired != original
+        and restored != original
+        and restored != paired
+        and original == bounded_endpoint()
+        and paired.max_frame_bytes == original.max_frame_bytes
+        and restored.max_pending_frames == original.max_pending_frames.
+
+@test
+pub paired_delivery_keeps_state_and_suppresses_only_empty_replies(): Bool ->
+    let deliver =
+        WebSocket.stateful_delivery(
+            (state: String, _role: Int, frame: String, first: String, second: String) -> {state + frame, first, second},
+        );
+    let left = deliver(Some({"a", 1, " ", ""}), "b");
+    let right = deliver(Some({"c", 2, "", "right"}), "d");
+    left == Ok({"ab", Some(" "), None})
+        and right == Ok({"cd", None, Some("right")})
+        and (case deliver(None, "early") {
+            Err(_) -> true;
+            _ -> false
+        }).

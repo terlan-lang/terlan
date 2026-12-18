@@ -159,3 +159,28 @@ fn helper_transport_enforces_frame_message_and_binary_bounds() {
         assert!(legacy_reply::read_reply(&mut Cursor::new(wire), id, small).is_err());
     }
 }
+
+/// A missing worker reply and a truncated or malformed reply are distinct.
+#[test]
+fn helper_transport_distinguishes_worker_exit_from_corrupt_replies() {
+    let error = legacy_reply::read_reply(&mut Cursor::new(b""), 7, LIMITS)
+        .expect_err("worker exited before replying");
+    assert!(
+        error.to_string().contains("error[native_helper_io]"),
+        "{error}"
+    );
+    for wire in [
+        "rep",
+        "reply 7 1 ok_int 4",
+        "reply 7 1 ok_bytes YQ==",
+        "reply 7 1 ok_bytes !!!\n",
+        "reply_chunk 7 0 0 YQ==\n",
+    ] {
+        let error =
+            legacy_reply::read_reply(&mut Cursor::new(wire), 7, LIMITS).expect_err("invalid reply");
+        assert!(
+            error.to_string().contains("error[native_helper_protocol]"),
+            "{wire:?}: {error}"
+        );
+    }
+}

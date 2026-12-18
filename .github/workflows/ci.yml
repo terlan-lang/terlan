@@ -922,7 +922,6 @@ jobs:
           git diff --no-renames --name-only "$base" "$GITHUB_SHA" -- > target/ci/changed-paths.txt
           test -s target/ci/changed-paths.txt
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
-            TERLAN_HOOK_MODE=full \
             timeout --kill-after=10s 900s \
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code

@@ -18,7 +18,6 @@ use super::super::{TargetProfile, TargetProfileCheckOptions, TargetProfileViolat
 ///   local modules with the same final segment.
 pub(in crate::validation::target_profile) struct StdCallHeads {
     pub(in crate::validation::target_profile) task: HashSet<String>,
-    pub(in crate::validation::target_profile) vm_native_bridge: HashSet<String>,
 }
 
 /// Collects target-gated std module call-head aliases.
@@ -36,7 +35,6 @@ pub(in crate::validation::target_profile) struct StdCallHeads {
 pub(in crate::validation::target_profile) fn std_call_heads(module: &CoreModule) -> StdCallHeads {
     StdCallHeads {
         task: std_module_call_heads(module, "std.core.Task", "Task"),
-        vm_native_bridge: std_module_call_heads(module, "std.vm.NativeBridge", "NativeBridge"),
     }
 }
 

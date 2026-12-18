@@ -85,7 +85,6 @@ pub(crate) fn core_primitive_intrinsic(
         "std.core.Effect" => core_vm_effect_primitive_intrinsic(function, arity),
         "std.vm.Debugger" => core_vm_debugger_primitive_intrinsic(function, arity),
         "std.vm.Process" => core_vm_process_primitive_intrinsic(function, arity),
-        "std.vm.NativeBridge" => core_vm_native_bridge_primitive_intrinsic(function, arity),
         "std.vm.Bytes" => core_vm_bytes_primitive_intrinsic(function, arity),
         "std.vm.BitString" => core_vm_bitstring_primitive_intrinsic(function, arity),
         "std.vm.Tcp" => core_vm_tcp_primitive_intrinsic(function, arity),
@@ -594,36 +593,6 @@ fn core_task_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePri
         ("done", 1) => Some(CorePrimitiveIntrinsic::TaskDone),
         ("failed", 1) => Some(CorePrimitiveIntrinsic::TaskFailed),
         ("result", 1) => Some(CorePrimitiveIntrinsic::TaskResult),
-        _ => None,
-    }
-}
-
-/// Resolves a `std.vm.NativeBridge` operation name and arity to a primitive intrinsic.
-///
-/// Inputs:
-/// - `function`: source-level operation name after the `std.vm.NativeBridge`
-///   module path.
-/// - `arity`: argument count after receiver methods have been normalized to
-///   receiver-first calls.
-///
-/// Output:
-/// - `Some(CorePrimitiveIntrinsic)` for admitted executable VM NativeBridge
-///   proof operations.
-/// - `None` for unsupported operations or arity mismatch.
-///
-/// Transformation:
-/// - Maps the NativeBoundary bridge handle surface to closed CoreIR intrinsic
-///   identities so the Vm backend can validate bridge plumbing before real
-///   native worker transport is attached.
-fn core_vm_native_bridge_primitive_intrinsic(
-    function: &str,
-    arity: usize,
-) -> Option<CorePrimitiveIntrinsic> {
-    match (function, arity) {
-        ("start", 1) => Some(CorePrimitiveIntrinsic::VmNativeBridgeStart),
-        ("call", 2) => Some(CorePrimitiveIntrinsic::VmNativeBridgeCall),
-        ("dispose", 1) => Some(CorePrimitiveIntrinsic::VmNativeBridgeDispose),
-        ("stop", 1) => Some(CorePrimitiveIntrinsic::VmNativeBridgeStop),
         _ => None,
     }
 }

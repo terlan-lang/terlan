@@ -960,6 +960,7 @@ fn specialized_bodies_retain_private_source_helpers_without_exposing_them() {
             module: origin.into(),
             function: "wrapper".into(),
             arity: 1,
+            overload: None,
             declaration_span: None,
         });
         *body_mut(&mut caller, "main") = CoreExpr::Call {

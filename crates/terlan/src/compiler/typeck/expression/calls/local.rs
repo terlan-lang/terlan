@@ -83,11 +83,13 @@ pub(super) fn infer_syntax_local_call(
                 } else {
                     arg_types
                 };
-                let effective_arg_types = complete_defaulted_local_call_arg_types(
+                let effective_arg_types = complete_function_arguments(
                     arg_types,
                     arg_names,
                     &param_names,
                     &scheme,
+                    ctx,
+                    subst,
                 );
                 match infer_function_with_explicit_type_args(
                     &scheme,
@@ -319,30 +321,4 @@ fn validate_required_defaulted_local_call_args(
     }
 
     errors.is_empty()
-}
-
-/// Completes local call argument types by inserting defaulted parameter types.
-///
-/// Inputs:
-/// - `arg_types`: inferred source argument types.
-/// - `arg_names`: optional source names parallel to `arg_types`.
-/// - `param_names`: declaration parameter names.
-/// - `scheme`: selected local function type scheme.
-///
-/// Output:
-/// - Argument types in full declaration order, including the expected type for
-///   omitted defaulted parameters.
-///
-/// Transformation:
-/// - Places positional and named arguments into declaration slots and fills
-///   omitted slots with the corresponding parameter type. Declaration default
-///   expressions were already typechecked separately, so the parameter type is
-///   the correct call-site type for omitted values.
-fn complete_defaulted_local_call_arg_types(
-    arg_types: &[Type],
-    arg_names: &[Option<String>],
-    param_names: &[&str],
-    scheme: &FunctionScheme,
-) -> Vec<Type> {
-    complete_defaulted_call_arg_types(arg_types, arg_names, param_names, &scheme.params)
 }

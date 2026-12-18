@@ -1,0 +1,27 @@
+module tests.language.GenericDefaultsTest.
+
+import std.collections.List.
+
+struct Box[T] {
+    value: T,
+}.
+
+(box: Box[T]) read(rest: List[T] = []): T ->
+    box.value.
+
+first[T](value: T, rest: List[T] = []): T ->
+    value.
+
+@test
+pub receiver_defaults_are_independent(): Bool ->
+    let number = Box[Int](value = 7);
+    let label = Box[String](value = "seven");
+    let count = number.read();
+    let name = label.read();
+    count == 7 and name == "seven".
+
+@test
+pub function_defaults_are_independent(): Bool ->
+    let count = first(7);
+    let name = first("seven");
+    count == 7 and name == "seven".

@@ -30,8 +30,7 @@ mod call_admission;
 pub(super) use call_admission::expr_calls_are_supported;
 mod type_resolution;
 pub(super) use type_resolution::{
-    canonical_option_variant, native_return_type, native_return_type_with_constructors,
-    native_type_with_constructors,
+    native_return_type, native_return_type_with_constructors, native_type_with_constructors,
 };
 
 /// ABI implemented by the first direct-AOT scalar slice.
@@ -165,7 +164,7 @@ pub(super) fn lower_native_function_with_callables(
     let canonical_return = function
         .core_return_type
         .as_ref()
-        .and_then(|ty| canonical_option_variant(ty, constructors));
+        .and_then(|ty| structured_case::canonical_boundary_variant(ty, constructors));
     let declared_return = canonical_return
         .as_ref()
         .or(function.core_return_type.as_ref());
@@ -323,6 +322,7 @@ pub(super) fn lower_native_function_with_callables(
         function.core_return_type.as_ref(),
         &params,
         callable_shapes,
+        constructors,
     )?;
     let yield_environment = YieldLoweringEnvironment {
         functions: identities,
@@ -469,7 +469,8 @@ fn source_declaration_identity(module: &str, function: &CoreFunction) -> (String
             }
         }
     }
-    (source.module, source.function, source.arity)
+    let name = source.runtime_name();
+    (source.module, name, source.arity)
 }
 mod contextual_construction;
 use contextual_construction::contextualize_tail_construction;

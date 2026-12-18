@@ -2,6 +2,29 @@
 
 use super::{merge_control_types, tuple_element_type, CoreExpr, CoreTupleTypeElem, CoreType};
 
+/// Recover positional variants at a native boundary without changing
+/// labelled declarations or widening a stored list of exact constructors.
+pub(in crate::compiler::native_ir) fn canonical_boundary_variant(
+    core: &CoreType,
+    constructors: &super::NativeConstructorLayouts,
+) -> Option<CoreType> {
+    let mut element = core;
+    while let CoreType::List(inner) = element {
+        element = inner;
+    }
+    let inferred = match element {
+        CoreType::Union(variants) => {
+            variants.iter().any(|arm| matches!(arm, CoreType::Tuple(_)))
+                && variants.iter().all(super::is_tagged_variant)
+                && super::payload_labels(element) == 0
+        }
+        _ => tagged_some_tuple(core),
+    };
+    inferred
+        .then(|| super::canonical_control_type(core.clone(), constructors))
+        .filter(|canonical| canonical != core)
+}
+
 /// Nested arms can return a whole union. Join a shared tag's single
 /// payload just as we do when the two constructors are direct arms.
 /// Preserve the original order and the correlation of multi-field tuples.

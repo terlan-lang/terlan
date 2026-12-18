@@ -9,14 +9,11 @@ use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreType};
 use super::transitions::is_process_transition;
 use super::{
     closure_conversion::NativeCallableShape, infer_native_type_with_constructors,
-    lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
+    lower_expr_with_constructors, native_type_with_constructors, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct ClosureSignature {
-    parameters: Vec<NativeType>,
-    result: NativeType,
-}
+use super::call_composition::DynamicCallSignature;
 
 pub(super) struct ClosureInvocationEnvironment<'a> {
     pub(super) functions: &'a HashMap<(String, usize), usize>,
@@ -28,7 +25,7 @@ pub(super) struct ClosureInvocationEnvironment<'a> {
 struct ClosureInvocationScope<'a> {
     params: &'a HashMap<String, usize>,
     param_types: &'a HashMap<String, NativeType>,
-    signatures: &'a HashMap<String, ClosureSignature>,
+    signatures: &'a HashMap<String, DynamicCallSignature>,
 }
 
 /// Lowers a tail-position call through one declared closure parameter.
@@ -41,12 +38,17 @@ pub(super) fn lower_boundary_closure_invocation(
 ) -> Result<Option<NativeExpr>, String> {
     let mut signatures = HashMap::new();
     for parameter in &function.params {
-        let Some(core_type) = parameter.core_ty.as_ref() else {
+        let Some(CoreType::Arrow {
+            params,
+            return_type,
+        }) = parameter.core_ty.as_ref()
+        else {
             continue;
         };
-        if let Some(signature) = signature_from_type(core_type)? {
-            signatures.insert(parameter.name.clone(), signature);
-        }
+        let signature =
+            DynamicCallSignature::resolve(params, return_type, environment.constructors)
+                .map_err(|reason| format!("error[native_ir.dynamic_signature]: {reason}"))?;
+        signatures.insert(parameter.name.clone(), signature);
     }
     lower_closure_invocation_at(
         body,
@@ -214,9 +216,11 @@ fn lower_closure_invocation_at(
     }
     let parameter_types = signature.parameters.clone();
     let result_type = signature.result;
-    let declared_result = super::native_return_type(function).ok_or_else(|| {
-        "error[native_ir.dynamic_result]: enclosing function has an unsupported result".to_string()
-    })?;
+    let declared_result = super::native_return_type_with_constructors(function, constructors)
+        .ok_or_else(|| {
+            "error[native_ir.dynamic_result]: enclosing function has an unsupported result"
+                .to_string()
+        })?;
     if declared_result != result_type {
         return Err(
             "error[native_ir.dynamic_result]: closure result does not match the enclosing function"
@@ -264,29 +268,31 @@ fn lower_closure_invocation_at(
     }))
 }
 
-fn signature_from_type(ty: &CoreType) -> Result<Option<ClosureSignature>, String> {
-    let CoreType::Arrow {
-        params,
-        return_type,
-    } = ty
-    else {
-        return Ok(None);
-    };
-    let parameters = params
-        .iter()
-        .map(|ty| native_type(Some(ty), &ty.contract_text()))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| "error[native_ir.dynamic_signature]: unsupported parameters".to_string())?;
-    let result = native_type(Some(return_type), &return_type.contract_text())
-        .ok_or_else(|| "error[native_ir.dynamic_signature]: unsupported result".to_string())?;
-    Ok(Some(ClosureSignature { parameters, result }))
+impl DynamicCallSignature {
+    /// Resolve each slot exactly as a direct call does, including nested callbacks.
+    pub(super) fn resolve(
+        params: &[CoreType],
+        return_type: &CoreType,
+        constructors: &NativeConstructorLayouts,
+    ) -> Result<Self, &'static str> {
+        let resolve = |ty: &CoreType| {
+            native_type_with_constructors(Some(ty), &ty.contract_text(), constructors)
+        };
+        let parameters = params
+            .iter()
+            .map(resolve)
+            .collect::<Option<Vec<_>>>()
+            .ok_or("unsupported parameters")?;
+        let result = resolve(return_type).ok_or("unsupported result")?;
+        Ok(Self { parameters, result })
+    }
 }
 
 fn closure_value_signature(
     value: &CoreExpr,
-    signatures: &HashMap<String, ClosureSignature>,
+    signatures: &HashMap<String, DynamicCallSignature>,
     callable_shapes: &HashMap<(String, usize), NativeCallableShape>,
-) -> Result<Option<ClosureSignature>, String> {
+) -> Result<Option<DynamicCallSignature>, String> {
     match value {
         CoreExpr::Var(name) if signatures.contains_key(name) => Ok(signatures.get(name).cloned()),
         CoreExpr::RemoteFunRef {
@@ -316,14 +322,14 @@ fn closure_value_signature(
     }
 }
 
-fn callable_signature(shape: &NativeCallableShape) -> Result<ClosureSignature, String> {
-    Ok(ClosureSignature {
+fn callable_signature(shape: &NativeCallableShape) -> Result<DynamicCallSignature, String> {
+    Ok(DynamicCallSignature {
         parameters: shape.parameters.clone(),
         result: shape.result,
     })
 }
 
-fn closure_native_type(signature: &ClosureSignature) -> Result<NativeType, String> {
+pub(super) fn closure_native_type(signature: &DynamicCallSignature) -> Result<NativeType, String> {
     let parameters = signature
         .parameters
         .iter()
@@ -337,7 +343,7 @@ fn closure_native_type(signature: &ClosureSignature) -> Result<NativeType, Strin
 }
 fn lower_closure_value(
     value: &CoreExpr,
-    signature: &ClosureSignature,
+    signature: &DynamicCallSignature,
     scope: ClosureInvocationScope<'_>,
     environment: &ClosureInvocationEnvironment<'_>,
 ) -> Result<NativeExpr, String> {

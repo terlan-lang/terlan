@@ -7,7 +7,6 @@
  */
 module std.io.File.
 
-import std.core.Result.{Err}.
 import std.core.{Error, Result, Unit}.
 import std.vm.Bytes.
 
@@ -160,7 +159,7 @@ pub struct FileTimestamps {
  * capability and keeps backend path checks behind the portable API.
  */
 @compiler.intrinsic
-pub exists(path: String): Bool -> false.
+pub exists(path: String): Bool.
 
 /**
  * Reads a UTF-8 text file.
@@ -172,15 +171,13 @@ pub exists(path: String): Bool -> false.
  * successful file bytes are decoded as UTF-8 text for Terlan `String`.
  */
 @compiler.intrinsic
-pub read_text(path: String): Result[String, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub read_text(path: String): Result[String, FileError].
 
 /**
  * Reads one file without UTF-8 decoding into VM-owned immutable bytes.
  */
 @compiler.intrinsic
-pub read_bytes(path: String): Result[Bytes, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub read_bytes(path: String): Result[Bytes, FileError].
 
 /**
  * Reads at most `maximum_bytes` from one opened file identity.
@@ -193,15 +190,13 @@ pub read_bytes(path: String): Result[Bytes, FileError] ->
  * the copying heap.
  */
 @compiler.intrinsic
-pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError].
 
 /**
  * Reads UTF-8 text through the same atomic bounded-file contract.
  */
 @compiler.intrinsic
-pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileError].
 
 /**
  * Writes one file from VM-owned immutable bytes without text transcoding.
@@ -213,8 +208,7 @@ pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileErro
  * normalizing backend failures into `FileError`.
  */
 @compiler.intrinsic
-pub write_bytes(path: String, content: Bytes): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub write_bytes(path: String, content: Bytes): Result[Unit, FileError].
 
 /**
  * Publishes a bounded ordered set of exact byte files atomically.
@@ -225,8 +219,7 @@ pub write_bytes(path: String, content: Bytes): Result[Unit, FileError] ->
  * Bytes are persisted exactly without UTF-8 validation or transcoding.
  */
 @compiler.intrinsic
-pub write_bytes_many(plans: List[BytesWritePlan]): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", "")).
+pub write_bytes_many(plans: List[BytesWritePlan]): Result[Unit, FileError].
 
 /**
  * Returns the logical byte length of one regular file without reading it.
@@ -236,15 +229,13 @@ pub write_bytes_many(plans: List[BytesWritePlan]): Result[Unit, FileError] ->
  * the actor heap.
  */
 @compiler.intrinsic
-pub size(path: String): Result[Int, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub size(path: String): Result[Int, FileError].
 
 /**
  * Returns access and modification timestamps for one regular file.
  */
 @compiler.intrinsic
-pub timestamps(path: String): Result[FileTimestamps, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub timestamps(path: String): Result[FileTimestamps, FileError].
 
 /**
  * Restores access and modification timestamps for one regular file.
@@ -256,16 +247,14 @@ pub set_timestamps(
     path: String,
     accessed_unix_ns: Int,
     modified_unix_ns: Int,
-): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+): Result[Unit, FileError].
 
 /**
  * Reports whether a regular file is executable on the current host.
  * Unix reads the executable mode bits; Windows uses executable extensions.
  */
 @compiler.intrinsic
-pub is_executable(path: String): Result[Bool, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub is_executable(path: String): Result[Bool, FileError].
 
 /**
  * Changes a regular file's executable marker without rewriting its contents.
@@ -273,8 +262,7 @@ pub is_executable(path: String): Result[Bool, FileError] ->
  * state is extension-defined, requests inconsistent with the suffix fail.
  */
 @compiler.intrinsic
-pub set_executable(path: String, executable: Bool): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub set_executable(path: String, executable: Bool): Result[Unit, FileError].
 
 /**
  * Copies one regular file to a new path while preserving host permissions.
@@ -285,8 +273,7 @@ pub set_executable(path: String, executable: Bool): Result[Unit, FileError] ->
  * into `FileError` without exposing file descriptors or host-language values.
  */
 @compiler.intrinsic
-pub copy(source: String, destination: String): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", source)).
+pub copy(source: String, destination: String): Result[Unit, FileError].
 
 /**
  * Copies a bounded ordered set of regular files in one capability call.
@@ -297,8 +284,7 @@ pub copy(source: String, destination: String): Result[Unit, FileError] ->
  * in deterministic packaging and validation staging.
  */
 @compiler.intrinsic
-pub copy_many(plans: List[CopyPlan]): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", "")).
+pub copy_many(plans: List[CopyPlan]): Result[Unit, FileError].
 
 /**
  * Reads an ordered set of UTF-8 text files in one filesystem capability call.
@@ -311,8 +297,7 @@ pub copy_many(plans: List[CopyPlan]): Result[Unit, FileError] ->
  * validators discover paths purely and cross the effect boundary once.
  */
 @compiler.intrinsic
-pub read_text_many(paths: List[String]): Result[List[TextFile], FileError] ->
-    Err(FileError(Unknown, "unknown file error", "")).
+pub read_text_many(paths: List[String]): Result[List[TextFile], FileError].
 
 /**
  * Reads every immediate regular UTF-8 file in one directory.
@@ -325,8 +310,7 @@ pub read_text_many(paths: List[String]): Result[List[TextFile], FileError] ->
  * can then select relevant files with pure list and string operations.
  */
 @compiler.intrinsic
-pub read_text_directory(path: String): Result[List[TextFile], FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub read_text_directory(path: String): Result[List[TextFile], FileError].
 
 /**
  * Reads a sorted UTF-8 file tree while pruning exact directory basenames.
@@ -341,8 +325,7 @@ pub read_text_directory(path: String): Result[List[TextFile], FileError] ->
 pub read_text_tree_excluding(
     path: String,
     excluded_directory_names: List[String],
-): Result[List[TextFile], FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+): Result[List[TextFile], FileError].
 
 /**
  * Reads matching UTF-8 files from a sorted tree while pruning directories.
@@ -364,8 +347,7 @@ pub read_text_tree_matching(
     excluded_suffixes: List[String],
     offset: Int,
     limit: Int,
-): Result[List[TextFile], FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+): Result[List[TextFile], FileError].
 
 /**
  * Writes a UTF-8 text file.
@@ -377,8 +359,7 @@ pub read_text_tree_matching(
  * successful write returns `Unit`.
  */
 @compiler.intrinsic
-pub write_text(path: String, content: String): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub write_text(path: String, content: String): Result[Unit, FileError].
 
 /**
  * Publishes a bounded ordered set of new UTF-8 text files atomically.
@@ -388,8 +369,7 @@ pub write_text(path: String, content: String): Result[Unit, FileError] ->
  * directory created by this operation is removed before the error is returned.
  */
 @compiler.intrinsic
-pub write_text_many(plans: List[TextWritePlan]): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", "")).
+pub write_text_many(plans: List[TextWritePlan]): Result[Unit, FileError].
 
 /**
  * Appends UTF-8 text to a file.
@@ -401,8 +381,7 @@ pub write_text_many(plans: List[TextWritePlan]): Result[Unit, FileError] ->
  * successful append returns `Unit`.
  */
 @compiler.intrinsic
-pub append_text(path: String, content: String): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub append_text(path: String, content: String): Result[Unit, FileError].
 
 /**
  * Deletes a file.
@@ -414,5 +393,4 @@ pub append_text(path: String, content: String): Result[Unit, FileError] ->
  * successful delete returns `Unit`.
  */
 @compiler.intrinsic
-pub delete(path: String): Result[Unit, FileError] ->
-    Err(FileError(Unknown, "unknown file error", path)).
+pub delete(path: String): Result[Unit, FileError].

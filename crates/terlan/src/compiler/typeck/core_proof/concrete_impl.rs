@@ -94,6 +94,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                     module: resolved.name.clone(),
                     function: format!("{}.{}", identity.dispatch_owner(), method.name),
                     arity: method.params.len(),
+                    overload: None,
                     declaration_span: Some(method.span.into()),
                 }),
                 receiver_method: false,

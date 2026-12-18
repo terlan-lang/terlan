@@ -870,3 +870,26 @@ fn declared_mismatch(expected: &str, actual: &str, detail: &str) -> Option<Strin
     }
     None
 }
+
+/// Supply checked default types in the caller's inference scope.
+/// Uninstantiated declaration variables can alias the enclosing function or
+/// another call. Constructors already instantiate their parameters up front.
+fn complete_function_arguments(
+    args: &[Type],
+    names: &[Option<String>],
+    parameters: &[&str],
+    scheme: &FunctionScheme,
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Vec<Type> {
+    let fresh;
+    let types = if args.len() < scheme.params.len()
+        && scheme.params.iter().any(|ty| max_type_var(ty).is_some())
+    {
+        fresh = ctx.instantiate_function(scheme, next_function_type_var(args, subst));
+        &fresh.params
+    } else {
+        &scheme.params
+    };
+    complete_defaulted_call_arg_types(args, names, parameters, types)
+}

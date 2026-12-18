@@ -103,7 +103,7 @@ pub(in crate::compiler::native_ir) fn try_lower_typed_value(
                 // Lower the initializer with the same Option layout as its
                 // local slot. A bare Some tuple otherwise keeps its atom in
                 // field zero while later reads expect a discriminant.
-                let canonical = super::super::function_lowering::canonical_option_variant(
+                let canonical = super::super::structured_case::canonical_boundary_variant(
                     target_type,
                     constructors,
                 );

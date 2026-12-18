@@ -287,6 +287,18 @@ pub(in crate::compiler::native_ir) fn unify(
             }
             Ok(())
         }
+        // A callback can return only some of the declared failure atoms.
+        // They share the atom ABI, even when nested in a constructor payload.
+        // A boxed union still needs its own layout and discriminants.
+        (CoreType::Union(domain), CoreType::Union(subset))
+            if !subset.is_empty()
+                && domain
+                    .iter()
+                    .all(|arm| matches!(arm, CoreType::AtomLiteral(_)))
+                && subset.iter().all(|arm| domain.contains(arm)) =>
+        {
+            Ok(())
+        }
         (CoreType::Union(left), CoreType::Union(right)) if left.len() == right.len() => {
             if left == right {
                 return Ok(());
@@ -575,6 +587,9 @@ fn is_core_unit(name: &str) -> bool {
 /// Normalizes a default nominal whose internal Core spelling repeats the
 /// module leaf (`pkg.State.State`) while its public type path is `pkg.State`.
 fn canonical_nominal_name(name: &str) -> &str {
+    if super::super::standard_abi::bytes(name) {
+        return "std.vm.Bytes";
+    }
     let Some((owner, leaf)) = name.rsplit_once('.') else {
         return name;
     };

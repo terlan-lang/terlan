@@ -629,7 +629,7 @@ fn expand_type_aliases_preserves_recursive_cycle_reference() {
 #[test]
 fn expand_interface_global_aliases_preserves_recursive_cycle_reference() {
     let aliases = HashMap::from([(
-        "ndarray.Numpy.Block".to_string(),
+        "demo.Recursive.Block".to_string(),
         TypeAlias {
             params: Vec::new(),
             param_variance: Vec::new(),

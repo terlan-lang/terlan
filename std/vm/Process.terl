@@ -1,9 +1,7 @@
 /**
  * Terlan VM process contract.
  *
- * `std.vm.Process` models a typed process handle for runtime-targeted runtime
- * modules. It exists so supervision and native bridges can be expressed as
- * ordinary annotated types and traits instead of source-level actor syntax.
+ * Typed process handles support messaging, monitoring and supervision.
  */
 module std.vm.Process.
 

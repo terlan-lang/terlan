@@ -39,7 +39,7 @@ pub(crate) mod driver;
 pub(crate) mod dynamic_module;
 vm_capability_component! {
     #[cfg(test)]
-    pub(crate) mod epmd;
+    pub(crate) mod logical_node;
 }
 pub(crate) mod execution_shard_epoch;
 pub(crate) mod execution_shard_protocol;

@@ -540,10 +540,6 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         | P::TaskDone
         | P::TaskFailed
         | P::TaskResult
-        | P::VmNativeBridgeStart
-        | P::VmNativeBridgeCall
-        | P::VmNativeBridgeDispose
-        | P::VmNativeBridgeStop
         | P::VmTcpListen
         | P::VmTcpListenWithBacklog
         | P::VmTcpAccept

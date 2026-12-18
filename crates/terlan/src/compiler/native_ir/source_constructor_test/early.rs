@@ -82,7 +82,7 @@ fn qualified_option_payload_retains_managed_receiver_type() {
 module qualified_option_payload.
 import std.core.Option.{Some, None}.
 import std.vm.Bytes.
-make(): std.core.Option.Option[std.vm.Bytes.Bytes] -> Some(Bytes.from_list([1, 2])).
+make(): std.core.Option[std.vm.Bytes] -> Some(Bytes.from_list([1, 2])).
 pub check(): Bool -> case make() { Some(value) -> value.length() == 2; None -> false }.
 "#;
     check_sources(&[source]);
@@ -773,5 +773,23 @@ pub constructor Quantity {
 "#,
         include_str!("../../../../../../std/core/Option.terl"),
         include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
+/// Importing a single exported type retains its provider through native receiver dispatch.
+#[test]
+fn single_public_type_survives_module_import_and_receiver_dispatch() {
+    check_sources(&[
+        r#"module example.Main.
+import example.Geometry.
+pub double(point: Point): Int -> point.twice().
+pub check(): Bool -> double(Geometry.origin(21)) == 42.
+"#,
+        r#"module example.Geometry.
+struct Hidden { label: String }.
+pub struct Point { x: Int }.
+pub origin(x: Int): Point -> Point(x = x).
+pub (point: Point) twice(): Int -> point.x + point.x.
+"#,
     ]);
 }

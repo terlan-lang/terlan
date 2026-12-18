@@ -402,6 +402,8 @@ fn canonical_scrutinee_preserves_exact_some_variant_identity() {
     super::super::constructors::install_structural_type_layouts([&option], &mut constructors)
         .expect("install option layouts");
 
+    let exact = CoreType::List(Box::new(some.clone()));
+    assert_eq!(canonical_control_type(exact.clone(), &constructors), exact);
     assert_eq!(canonical_control_type(some.clone(), &constructors), option);
     assert_eq!(canonical_scrutinee_type(some.clone(), &constructors), some);
 }

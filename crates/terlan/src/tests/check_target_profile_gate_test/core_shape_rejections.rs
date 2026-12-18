@@ -208,11 +208,11 @@ pub observe(process: Process[String]): Unit ->\n\
         .contains("explicit target `core-v0` conflicts with typed target evidence for `vm`"));
 }
 
-/// Verifies VM NativeBridge contracts are rejected by non-VM target
+/// Verifies VM Message contracts are rejected by non-VM target
 /// profiles before backend emission.
 ///
 /// Inputs:
-/// - A temporary Terlan module importing `std.vm.NativeBridge.NativeBridge`
+/// - A temporary Terlan module importing `std.vm.Message.Message`
 ///   as a type-only contract and using it in a function signature.
 ///
 /// Output:
@@ -225,22 +225,22 @@ pub observe(process: Process[String]): Unit ->\n\
 ///   the VM/NativeBoundary bridge contract provides typed target evidence that
 ///   cannot be hidden by an explicit non-VM target override.
 #[test]
-pub(super) fn run_check_single_file_rejects_vm_native_bridge_contract_for_core_v0_target_profile() {
-    let dir = make_temp_dir("check_single_file_core_v0_vm_native_bridge_contract_rejected");
-    let source = dir.join("vm_native_bridge_contract.terl");
+pub(super) fn run_check_single_file_rejects_vm_message_contract_for_core_v0_target_profile() {
+    let dir = make_temp_dir("check_single_file_core_v0_vm_message_contract_rejected");
+    let source = dir.join("vm_message_contract.terl");
     fs::write(
         &source,
         "\
-module vm_native_bridge_contract.\n\
+module vm_message_contract.\n\
 \n\
-import std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.Message.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
-pub observe(bridge: NativeBridge[String]): Unit ->\n\
+pub observe(message: Message[String]): Unit ->\n\
     Unit.\n",
     )
-    .expect("write VM NativeBridge contract source");
-    let manifest = dir.join("vm_native_bridge_contract.phase-manifest.json");
+    .expect("write VM Message contract source");
+    let manifest = dir.join("vm_message_contract.phase-manifest.json");
 
     let exit = commands::check::run(
         CliCommand {

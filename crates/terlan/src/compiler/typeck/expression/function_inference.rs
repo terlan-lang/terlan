@@ -248,6 +248,48 @@ pub(super) fn is_projected_call_argument(
     trait_bounds::is_projected_argument(scheme, index, ctx, true)
 }
 
+/// A callback consuming T can supply its complete tagged domain before
+/// the first value argument fixes T to a single constructor. A callback
+/// with an open, unrelated or narrower input is never evidence for widening.
+fn callback_domain(
+    parameter: &Type,
+    argument: &Type,
+    variable: &Type,
+    value: &Type,
+    ctx: &ExprInferContext<'_>,
+) -> Option<Type> {
+    fn inputs(ty: &Type) -> Option<&[Type]> {
+        match ty {
+            Type::Function { params, .. } | Type::Callable { params, .. } => Some(params),
+            _ => None,
+        }
+    }
+    let params = inputs(parameter)?;
+    let args = inputs(argument)?;
+    if params.len() != args.len() {
+        return None;
+    }
+    let pos = params.iter().position(|ty| ty == variable)?;
+    let domain = &args[pos];
+    if max_type_var(domain).is_some() {
+        return None;
+    }
+    let mut actual = value;
+    let expanded = expand_type_aliases(domain, ctx.aliases);
+    let mut expected = &expanded;
+    while let (Some(a), Some(b)) = (
+        portable_list_element(actual),
+        portable_list_element(expected),
+    ) {
+        actual = a;
+        expected = b;
+    }
+    (is_union_alternative(actual)
+        && matches!(expected, Type::Union(_))
+        && is_subtype_with_aliases(value, domain, ctx.aliases))
+    .then(|| domain.clone())
+}
+
 /// Infers an instantiated callable while permitting its own fresh variables
 /// to be completed by a unique visible trait conformance.
 fn infer_instantiated_function_with_bounds_from(
@@ -279,7 +321,7 @@ fn infer_instantiated_function_with_bounds_from(
         if subst.contains_key(id) {
             continue;
         }
-        let candidates = scheme
+        let mut candidates = scheme
             .params
             .iter()
             .zip(args)
@@ -305,6 +347,20 @@ fn infer_instantiated_function_with_bounds_from(
                 max_type_var(&argument).is_none().then_some(argument)
             })
             .collect::<Vec<_>>();
+        if let [value] = candidates.as_slice() {
+            let mut domains = scheme
+                .params
+                .iter()
+                .zip(args)
+                .enumerate()
+                .filter(|(index, _)| !deferred(*index))
+                .filter_map(|(_, (param, arg))| callback_domain(param, arg, expected, value, ctx));
+            if let Some(domain) = domains.next() {
+                if domains.all(|other| other == domain) {
+                    candidates.push(domain);
+                }
+            }
+        }
         if candidates.len() < 2 {
             continue;
         }

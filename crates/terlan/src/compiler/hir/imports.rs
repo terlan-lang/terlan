@@ -6,9 +6,33 @@ use crate::terlan_hir::{Diagnostic, ImportedItem, ModuleInterface, TypeVisibilit
 
 pub(super) struct ImportResolutionTables<'a> {
     pub(super) types: &'a mut HashMap<String, ImportedItem>,
+    pub(super) implicit_types: &'a mut HashMap<String, Option<ImportedItem>>,
     pub(super) traits: &'a mut HashMap<String, ImportedItem>,
     pub(super) constants: &'a mut HashMap<String, ImportedItem>,
     pub(super) diagnostics: &'a mut Vec<Diagnostic>,
+}
+
+/// Install only unambiguous shorthand names after resolving all explicit
+/// imports. Local declarations and named imports always take precedence.
+pub(super) fn finish_type_imports(
+    module: &crate::terlan_syntax::SyntaxModuleOutput,
+    mut implicit: HashMap<String, Option<ImportedItem>>,
+    types: &mut HashMap<String, ImportedItem>,
+) {
+    if implicit.is_empty() {
+        return;
+    }
+    use crate::terlan_syntax::SyntaxDeclarationPayload as Decl;
+    for declaration in &module.declarations {
+        if let Decl::Type { name, .. } | Decl::Struct { name, .. } = &declaration.payload {
+            implicit.remove(name);
+        }
+    }
+    for (name, item) in implicit {
+        if let Some(item) = item {
+            types.entry(name).or_insert(item);
+        }
+    }
 }
 
 /// Resolves one syntax-output import declaration.
@@ -54,7 +78,27 @@ pub(crate) fn resolve_syntax_import(
         }
 
         if let Some(default_import) = resolve_default_type_import(module_name, item, interfaces) {
-            if let Some(provider) = interfaces.get(&default_import.source_module) {
+            if default_import.source_name != item.name {
+                // A module alias explicitly binds the type. Without one, a
+                // second provider makes the unqualified shorthand ambiguous.
+                if item.as_alias.is_none() {
+                    tables
+                        .implicit_types
+                        .entry(default_import.local_name.clone())
+                        .and_modify(|previous| {
+                            if previous.as_ref().is_some_and(|bound| {
+                                bound.source_module != default_import.source_module
+                            }) {
+                                *previous = None;
+                            }
+                        })
+                        .or_insert(Some(default_import));
+                } else if let Err(diagnostic) =
+                    insert_imported_type(default_import, item.span.into(), tables.types)
+                {
+                    tables.diagnostics.push(diagnostic);
+                }
+            } else if let Some(provider) = interfaces.get(&default_import.source_module) {
                 resolve_wildcard_import(&default_import.source_module, item, provider, tables);
             }
             continue;
@@ -290,24 +334,8 @@ fn type_names_contains(iface: &ModuleInterface, name: &str) -> bool {
     iface.public_types.contains(name) || iface.opaque_types.contains(name)
 }
 
-/// Resolves a module-default type import.
-///
-/// Inputs:
-/// - `module_name`: parser module prefix, such as `std.core`.
-/// - `item`: parser import item, such as `Task`.
-/// - `interfaces`: loaded provider interfaces keyed by full module name.
-///
-/// Output:
-/// - `Some(ImportedItem)` when `module_name.item.name` is an interface module
-///   that publicly exports a type with the same final segment.
-/// - `None` when the import should use the ordinary selected-import path.
-///
-/// Transformation:
-/// - Reinterprets `import std.core.Task.` and `import std.core.Task.` as
-///   the default type export `std.core.Task.Task` only when the module and type
-///   names exactly match. Aliases such as
-///   `import std.core.Task as AsyncTask.` preserve the requested local alias
-///   while still pointing at the default exported type.
+/// Prefer the module's namesake type, otherwise expose its sole public type.
+/// Preserve the provider's declared name for type identity and receiver lookup.
 fn resolve_default_type_import(
     module_name: &str,
     item: &SyntaxImportItem,
@@ -318,15 +346,35 @@ fn resolve_default_type_import(
     if iface.private_types.contains(&item.name) {
         return None;
     }
-    if !iface.public_types.contains(&item.name) && !iface.opaque_types.contains(&item.name) {
-        return None;
-    }
-
-    let local_name = item.as_alias.clone().unwrap_or_else(|| item.name.clone());
+    let source_name = if type_names_contains(iface, &item.name) {
+        &item.name
+    } else {
+        // Explicit parent selections and default trait imports take precedence.
+        if iface.traits.contains_key(&item.name)
+            || interfaces.get(module_name).is_some_and(|parent| {
+                type_names_contains(parent, &item.name)
+                    || parent.traits.contains_key(&item.name)
+                    || parent.constants.contains_key(&item.name)
+                    || parent.constructors.contains_key(&item.name)
+            })
+        {
+            return None;
+        }
+        let mut exports = iface.public_types.union(&iface.opaque_types);
+        let only = exports.next()?;
+        // An implicit export cannot shadow a language type. The provider
+        // remains accessible by qualification or an explicit alias.
+        if exports.next().is_some()
+            || (item.as_alias.is_none() && super::imported_type_refs::is_prelude_type(only))
+        {
+            return None;
+        }
+        only
+    };
     Some(ImportedItem {
-        local_name,
+        local_name: item.as_alias.as_ref().unwrap_or(source_name).clone(),
         source_module: default_module,
-        source_name: item.name.clone(),
+        source_name: source_name.clone(),
         visibility: TypeVisibility::Public,
         span: item.span.into(),
     })

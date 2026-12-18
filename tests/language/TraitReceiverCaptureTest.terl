@@ -1,0 +1,58 @@
+module tests.language.TraitReceiverCaptureTest.
+
+import std.collections.List.
+
+struct Tile[V] {
+    value: V,
+}.
+
+struct Strip[T] {
+    tiles: List[T],
+}.
+
+struct Palette[V] {
+    color: V,
+}.
+
+(palette: Palette[V]) strip(): Strip[Tile[V]] ->
+    Strip(tiles = [Tile(value = palette.color)]).
+
+trait Measure[Owner, V] {
+    (owner: Owner) width(): Int.
+    (owner: Owner) scaled(factor: Int): Int.
+}.
+
+impl Measure[V] for Strip[Tile[V]] {
+    (strip: Strip[Tile[V]]) width(): Int ->
+        strip.tiles.length().
+    (strip: Strip[Tile[V]]) scaled(factor: Int): Int ->
+        strip.width() * factor.
+}.
+
+trait Scale[Owner] {
+    (owner: Owner) factor(): Int.
+}.
+
+type Double.
+
+impl Scale for Double {
+    (owner: Double) factor(): Int -> 2.
+}.
+
+evaluate(factor: Int, body: (Int) -> Int): Int ->
+    body(factor).
+
+measure(scale: Scale): Int ->
+    let palette = Palette[String](color = "red");
+    let row = palette.strip();
+    evaluate(scale.factor(), (n: Int) -> row.scaled(n)).
+
+@test
+pub keeps_nested_receiver_type_inside_callback(): Bool ->
+    measure(Double) == 2.
+
+@test
+pub keeps_concrete_receiver_inside_callback(): Bool ->
+    let palette = Palette[Int](color = 7);
+    let row = palette.strip();
+    evaluate(3, (n: Int) -> row.scaled(n)) == 3.

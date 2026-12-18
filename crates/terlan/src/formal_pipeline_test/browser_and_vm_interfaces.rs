@@ -99,19 +99,19 @@ pub accepts(value: Document): Document ->
     );
 }
 
-/// Verifies embedded std summaries include the VM bridge contracts.
+/// Verifies embedded std summaries include the VM messaging contracts.
 ///
 /// Inputs:
 /// - Compiler-embedded std interface summaries.
 ///
 /// Output:
-/// - Test passes when the first VM bridge and Agent contract modules are
+/// - Test passes when the first VM messaging and Agent contract modules are
 ///   loaded from the embedded summary list with their target-gated types,
 ///   traits, and receiver methods.
 ///
 /// Transformation:
 /// - Exercises normal embedded summary parsing so VM supervision,
-///   process, message, backpressure, and native-bridge contracts can be
+///   process, message, and supervisor contracts can be
 ///   resolved without adding VM-specific grammar to Terlan source.
 #[test]
 fn embedded_std_interfaces_include_vm_contracts() {
@@ -171,12 +171,9 @@ fn embedded_std_interfaces_include_vm_contracts() {
         .get("std.vm.Message")
         .expect("embedded VM message interface");
     assert!(message.opaque_types.contains("Message"));
-    let message_codec = message
-        .traits
-        .get("MessageCodec")
-        .expect("embedded MessageCodec trait contract");
-    assert!(message_codec.methods.contains_key("wrap"));
-    assert!(message_codec.methods.contains_key("unwrap"));
+    for name in ["wrap", "unwrap"] {
+        assert!(message.functions.contains_key(&(name.to_string(), 1)));
+    }
 
     let cluster = interfaces
         .get("std.vm.Cluster")
@@ -326,18 +323,6 @@ fn embedded_std_interfaces_include_vm_contracts() {
     assert!(reconnect.receiver_method);
     assert_eq!(reconnect.return_type, "ReconnectResult");
 
-    let backpressure = interfaces
-        .get("std.vm.Backpressure")
-        .expect("embedded VM backpressure interface");
-    assert!(backpressure.public_types.contains("Credit"));
-    let backpressure_trait = backpressure
-        .traits
-        .get("Backpressure")
-        .expect("embedded Backpressure trait contract");
-    assert!(backpressure_trait.methods.contains_key("available"));
-    assert!(backpressure_trait.methods.contains_key("request"));
-    assert!(backpressure_trait.methods.contains_key("release"));
-
     let supervisor = interfaces
         .get("std.vm.Supervisor")
         .expect("embedded VM supervisor interface");
@@ -359,7 +344,6 @@ fn embedded_std_interfaces_include_vm_contracts() {
         .expect("Supervisor.selects_child source policy");
     assert!(selects_child.receiver_method);
     assert!(!selects_child.receiver_mutable);
-    assert!(supervisor.traits.contains_key("Supervised"));
 
     let gen_server = interfaces
         .get("std.vm.GenServer")
@@ -387,48 +371,6 @@ fn embedded_std_interfaces_include_vm_contracts() {
         .expect("GenServer.stop source function");
     assert!(stop.receiver_method);
     assert!(!stop.receiver_mutable);
-
-    let native_bridge = interfaces
-        .get("std.vm.NativeBridge")
-        .expect("embedded VM native bridge interface");
-    assert!(native_bridge.opaque_types.contains("NativeBridge"));
-    assert!(native_bridge
-        .functions
-        .contains_key(&("start".to_string(), 1)));
-    let native_call = native_bridge
-        .functions
-        .get(&("call".to_string(), 2))
-        .expect("NativeBridge.call receiver method");
-    assert!(native_call.receiver_method);
-    assert!(!native_call.receiver_mutable);
-    let dispose = native_bridge
-        .functions
-        .get(&("dispose".to_string(), 1))
-        .expect("NativeBridge.dispose mutable receiver method");
-    assert!(dispose.receiver_method);
-    assert!(dispose.receiver_mutable);
-    let native_stop = native_bridge
-        .functions
-        .get(&("stop".to_string(), 1))
-        .expect("NativeBridge.stop mutable receiver method");
-    assert!(native_stop.receiver_method);
-    assert!(native_stop.receiver_mutable);
-    let native_bridge_runtime = native_bridge
-        .traits
-        .get("NativeBridgeRuntime")
-        .expect("embedded NativeBridgeRuntime trait contract");
-    assert!(native_bridge_runtime
-        .super_traits
-        .contains(&"std.vm.Supervisor.Supervised[NativeBridge[Resource]]".to_string()));
-    assert!(native_bridge_runtime
-        .super_traits
-        .contains(&"std.vm.Backpressure[NativeBridge[Resource]]".to_string()));
-    assert!(native_bridge_runtime
-        .super_traits
-        .contains(&"std.vm.Message.MessageCodec[Command]".to_string()));
-    assert!(native_bridge_runtime
-        .super_traits
-        .contains(&"std.vm.Message.MessageCodec[Reply]".to_string()));
 
     let task = interfaces
         .get("std.vm.Task")

@@ -297,7 +297,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
 }
 
 #[test]
-fn syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity() {
+fn syntax_output_lowering_keeps_process_descriptor_identities() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_descriptors.\n\nimport std.vm.Process.\n",
         "import std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
@@ -336,7 +336,12 @@ fn syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity() {
         .and_then(|function| function.clauses.first())
         .and_then(|clause| clause.body.core_expr.as_ref())
         .expect("resource kind CoreIR body");
-    assert!(matches!(kind, CoreExpr::Var(_)), "kind: {kind:?}");
+    assert!(
+        matches!(kind, CoreExpr::Cast { expr, target_type: CoreType::Apply { constructor, args } }
+        if matches!(expr.as_ref(), CoreExpr::Var(tag) if tag == "tag")
+        && constructor == "std.vm.Process.ResourceKind" && args == &[CoreType::Int]),
+        "kind: {kind:?}"
+    );
     let timer = core
         .functions
         .iter()
@@ -371,6 +376,10 @@ fn syntax_output_lowering_keeps_entry_timer_and_exit_reason_identity() {
             .and_then(|function| function.clauses.first())
             .and_then(|clause| clause.body.core_expr.as_ref())
             .unwrap_or_else(|| panic!("{name} CoreIR body"));
-        assert_eq!(body, &CoreExpr::Int(expected), "{name}");
+        assert!(
+            matches!(body, CoreExpr::Cast { expr, target_type: CoreType::Named(class) }
+            if expr.as_ref() == &CoreExpr::Int(expected) && class == "std.vm.Process.SchedulingClass"),
+            "{name}"
+        );
     }
 }

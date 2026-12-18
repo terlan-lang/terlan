@@ -52,15 +52,14 @@ if [[ "$tree" == "$(git rev-parse "$base^{tree}")" ]]; then
   exit 0
 fi
 
-# Remember the last tree that completed this hook. A commit made with
-# `--no-verify` cannot advance this ref, so the next ordinary commit validates
-# every Terlan source changed since the last admitted tree instead of only its
-# newest staged delta.
-validated_tree_ref=refs/terlan/precommit-validated-tree
-validated_tree=$(
-  git rev-parse --verify "$validated_tree_ref^{tree}" 2>/dev/null \
-    || git rev-parse "$base^{tree}"
-)
+# Earlier receipts also covered partial checks. Start a new chain of full
+# validations, including local commits since the upstream fork on first use.
+validated_tree_ref=refs/terlan/precommit-full-tree-v3
+validated_tree=$(git rev-parse --verify "$validated_tree_ref^{tree}" 2>/dev/null || true)
+if [[ -z "$validated_tree" ]]; then
+  upstream=$(git merge-base "$base" refs/remotes/origin/main 2>/dev/null || true)
+  validated_tree=$(git rev-parse "${upstream:-$base}^{tree}")
+fi
 
 cache="$root/target/git-hooks"
 test ! -L "$root/target"
@@ -79,7 +78,7 @@ fi
 [[ /dev/fd/8 -ef "$validation_lock" ]] || exit 1
 trap 'exit 130' INT
 trap 'exit 143' TERM
-validation_schema=terlan-staged-tree-validation-v2
+validation_schema=terlan-staged-tree-validation-v3
 validation_receipt_dir="$cache/validation-results/staged-trees"
 test ! -L "$cache/validation-results"
 test ! -L "$validation_receipt_dir"
@@ -106,20 +105,11 @@ if [[ ${TERLAN_TEST_FORCE_RERUN:-0} != 1 \
   echo "pre-commit: reuse passed staged tree $tree"
   exit 0
 fi
-raw_changes="$cache/changed-paths.raw.txt"
 changes="$cache/changed-paths.txt"
 cumulative_changes="$cache/cumulative-changed-paths.txt"
-git diff --no-renames --name-only -z "$base" "$tree" > "$cache/changed-paths.nul"
-: > "$raw_changes"
-while IFS= read -r -d '' path; do
-  case "$path" in
-    *$'\n'*|*$'\r'*) echo 'Pre-commit paths must not contain newlines.' >&2; exit 1 ;;
-  esac
-  printf '%s\n' "$path" >> "$raw_changes"
-done < "$cache/changed-paths.nul"
-node scripts/git_hooks/filter_version_changes.cjs "$base" "$tree" "$raw_changes" "$changes"
-git diff --no-renames --name-only -z "$validated_tree" "$tree" \
-  > "$cache/cumulative-changed-paths.nul"
+# Plan every pending semantic change. A bypassed commit must reach the
+# executable tests as well as cumulative formatting and headroom checks.
+git diff --no-renames --name-only -z "$validated_tree" "$tree" > "$cache/cumulative-changed-paths.nul"
 : > "$cumulative_changes"
 while IFS= read -r -d '' path; do
   case "$path" in
@@ -127,6 +117,7 @@ while IFS= read -r -d '' path; do
   esac
   printf '%s\n' "$path" >> "$cumulative_changes"
 done < "$cache/cumulative-changed-paths.nul"
+node scripts/git_hooks/filter_version_changes.cjs "$validated_tree" "$tree" "$cumulative_changes" "$changes"
 
 # Rust compilation inputs and the report generator own the checked
 # dependency-impact report. Generate a missing update from the exact staged
@@ -176,22 +167,10 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/build}"
   case "$CARGO_TARGET_DIR" in /*) ;; *) export CARGO_TARGET_DIR="$root/$CARGO_TARGET_DIR" ;; esac
   export TERLAN_HOOK_VALIDATION_RECEIPT_DIR="$cache/validation-results/terlan"
-  # Fast admission may be given one explicit scripting compiler by its owner.
-  # Full admission always uses the hook-owned candidate bundle selected below;
-  # never borrow the mutable compiler from the developer checkout.
-  if [[ -n ${TERLAN_HOOK_LATEST_TERLC:-} ]]; then
-    case "$TERLAN_HOOK_LATEST_TERLC" in /*) ;; *)
-      echo 'TERLAN_HOOK_LATEST_TERLC must be an absolute path' >&2
-      exit 2
-      ;;
-    esac
-    [[ -x "$TERLAN_HOOK_LATEST_TERLC" && ! -L "$TERLAN_HOOK_LATEST_TERLC" ]] || {
-      echo "TERLAN_HOOK_LATEST_TERLC is not an executable regular file: $TERLAN_HOOK_LATEST_TERLC" >&2
-      exit 2
-    }
-  else
-    unset TERLAN_HOOK_LATEST_TERLC
-  fi
+  # Hosted jobs invoke check.sh directly and divide the work. A local
+  # receipt must cover every lane regardless of the parent environment.
+  unset TERLAN_HOSTED_SOURCE_PREFLIGHT TERLAN_HOSTED_TERLAN_SCOPE TERLAN_HOSTED_DEPENDENCY_AUDIT
+  unset TERLAN_HOSTED_CLIPPY TERLAN_HOSTED_AFFECTED_RUST_LANES TERLAN_HOSTED_WORKSPACE_SUITE_MODE
   # Repository-level Terlan tests use the conventional target/debug paths.
   # Share only the hook-owned binaries; keep generated evidence inside this
   # disposable staged checkout and never copy the external build directory.
@@ -223,16 +202,8 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   fi
   unset TERLAN_UPDATE_PHASE_GOLDEN
   cd "$snapshot"
-  if [[ ${TERLAN_HOOK_MODE:-fast} == fast ]]; then
-    fast_timeout=${TERLAN_HOOK_FAST_TIMEOUT_SECONDS:-60}
-    case "$fast_timeout" in ''|*[!0-9]*) echo 'Invalid fast admission timeout' >&2; exit 2 ;; esac
-    timeout --kill-after=5s "${fast_timeout}s" \
-      bash scripts/git_hooks/check.sh \
-        "$changes" "$base" "$cumulative_changes" "$validated_tree"
-  else
-    bash scripts/git_hooks/check.sh \
-      "$changes" "$base" "$cumulative_changes" "$validated_tree"
-  fi
+  bash scripts/git_hooks/check.sh \
+    "$changes" "$base" "$cumulative_changes" "$validated_tree"
   if [[ "$dependency_report_refresh" == true ]] \
     && { ! git diff --quiet -- "$api_inventory_report" \
       || ! git diff --quiet -- "$dependency_report" \

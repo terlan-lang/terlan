@@ -133,6 +133,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
                 module: resolved.name.clone(),
                 function: format!("{trait_name}.{method_name}"),
                 arity: *arity,
+                overload: None,
                 declaration_span: Some(method.span.into()),
             }),
             name: function_name.clone(),

@@ -1,9 +1,9 @@
 module tests.language.VmTypedPersistenceTest.
 
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.
-import std.core.Result.{Ok}.
+import std.core.Result.{Err, Ok}.
 import std.io.Directory.
 import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.Supervisor.{ChildSpec, OneForOne, Permanent, Persistence, Recovery, Supervisor, SupervisorError}.
@@ -11,6 +11,8 @@ import std.vm.{Message, Process, Supervisor}.
 
 pub struct Inventory {
     units: Int,
+    previous: Option[String],
+    changes: List[Result[Int, String]],
     bins: List[{Int, String}],
 }.
 
@@ -18,68 +20,79 @@ pub store(): Result[Persistence[Inventory], SupervisorError] ->
     let policy = Supervisor(731, OneForOne, 3, 100);
     policy.persistence(Supervisor.persistent_schema[Inventory]("Stock", 2)).
 
+pub seed(): Inventory ->
+    Inventory {
+        units: 41,
+        previous: Some("initial"),
+        changes: [Ok(2), Err("limit")],
+        bins: [{3, "ready"}],
+    }.
+
 pub spawn_731(): Unit ->
-    let parent = Process.receive[Process[Int]]().unwrap();
-    let state = Inventory {units: 41, bins: [{3, "ready"}]};
+    let parent = Process.receive[Process[Option[Inventory]]]().unwrap();
+    let state = seed();
     let committed =
         (when {
             Ok(binding) <- store();
             Ok(None) <- binding.restore();
             Ok(_) <- binding.checkpoint(7, state)
         } else {
-            _ -> 0
+            _ -> None
         };
-        41);
-    _ <- parent.send(Message.wrap[Int](committed));
+        Some(state));
+    _ <- parent.send(Message.wrap[Option[Inventory]](committed));
     Process.exit_reason(7).fail().
 
 pub spawn_732(): Unit ->
-    let parent = Process.receive[Process[Int]]().unwrap();
+    let parent = Process.receive[Process[Option[Inventory]]]().unwrap();
     let restored =
         (when {
             Ok(binding) <- store();
             Ok(Some(snapshot)) <- binding.restore();
             [{count, status}] <- snapshot.state.bins
         } else {
-            _ -> 0
+            _ -> None
         };
         if {
             snapshot.schema == "Stock"
                 and snapshot.version == 2
                 and snapshot.sequence == 7
+                and snapshot.state.units == 41
+                and snapshot.state.previous == Some("initial")
+                and snapshot.state.changes == [Ok(2), Err("limit")]
                 and count == 3
-                and status == "ready" -> snapshot.state.units;
-            _ -> 0
+                and status == "ready" -> Some(snapshot.state);
+            _ -> None
         });
-    _ <- parent.send(Message.wrap[Int](restored));
-    _ <- Process.receive[Process[Int]]();
+    _ <- parent.send(Message.wrap[Option[Inventory]](restored));
+    _ <- Process.receive[Process[Option[Inventory]]]();
     Unit.
 
 pub restart(path: String): Bool ->
     let policy = Supervisor(731, OneForOne, 3, 100);
-    let spec = ChildSpec(1, Process.entry[Process[Int]](731), Permanent, 0, 0, 0, 0);
-    let recovery = Recovery(path, "Stock", 2, Process.entry[Process[Int]](732));
+    let spec = ChildSpec(1, Process.entry[Process[Option[Inventory]]](731), Permanent, 0, 0, 0, 0);
+    let recovery = Recovery(path, "Stock", 2, Process.entry[Process[Option[Inventory]]](732));
     when {
         Ok(first) <- policy.start_persistent_child(spec, recovery)
     } else {
         _ -> false
     };
-    let parent = Process.current[Int]();
-    _ <- first.send(Message.wrap[Process[Int]](parent));
-    let committed = Process.receive[Int]().unwrap();
+    let parent = Process.current[Option[Inventory]]();
+    _ <- first.send(Message.wrap[Process[Option[Inventory]]](parent));
+    let committed = Process.receive[Option[Inventory]]().unwrap();
     when {
         Ok(next) <- policy.current_child(spec)
     } else {
         _ -> false
     };
-    _ <- next.send(Message.wrap[Process[Int]](parent));
-    let restored = Process.receive[Int]().unwrap();
+    _ <- next.send(Message.wrap[Process[Option[Inventory]]](parent));
+    let restored = Process.receive[Option[Inventory]]().unwrap();
     when {
         Ok(_) <- policy.stop_child(spec)
     } else {
         _ -> false
     };
-    first != next and committed == 41 and restored == 41.
+    first != next and committed == Some(seed()) and restored == Some(seed()).
 
 @test
 pub replacement_restores_a_typed_inventory(): Bool ->

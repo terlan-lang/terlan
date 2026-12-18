@@ -8,7 +8,6 @@ unset CARGO_TARGET_DIR
 # Exercise the default first. The override case below sets its own value.
 unset CARGO_INCREMENTAL
 export TERLAN_HOOK_TIMINGS=0
-export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
 push_driver="$(cd "$(dirname "$0")" && pwd)/git_hooks/pre_push.sh"
 version_filter="$(cd "$(dirname "$0")" && pwd)/git_hooks/filter_version_changes.cjs"
@@ -112,7 +111,8 @@ git init --quiet --initial-branch=main "$temporary/cumulative"
   cat > scripts/git_hooks/check.sh <<'CHECK'
 set -eu
 if grep -Fxq trigger.txt "$1"; then
-  ! grep -Fxq bypassed.terl "$1"
+  grep -Fxq bypassed.terl "$1"
+  test "${TERLAN_HOSTED_TERLAN_SCOPE:-complete}" = complete
   grep -Fxq bypassed.terl "$3"
   grep -Fxq trigger.txt "$3"
   test -n "$4"
@@ -133,6 +133,8 @@ CHECK
   git add bypassed.terl
   git commit --quiet -m Bypassed
   head=$(git rev-parse HEAD)
+  # A receipt from the retired partial check must never authorize this tree.
+  git update-ref refs/terlan/precommit-validated-tree "$(git rev-parse HEAD^{tree})"
   if printf 'refs/heads/main %s refs/heads/main %s\n' "$head" "$head" \
     | bash "$push_driver" origin unused > "$temporary/cumulative-push.log" 2>&1; then
     echo 'Pre-push accepted a tree from a bypassed commit' >&2
@@ -141,7 +143,7 @@ CHECK
   grep -q 'has not passed the full pre-commit hook' "$temporary/cumulative-push.log"
   printf 'trigger\n' > trigger.txt
   git add trigger.txt
-  bash "$driver" check > "$temporary/cumulative-second.log" 2>&1
+  TERLAN_HOSTED_TERLAN_SCOPE=checks bash "$driver" check > "$temporary/cumulative-second.log" 2>&1
 )
 
 # Partially staged files: validate the good index, preserve the bad working copy.
@@ -258,34 +260,6 @@ test "$(git config --get core.hooksPath)" = /dev/null
 # before the optimized build, using the real checker with bounded stand-ins.
 mkdir -p "$temporary/early-bindings/bin" "$temporary/early-bindings/cache/debug" \
   "$temporary/early-bindings/scripts"
-
-# Default commit admission executes only bounded checks and emits the complete
-# candidate plan without launching its expensive lanes.
-cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
-#!/usr/bin/env bash
-set -eu
-case "$*" in
-  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
-    printf 'shell\n\nworkspace\n'
-    ;;
-  *) exit 96 ;;
-esac
-TERLC
-chmod +x "$temporary/early-bindings/cache/debug/terlc"
-printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
-(
-  cd "$temporary/early-bindings"
-  TERLAN_HOOK_MODE=fast \
-    TERLAN_HOOK_LATEST_TERLC="$PWD/cache/debug/terlc" \
-    CARGO_TARGET_DIR="$PWD/cache" \
-    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
-    > "$temporary/fast-admission.log" 2>&1
-  grep -Eq '^admitted:shell:[0-9a-f]+$' changes.candidate-plan
-  test "$(grep -Ec '^(preflight:)?shell$' changes.candidate-plan)" = 0
-  grep -qx 'workspace' changes.candidate-plan
-  test "$(grep -Ec '^$' changes.candidate-plan)" = 0
-  grep -q 'candidate validation deferred' "$temporary/fast-admission.log"
-)
 
 cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
 #!/usr/bin/env bash
@@ -1003,8 +977,6 @@ grep -Fq 'reuse Rust lint allowance policy' \
 if grep -Fq '$root/target/debug/terlc' "$(dirname "$driver")/git_hooks.sh"; then
   echo 'Pre-commit still borrows the mutable checkout compiler' >&2; exit 1
 fi
-grep -Fq 'TERLAN_HOOK_MODE="${TERLAN_HOOK_MODE:-full}" bash "$driver" check' \
-  "$(dirname "$driver")/../.githooks/pre-commit"
 grep -Fq 'candidate compiler produced an empty validation plan' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'pre-commit: exact release component feature sets' \

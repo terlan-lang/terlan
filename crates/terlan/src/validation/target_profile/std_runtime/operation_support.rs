@@ -161,27 +161,6 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
         )
 }
 
-/// Returns whether the current target profile owns a concrete NativeBridge operation.
-///
-/// Inputs:
-/// - `profile`: backend profile under validation.
-/// - `function`: source-level `std.vm.NativeBridge` operation name.
-///
-/// Output:
-/// - `true` when the operation has executable backend lowering for the profile.
-///
-/// Transformation:
-/// - Keeps the NativeBridge callable contract visible to source and summaries
-///   while admitting only VM-profile operations that have compiler-owned
-///   bridge proof lowering.
-pub(in crate::validation::target_profile) fn target_profile_supports_vm_native_bridge_operation(
-    profile: TargetProfile,
-    function: &str,
-) -> bool {
-    matches!(profile, TargetProfile::Vm)
-        && matches!(function, "start" | "call" | "dispose" | "stop")
-}
-
 /// Appends a target-profile violation for one std runtime operation family.
 ///
 /// Inputs:

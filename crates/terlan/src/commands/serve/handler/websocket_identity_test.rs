@@ -49,7 +49,13 @@ pub endpoint(): Endpoint ->
             "/../../std/http/WebSocket.terl"
         ))
         .unwrap();
-        assert!(policy.contains("room_prefix + Int.to_string(sequence)"));
+        // Replace the callback body independently of how the standard library
+        // spells the conversion. The original policy is exercised separately.
+        let (before, callback) = policy.split_once("(sequence: Int) ->").unwrap();
+        let (_, after) = callback.split_once(",\n").unwrap();
+        let policy = format!(
+            "{before}(sequence: Int) -> (Process.sleep(Process.timer(1)); sequence.to_string() + room_prefix),\n{after}"
+        );
         assert!(policy.contains("matched(room, 1, first, second)"));
         assert!(policy.contains("matched(room, 2, first, second)"));
         std::fs::write(
@@ -58,10 +64,6 @@ pub endpoint(): Endpoint ->
                 .replace(
                     "module std.http.WebSocket.",
                     "module app.RoomPolicy.\nimport std.vm.Process.",
-                )
-                .replace(
-                    "room_prefix + Int.to_string(sequence)",
-                    "(Process.sleep(Process.timer(1)); Int.to_string(sequence) + room_prefix)",
                 )
                 .replace(
                     "matched(room, 1, first, second)",

@@ -8,6 +8,9 @@ pub struct CoreFunctionSource {
     pub module: String,
     pub function: String,
     pub arity: usize,
+    /// Declaration order within an overloaded name and arity, before specialization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overload: Option<usize>,
     /// Parser-owned declaration span for bodies materialized from nested declarations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declaration_span: Option<crate::terlan_syntax::span::Span>,
@@ -20,12 +23,21 @@ impl CoreFunction {
             module: module.to_string(),
             function: self.name.clone(),
             arity: self.arity,
+            overload: None,
             declaration_span: None,
         })
     }
 }
 
 impl CoreFunctionSource {
+    /// Keep the authored name in Core while disambiguating runtime counters and spans.
+    pub(crate) fn runtime_name(&self) -> String {
+        match self.overload {
+            Some(index) => format!("{}$overload_{index}", self.function),
+            None => self.function.clone(),
+        }
+    }
+
     /// Debug records and VM counters both key on the source callable. Assign
     /// an ordinal before pruning or specialization, while all declarations
     /// and their original spans are present. Default arity adapters retain
@@ -58,7 +70,7 @@ impl CoreFunctionSource {
             };
             if let Some(offsets) = overloaded.get(&(source.function.clone(), source.arity)) {
                 if let Ok(index) = offsets.binary_search(&span.start) {
-                    source.function.push_str(&format!("$overload_{index}"));
+                    source.overload = Some(index);
                 }
             }
         }

@@ -284,38 +284,20 @@ pub start_work(process: Process[TaskCommand[Int]]): Task[Int] ->\n\
     assert!(manifest_text.contains(r#""name":"core","status":"ok""#));
 }
 
-/// Verifies NativeBridge runtime operations pass the check pipeline.
-///
-/// Inputs:
-/// - A temporary Terlan module importing `std.vm.NativeBridge` and calling
-///   `NativeBridge.start(resource)`.
-///
-/// Output:
-/// - Test assertion only; `terlc check --emit-phase-manifest` must succeed
-///   under the VM-default profile after parse, resolve, typecheck, and CoreIR
-///   complete.
-///
-/// Transformation:
-/// - Runs the public command path and confirms the callable NativeBridge
-///   contract is visible to source before runtime execution.
+/// Checks VM resource acquisition and release through the public compiler command.
 #[test]
-fn run_check_single_file_accepts_vm_native_bridge_operation_before_runtime_execution() {
-    let dir = make_temp_dir("check_single_file_vm_native_bridge_operation_rejected");
-    let source = dir.join("vm_native_bridge_operation.terl");
+fn run_check_single_file_accepts_vm_resource_operation_before_runtime_execution() {
+    let dir = make_temp_dir("check_single_file_vm_resource_operation");
+    let source = dir.join("vm_resource_operation.terl");
     fs::write(
         &source,
-        "\
-module vm_native_bridge_operation.\n\
-\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-import std.vm.NativeBridge.NativeBridge.\n\
-\n\
-pub start_bridge(resource: String): Dynamic ->\n\
-    NativeBridge.start(resource).\n",
+        r#"module vm_resource_operation.
+import std.vm.Process.
+pub use_resource(): Bool -> Process.resource_kind[String](7).acquire().release().
+"#,
     )
-    .expect("write VM NativeBridge operation source");
-    let manifest = dir.join("vm_native_bridge_operation.phase-manifest.json");
+    .expect("write VM resource operation source");
+    let manifest = dir.join("vm_resource_operation.phase-manifest.json");
 
     let exit = commands::check::run(
         CliCommand {

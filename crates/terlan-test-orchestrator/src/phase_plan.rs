@@ -180,7 +180,7 @@ fn platform_evidence_phases() -> Vec<TestPhase> {
         capability_worker_sandbox_phase(),
         capability_event_pump_phase(),
         capability_protocol_reactor_phase(),
-        epmd_bootstrap_phase(),
+        logical_node_bootstrap_phase(),
     ];
     // Keep the branch in every target's lint/type-check graph. These phase
     // constructors are target-neutral; only their selection is Linux-only.
@@ -752,13 +752,13 @@ fn capability_protocol_reactor_phase() -> TestPhase {
     )
 }
 
-fn epmd_bootstrap_phase() -> TestPhase {
+fn logical_node_bootstrap_phase() -> TestPhase {
     TestPhase {
-        name: "EPMD discovery transport full cycle",
+        name: "Logical node discovery transport full cycle",
         tier: ValidationTier::ControlledHost,
         executor: PhaseExecutor::TerlanHarness,
         args: vec![
-            "runtime::vm::epmd::epmd_test::logical_node_bootstrap_runs_discovery_transport_and_shutdown_full_cycle",
+            "runtime::vm::logical_node::logical_node_test::logical_node_bootstrap_runs_discovery_transport_and_shutdown_full_cycle",
             "--ignored",
             "--exact",
         ],

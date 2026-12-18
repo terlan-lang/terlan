@@ -426,33 +426,31 @@ Unit.\n",
     );
 }
 
-/// Verifies NativeBridge contracts are target-gated outside VM profiles.
+/// Verifies Message contracts are target-gated outside VM profiles.
 ///
 /// Inputs:
-/// - A source module that imports the `std.vm.NativeBridge` type contract
+/// - A source module that imports the `std.vm.Message` type contract
 ///   and uses it in a function signature.
 ///
 /// Output:
 /// - Test passes when portable CoreV0 validation reports a stable
-///   unsupported VM std module diagnostic for `std.vm.NativeBridge`.
+///   unsupported VM std module diagnostic for `std.vm.Message`.
 ///
 /// Transformation:
-/// - Resolves the VM native-bridge contract from checked-in summaries,
-///   lowers the module to CoreIR, and validates that NativeBoundary/VM bridge
-///   types remain target-profile gated before any native attachment path is
-///   considered.
+/// - Resolves the message type from the standard library and validates
+///   its CoreIR against the portable target profile.
 #[test]
-fn rejects_vm_native_bridge_contract_for_core_v0_profile() {
+fn rejects_vm_message_contract_for_core_v0_profile() {
     let module = lower(
         "\
-module profile_vm_native_bridge_contract.\n\
+module profile_vm_message_contract.\n\
 \n\
-import std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.Message.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
-pub observe(bridge: NativeBridge[String]): Unit ->\n\
+pub observe(message: Message[String]): Unit ->\n\
 Unit.\n",
-        "src/profile_vm_native_bridge_contract.terl",
+        "src/profile_vm_message_contract.terl",
     );
 
     let vm = target_profile_checks(&module, TargetProfile::Vm);
@@ -461,26 +459,24 @@ Unit.\n",
             violation.code == "target_profile_unsupported"
                 && violation.message.contains("VM std module")
         }),
-        "VM profile should accept VM NativeBridge contracts, got {vm:?}"
+        "VM profile should accept VM Message contracts, got {vm:?}"
     );
 
     let core_v0 = target_profile_checks(&module, TargetProfile::CoreV0);
     assert!(
         core_v0.iter().any(|violation| {
             violation.code == "target_profile_unsupported"
-                && violation
-                    .message
-                    .contains("VM std module std.vm.NativeBridge")
+                && violation.message.contains("VM std module std.vm.Message")
         }),
-        "expected VM NativeBridge target-profile diagnostic, got {core_v0:?}"
+        "expected VM Message target-profile diagnostic, got {core_v0:?}"
     );
 }
 
-/// Verifies every current VM bridge contract module is gated together.
+/// Verifies every current VM actor contract module is gated together.
 ///
 /// Inputs:
 /// - A source module importing representative type contracts from Agent,
-///   Backpressure, GenServer, Message, NativeBridge, Process, Supervisor,
+///   GenServer, Message, Process, Supervisor,
 ///   and Task.
 ///
 /// Output:
@@ -493,16 +489,14 @@ Unit.\n",
 ///   std modules does not accidentally make any VM-only contract
 ///   portable.
 #[test]
-fn rejects_all_vm_bridge_contract_modules_for_core_v0_profile() {
+fn rejects_all_vm_actor_contract_modules_for_core_v0_profile() {
     let module = lower(
         "\
-module profile_vm_bridge_family_contract.\n\
+module profile_vm_actor_family_contract.\n\
 \n\
 import std.vm.Agent.Agent.\n\
-import std.vm.Backpressure.Credit.\n\
 import std.vm.GenServer.CallReply.\n\
-import std.vm.Message.Message.\n\
-import std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.Message.\n\
 import std.vm.Process.Process.\n\
 import std.vm.Supervisor.ChildSpec.\n\
 import std.vm.Supervisor.Supervisor.\n\
@@ -511,32 +505,28 @@ import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(\n\
 agent: Agent[Int],\n\
-credit: Credit,\n\
 reply: CallReply[String, Int],\n\
 message: Message[String],\n\
-bridge: NativeBridge[String],\n\
 process: Process[String],\n\
 child: ChildSpec[Process[String]],\n\
 supervisor: Supervisor,\n\
 task: Task[Int]\n\
 ): Unit ->\n\
 Unit.\n",
-        "src/profile_vm_bridge_family_contract.terl",
+        "src/profile_vm_actor_family_contract.terl",
     );
 
     let vm = target_profile_checks(&module, TargetProfile::Vm);
     assert!(
         vm.is_empty(),
-        "VM profile should accept the VM bridge contract family, got {vm:?}"
+        "VM profile should accept the VM actor contract family, got {vm:?}"
     );
 
     let core_v0 = target_profile_checks(&module, TargetProfile::CoreV0);
     for expected in [
         "std.vm.Agent",
-        "std.vm.Backpressure",
         "std.vm.GenServer",
         "std.vm.Message",
-        "std.vm.NativeBridge",
         "std.vm.Process",
         "std.vm.Supervisor",
         "std.vm.Task",
@@ -626,47 +616,20 @@ GenServer.call[Int](server, 1, 7).\n",
     );
 }
 
-/// Verifies NativeBridge runtime operations are admitted once local lowering exists.
-///
-/// Inputs:
-/// - A source module importing `std.vm.NativeBridge` and calling
-///   `NativeBridge.start(resource)`.
-///
-/// Output:
-/// - Test passes when the full VM profile accepts the NativeBridge
-///   operation without an unsupported-operation diagnostic.
-///
-/// Transformation:
-/// - Keeps the callable NativeBridge contract visible while proving the
-///   VM profile has an explicit compiler-owned lowering decision for
-///   the local bridge proof.
+/// The complete resource lifecycle belongs to the VM profile.
 #[test]
-fn accepts_vm_native_bridge_operation_for_vm_profile() {
+fn accepts_vm_resource_operation_for_vm_profile() {
     let module = lower(
-        "\
-module profile_vm_native_bridge_operation.\n\
-\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-import std.vm.NativeBridge.NativeBridge.\n\
-import std.core.Result.Result.\n\
-import std.core.Error.Error.\n\
-\n\
-pub start_bridge(resource: String): Result[NativeBridge[String], Error] ->\n\
-NativeBridge.start(resource).\n",
-        "src/profile_vm_native_bridge_operation.terl",
+        r#"module profile_vm_resource_operation.
+import std.vm.Process.
+pub use_resource(): Bool -> Process.resource_kind[String](7).acquire().release().
+"#,
+        "src/profile_vm_resource_operation.terl",
     );
-
     let violations = target_profile_checks(&module, TargetProfile::Vm);
-
     assert!(
-        !violations.iter().any(|violation| {
-            violation.code == "target_profile_unsupported"
-                && violation
-                    .message
-                    .contains("VM NativeBridge operation std.vm.NativeBridge.start")
-        }),
-        "VM NativeBridge.start should be admitted for VM, got {violations:?}"
+        violations.is_empty(),
+        "unexpected resource violations {violations:?}"
     );
 }
 

@@ -7,8 +7,7 @@ use std::time::Instant;
 
 use crate::runtime::vm::actor::{VmActorReceive, VmActorRuntime};
 use crate::runtime::vm::aot_metadata::AotRouterPlan;
-use crate::runtime::vm::epmd::protocol::Alive2Request;
-use crate::runtime::vm::epmd::state::{ConnectionId, ServerOptions, ServerState};
+use crate::runtime::vm::logical_node::lifecycle::{NodeDirectory, VmLogicalNodeEndpoint};
 use crate::runtime::vm::process::{VmExitReason, VmProcessSource, VmProcessTable};
 use crate::runtime::vm::scheduler_topology::VmSchedulerTopology;
 use crate::runtime::vm::supervision::{VmChildSpec, VmSupervisionRestart, VmSupervisionSystem};
@@ -25,7 +24,7 @@ mailbox_round_trip:256;\
 timer_delivery:128;\
 http_handler_response:32;\
 supervision_restart:64;\
-epmd_registration_lifecycle:128";
+node_registration_lifecycle:128";
 
 /// Stable workload order repeated for every requested scheduler width.
 pub(super) const WORKLOAD_NAMES: [&str; 6] = [
@@ -34,7 +33,7 @@ pub(super) const WORKLOAD_NAMES: [&str; 6] = [
     "timer_delivery",
     "http_handler_response",
     "supervision_restart",
-    "epmd_registration_lifecycle",
+    "node_registration_lifecycle",
 ];
 
 const ACTOR_OPERATIONS: usize = 128;
@@ -42,7 +41,7 @@ const MAILBOX_OPERATIONS: usize = 256;
 const TIMER_OPERATIONS: usize = 128;
 const HTTP_OPERATIONS: usize = 32;
 const SUPERVISION_OPERATIONS: usize = 64;
-const EPMD_OPERATIONS: usize = 128;
+const NODE_OPERATIONS: usize = 128;
 const STATE_MACHINE_SCOPE: &str = "independent_vm_state_machine_lanes";
 const AOT_OWNER_SCOPE: &str = "generated_aot_fixed_scheduler_owners";
 
@@ -96,12 +95,12 @@ pub(super) fn measure_runtime_workloads(
             supervision_restart_lane,
         )?);
         measurements.push(measure_parallel_workload(
-            "epmd_registration_lifecycle",
+            "node_registration_lifecycle",
             STATE_MACHINE_SCOPE,
             width,
             samples,
-            EPMD_OPERATIONS,
-            epmd_registration_lifecycle_lane,
+            NODE_OPERATIONS,
+            node_registration_lifecycle_lane,
         )?);
     }
     Ok(measurements)
@@ -334,33 +333,25 @@ fn supervision_restart_lane(lane: usize, operations: usize) -> Result<(), String
     Ok(())
 }
 
-/// Executes EPMD register, lookup, names, and unregister ownership.
-fn epmd_registration_lifecycle_lane(lane: usize, operations: usize) -> Result<(), String> {
-    let mut state = ServerState::new(ServerOptions::new(4369));
-    let name = format!("benchmark-{lane}@host").into_bytes();
-    let request = Alive2Request {
-        port: 4040 + lane as u16,
-        node_type: 77,
-        protocol: 0,
-        highest_version: 6,
-        lowest_version: 5,
-        name: name.clone(),
-        extra: b"terlan".to_vec(),
-    };
-    for operation in 0..operations {
-        let connection = ConnectionId::new(operation as u64 + 1);
-        let registration = state.register_alive2(connection, &request);
-        if !registration.registered
-            || state.lookup(&name).is_none()
-            || !state
-                .names_response()
-                .windows(name.len())
-                .any(|window| window == name)
-        {
-            return Err("EPMD benchmark registration was not discoverable".to_string());
+/// Exercises registration, lookup, enumeration and exact-owner withdrawal.
+fn node_registration_lifecycle_lane(lane: usize, operations: usize) -> Result<(), String> {
+    let mut directory = NodeDirectory::default();
+    let name = format!("benchmark-{lane}");
+    let port = std::num::NonZeroU16::new(4040 + lane as u16).expect("benchmark port");
+    let endpoint =
+        VmLogicalNodeEndpoint::new(name.clone(), port).map_err(|error| error.to_string())?;
+    for _ in 0..operations {
+        let registration = directory
+            .register(endpoint.clone())
+            .map_err(|error| error.to_string())?;
+        if directory.lookup(&name) != Some(&endpoint) || !directory.names().eq([name.as_str()]) {
+            return Err("benchmark node was not discoverable".to_string());
         }
-        if state.unregister_connection(connection).is_none() || state.registered_len() != 0 {
-            return Err("EPMD benchmark registration outlived its connection".to_string());
+        directory
+            .unregister(&registration)
+            .map_err(|error| error.to_string())?;
+        if directory.names().len() != 0 {
+            return Err("benchmark node outlived its registration".to_string());
         }
     }
     Ok(())
@@ -368,18 +359,14 @@ fn epmd_registration_lifecycle_lane(lane: usize, operations: usize) -> Result<()
 
 /// Builds one managed request accepted by the generated HTTP handler.
 pub(super) fn request_value() -> ReplValue {
-    let empty_map = || ReplValue::Map(Vec::new());
-    ReplValue::Tuple(vec![
-        ReplValue::Int(0),
-        ReplValue::String("GET".to_string()),
-        ReplValue::String("/multicore".to_string()),
-        empty_map(),
-        ReplValue::String(String::new()),
-        ReplValue::String(String::new()),
-        empty_map(),
-        empty_map(),
-        empty_map(),
-        ReplValue::Tuple(vec![empty_map(), ReplValue::List(Vec::new())]),
-        ReplValue::String(String::new()),
-    ])
+    super::super::handler_cache_test_support::get_request("/multicore")
+}
+
+/// Exercise the generated request and response ABI without timing or host requirements.
+#[test]
+fn generated_http_workload_accepts_a_routed_request() {
+    let fixture = super::benchmark_fixture();
+    let result = measure_http_workload(&fixture.image, fixture.router, &fixture.root, 1, 1);
+    std::fs::remove_dir_all(fixture.root).expect("cleanup generated HTTP workload");
+    result.expect("execute generated HTTP handler and decode its response");
 }

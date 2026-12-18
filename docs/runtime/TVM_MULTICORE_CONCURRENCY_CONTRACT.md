@@ -95,6 +95,6 @@ observable as stale without reviving or mutating the actor.
 
 Shutdown stops admission, publishes cancellation, drains or rejects completions
 by generation, retires actors, waits for proven reclamation, and only then
-releases shard resources. EPMD and node readiness describe one logical node,
+releases shard resources. Registration and readiness describe one logical node,
 not scheduler threads. Shutdown cannot depend on queue polling eventually
 finding no work while publication remains possible.

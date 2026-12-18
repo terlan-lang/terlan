@@ -115,20 +115,8 @@ pub(in crate::compiler::native_ir) fn infer_type(
             }
             infer_type(body, &locals, templates, module)
         }
-        CoreExpr::List(items) => super::super::expression::homogeneous_list_type(items, |item| {
+        CoreExpr::List(items) => super::super::expression::checked_list_type(items, |item| {
             infer_type(item, variables, templates, module)
-        })
-        .or_else(|| {
-            let mut types = Vec::new();
-            for item in items {
-                match infer_type(item, variables, templates, module)? {
-                    CoreType::Union(arms) => types.extend(arms),
-                    ty => types.push(ty),
-                }
-            }
-            let mut distinct = HashSet::new();
-            types.retain(|ty| distinct.insert(ty.contract_text()));
-            (types.len() > 1).then(|| CoreType::List(Box::new(CoreType::Union(types))))
         }),
         CoreExpr::Tuple(items) => items
             .iter()
@@ -603,6 +591,35 @@ pub(super) fn infer_generic_argument_types(
         if is_conditional_field_parameter(template, expected) {
             continue;
         }
+        // A typed lambda supplies the same input evidence as a named
+        // callback. Bind only slots shared with a contextual literal. The
+        // body still needs the ordinary pass to infer its result.
+        if let (
+            CoreType::Arrow { params, .. },
+            CoreExpr::Lam {
+                parameter_types, ..
+            },
+        ) = (expected, argument)
+        {
+            for (slot, domain) in params.iter().zip(parameter_types) {
+                let (CoreType::Named(name), Some(domain)) = (slot, domain) else {
+                    continue;
+                };
+                if template.generic_params.contains(name)
+                    && !substitution.contains_key(name)
+                    && !contains_implicit_generic_type(domain)
+                    && !domain.contains_dynamic()
+                    && template.params.iter().zip(arguments).any(|(param, arg)| {
+                        param.core_ty.as_ref() == Some(slot) && contextual_literal(arg, domain)
+                    })
+                {
+                    substitution.insert(
+                        name.clone(),
+                        templates.nominal_inferred_type(domain.clone(), module),
+                    );
+                }
+            }
+        }
         let Some(inferred) = named_callable_type(argument, expected, variables, templates, module)
             .or_else(|| {
                 infer_type(argument, variables, templates, module).filter(|ty| {
@@ -689,7 +706,7 @@ pub(super) fn infer_generic_argument_types(
                 .or_else(|| contextual_binding_literal_type(argument, &contextual_expected))
                 .or_else(|| contextual_literal_type(argument, &contextual_expected))
                 .or_else(|| {
-                    (needs_contextual_type(argument)
+                    (contextual_literal(argument, &contextual_expected)
                         && !contains_generic_parameter(
                             &contextual_expected,
                             &template.generic_params,
@@ -711,32 +728,6 @@ pub(super) fn infer_generic_argument_types(
                                 &template.generic_params,
                             )
                     })
-                })
-                .or_else(|| {
-                    // A JavaScript array keeps each element's host value. A
-                    // heterogeneous list needs no single native element layout.
-                    let is_array_conversion = template.native_operation.as_deref()
-                        == Some("std.js.Array.from_list")
-                        || template.trait_method.as_ref().is_some_and(|identity| {
-                            identity.trait_name == "std.js.Array.ToArray"
-                                && identity.method == "to_array"
-                        });
-                    if !is_array_conversion {
-                        return None;
-                    }
-                    let CoreExpr::List(items) = argument else {
-                        return None;
-                    };
-                    let mut types = Vec::new();
-                    for item in items {
-                        match infer_type(item, variables, templates, module)? {
-                            CoreType::Union(arms) => types.extend(arms),
-                            ty => types.push(ty),
-                        }
-                    }
-                    let mut distinct = HashSet::new();
-                    types.retain(|ty| distinct.insert(ty.contract_text()));
-                    (types.len() > 1).then(|| CoreType::List(Box::new(CoreType::Union(types))))
                 })
                 .or_else(|| {
                     (!contains_generic_parameter(&contextual_expected, &template.generic_params))
@@ -902,6 +893,20 @@ pub(super) fn common_concrete_parameter_types(
         return None;
     }
     Some(parameters)
+}
+
+/// Collection specialization may have annotated a literal before the
+/// consumer's generic arguments were known. Only a compatible wider
+/// context can replace this provisional layout. A cast of a stored value
+/// or a representation-changing conversion must remain intact.
+fn contextual_literal(argument: &CoreExpr, expected: &CoreType) -> bool {
+    match argument {
+        CoreExpr::Cast { expr, target_type } => {
+            needs_contextual_type(expr)
+                && super::super::structured_case::control_type_covers(expected, target_type)
+        }
+        _ => needs_contextual_type(argument),
+    }
 }
 
 pub(super) fn needs_contextual_type(expr: &CoreExpr) -> bool {

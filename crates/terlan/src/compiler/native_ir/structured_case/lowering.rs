@@ -187,15 +187,16 @@ pub(super) fn lower_containing_case(
                             function_core_types,
                         )
                         .and_then(|ty| {
-                            crate::compiler::native_ir::native_type(
+                            crate::compiler::native_ir::native_type_with_constructors(
                                 Some(&ty),
                                 &ty.contract_text(),
+                                constructors,
                             )
                         })
                     })
                     .or_else(|| {
-                        closure_invocation_signature(&binding.value, &local_core_types)
-                            .map(|(_, result)| result)
+                        closure_invocation_signature(&binding.value, &local_core_types, constructors)
+                            .map(|signature| signature.result)
                     })
                     .ok_or_else(|| {
                         format!(

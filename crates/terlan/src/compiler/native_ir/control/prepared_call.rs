@@ -130,26 +130,14 @@ pub(super) fn lower_prepared_call(
                         callee.contract_text()
                     ));
                 };
-                let parameter_types = parameter_core_types
-                    .iter()
-                    .map(|ty| {
-                        super::super::native_type(Some(ty), &ty.contract_text()).ok_or_else(|| {
-                            "error[native_ir.dynamic_call_type]: closure parameter is not native"
-                                .to_string()
-                        })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let result_type = super::super::native_type(
-                    Some(return_type.as_ref()),
-                    &return_type.contract_text(),
+                let signature = DynamicCallSignature::resolve(
+                    &parameter_core_types,
+                    &return_type,
+                    constructors,
                 )
-                .ok_or_else(|| {
-                    "error[native_ir.dynamic_call_type]: closure result is not native".to_string()
+                .map_err(|reason| {
+                    format!("error[native_ir.dynamic_call_type]: closure has {reason}")
                 })?;
-                let signature = DynamicCallSignature {
-                    parameters: parameter_types.clone(),
-                    result: result_type,
-                };
                 // Start an unresolved closed-world callback as provisionally
                 // synchronous. Once its lifted targets are lowered, later
                 // fixed-point phases replace this empty set with their exact
@@ -165,9 +153,9 @@ pub(super) fn lower_prepared_call(
                     .collect::<Vec<_>>();
                 (
                     None,
-                    Some((callee.clone(), parameter_types, parameter_core_types)),
+                    Some((callee.clone(), signature.parameters, parameter_core_types)),
                     profiles,
-                    result_type,
+                    signature.result,
                     Some(return_type.as_ref().clone()),
                     format!("dynamic `{}`", callee.contract_text()),
                 )

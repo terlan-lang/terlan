@@ -78,9 +78,8 @@ pub(super) fn handle_reply(
                     values.len()
                 );
             }
-            validate_transition_continuation(
+            let _capture_types = validate_transition_continuation(
                 continuation,
-                &prepared.result_type,
                 &operation,
                 &arguments,
                 &values,
@@ -100,11 +99,7 @@ pub(super) fn handle_reply(
                             not(feature = "serve-runtime-bin"),
                             feature = "native-codegen"
                         ))]
-                        capture_types: transition_capture_types(
-                            continuation,
-                            &operation,
-                            &arguments,
-                        )?,
+                        capture_types: _capture_types.to_vec(),
                         operation,
                         arguments,
                         values,

@@ -83,6 +83,7 @@ pub(super) fn materialize(module: &mut SyntaxModuleOutput) -> Vec<(usize, CoreFu
                     module: module.module_name.clone(),
                     function: name.clone(),
                     arity: params.len() + 1,
+                    overload: None,
                     declaration_span: Some(declaration.span.into()),
                 },
             ));

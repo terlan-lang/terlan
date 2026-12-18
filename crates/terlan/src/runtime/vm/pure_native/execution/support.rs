@@ -1,11 +1,11 @@
 //! Validation and diagnostic helpers for pure-native execution transitions.
 
+use super::super::direct_backend::{split_continuation_types, transition_injected_type};
 use crate::runtime::native_image::control::{
     tvm_fixed_capability_frame_words, TvmTransitionOperation, TVM_SQL_CAPABILITY_PREFIX_WORDS,
     TVM_SQL_CAPABILITY_TAG, TVM_TARGETED_SQL_CAPABILITY_TAG,
 };
 use crate::runtime::native_image::{TvmBoundaryType, TvmContinuationDescriptor};
-use crate::runtime::vm::process::receive::TypedReceive;
 use crate::runtime::vm::process::VmExitReason;
 use crate::runtime::vm::ReplValue;
 use crate::runtime::vm::VmRuntimeResult;
@@ -68,99 +68,32 @@ pub(super) fn native_actor_exit_error(owner_id: u64, reason: &VmExitReason) -> S
     }
 }
 
-pub(super) fn validate_transition_continuation(
-    continuation: &TvmContinuationDescriptor,
-    result_type: &TvmBoundaryType,
+/// Validate only the transported captures. The backend injects its result
+/// when resuming, using the same operation signature used to park this call.
+pub(super) fn validate_transition_continuation<'a>(
+    continuation: &'a TvmContinuationDescriptor,
     operation: &TvmTransitionOperation,
     arguments: &[i64],
     values: &[i64],
     compact_managed: bool,
-) -> VmRuntimeResult<()> {
-    if !matches!(
-        operation,
-        TvmTransitionOperation::Identity
-            | TvmTransitionOperation::Receive
-            | TvmTransitionOperation::Spawn
-            | TvmTransitionOperation::SpawnDetached
-            | TvmTransitionOperation::Monitor
-            | TvmTransitionOperation::Resource
-            | TvmTransitionOperation::Unlink
-            | TvmTransitionOperation::Demonitor
-            | TvmTransitionOperation::ResourceRelease
-            | TvmTransitionOperation::Capability
-            | TvmTransitionOperation::Supervision
-    ) {
-        let _ = result_type;
-        if compact_managed {
-            super::super::validate_compact_continuation_captures(continuation, values)?
-        } else {
-            validate_continuation_captures(continuation, values)?
-        }
-        return Ok(());
-    }
-    let injected_type =
-        if matches!(operation, TvmTransitionOperation::Receive) && !arguments.is_empty() {
-            TypedReceive::decode(arguments)?.result()
-        } else if matches!(
-            operation,
-            TvmTransitionOperation::Capability | TvmTransitionOperation::Supervision
-        ) {
-            TvmBoundaryType::from_transition_words(&arguments[1..4])?
-        } else {
-            TvmBoundaryType::Int
-        };
-    if continuation.parameters.first() != Some(&injected_type) {
-        return Err(format!(
-            "error[pure_native_continuation_type]: {operation:?} continuation {} must accept a {injected_type:?} result first", continuation.id
-        ).into());
-    }
-    let mut captures = continuation.clone();
-    captures.parameters.remove(0);
-    let _ = result_type;
+) -> VmRuntimeResult<&'a [TvmBoundaryType]> {
+    let injected = transition_injected_type(operation, arguments)?;
+    let (_, captures) = split_continuation_types(injected.as_ref(), continuation)
+        .map_err(|error| format!("error[pure_native_continuation_type]: {operation:?} {error}"))?;
+    let mut descriptor;
+    let transport = if injected.is_some() {
+        descriptor = continuation.clone();
+        descriptor.parameters.remove(0);
+        &descriptor
+    } else {
+        continuation
+    };
     if compact_managed {
-        super::super::validate_compact_continuation_captures(&captures, values)?
+        super::super::validate_compact_continuation_captures(transport, values)?
     } else {
-        validate_continuation_captures(&captures, values)?
+        validate_continuation_captures(transport, values)?
     }
-    Ok(())
-}
-
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(super) fn transition_capture_types(
-    continuation: &TvmContinuationDescriptor,
-    operation: &TvmTransitionOperation,
-    arguments: &[i64],
-) -> VmRuntimeResult<Vec<TvmBoundaryType>> {
-    let injected = match operation {
-        TvmTransitionOperation::Identity => Some(TvmBoundaryType::Int),
-        TvmTransitionOperation::Receive if !arguments.is_empty() => {
-            Some(TypedReceive::decode(arguments)?.result())
-        }
-        TvmTransitionOperation::Receive
-        | TvmTransitionOperation::Spawn
-        | TvmTransitionOperation::SpawnDetached
-        | TvmTransitionOperation::Monitor
-        | TvmTransitionOperation::Resource => Some(TvmBoundaryType::Int),
-        TvmTransitionOperation::Unlink
-        | TvmTransitionOperation::Demonitor
-        | TvmTransitionOperation::ResourceRelease => Some(TvmBoundaryType::Bool),
-        TvmTransitionOperation::Capability | TvmTransitionOperation::Supervision => {
-            Some(TvmBoundaryType::from_transition_words(&arguments[1..4])?)
-        }
-        _ => None,
-    };
-    let captures = if let Some(injected) = injected {
-        if continuation.parameters.first() != Some(&injected) {
-            return Err(format!(
-                "error[pure_native_continuation_type]: {operation:?} continuation {} must accept a {injected:?} result first",
-                continuation.id
-            ).into());
-        }
-        &continuation.parameters[1..]
-    } else {
-        continuation.parameters.as_slice()
-    };
-    Ok(captures.to_vec())
+    Ok(captures)
 }
 
 pub(super) fn validate_capability_arguments(arguments: &[i64]) -> VmRuntimeResult<()> {

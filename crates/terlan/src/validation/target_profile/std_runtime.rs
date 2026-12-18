@@ -9,7 +9,6 @@ pub(in crate::validation::target_profile) use module_support::{
     validate_core_imports, StdCallHeads,
 };
 pub(in crate::validation::target_profile) use operation_support::{
-    target_profile_supports_vm_intrinsic, target_profile_supports_vm_native_bridge_operation,
-    validate_std_runtime_operation_summary_support, validate_std_runtime_operation_support,
-    StdRuntimeOperationPolicy,
+    target_profile_supports_vm_intrinsic, validate_std_runtime_operation_summary_support,
+    validate_std_runtime_operation_support, StdRuntimeOperationPolicy,
 };

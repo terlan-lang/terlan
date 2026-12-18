@@ -1,9 +1,7 @@
 /**
  * Terlan VM external port contract.
  *
- * `std.vm.Port` models runtime-owned external OS processes and ports. It is the
- * process primitive needed by daemon integration tests such as epmd parity
- * tests.
+ * `std.vm.Port` models runtime-owned external OS processes and ports.
  */
 module std.vm.Port.
 

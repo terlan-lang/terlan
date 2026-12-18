@@ -248,22 +248,7 @@ pub(super) fn promote_repeated_direct_type_imports(module: &Module) -> Module {
 
     let mut promoted = module.clone();
     rewrite_type_refs_in_module(&mut promoted, &replacements);
-    for (module_name, type_name) in imports {
-        promoted.declarations.push(Decl::Import(ImportDecl {
-            kind: ImportKind::Module,
-            module_name,
-            items: vec![ImportItem {
-                name: type_name,
-                as_alias: None,
-                span: promoted.span,
-            }],
-
-            is_selected: true,
-            source_path: None,
-            span: promoted.span,
-        }));
-        promoted.declaration_annotations.push(Vec::new());
-    }
+    append_promoted_imports(&mut promoted, imports);
     promoted
 }
 
@@ -304,24 +289,29 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
 
     let mut promoted = module.clone();
     rewrite_value_call_refs_in_module(&mut promoted, &replacements);
-    for (module_name, function_name) in imports {
-        promoted.declarations.push(Decl::Import(ImportDecl {
+    append_promoted_imports(&mut promoted, imports);
+    promoted
+}
+
+/// A promoted import has no source tokens. Giving it the module span would
+/// associate every comment in the module with each synthesized selection.
+fn append_promoted_imports(module: &mut Module, imports: BTreeSet<(String, String)>) {
+    let span = Span::new(0, 0);
+    for (module_name, name) in imports {
+        module.declarations.push(Decl::Import(ImportDecl {
             kind: ImportKind::Module,
             module_name,
             items: vec![ImportItem {
-                name: function_name,
+                name,
                 as_alias: None,
-                span: promoted.span,
+                span,
             }],
-
             is_selected: true,
             source_path: None,
-            span: promoted.span,
+            span,
         }));
-        promoted.declaration_annotations.push(Vec::new());
+        module.declaration_annotations.push(Vec::new());
     }
-
-    promoted
 }
 
 fn collapse_compatible_imports(module: &Module, source: &str) -> Module {

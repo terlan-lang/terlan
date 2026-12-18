@@ -3,7 +3,7 @@
 set -euo pipefail
 
 zero=0000000000000000000000000000000000000000
-validated_ref=refs/terlan/precommit-validated-tree
+validated_ref=refs/terlan/precommit-full-tree-v3
 validated_tree=$(git rev-parse --verify "$validated_ref^{tree}" 2>/dev/null || true)
 
 while read -r local_ref local_sha remote_ref remote_sha; do

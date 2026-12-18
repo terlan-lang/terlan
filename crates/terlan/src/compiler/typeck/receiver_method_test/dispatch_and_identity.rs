@@ -130,36 +130,16 @@ pub map_size(): Int ->\n\
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
 
-/// Verifies an imported receiver generic wins over an unrelated global type
-/// with the same short name.
-///
-/// Inputs:
-/// - `std.vm.NativeBridge`, whose receiver parameter is named `Resource`.
-/// - The complete std interface graph, which also contains the concrete
-///   `std.sync.Resource` type.
-///
-/// Output:
-/// - Test passes when `NativeBridge[Binary]` accepts the generic `call`
-///   receiver method.
-///
-/// Transformation:
-/// - Exercises interface parsing and receiver dispatch with the colliding
-///   `Resource` spelling, then links command and reply inference through
-///   `Result.with_default`.
+/// The imported ServerRef parameter Value must shadow the caller's Value type.
 #[test]
 pub(super) fn syntax_output_accepts_imported_receiver_generic_despite_global_type_name_collision() {
     let diagnostics = check_syntax_output_with_std_interfaces(
-        "\
-module native_bridge_receiver_generic.\n\
-\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-import std.core.Result.\n\
-\n\
-pub call_bridge(bridge: NativeBridge[String]): String ->\n\
-    Result.with_default(bridge.call(\"ping\"), \"failed\").\n\
-",
-        "std/vm/NativeBridge.terl",
+        r#"module imported_receiver_generic.
+import std.vm.GenServer.{ServerRef}.
+pub struct Value { id: Int }.
+pub request(server: ServerRef[String]): String -> server.call(1, "ping").
+"#,
+        "std/vm/GenServer.terl",
     );
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);

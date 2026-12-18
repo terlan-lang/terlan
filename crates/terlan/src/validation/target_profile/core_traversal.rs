@@ -1,7 +1,6 @@
 use super::std_runtime::{
-    target_profile_supports_task_operation, target_profile_supports_vm_native_bridge_operation,
-    validate_std_runtime_operation_summary_support, validate_std_runtime_operation_support,
-    StdCallHeads, StdRuntimeOperationPolicy,
+    target_profile_supports_task_operation, validate_std_runtime_operation_summary_support,
+    validate_std_runtime_operation_support, StdCallHeads, StdRuntimeOperationPolicy,
 };
 use super::summary_shape::ProfileExprShapeExtensions;
 use super::{TargetProfile, TargetProfileViolation};
@@ -11,21 +10,13 @@ mod vm_runtime;
 
 use vm_runtime::summary_allows_vm_owned_expr;
 
-fn std_runtime_operation_policies(heads: &StdCallHeads) -> [StdRuntimeOperationPolicy<'_>; 2] {
-    [
-        StdRuntimeOperationPolicy {
-            call_heads: &heads.task,
-            diagnostic_label: "task operation",
-            canonical_module: "std.core.Task",
-            supports_operation: target_profile_supports_task_operation,
-        },
-        StdRuntimeOperationPolicy {
-            call_heads: &heads.vm_native_bridge,
-            diagnostic_label: "VM NativeBridge operation",
-            canonical_module: "std.vm.NativeBridge",
-            supports_operation: target_profile_supports_vm_native_bridge_operation,
-        },
-    ]
+fn std_runtime_operation_policies(heads: &StdCallHeads) -> [StdRuntimeOperationPolicy<'_>; 1] {
+    [StdRuntimeOperationPolicy {
+        call_heads: &heads.task,
+        diagnostic_label: "task operation",
+        canonical_module: "std.core.Task",
+        supports_operation: target_profile_supports_task_operation,
+    }]
 }
 
 /// Validates one expression summary and its recursive child summaries.

@@ -423,6 +423,7 @@ fn same_arity_overloads_retain_distinct_declaration_origins() {
     let functions = value["core"]["functions"].as_array().unwrap();
     let declarations = value["source_declarations"].as_array().unwrap();
     assert_eq!(functions.len(), 2);
+    let mut ordinals = Vec::new();
     for declaration in declarations {
         let Some(payload) = declaration.get("payload") else {
             continue;
@@ -441,11 +442,13 @@ fn same_arity_overloads_retain_distinct_declaration_origins() {
         );
         assert_eq!(matches[0]["source"]["module"], "sample");
         assert_eq!(matches[0]["source"]["function"], "value");
+        ordinals.push(matches[0]["source"]["overload"].as_u64().unwrap());
         assert_eq!(
             matches[0]["params"][0]["ty"],
             payload["params"][0]["annotation"]["text"]
         );
     }
+    assert_eq!(ordinals, [0, 1]);
 }
 
 #[test]

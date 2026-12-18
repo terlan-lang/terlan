@@ -14,11 +14,14 @@ import std.js.Undefined.{Undefined}.
 import std.js.ReadonlyArray.{ReadonlyArray}.
 pub mixed(value: JsObject): ReadonlyArray[String | JsObject | Null | Undefined] ->
     ["ready", value, Null.value(), Undefined.value()].to_array().as_readonly().
+pub reordered(value: JsObject): ReadonlyArray[JsObject | Undefined | String | Null] ->
+    [value, Undefined.value(), "ready", Null.value()].to_array().as_readonly().
 "#,
     );
     execute(
         &javascript,
-        "const value = {}; const result = mixed(value); if (!Array.isArray(result) || result.length !== 4 || result[0] !== 'ready' || result[1] !== value || result[2] !== null || result[3] !== undefined) throw new Error('heterogeneous array changed');",
+        "const value = {}; const result = mixed(value); if (!Array.isArray(result) || result.length !== 4 || result[0] !== 'ready' || result[1] !== value || result[2] !== null || result[3] !== undefined) throw new Error('heterogeneous array changed');
+         const other = reordered(value); if (!Array.isArray(other) || other.length !== 4 || other[0] !== value || other[1] !== undefined || other[2] !== 'ready' || other[3] !== null) throw new Error('reordered values changed');",
     );
 }
 

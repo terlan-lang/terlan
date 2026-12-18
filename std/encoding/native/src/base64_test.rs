@@ -113,7 +113,7 @@ fn base64_byte_decoders_reject_malformed_boundaries() {
     }
 }
 
-/// Exercises the historical 300,000-byte scale boundary without OTP helpers.
+/// Exercises the 300,000-byte scale boundary.
 #[test]
 fn standard_base64_round_trips_large_binary_payload() {
     let input = (0..300_000)

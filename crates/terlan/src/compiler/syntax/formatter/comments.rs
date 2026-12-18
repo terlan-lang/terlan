@@ -21,11 +21,42 @@ fn same(a: &Token, b: &Token) -> bool {
                 && a.text.replace('_', "") == b.text.replace('_', ""))
 }
 
+/// After import promotion the provider prefix lives in the import list.
+/// Match the shortened reference at its use site, with both neighbors intact.
+fn shortened_reference(before: &[&Token], after: &[&Token], index: usize) -> Option<usize> {
+    let is_name = |t: &Token| matches!(t.kind, TokenKind::Ident | TokenKind::Var | TokenKind::Atom);
+    let previous = before.get(index.checked_sub(1)?)?;
+    let mut end = index;
+    if !is_name(before.get(index)?) {
+        return None;
+    }
+    while before.get(end + 1)?.kind == TokenKind::Dot && is_name(before.get(end + 2)?) {
+        end += 2;
+    }
+    if end == index {
+        return None;
+    }
+    let next = before.get(end + 1)?;
+    after
+        .windows(3)
+        .enumerate()
+        .filter(|(_, group)| {
+            same(previous, group[0]) && same(before[end], group[1]) && same(next, group[2])
+        })
+        .map(|(i, _)| i + 1)
+        .min_by_key(|i| index.abs_diff(*i))
+}
+
 // The formatter can reorder imports or insert punctuation. Match the local
 // context of an anchor in those cases, preferring the nearest occurrence
 // when identical statements repeat.
 fn locate(before: &[&Token], after: &[&Token], index: usize, trailing: bool) -> Option<usize> {
     let token = before.get(index)?;
+    if !trailing {
+        if let Some(position) = shortened_reference(before, after, index) {
+            return Some(position);
+        }
+    }
     after
         .iter()
         .enumerate()
@@ -243,6 +274,31 @@ mod tests {
         let printed = format_validated_source_module(source).unwrap();
         assert_eq!(format_validated_source_module(&printed).unwrap(), printed);
         printed
+    }
+
+    #[test]
+    fn comments_stay_at_the_use_site_when_imports_are_promoted() {
+        let printed = twice(
+            r#"/** Multi-provider import promotion. */
+module fmt.Promoted.
+
+pub wrap(value: std.core.Option.Option[Int]): std.core.Option.Option[Int] ->
+    // Keep the choices explicit.
+    std.test.Test.assert_equal(1, 1);
+    std.test.Test.assert(true);
+    std.test.Test.assert_equal(2, 2);
+    std.test.Test.assert(true);
+    value.
+"#,
+        );
+        assert!(
+            printed.contains("import std.test.Test.{assert, assert_equal}."),
+            "{printed}"
+        );
+        assert!(
+            printed.contains("->\n    // Keep the choices explicit.\n    assert_equal(1, 1)"),
+            "{printed}"
+        );
     }
 
     #[test]

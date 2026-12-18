@@ -66,7 +66,7 @@ pub generated_valid_uris_render_idempotently_after_parse(): Bool ->
  * Input: generated valid URIs that exercise host, path, query, fragment, and
  * normalization boundaries.
  * Output: `true` when parsing rendered text preserves every public component.
- * Transformation: replaces OTP map recomposition properties with the opaque
+ * Transformation: checks URI recomposition through the opaque
  * Terlan URI contract's parse/render/reparse invariant.
  */
 @test

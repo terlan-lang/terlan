@@ -38,7 +38,7 @@
   "working_directory": "proofs/lean",
   "manifests": [
     "proofs/lean/smoke/SemanticSmokeTest.terl",
-    "proofs/lean/smoke/UnsupportedNativeBridge.terl",
+    "proofs/lean/smoke/UnsupportedProcess.terl",
     "proofs/lean/smoke/smoke-manifest.tsv"
   ]
 }

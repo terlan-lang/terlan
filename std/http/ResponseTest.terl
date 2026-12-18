@@ -1,10 +1,12 @@
 module std.http.ResponseTest.
 
+import std.core.Option.{None, Some}.
 import std.core.Unit.
 import std.data.Json.
+import std.http.Cookies.{delete_header, parse, set_header_with_options}.
 import std.http.Response.
 import std.http.Response.{Deny, FrameOptions, NoReferrer, ReferrerPolicy, Response, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
-import std.template.Template.Html.
+import std.template.Template.{Html, trusted}.
 import std.test.Test.{assert}.
 
 pub accepts_response(value: Response): Response ->
@@ -246,3 +248,31 @@ pub json_static_accepts_existing_json(): Bool ->
 pub json_integer_body_and_status_are_independent(): Bool ->
     Response().json(42).with_status(201) == Response.json(42, 201)
         and Response().with_status(202).json(-9_007_199_254_740_993) == Response.json_text("-9007199254740993", 202).
+
+@test
+pub buffered_html_keeps_its_status_and_text(): Bool ->
+    let body = "<main>ok</main>";
+    let response = Response.html(trusted(body), 201);
+    response == Response.html(body, 201)
+        and response.status_code() == 201
+        and response.content_type() == "text/html; charset=utf-8"
+        and response.body_text() == Some(body)
+        and sample_file().body_text() == None
+        and default_security_headers() == sample_default_security_headers()
+        and production_security_headers() == sample_production_security_headers().
+
+@test
+pub cookie_updates_preserve_order_and_path(): Bool ->
+    let jar = parse("sid=old");
+    jar.delete("sid", "/private");
+    let response =
+        Response.text("ok")
+            .with_cookie_options("sid", "new", path = "/", http_only = true, secure = true)
+            .with_cookies(jar)
+            .with_deleted_cookie("obsolete");
+    response.header_values("sEt-CoOkIe") == [
+        set_header_with_options("sid", "new", "/", "", 0, false, "", true, true, ""),
+        delete_header("sid", "/private"),
+        delete_header("obsolete"),
+    ]
+        and response.header_values("missing") == [].

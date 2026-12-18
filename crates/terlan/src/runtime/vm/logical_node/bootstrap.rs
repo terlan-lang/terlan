@@ -2,42 +2,36 @@
 
 use std::net::{SocketAddr, TcpListener};
 use std::num::NonZeroU16;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::super::fixed_scheduler_control::VmFixedSchedulerControl;
 use super::super::protocol_task_executor::{
     start_protocol_tasks_with_topology, VmProtocolTaskServer,
 };
 use super::super::scheduler_topology::VmSchedulerTopology;
+use super::lifecycle::NodeDirectory;
 use super::lifecycle::{
     VmLogicalNodeEndpoint, VmLogicalNodeLifecycle, VmLogicalNodeLifecycleError, VmLogicalNodePhase,
 };
 use super::node_transport::{protocol_factory, VmNodePayloadDecoder, VmNodeTransportRouter};
-use super::state::ConnectionId;
-use super::transport::VmSharedEpmdState;
 
-const LOGICAL_NODE_CONNECTION_NAMESPACE: u64 = 1_u64 << 63;
-static NEXT_LOGICAL_NODE_CONNECTION: AtomicU64 = AtomicU64::new(LOGICAL_NODE_CONNECTION_NAMESPACE);
-
-/// Production supervisor for one discoverable logical VM node.
+/// Test supervisor for one discoverable logical VM node.
 pub(crate) struct VmLogicalNodeBootstrap<P: Send + 'static> {
     lifecycle: VmLogicalNodeLifecycle,
     router: Arc<VmNodeTransportRouter<P>>,
     server: Option<VmProtocolTaskServer>,
-    epmd: VmSharedEpmdState,
+    directory: Arc<Mutex<NodeDirectory>>,
 }
 
 impl<P: Send + 'static> VmLogicalNodeBootstrap<P> {
-    /// Starts schedulers, listener, router, and exactly one EPMD registration.
+    /// Starts schedulers, listener, router, and exactly one local registration.
     pub(crate) fn start(
         listener: TcpListener,
-        name: Vec<u8>,
-        extra: Vec<u8>,
+        name: String,
         topology: VmSchedulerTopology,
         actors: Arc<VmFixedSchedulerControl<P>>,
         decoder: VmNodePayloadDecoder<P>,
-        epmd: VmSharedEpmdState,
+        directory: Arc<Mutex<NodeDirectory>>,
     ) -> Result<Self, String> {
         let listener_addr = listener
             .local_addr()
@@ -45,8 +39,8 @@ impl<P: Send + 'static> VmLogicalNodeBootstrap<P> {
         let port = NonZeroU16::new(listener_addr.port()).ok_or_else(|| {
             "error[vm.logical_node.listener]: bound listener has port zero".to_string()
         })?;
-        let endpoint = VmLogicalNodeEndpoint::new(name, port, extra)
-            .map_err(render_lifecycle("create endpoint"))?;
+        let endpoint =
+            VmLogicalNodeEndpoint::new(name, port).map_err(render_lifecycle("create endpoint"))?;
         let mut lifecycle = VmLogicalNodeLifecycle::new(endpoint);
         let router = Arc::new(VmNodeTransportRouter::new(actors, decoder));
         let mut server = start_protocol_tasks_with_topology(
@@ -66,12 +60,11 @@ impl<P: Send + 'static> VmLogicalNodeBootstrap<P> {
             lifecycle
                 .acknowledge_transport_router_ready()
                 .map_err(render_lifecycle("router readiness"))?;
-            let connection = next_connection_id()?;
-            let mut state = epmd
-                .lock()
-                .map_err(|_| "error[vm.logical_node.epmd]: registry lock poisoned".to_string())?;
+            let mut state = directory.lock().map_err(|_| {
+                "error[vm.logical_node.directory]: registry lock poisoned".to_string()
+            })?;
             lifecycle
-                .register(&mut state, connection)
+                .register(&mut state)
                 .map_err(render_lifecycle("register"))?;
             Ok(())
         })();
@@ -88,7 +81,7 @@ impl<P: Send + 'static> VmLogicalNodeBootstrap<P> {
             lifecycle,
             router,
             server: Some(server),
-            epmd,
+            directory,
         })
     }
 
@@ -128,9 +121,9 @@ impl<P: Send + 'static> VmLogicalNodeBootstrap<P> {
         }
         self.server.take();
         let unregister = self
-            .epmd
+            .directory
             .lock()
-            .map_err(|_| "error[vm.logical_node.epmd]: registry lock poisoned".to_string())
+            .map_err(|_| "error[vm.logical_node.directory]: registry lock poisoned".to_string())
             .and_then(|mut state| {
                 self.lifecycle
                     .unregister(&mut state)
@@ -154,16 +147,6 @@ impl<P: Send + 'static> Drop for VmLogicalNodeBootstrap<P> {
     fn drop(&mut self) {
         let _ = self.stop();
     }
-}
-
-/// Allocates one nonzero registration identity for the node supervisor.
-fn next_connection_id() -> Result<ConnectionId, String> {
-    NEXT_LOGICAL_NODE_CONNECTION
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-            value.checked_add(1)
-        })
-        .map(ConnectionId::new)
-        .map_err(|_| "error[vm.logical_node.epmd]: connection identity exhausted".to_string())
 }
 
 /// Adds a stable startup stage to one lifecycle failure.

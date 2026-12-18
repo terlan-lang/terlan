@@ -30,7 +30,6 @@ macro_rules! namespace {
 
 pub(super) const EMBEDDED_STD_INTERFACES: &[EmbeddedStdInterface] = &[
     embedded!("std.vm.Agent", "vm/Agent.terl"),
-    embedded!("std.vm.Backpressure", "vm/Backpressure.terl"),
     embedded!("std.vm.BitString", "vm/BitString.terl"),
     embedded!("std.vm.Bytes", "vm/Bytes.terl"),
     embedded!("std.vm.Cluster", "vm/Cluster.terl"),
@@ -40,7 +39,6 @@ pub(super) const EMBEDDED_STD_INTERFACES: &[EmbeddedStdInterface] = &[
     embedded!("std.vm.GenServer", "vm/GenServer.terl"),
     embedded!("std.vm.Message", "vm/Message.terl"),
     embedded!("std.vm.ModelSync", "vm/ModelSync.terl"),
-    embedded!("std.vm.NativeBridge", "vm/NativeBridge.terl"),
     embedded!("std.vm.PersistentActor", "vm/PersistentActor.terl"),
     embedded!("std.vm.Port", "vm/Port.terl"),
     embedded!("std.vm.Process", "vm/Process.terl"),

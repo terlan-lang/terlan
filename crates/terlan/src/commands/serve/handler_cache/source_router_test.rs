@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::serve::handler_cache::handler_cache_test_support::{
-    compile_native_handler_fixture, compile_native_handler_fixtures,
+    compile_native_handler_fixture, compile_native_handler_fixtures, get_request as request,
 };
 use crate::runtime::vm::ReplValue;
 use terlan_http_native::routing::{RouteMethod, RouteTarget, RouterOutcome};
@@ -9,13 +9,6 @@ use terlan_http_native::routing::{RouteMethod, RouteTarget, RouterOutcome};
 mod channels;
 #[path = "source_pipeline_test.rs"]
 mod pipelines;
-
-fn request(path: &str) -> ReplValue {
-    crate::commands::serve::handler::request_materialization::vm_request_descriptor_owned(
-        terlan_http_native::Request::from_parts("GET", path, "").into_parts(),
-        terlan_http_native::RequestFieldProjection::Complete,
-    )
-}
 
 #[test]
 fn computed_router_and_captured_callbacks_execute_from_source() {

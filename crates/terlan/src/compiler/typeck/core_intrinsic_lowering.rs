@@ -765,25 +765,6 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         CorePrimitiveIntrinsic::VmProcessReceiveBytes => CoreType::Named("Bytes".to_string()),
         CorePrimitiveIntrinsic::VmProcessReceiveBinary => CoreType::Binary,
         CorePrimitiveIntrinsic::VmProcessReceiveAtom => CoreType::Atom,
-        CorePrimitiveIntrinsic::VmNativeBridgeStart => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Apply {
-                    constructor: "NativeBridge".to_string(),
-                    args: vec![CoreType::Deferred],
-                },
-                CoreType::Named("Error".to_string()),
-            ],
-        },
-        CorePrimitiveIntrinsic::VmNativeBridgeCall => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![CoreType::Deferred, CoreType::Named("Error".to_string())],
-        },
-        CorePrimitiveIntrinsic::VmNativeBridgeDispose
-        | CorePrimitiveIntrinsic::VmNativeBridgeStop => CoreType::Apply {
-            constructor: "NativeBridge".to_string(),
-            args: vec![CoreType::Deferred],
-        },
         CorePrimitiveIntrinsic::VmBytesFromUtf8
         | CorePrimitiveIntrinsic::VmBytesFromList
         | CorePrimitiveIntrinsic::VmBytesConcat

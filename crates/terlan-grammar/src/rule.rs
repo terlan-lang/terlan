@@ -22,10 +22,13 @@ macro_rules! grammar_rules {
             External(S),
         }
 
+        /// A rule identity that borrows any external name from the grammar source.
         pub type Rule<'a> = RuleName<&'a str>;
+        /// A rule identity that can outlive the source text or deserialization buffer.
         pub type OwnedRule = RuleName<String>;
 
         impl OwnedRule {
+            /// Recognize built-in rules and copy the spelling only for external rules.
             pub fn from_name(name: &str) -> Self {
                 match name {
                     $($name => Self::$rule,)*
@@ -33,6 +36,7 @@ macro_rules! grammar_rules {
                 }
             }
 
+            /// Borrow the same identity without allocating a name.
             pub fn as_rule(&self) -> Rule<'_> {
                 match self {
                     $(Self::$rule => Rule::$rule,)*
@@ -40,6 +44,7 @@ macro_rules! grammar_rules {
                 }
             }
 
+            /// Return the spelling used in grammar metadata and diagnostics.
             pub fn as_str(&self) -> &str {
                 self.as_rule().as_str()
             }
@@ -62,6 +67,7 @@ macro_rules! grammar_rules {
                 }
             }
 
+            /// Return the canonical spelling or the original borrowed external name.
             pub fn as_str(self) -> &'a str {
                 match self {
                     $(Self::$rule => $name,)*

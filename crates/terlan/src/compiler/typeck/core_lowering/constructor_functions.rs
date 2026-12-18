@@ -134,6 +134,7 @@ pub(super) fn retain_sources(core: &mut CoreModule) {
             module: core.module.clone(),
             function: constructor.name.clone(),
             arity: constructor.params.len() + usize::from(constructor.vararg.is_some()),
+            overload: None,
             declaration_span: None,
         };
         sources.insert(implementation.function.as_str(), source.clone());

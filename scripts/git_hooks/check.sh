@@ -6,8 +6,6 @@ changes=$1
 base=$2
 cumulative_changes=${3:-$changes}
 validated_tree=${4:-$base}
-hook_mode=${TERLAN_HOOK_MODE:-fast}
-case "$hook_mode" in fast|full) ;; *) echo "unsupported hook mode: $hook_mode" >&2; exit 2 ;; esac
 hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_terlan_scope=${TERLAN_HOSTED_TERLAN_SCOPE:-complete}
@@ -46,7 +44,7 @@ compiler_input_key=$(bash "$hook_directory/compiler_input_key.sh" "$PWD")
 # Local full admission uses the same development dependencies as the
 # workspace integration runner. Hosted jobs own their preparation separately.
 prepare_workspace_integration=false
-if [[ -f Cargo.toml && "$hook_mode" == full && "$hosted_source_preflight" == 0 \
+if [[ -f Cargo.toml && "$hosted_source_preflight" == 0 \
   && "$hosted_affected_rust_lanes" == run && "$hosted_workspace_suite_mode" == complete ]]; then
   prepare_workspace_integration=true
   compiler_input_key=$(
@@ -144,17 +142,7 @@ run_plan() {
     return 1
   fi
 }
-if [[ "$hook_mode" == fast ]]; then
-  terlc=${TERLAN_HOOK_LATEST_TERLC:-$target_terlc}
-  if [[ ! -x "$terlc" || -L "$terlc" ]]; then
-    echo 'pre-commit: fast admission requires a locally built terlc' >&2
-    exit 1
-  fi
-  export TERLC="$terlc"
-  run_plan "$terlc" || { echo 'pre-commit: latest terlc cannot plan the staged source' >&2; exit 1; }
-  compiler_build=false
-  echo "pre-commit: fast admission uses $terlc"
-elif [[ "$compiler_build" == false ]]; then
+if [[ "$compiler_build" == false ]]; then
   run_plan "$terlc"
 fi
 
@@ -292,212 +280,6 @@ grep -Ev '^(preflight:|specialized-test:|specialized-rust-test:)' "$raw_plan" > 
 : > "$prechecked_terlan"
 preflight_has() { grep -Fxq "$1" "$preflight_plan"; }
 lane_has() { grep -Fxq "$1" "$plan"; }
-
-if [[ "$hook_mode" == fast ]]; then
-  admission_started=$SECONDS
-  admission_status=0
-  fast_jobs=${TERLAN_HOOK_FAST_JOBS:-8}
-  case "$fast_jobs" in ''|*[!0-9]*|0) echo 'Invalid fast admission job count' >&2; exit 2 ;; esac
-  fast_output_dir=$(mktemp -d "$CARGO_TARGET_DIR/fast-admission.XXXXXX")
-  fast_receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-$CARGO_TARGET_DIR/validation-results/fast-admission}
-  fast_cache_dir="$CARGO_TARGET_DIR/fast-admission-cache/$(git hash-object "$terlc")"
-  test ! -L "$fast_receipt_dir"
-  test ! -L "$fast_cache_dir"
-  mkdir -p "$fast_receipt_dir" "$fast_cache_dir"
-  fast_receipt_schema=terlan-fast-admission-v1
-  fast_compiler_hash=$(git hash-object "$terlc")
-  fast_labels=()
-  fast_pids=()
-  fast_logs=()
-  fast_durations=()
-  fast_keys=()
-  fast_receipts=()
-  declare -A fast_admitted_keys=()
-  fast_terlan_paths=()
-  while IFS= read -r path; do
-    case "$path" in
-      compiler/self_host/*|scripts/git_hooks/scripts/Plan.terls) ;;
-      *.terl|*.terli|*.terls) [[ -f "$path" ]] && fast_terlan_paths+=("$path") ;;
-    esac
-  done < "$cumulative_changes"
-  fast_rust_format() {
-    "$terlc" run scripts/ci/scripts/CheckRustFormatting.terls \
-      --out-dir "$fast_cache_dir/rust-format-build" \
-      --cache-dir "$fast_cache_dir/rust-format-cache" \
-      -- --paths-file "$changes"
-  }
-  fast_grammar() {
-    local status=0
-    TERLAN_EBNF_ROOT="$PWD" TERLAN_EBNF_COMPILER="$terlc" \
-      "$terlc" run scripts/self_validation/EbnfValidator.terls \
-        --out-dir "$fast_cache_dir/grammar-build" \
-        --cache-dir "$fast_cache_dir/grammar-cache" || status=1
-    TERLAN_SYNTAX_ARTIFACT_ROOT="$PWD" TERLAN_SYNTAX_ARTIFACT_COMPILER="$terlc" \
-      "$terlc" run scripts/ci/scripts/SyncSyntaxContractArtifacts.terls \
-        --out-dir "$fast_cache_dir/syntax-artifacts-build" \
-        --cache-dir "$fast_cache_dir/syntax-artifacts-cache" \
-        -- --check || status=1
-    return "$status"
-  }
-  fast_terlan_format() {
-    local status=0 lint_pid format_pid
-    if (( ${#fast_terlan_paths[@]} == 0 )); then return 0; fi
-    (printf '%s\0' "${fast_terlan_paths[@]}" \
-      | xargs -0 -r -n 48 -P "$fast_jobs" "$terlc" lint --only TL0009 --only TL0010) &
-    lint_pid=$!
-    (printf '%s\0' "${fast_terlan_paths[@]}" \
-      | xargs -0 -r -n 48 -P "$fast_jobs" "$terlc" fmt --check) &
-    format_pid=$!
-    wait "$lint_pid" || status=1
-    wait "$format_pid" || status=1
-    return "$status"
-  }
-  fast_shell() {
-    local status=0 path
-    while IFS= read -r path; do
-      if [[ -f "$path" && ( "$path" == *.sh || "$path" == .githooks/* ) ]]; then
-        bash -n "$path" || status=1
-      fi
-    done < "$changes"
-    return "$status"
-  }
-  fast_gate_key() {
-    local label=$1 path
-    {
-      printf '%s\n%s\n%s\n' "$fast_receipt_schema" "$label" "$fast_compiler_hash"
-      git ls-files -s -- scripts/git_hooks/check.sh \
-        scripts/git_hooks/scripts/Plan.terls \
-        scripts/git_hooks/src/git_hooks/Plan.terl
-      for tool in git bash xargs; do
-        tool_path=$(command -v "$tool")
-        printf 'tool:%s:%s\n' "$tool" "$(git hash-object "$tool_path")"
-      done
-      case "$label" in
-        rust-format)
-          git ls-files -s -z -- rustfmt.toml scripts/ci/scripts/CheckRustFormatting.terls \
-            scripts/ci/src/ci/RustFormatting.terl
-          while IFS= read -r path; do
-            case "$path" in *.rs) printf 'path:%s\n' "$path"; git ls-files -s -- "$path" ;; esac
-          done < "$changes"
-          ;;
-        grammar)
-          git ls-files -s -z -- docs/grammar crates/terlan/src/compiler/syntax \
-            proofs/lean/artifacts proofs/lean/ci/lean-proof-artifacts.tsv \
-            proofs/lean/parser_shape/ParserShape.lean tests/fixtures/phase_contract \
-            scripts/ci/scripts/SyncSyntaxContractArtifacts.terls \
-            scripts/ci/src/ci/SyntaxContractArtifacts.terl \
-            scripts/self_validation/EbnfValidator.terls
-          ;;
-        terlan-format)
-          while IFS= read -r path; do
-            case "$path" in
-              *.terl|*.terli|*.terls)
-                printf 'path:%s\n' "$path"
-                git ls-files -s -- "$path"
-                ;;
-            esac
-          done < "$cumulative_changes"
-          ;;
-        shell)
-          while IFS= read -r path; do
-            case "$path" in *.sh|.githooks/*) printf 'path:%s\n' "$path"; git ls-files -s -- "$path" ;; esac
-          done < "$changes"
-          ;;
-      esac
-    } | git hash-object --stdin
-  }
-  start_fast_gate() {
-    local label=$1 function=$2 log="$fast_output_dir/$1.log" \
-      duration="$fast_output_dir/$1.duration" key receipt
-    key=$(fast_gate_key "$label")
-    receipt="$fast_receipt_dir/$label-$key.passed"
-    if [[ ${TERLAN_TEST_FORCE_RERUN:-0} != 1 \
-      && -f "$receipt" \
-      && $(wc -l < "$receipt") == 2 \
-      && $(sed -n '1p' "$receipt") == "$fast_receipt_schema" \
-      && $(sed -n '2p' "$receipt") == "$key" ]]; then
-      echo "pre-commit: reuse $label ($key)"
-      fast_admitted_keys["$label"]=$key
-      return 0
-    fi
-    echo "pre-commit: start $label"
-    (
-      gate_started=$SECONDS
-      set +e
-      "$function"
-      gate_status=$?
-      set -e
-      printf '%s\n' "$((SECONDS - gate_started))" > "$duration"
-      exit "$gate_status"
-    ) >"$log" 2>&1 &
-    fast_labels+=("$label")
-    fast_pids+=("$!")
-    fast_logs+=("$log")
-    fast_durations+=("$duration")
-    fast_keys+=("$key")
-    fast_receipts+=("$receipt")
-  }
-  if preflight_has rust-format; then
-    start_fast_gate rust-format fast_rust_format
-  fi
-  if preflight_has grammar; then
-    start_fast_gate grammar fast_grammar
-  fi
-  if (( ${#fast_terlan_paths[@]} > 0 )); then
-    echo "pre-commit: cumulative Terlan syntax (${#fast_terlan_paths[@]} paths, $fast_jobs workers)"
-    start_fast_gate terlan-format fast_terlan_format
-  fi
-  start_fast_gate shell fast_shell
-  for index in "${!fast_pids[@]}"; do
-    fast_elapsed=unknown
-    if wait "${fast_pids[$index]}"; then
-      if [[ -f ${fast_durations[$index]} ]]; then
-        fast_elapsed=$(sed -n '1p' "${fast_durations[$index]}")s
-      fi
-      echo "pre-commit: pass ${fast_labels[$index]} (${fast_elapsed})"
-      temporary_fast_receipt=$(mktemp "$fast_receipt_dir/.fast-admission.XXXXXX")
-      printf '%s\n%s\n' "$fast_receipt_schema" "${fast_keys[$index]}" > "$temporary_fast_receipt"
-      mv "$temporary_fast_receipt" "${fast_receipts[$index]}"
-      fast_admitted_keys["${fast_labels[$index]}"]=${fast_keys[$index]}
-    else
-      admission_status=1
-      if [[ -f ${fast_durations[$index]} ]]; then
-        fast_elapsed=$(sed -n '1p' "${fast_durations[$index]}")s
-      fi
-      echo "pre-commit: fail ${fast_labels[$index]} (${fast_elapsed})" >&2
-    fi
-    cat "${fast_logs[$index]}"
-  done
-  rm -rf -- "$fast_output_dir"
-  admission_elapsed=$((SECONDS - admission_started))
-  echo "pre-commit: fast admission finished in ${admission_elapsed}s"
-  if (( admission_elapsed > ${TERLAN_HOOK_FAST_TIMEOUT_SECONDS:-60} )); then
-    echo 'pre-commit: fast admission exceeded its performance budget' >&2
-    admission_status=1
-  fi
-  if (( admission_status != 0 )); then exit "$admission_status"; fi
-  candidate_plan="${changes%.txt}.candidate-plan"
-  {
-    while IFS= read -r label; do
-      [[ -n "$label" ]] || continue
-      if [[ -n ${fast_admitted_keys[$label]+present} ]]; then
-        printf 'admitted:%s:%s\n' "$label" "${fast_admitted_keys[$label]}"
-      else
-        printf 'preflight:%s\n' "$label"
-      fi
-    done < "$preflight_plan"
-    while IFS= read -r label; do
-      [[ -n "$label" ]] || continue
-      if [[ -n ${fast_admitted_keys[$label]+present} ]]; then
-        printf 'admitted:%s:%s\n' "$label" "${fast_admitted_keys[$label]}"
-      else
-        printf '%s\n' "$label"
-      fi
-    done < "$plan"
-  } > "$candidate_plan"
-  echo "pre-commit: candidate validation deferred to content-addressed graph $candidate_plan"
-  exit 0
-fi
 
 if [[ "$owns_contracts" == true ]] && preflight_has rust-format; then
   echo 'pre-commit: changed Rust formatting'
@@ -1333,7 +1115,7 @@ if [[ "$hosted_terlan_scope" != policy ]] && lane_has terlan; then
     TERLAN_HOOK_COMPILER_INPUT_KEY="$compiler_validation_identity" \
     TERLAN_HOOK_TERLAN_SCOPE="$hosted_terlan_scope" \
     bash scripts/git_hooks/terlan.sh \
-    "$changes" "$base" "$terlc" "$typed_css_checked" "$prechecked_terlan" \
+    "$changes" "$validated_tree" "$terlc" "$typed_css_checked" "$prechecked_terlan" \
     "$specialized_tests"
 fi
 # A plan without a Terlan lane must still run policy only once.

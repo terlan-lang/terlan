@@ -1,0 +1,10 @@
+/**
+ * Unsupported-target counterpart to the Lean target-admission theorem.
+ */
+module proofs.lean.smoke.UnsupportedProcess.
+
+import std.core.Unit.
+import std.vm.Process.
+
+pub observe(_process: Process[String]): Unit ->
+    Unit.

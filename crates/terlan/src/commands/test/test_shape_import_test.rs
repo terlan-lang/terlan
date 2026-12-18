@@ -12,6 +12,41 @@ mod path_dependency_identity_test;
 #[path = "test_shape_import_test/supervision_test.rs"]
 mod supervision_test;
 
+/// Imported and module-qualified calls must each instantiate omitted arguments.
+#[test]
+fn imported_generic_defaults_are_fresh_for_each_vm_call() {
+    let exit_code = run_project_vm_test(
+        "terlan_generic_defaults_vm",
+        "import-defaults",
+        "src/app/Defaults.terl",
+        r#"module app.Defaults.
+
+import std.collections.List.
+
+pub choose[T](value: T, rest: List[T] = []): T -> value.
+"#,
+        "tests/app/DefaultsTest.terl",
+        r#"module app.DefaultsTest.
+
+import app.Defaults.
+import app.Defaults.{choose}.
+
+@test
+pub repeated_selected_calls(): Bool ->
+    let count = choose(7);
+    let name = choose("seven");
+    count == 7 and name == "seven".
+
+@test
+pub repeated_qualified_calls(): Bool ->
+    let count = Defaults.choose(7);
+    let name = Defaults.choose("seven");
+    count == 7 and name == "seven".
+"#,
+    );
+    assert_eq!(exit_code, ExitCode::SUCCESS);
+}
+
 /// Proves exported shape aliases survive project interface generation and
 /// execute as ordinary VM patterns in an importing test module.
 #[test]

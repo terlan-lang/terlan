@@ -1,6 +1,14 @@
 //! Physical representations belong to specific standard declarations.
 //! Bare constructors also occur in compiler-generated intrinsic signatures.
 
+/// Recognize the standard byte buffer across intrinsic and imported signatures.
+pub(super) fn bytes(name: &str) -> bool {
+    matches!(
+        name,
+        "Bytes" | "std.binary.Bytes" | "std.vm.Bytes" | "std.vm.Bytes.Bytes"
+    )
+}
+
 pub(super) fn process_handle(name: &str) -> bool {
     matches!(
         name,

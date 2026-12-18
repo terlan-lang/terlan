@@ -53,7 +53,15 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
                 args: vec![value_type],
             },
         ),
-        ("resource_kind", 1) => return args.into_iter().next(),
+        ("resource_kind", 1) => {
+            return Some(process_descriptor(
+                args.pop()?,
+                CoreType::Apply {
+                    constructor: "std.vm.Process.ResourceKind".into(),
+                    args: vec![value_type],
+                },
+            ));
+        }
         ("send", 2) => (
             CoreIntrinsicId::VmProcessSendMessage(value_type),
             CoreType::Named("Unit".to_string()),
@@ -133,24 +141,28 @@ pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
     }))
 }
 
-fn core_process_lifecycle_value(function: &str, args: Vec<CoreExpr>) -> Option<CoreExpr> {
-    match (function, args.len()) {
-        // Preserve the checked timer identity until receiver dispatch finishes.
-        ("timer", 1) => Some(CoreExpr::Cast {
-            expr: Box::new(args.into_iter().next()?),
-            target_type: CoreType::Named("std.vm.Process.Timer".into()),
-        }),
-        // Receiver dispatch still needs this nominal identity. The native cast
-        // erases to the same integer after `.fail()` has selected its owner.
-        ("exit_reason", 1) => Some(CoreExpr::Cast {
-            expr: Box::new(args.into_iter().next()?),
-            target_type: CoreType::Named("std.vm.Process.ExitReason".into()),
-        }),
-        ("priority", 0) => Some(CoreExpr::Int(1)),
-        ("normal", 0) => Some(CoreExpr::Int(2)),
-        ("background", 0) => Some(CoreExpr::Int(3)),
-        _ => None,
+// Descriptors have an integer ABI, but receiver dispatch still needs
+// the checked nominal identity (including any phantom resource family).
+fn process_descriptor(expr: CoreExpr, target_type: CoreType) -> CoreExpr {
+    CoreExpr::Cast {
+        expr: Box::new(expr),
+        target_type,
     }
+}
+
+fn core_process_lifecycle_value(function: &str, mut args: Vec<CoreExpr>) -> Option<CoreExpr> {
+    let (value, name) = match (function, args.len()) {
+        ("timer", 1) => (args.pop()?, "Timer"),
+        ("exit_reason", 1) => (args.pop()?, "ExitReason"),
+        ("priority", 0) => (CoreExpr::Int(1), "SchedulingClass"),
+        ("normal", 0) => (CoreExpr::Int(2), "SchedulingClass"),
+        ("background", 0) => (CoreExpr::Int(3), "SchedulingClass"),
+        _ => return None,
+    };
+    Some(process_descriptor(
+        value,
+        CoreType::Named(format!("std.vm.Process.{name}")),
+    ))
 }
 
 pub(super) fn core_typed_message_expr_from_parts(

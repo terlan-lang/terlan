@@ -93,6 +93,18 @@ pub(super) fn assemble_native_module(
                 .chain(candidate.function.core_return_type.iter())
         })
     };
+    // Specialization can leave only positional constructor fields. The
+    // resolved signature also determines the element identity of a list.
+    // Inventory that layout alongside the Core representations used by
+    // intermediate expressions, including signatures of lifted callbacks.
+    let resolved_types = candidate_types()
+        .filter_map(|ty| {
+            super::super::super::structured_case::canonical_boundary_variant(
+                ty,
+                &constructor_layouts[&core.module],
+            )
+        })
+        .collect::<Vec<_>>();
     let candidate_expressions = || {
         selected_candidates()
             .flat_map(|candidate| &candidate.function.clauses)
@@ -117,7 +129,7 @@ pub(super) fn assemble_native_module(
         .collect::<Result<Vec<_>, String>>()?;
     variants.merge(
         &mut managed_layouts,
-        managed_aggregate_layouts(candidate_types())?,
+        managed_aggregate_layouts(candidate_types().chain(resolved_types.iter()))?,
     )?;
     variants.merge(
         &mut managed_layouts,
@@ -179,7 +191,9 @@ pub(super) fn assemble_native_module(
             },
         )?);
     }
-    managed_collections.extend(managed_collection_layouts(inferred_dynamic_returns.iter())?);
+    managed_collections.extend(managed_collection_layouts(
+        inferred_dynamic_returns.iter().chain(resolved_types.iter()),
+    )?);
     managed_collections.sort_by(|left, right| left.as_ref().cmp(right.as_ref()));
     managed_collections.dedup_by(|left, right| left.as_ref() == right.as_ref());
 

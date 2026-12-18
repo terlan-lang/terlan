@@ -424,9 +424,6 @@ crates/terlan/src/runtime/vm/distributed_storage/model.rs	3	internal-helper	runt
 crates/terlan/src/runtime/vm/driver.rs	23	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/driver/trace.rs	1	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/dynamic_module.rs	7	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/runtime/vm/epmd/bootstrap.rs	3	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/runtime/vm/epmd/node_transport.rs	4	internal-helper	runtime-errors	0.0.9
-crates/terlan/src/runtime/vm/epmd/transport.rs	3	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/failure.rs	10	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/fatal_diagnostics.rs	7	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/fixed_scheduler_control.rs	22	internal-helper	runtime-errors	0.0.9
@@ -455,6 +452,8 @@ crates/terlan/src/runtime/vm/http_session/state/sessions.rs	2	internal-helper	ru
 crates/terlan/src/runtime/vm/io_diagnostics.rs	8	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/io_runtime_boundary.rs	1	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/local_trace.rs	5	internal-helper	runtime-errors	0.0.9
+crates/terlan/src/runtime/vm/logical_node/bootstrap.rs	2	internal-helper	runtime-errors	0.0.9
+crates/terlan/src/runtime/vm/logical_node/node_transport.rs	4	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/memory.rs	18	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/memory/accounting_support.rs	2	internal-helper	runtime-errors	0.0.9
 crates/terlan/src/runtime/vm/memory/checkpoint.rs	1	internal-helper	runtime-errors	0.0.9

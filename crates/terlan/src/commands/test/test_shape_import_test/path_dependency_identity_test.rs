@@ -54,7 +54,7 @@ fn path_dependency_keeps_same_named_input_and_output_provider_types() {
         entry,
         source
             .replace(
-                "import fixture.Store.",
+                "import fixture.{State, Store}.",
                 "import fixture.Store.\nimport fixture.State.{Ready}.",
             )
             .replace("Store.restore()", "Ready(41)"),

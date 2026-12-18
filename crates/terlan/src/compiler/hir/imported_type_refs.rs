@@ -355,7 +355,7 @@ fn imported_type_ref_target(
 }
 
 /// Prelude heads retain their language-owned meaning when importing helper modules.
-fn is_prelude_type(name: &str) -> bool {
+pub(super) fn is_prelude_type(name: &str) -> bool {
     matches!(
         name,
         "Bool"
@@ -369,6 +369,12 @@ fn is_prelude_type(name: &str) -> bool {
             | "Term"
             | "Unit"
             | "List"
+            | "Binary"
+            | "Number"
+            | "Array"
+            | "Type"
+            | "Ast"
+            | "Html"
             | "Option"
             | "Result"
     )

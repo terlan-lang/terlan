@@ -10,3 +10,6 @@ mod closure;
 mod coverage;
 #[path = "execution/early.rs"]
 mod early;
+
+#[path = "execution/typed_boundary_test.rs"]
+mod typed_boundary_test;

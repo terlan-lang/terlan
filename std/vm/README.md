@@ -1,14 +1,14 @@
 # Std VM Internals
 
 This directory owns Terlan VM process-oriented standard-library modules. Its
-runtime APIs expose reliability, supervision, process, and native bridge
+runtime APIs expose reliability, supervision, process, and messaging
 concepts for targets that provide a VM process runtime. Ordinary source values
 such as `Timeout` do not themselves require runtime services.
 
 ## Responsibilities
 
 - Define typed wrappers for VM process-oriented abstractions.
-- Keep actor, supervision, backpressure, and bridge APIs under `std.vm.*`.
+- Keep actor, supervision, and messaging APIs under `std.vm.*`.
 - Avoid leaking VM-only behavior into portable `std.core` modules.
 - Preserve room for default trait-style behavior where runtime abstractions share
   process contracts.
@@ -20,10 +20,9 @@ such as `Timeout` do not themselves require runtime services.
 - `std.vm.Task`: task-style asynchronous process contract.
 - `std.vm.GenServer` and `std.vm.Supervisor`: supervision-shaped process
   modules.
-- `std.vm.NativeBridge`: bridge boundary for supervised native resources.
 - `std.vm.Bytes`: runtime-owned binary protocol frames.
 - `std.vm.Timeout`: source-owned finite and unbounded timeout values.
-- `std.vm.Tcp`: connected TCP socket operations for integration tests.
+- `std.vm.Tcp`: TCP contracts awaiting native lowering.
 - `std.vm.Port`: external OS process and runtime port lifecycle operations.
 - `std.vm.Cluster`: VM-owned cluster profile, membership, and distributed
   transport session descriptors.
@@ -112,9 +111,8 @@ Important invariants:
 
 - VM-only APIs stay under `std.vm`.
 - Process protocols are typed at the Terlan boundary.
-- Native bridge APIs are reserved for supervised or long-lived native work.
-- Daemon and socket protocol tests should use `Bytes`, `Tcp`, `Port`, and
-  `Timeout` instead of embedding backend-specific helper code in tests.
+- Use `Port` for child process ownership and `std.system.Process` for bounded
+  child I/O. TCP and port byte operations cannot yet run on the VM.
 
 ## Runtime Mechanics Versus Runtime Policy
 
@@ -149,15 +147,12 @@ select that earlier reply.
 ## Integration Points
 
 - Terlan VM execution owns runtime behavior.
-- NativeBoundary adapters may be called behind `NativeBridge` for native work.
 
 ## Edge Cases
 
 - Process cleanup and failure semantics belong to the selected VM runtime
   contract.
 - Non-VM-capable targets must reject these modules before artifact emission.
-- Native bridge operations must not be used for pure helper calls that can
-  lower directly to native functions.
 
 ## Types And Interfaces
 
@@ -166,9 +161,6 @@ select that earlier reply.
 
 `Task[T]`
 : Runtime-backed asynchronous result abstraction.
-
-`NativeBridge`
-: Runtime-supervised native resource bridge boundary.
 
 `Bytes`
 : Runtime-owned binary protocol frame.

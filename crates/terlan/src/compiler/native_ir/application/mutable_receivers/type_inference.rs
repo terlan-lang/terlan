@@ -135,10 +135,11 @@ pub(super) fn infer_core_type(
                 .or_else(|| functions.get(&(qualified, args.len())).cloned())
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
-        CoreExpr::List(items) => items
-            .first()
-            .and_then(|item| infer_core_type(item, variables, functions, targets, types, module))
-            .map(|item| CoreType::List(Box::new(item))),
+        CoreExpr::List(items) => {
+            super::super::super::expression::checked_list_type(items, |item| {
+                infer_core_type(item, variables, functions, targets, types, module)
+            })
+        }
         CoreExpr::ListCons { tail, .. } => {
             infer_core_type(tail, variables, functions, targets, types, module)
         }

@@ -1691,25 +1691,23 @@ vm-multicore-capability-scheduler-check: vm-multicore-capability-event-pump-chec
 	@rg -q 'CapabilityCompletionPublished' crates/terlan/src/commands/serve/handler_cache/shard_owner/capability_dispatch.rs
 
 
-# Tests the VM's EPMD-style node discovery, registration, and router publication
-vm-epmd-discovery-check:
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::epmd_protocol_round_trips_alive2_and_rejects_malformed_frames -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::epmd_registry_owns_registration_until_exact_connection_closes -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::logical_node_registers_only_after_pool_listener_and_router_are_ready -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::one_logical_registration_survives_scheduler_owner_migration -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::node_shutdown_closes_admission_before_unregistering -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::fixed_scheduler_connection_handler_owns_alive_registration -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::fixed_scheduler_connection_handler_rejects_bad_alive_name_without_registration -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::logical_node_router_publishes_to_current_actor_owner -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::logical_node_transport_frame_is_bounded_and_actor_addressed -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::epmd::epmd_test::logical_node_bootstrap_runs_discovery_transport_and_shutdown_full_cycle -- --ignored --exact
-	@rg -q 'VmEpmdConnection' crates/terlan/src/runtime/vm/epmd/transport.rs
-	@rg -q 'start_protocol_tasks_with_topology' crates/terlan/src/runtime/vm/epmd/bootstrap.rs
-	@rg -q 'resolve_route' crates/terlan/src/runtime/vm/epmd/node_transport.rs crates/terlan/src/runtime/vm/fixed_scheduler_control.rs
+# Tests logical node registration and router publication.
+vm-node-discovery-check:
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::directory_preserves_the_current_registration -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::logical_node_registers_only_after_pool_listener_and_router_are_ready -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::one_logical_registration_survives_scheduler_owner_migration -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::node_shutdown_closes_admission_before_unregistering -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::endpoint_validation_fails_closed -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::fail_stop_unregisters_without_scheduler_cooperation -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::logical_node_router_publishes_to_current_actor_owner -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::logical_node_transport_frame_is_bounded_and_actor_addressed -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::logical_node::logical_node_test::logical_node_bootstrap_runs_discovery_transport_and_shutdown_full_cycle -- --ignored --exact
+	@rg -q 'start_protocol_tasks_with_topology' crates/terlan/src/runtime/vm/logical_node/bootstrap.rs
+	@rg -q 'resolve_route' crates/terlan/src/runtime/vm/logical_node/node_transport.rs crates/terlan/src/runtime/vm/fixed_scheduler_control.rs
 
 
 # Aggregates multicore capability, discovery, timer, and HTTP integration checks
-vm-multicore-runtime-integration-check: vm-multicore-capability-scheduler-check vm-epmd-discovery-check vm-timer-deadline-check native-boundary-runtime-adversarial-check vm-http-concurrency-investigation-check rust-quality-check
+vm-multicore-runtime-integration-check: vm-multicore-capability-scheduler-check vm-node-discovery-check vm-timer-deadline-check native-boundary-runtime-adversarial-check vm-http-concurrency-investigation-check rust-quality-check
 
 
 # Tests multicore replay/telemetry evidence across migration, timers, and debugging
@@ -1780,7 +1778,7 @@ vm-multicore-performance-record:
 	@rg -q '"performance_policy":' target/quality/vm-multicore-performance.json
 	@rg -q '"status": "(record_only|passed)"' target/quality/vm-multicore-performance.json
 	TERLAN_JSON_EVIDENCE_PATH=target/quality/vm-multicore-performance.json \
-	TERLAN_JSON_EVIDENCE_REQUIRED='"requested_schedulers": 1;;"requested_schedulers": 2;;"requested_schedulers": 4;;"workload": "actor_spawn_exit";;"workload": "mailbox_round_trip";;"workload": "timer_delivery";;"workload": "http_handler_response";;"workload": "supervision_restart";;"workload": "epmd_registration_lifecycle";;"metric": "scheduler_wait";;"metric": "mailbox_delivery";;"metric": "timer_delay";;"metric": "http_latency";;"metric": "failed_steal_backoff";;"metric": "allocation_pause";;"metric": "collection_pause"' \
+	TERLAN_JSON_EVIDENCE_REQUIRED='"requested_schedulers": 1;;"requested_schedulers": 2;;"requested_schedulers": 4;;"workload": "actor_spawn_exit";;"workload": "mailbox_round_trip";;"workload": "timer_delivery";;"workload": "http_handler_response";;"workload": "supervision_restart";;"workload": "node_registration_lifecycle";;"metric": "scheduler_wait";;"metric": "mailbox_delivery";;"metric": "timer_delay";;"metric": "http_latency";;"metric": "failed_steal_backoff";;"metric": "allocation_pause";;"metric": "collection_pause"' \
 		target/debug/terlc test scripts/self_validation/JsonEvidenceContractTest.terl \
 			--name selected_json_evidence_holds
 
@@ -1823,7 +1821,7 @@ VM_MULTICORE_RELEASE_LOCAL_GATES := \
 	tvm-aot-multicore-migration-check \
 	vm-multicore-work-stealing-check \
 	vm-multicore-runtime-integration-check \
-	vm-epmd-discovery-check \
+	vm-node-discovery-check \
 	vm-multicore-replay-observability-check \
 	vm-multicore-memory-model-check \
 	vm-scheduler-fairness-check \

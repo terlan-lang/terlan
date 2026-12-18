@@ -759,3 +759,59 @@ pub execute(): Bool -> {body}.
         ExitCode::SUCCESS
     );
 }
+
+/// Only the context-specialized body survives when the imported helper
+/// stores a callback in each comprehension element. Count that body once.
+#[test]
+fn imported_callback_builder_keeps_its_source_counter() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("src/probe")).unwrap();
+    fs::create_dir_all(root.join("tests/probe")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        r#"[package]
+name = "coverage-hof"
+version = "0.0.0"
+[build]
+source_roots = ["src"]
+"#,
+    )
+    .unwrap();
+    let source = root.join("src/probe/Numbers.terl");
+    let test = root.join("tests/probe/NumbersTest.terl");
+    fs::write(
+        &source,
+        r#"module probe.Numbers.
+import std.collections.List.
+pack(value: Int, callback: (Int) -> Int): {Int, (Int) -> Int} -> {value, callback}.
+increment(value: Int): Int -> value + 1.
+pub next(value: Int): List[{Int, (Int) -> Int}] -> [pack(item, increment) | item <- [value]].
+"#,
+    )
+    .unwrap();
+    let check = |body: &str| {
+        fs::write(&test, format!("module probe.NumbersTest.\nimport probe.Numbers.\n@test\npub execute(): Bool -> {body}.\n")).unwrap();
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![
+                    test.display().to_string(),
+                    "--coverage-source".into(),
+                    source.display().to_string(),
+                    "--coverage-threshold".into(),
+                    "100".into(),
+                ],
+            },
+            CliState::default(),
+        )
+    };
+    assert_eq!(
+        check("case Numbers.next(3) { [{x, _f}] -> x == 3; _ -> false }"),
+        ExitCode::FAILURE
+    );
+    assert_eq!(
+        check("case Numbers.next(3) { [{x, f}] -> f(x) == 4; _ -> false }"),
+        ExitCode::SUCCESS
+    );
+}

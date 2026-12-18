@@ -1,5 +1,6 @@
 //! Lexical literals and indirect calls shared by ordinary and suspending cases.
 
+use super::super::{call_composition::DynamicCallSignature, NativeConstructorLayouts};
 use super::{
     core_expr_type, core_expr_type_with_constructors, lowering::StructuredCaseEnvironment,
 };
@@ -62,11 +63,13 @@ pub(super) fn lower_plain(
         }
     }
     if let CoreExpr::FunctionCall { callee, args } = expr {
-        let (parameter_types, result_type) = closure_invocation_signature(expr, core_types)
-            .ok_or_else(|| {
-                "error[native_ir.structured_case_closure]: indirect call has no checked arrow type"
-                    .to_string()
-            })?;
+        let DynamicCallSignature {
+            parameters: parameter_types,
+            result: result_type,
+        } = closure_invocation_signature(expr, core_types, constructors).ok_or_else(|| {
+            "error[native_ir.structured_case_closure]: indirect call has no checked arrow type"
+                .to_string()
+        })?;
         if parameter_types.len() != args.len() {
             return Err(
                 "error[native_ir.structured_case_closure]: indirect call arity mismatch".into(),
@@ -118,7 +121,8 @@ pub(super) fn lower_plain(
 pub(super) fn closure_invocation_signature(
     expr: &CoreExpr,
     core_types: &HashMap<String, CoreType>,
-) -> Option<(Vec<NativeType>, NativeType)> {
+    constructors: &NativeConstructorLayouts,
+) -> Option<DynamicCallSignature> {
     let CoreExpr::FunctionCall { callee, .. } = expr else {
         return None;
     };
@@ -132,11 +136,5 @@ pub(super) fn closure_invocation_signature(
     else {
         return None;
     };
-    let params = params
-        .iter()
-        .map(|ty| crate::compiler::native_ir::native_type(Some(ty), &ty.contract_text()))
-        .collect::<Option<Vec<_>>>()?;
-    let result =
-        crate::compiler::native_ir::native_type(Some(return_type), &return_type.contract_text())?;
-    Some((params, result))
+    DynamicCallSignature::resolve(params, return_type, constructors).ok()
 }

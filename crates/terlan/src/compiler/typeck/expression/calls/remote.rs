@@ -26,7 +26,6 @@ pub(super) fn infer_syntax_remote_call(
     let SyntaxCallArguments {
         types: arg_types,
         type_args,
-        names: arg_names,
         ..
     } = arguments;
     let (trait_remote_name, explicit_trait_type_arg) =
@@ -253,11 +252,14 @@ pub(super) fn infer_syntax_remote_call(
             let mut default_errors = Vec::new();
             match complete_defaulted_imported_call_args_for_any_signature(
                 &format!("{}.{}", resolved_module_name, function_name),
-                arg_types,
-                arg_names,
+                SyntaxCallArguments {
+                    types: arg_types,
+                    ..arguments
+                },
                 &candidate_signatures,
                 interface,
                 ctx,
+                subst,
                 &mut default_errors,
             ) {
                 Some(completed) => completed,

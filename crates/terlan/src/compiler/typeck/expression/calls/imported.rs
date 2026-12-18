@@ -112,7 +112,6 @@ fn infer_one_selected_imported_function_call(
     let SyntaxCallArguments {
         types: arg_types,
         type_args,
-        names: arg_names,
         ..
     } = arguments;
     let resolved_module = ctx
@@ -143,11 +142,14 @@ fn infer_one_selected_imported_function_call(
         let mut named_errors = Vec::new();
         match complete_defaulted_imported_call_args_for_any_signature(
             function_name,
-            arg_types,
-            arg_names,
+            SyntaxCallArguments {
+                types: arg_types,
+                ..arguments
+            },
             &candidate_signatures,
             interface,
             ctx,
+            subst,
             &mut named_errors,
         ) {
             Some(arg_types) => arg_types,
@@ -245,34 +247,22 @@ fn imported_signature_accepts_arity(signature: &FunctionSignature, arity: usize)
     signature.public && arity >= required && arity <= signature.params.len()
 }
 
-/// Completes named/defaulted imported call arguments against any signature.
-///
-/// Inputs:
-/// - `display_name`: call-site function name used in diagnostics.
-/// - `arg_types`: inferred argument types in source order.
-/// - `arg_names`: optional source argument names parallel to call arguments.
-/// - `signatures`: callable signatures with parameter names.
-/// - `interface`: provider interface that owns the signatures.
-/// - `ctx`: active expression inference context.
-/// - `errors`: output diagnostics.
-///
-/// Output:
-/// - Argument types in full declaration order when a candidate accepts the
-///   supplied names and omitted defaults.
-///
-/// Transformation:
-/// - Validates names and required slots, parses the accepted interface
-///   signature, and fills omitted slots with parameter types before normal
-///   overload inference.
+/// Complete a contextualized call in declaration order. Instantiate omitted
+/// parameter types in the caller's scope before overload inference.
 pub(super) fn complete_defaulted_imported_call_args_for_any_signature(
     display_name: &str,
-    arg_types: &[Type],
-    arg_names: &[Option<String>],
+    arguments: SyntaxCallArguments<'_>,
     signatures: &[&FunctionSignature],
     interface: &ModuleInterface,
     ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Vec<Type>> {
+    let SyntaxCallArguments {
+        types: arg_types,
+        names: arg_names,
+        ..
+    } = arguments;
     let mut last_errors = Vec::new();
     for signature in signatures {
         let param_names = signature
@@ -302,11 +292,13 @@ pub(super) fn complete_defaulted_imported_call_args_for_any_signature(
             )];
             continue;
         };
-        return Some(complete_defaulted_imported_call_arg_types(
+        return Some(complete_function_arguments(
             arg_types,
             arg_names,
             &param_names,
             &scheme,
+            ctx,
+            subst,
         ));
     }
 
@@ -350,27 +342,4 @@ fn validate_required_defaulted_imported_call_args(
     }
 
     errors.is_empty()
-}
-
-/// Completes imported function argument types by inserting defaulted types.
-///
-/// Inputs:
-/// - `arg_types`: inferred source argument types.
-/// - `arg_names`: optional source names parallel to `arg_types`.
-/// - `param_names`: imported parameter names in declaration order.
-/// - `scheme`: parsed imported function scheme.
-///
-/// Output:
-/// - Argument types in full imported function parameter order.
-///
-/// Transformation:
-/// - Places positional and named arguments into signature slots and fills
-///   omitted defaulted slots with the parsed parameter type.
-fn complete_defaulted_imported_call_arg_types(
-    arg_types: &[Type],
-    arg_names: &[Option<String>],
-    param_names: &[&str],
-    scheme: &FunctionScheme,
-) -> Vec<Type> {
-    complete_defaulted_call_arg_types(arg_types, arg_names, param_names, &scheme.params)
 }

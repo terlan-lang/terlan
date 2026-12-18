@@ -160,6 +160,7 @@ fn sparse_resolvers_preserve_imports_and_lifted_callback_visibility() {
         module: "sample.Left".into(),
         function: "original".into(),
         arity: 0,
+        overload: None,
         declaration_span: None,
     });
     // Model the references that survive specialization and closure lifting.

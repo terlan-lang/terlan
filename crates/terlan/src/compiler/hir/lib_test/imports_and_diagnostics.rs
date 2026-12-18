@@ -1010,3 +1010,63 @@ pub(super) fn formatting_preserves_selected_type_import_scope() {
         );
     }
 }
+
+/// Public opaque types count once. Unrelated multi-type modules have no implicit choice.
+#[test]
+fn single_public_type_preserves_alias_and_excludes_private_or_ambiguous_types() {
+    let interfaces = [
+        "module demo.SecretStore. pub opaque type Token.",
+        "module demo.OtherStore. pub type Token.",
+        "module demo.Token. pub type Token.",
+        "module demo.Fragments. pub opaque type Html.",
+        "module demo.Shapes. pub type Circle. pub type Square.",
+    ]
+    .map(|source| {
+        let syntax = parse_interface_module_as_syntax_output(source).expect("provider");
+        let interface = syntax_module_output_to_interface(&syntax);
+        (interface.module.clone(), interface)
+    })
+    .into_iter()
+    .collect();
+    let syntax = parse_module_as_syntax_output(
+        "module demo.Consumer. import demo.SecretStore as Key. import demo.Shapes. import demo.Fragments. pub pass(value: Key): Key -> value."
+    ).expect("consumer");
+    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+    assert!(
+        resolved.diagnostics.is_empty(),
+        "{:?}",
+        resolved.diagnostics
+    );
+    assert_eq!(resolved.imported_types["Key"].source_name, "Token");
+    assert_eq!(
+        resolved.imported_types["Key"].source_module,
+        "demo.SecretStore"
+    );
+    for name in ["Token", "Circle", "Square", "Html"] {
+        assert!(!resolved.imported_types.contains_key(name), "{name}");
+    }
+    for (imports, provider) in [
+        ("import demo.SecretStore.", Some("demo.SecretStore")),
+        ("import demo.{Token, SecretStore}.", Some("demo.Token")),
+        ("import demo.{SecretStore, Token}.", Some("demo.Token")),
+        ("import demo.{SecretStore, OtherStore}.", None),
+        ("import demo.SecretStore. pub type Token = Int.", None),
+    ] {
+        let source = format!("module demo.Consumer. {imports}");
+        let syntax = parse_module_as_syntax_output(&source).expect("consumer");
+        let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+        assert!(
+            resolved.diagnostics.is_empty(),
+            "{imports}: {:?}",
+            resolved.diagnostics
+        );
+        assert_eq!(
+            resolved
+                .imported_types
+                .get("Token")
+                .map(|item| item.source_module.as_str()),
+            provider,
+            "{imports}"
+        );
+    }
+}

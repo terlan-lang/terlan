@@ -44,10 +44,36 @@ pub(in crate::compiler::native_ir) fn homogeneous_list_type(
     items: &[CoreExpr],
     infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
 ) -> Option<CoreType> {
+    let types = items.iter().map(infer).collect::<Vec<_>>();
+    homogeneous_type(items, &types)
+}
+
+/// Receiver dispatch and generic specialization must see the same element
+/// types. When checked values have distinct layouts, keep every alternative.
+/// Layout selection itself still requires a homogeneous representation.
+pub(in crate::compiler::native_ir) fn checked_list_type(
+    items: &[CoreExpr],
+    infer: impl FnMut(&CoreExpr) -> Option<CoreType>,
+) -> Option<CoreType> {
+    let types = items.iter().map(infer).collect::<Vec<_>>();
+    homogeneous_type(items, &types).or_else(|| {
+        let mut members = Vec::new();
+        for ty in types {
+            match ty? {
+                CoreType::Union(arms) => members.extend(arms),
+                ty => members.push(ty),
+            }
+        }
+        let mut distinct = std::collections::HashSet::new();
+        members.retain(|ty| ty != &CoreType::Never && distinct.insert(ty.contract_text()));
+        (members.len() > 1).then(|| CoreType::List(Box::new(CoreType::Union(members))))
+    })
+}
+
+fn homogeneous_type(items: &[CoreExpr], types: &[Option<CoreType>]) -> Option<CoreType> {
     if items.is_empty() {
         return Some(CoreType::List(Box::new(CoreType::Never)));
     }
-    let types = items.iter().map(infer).collect::<Vec<_>>();
     let mut known = types.iter().flatten();
     let first = known.next()?.clone();
     let element = known.try_fold(first, |element, ty| {

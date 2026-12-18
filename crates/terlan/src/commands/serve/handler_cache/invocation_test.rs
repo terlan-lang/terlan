@@ -1442,11 +1442,7 @@ fn remote_cancellation_is_traced_as_signal_not_actor_message() {
 
 /// Builds one managed request argument accepted by the generated handler.
 fn request() -> ReplValue {
-    use terlan_http_native::{Request, RequestFieldProjection};
-    crate::commands::serve::handler::request_materialization::vm_request_descriptor_owned(
-        Request::from_parts("GET", "/delayed:", "").into_parts(),
-        RequestFieldProjection::Complete,
-    )
+    crate::commands::serve::handler_cache::handler_cache_test_support::get_request("/delayed:")
 }
 
 /// Starts one generated request and requires it to park on typed string I/O.

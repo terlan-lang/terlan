@@ -44,3 +44,14 @@ pub utc_today_is_a_valid_canonical_date(): Bool ->
         and today.day >= 1
         and today.day <= 31
         and today.to_iso() != "".
+
+@test
+pub equal_compares_the_civil_day(): Bool ->
+    when {
+        Some(day) <- Date.parse_iso("2024-02-29");
+        Some(same) <- Date.parse_iso("2024-02-29");
+        Some(next) <- Date.parse_iso("2024-03-01")
+    } else {
+        None -> false
+    };
+    day.equal(same) and not day.equal(next).

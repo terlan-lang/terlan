@@ -303,19 +303,11 @@ fn rewrite_expr(
                     )
                 })
                 .transpose()?;
-            if let (Some(receiver), Some(argument_types)) =
-                (receiver_type_evidence, argument_types.as_mut())
+            if let (Some(receiver), Some(argument_types), Some(template)) =
+                (receiver_type_evidence, argument_types.as_mut(), template)
             {
                 if let Some(receiver_type) = argument_types.first_mut() {
-                    // Dispatch can identify the owner without carrying its type
-                    // arguments. Keep the concrete application inferred from
-                    // the payload when both identify the same declaration.
-                    let erases_arguments = matches!(
-                        (&receiver, &*receiver_type),
-                        (CoreType::Named(owner), CoreType::Apply { constructor, .. })
-                            if owner == constructor
-                    );
-                    if !erases_arguments {
+                    if !refines_receiver(&receiver, receiver_type, &template.generic_params) {
                         *receiver_type = receiver;
                     }
                 }
@@ -816,6 +808,29 @@ fn specialized_vm_process_intrinsic(
         args.to_vec(),
         crate::terlan_syntax::span::Span::new(0, 0),
     )
+}
+
+/// A checked receiver can still name the implementation's type parameters
+/// inside a generic caller. Keep the captured value's application only when
+/// substituting those parameters reproduces it, including repeated arguments.
+fn refines_receiver(witness: &CoreType, inferred: &CoreType, params: &[String]) -> bool {
+    let CoreType::Apply { constructor, .. } = inferred else {
+        return false;
+    };
+    match witness {
+        CoreType::Named(owner) => owner == constructor,
+        CoreType::Apply {
+            constructor: owner, ..
+        } if owner == constructor
+            && contains_generic_parameter(witness, params)
+            && !contains_generic_parameter(inferred, params) =>
+        {
+            let mut bindings = HashMap::new();
+            unify(witness, inferred, params, &mut bindings).is_ok()
+                && substitute(witness, params, &bindings) == *inferred
+        }
+        _ => false,
+    }
 }
 
 fn function_is_generic(function: &CoreFunction) -> bool {

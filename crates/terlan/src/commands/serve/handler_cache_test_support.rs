@@ -7,6 +7,17 @@ use crate::runtime::vm::aot_metadata::AotRouterPlan;
 use crate::support::test_fs;
 use crate::{ColorChoice, DiagnosticFormat};
 
+/// Materialize test requests through the same layout as routed HTTP traffic.
+pub(super) fn get_request(path: &str) -> crate::runtime::vm::ReplValue {
+    use crate::commands::serve::handler::request_materialization::vm_request_descriptor_owned;
+    use terlan_http_native::{Request, RequestFieldProjection};
+
+    vm_request_descriptor_owned(
+        Request::from_parts("GET", path, "").into_parts(),
+        RequestFieldProjection::Complete,
+    )
+}
+
 /// One compiled native handler fixture and its temporary output root.
 pub(in crate::commands::serve) struct CompiledNativeHandlerFixture {
     /// Temporary root that the owning test must remove.

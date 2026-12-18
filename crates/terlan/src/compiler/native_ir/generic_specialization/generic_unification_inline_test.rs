@@ -344,17 +344,48 @@ fn unit_setup_has_one_generic_witness_in_both_argument_orders() {
 }
 
 #[test]
+fn intrinsic_bytes_preserve_the_declared_witness_without_matching_user_types() {
+    let owner = CoreType::Named("std.vm.Bytes.Bytes".into());
+    let parameters = ["T".to_owned()];
+    let slot = CoreType::Named("T".into());
+    let mut substitution = HashMap::from([("T".to_owned(), owner.clone())]);
+    unify(
+        &slot,
+        &CoreType::Named("Bytes".into()),
+        &parameters,
+        &mut substitution,
+    )
+    .unwrap();
+    assert_eq!(substitution["T"], owner);
+    assert!(unify(
+        &slot,
+        &CoreType::Named("app.Bytes".into()),
+        &parameters,
+        &mut substitution
+    )
+    .is_err());
+}
+
+#[test]
 fn atom_parameter_accepts_singletons_and_only_all_atom_unions() {
     let pending = CoreType::AtomLiteral("pending".into());
     let accepted = CoreType::AtomLiteral("accepted".into());
     let state = CoreType::Union(vec![pending.clone(), accepted.clone()]);
+    let complete = CoreType::Union(vec![
+        accepted.clone(),
+        CoreType::AtomLiteral("expired".into()),
+        pending.clone(),
+    ]);
     let mixed = CoreType::Union(vec![pending.clone(), CoreType::Int]);
     let mut substitution = HashMap::new();
     let parameters = ["T".to_string()];
     for actual in [&pending, &state] {
         unify(&CoreType::Atom, actual, &parameters, &mut substitution).unwrap();
     }
+    unify(&complete, &state, &parameters, &mut substitution).unwrap();
     for (expected, actual) in [
+        (&state, &complete),
+        (&complete, &mixed),
         (&CoreType::Atom, &mixed),
         (&CoreType::Atom, &CoreType::Int),
         (&accepted, &pending),

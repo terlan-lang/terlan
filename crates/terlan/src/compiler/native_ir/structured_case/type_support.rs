@@ -2,6 +2,7 @@
 
 #[path = "control_join.rs"]
 mod control_join;
+pub(in crate::compiler::native_ir) use control_join::canonical_boundary_variant;
 use control_join::{
     complete_control_result, is_nullary_none, option_control_variant_tree, tagged_some_tuple,
 };
@@ -458,11 +459,18 @@ fn canonical_control_type_at_boundary(
     widen: bool,
 ) -> CoreType {
     let ty = match ty {
-        CoreType::List(element) => CoreType::List(Box::new(canonical_control_type_at_boundary(
-            *element,
-            constructors,
-            true,
-        ))),
+        CoreType::List(element) => {
+            // A list's element layout is fixed when the list is constructed.
+            // A different function using Option must not turn a list of
+            // exact Some tuples into a list of unions. An actual union
+            // still needs its declared labels and discriminant order.
+            let restore_union = matches!(element.as_ref(), CoreType::Union(_));
+            CoreType::List(Box::new(canonical_control_type_at_boundary(
+                *element,
+                constructors,
+                restore_union,
+            )))
+        }
         CoreType::Tuple(elements) => CoreType::Tuple(
             elements
                 .into_iter()

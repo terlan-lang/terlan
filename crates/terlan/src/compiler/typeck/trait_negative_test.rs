@@ -206,22 +206,25 @@ pub expose(value: Int): String -> render(value).\n",
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
 
-/// Verifies a negative native-transfer fact blocks native bridge creation.
+/// An aliased trait denial must retain the provider's canonical identity.
 #[test]
-fn syntax_output_rejects_native_bridge_resource_with_denied_transfer() {
+fn syntax_output_rejects_actor_message_with_aliased_denial() {
     let diagnostics = check_syntax_output_with_std_interfaces(
-        "module denied_native_bridge_resource.\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-pub struct LocalResource { value: Int }.\n\
-pub impl not NativeTransfer[LocalResource].\n\
-pub start_local(resource: LocalResource): Dynamic -> NativeBridge.start(resource).\n",
-        "std/vm/NativeBridge.terl",
+        "module denied_aliased_actor_message.\n\
+import std.vm.Message.\n\
+import std.vm.Process.\n\
+import std.vm.Process.{ActorMessage as DeliveryPolicy}.\n\
+import std.vm.Process.{Process as ProcessHandle}.\n\
+pub struct LocalOnlyMessage { value: Int }.\n\
+pub impl not DeliveryPolicy[LocalOnlyMessage].\n\
+pub deliver(process: ProcessHandle[LocalOnlyMessage], value: LocalOnlyMessage): Unit ->\n\
+    Process.send[LocalOnlyMessage](process, Message.wrap[LocalOnlyMessage](value)).\n",
+        "std/vm/Process.terl",
     );
 
     let expected = concat!(
-        "at `std.vm.NativeBridge.start` call site: trait bound ",
-        "`NativeTransfer[LocalResource]` is explicitly denied"
+        "at `std.vm.Process.send` call site: trait bound ",
+        "`ActorMessage[LocalOnlyMessage]` is explicitly denied"
     );
     assert!(
         diagnostics
@@ -230,69 +233,6 @@ pub start_local(resource: LocalResource): Dynamic -> NativeBridge.start(resource
         "diagnostics: {:?}",
         diagnostics
     );
-}
-
-/// A renamed import still denies calls carrying the provider's trait identity.
-#[test]
-fn syntax_output_rejects_native_bridge_with_aliased_denied_transfer() {
-    let diagnostics = check_syntax_output_with_std_interfaces(
-        r#"
-module denied_aliased_native_bridge.
-import std.core.{Error, Result}.
-import std.vm.NativeBridge.
-import std.vm.NativeBridge.{NativeTransfer as TransferPolicy}.
-pub struct LocalResource { value: Int }.
-pub impl not TransferPolicy[LocalResource].
-pub start_local(resource: LocalResource): Result[NativeBridge[LocalResource], Error] -> NativeBridge.start(resource).
-"#,
-        "std/vm/NativeBridge.terl",
-    );
-    assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `std.vm.NativeBridge.start` call site: trait bound `NativeTransfer[LocalResource]` is explicitly denied"),
-        "diagnostics: {diagnostics:?}",
-    );
-}
-
-/// Verifies a negative native-transfer fact blocks native bridge commands.
-#[test]
-fn syntax_output_rejects_native_bridge_command_with_denied_transfer() {
-    let diagnostics = check_syntax_output_with_std_interfaces(
-        "module denied_native_bridge_command.\n\
-import std.core.{Error, Result}.\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-pub struct LocalCommand { value: Int }.\n\
-pub impl not NativeTransfer[LocalCommand].\n\
-pub call_local(bridge: NativeBridge[String], command: LocalCommand): Result[String, Error] ->\n\
-    bridge.call(command).\n",
-        "std/vm/NativeBridge.terl",
-    );
-
-    assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `call` call site: trait bound `NativeTransfer[LocalCommand]` is explicitly denied"),
-        "diagnostics: {:?}",
-        diagnostics
-    );
-}
-
-/// Verifies the default transfer proof keeps ordinary bridge values usable.
-#[test]
-fn syntax_output_accepts_native_bridge_values_with_default_transfer() {
-    let diagnostics = check_syntax_output_with_std_interfaces(
-        "module allowed_native_bridge_values.\n\
-import std.core.{Error, Result}.\n\
-import std.vm.NativeBridge.\n\
-import std.vm.NativeBridge.{NativeTransfer}.\n\
-pub start_string(resource: String): Result[NativeBridge[String], Error] ->\n\
-    NativeBridge.start(resource).\n\
-pub call_string(bridge: NativeBridge[String], command: String): Result[String, Error] ->\n\
-    bridge.call(command).\n",
-        "std/vm/NativeBridge.terl",
-    );
-
-    assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
 
 /// Verifies a negative persistence fact blocks persistent actor snapshots.
