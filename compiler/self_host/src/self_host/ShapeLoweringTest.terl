@@ -67,6 +67,7 @@ duplicate_body_binding(): Bool ->
         _ -> false
     }.
 
+@test
 pub self_test(): Bool ->
     positive_shape()
         and negative_shape()

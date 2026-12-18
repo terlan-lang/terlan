@@ -24,5 +24,6 @@ keyword_module_path_boundaries(): Bool ->
     let segmented = TokenSegmenter.split(TokenContext.project(CanonicalLexer.lex(source).tokens));
     segmented.valid and List.length(segmented.segments) == 2.
 
+@test
 pub self_test(): Bool ->
     positive_boundaries() and keyword_module_path_boundaries() and negative_unterminated().

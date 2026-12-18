@@ -82,6 +82,7 @@ negative_sql(): Bool ->
         and unterminated(" 'unterminated }")
         and unterminated(String.concat(["select $", "{value}"])).
 
+@test
 pub self_test(): Bool ->
     positive_lexing()
         and positive_comments_and_radices()

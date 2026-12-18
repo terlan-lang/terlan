@@ -108,4 +108,5 @@ if_clause_boundaries(): Bool ->
         and single_mark_at(clauses, 16, 17)
         and single_mark_at(case_clauses, 59, 60).
 
+@test
 pub self_test(): Bool -> html_raw_block() and if_clause_boundaries().

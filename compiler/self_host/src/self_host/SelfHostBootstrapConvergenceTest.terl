@@ -19,6 +19,7 @@ first_transition_must_converge(): Bool ->
 second_transition_must_converge(): Bool ->
     not SelfHostBootstrapTool.converged(artifact("same"), artifact("same"), artifact("stage2")).
 
+@test
 pub self_test(): Bool ->
     stable_generations_converge()
         and first_transition_must_converge()

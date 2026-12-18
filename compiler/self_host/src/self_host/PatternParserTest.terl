@@ -36,5 +36,6 @@ negative_patterns(): Bool ->
         and not PatternParser.parse("[head | middle | tail]").valid
         and not PatternParser.parse("Ok(value").valid.
 
+@test
 pub self_test(): Bool ->
     positive_patterns() and negative_patterns().

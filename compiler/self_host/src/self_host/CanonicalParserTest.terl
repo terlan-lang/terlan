@@ -37,6 +37,7 @@ positive_multiline_trait_boundary(): Bool ->
         and List.length(parsed.segments) == 2
         and List.length(parsed.surface.declarations) == 1.
 
+@test
 pub self_test(): Bool ->
     positive_composition()
         and positive_multiline_trait_boundary()

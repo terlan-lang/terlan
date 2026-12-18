@@ -23,4 +23,5 @@ negative_schema(): Bool ->
     ));
     case lowered_module.declarations { [declaration] -> not AnnotationSchemaLowering.lower(declaration).valid; _ -> false }.
 
+@test
 pub self_test(): Bool -> positive_schema() and negative_schema().

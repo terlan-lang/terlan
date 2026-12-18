@@ -19,4 +19,5 @@ module_handoff(): Bool ->
         _ -> false
     }.
 
+@test
 pub self_test(): Bool -> module_handoff().

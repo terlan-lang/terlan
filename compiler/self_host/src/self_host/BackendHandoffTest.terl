@@ -31,4 +31,5 @@ guarded_case_handoff(): Bool ->
         None -> false
     }.
 
+@test
 pub self_test(): Bool -> positive_handoff() and negative_handoff() and guarded_case_handoff().

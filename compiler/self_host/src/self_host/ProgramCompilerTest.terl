@@ -24,5 +24,6 @@ missing_dependency(): Bool ->
     List[ModuleInterface](),
 ).valid.
 
+@test
 pub self_test(): Bool ->
     local_dependency() and missing_dependency().

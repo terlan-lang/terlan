@@ -32,4 +32,5 @@ authority_envelope(): Bool ->
         and String.contains(artifact, "token_count\t5\n")
         and String.contains(artifact, "\n--\nmodule\t0\t6\t").
 
+@test
 pub self_test(): Bool -> module_boundary_fixture() and deterministic_document() and authority_envelope().

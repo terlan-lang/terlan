@@ -40,5 +40,6 @@ negative_types(): Bool ->
         and TypeParser.parse("Atom[\"<\"]").valid
         and not TypeParser.parse("").valid.
 
+@test
 pub self_test(): Bool ->
     positive_types() and negative_types().

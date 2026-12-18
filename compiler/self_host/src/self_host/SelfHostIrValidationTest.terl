@@ -49,5 +49,6 @@ unresolved_parameter_is_rejected(): Bool ->
 explicit_dynamic_parameter_is_typed(): Bool ->
     SelfHostIrValidation.validate(module_with_parameter_type("Dynamic")).valid.
 
+@test
 pub self_test(): Bool ->
     unresolved_parameter_is_rejected() and explicit_dynamic_parameter_is_typed().

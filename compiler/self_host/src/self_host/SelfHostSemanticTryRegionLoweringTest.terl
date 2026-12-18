@@ -22,6 +22,7 @@ region(
 /**
  * Structured regions survive semantic lowering and both canonical JSON paths.
  */
+@test
 pub structured_try_region_reaches_abi_1_6_json(): Bool ->
     let protected = region("protected", [], "%protected", "Int");
     let success = region("success", [IrParameter("%value", "Int")], "%success", "Int");

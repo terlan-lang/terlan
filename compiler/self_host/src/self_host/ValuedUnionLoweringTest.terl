@@ -29,5 +29,6 @@ negative_valued_union(): Bool ->
         _ -> false
     }.
 
+@test
 pub self_test(): Bool -> positive_valued_union() and negative_valued_union().
 

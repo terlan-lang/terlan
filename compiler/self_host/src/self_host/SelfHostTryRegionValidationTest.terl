@@ -67,12 +67,14 @@ contains_code(values: List[IrDiagnostic], code: String): Bool ->
 /**
  * A complete role-correct structured try region is admitted.
  */
+@test
 pub valid_try_region_is_admitted(): Bool ->
     SelfHostIrValidation.validate(module_with_success_parameters([IrParameter("%value", "Int")])).valid.
 
 /**
  * Missing success value binding is rejected with a positive companion.
  */
+@test
 pub invalid_success_contract_is_rejected(): Bool ->
     let validation = SelfHostIrValidation.validate(module_with_success_parameters([]));
     valid_try_region_is_admitted()

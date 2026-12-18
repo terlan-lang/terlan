@@ -33,4 +33,5 @@ negative_metadata(): Bool ->
         _ -> false
     }.
 
+@test
 pub self_test(): Bool -> positive_metadata() and negative_metadata().

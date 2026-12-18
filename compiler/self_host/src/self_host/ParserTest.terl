@@ -50,6 +50,7 @@ positive_native_function_signature(): Bool ->
         );
     parsed.valid and declaration_classes(parsed.declarations) == [FunctionDeclaration].
 
+@test
 pub self_test(): Bool ->
     positive_surface()
         and positive_multiline_function_signature()

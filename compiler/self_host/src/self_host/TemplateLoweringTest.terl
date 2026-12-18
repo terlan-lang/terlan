@@ -25,4 +25,5 @@ negative_template(): Bool ->
     ));
     case lowered_module.declarations { [declaration] -> not TemplateLowering.lower(declaration).valid; _ -> false }.
 
+@test
 pub self_test(): Bool -> positive_template() and negative_template().
