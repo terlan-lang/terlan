@@ -4,7 +4,7 @@ use crate::self_host_ir::{
     BackendEnvelope, IrFunction, IrInstruction, IrRegion, IrStructField, IrTryRegion,
 };
 
-use super::adapter_error;
+use super::{adapter_cause, adapter_error, NativeIrResult};
 
 const MAX_SPECIALIZATIONS: usize = 4_096;
 
@@ -42,15 +42,15 @@ struct ProjectionRepairCatalogs<'a> {
 fn substitute_type(
     type_name: &str,
     substitutions: &BTreeMap<String, String>,
-) -> Result<String, String> {
+) -> NativeIrResult<String> {
     super::super::self_host_managed_layouts::substitute_type(type_name, substitutions)
-        .map_err(|error| adapter_error("generic-specialization", error.to_string()))
+        .map_err(|error| adapter_cause("generic-specialization", error))
 }
 
 fn substitute_region(
     region: &mut IrRegion,
     substitutions: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     for parameter in &mut region.parameters {
         parameter.type_name = substitute_type(&parameter.type_name, substitutions)?;
     }
@@ -66,7 +66,7 @@ fn substitute_region(
 fn substitute_try_region(
     region: &mut IrTryRegion,
     substitutions: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     substitute_region(&mut region.protected, substitutions)?;
     substitute_region(&mut region.success, substitutions)?;
     substitute_region(&mut region.failure, substitutions)?;
@@ -79,7 +79,7 @@ fn substitute_try_region(
 fn substitute_instruction(
     instruction: &mut IrInstruction,
     substitutions: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     instruction.type_name = substitute_type(&instruction.type_name, substitutions)?;
     for type_name in instruction.operand_types.iter_mut().flatten() {
         *type_name = substitute_type(type_name, substitutions)?;
@@ -96,17 +96,17 @@ fn substitute_instruction(
 fn canonicalize_type(
     type_name: &mut String,
     canonical: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     *type_name =
         super::super::self_host_managed_layouts::qualify_known_nominals(type_name, canonical)
-            .map_err(|error| adapter_error("type-canonicalization", error.to_string()))?;
+            .map_err(|error| adapter_cause("type-canonicalization", error))?;
     Ok(())
 }
 
 fn canonicalize_region(
     region: &mut IrRegion,
     canonical: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     for parameter in &mut region.parameters {
         canonicalize_type(&mut parameter.type_name, canonical)?;
     }
@@ -122,7 +122,7 @@ fn canonicalize_region(
 fn canonicalize_instruction(
     instruction: &mut IrInstruction,
     canonical: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     canonicalize_type(&mut instruction.type_name, canonical)?;
     for type_name in instruction.operand_types.iter_mut().flatten() {
         canonicalize_type(type_name, canonical)?;
@@ -144,7 +144,7 @@ fn canonicalize_instruction(
 fn canonicalize_application_types(
     envelopes: &mut [BackendEnvelope],
     canonical: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     for envelope in envelopes {
         for layout in &mut envelope.module.structs {
             for field in &mut layout.fields {
@@ -172,7 +172,7 @@ fn specialized_function(
     template: &IrFunction,
     name: String,
     substitutions: &BTreeMap<String, String>,
-) -> Result<IrFunction, String> {
+) -> NativeIrResult<IrFunction> {
     let mut function = template.clone();
     function.name = name;
     function.type_parameters.clear();
@@ -213,7 +213,7 @@ fn call_parts(
     }
 }
 
-fn call_argument_types(instruction: &IrInstruction, start: usize) -> Result<Vec<String>, String> {
+fn call_argument_types(instruction: &IrInstruction, start: usize) -> NativeIrResult<Vec<String>> {
     if instruction.operands.len() < start || instruction.operand_types.len() < start {
         return Err(adapter_error(
             "generic-specialization",
@@ -241,7 +241,7 @@ fn bindings(
     argument_types: &[String],
     result_type: &str,
     known_nominals: &BTreeSet<String>,
-) -> Result<Option<BTreeMap<String, String>>, String> {
+) -> NativeIrResult<Option<BTreeMap<String, String>>> {
     if argument_types.len() != template.parameters.len() {
         return Err(adapter_error(
             "generic-specialization",
@@ -269,7 +269,7 @@ fn bindings(
                 &actual,
                 known_nominals,
             )
-            .map_err(|error| adapter_error("generic-specialization", error.to_string()))?
+            .map_err(|error| adapter_cause("generic-specialization", error))?
             {
                 continue;
             }
@@ -295,7 +295,7 @@ fn bindings(
             &actual,
             known_nominals,
         )
-        .map_err(|error| adapter_error("generic-specialization", error.to_string()))?
+        .map_err(|error| adapter_cause("generic-specialization", error))?
             && super::super::self_host_managed_layouts::unify_type(
                 &template.return_type,
                 &actual,
@@ -321,7 +321,7 @@ fn bindings(
             value,
             known_nominals,
         )
-        .map_err(|error| adapter_error("generic-specialization", error.to_string()))?
+        .map_err(|error| adapter_cause("generic-specialization", error))?
         {
             return Err(adapter_error(
                 "generic-specialization",
@@ -340,7 +340,7 @@ fn rewrite_call(
     known_nominals: &BTreeSet<String>,
     specializations: &mut HashMap<SpecializationIdentity, String>,
     generated: &mut Vec<(usize, IrFunction)>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     let Some((module, name, argument_start)) = call_parts(instruction, current_module) else {
         return Ok(());
     };
@@ -352,7 +352,7 @@ fn rewrite_call(
         "call-local" | "call-local-mut-receiver"
     ) && !callables.contains(&local_identity);
     type ResolvedSpecialization =
-        Result<Option<(FunctionIdentity, BTreeMap<String, String>)>, String>;
+        NativeIrResult<Option<(FunctionIdentity, BTreeMap<String, String>)>>;
     let resolve = |identity: &FunctionIdentity, template: &Template| -> ResolvedSpecialization {
         bindings(
             &template.function,
@@ -361,10 +361,10 @@ fn rewrite_call(
             known_nominals,
         )
         .map_err(|error| {
-            format!(
-                "{error}; caller module `{current_module}`, result {:?}, operands {:?}",
+            error.with_context(format!(
+                "caller module `{current_module}`, result {:?}, operands {:?}",
                 instruction.result, instruction.operands
-            )
+            ))
         })
         .map(|values| values.map(|values| (identity.clone(), values)))
     };
@@ -555,7 +555,7 @@ fn rewrite_region_calls(
     known_nominals: &BTreeSet<String>,
     specializations: &mut HashMap<SpecializationIdentity, String>,
     generated: &mut Vec<(usize, IrFunction)>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     for block in &mut region.blocks {
         for instruction in &mut block.instructions {
             rewrite_instruction_calls(
@@ -580,7 +580,7 @@ fn rewrite_instruction_calls(
     known_nominals: &BTreeSet<String>,
     specializations: &mut HashMap<SpecializationIdentity, String>,
     generated: &mut Vec<(usize, IrFunction)>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     rewrite_call(
         instruction,
         current_module,
@@ -642,7 +642,7 @@ pub(super) fn specialize_application(
     envelopes: &[BackendEnvelope],
     variant_nominals: &BTreeMap<String, String>,
     variants: Option<&crate::self_host_variant_ir::VariantCatalog>,
-) -> Result<Vec<BackendEnvelope>, String> {
+) -> NativeIrResult<Vec<BackendEnvelope>> {
     let mut known_nominals = BTreeSet::new();
     let mut canonical_nominals = variant_nominals.clone();
     let mut ambiguous_nominals = BTreeSet::new();
@@ -701,14 +701,14 @@ pub(super) fn specialize_application(
                     &canonical_closed_nominals,
                     &mut inferred,
                 )
-                .map_err(|error| adapter_error("generic-specialization", error.to_string()))?;
+                .map_err(|error| adapter_cause("generic-specialization", error))?;
             }
             super::super::self_host_managed_layouts::open_type_parameters_with_nominals(
                 &function.return_type,
                 &canonical_closed_nominals,
                 &mut inferred,
             )
-            .map_err(|error| adapter_error("generic-specialization", error.to_string()))?;
+            .map_err(|error| adapter_cause("generic-specialization", error))?;
             function.type_parameters = inferred.into_iter().collect();
         }
         for layout in &mut envelope.module.structs {
@@ -723,7 +723,7 @@ pub(super) fn specialize_application(
                         &canonical_closed_nominals,
                         &mut inferred,
                     )
-                    .map_err(|error| adapter_error("generic-specialization", error.to_string()))?;
+                    .map_err(|error| adapter_cause("generic-specialization", error))?;
                 }
             }
             layout.type_parameters = inferred.into_iter().collect();

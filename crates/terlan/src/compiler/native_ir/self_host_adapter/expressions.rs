@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn map_type_arguments(type_name: &str) -> Result<(&str, &str), String> {
+pub(super) fn map_type_arguments(type_name: &str) -> NativeIrResult<(&str, &str)> {
     let source = type_name.trim();
     let opening = source
         .find('[')
@@ -39,7 +39,7 @@ pub(super) fn map_type_arguments(type_name: &str) -> Result<(&str, &str), String
     ))
 }
 
-pub(in crate::compiler::native_ir) fn decoded_string_literal(text: &str) -> Result<String, String> {
+pub(in crate::compiler::native_ir) fn decoded_string_literal(text: &str) -> NativeIrResult<String> {
     if !text.starts_with('"') {
         return Ok(text.to_owned());
     }
@@ -72,7 +72,7 @@ pub(in crate::compiler::native_ir) fn decoded_string_literal(text: &str) -> Resu
 pub(super) fn map_construct_expr(
     instruction: &IrInstruction,
     values: &ValueCatalog,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     if !instruction.operands.len().is_multiple_of(2) {
         return Err(adapter_error(
             "map_construct",
@@ -129,14 +129,14 @@ pub(super) fn map_construct_expr(
 pub(super) fn value_operand(
     name: &str,
     values: &ValueCatalog,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     values
         .get(name)
         .map(|(index, value_type)| (NativeExpr::Param(*index), *value_type))
         .ok_or_else(|| adapter_error("operand", format!("value `{name}` has no producer")))
 }
 
-pub(super) fn one_operand(instruction: &IrInstruction) -> Result<&str, String> {
+pub(super) fn one_operand(instruction: &IrInstruction) -> NativeIrResult<&str> {
     match instruction.operands.as_slice() {
         [operand] => Ok(operand),
         _ => Err(adapter_error(
@@ -149,7 +149,7 @@ pub(super) fn one_operand(instruction: &IrInstruction) -> Result<&str, String> {
     }
 }
 
-pub(super) fn two_operands(instruction: &IrInstruction) -> Result<(&str, &str), String> {
+pub(super) fn two_operands(instruction: &IrInstruction) -> NativeIrResult<(&str, &str)> {
     match instruction.operands.as_slice() {
         [left, right] => Ok((left, right)),
         _ => Err(adapter_error(
@@ -166,20 +166,21 @@ pub(super) fn literal(
     instruction: &IrInstruction,
     result_type: NativeType,
     atoms: &mut Vec<String>,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let text = one_operand(instruction)?;
     match result_type {
         NativeType::Unit if text == "Unit" || text == "unit" || text == "()" => {
             Ok(NativeExpr::Unit)
         }
-        NativeType::Int => text
-            .parse::<i64>()
-            .map(NativeExpr::Int)
-            .map_err(|_| adapter_error("literal", format!("invalid Int literal `{text}`"))),
+        NativeType::Int => text.parse::<i64>().map(NativeExpr::Int).map_err(|error| {
+            adapter_context("literal", format!("invalid Int literal `{text}`"), error)
+        }),
         NativeType::Float => text
             .parse::<f64>()
             .map(|value| NativeExpr::Float(value.to_bits()))
-            .map_err(|_| adapter_error("literal", format!("invalid Float literal `{text}`"))),
+            .map_err(|error| {
+                adapter_context("literal", format!("invalid Float literal `{text}`"), error)
+            }),
         NativeType::Bool if text == "true" => Ok(NativeExpr::Bool(true)),
         NativeType::Bool if text == "false" => Ok(NativeExpr::Bool(false)),
         NativeType::Atom => {
@@ -193,7 +194,7 @@ pub(super) fn literal(
                 crate::runtime::native_image::managed::encode_string_literal(
                     &decoded_string_literal(text)?,
                 )
-                .map_err(|error| adapter_error("literal", error.to_string()))?,
+                .map_err(|error| adapter_cause("literal", error))?,
             ),
         }),
         NativeType::BytesRef | NativeType::BinaryRef => Err(adapter_error(
@@ -233,7 +234,7 @@ pub(super) fn select_expression(
     instruction: &IrInstruction,
     result_type: NativeType,
     values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let [condition_name, selected_name, fallback_name] = instruction.operands.as_slice() else {
         return Err(adapter_error(
             "select",
@@ -262,7 +263,7 @@ pub(super) fn binary_expression(
     operator: NativeBinaryOperator,
     result_type: NativeType,
     values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let (left_name, right_name) = two_operands(instruction)?;
     let (left, left_type) = value_operand(left_name, values)?;
     let (right, right_type) = value_operand(right_name, values)?;
@@ -361,7 +362,7 @@ pub(super) fn local_call(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let (callee, arguments) = instruction
         .operands
         .split_first()
@@ -389,7 +390,7 @@ pub(super) fn local_call(
 pub(super) fn empty_collection_call(
     instruction: &IrInstruction,
     values: &ValueCatalog,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     let constructor = instruction
         .type_name
         .split_once('[')
@@ -438,7 +439,7 @@ pub(super) fn invoke_call(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let target = functions
         .get(&(module_name.to_owned(), callee.to_owned(), arguments.len()))
         .ok_or_else(|| {
@@ -493,7 +494,7 @@ pub(super) fn imported_call(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
         [module_name, callee, arguments @ ..] => {
             if module_name.rsplit('.').next() == Some("Bytes") && callee == "from_list" {
@@ -546,7 +547,7 @@ pub(super) fn bytes_from_list_call(
     arguments: &[String],
     result_type: NativeType,
     values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let [values_name] = arguments else {
         return Err(adapter_error(
             "bytes_from_list",
@@ -604,7 +605,7 @@ fn map_from_entry_list_call(
     arguments: &[String],
     result_type: NativeType,
     values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let [entries_name] = arguments else {
         return Err(adapter_error(
             "map_from_entries",
@@ -680,7 +681,7 @@ pub(super) fn local_mutable_call(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
         [callee, _place, arguments @ ..] => invoke_mutable_call(
             module_name,
@@ -703,7 +704,7 @@ pub(super) fn imported_mutable_call(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
         [module_name, callee, _place, arguments @ ..] => {
             let module_name = resolve_import_mutable_module(
@@ -738,7 +739,7 @@ fn invoke_mutable_call(
     receiver_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let target = functions
         .get(&(module_name.to_owned(), callee.to_owned(), arguments.len()))
         .ok_or_else(|| {
@@ -807,7 +808,7 @@ fn resolve_import_mutable_module(
     receiver_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<String, String> {
+) -> NativeIrResult<String> {
     let argument_types = arguments
         .iter()
         .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
@@ -889,7 +890,7 @@ fn resolve_import_module(
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<String, String> {
+) -> NativeIrResult<String> {
     let argument_types = arguments
         .iter()
         .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))

@@ -44,6 +44,23 @@ impl PartialEq for BoundaryError {
 impl Eq for BoundaryError {}
 
 impl BoundaryError {
+    /// Creates a diagnostic with a known code before it is rendered for the CLI.
+    pub fn diagnostic(
+        domain: ErrorDomain,
+        code: impl Into<String>,
+        operation: &'static str,
+        message: impl fmt::Display,
+    ) -> Self {
+        let code = code.into();
+        Self {
+            domain,
+            context: format!("error[{code}]: {message}"),
+            code,
+            operation,
+            source: None,
+        }
+    }
+
     /// Creates a structured failure from an already-rendered Terlan diagnostic.
     pub fn message(
         domain: ErrorDomain,
@@ -60,6 +77,15 @@ impl BoundaryError {
             context,
             source: None,
         }
+    }
+
+    /// Attaches the original cause to a diagnostic at the wrapping boundary.
+    pub fn with_source<E>(mut self, source: E) -> Self
+    where
+        E: Error + Send + Sync + 'static,
+    {
+        self.source = Some(Box::new(source));
+        self
     }
 
     /// Creates a structured failure while preserving its concrete source.

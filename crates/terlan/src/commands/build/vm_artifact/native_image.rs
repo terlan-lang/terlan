@@ -126,6 +126,38 @@ pub(super) struct RootedNativeApplicationInput<'a> {
     pub(super) incremental: bool,
 }
 
+#[cfg(feature = "native-codegen")]
+use crate::self_host_native_backend::NativeBackendError;
+
+#[cfg(feature = "native-codegen")]
+impl From<BuildOneError> for NativeBackendError {
+    fn from(error: BuildOneError) -> Self {
+        let diagnostic = terlan_runtime_abi::BoundaryError::message(
+            terlan_runtime_abi::ErrorDomain::NativeImageAdmission,
+            "publish self-hosted native image",
+            error.to_string(),
+        );
+        diagnostic.with_source(error).into()
+    }
+}
+
+#[cfg(feature = "native-codegen")]
+fn image_io_error(
+    code: &'static str,
+    action: &str,
+    path: &Path,
+    error: std::io::Error,
+) -> NativeBackendError {
+    terlan_runtime_abi::BoundaryError::sourced(
+        terlan_runtime_abi::ErrorDomain::NativeImageAdmission,
+        code,
+        "publish self-hosted native image",
+        format!("error[{code}]: {action} `{}`: {error}", path.display()),
+        error,
+    )
+    .into()
+}
+
 /// Publishes an admitted self-hosted ABI closure as a sealed VM native image.
 ///
 /// This deliberately shares the ordinary native-image descriptor, linker,
@@ -135,7 +167,7 @@ pub(super) struct RootedNativeApplicationInput<'a> {
 pub(crate) fn publish_self_hosted_application_image(
     output: &Path,
     envelopes: &[crate::self_host_ir::BackendEnvelope],
-) -> Result<(), String> {
+) -> Result<(), NativeBackendError> {
     let natives = crate::compiler::native_ir::lower_self_hosted_application(envelopes)?;
     publish_self_hosted_native_modules(output, natives)
 }
@@ -146,7 +178,7 @@ pub(crate) fn publish_self_hosted_typed_application_image(
     output: &Path,
     envelopes: &[crate::self_host_ir::BackendEnvelope],
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<(), String> {
+) -> Result<(), NativeBackendError> {
     let natives =
         crate::compiler::native_ir::lower_self_hosted_typed_application(envelopes, variants)?;
     publish_self_hosted_native_modules(output, natives)
@@ -159,7 +191,7 @@ pub(crate) fn publish_self_hosted_typed_actor_application_image(
     envelopes: &[crate::self_host_ir::BackendEnvelope],
     plans: Vec<crate::self_host_actor_ir::RuntimeActorPlan>,
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<(), String> {
+) -> Result<(), NativeBackendError> {
     let natives = crate::compiler::native_ir::lower_self_hosted_typed_actor_application(
         envelopes, plans, variants,
     )?;
@@ -170,21 +202,23 @@ pub(crate) fn publish_self_hosted_typed_actor_application_image(
 fn publish_self_hosted_native_modules(
     output: &Path,
     natives: Vec<NativeModule>,
-) -> Result<(), String> {
+) -> Result<(), NativeBackendError> {
     if natives.is_empty() {
-        return Err("error[self-host.native-image.empty]: no modules were provided".to_string());
+        return Err("error[self-host.native-image.empty]: no modules were provided".into());
     }
-    validate_export_id_uniqueness(&natives).map_err(|error| error.to_string())?;
+    validate_export_id_uniqueness(&natives)?;
 
     let parent = output.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|error| {
-        format!(
-            "error[self-host.native-image.output]: cannot create `{}`: {error}",
-            parent.display()
+        image_io_error(
+            "self-host.native-image.output",
+            "cannot create",
+            parent,
+            error,
         )
     })?;
-    let target = host_tvm_target().map_err(|error| error.to_string())?;
-    let linker_policy = native_linker_policy().map_err(|error| error.to_string())?;
+    let target = host_tvm_target()?;
+    let linker_policy = native_linker_policy()?;
     let package = natives[0]
         .name
         .split('.')
@@ -235,12 +269,13 @@ fn publish_self_hosted_native_modules(
             &application_identity,
             &natives,
             NativeCodegenPolicy::Development,
-        )
-        .map_err(|error| error.to_string())?;
+        )?;
         fs::write(&object_path, &object).map_err(|error| {
-            format!(
-                "error[self-host.native-image.object]: cannot write `{}`: {error}",
-                object_path.display()
+            image_io_error(
+                "self-host.native-image.object",
+                "cannot write",
+                &object_path,
+                error,
             )
         })?;
         let descriptor = native_application_image_descriptor(
@@ -248,14 +283,14 @@ fn publish_self_hosted_native_modules(
             &package,
             &natives,
             &input_sha256,
-        )
-        .map_err(|error| error.to_string())?;
-        let descriptor_object = descriptor_object_for_native_with_debug(&object, &descriptor, &[])
-            .map_err(|error| error.to_string())?;
+        )?;
+        let descriptor_object = descriptor_object_for_native_with_debug(&object, &descriptor, &[])?;
         fs::write(&descriptor_path, descriptor_object).map_err(|error| {
-            format!(
-                "error[self-host.native-image.descriptor]: cannot write `{}`: {error}",
-                descriptor_path.display()
+            image_io_error(
+                "self-host.native-image.descriptor",
+                "cannot write",
+                &descriptor_path,
+                error,
             )
         })?;
         link_native_image(
@@ -266,17 +301,19 @@ fn publish_self_hosted_native_modules(
             linker_policy,
             NativeCodegenPolicy::Development,
             &input_sha256,
-        )
-        .map_err(|error| error.to_string())?;
+        )?;
         let mut image = fs::read(&linked_path).map_err(|error| {
-            format!(
-                "error[self-host.native-image.read]: cannot read `{}`: {error}",
-                linked_path.display()
+            image_io_error(
+                "self-host.native-image.read",
+                "cannot read",
+                &linked_path,
+                error,
             )
         })?;
-        let sealed = seal_tvm_image(&mut image, &descriptor).map_err(|error| error.to_string())?;
-        inspect_tvm_image(&image, &sealed.target.triple).map_err(|error| error.to_string())?;
-        native_cache::publish_file(output, &image).map_err(|error| error.to_string())
+        let sealed = seal_tvm_image(&mut image, &descriptor)?;
+        inspect_tvm_image(&image, &sealed.target.triple)?;
+        native_cache::publish_file(output, &image)?;
+        Ok(())
     })();
 
     let _ = fs::remove_file(object_path);

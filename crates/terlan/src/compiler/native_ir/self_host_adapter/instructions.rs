@@ -4,7 +4,7 @@ fn instantiated_struct_field_type(
     constructor: &str,
     concrete_type: &str,
     field: &LocalStructField,
-) -> Result<String, String> {
+) -> NativeIrResult<String> {
     if field.type_parameters.is_empty() {
         return Ok(field.type_name.clone());
     }
@@ -17,20 +17,21 @@ fn instantiated_struct_field_type(
         &mut substitutions,
     )
     .map_err(|error| {
-        adapter_error(
+        adapter_context(
             "struct_field",
             format!("cannot instantiate `{template}` as `{concrete_type}`: {error}"),
+            error,
         )
     })?;
     super::super::self_host_managed_layouts::substitute_type(&field.type_name, &substitutions)
-        .map_err(|error| adapter_error("struct_field", error.to_string()))
+        .map_err(|error| adapter_cause("struct_field", error))
 }
 
 fn resolved_struct_source(
     declared_source: &str,
     source_type: NativeType,
     functions: &FunctionCatalog,
-) -> Result<Option<(String, String)>, String> {
+) -> NativeIrResult<Option<(String, String)>> {
     let (constructor, suffix) = declared_source.find('[').map_or_else(
         || (declared_source.trim(), ""),
         |opening| {
@@ -80,7 +81,7 @@ pub(super) fn instruction_expression(
     values: &ValueCatalog,
     functions: &FunctionCatalog,
     atoms: &mut Vec<String>,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     if instruction.opcode == "try-region" {
         return try_region_expression(instruction, module_name, values, functions, atoms);
     }
@@ -94,8 +95,7 @@ pub(super) fn instruction_expression(
             subject_type,
             functions.variants.as_ref(),
             Some(&functions.structs),
-        )
-        .map_err(String::from);
+        );
     }
     if matches!(
         instruction.opcode.as_str(),
@@ -128,7 +128,7 @@ pub(super) fn instruction_expression(
     if instruction.opcode == "move" {
         let (value, value_type) = value_operand(one_operand(instruction)?, values)?;
         match super::super::self_host_managed_layouts::native_type(&instruction.type_name)
-            .map_err(|error| adapter_error("move", error.to_string()))?
+            .map_err(|error| adapter_cause("move", error))?
         {
             Some(declared_type) if declared_type != value_type => {
                 return Err(adapter_error("move", "move changes the source value type"));
@@ -147,7 +147,7 @@ pub(super) fn instruction_expression(
         return Ok((value, value_type));
     }
     let result_type = native_type(&instruction.type_name).map_err(|error| {
-        adapter_error(
+        adapter_context(
             "instruction-type",
             format!(
                 "opcode `{}` result `{}` projects `{}`: {error}",
@@ -155,6 +155,7 @@ pub(super) fn instruction_expression(
                 instruction.result.as_deref().unwrap_or("<none>"),
                 instruction.type_name,
             ),
+            error,
         )
     })?;
     if instruction.opcode == "load-literal"
@@ -222,16 +223,14 @@ pub(super) fn instruction_expression(
                 source_type,
                 result_type,
                 field.index,
-            )
-            .map_err(String::from);
+            );
         }
         return super::super::self_host_managed_layouts::map_field_expr(
             instruction,
             source,
             source_type,
             result_type,
-        )
-        .map_err(String::from);
+        );
     }
     if instruction.opcode == "update-struct-field" {
         let [source_name, field_name, replacement_name] = instruction.operands.as_slice() else {
@@ -270,8 +269,7 @@ pub(super) fn instruction_expression(
             result_type,
             field.index,
             &field.type_name,
-        )
-        .map_err(String::from);
+        );
     }
     if instruction.opcode == "put-map" {
         return map_construct_expr(instruction, values);

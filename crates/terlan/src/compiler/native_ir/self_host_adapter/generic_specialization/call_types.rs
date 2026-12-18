@@ -115,7 +115,7 @@ pub(super) fn repair_declared_call_type(
     signatures: &HashMap<FunctionIdentity, CallableSignature>,
     known_nominals: &BTreeSet<String>,
     corrected: &mut HashMap<String, String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     let Some((identity, argument_offset, _arguments)) = call_identity(instruction, current_module)
     else {
         return Ok(false);
@@ -149,7 +149,7 @@ pub(super) fn repair_declared_call_type(
             expected_result,
             known_nominals,
         )
-        .map_err(|error| adapter_error("projection-repair", error.to_string()))?
+        .map_err(|error| adapter_cause("projection-repair", error))?
             && crate::compiler::native_ir::self_host_managed_layouts::unify_type(
                 &signature.result,
                 expected_result,
@@ -431,7 +431,7 @@ pub(super) fn repair_equality_projection_type(
     instruction: &mut IrInstruction,
     corrected: &mut HashMap<String, String>,
     known_nominals: &BTreeSet<String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     if !matches!(
         instruction.opcode.as_str(),
         "equal" | "equal-exact" | "binary-==" | "not-equal-exact" | "binary-!="

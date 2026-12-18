@@ -42,6 +42,8 @@ use crate::self_host_ir::{IrParameter, IrTerminator};
 use super::function_lowering::{NativeContinuation, NativeFunction, NativeModule};
 use super::identity::stable_export_id;
 use super::model::{NativeBinaryOperator, NativeExpr, NativeTransitionOperation, NativeType};
+use super::{NativeIrError, NativeIrResult};
+use terlan_runtime_abi::{BoundaryError, ErrorDomain};
 
 type ValueCatalog = HashMap<String, (usize, NativeType)>;
 
@@ -99,11 +101,30 @@ const MAX_CFG_EXPANSIONS: usize = 4_000_000;
 const MAX_INSTRUCTION_OPERANDS: usize = 65_536;
 const MAX_IDENTITY_BYTES: usize = 4_096;
 
-fn adapter_error(context: &str, message: impl AsRef<str>) -> String {
-    format!(
-        "error[self-host.native-adapter.{context}]: {}",
-        message.as_ref()
-    )
+const ADAPT: &str = "lower self-hosted ABI-1 to NativeIR";
+
+fn adapter_error(context: &str, message: impl std::fmt::Display) -> NativeIrError {
+    NativeIrError(BoundaryError::diagnostic(
+        ErrorDomain::NativeIrEmission,
+        format!("self-host.native-adapter.{context}"),
+        ADAPT,
+        message,
+    ))
+}
+
+fn adapter_cause(
+    context: &str,
+    error: impl std::error::Error + Send + Sync + 'static,
+) -> NativeIrError {
+    adapter_context(context, error.to_string(), error)
+}
+
+fn adapter_context(
+    context: &str,
+    message: impl std::fmt::Display,
+    error: impl std::error::Error + Send + Sync + 'static,
+) -> NativeIrError {
+    NativeIrError(adapter_error(context, message).0.with_source(error))
 }
 
 #[path = "self_host_adapter/type_parsing.rs"]
@@ -131,7 +152,7 @@ fn call_instruction(opcode: &str) -> bool {
 fn validate_actor_sites(
     function: &IrFunction,
     actor_sites: &[super::self_host_actor_adapter::NativeActorSuspensionSite],
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     let calls = function
         .blocks
         .iter()
@@ -234,7 +255,7 @@ fn lower_function(
     function: &IrFunction,
     functions: &FunctionCatalog,
     atoms: &mut Vec<String>,
-) -> Result<NativeFunction, String> {
+) -> NativeIrResult<NativeFunction> {
     lower_function_with_actor_sites(module_name, function, functions, &[], atoms)
 }
 
@@ -242,7 +263,7 @@ fn lower_function(
 ///
 /// Every unsupported representation or control-flow feature is rejected rather
 /// than reconstructed through the Rust source frontend.
-fn validate_envelope(envelope: &BackendEnvelope) -> Result<(), String> {
+fn validate_envelope(envelope: &BackendEnvelope) -> NativeIrResult<()> {
     if envelope.abi_major != 1 || envelope.abi_minor > ABI_MINOR {
         return Err(adapter_error(
             "abi",
@@ -333,7 +354,7 @@ fn validate_envelope(envelope: &BackendEnvelope) -> Result<(), String> {
     Ok(())
 }
 
-fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog, String> {
+fn application_catalog(envelopes: &[BackendEnvelope]) -> NativeIrResult<FunctionCatalog> {
     if envelopes.len() > MAX_APPLICATION_MODULES {
         return Err(adapter_error(
             "resource",
@@ -408,23 +429,25 @@ fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog,
                 .iter()
                 .map(|parameter| {
                     native_type(&parameter.type_name).map_err(|error| {
-                        adapter_error(
+                        adapter_context(
                             "function-signature",
                             format!(
                                 "{}.{}/{} parameter `{}`: {error}",
                                 envelope.module.name, function.name, function.arity, parameter.name
                             ),
+                            error.0,
                         )
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             let result = native_type(&function.return_type).map_err(|error| {
-                adapter_error(
+                adapter_context(
                     "function-signature",
                     format!(
                         "{}.{}/{} result: {error}",
                         envelope.module.name, function.name, function.arity
                     ),
+                    error.0,
                 )
             })?;
             let key = (
@@ -461,7 +484,7 @@ fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog,
 fn lower_native_capability(
     module_name: &str,
     function: &IrFunction,
-) -> Result<(NativeFunction, NativeContinuation), String> {
+) -> NativeIrResult<(NativeFunction, NativeContinuation)> {
     let operation = function.native_symbol.as_deref().ok_or_else(|| {
         adapter_error(
             "native-operation",
@@ -508,7 +531,7 @@ fn lower_native_capability(
     arguments.push(NativeExpr::ManagedLiteral {
         encoded: Arc::from(
             encode_binary_literal(operation.as_bytes())
-                .map_err(|error| adapter_error("native-operation", error.to_string()))?,
+                .map_err(|error| adapter_cause("native-operation", error))?,
         ),
     });
     arguments.push(NativeExpr::Int(function.arity as i64));
@@ -551,7 +574,7 @@ fn lower_native_capability(
 fn lower_legacy_intrinsic(
     module_name: &str,
     function: &IrFunction,
-) -> Result<NativeFunction, String> {
+) -> NativeIrResult<NativeFunction> {
     let symbol = function
         .native_symbol
         .as_deref()
@@ -581,7 +604,7 @@ fn lower_legacy_intrinsic(
             })
             .ok_or_else(|| adapter_error("intrinsic", "legacy List intrinsic has no List layout"))
     };
-    let operation = |encoded: Vec<u8>, arity: usize| -> Result<NativeExpr, String> {
+    let operation = |encoded: Vec<u8>, arity: usize| -> NativeIrResult<NativeExpr> {
         if params.len() != arity {
             return Err(adapter_error(
                 "intrinsic",
@@ -660,50 +683,34 @@ fn lower_legacy_intrinsic(
 fn lower_module(
     envelope: &BackendEnvelope,
     identities: &FunctionCatalog,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     let mut atoms = Vec::new();
     let mut functions = Vec::with_capacity(envelope.module.functions.len());
     let mut continuations = Vec::new();
     for function in &envelope.module.functions {
-        let lowered = if function
-            .native_symbol
-            .as_deref()
-            .is_some_and(|symbol| symbol.starts_with("terlan_native_"))
-        {
-            lower_legacy_intrinsic(&envelope.module.name, function).map_err(|error| {
-                adapter_error(
-                    "function-lowering",
-                    format!(
-                        "{}.{}/{}: {error}",
-                        envelope.module.name, function.name, function.arity
-                    ),
-                )
-            })?
-        } else if function.native_symbol.is_some() {
-            let (native, continuation) = lower_native_capability(&envelope.module.name, function)
-                .map_err(|error| {
-                adapter_error(
-                    "function-lowering",
-                    format!(
-                        "{}.{}/{}: {error}",
-                        envelope.module.name, function.name, function.arity
-                    ),
-                )
-            })?;
-            continuations.push(continuation);
-            native
-        } else {
-            lower_function(&envelope.module.name, function, identities, &mut atoms).map_err(
-                |error| {
-                    adapter_error(
-                        "function-lowering",
-                        format!(
-                            "{}.{}/{}: {error}",
-                            envelope.module.name, function.name, function.arity
-                        ),
-                    )
-                },
-            )?
+        let lowering_error = |error: NativeIrError| {
+            adapter_context(
+                "function-lowering",
+                format!(
+                    "{}.{}/{}: {error}",
+                    envelope.module.name, function.name, function.arity
+                ),
+                error.0,
+            )
+        };
+        let lowered = match function.native_symbol.as_deref() {
+            Some(symbol) if symbol.starts_with("terlan_native_") => {
+                lower_legacy_intrinsic(&envelope.module.name, function).map_err(lowering_error)?
+            }
+            Some(_) => {
+                let (native, continuation) =
+                    lower_native_capability(&envelope.module.name, function)
+                        .map_err(lowering_error)?;
+                continuations.push(continuation);
+                native
+            }
+            None => lower_function(&envelope.module.name, function, identities, &mut atoms)
+                .map_err(lowering_error)?,
         };
         functions.push(lowered);
     }
@@ -727,7 +734,7 @@ fn lower_actor_continuation_body(
     continuation: &crate::self_host_actor_ir::RuntimeActorContinuation,
     actor_sites: &[super::self_host_actor_adapter::NativeActorSuspensionSite],
     atoms: &mut Vec<String>,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let function = envelope
         .module
         .functions
@@ -801,7 +808,7 @@ fn lower_self_hosted_actor_envelope_with_catalog(
     envelope: &BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
     identities: &FunctionCatalog,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     let mut module = lower_module(envelope, identities)?;
     let actor = super::self_host_actor_adapter::materialize_actor_plan(
         plan,
@@ -846,7 +853,7 @@ fn lower_self_hosted_actor_envelope_with_variants(
     envelope: &BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
     variants: Option<crate::self_host_variant_ir::VariantCatalog>,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     let mut identities = application_catalog(std::slice::from_ref(envelope))?;
     identities.variants = variants;
     lower_self_hosted_actor_envelope_with_catalog(envelope, plan, &identities)
@@ -855,7 +862,7 @@ fn lower_self_hosted_actor_envelope_with_variants(
 pub(crate) fn lower_self_hosted_actor_envelope(
     envelope: &BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     lower_self_hosted_actor_envelope_with_variants(envelope, plan, None)
 }
 
@@ -863,21 +870,21 @@ pub(crate) fn lower_self_hosted_typed_actor_envelope(
     envelope: &BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     lower_self_hosted_actor_envelope_with_variants(envelope, plan, Some(variants))
 }
 
 /// Converts an ordered ABI-1 module closure into one globally indexed NativeIR application.
 pub(crate) fn lower_self_hosted_application(
     envelopes: &[BackendEnvelope],
-) -> Result<Vec<NativeModule>, String> {
+) -> NativeIrResult<Vec<NativeModule>> {
     lower_self_hosted_application_with_variants(envelopes, None)
 }
 
 fn lower_self_hosted_application_with_variants(
     envelopes: &[BackendEnvelope],
     variants: Option<crate::self_host_variant_ir::VariantCatalog>,
-) -> Result<Vec<NativeModule>, String> {
+) -> NativeIrResult<Vec<NativeModule>> {
     if envelopes.is_empty() {
         return Err(adapter_error(
             "application",
@@ -904,7 +911,7 @@ fn lower_self_hosted_application_with_variants(
 pub(crate) fn lower_self_hosted_typed_application(
     envelopes: &[BackendEnvelope],
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<Vec<NativeModule>, String> {
+) -> NativeIrResult<Vec<NativeModule>> {
     lower_self_hosted_application_with_variants(envelopes, Some(variants))
 }
 
@@ -913,7 +920,7 @@ pub(crate) fn lower_self_hosted_typed_actor_application(
     envelopes: &[BackendEnvelope],
     plans: Vec<crate::self_host_actor_ir::RuntimeActorPlan>,
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<Vec<NativeModule>, String> {
+) -> NativeIrResult<Vec<NativeModule>> {
     if envelopes.is_empty() {
         return Err(adapter_error(
             "typed-actor-application",
@@ -944,7 +951,7 @@ pub(crate) fn lower_self_hosted_typed_actor_application(
 /// Converts one admitted ABI-1 module into the existing Cranelift-facing NativeIR.
 pub(crate) fn lower_self_hosted_envelope(
     envelope: &BackendEnvelope,
-) -> Result<NativeModule, String> {
+) -> NativeIrResult<NativeModule> {
     lower_self_hosted_application(std::slice::from_ref(envelope))
         .map(|mut modules| modules.remove(0))
 }

@@ -44,7 +44,7 @@ fn split_function_parameters(source: &str) -> Result<Vec<&str>, FunctionParamete
     Ok(values)
 }
 
-fn native_function_type(type_name: &str) -> Result<Option<NativeType>, String> {
+fn native_function_type(type_name: &str) -> NativeIrResult<Option<NativeType>> {
     let source = type_name.trim();
     let Some(arrow) = super::super::top_level_arrow(source) else {
         return Ok(None);
@@ -71,7 +71,7 @@ fn native_function_type(type_name: &str) -> Result<Option<NativeType>, String> {
     Ok(Some(closure_type(&parameters, native_type(result)?)?))
 }
 
-pub(super) fn native_type(type_name: &str) -> Result<NativeType, String> {
+pub(super) fn native_type(type_name: &str) -> NativeIrResult<NativeType> {
     if let Some(native) = native_function_type(type_name)? {
         return Ok(native);
     }

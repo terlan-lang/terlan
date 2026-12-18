@@ -3,7 +3,7 @@ use super::*;
 pub(in crate::compiler::native_ir::self_host_adapter) fn managed_instruction_operands(
     instruction: &IrInstruction,
     values: &ValueCatalog,
-) -> Result<Option<Vec<NativeExpr>>, String> {
+) -> NativeIrResult<Option<Vec<NativeExpr>>> {
     if !matches!(
         instruction.opcode.as_str(),
         "put-array"
@@ -81,7 +81,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn managed_instruction_ope
 pub(in crate::compiler::native_ir::self_host_adapter) fn closure_type(
     parameters: &[NativeType],
     result: NativeType,
-) -> Result<NativeType, String> {
+) -> NativeIrResult<NativeType> {
     let parameters = parameters
         .iter()
         .copied()
@@ -89,7 +89,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn closure_type(
         .collect::<Vec<_>>();
     ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result.boundary_type()])
         .map(NativeType::ManagedRef)
-        .map_err(|error| adapter_error("closure_signature", error.to_string()))
+        .map_err(|error| adapter_cause("closure_signature", error))
 }
 
 pub(in crate::compiler::native_ir::self_host_adapter) fn make_closure(
@@ -97,7 +97,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn make_closure(
     module_name: &str,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     let (callee, captures) = instruction
         .operands
         .split_first()
@@ -134,7 +134,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn make_closure(
     let result_type = closure_type(&target.parameters[target.capture_count..], target.result)?;
     let callable_id = stable_export_id(module_name, callee, identity.2);
     let encoded = encode_closure_allocation(callable_id)
-        .map_err(|error| adapter_error("closure_allocation", error.to_string()))?;
+        .map_err(|error| adapter_cause("closure_allocation", error))?;
     Ok((
         NativeExpr::MakeClosure {
             encoded: Arc::from(encoded),
@@ -151,7 +151,7 @@ pub(in crate::compiler::native_ir::self_host_adapter) fn call_value(
     instruction: &IrInstruction,
     result_type: NativeType,
     values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let (callee_name, arguments) = instruction
         .operands
         .split_first()

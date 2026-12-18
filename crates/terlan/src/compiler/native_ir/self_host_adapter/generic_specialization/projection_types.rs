@@ -5,7 +5,7 @@ pub(super) fn repair_record_constructor(
     instruction: &mut IrInstruction,
     layouts: &BTreeMap<String, ProjectionLayout>,
     corrected: &mut HashMap<String, String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     if instruction.opcode != "put-variant" {
         return Ok(false);
     }
@@ -58,7 +58,7 @@ pub(super) fn repair_struct_constructor_fields(
     instruction: &mut IrInstruction,
     layouts: &BTreeMap<String, ProjectionLayout>,
     corrected: &mut HashMap<String, String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     if instruction.opcode != "put-struct"
         || !instruction.operands.len().is_multiple_of(2)
         || instruction.operand_types.len() != instruction.operands.len()
@@ -303,7 +303,7 @@ pub(super) fn projected_type_refines_to(
     projected: &str,
     concrete: &str,
     known_nominals: &BTreeSet<String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     if projected == concrete {
         return Ok(false);
     }
@@ -314,7 +314,7 @@ pub(super) fn projected_type_refines_to(
         concrete,
         known_nominals,
     )
-    .map_err(|error| adapter_error("projection-repair", error.to_string()))?
+    .map_err(|error| adapter_cause("projection-repair", error))?
     {
         return Ok(false);
     }
@@ -324,7 +324,7 @@ pub(super) fn projected_type_refines_to(
         known_nominals,
         &mut parameters,
     )
-    .map_err(|error| adapter_error("projection-repair", error.to_string()))?;
+    .map_err(|error| adapter_cause("projection-repair", error))?;
     if parameters.is_empty() {
         return Ok(false);
     }
@@ -345,7 +345,7 @@ pub(super) fn repair_expected_result_type(
     instruction: &mut IrInstruction,
     corrected: &HashMap<String, String>,
     known_nominals: &BTreeSet<String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     let expected = instruction
         .result
         .as_ref()
@@ -384,7 +384,7 @@ pub(super) fn projected_field_type(
     layouts: &BTreeMap<String, ProjectionLayout>,
     source_type: &str,
     field_name: &str,
-) -> Result<Option<String>, String> {
+) -> NativeIrResult<Option<String>> {
     let constructor = source_type
         .split_once('[')
         .map_or(source_type, |(name, _)| name)
@@ -419,7 +419,7 @@ pub(super) fn repair_projection_instruction(
     corrected: &mut HashMap<String, String>,
     pattern_sources: &mut HashMap<String, String>,
     symbolic_literals: &mut HashSet<String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     let mut changed = false;
     changed |= repair_record_access_order(instruction);
     let opcode = instruction.opcode.clone();
@@ -479,13 +479,13 @@ pub(super) fn repair_projection_instruction(
                         &value_type,
                         catalogs.known_nominals,
                     )
-                    .map_err(|error| adapter_error("projection-repair", error.to_string()))?;
+                    .map_err(|error| adapter_cause("projection-repair", error))?;
                 let operand_closed =
                     crate::compiler::native_ir::self_host_managed_layouts::closed_type_with_nominals(
                         &operand_type,
                         catalogs.known_nominals,
                     )
-                    .map_err(|error| adapter_error("projection-repair", error.to_string()))?;
+                    .map_err(|error| adapter_cause("projection-repair", error))?;
                 if value_closed {
                     instruction.operand_types[index] = Some(value_type);
                     changed = true;
@@ -685,7 +685,7 @@ pub(super) fn repair_projection_region(
     corrected: &mut HashMap<String, String>,
     pattern_sources: &mut HashMap<String, String>,
     symbolic_literals: &mut HashSet<String>,
-) -> Result<bool, String> {
+) -> NativeIrResult<bool> {
     let mut changed = false;
     for block in &mut region.blocks {
         for instruction in &mut block.instructions {
@@ -705,7 +705,7 @@ pub(super) fn repair_projection_types(
     envelopes: &mut [BackendEnvelope],
     known_nominals: &BTreeSet<String>,
     variants: Option<&crate::self_host_variant_ir::VariantCatalog>,
-) -> Result<(), String> {
+) -> NativeIrResult<()> {
     let layouts = projection_layouts(envelopes);
     let signatures = callable_signatures(envelopes);
     for envelope in envelopes {

@@ -14,7 +14,7 @@ pub(super) fn wrap_bindings(bindings: Vec<NativeExpr>, body: NativeExpr) -> Nati
 pub(super) fn phi_operand<'a>(
     instruction: &'a IrInstruction,
     predecessor: &str,
-) -> Result<&'a str, String> {
+) -> NativeIrResult<&'a str> {
     if !instruction.operands.len().is_multiple_of(2) {
         return Err(adapter_error(
             "phi",
@@ -34,7 +34,7 @@ pub(super) fn phi_operand<'a>(
         })
 }
 
-pub(super) fn result_name(instruction: &IrInstruction) -> Result<&str, String> {
+pub(super) fn result_name(instruction: &IrInstruction) -> NativeIrResult<&str> {
     instruction.result.as_deref().ok_or_else(|| {
         adapter_error(
             "instruction",
@@ -64,7 +64,7 @@ pub(super) fn bind_block_instructions(
     functions: &FunctionCatalog,
     actor_sites: &[super::super::self_host_actor_adapter::NativeActorSuspensionSite],
     atoms: &mut Vec<String>,
-) -> Result<Vec<NativeExpr>, String> {
+) -> NativeIrResult<Vec<NativeExpr>> {
     let mut bindings = Vec::with_capacity(block.instructions.len());
     let mut saw_non_phi = false;
     for instruction in &block.instructions {
@@ -129,7 +129,7 @@ pub(super) fn bind_block_instructions(
     Ok(bindings)
 }
 
-pub(super) fn block_named<'a>(blocks: &'a [IrBlock], label: &str) -> Result<&'a IrBlock, String> {
+pub(super) fn block_named<'a>(blocks: &'a [IrBlock], label: &str) -> NativeIrResult<&'a IrBlock> {
     blocks
         .iter()
         .find(|block| block.label == label)
@@ -140,7 +140,7 @@ pub(super) fn returned_value(
     block: &IrBlock,
     values: &ValueCatalog,
     return_type: NativeType,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     match block.terminator.operands.as_slice() {
         [] if return_type == NativeType::Unit => Ok(NativeExpr::Unit),
         [value] => {
@@ -178,7 +178,7 @@ pub(super) fn lower_block_path(
     atoms: &mut Vec<String>,
     path: &HashSet<String>,
     expansions: &mut usize,
-) -> Result<Option<NativeExpr>, String> {
+) -> NativeIrResult<Option<NativeExpr>> {
     let BlockLoweringContext {
         blocks,
         module_name,
@@ -371,7 +371,7 @@ pub(super) fn lower_cfg_function(
     functions: &FunctionCatalog,
     actor_sites: &[super::super::self_host_actor_adapter::NativeActorSuspensionSite],
     atoms: &mut Vec<String>,
-) -> Result<NativeFunction, String> {
+) -> NativeIrResult<NativeFunction> {
     let params = function
         .parameters
         .iter()
@@ -434,7 +434,7 @@ pub(super) fn lower_function_with_actor_sites(
     functions: &FunctionCatalog,
     actor_sites: &[super::super::self_host_actor_adapter::NativeActorSuspensionSite],
     atoms: &mut Vec<String>,
-) -> Result<NativeFunction, String> {
+) -> NativeIrResult<NativeFunction> {
     validate_actor_sites(function, actor_sites)?;
     if function.receiver_command && !function.receiver_mutable {
         return Err(adapter_error(

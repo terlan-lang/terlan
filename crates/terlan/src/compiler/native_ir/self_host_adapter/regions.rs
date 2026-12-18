@@ -19,7 +19,7 @@ pub(super) fn try_region_has_continuation(region: &IrTryRegion) -> bool {
         || region.cleanup.iter().any(region_has_continuation)
 }
 
-pub(super) fn validate_region_return_identity(region: &IrRegion) -> Result<(), String> {
+pub(super) fn validate_region_return_identity(region: &IrRegion) -> NativeIrResult<()> {
     let mut returns = 0_usize;
     for block in &region.blocks {
         if block.terminator.opcode != "return" {
@@ -52,7 +52,7 @@ pub(super) fn region_values(
     region: &IrRegion,
     outer: &ValueCatalog,
     slots: &[usize],
-) -> Result<ValueCatalog, String> {
+) -> NativeIrResult<ValueCatalog> {
     if region.parameters.len() != slots.len() {
         return Err(adapter_error(
             "try_region",
@@ -95,7 +95,7 @@ pub(super) fn lower_region(
     context: &RegionLoweringContext<'_>,
     atoms: &mut Vec<String>,
     expansions: &mut usize,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     let RegionLoweringContext {
         module_name,
         outer,
@@ -149,7 +149,7 @@ pub(super) fn try_region_expression(
     values: &ValueCatalog,
     functions: &FunctionCatalog,
     atoms: &mut Vec<String>,
-) -> Result<(NativeExpr, NativeType), String> {
+) -> NativeIrResult<(NativeExpr, NativeType)> {
     if !instruction.operands.is_empty() {
         return Err(adapter_error(
             "try_region",

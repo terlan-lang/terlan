@@ -133,6 +133,8 @@ impl std::fmt::Display for BuildOneError {
     }
 }
 
+impl std::error::Error for BuildOneError {}
+
 impl BuildOneError {
     /// Converts a single-source build error into the command exit code.
     ///

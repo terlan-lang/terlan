@@ -346,8 +346,7 @@ pub(super) fn decoded_string_pattern_segments(
             if segment.kind == "string-literal-segment" {
                 let quoted = format!("\"{}\"", segment.text);
                 return super::super::self_host_adapter::decoded_string_literal(&quoted)
-                    .map(DecodedStringPatternSegment::Literal)
-                    .map_err(NativeIrError::from);
+                    .map(DecodedStringPatternSegment::Literal);
             }
             string_capture_kind(&segment.text)
                 .map(|(_, kind)| DecodedStringPatternSegment::Capture(kind))

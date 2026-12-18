@@ -459,7 +459,7 @@ fn emit_self_hosted_targeted_application(
     application: &str,
     modules: &[NativeModule],
     envelopes: &[crate::self_host_ir::BackendEnvelope],
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let target = envelopes
         .first()
         .map(|envelope| envelope.target.as_str())
@@ -468,7 +468,7 @@ fn emit_self_hosted_targeted_application(
         .iter()
         .any(|envelope| envelope.target.as_str() != target)
     {
-        return Err("error[self-host.target]: application envelopes use mixed targets".to_string());
+        return Err("error[self-host.target]: application envelopes use mixed targets".into());
     }
     if target == "terlan-vm" {
         return emit_native_application_object_with_policy(
@@ -476,7 +476,7 @@ fn emit_self_hosted_targeted_application(
             modules,
             NativeCodegenPolicy::Development,
         )
-        .map_err(|error| error.to_string());
+        .map_err(NativeIrError);
     }
     let triple = target.parse::<target_lexicon::Triple>().map_err(|error| {
         format!("error[self-host.target]: invalid target triple `{target}`: {error}")
@@ -490,13 +490,13 @@ fn emit_self_hosted_targeted_application(
         NativeCodegenPolicy::Development,
         isa,
     )
-    .map_err(|error| error.to_string())
+    .map_err(NativeIrError)
 }
 
 #[cfg(feature = "native-codegen")]
 pub(crate) fn emit_self_hosted_envelope_object(
     envelope: &crate::self_host_ir::BackendEnvelope,
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let module = lower_self_hosted_envelope(envelope)?;
     let application = module.name.clone();
     emit_self_hosted_targeted_application(&application, &[module], std::slice::from_ref(envelope))
@@ -507,7 +507,7 @@ pub(crate) fn emit_self_hosted_envelope_object(
 pub(crate) fn emit_self_hosted_actor_envelope_object(
     envelope: &crate::self_host_ir::BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let module = lower_self_hosted_actor_envelope(envelope, plan)?;
     let application = module.name.clone();
     emit_self_hosted_targeted_application(&application, &[module], std::slice::from_ref(envelope))
@@ -519,7 +519,7 @@ pub(crate) fn emit_self_hosted_typed_actor_envelope_object(
     envelope: &crate::self_host_ir::BackendEnvelope,
     plan: crate::self_host_actor_ir::RuntimeActorPlan,
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let module =
         self_host_adapter::lower_self_hosted_typed_actor_envelope(envelope, plan, variants)?;
     let application = module.name.clone();
@@ -530,7 +530,7 @@ pub(crate) fn emit_self_hosted_typed_actor_envelope_object(
 #[cfg(feature = "native-codegen")]
 pub(crate) fn emit_self_hosted_application_object(
     envelopes: &[crate::self_host_ir::BackendEnvelope],
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let modules = lower_self_hosted_application(envelopes)?;
     let application = modules
         .iter()
@@ -546,7 +546,7 @@ pub(crate) fn emit_self_hosted_typed_actor_application_object(
     envelopes: &[crate::self_host_ir::BackendEnvelope],
     plans: Vec<crate::self_host_actor_ir::RuntimeActorPlan>,
     variants: crate::self_host_variant_ir::VariantCatalog,
-) -> Result<Vec<u8>, String> {
+) -> NativeIrResult<Vec<u8>> {
     let modules = lower_self_hosted_typed_actor_application(envelopes, plans, variants)?;
     let application = modules
         .iter()
@@ -572,6 +572,25 @@ pub(crate) use test_assertions::{instrument_test_assertions, test_assertion_entr
 pub(crate) struct NativeIrError(terlan_runtime_abi::BoundaryError);
 
 pub(crate) type NativeIrResult<T> = Result<T, NativeIrError>;
+
+impl NativeIrError {
+    fn with_context(self, context: String) -> Self {
+        Self(terlan_runtime_abi::BoundaryError::sourced(
+            self.0.domain(),
+            self.0.code().to_owned(),
+            self.0.operation(),
+            format!("{self}; {context}"),
+            self,
+        ))
+    }
+}
+
+#[cfg(feature = "native-codegen")]
+impl From<NativeIrError> for terlan_runtime_abi::BoundaryError {
+    fn from(error: NativeIrError) -> Self {
+        error.0
+    }
+}
 
 impl std::fmt::Display for NativeIrError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

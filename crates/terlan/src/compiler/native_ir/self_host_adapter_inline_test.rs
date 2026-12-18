@@ -122,3 +122,65 @@ fn missing_import_target_is_rejected() {
         "unexpected missing import diagnostic: {error}"
     );
 }
+
+/// Both public consumers must expose the same failure before emitting bytes.
+#[cfg(feature = "native-codegen")]
+#[test]
+fn public_backend_preserves_lowering_cause_without_publishing() {
+    use crate::self_host_native_backend::{emit_application, publish_application_image};
+    use std::error::Error;
+
+    let caller = envelope(
+        "caller",
+        function("caller", "run", vec![imported_call("missing")], "result"),
+    );
+    let json = serde_json::to_string(&caller).expect("encode ABI input");
+    let application = [crate::self_host_ir::decode_and_validate(&json).expect("admit ABI input")];
+    let dir = tempfile::tempdir().unwrap();
+    let output = dir.path().join("caller.tvm");
+    std::fs::write(&output, b"previous image").unwrap();
+    let object = emit_application(&application).expect_err("missing import");
+    let image = publish_application_image(&application, &output).expect_err("missing import");
+    assert_eq!(object.to_string(), image.to_string());
+    for error in [object, image] {
+        let diagnostic = error.diagnostic();
+        assert_eq!(diagnostic.domain(), ErrorDomain::NativeIrEmission);
+        assert_eq!(
+            diagnostic.code(),
+            "self-host.native-adapter.function-lowering"
+        );
+        assert!(diagnostic.context().contains("caller.run/1"));
+        let cause = error
+            .source()
+            .and_then(|source| source.downcast_ref::<BoundaryError>())
+            .expect("preserve the failing call's diagnostic");
+        assert_eq!(cause.code(), "self-host.native-adapter.call");
+        assert!(cause
+            .context()
+            .contains("has no signature-compatible owner"));
+    }
+    assert_eq!(std::fs::read(&output).unwrap(), b"previous image");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+/// Image preparation failures must retain the concrete OS error for the caller.
+#[cfg(feature = "native-codegen")]
+#[test]
+fn public_backend_preserves_output_directory_failure() {
+    use std::error::Error;
+
+    let input = envelope("provider", function("provider", "id", Vec::new(), "value"));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file");
+    std::fs::write(&file, b"existing").unwrap();
+    let output = file.join("app.tvm");
+    let error = crate::self_host_native_backend::publish_application_image(&[input], &output)
+        .expect_err("a file cannot be a directory");
+    assert_eq!(error.diagnostic().code(), "self-host.native-image.output");
+    assert_eq!(
+        error.diagnostic().domain(),
+        ErrorDomain::NativeImageAdmission
+    );
+    assert!(error.source().unwrap().is::<std::io::Error>());
+    assert_eq!(std::fs::read(file).unwrap(), b"existing");
+}

@@ -20,6 +20,27 @@ pub struct NativeIrEquivalenceReport {
 #[derive(Debug)]
 pub struct NativeBackendError(terlan_runtime_abi::BoundaryError);
 
+impl NativeBackendError {
+    /// Returns the original diagnostic, including its code, operation and source.
+    pub fn diagnostic(&self) -> &terlan_runtime_abi::BoundaryError {
+        &self.0
+    }
+}
+
+#[cfg(feature = "native-codegen")]
+impl From<crate::compiler::native_ir::NativeIrError> for NativeBackendError {
+    fn from(error: crate::compiler::native_ir::NativeIrError) -> Self {
+        Self(error.into())
+    }
+}
+
+#[cfg(feature = "native-codegen")]
+impl From<terlan_runtime_abi::BoundaryError> for NativeBackendError {
+    fn from(error: terlan_runtime_abi::BoundaryError) -> Self {
+        Self(error)
+    }
+}
+
 impl std::fmt::Display for NativeBackendError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(formatter)
@@ -112,7 +133,15 @@ pub fn compare_native_ir(
         crate::compiler::native_ir::NativeModule::lower_application(&rust_references)
             .map_err(|error| format!("error[self-host.native-equivalence.rust-core]: {error}"))?;
     let self_hosted_modules = crate::compiler::native_ir::lower_self_hosted_application(envelopes)
-        .map_err(|error| format!("error[self-host.native-equivalence.abi-1]: {error}"))?;
+        .map_err(|error| {
+            terlan_runtime_abi::BoundaryError::sourced(
+                terlan_runtime_abi::ErrorDomain::NativeIrEmission,
+                "self-host.native-equivalence.abi-1",
+                "compare self-hosted NativeIR",
+                format!("error[self-host.native-equivalence.abi-1]: {error}"),
+                error,
+            )
+        })?;
     let rust_fingerprints = rust_modules
         .iter()
         .map(crate::compiler::native_ir::NativeModule::fingerprint_sha256)
@@ -311,7 +340,6 @@ pub fn publish_application_image(
     crate::commands::build::vm_artifact::native_image::publish_self_hosted_application_image(
         output, envelopes,
     )
-    .map_err(NativeBackendError::from)
 }
 
 /// Publishes one ordinary sealed TVM image with finite-sum authority.
@@ -325,7 +353,6 @@ pub fn publish_typed_application_image(
     crate::commands::build::vm_artifact::native_image::publish_self_hosted_typed_application_image(
         output, envelopes, variants,
     )
-    .map_err(NativeBackendError::from)
 }
 
 /// Publishes one sealed image after admitting every module's typed sidecars.
@@ -343,7 +370,7 @@ pub fn publish_typed_actor_application_image(
         envelopes,
         plans,
         variants,
-    ).map_err(NativeBackendError::from)
+    )
 }
 
 /// Reports that this crate was built without the native code-generation feature.

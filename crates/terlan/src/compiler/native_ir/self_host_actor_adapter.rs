@@ -5,7 +5,8 @@ use crate::self_host_actor_ir::{
 };
 
 use super::{
-    NativeCallResume, NativeContinuation, NativeDynamicCallResume, NativeExpr, NativeType,
+    NativeCallResume, NativeContinuation, NativeDynamicCallResume, NativeExpr, NativeIrResult,
+    NativeType,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -35,14 +36,14 @@ pub(super) fn apply_suspension_site(
     expression: NativeExpr,
     site: &NativeActorSuspensionSite,
     values: Vec<NativeExpr>,
-) -> Result<NativeExpr, String> {
+) -> NativeIrResult<NativeExpr> {
     match expression {
         NativeExpr::Call { function, args } => {
             if !site.dynamic_resumes.is_empty() {
                 return Err(format!(
                     "error[self-host.actor.direct-resume-kind]: fixed call `{}.{}` carries dynamic resume targets",
                     site.callee_module, site.callee_function
-                ));
+                ).into());
             }
             Ok(NativeExpr::CallThen {
                 function,
@@ -63,7 +64,7 @@ pub(super) fn apply_suspension_site(
                 return Err(format!(
                     "error[self-host.actor.dynamic-resume-kind]: closure call `{}.{}` carries fixed resume targets",
                     site.callee_module, site.callee_function
-                ));
+                ).into());
             }
             Ok(NativeExpr::InvokeClosureThen {
                 callee,
@@ -79,11 +80,11 @@ pub(super) fn apply_suspension_site(
         NativeExpr::CallThen { .. } | NativeExpr::InvokeClosureThen { .. } => Err(format!(
             "error[self-host.actor.duplicate-rewrite]: call `{}.{}` already owns continuation metadata",
             site.callee_module, site.callee_function
-        )),
+        ).into()),
         _ => Err(format!(
             "error[self-host.actor.site-expression]: suspension site `{}:{}` does not identify a call expression",
             site.source_function, site.block_label
-        )),
+        ).into()),
     }
 }
 
@@ -91,7 +92,7 @@ fn materialize_resume(
     value: RuntimeActorResumeEdge,
     direct: &mut Vec<NativeCallResume>,
     dynamic: &mut Vec<NativeDynamicCallResume>,
-) -> Result<(), String> {
+) {
     if let Some(callee_export_id) = value.callee_export_id {
         dynamic.push(NativeDynamicCallResume {
             callee_export_id,
@@ -108,18 +109,15 @@ fn materialize_resume(
             caller_value_start: value.caller_value_start,
         });
     }
-    Ok(())
 }
 
-fn materialize_site(
-    value: RuntimeActorSuspensionSite,
-) -> Result<NativeActorSuspensionSite, String> {
+fn materialize_site(value: RuntimeActorSuspensionSite) -> NativeActorSuspensionSite {
     let mut direct_resumes = Vec::new();
     let mut dynamic_resumes = Vec::new();
     for resume in value.resumes {
-        materialize_resume(resume, &mut direct_resumes, &mut dynamic_resumes)?;
+        materialize_resume(resume, &mut direct_resumes, &mut dynamic_resumes);
     }
-    Ok(NativeActorSuspensionSite {
+    NativeActorSuspensionSite {
         source_function: value.source_function,
         source_arity: value.source_arity,
         native_call_index: value.native_call_index,
@@ -132,7 +130,7 @@ fn materialize_site(
         direct_resumes,
         dynamic_resumes,
         completion_continuation_id: value.completion_continuation_id,
-    })
+    }
 }
 
 /// Resolves symbolic types and continuation entry blocks only after actor ABI admission.
@@ -140,19 +138,19 @@ pub(super) fn materialize_actor_plan<TypeResolver, BodyResolver>(
     plan: RuntimeActorPlan,
     mut resolve_type: TypeResolver,
     mut resolve_body: BodyResolver,
-) -> Result<NativeActorPlan, String>
+) -> NativeIrResult<NativeActorPlan>
 where
-    TypeResolver: FnMut(&str) -> Result<NativeType, String>,
+    TypeResolver: FnMut(&str) -> NativeIrResult<NativeType>,
     BodyResolver: FnMut(
         &RuntimeActorContinuation,
         &[NativeActorSuspensionSite],
-    ) -> Result<NativeExpr, String>,
+    ) -> NativeIrResult<NativeExpr>,
 {
     let suspension_sites = plan
         .suspension_sites
         .into_iter()
         .map(materialize_site)
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Vec<_>>();
     let continuations = plan
         .continuations
         .into_iter()
@@ -176,7 +174,7 @@ where
                 body,
             })
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<NativeIrResult<Vec<_>>>()?;
     Ok(NativeActorPlan {
         continuations,
         suspension_sites,
@@ -201,8 +199,7 @@ mod dynamic_caller_offset_test {
             },
             &mut direct,
             &mut dynamic,
-        )
-        .expect("dynamic resume must admit a validated caller suffix");
+        );
 
         assert!(direct.is_empty());
         assert_eq!(dynamic.len(), 1);
