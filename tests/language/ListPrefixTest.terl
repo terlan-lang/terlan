@@ -2,6 +2,8 @@ module tests.language.ListPrefixTest.
 
 import std.collections.List.{List}.
 import std.core.Option.{None, Option, Some}.
+import std.core.Result.
+import std.core.Result.{Err, Ok}.
 
 pair(items: List[Int]): Option[{Int, Int, List[Int]}] ->
     case items {
@@ -30,3 +32,14 @@ pub prefix_in_when_checks_every_element(): Bool ->
     row([1, 2, 3, 4, 5, 6, 7, 0, 9]) == Some([9])
         and row([1, 2, 3, 4, 5, 6, 7]) == None
         and row([1, 2, 3, 4, 5, 6, 7, 1]) == None.
+
+first(value: Result[List[Int], String]): Int ->
+    case value {
+        Err(_) -> 0;
+        Ok([]) -> 1;
+        Ok([item | _]) -> item
+    }.
+
+@test
+pub nested_result_covers_empty_and_nonempty_lists(): Bool ->
+    first(Ok([])) == 1 and first(Ok([7, 9])) == 7 and first(Err("bad")) == 0.

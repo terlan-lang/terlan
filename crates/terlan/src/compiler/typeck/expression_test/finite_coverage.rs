@@ -307,3 +307,44 @@ fn imported_valued_union_coverage_uses_qualified_member_identity() {
         }
     }
 }
+
+/// A list length proof is specific to the enclosing constructor and its siblings.
+#[test]
+fn nested_list_partitions_do_not_mix_guards_or_unrelated_values() {
+    for (ty, branches, complete) in [
+        ("List[Int]", "Some([]) -> 0; Some([head | _]) -> head", true),
+        ("List[Int]", "Some([_ | _]) -> 1; Some([]) -> 0", true),
+        ("List[Int]", "Some([]) -> 0; Some([_]) -> 1", false),
+        ("List[Int]", "Some([]) -> 0; Some([1 | _]) -> 1", false),
+        (
+            "List[Int]",
+            "Some([]) -> 0; Some([_ | _]) where false -> 1",
+            false,
+        ),
+        (
+            "{Int, List[Int]}",
+            "Some({1, []}) -> 0; Some({_, [_ | _]}) -> 1",
+            false,
+        ),
+        (
+            "{Int, List[Int]}",
+            "Some({_, []}) -> 0; Some({_, [_ | _]}) -> 1",
+            true,
+        ),
+    ] {
+        let diagnostics = check_syntax_output_with_std_interfaces(
+            &format!("module fixture.ListCoverage. import std.core.Option.{{None, Some}}. import std.core.Option. pub read(input: Option[{ty}]): Int -> case input {{ None -> 0; {branches} }}."),
+            "std/core/Option.terl",
+        );
+        if complete {
+            assert!(diagnostics.is_empty(), "{branches}: {diagnostics:?}");
+        } else {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic
+                    .message
+                    .contains("non-exhaustive case expression")),
+                "{branches}: {diagnostics:?}"
+            );
+        }
+    }
+}

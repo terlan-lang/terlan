@@ -194,6 +194,46 @@ fn covers(pattern: &SyntaxPatternOutput, ty: &Type, aliases: &HashMap<String, Ty
     syntax_pattern_subsumes_variant(pattern, ty, aliases)
 }
 
+/// Prove a list partition inside a residual product without combining rows
+/// that constrain different sibling values. Only project through constructors
+/// of this region, and only if every other field is covered in full.
+pub(in crate::compiler::typeck) fn covers_list_partition(
+    ty: &Type,
+    patterns: &[&SyntaxPatternOutput],
+    aliases: &HashMap<String, TypeAlias>,
+    depth: usize,
+) -> bool {
+    if patterns.is_empty() || depth > MAX_DEPTH {
+        return false;
+    }
+    let Type::Tuple(fields) = ty else {
+        return portable_list_element(ty).is_some()
+            && super::super::coverage_observations::complete_list_partition(patterns);
+    };
+    fields.iter().enumerate().any(|(index, field)| {
+        if !matches!(field, Type::Tuple(_)) && portable_list_element(field).is_none() {
+            return false;
+        }
+        let projected = patterns
+            .iter()
+            .filter_map(|pattern| {
+                let mut pattern = *pattern;
+                while let Some(inner) = nested_pattern(pattern) {
+                    pattern = inner;
+                }
+                let (offset, children) = tuple_children(pattern, fields)?;
+                let target = index.checked_sub(offset)?;
+                children
+                    .iter()
+                    .enumerate()
+                    .all(|(i, child)| i == target || covers(child, &fields[i + offset], aliases))
+                    .then(|| &children[target])
+            })
+            .collect::<Vec<_>>();
+        covers_list_partition(field, &projected, aliases, depth + 1)
+    })
+}
+
 fn disjoint(
     pattern: &SyntaxPatternOutput,
     ty: &Type,

@@ -76,15 +76,27 @@ enum ListCoverage {
 /// If element tests are restrictive, length coverage alone cannot prove
 /// totality, but it can still prove a missing length.
 fn list_coverage(patterns: &[(SyntaxPatternOutput, bool)]) -> ListCoverage {
+    list_lengths(
+        patterns
+            .iter()
+            .filter_map(|(p, guarded)| (!guarded).then_some(p)),
+    )
+}
+
+pub(super) fn complete_list_partition(patterns: &[&SyntaxPatternOutput]) -> bool {
+    matches!(
+        list_lengths(patterns.iter().copied()),
+        ListCoverage::Complete
+    )
+}
+
+fn list_lengths<'a>(patterns: impl Iterator<Item = &'a SyntaxPatternOutput>) -> ListCoverage {
     use SyntaxPatternKind as Kind;
     // A restrictive arm may precede an unrestricted arm of the same
     // length. Track possible matches separately from guaranteed coverage.
     let mut possible = Lengths::default();
     let mut guaranteed = Lengths::default();
-    for (pattern, guarded) in patterns {
-        if *guarded {
-            continue;
-        }
+    for pattern in patterns {
         let mut current = pattern;
         let mut count = 0;
         let mut restricted = false;
@@ -211,14 +223,6 @@ fn analyze_patterns(
         result.reason = Some("finite_domain_not_available");
         return result;
     }
-    if matches!(expanded, Type::Union(_))
-        && remaining
-            .iter()
-            .any(|ty| portable_list_element(ty).is_some())
-        && matches!(list_coverage(patterns), ListCoverage::Complete)
-    {
-        remaining.retain(|ty| portable_list_element(ty).is_none());
-    }
     for (index, (pattern, guarded)) in patterns.iter().enumerate() {
         if *guarded {
             continue;
@@ -245,6 +249,13 @@ fn analyze_patterns(
             result.exhaustive = Some(true);
             return result;
         }
+    }
+    if !remaining.is_empty() {
+        let unguarded = patterns
+            .iter()
+            .filter_map(|(pattern, guarded)| (!guarded).then_some(pattern))
+            .collect::<Vec<_>>();
+        remaining.retain(|region| !covers_list_partition(region, &unguarded, aliases, 0));
     }
     result.exhaustive = Some(remaining.is_empty());
     result.remaining = remaining;
