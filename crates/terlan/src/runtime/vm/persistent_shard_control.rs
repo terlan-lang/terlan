@@ -1,5 +1,6 @@
 //! Bounded child-to-parent admission evidence for persistent execution shards.
 
+use super::{VmRuntimeError, VmRuntimeResult};
 #[cfg(test)]
 use std::ffi::OsStr;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -36,23 +37,29 @@ pub(crate) struct PersistentShardControl {
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 impl PersistentShardControl {
     /// Creates a fresh channel and adds its path to a child command's environment.
-    pub(crate) fn attach(command: &mut Command) -> Result<Self, String> {
+    pub(crate) fn attach(command: &mut Command) -> VmRuntimeResult<Self> {
         let directory = tempfile::Builder::new()
             .prefix("terlan-execution-shard-")
             .tempdir()
-            .map_err(|error| control_error(format!("create control directory: {error}")))?;
+            .map_err(|error| {
+                VmRuntimeError::sourced(
+                    "execution_shard.control",
+                    "create control directory",
+                    error,
+                )
+            })?;
         command.env(CONTROL_DIRECTORY_ENV, directory.path());
         Ok(Self { directory })
     }
 
     /// Drains all atomically published events belonging to the direct child.
-    pub(crate) fn drain(&self, child_id: u32) -> Result<Vec<VmSealedShardImage>, String> {
+    pub(crate) fn drain(&self, child_id: u32) -> VmRuntimeResult<Vec<VmSealedShardImage>> {
         drain_directory(self.directory.path(), child_id)
     }
 }
 
 /// Claims an attached channel for the direct persistent child before it spawns helpers.
-pub(crate) fn mark_current_process_owner() -> Result<(), String> {
+pub(crate) fn mark_current_process_owner() -> VmRuntimeResult<()> {
     if std::env::var_os(CONTROL_DIRECTORY_ENV).is_none() {
         return Ok(());
     }
@@ -61,7 +68,7 @@ pub(crate) fn mark_current_process_owner() -> Result<(), String> {
 }
 
 /// Publishes child-verified admission evidence when a persistent parent is attached.
-pub(crate) fn publish_admission(image: &VmSealedShardImage) -> Result<(), String> {
+pub(crate) fn publish_admission(image: &VmSealedShardImage) -> VmRuntimeResult<()> {
     let Some(directory) = std::env::var_os(CONTROL_DIRECTORY_ENV) else {
         return Ok(());
     };
@@ -82,9 +89,18 @@ pub(crate) fn publish_admission(image: &VmSealedShardImage) -> Result<(), String
     publish_to(&directory, process_id, image)
 }
 
-fn publish_to(directory: &Path, process_id: u32, image: &VmSealedShardImage) -> Result<(), String> {
-    let metadata = fs::metadata(directory)
-        .map_err(|error| control_error(format!("inspect control directory: {error}")))?;
+fn publish_to(
+    directory: &Path,
+    process_id: u32,
+    image: &VmSealedShardImage,
+) -> VmRuntimeResult<()> {
+    let metadata = fs::metadata(directory).map_err(|error| {
+        VmRuntimeError::sourced(
+            "execution_shard.control",
+            "inspect control directory",
+            error,
+        )
+    })?;
     if !metadata.is_dir() {
         return Err(control_error("control path is not a directory"));
     }
@@ -105,28 +121,34 @@ fn publish_to(directory: &Path, process_id: u32, image: &VmSealedShardImage) -> 
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut output = options
-        .open(&temporary_path)
-        .map_err(|error| control_error(format!("create admission event: {error}")))?;
+    let mut output = options.open(&temporary_path).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.control", "create admission event", error)
+    })?;
     let result = output
         .write_all(&body)
         .and_then(|()| output.sync_all())
         .and_then(|()| fs::rename(&temporary_path, &final_path));
     if let Err(error) = result {
         let _ = fs::remove_file(&temporary_path);
-        return Err(control_error(format!("publish admission event: {error}")));
+        return Err(VmRuntimeError::sourced(
+            "execution_shard.control",
+            "publish admission event",
+            error,
+        ));
     }
     Ok(())
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn drain_directory(directory: &Path, child_id: u32) -> Result<Vec<VmSealedShardImage>, String> {
+fn drain_directory(directory: &Path, child_id: u32) -> VmRuntimeResult<Vec<VmSealedShardImage>> {
     let expected_prefix = format!("{child_id:010}-");
     let mut paths = Vec::new();
-    for entry in fs::read_dir(directory)
-        .map_err(|error| control_error(format!("read control directory: {error}")))?
-    {
-        let entry = entry.map_err(|error| control_error(format!("read control entry: {error}")))?;
+    for entry in fs::read_dir(directory).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.control", "read control directory", error)
+    })? {
+        let entry = entry.map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.control", "read control entry", error)
+        })?;
         let name = entry.file_name();
         let Some(name) = name.to_str() else {
             return Err(control_error("control event name is not UTF-8"));
@@ -137,9 +159,9 @@ fn drain_directory(directory: &Path, child_id: u32) -> Result<Vec<VmSealedShardI
         if !name.starts_with(&expected_prefix) || !name.ends_with(EVENT_SUFFIX) {
             return Err(control_error(format!("unexpected control event {name:?}")));
         }
-        let file_type = entry
-            .file_type()
-            .map_err(|error| control_error(format!("inspect control event: {error}")))?;
+        let file_type = entry.file_type().map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.control", "inspect control event", error)
+        })?;
         if !file_type.is_file() || file_type.is_symlink() {
             return Err(control_error(format!(
                 "control event {name:?} is not a regular file"
@@ -155,26 +177,30 @@ fn drain_directory(directory: &Path, child_id: u32) -> Result<Vec<VmSealedShardI
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn read_event(path: &Path, child_id: u32) -> Result<VmSealedShardImage, String> {
-    let mut input = File::open(path)
-        .map_err(|error| control_error(format!("open admission event: {error}")))?;
+fn read_event(path: &Path, child_id: u32) -> VmRuntimeResult<VmSealedShardImage> {
+    let mut input = File::open(path).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.control", "open admission event", error)
+    })?;
     let mut bytes = Vec::new();
     Read::by_ref(&mut input)
         .take((MAX_EVENT_BYTES + 1) as u64)
         .read_to_end(&mut bytes)
-        .map_err(|error| control_error(format!("read admission event: {error}")))?;
+        .map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.control", "read admission event", error)
+        })?;
     if bytes.len() > MAX_EVENT_BYTES {
         return Err(control_error(format!(
             "admission event exceeds {MAX_EVENT_BYTES} bytes"
         )));
     }
     let image = decode_event(&bytes, child_id)?;
-    fs::remove_file(path)
-        .map_err(|error| control_error(format!("retire admission event: {error}")))?;
+    fs::remove_file(path).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.control", "retire admission event", error)
+    })?;
     Ok(image)
 }
 
-fn encode_event(process_id: u32, image: &VmSealedShardImage) -> Result<Vec<u8>, String> {
+fn encode_event(process_id: u32, image: &VmSealedShardImage) -> VmRuntimeResult<Vec<u8>> {
     let identity = image.identity().as_bytes();
     if identity.len() > MAX_IDENTITY_BYTES {
         return Err(control_error(format!(
@@ -215,7 +241,7 @@ fn encode_event(process_id: u32, image: &VmSealedShardImage) -> Result<Vec<u8>, 
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn decode_event(bytes: &[u8], child_id: u32) -> Result<VmSealedShardImage, String> {
+fn decode_event(bytes: &[u8], child_id: u32) -> VmRuntimeResult<VmSealedShardImage> {
     let mut input = EventDecoder::new(bytes);
     if input.take(EVENT_MAGIC.len())? != EVENT_MAGIC {
         return Err(control_error("invalid admission event magic"));
@@ -272,7 +298,7 @@ impl<'a> EventDecoder<'a> {
         Self { bytes, position: 0 }
     }
 
-    fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
+    fn take(&mut self, length: usize) -> VmRuntimeResult<&'a [u8]> {
         let end = self
             .position
             .checked_add(length)
@@ -285,25 +311,25 @@ impl<'a> EventDecoder<'a> {
         Ok(value)
     }
 
-    fn u16(&mut self) -> Result<u16, String> {
+    fn u16(&mut self) -> VmRuntimeResult<u16> {
         Ok(u16::from_le_bytes(
             self.take(2)?.try_into().expect("two bytes"),
         ))
     }
 
-    fn u32(&mut self) -> Result<u32, String> {
+    fn u32(&mut self) -> VmRuntimeResult<u32> {
         Ok(u32::from_le_bytes(
             self.take(4)?.try_into().expect("four bytes"),
         ))
     }
 
-    fn u64(&mut self) -> Result<u64, String> {
+    fn u64(&mut self) -> VmRuntimeResult<u64> {
         Ok(u64::from_le_bytes(
             self.take(8)?.try_into().expect("eight bytes"),
         ))
     }
 
-    fn finish(&self) -> Result<(), String> {
+    fn finish(&self) -> VmRuntimeResult<()> {
         if self.position == self.bytes.len() {
             Ok(())
         } else {
@@ -312,8 +338,8 @@ impl<'a> EventDecoder<'a> {
     }
 }
 
-fn control_error(message: impl std::fmt::Display) -> String {
-    format!("error[execution_shard.control]: {message}")
+fn control_error(message: impl std::fmt::Display) -> VmRuntimeError {
+    format!("error[execution_shard.control]: {message}").into()
 }
 
 #[cfg(test)]

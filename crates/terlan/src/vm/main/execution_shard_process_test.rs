@@ -72,13 +72,71 @@ fn response_codec_preserves_output_and_application_failure() {
     };
     assert_eq!(
         decode_response(&encode_response(Ok(response.clone())).unwrap()).unwrap(),
-        response
+        Reply::Success(response)
     );
-    let error = "error[native.image]: rejected".to_string();
+    // The operation may itself report a protocol error. Only the envelope
+    // status and a complete decode can decide whether the child crashed.
+    let error = "error[execution_shard.protocol]: rejected TVMSHRS2";
+    let mut encoded = encode_response(Err(error.into())).unwrap();
     assert_eq!(
-        decode_response(&encode_response(Err(error.clone())).unwrap()).unwrap_err(),
-        error
+        decode_response(&encoded).unwrap(),
+        Reply::Failure(error.into())
     );
+    encoded.push(0);
+    assert_eq!(
+        decode_response(&encoded).unwrap_err().code(),
+        "execution_shard.protocol"
+    );
+}
+
+#[test]
+fn response_boundary_is_exact_even_when_user_bytes_contain_a_frame() {
+    let mut inner = Vec::new();
+    write_response(&mut inner, b"nested").unwrap();
+    let mut stream = inner.clone();
+    write_response(&mut stream, &inner).unwrap();
+    assert_eq!(
+        split_response(&stream).unwrap(),
+        (inner.as_slice(), inner.as_slice())
+    );
+    for size in 0..inner.len() {
+        assert!(split_response(&inner[..size]).is_err());
+    }
+    let mut broken = inner.clone();
+    broken[0] ^= 1;
+    assert!(split_response(&broken).is_err());
+    broken = inner.clone();
+    broken.push(0);
+    assert!(split_response(&broken).is_err());
+    let last = inner.len() - 4;
+    inner[last..].copy_from_slice(&((MAX_FRAME_BYTES as u32) + 1).to_le_bytes());
+    assert!(split_response(&inner).unwrap_err().contains("exceeds"));
+}
+
+#[test]
+fn aggregate_payload_must_fit_even_when_each_field_is_valid() {
+    let report = OperationResponse {
+        admission: admission(),
+        fields: vec!["x".repeat(MAX_FIELD_BYTES); 2],
+    };
+    let error = encode_response(Ok(report)).unwrap_err();
+    assert_eq!(error.code(), "execution_shard.protocol");
+    assert!(error.contains("payload exceeds"));
+}
+
+#[test]
+fn protocol_read_failure_keeps_the_io_cause_and_crash_phase() {
+    use std::error::Error;
+    let error = read_frame(&[][..], REQUEST_MAGIC).unwrap_err();
+    let mut lifecycle = ProcessShardLifecycle::new("broken-frame").unwrap();
+    let error = lifecycle.crash(error);
+    assert_eq!(error.code(), "execution_shard.protocol");
+    let source = error.source().unwrap().source().unwrap();
+    assert_eq!(
+        source.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    assert_eq!(lifecycle.supervisor.phase(), VmShardPhase::RestartBackoff);
 }
 
 #[test]

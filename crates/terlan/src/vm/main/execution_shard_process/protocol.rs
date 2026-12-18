@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 
 use super::*;
 
-pub(super) fn encode_request(request: &Request) -> Result<Vec<u8>, String> {
+pub(super) fn encode_request(request: &Request) -> VmRuntimeResult<Vec<u8>> {
     let mut output = Encoder::new();
     output.u16(PROTOCOL_VERSION);
     match request {
@@ -76,7 +76,7 @@ pub(super) fn encode_request(request: &Request) -> Result<Vec<u8>, String> {
     output.finish()
 }
 
-pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
+pub(super) fn decode_request(bytes: &[u8]) -> VmRuntimeResult<Request> {
     let mut input = Decoder::new(bytes);
     input.version()?;
     let request = match input.u8()? {
@@ -91,7 +91,8 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
                 value => {
                     return Err(format!(
                         "error[execution_shard.protocol]: invalid result mode {value}"
-                    ));
+                    )
+                    .into());
                 }
             };
             let program_arguments = input.strings()?;
@@ -105,13 +106,15 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
                     value => {
                         return Err(format!(
                             "error[execution_shard.protocol]: invalid storage identity flag {value}"
-                        ));
+                        )
+                        .into());
                     }
                 };
-                storage_bindings.push(
-                    VmStorageBinding::from_parts(name, expected_identity, input.path()?)
-                        .map_err(String::from)?,
-                );
+                storage_bindings.push(VmStorageBinding::from_parts(
+                    name,
+                    expected_identity,
+                    input.path()?,
+                )?);
             }
             Request::Run {
                 image,
@@ -148,7 +151,8 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
                 value => {
                     return Err(format!(
                         "error[execution_shard.protocol]: invalid benchmark flag {value}"
-                    ));
+                    )
+                    .into());
                 }
             };
             let capture_case_entries = match input.u8()? {
@@ -157,7 +161,8 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
                 value => {
                     return Err(format!(
                         "error[execution_shard.protocol]: invalid coverage flag {value}"
-                    ));
+                    )
+                    .into());
                 }
             };
             Request::TestSuite(ShardTestSuiteRequest {
@@ -171,9 +176,9 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
         OPERATION_MEMORY_FAULT_PROBE => Request::MemoryFaultProbe,
         OPERATION_ABORT_PROBE => Request::AbortProbe,
         operation => {
-            return Err(format!(
-                "error[execution_shard.protocol]: unknown operation {operation}"
-            ));
+            return Err(
+                format!("error[execution_shard.protocol]: unknown operation {operation}").into(),
+            );
         }
     };
     input.finish()?;
@@ -181,8 +186,8 @@ pub(super) fn decode_request(bytes: &[u8]) -> Result<Request, String> {
 }
 
 pub(super) fn encode_response(
-    response: Result<OperationResponse, String>,
-) -> Result<Vec<u8>, String> {
+    response: VmRuntimeResult<OperationResponse>,
+) -> VmRuntimeResult<Vec<u8>> {
     let mut output = Encoder::new();
     output.u16(PROTOCOL_VERSION);
     match response {
@@ -206,7 +211,14 @@ pub(super) fn encode_response(
     output.finish()
 }
 
-pub(super) fn decode_response(bytes: &[u8]) -> Result<OperationResponse, String> {
+/// A failed operation is a valid reply. Only malformed frames fail decoding.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum Reply {
+    Success(OperationResponse),
+    Failure(String),
+}
+
+pub(super) fn decode_response(bytes: &[u8]) -> VmRuntimeResult<Reply> {
     let mut input = Decoder::new(bytes);
     input.version()?;
     let response = match input.u8()? {
@@ -225,62 +237,110 @@ pub(super) fn decode_response(bytes: &[u8]) -> Result<OperationResponse, String>
                         "error[execution_shard.protocol]: invalid admission evidence: {error:?}"
                     )
                 })?;
-            Ok(OperationResponse {
+            Reply::Success(OperationResponse {
                 admission,
                 fields: input.strings()?,
             })
         }
-        RESPONSE_FAILURE => Err(input.string()?),
-        status => Err(format!(
-            "error[execution_shard.protocol]: unknown response status {status}"
-        )),
+        RESPONSE_FAILURE => Reply::Failure(input.string()?),
+        status => {
+            return Err(format!(
+                "error[execution_shard.protocol]: unknown response status {status}"
+            )
+            .into())
+        }
     };
     input.finish()?;
-    response
+    Ok(response)
+}
+
+// Only replies share stdout with unframed application bytes. Locate their
+// marker from a fixed-width trailing length, never by scanning user data.
+pub(super) fn write_response(mut output: impl Write, body: &[u8]) -> VmRuntimeResult<()> {
+    if body.len() > MAX_FRAME_BYTES {
+        return Err(format!(
+            "error[execution_shard.protocol]: frame exceeds {MAX_FRAME_BYTES} bytes"
+        )
+        .into());
+    }
+    output
+        .write_all(RESPONSE_MAGIC)
+        .and_then(|()| output.write_all(body))
+        .and_then(|()| output.write_all(&(body.len() as u32).to_le_bytes()))
+        .and_then(|()| output.flush())
+        .map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.protocol", "write response", error)
+        })
+}
+
+pub(super) fn split_response(stdout: &[u8]) -> VmRuntimeResult<(&[u8], &[u8])> {
+    let (data, trailer) = stdout
+        .split_last_chunk::<4>()
+        .ok_or("error[execution_shard.protocol]: missing response length")?;
+    let length = u32::from_le_bytes(*trailer) as usize;
+    if length > MAX_FRAME_BYTES {
+        return Err(format!(
+            "error[execution_shard.protocol]: frame length {length} exceeds {MAX_FRAME_BYTES}"
+        )
+        .into());
+    }
+    let start = data
+        .len()
+        .checked_sub(RESPONSE_MAGIC.len() + length)
+        .ok_or("error[execution_shard.protocol]: truncated response frame")?;
+    let (application, frame) = data.split_at(start);
+    let body = frame
+        .strip_prefix(RESPONSE_MAGIC)
+        .ok_or("error[execution_shard.protocol]: invalid response frame magic")?;
+    Ok((application, body))
 }
 
 pub(super) fn write_frame(
     mut output: impl Write,
     magic: &[u8; 8],
     body: &[u8],
-) -> Result<(), String> {
+) -> VmRuntimeResult<()> {
     if body.len() > MAX_FRAME_BYTES {
         return Err(format!(
             "error[execution_shard.protocol]: frame exceeds {MAX_FRAME_BYTES} bytes"
-        ));
+        )
+        .into());
     }
     output
         .write_all(magic)
         .and_then(|()| output.write_all(&(body.len() as u32).to_le_bytes()))
         .and_then(|()| output.write_all(body))
         .and_then(|()| output.flush())
-        .map_err(|error| format!("error[execution_shard.protocol]: write frame: {error}"))
+        .map_err(|error| VmRuntimeError::sourced("execution_shard.protocol", "write frame", error))
 }
 
-pub(super) fn read_frame(mut input: impl Read, magic: &[u8; 8]) -> Result<Vec<u8>, String> {
+pub(super) fn read_frame(mut input: impl Read, magic: &[u8; 8]) -> VmRuntimeResult<Vec<u8>> {
     let mut header = [0_u8; 12];
-    input
-        .read_exact(&mut header)
-        .map_err(|error| format!("error[execution_shard.protocol]: read frame header: {error}"))?;
+    input.read_exact(&mut header).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.protocol", "read frame header", error)
+    })?;
     if &header[..8] != magic {
-        return Err("error[execution_shard.protocol]: invalid frame magic".to_string());
+        return Err("error[execution_shard.protocol]: invalid frame magic".into());
     }
     let length = u32::from_le_bytes(header[8..12].try_into().expect("four-byte length")) as usize;
     if length > MAX_FRAME_BYTES {
         return Err(format!(
             "error[execution_shard.protocol]: frame length {length} exceeds {MAX_FRAME_BYTES}"
-        ));
+        )
+        .into());
     }
     let mut body = vec![0; length];
-    input
-        .read_exact(&mut body)
-        .map_err(|error| format!("error[execution_shard.protocol]: read frame body: {error}"))?;
+    input.read_exact(&mut body).map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.protocol", "read frame body", error)
+    })?;
     let mut trailing = [0_u8; 1];
     match input.read(&mut trailing) {
         Ok(0) => Ok(body),
-        Ok(_) => Err("error[execution_shard.protocol]: trailing frame bytes".to_string()),
-        Err(error) => Err(format!(
-            "error[execution_shard.protocol]: read frame trailer: {error}"
+        Ok(_) => Err("error[execution_shard.protocol]: trailing frame bytes".into()),
+        Err(error) => Err(VmRuntimeError::sourced(
+            "execution_shard.protocol",
+            "read frame trailer",
+            error,
         )),
     }
 }
@@ -306,17 +366,17 @@ impl Encoder {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    fn count(&mut self, count: usize) -> Result<(), String> {
+    fn count(&mut self, count: usize) -> VmRuntimeResult<()> {
         if count > MAX_LIST_ITEMS {
             return Err(format!(
                 "error[execution_shard.protocol]: list has {count} items; maximum is {MAX_LIST_ITEMS}"
-            ));
+            ).into());
         }
         self.bytes.extend_from_slice(&(count as u32).to_le_bytes());
         Ok(())
     }
 
-    fn usize(&mut self, value: usize) -> Result<(), String> {
+    fn usize(&mut self, value: usize) -> VmRuntimeResult<()> {
         let value = u64::try_from(value).map_err(|_| {
             "error[execution_shard.protocol]: usize does not fit protocol u64".to_string()
         })?;
@@ -324,12 +384,21 @@ impl Encoder {
         Ok(())
     }
 
-    fn field(&mut self, value: &[u8]) -> Result<(), String> {
+    fn field(&mut self, value: &[u8]) -> VmRuntimeResult<()> {
         if value.len() > MAX_FIELD_BYTES {
             return Err(format!(
                 "error[execution_shard.protocol]: field has {} bytes; maximum is {MAX_FIELD_BYTES}",
                 value.len()
-            ));
+            )
+            .into());
+        }
+        // A list may contain many individually valid fields. Reject it before
+        // copying the first field that would put the frame over budget.
+        if self.bytes.len() + 4 + value.len() > MAX_FRAME_BYTES {
+            return Err(format!(
+                "error[execution_shard.protocol]: payload exceeds {MAX_FRAME_BYTES} bytes"
+            )
+            .into());
         }
         self.bytes
             .extend_from_slice(&(value.len() as u32).to_le_bytes());
@@ -337,11 +406,11 @@ impl Encoder {
         Ok(())
     }
 
-    fn string(&mut self, value: &str) -> Result<(), String> {
+    fn string(&mut self, value: &str) -> VmRuntimeResult<()> {
         self.field(value.as_bytes())
     }
 
-    fn strings(&mut self, values: &[String]) -> Result<(), String> {
+    fn strings(&mut self, values: &[String]) -> VmRuntimeResult<()> {
         self.count(values.len())?;
         for value in values {
             self.string(value)?;
@@ -349,16 +418,16 @@ impl Encoder {
         Ok(())
     }
 
-    fn path(&mut self, value: &Path) -> Result<(), String> {
+    fn path(&mut self, value: &Path) -> VmRuntimeResult<()> {
         self.field(&encode_os_string(value.as_os_str()))
     }
 
-    fn finish(self) -> Result<Vec<u8>, String> {
+    fn finish(self) -> VmRuntimeResult<Vec<u8>> {
         if self.bytes.len() > MAX_FRAME_BYTES {
             return Err(format!(
                 "error[execution_shard.protocol]: payload has {} bytes; maximum is {MAX_FRAME_BYTES}",
                 self.bytes.len()
-            ));
+            ).into());
         }
         Ok(self.bytes)
     }
@@ -374,81 +443,81 @@ impl<'a> Decoder<'a> {
         Self { bytes, position: 0 }
     }
 
-    fn version(&mut self) -> Result<(), String> {
+    fn version(&mut self) -> VmRuntimeResult<()> {
         let actual = self.u16()?;
         if actual != PROTOCOL_VERSION {
             return Err(format!(
                 "error[execution_shard.protocol]: version {actual} does not match {PROTOCOL_VERSION}"
-            ));
+            ).into());
         }
         Ok(())
     }
 
-    fn u8(&mut self) -> Result<u8, String> {
+    fn u8(&mut self) -> VmRuntimeResult<u8> {
         self.take(1).map(|bytes| bytes[0])
     }
 
-    fn u16(&mut self) -> Result<u16, String> {
+    fn u16(&mut self) -> VmRuntimeResult<u16> {
         self.take(2)
             .map(|bytes| u16::from_le_bytes(bytes.try_into().expect("two bytes")))
     }
 
-    fn u32(&mut self) -> Result<u32, String> {
+    fn u32(&mut self) -> VmRuntimeResult<u32> {
         self.take(4)
             .map(|bytes| u32::from_le_bytes(bytes.try_into().expect("four bytes")))
     }
 
-    fn u64(&mut self) -> Result<u64, String> {
+    fn u64(&mut self) -> VmRuntimeResult<u64> {
         self.take(8)
             .map(|bytes| u64::from_le_bytes(bytes.try_into().expect("eight bytes")))
     }
 
-    fn usize(&mut self) -> Result<usize, String> {
-        usize::try_from(self.u64()?).map_err(|_| {
-            "error[execution_shard.protocol]: protocol u64 does not fit usize".to_string()
-        })
+    fn usize(&mut self) -> VmRuntimeResult<usize> {
+        usize::try_from(self.u64()?)
+            .map_err(|_| "error[execution_shard.protocol]: protocol u64 does not fit usize".into())
     }
 
-    fn count(&mut self) -> Result<usize, String> {
+    fn count(&mut self) -> VmRuntimeResult<usize> {
         let count = self.u32()? as usize;
         if count > MAX_LIST_ITEMS {
             return Err(format!(
                 "error[execution_shard.protocol]: list has {count} items; maximum is {MAX_LIST_ITEMS}"
-            ));
+            ).into());
         }
         Ok(count)
     }
 
-    fn field(&mut self) -> Result<&'a [u8], String> {
+    fn field(&mut self) -> VmRuntimeResult<&'a [u8]> {
         let length = self.u32()? as usize;
         if length > MAX_FIELD_BYTES {
             return Err(format!(
                 "error[execution_shard.protocol]: field has {length} bytes; maximum is {MAX_FIELD_BYTES}"
-            ));
+            ).into());
         }
         self.take(length)
     }
 
-    fn string(&mut self) -> Result<String, String> {
-        String::from_utf8(self.field()?.to_vec())
-            .map_err(|_| "error[execution_shard.protocol]: field is not UTF-8".to_string())
+    fn string(&mut self) -> VmRuntimeResult<String> {
+        String::from_utf8(self.field()?.to_vec()).map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.protocol", "field is not UTF-8", error)
+        })
     }
 
-    fn strings(&mut self) -> Result<Vec<String>, String> {
+    fn strings(&mut self) -> VmRuntimeResult<Vec<String>> {
         let count = self.count()?;
         (0..count).map(|_| self.string()).collect()
     }
 
-    fn path(&mut self) -> Result<PathBuf, String> {
+    fn path(&mut self) -> VmRuntimeResult<PathBuf> {
         decode_os_string(self.field()?).map(PathBuf::from)
     }
 
-    fn array_32(&mut self) -> Result<[u8; 32], String> {
+    fn array_32(&mut self) -> VmRuntimeResult<[u8; 32]> {
         self.take(32)
             .map(|bytes| bytes.try_into().expect("32-byte array"))
     }
 
-    fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
+    fn take(&mut self, length: usize) -> VmRuntimeResult<&'a [u8]> {
         let end = self
             .position
             .checked_add(length)
@@ -461,9 +530,9 @@ impl<'a> Decoder<'a> {
         Ok(value)
     }
 
-    fn finish(&self) -> Result<(), String> {
+    fn finish(&self) -> VmRuntimeResult<()> {
         if self.position != self.bytes.len() {
-            return Err("error[execution_shard.protocol]: trailing payload bytes".to_string());
+            return Err("error[execution_shard.protocol]: trailing payload bytes".into());
         }
         Ok(())
     }
@@ -476,7 +545,7 @@ fn encode_os_string(value: &OsStr) -> Vec<u8> {
 }
 
 #[cfg(unix)]
-fn decode_os_string(value: &[u8]) -> Result<OsString, String> {
+fn decode_os_string(value: &[u8]) -> VmRuntimeResult<OsString> {
     use std::os::unix::ffi::OsStringExt;
     Ok(OsString::from_vec(value.to_vec()))
 }
@@ -491,10 +560,10 @@ fn encode_os_string(value: &OsStr) -> Vec<u8> {
 }
 
 #[cfg(windows)]
-fn decode_os_string(value: &[u8]) -> Result<OsString, String> {
+fn decode_os_string(value: &[u8]) -> VmRuntimeResult<OsString> {
     use std::os::windows::ffi::OsStringExt;
     if value.len() % 2 != 0 {
-        return Err("error[execution_shard.protocol]: odd Windows path byte length".to_string());
+        return Err("error[execution_shard.protocol]: odd Windows path byte length".into());
     }
     let wide = value
         .chunks_exact(2)
@@ -509,8 +578,10 @@ fn encode_os_string(value: &OsStr) -> Vec<u8> {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn decode_os_string(value: &[u8]) -> Result<OsString, String> {
+fn decode_os_string(value: &[u8]) -> VmRuntimeResult<OsString> {
     String::from_utf8(value.to_vec())
         .map(OsString::from)
-        .map_err(|_| "error[execution_shard.protocol]: path is not UTF-8".to_string())
+        .map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.protocol", "path is not UTF-8", error)
+        })
 }

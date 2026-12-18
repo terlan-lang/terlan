@@ -199,6 +199,25 @@ pub struct VmAcceleratorSchedulingBenchmark {
 pub(crate) struct VmRuntimeError(terlan_runtime_abi::BoundaryError);
 
 impl VmRuntimeError {
+    pub(crate) fn sourced(
+        code: &'static str,
+        operation: &'static str,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self(terlan_runtime_abi::BoundaryError::sourced(
+            terlan_runtime_abi::ErrorDomain::VmRuntime,
+            code,
+            operation,
+            format!("error[{code}]: {operation}: {source}"),
+            source,
+        ))
+    }
+
+    #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    pub(crate) fn code(&self) -> &str {
+        self.0.code()
+    }
+
     pub(crate) fn message(rendered: impl Into<String>) -> Self {
         Self(terlan_runtime_abi::BoundaryError::message(
             terlan_runtime_abi::ErrorDomain::VmRuntime,

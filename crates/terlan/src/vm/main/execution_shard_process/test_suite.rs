@@ -12,7 +12,7 @@ use crate::runtime::vm::actor_state::VmActorStateStore;
 use crate::runtime::vm::execution_shard_protocol::VmSealedShardImage;
 use crate::runtime::vm::package_native_helper::{execute_call, VmPackageNativeHelpers};
 use crate::runtime::vm::pure_native::{PureNativeExecutionImage, PureNativeExecutionShard};
-use crate::runtime::vm::ReplValue;
+use crate::runtime::vm::{ReplValue, VmRuntimeError, VmRuntimeResult};
 
 /// One test export with its assertion-preserving entry preferred over fallback.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -69,14 +69,14 @@ struct WireCaseReport {
 
 pub(super) fn execute(
     request: ShardTestSuiteRequest,
-) -> Result<(VmSealedShardImage, ShardTestSuiteReport), String> {
+) -> VmRuntimeResult<(VmSealedShardImage, ShardTestSuiteReport)> {
     let sessions = SessionService::new(SessionStore::new(
         VmActorStateStore::default(),
         terlan_http_native::session_registry::RecoveryPolicy::CreateLocalReplacement,
     ));
     let mut native = PureNativeExecutionImage::load_with_native_services(
         &request.image,
-        sessions.native_services().map_err(String::from)?,
+        sessions.native_services()?,
     )?
     .spawn_shard()?;
     let admission = native.sealed_image_evidence()?;
@@ -104,7 +104,7 @@ pub(super) fn execute(
             None => Ok(run_single_case(&mut native, &mut helpers, &entry)),
         };
         let mut report = report.unwrap_or_else(|message| ShardTestCaseReport {
-            message: Some(message),
+            message: Some(message.to_string()),
             execution_nanoseconds: 0,
             benchmark_samples: request.benchmark.map(|(_, samples)| samples),
             benchmark_min_nanoseconds: None,
@@ -134,7 +134,7 @@ pub(super) fn execute(
 fn select_entry(
     native: &PureNativeExecutionShard,
     entry: &ShardTestEntry,
-) -> Result<String, String> {
+) -> VmRuntimeResult<String> {
     if native.has_export(&entry.assertion_entry, 0) {
         Ok(entry.assertion_entry.clone())
     } else if native.has_export(&entry.fallback_entry, 0) {
@@ -143,7 +143,7 @@ fn select_entry(
         Err(format!(
             "error[test.aot_export_missing]: native image contains neither `{}/0` nor `{}/0`; runtime CoreIR interpretation has been removed",
             entry.assertion_entry, entry.fallback_entry
-        ))
+        ).into())
     }
 }
 
@@ -156,7 +156,7 @@ fn run_single_case(
     let result = execute_boolean_case(native, helpers, entry);
     let elapsed = started.elapsed().as_nanos().max(1);
     ShardTestCaseReport {
-        message: result.err(),
+        message: result.err().map(String::from),
         execution_nanoseconds: elapsed,
         benchmark_samples: None,
         benchmark_min_nanoseconds: None,
@@ -171,9 +171,9 @@ fn run_benchmark_case(
     entry: &str,
     warmup: usize,
     samples: usize,
-) -> Result<ShardTestCaseReport, String> {
+) -> VmRuntimeResult<ShardTestCaseReport> {
     if samples == 0 {
-        return Err("error[test.benchmark_samples]: sample count must be positive".to_string());
+        return Err("error[test.benchmark_samples]: sample count must be positive".into());
     }
     for _ in 0..warmup {
         execute_boolean_case(native, helpers, entry)?;
@@ -205,32 +205,35 @@ fn execute_boolean_case(
     native: &mut PureNativeExecutionShard,
     helpers: &mut VmPackageNativeHelpers,
     entry: &str,
-) -> Result<(), String> {
+) -> VmRuntimeResult<()> {
     match execute_call(native, helpers, entry, &[]) {
         Ok(ReplValue::Bool(true)) => Ok(()),
-        Ok(ReplValue::Bool(false)) => Err("assertion returned false".to_string()),
+        Ok(ReplValue::Bool(false)) => Err("assertion returned false".into()),
         Ok(ReplValue::Tuple(values)) if values.len() == 3 => match &values[0] {
             ReplValue::Atom(kind) if kind == "test_assert_equal" => Err(format!(
                 "assertion failed\n  expected: {}\n     found: {}",
                 values[1].render(),
                 values[2].render(),
-            )),
+            )
+            .into()),
             ReplValue::Atom(kind) if kind == "test_assert_not_equal" => Err(format!(
                 "assertion failed\n  expected: a value different from {}\n     found: {}",
                 values[1].render(),
                 values[2].render(),
-            )),
+            )
+            .into()),
             _ => Err(format!(
                 "unexpected test result: {}",
                 ReplValue::Tuple(values).render()
-            )),
+            )
+            .into()),
         },
-        Ok(value) => Err(format!("unexpected test result: {}", value.render())),
-        Err(message) => Err(message.to_string()),
+        Ok(value) => Err(format!("unexpected test result: {}", value.render()).into()),
+        Err(message) => Err(message),
     }
 }
 
-pub(super) fn serialize(report: &ShardTestSuiteReport) -> Result<String, String> {
+pub(super) fn serialize(report: &ShardTestSuiteReport) -> VmRuntimeResult<String> {
     let wire = WireSuiteReport {
         native_image_digest: report.native_image_digest.to_vec(),
         cases: report
@@ -252,12 +255,12 @@ pub(super) fn serialize(report: &ShardTestSuiteReport) -> Result<String, String>
         covered_callables: report.covered_callables.iter().copied().collect(),
     };
     serde_json::to_string(&wire)
-        .map_err(|error| format!("error[execution_shard.test_report]: encode: {error}"))
+        .map_err(|error| VmRuntimeError::sourced("execution_shard.test_report", "encode", error))
 }
 
-pub(super) fn deserialize(encoded: &str) -> Result<ShardTestSuiteReport, String> {
+pub(super) fn deserialize(encoded: &str) -> VmRuntimeResult<ShardTestSuiteReport> {
     let wire: WireSuiteReport = serde_json::from_str(encoded)
-        .map_err(|error| format!("error[execution_shard.test_report]: decode: {error}"))?;
+        .map_err(|error| VmRuntimeError::sourced("execution_shard.test_report", "decode", error))?;
     let native_image_digest: [u8; 32] = wire
         .native_image_digest
         .try_into()
@@ -283,7 +286,7 @@ pub(super) fn deserialize(encoded: &str) -> Result<ShardTestSuiteReport, String>
                 entered_native_callables: case.entered_native_callables.into_iter().collect(),
             })
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect::<VmRuntimeResult<Vec<_>>>()?;
     Ok(ShardTestSuiteReport {
         native_image_digest,
         cases,
@@ -291,9 +294,9 @@ pub(super) fn deserialize(encoded: &str) -> Result<ShardTestSuiteReport, String>
     })
 }
 
-fn parse_u128(value: &str) -> Result<u128, String> {
+fn parse_u128(value: &str) -> VmRuntimeResult<u128> {
     value.parse().map_err(|_| {
-        format!("error[execution_shard.test_report]: invalid nanosecond value `{value}`")
+        format!("error[execution_shard.test_report]: invalid nanosecond value `{value}`").into()
     })
 }
 

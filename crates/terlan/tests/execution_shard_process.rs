@@ -284,3 +284,59 @@ exec "$VM" "$@" <request
         "{diagnostic}"
     );
 }
+
+#[test]
+fn response_markers_in_stdout_and_the_script_result_remain_application_data() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("result.terls"),
+        r#"import std.io.Console.{println}.
+
+let _printed = println("before TVMSHRS1 TVMSHRS2");
+"payload TVMSHRS1 TVMSHRS2 after".
+"#,
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+        .current_dir(dir.path())
+        .env("TERLAN_RUN_STDIO", "0")
+        .env("TERLAN_VM_RUNNER", env!("CARGO_BIN_EXE_terlan-vm"))
+        .args([
+            "run",
+            "result.terls",
+            "--out-dir",
+            "build",
+            "--cache-dir",
+            "cache",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        result.stdout,
+        b"before TVMSHRS1 TVMSHRS2\n\"payload TVMSHRS1 TVMSHRS2 after\"\n"
+    );
+}
+
+#[test]
+fn response_markers_in_an_image_path_preserve_the_original_diagnostic() {
+    let dir = tempfile::tempdir().unwrap();
+    let vm = env!("CARGO_BIN_EXE_terlan-vm");
+    let result = Command::new(vm)
+        .current_dir(dir.path())
+        .env("TERLAN_RUN_STDIO", "0")
+        .env("TERLAN_VM_RUNNER", vm)
+        .args(["run", "TVMSHRS1-TVMSHRS2.tvm"])
+        .output()
+        .unwrap();
+    let diagnostic = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(result.status.code(), Some(1), "{diagnostic}");
+    assert!(diagnostic.contains("error[tvm.image.read]"), "{diagnostic}");
+    assert!(diagnostic.contains("TVMSHRS1-TVMSHRS2.tvm"), "{diagnostic}");
+    assert!(!diagnostic.contains("lifecycle_phase="), "{diagnostic}");
+    assert!(result.stdout.is_empty());
+}

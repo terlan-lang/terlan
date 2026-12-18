@@ -287,7 +287,7 @@ pub(super) fn run_parsed(mut args: ServeArgs, daemon: Option<fn(&Path) -> ExitCo
 /// are compiled by short-lived helpers, while the parent remains available to
 /// attribute crashes and apply restart/backoff/quarantine policy.
 #[cfg(test)]
-pub(super) fn enter_lean_serve_runtime() -> Result<Option<ExitCode>, String> {
+pub(super) fn enter_lean_serve_runtime() -> crate::runtime::vm::VmRuntimeResult<Option<ExitCode>> {
     Ok(None)
 }
 
@@ -295,7 +295,7 @@ pub(super) fn enter_lean_serve_runtime() -> Result<Option<ExitCode>, String> {
     not(test),
     any(not(feature = "serve-runtime-bin"), feature = "native-codegen")
 ))]
-pub(super) fn enter_lean_serve_runtime() -> Result<Option<ExitCode>, String> {
+pub(super) fn enter_lean_serve_runtime() -> crate::runtime::vm::VmRuntimeResult<Option<ExitCode>> {
     const RUNTIME_ONLY_ENV: &str = "TERLAN_SERVE_RUNTIME_ONLY";
     if std::env::var_os(RUNTIME_ONLY_ENV).is_some() {
         return Ok(None);

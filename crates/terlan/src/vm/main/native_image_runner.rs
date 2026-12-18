@@ -6,6 +6,7 @@ use crate::runtime::vm::package_native_helper::{
 };
 use crate::runtime::vm::pure_native::PureNativeExecutionShard;
 use crate::runtime::vm::ReplValue;
+use crate::runtime::vm::VmRuntimeResult;
 
 use super::{evaluate_script_result, evaluate_test_result, RunResultMode};
 
@@ -24,7 +25,7 @@ pub(super) fn run_tvm_image(
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> VmRuntimeResult<()> {
     super::execution_shard_process::run_image(
         path,
         entry,
@@ -43,15 +44,12 @@ pub(super) fn run_tvm_image_in_shard(
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
-) -> Result<VmSealedShardImage, String> {
+) -> VmRuntimeResult<VmSealedShardImage> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
     let admission = shard.sealed_image_evidence()?;
     let mut helpers = VmPackageNativeHelpers::with_program_arguments(program_arguments.to_vec());
-    helpers
-        .configure_storage(storage_bindings)
-        .map_err(String::from)?;
-    let result: Result<ReplValue, String> =
-        execute_call(&mut shard, &mut helpers, entry, &[]).map_err(String::from);
+    helpers.configure_storage(storage_bindings)?;
+    let result = execute_call(&mut shard, &mut helpers, entry, &[]);
     let shutdown = shard.shutdown();
     let value = result?;
     shutdown?;
@@ -80,7 +78,7 @@ pub(super) fn run_tvm_image_in_shard(
 }
 
 /// Admits and unloads one image inside the execution-shard process.
-pub(super) fn load_tvm_image_in_shard(path: &Path) -> Result<VmSealedShardImage, String> {
+pub(super) fn load_tvm_image_in_shard(path: &Path) -> VmRuntimeResult<VmSealedShardImage> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
     let admission = shard.sealed_image_evidence()?;
     shard.shutdown()?;
@@ -88,14 +86,14 @@ pub(super) fn load_tvm_image_in_shard(path: &Path) -> Result<VmSealedShardImage,
 }
 
 /// Captures deterministic structural support metadata for one admitted image.
-pub(super) fn render_tvm_support_bundle(path: &Path) -> Result<String, String> {
+pub(super) fn render_tvm_support_bundle(path: &Path) -> VmRuntimeResult<String> {
     super::execution_shard_process::support_bundle(path)
 }
 
 /// Captures support metadata after the caller has established process isolation.
 pub(super) fn render_tvm_support_bundle_in_shard(
     path: &Path,
-) -> Result<(VmSealedShardImage, String), String> {
+) -> VmRuntimeResult<(VmSealedShardImage, String)> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
     let admission = shard.sealed_image_evidence()?;
     let bundle = shard.native_support_bundle()?;

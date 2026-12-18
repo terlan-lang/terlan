@@ -417,7 +417,7 @@ pub(super) fn run_path(
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> crate::runtime::vm::VmRuntimeResult<()> {
     if is_tvm_image_path(source) {
         run_tvm_image(
             source,
@@ -428,9 +428,9 @@ pub(super) fn run_path(
             output,
         )
     } else if is_vm_artifact_path(source) {
-        Err(tvm_json_runtime_removed_error(source))
+        Err(tvm_json_runtime_removed_error(source).into())
     } else {
-        run_source_file(source, entry, result_mode, output)
+        run_source_file(source, entry, result_mode, output).map_err(Into::into)
     }
 }
 

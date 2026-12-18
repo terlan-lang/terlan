@@ -4,7 +4,9 @@ use crate::runtime::executable::{ApplicationEntry, EmbeddedApplication, ROLE_ENV
 
 use super::*;
 
-pub(super) fn run(application: &mut EmbeddedApplication) -> Result<ExitCode, String> {
+pub(super) fn run(
+    application: &mut EmbeddedApplication,
+) -> crate::runtime::vm::VmRuntimeResult<ExitCode> {
     let entry = application.entry().clone();
     if entry == ApplicationEntry::Worker {
         return Ok(crate::native_worker::run_from_env());

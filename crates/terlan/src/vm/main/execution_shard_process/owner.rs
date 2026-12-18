@@ -16,23 +16,23 @@ enum OwnerMode {
 pub(crate) fn supervise_runtime_owner(
     command: &mut Command,
     label: &str,
-) -> Result<ExitCode, String> {
+) -> VmRuntimeResult<ExitCode> {
     supervise_process_owner(command, label, OwnerMode::Service)
 }
 
 /// Re-enters an interactive command under terminal supervision.
 #[cfg(not(test))]
-pub(crate) fn enter_interactive_command_owner(label: &str) -> Result<Option<ExitCode>, String> {
+pub(crate) fn enter_interactive_command_owner(label: &str) -> VmRuntimeResult<Option<ExitCode>> {
     enter_command_owner(label, OwnerMode::Interactive)
 }
 
 /// Image admission travels over the private channel. Both standard streams
 /// remain available to the application for the lifetime of the command.
-pub(crate) fn enter_stdio_image_owner() -> Result<Option<ExitCode>, String> {
+pub(crate) fn enter_stdio_image_owner() -> VmRuntimeResult<Option<ExitCode>> {
     enter_command_owner("stdio-image", OwnerMode::StdioImage)
 }
 
-fn enter_command_owner(label: &str, mode: OwnerMode) -> Result<Option<ExitCode>, String> {
+fn enter_command_owner(label: &str, mode: OwnerMode) -> VmRuntimeResult<Option<ExitCode>> {
     if std::env::var(PERSISTENT_OWNER_ENV).as_deref() == Ok(label)
         && std::env::var_os(crate::runtime::vm::persistent_shard_control::CONTROL_DIRECTORY_ENV)
             .is_some()
@@ -41,8 +41,9 @@ fn enter_command_owner(label: &str, mode: OwnerMode) -> Result<Option<ExitCode>,
         crate::runtime::vm::persistent_shard_control::mark_current_process_owner()?;
         return Ok(None);
     }
-    let executable = std::env::current_exe()
-        .map_err(|error| format!("error[execution_shard.launch]: current executable: {error}"))?;
+    let executable = std::env::current_exe().map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.launch", "current executable", error)
+    })?;
     let mut command = Command::new(executable);
     command
         .args(std::env::args_os().skip(1))
@@ -54,25 +55,31 @@ fn supervise_process_owner(
     command: &mut Command,
     label: &str,
     mode: OwnerMode,
-) -> Result<ExitCode, String> {
+) -> VmRuntimeResult<ExitCode> {
     let termination = Arc::new(AtomicUsize::new(0));
     let _interrupt_registration = signal_hook::flag::register_usize(
         signal_hook::consts::SIGINT,
         Arc::clone(&termination),
         130,
     )
-    .map_err(|error| format!("error[execution_shard.signal]: register interrupt: {error}"))?;
+    .map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.signal", "register interrupt", error)
+    })?;
     let _terminate_registration = signal_hook::flag::register_usize(
         signal_hook::consts::SIGTERM,
         Arc::clone(&termination),
         143,
     )
-    .map_err(|error| format!("error[execution_shard.signal]: register termination: {error}"))?;
+    .map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.signal", "register termination", error)
+    })?;
     let mut lifecycle = ProcessShardLifecycle::new(label)?;
     loop {
         let control = PersistentShardControl::attach(command)?;
-        let mut child = spawn_owned_process(command, mode != OwnerMode::Service)
-            .map_err(|error| format!("error[execution_shard.launch]: {error}"))?;
+        let mut child =
+            spawn_owned_process(command, mode != OwnerMode::Service).map_err(|error| {
+                VmRuntimeError::sourced("execution_shard.launch", "spawn child", error)
+            })?;
         let child_id = child.id();
         let status = loop {
             let requested_exit = termination.swap(0, Ordering::Relaxed);
@@ -110,7 +117,7 @@ fn supervise_process_owner(
         if status.success() {
             if mode == OwnerMode::StdioImage && lifecycle.supervisor.phase() != VmShardPhase::Ready
             {
-                return Err(lifecycle.crash("stdio image exited without admission".into()));
+                return Err(lifecycle.crash("stdio image exited without admission"));
             }
             lifecycle.stop_persistent()?;
             return Ok(ExitCode::SUCCESS);
@@ -140,7 +147,8 @@ fn supervise_process_owner(
             phase => {
                 return Err(format!(
                     "{crash}; error[execution_shard.lifecycle]: unexpected crash phase {phase:?}"
-                ));
+                )
+                .into());
             }
         }
     }

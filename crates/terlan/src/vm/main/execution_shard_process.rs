@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use crate::runtime::vm::{VmRuntimeError, VmRuntimeResult};
 use terlan_process_owner::OwnedChild;
 
 use crate::runtime::vm::execution_shard_protocol::{
@@ -40,7 +41,8 @@ pub(crate) use test_suite::{ShardTestEntry, ShardTestSuiteReport, ShardTestSuite
 #[path = "execution_shard_process/protocol.rs"]
 mod protocol;
 use protocol::{
-    decode_request, decode_response, encode_request, encode_response, read_frame, write_frame,
+    decode_request, decode_response, encode_request, encode_response, read_frame, split_response,
+    write_frame, write_response, Reply,
 };
 
 const CHILD_ARGUMENT: &str = "--execution-shard-child";
@@ -49,8 +51,10 @@ const MEMORY_FAULT_PROBE_ARGUMENT: &str = "--execution-shard-memory-fault-probe"
 const RESTART_PROBE_ARGUMENT: &str = "--execution-shard-restart-probe";
 const RESTART_PROBE_CHILD_ENV: &str = "TERLAN_EXECUTION_SHARD_RESTART_PROBE_CHILD";
 
-const REQUEST_MAGIC: &[u8; 8] = b"TVMSHRQ1";
-const RESPONSE_MAGIC: &[u8; 8] = b"TVMSHRS1";
+// Both envelope markers change together. Mismatched binaries must reject the
+// request before executing user code with an incompatible reply format.
+const REQUEST_MAGIC: &[u8; 8] = b"TVMSHRQ2";
+const RESPONSE_MAGIC: &[u8; 8] = b"TVMSHRS2";
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 const MAX_FIELD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LIST_ITEMS: usize = 65_536;
@@ -110,7 +114,7 @@ pub(super) fn run_image(
     program_arguments: &[String],
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> VmRuntimeResult<()> {
     exchange_with_output(
         Request::Run {
             image: path.to_path_buf(),
@@ -129,7 +133,7 @@ pub(super) fn run_application(
     path: &Path,
     entry: &str,
     arguments: &[String],
-) -> Result<ExitCode, String> {
+) -> VmRuntimeResult<ExitCode> {
     let fields = exchange_with_output(
         Request::Run {
             image: path.to_path_buf(),
@@ -150,7 +154,7 @@ pub(super) fn run_application(
 }
 
 /// Admits and unloads an image in a fresh supervised OS process.
-pub(super) fn load_image(path: &Path) -> Result<(), String> {
+pub(super) fn load_image(path: &Path) -> VmRuntimeResult<()> {
     exchange(Request::Load {
         image: path.to_path_buf(),
     })
@@ -158,7 +162,7 @@ pub(super) fn load_image(path: &Path) -> Result<(), String> {
 }
 
 /// Renders a support bundle without mapping application code into the parent.
-pub(super) fn support_bundle(path: &Path) -> Result<String, String> {
+pub(super) fn support_bundle(path: &Path) -> VmRuntimeResult<String> {
     let mut output = exchange(Request::SupportBundle {
         image: path.to_path_buf(),
     })?;
@@ -166,56 +170,59 @@ pub(super) fn support_bundle(path: &Path) -> Result<String, String> {
         1 => Ok(output.remove(0)),
         actual => Err(format!(
             "error[execution_shard.protocol]: support-bundle response has {actual} fields"
-        )),
+        )
+        .into()),
     }
 }
 
 /// Executes all selected test entries in one child-owned image generation.
 pub(crate) fn run_test_suite(
     request: ShardTestSuiteRequest,
-) -> Result<ShardTestSuiteReport, String> {
+) -> VmRuntimeResult<ShardTestSuiteReport> {
     let mut output = exchange(Request::TestSuite(request))?;
     match output.len() {
         1 => test_suite::deserialize(&output.remove(0)),
         actual => Err(format!(
             "error[execution_shard.protocol]: test-suite response has {actual} fields"
-        )),
+        )
+        .into()),
     }
 }
 
 /// Proves an abnormal shard exit is attributed without terminating the parent.
-pub(super) fn run_crash_probe() -> Result<(), String> {
+pub(super) fn run_crash_probe() -> VmRuntimeResult<()> {
     match exchange(Request::AbortProbe) {
-        Ok(_) => {
-            Err("error[execution_shard.probe]: abort probe unexpectedly completed".to_string())
-        }
-        Err(error) if error.starts_with("error[execution_shard.crash]") => Err(error),
+        Ok(_) => Err("error[execution_shard.probe]: abort probe unexpectedly completed".into()),
+        Err(error) if error.code() == "execution_shard.crash" => Err(error),
         Err(error) => Err(format!(
             "error[execution_shard.probe]: expected crash attribution, received: {error}"
-        )),
+        )
+        .into()),
     }
 }
 
 /// Proves an invalid-memory signal kills only the shard process.
-pub(super) fn run_memory_fault_probe() -> Result<(), String> {
+pub(super) fn run_memory_fault_probe() -> VmRuntimeResult<()> {
     match exchange(Request::MemoryFaultProbe) {
-        Ok(_) => Err(
-            "error[execution_shard.probe]: memory-fault probe unexpectedly completed".to_string(),
-        ),
-        Err(error) if error.starts_with("error[execution_shard.crash]") => Err(error),
+        Ok(_) => {
+            Err("error[execution_shard.probe]: memory-fault probe unexpectedly completed".into())
+        }
+        Err(error) if error.code() == "execution_shard.crash" => Err(error),
         Err(error) => Err(format!(
             "error[execution_shard.probe]: expected memory-fault attribution, received: {error}"
-        )),
+        )
+        .into()),
     }
 }
 
 /// Repeatedly launches an aborting child until shared policy quarantines it.
-pub(super) fn run_restart_probe() -> Result<(), String> {
+pub(super) fn run_restart_probe() -> VmRuntimeResult<()> {
     if std::env::var_os(RESTART_PROBE_CHILD_ENV).is_some() {
         std::process::abort();
     }
-    let executable = std::env::current_exe()
-        .map_err(|error| format!("error[execution_shard.launch]: current executable: {error}"))?;
+    let executable = std::env::current_exe().map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.launch", "current executable", error)
+    })?;
     let mut command = Command::new(executable);
     command
         .arg(RESTART_PROBE_ARGUMENT)
@@ -227,7 +234,8 @@ pub(super) fn run_restart_probe() -> Result<(), String> {
         Err(error) if error.contains("lifecycle_phase=Quarantined") => Err(error),
         Err(error) => Err(format!(
             "error[execution_shard.probe]: expected quarantine, received: {error}"
-        )),
+        )
+        .into()),
         Ok(_) => Err("error[execution_shard.probe]: restart probe unexpectedly completed".into()),
     }
 }
@@ -283,7 +291,7 @@ struct ProcessShardLifecycle {
 }
 
 impl ProcessShardLifecycle {
-    fn new(label: &str) -> Result<Self, String> {
+    fn new(label: &str) -> VmRuntimeResult<Self> {
         let sequence = NEXT_PROCESS_SHARD
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
@@ -316,7 +324,7 @@ impl ProcessShardLifecycle {
         })
     }
 
-    fn complete(&mut self, admission: VmSealedShardImage) -> Result<(), String> {
+    fn complete(&mut self, admission: VmSealedShardImage) -> VmRuntimeResult<()> {
         let epoch = self
             .supervisor
             .admit_image(admission)
@@ -341,7 +349,7 @@ impl ProcessShardLifecycle {
             .map_err(|error| lifecycle_error("acknowledge process stop", error))
     }
 
-    fn admit_persistent(&mut self, admission: VmSealedShardImage) -> Result<(), String> {
+    fn admit_persistent(&mut self, admission: VmSealedShardImage) -> VmRuntimeResult<()> {
         let epoch = match self.supervisor.phase() {
             VmShardPhase::Admitting => self
                 .supervisor
@@ -361,7 +369,7 @@ impl ProcessShardLifecycle {
             phase => {
                 return Err(format!(
                     "error[execution_shard.lifecycle]: cannot admit persistent image in phase {phase:?}"
-                ));
+                ).into());
             }
         };
         self.supervisor
@@ -375,7 +383,7 @@ impl ProcessShardLifecycle {
             .map_err(|error| lifecycle_error("record persistent process progress", error))
     }
 
-    fn stop_persistent(&mut self) -> Result<(), String> {
+    fn stop_persistent(&mut self) -> VmRuntimeResult<()> {
         match self.supervisor.phase() {
             VmShardPhase::Admitting => self
                 .supervisor
@@ -398,17 +406,18 @@ impl ProcessShardLifecycle {
             VmShardPhase::Stopped => Ok(()),
             phase => Err(format!(
                 "error[execution_shard.lifecycle]: cannot stop persistent process in phase {phase:?}"
-            )),
+            ).into()),
         }
     }
 
-    fn crash(&mut self, reason: String) -> String {
+    fn crash(&mut self, reason: impl Into<VmRuntimeError>) -> VmRuntimeError {
+        let reason = reason.into();
         let report = self.supervisor.report_crash_with_lifetime(
-            reason.clone(),
+            reason.to_string(),
             self.observed_tick,
             &VmNativeGenerationReferenceSnapshot::new(),
         );
-        match report {
+        let diagnostic = match report {
             Ok(()) => format!(
                 "{reason}; lifecycle_phase={:?}; restart_count={}",
                 self.supervisor.phase(),
@@ -418,10 +427,18 @@ impl ProcessShardLifecycle {
                 "{reason}; {}",
                 lifecycle_error("record process crash", error)
             ),
-        }
+        };
+        terlan_runtime_abi::BoundaryError::sourced(
+            terlan_runtime_abi::ErrorDomain::VmRuntime,
+            reason.code().to_owned(),
+            "record execution shard crash",
+            diagnostic,
+            reason,
+        )
+        .into()
     }
 
-    fn restart_after_backoff(&mut self) -> Result<(), String> {
+    fn restart_after_backoff(&mut self) -> VmRuntimeResult<()> {
         let deadline = self.supervisor.restart_deadline_tick().ok_or_else(|| {
             "error[execution_shard.lifecycle]: restart backoff has no deadline".to_string()
         })?;
@@ -441,11 +458,11 @@ impl ProcessShardLifecycle {
     }
 }
 
-fn lifecycle_error(context: &str, error: impl std::fmt::Debug) -> String {
-    format!("error[execution_shard.lifecycle]: {context}: {error:?}")
+fn lifecycle_error(context: &str, error: impl std::fmt::Debug) -> VmRuntimeError {
+    format!("error[execution_shard.lifecycle]: {context}: {error:?}").into()
 }
 
-fn serve_child_inner() -> Result<(), String> {
+fn serve_child_inner() -> VmRuntimeResult<()> {
     let request = read_frame(std::io::stdin().lock(), REQUEST_MAGIC)?;
     let request = decode_request(&request)?;
     match request {
@@ -502,7 +519,7 @@ fn serve_child_inner() -> Result<(), String> {
         }
     };
     let bytes = encode_response(response)?;
-    write_frame(std::io::stdout().lock(), RESPONSE_MAGIC, &bytes)
+    write_response(std::io::stdout().lock(), &bytes)
 }
 
 fn terminate_with_memory_fault() -> ! {
@@ -514,18 +531,17 @@ fn terminate_with_memory_fault() -> ! {
     std::process::abort()
 }
 
-fn execution_shard_executable() -> Result<PathBuf, String> {
+fn execution_shard_executable() -> VmRuntimeResult<PathBuf> {
     if let Some(configured) = std::env::var_os("TERLAN_VM_RUNNER") {
         let configured = PathBuf::from(configured);
         if !configured.is_absolute() {
-            return Err(
-                "error[execution_shard.launch]: TERLAN_VM_RUNNER must be absolute".to_string(),
-            );
+            return Err("error[execution_shard.launch]: TERLAN_VM_RUNNER must be absolute".into());
         }
         return Ok(configured);
     }
-    let current = std::env::current_exe()
-        .map_err(|error| format!("error[execution_shard.launch]: current executable: {error}"))?;
+    let current = std::env::current_exe().map_err(|error| {
+        VmRuntimeError::sourced("execution_shard.launch", "current executable", error)
+    })?;
     let file_stem = current.file_stem().and_then(OsStr::to_str);
     if file_stem == Some("terlc") {
         let file_name = if cfg!(windows) {
@@ -560,7 +576,7 @@ fn execution_shard_executable() -> Result<PathBuf, String> {
     Ok(current)
 }
 
-fn exchange(request: Request) -> Result<Vec<String>, String> {
+fn exchange(request: Request) -> VmRuntimeResult<Vec<String>> {
     exchange_with_output(request, &mut |_| {})
 }
 
@@ -568,7 +584,7 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
 fn exchange_with_output(
     request: Request,
     output: &mut dyn FnMut(&str),
-) -> Result<Vec<String>, String> {
+) -> VmRuntimeResult<Vec<String>> {
     // A standalone run owns an isolated child group. Terminal signals sent
     // to the launcher cannot reach that group without explicit cleanup.
     #[cfg(unix)]
@@ -580,7 +596,9 @@ fn exchange_with_output(
             ])
         })
         .transpose()
-        .map_err(|error| format!("error[execution_shard.signal]: {error}"))?;
+        .map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.signal", "register signals", error)
+        })?;
     let returns_status = matches!(
         request,
         Request::Run {
@@ -599,7 +617,7 @@ fn exchange_with_output(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = OwnedChild::spawn(command)
-        .map_err(|error| format!("error[execution_shard.launch]: {error}"))?;
+        .map_err(|error| VmRuntimeError::sourced("execution_shard.launch", "spawn child", error))?;
     let child_id = child.id();
     let mut lifecycle = ProcessShardLifecycle::new(&format!("process-{child_id}"))?;
     let input = child
@@ -638,7 +656,8 @@ fn exchange_with_output(
             let _ = stderr_reader.join();
             return Err(format!(
                 "error[execution_shard.terminate]: stopped shard {child_id} after signal {signal}"
-            ));
+            )
+            .into());
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -675,16 +694,8 @@ fn exchange_with_output(
         })?;
         eprint!("{application_stderr}");
     }
-    let frame_offset = stdout
-        .windows(RESPONSE_MAGIC.len())
-        .rposition(|window| window == RESPONSE_MAGIC)
-        .ok_or_else(|| {
-            lifecycle.crash(format!(
-                "error[execution_shard.protocol]: missing response frame magic; stdout={}",
-                bounded_diagnostic(&stdout)
-            ))
-        })?;
-    let application_stdout = &stdout[..frame_offset];
+    let (application_stdout, response) =
+        split_response(&stdout).map_err(|error| lifecycle.crash(error))?;
     if !application_stdout.is_empty() && !allows_application_output {
         return Err(lifecycle.crash(format!(
             "error[execution_shard.protocol]: shard {child_id} wrote unexpected stdout before its response frame: {}",
@@ -696,21 +707,12 @@ fn exchange_with_output(
             "error[execution_shard.protocol]: shard {child_id} wrote non-UTF-8 application stdout: {error}"
         ))
     })?;
-    let response = read_frame(&stdout[frame_offset..], RESPONSE_MAGIC).map_err(|error| {
-        lifecycle.crash(format!(
-            "{error}; stdout={}",
-            bounded_diagnostic(&stdout[frame_offset..])
-        ))
-    })?;
-    let result = match decode_response(&response) {
-        Ok(response) => {
+    let result = match decode_response(response).map_err(|error| lifecycle.crash(error))? {
+        Reply::Success(response) => {
             lifecycle.complete(response.admission)?;
             Ok(response.fields)
         }
-        Err(error) if error.starts_with("error[execution_shard.protocol]") => {
-            return Err(lifecycle.crash(error));
-        }
-        Err(error) => Err(error),
+        Reply::Failure(message) => Err(VmRuntimeError::message(message)),
     };
     // Release application stdout only after validating the result frame.
     if application_output_policy == ApplicationOutputPolicy::Return {
@@ -730,23 +732,23 @@ fn exchange_with_output(
 }
 
 fn join_reader(
-    handle: thread::JoinHandle<Result<Vec<u8>, String>>,
+    handle: thread::JoinHandle<VmRuntimeResult<Vec<u8>>>,
     stream: &str,
-) -> Result<Vec<u8>, String> {
+) -> VmRuntimeResult<Vec<u8>> {
     handle
         .join()
         .map_err(|_| format!("error[execution_shard.capture]: {stream} reader panicked"))?
 }
 
-fn read_bounded(mut input: impl Read, maximum: usize) -> Result<Vec<u8>, String> {
+fn read_bounded(mut input: impl Read, maximum: usize) -> VmRuntimeResult<Vec<u8>> {
     let mut output = Vec::new();
     let mut buffer = [0_u8; 8 * 1024];
     let mut total = 0usize;
     let mut overflow = false;
     loop {
-        let count = input
-            .read(&mut buffer)
-            .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+        let count = input.read(&mut buffer).map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
+        })?;
         if count == 0 {
             break;
         }
@@ -760,7 +762,8 @@ fn read_bounded(mut input: impl Read, maximum: usize) -> Result<Vec<u8>, String>
     if overflow {
         return Err(format!(
             "error[execution_shard.capture]: child output exceeded {maximum} bytes"
-        ));
+        )
+        .into());
     }
     Ok(output)
 }
@@ -769,7 +772,7 @@ fn read_bounded_with_forwarding(
     mut input: impl Read,
     maximum: usize,
     forward: bool,
-) -> Result<Vec<u8>, String> {
+) -> VmRuntimeResult<Vec<u8>> {
     if !forward {
         return read_bounded(input, maximum);
     }
@@ -777,19 +780,20 @@ fn read_bounded_with_forwarding(
     let mut buffer = [0_u8; 8 * 1024];
     let mut sent = 0;
     loop {
-        let count = input
-            .read(&mut buffer)
-            .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+        let count = input.read(&mut buffer).map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
+        })?;
         if count == 0 {
             break;
         }
         if count > maximum - output.len() {
             // Drain the pipe so the child can finish and the owner can reap it.
-            std::io::copy(&mut input, &mut std::io::sink())
-                .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
-            return Err(format!(
-                "error[execution_shard.capture]: output exceeded {maximum} bytes"
-            ));
+            std::io::copy(&mut input, &mut std::io::sink()).map_err(|error| {
+                VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
+            })?;
+            return Err(
+                format!("error[execution_shard.capture]: output exceeded {maximum} bytes").into(),
+            );
         }
         output.extend_from_slice(&buffer[..count]);
         // A pipe read can split a UTF-8 scalar. Hold only the incomplete suffix
@@ -800,14 +804,17 @@ fn read_bounded_with_forwarding(
             Err(error) => {
                 return Err(format!(
                     "error[execution_shard.protocol]: non-UTF-8 application stderr: {error}"
-                ))
+                )
+                .into())
             }
         };
         let mut stderr = std::io::stderr().lock();
         stderr
             .write_all(&output[sent..end])
             .and_then(|()| stderr.flush())
-            .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+            .map_err(|error| {
+                VmRuntimeError::sourced("execution_shard.capture", "transfer child output", error)
+            })?;
         sent = end;
     }
     if sent != output.len() {
