@@ -1,3 +1,5 @@
+mod external_sdk;
+
 use super::*;
 
 /// Validates the complete adapter build plan before generation starts.
@@ -662,33 +664,7 @@ pub(super) fn render_cxx_build(
         }
         build.push_str("    }\n");
     }
-    for (index, external) in plan.external_roots.iter().enumerate() {
-        let variable = format!("external_root_{index}");
-        build.push_str(&format!(
-            "    println!(\"cargo:rerun-if-env-changed={}\");\n    let {variable} = std::path::PathBuf::from(std::env::var_os({:?}).expect({:?}));\n",
-            external.env,
-            external.env,
-            format!("{} must point at the external C++ SDK root", external.env)
-        ));
-        for root in &external.include_roots {
-            build.push_str(&format!("    build.include({variable}.join({root:?}));\n"));
-        }
-        for path in &external.library_search_paths {
-            build.push_str(&format!(
-                "    println!(\"cargo:rustc-link-search=native={{}}\", {variable}.join({:?}).display());\n",
-                escape_cargo_directive(path)
-            ));
-        }
-        for library in &external.linked_libraries {
-            render_linked_library(&mut build, "    ", library);
-        }
-        for input in &external.rebuild_inputs {
-            build.push_str(&format!(
-                "    println!(\"cargo:rerun-if-changed={{}}\", {variable}.join({:?}).display());\n",
-                escape_cargo_directive(input)
-            ));
-        }
-    }
+    external_sdk::render(&mut build, &plan.external_roots);
     build.push_str(&format!(
         "    build.std({:?}).compile(\"terlan_native_boundary_cxx\");\n",
         cpp.compile.language_standard

@@ -22,9 +22,9 @@ pub(super) fn structured_build_plan_renders_without_shell_commands() {
             {
                 "env": "FIXTURE_SDK",
                 "include_roots": ["include"],
-                "library_search_paths": ["lib"],
+                "library_search_paths": ["lib", "fallback"],
                 "linked_libraries": [{"name": "fixture_sdk", "kind": "dynamic"}],
-                "rebuild_inputs": ["version.txt"]
+                "rebuild_inputs": ["version.txt", "include"]
             }
         ]);
         manifest["build"]["rebuild_inputs"] =
@@ -53,6 +53,30 @@ pub(super) fn structured_build_plan_renders_without_shell_commands() {
     assert!(build.contains("external_root_0.join(\"lib\").display()"));
     assert!(build.contains("cargo:rustc-link-lib=dylib=fixture_sdk"));
     assert!(build.contains("external_root_0.join(\"version.txt\").display()"));
+    for input in ["include", "lib", "fallback", "version.txt"] {
+        let directive = format!(
+            r#"println!("cargo:rerun-if-changed={{}}", external_root_0.join("{input}").display());"#
+        );
+        assert_eq!(build.matches(&directive).count(), 1, "{input}");
+    }
+    let search = build
+        .lines()
+        .filter(|line| {
+            line.contains("cargo:rustc-link-search=native") && line.contains("external_root_0")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(search.len(), 2);
+    assert!(search[0].contains(r#"join("lib")"#));
+    assert!(search[1].contains(r#"join("fallback")"#));
+    for name in [
+        "CPATH",
+        "CPLUS_INCLUDE_PATH",
+        "LIBRARY_PATH",
+        "INCLUDE",
+        "LIB",
+    ] {
+        assert!(build.contains(&format!("cargo:rerun-if-env-changed={name}\"")));
+    }
     assert!(!build.contains("Command::new"));
     assert!(!build.contains("sh -c"));
     assert_eq!(

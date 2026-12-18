@@ -485,6 +485,11 @@ Build plans may declare environment-rooted external C++ SDKs with relative
 include roots, library search paths, typed linked libraries, and rebuild
 inputs. Generated packages therefore resolve binary distributions such as
 LibTorch at build time without copying them or embedding a machine-local path.
+Cargo watches the declared SDK include directories, library search directories
+and additional rebuild inputs. Changing the SDK root or compiler search path
+environment also triggers a rebuild. Cargo uses file timestamps, so a separate
+content-addressed helper cache must still fingerprint SDK contents and search
+order before reusing a binary.
 
 The same manifest can map extractor-owned C++ record fields into ordinary
 copied Terlan structs. A `value_projection` operation names one reviewed
