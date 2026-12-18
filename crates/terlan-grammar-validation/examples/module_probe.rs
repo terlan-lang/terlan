@@ -1,8 +1,8 @@
 //! Reports declaration-conversion gaps without stopping at a module's first gap.
-use terlan_grammar::Rule;
 #[cfg(feature = "canonical-program")]
 fn main() {
     use std::collections::BTreeMap;
+    use terlan_grammar::Rule;
     let mut modules = 0;
     let mut declarations = 0;
     let mut failures = BTreeMap::<String, (usize, String)>::new();

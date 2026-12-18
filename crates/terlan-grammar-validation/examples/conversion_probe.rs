@@ -1,9 +1,9 @@
 //! Audits real-source semantic conversion independently of module conversion.
-use terlan_grammar::Rule;
 #[cfg(feature = "canonical-program")]
 fn main() {
     use std::collections::BTreeMap;
     use terlan_grammar::tree::{NodeKind, SyntaxNode};
+    use terlan_grammar::Rule;
     fn visit(
         source: &str,
         node: &SyntaxNode,
