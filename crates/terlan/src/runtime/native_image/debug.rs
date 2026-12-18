@@ -1,5 +1,6 @@
 //! Canonical source identities embedded in admitted TVM native images.
 
+use super::{image_cause, image_error, ImageResult};
 use object::{BinaryFormat, Object, ObjectSection};
 use sha2::{Digest, Sha256};
 
@@ -76,7 +77,7 @@ pub(crate) struct TvmNativeDebugContinuationRecord {
 
 /// Encodes ordered native source records into the canonical debug section.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) fn encode_tvm_native_debug(records: &[TvmNativeDebugRecord]) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_tvm_native_debug(records: &[TvmNativeDebugRecord]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     bytes.extend_from_slice(MAGIC);
     push_u32(&mut bytes, records.len())?;
@@ -112,12 +113,19 @@ pub(crate) fn encode_tvm_native_debug(records: &[TvmNativeDebugRecord]) -> Resul
 }
 
 /// Decodes and validates one canonical native debug section.
-pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> Result<Vec<TvmNativeDebugRecord>, String> {
+pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> ImageResult<Vec<TvmNativeDebugRecord>> {
     let mut input = bytes;
     if take(&mut input, MAGIC.len())? != MAGIC {
-        return Err("error[tvm.debug.magic]: invalid native debug section".to_string());
+        return Err(image_error(
+            "tvm.debug.magic",
+            "invalid native debug section",
+        ));
     }
-    let count = read_u32(&mut input)? as usize;
+    // Each record has three u64 fields, arity, seven string lengths and
+    // two continuation counts. Each continuation has three u64s and a count.
+    const MIN_RECORD_BYTES: usize = 3 * 8 + (1 + 7 + 2) * 4;
+    const MIN_CONTINUATION_BYTES: usize = 3 * 8 + 4;
+    let count = read_count(&mut input, MIN_RECORD_BYTES)?;
     let mut records = Vec::with_capacity(count);
     for _ in 0..count {
         records.push(TvmNativeDebugRecord {
@@ -131,13 +139,13 @@ pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> Result<Vec<TvmNativeDebug
             source_sha256: read_string(&mut input)?,
             source_origin: read_string(&mut input)?,
             continuation_ids: {
-                let count = read_u32(&mut input)? as usize;
+                let count = read_count(&mut input, 8)?;
                 (0..count)
                     .map(|_| read_u64(&mut input))
                     .collect::<Result<Vec<_>, _>>()?
             },
             continuation_spans: {
-                let count = read_u32(&mut input)? as usize;
+                let count = read_count(&mut input, MIN_CONTINUATION_BYTES)?;
                 (0..count)
                     .map(|_| {
                         Ok(TvmNativeDebugContinuationRecord {
@@ -145,21 +153,24 @@ pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> Result<Vec<TvmNativeDebug
                             span_start: read_u64(&mut input)? as usize,
                             span_end: read_u64(&mut input)? as usize,
                             local_names: {
-                                let count = read_u32(&mut input)? as usize;
+                                let count = read_count(&mut input, 4)?;
                                 (0..count)
                                     .map(|_| read_string(&mut input))
                                     .collect::<Result<Vec<_>, _>>()?
                             },
                         })
                     })
-                    .collect::<Result<Vec<_>, String>>()?
+                    .collect::<ImageResult<Vec<_>>>()?
             },
             core_schema: read_string(&mut input)?,
             proof_readiness: read_string(&mut input)?,
         });
     }
     if !input.is_empty() {
-        return Err("error[tvm.debug.trailing]: trailing native debug bytes".to_string());
+        return Err(image_error(
+            "tvm.debug.trailing",
+            "trailing native debug bytes",
+        ));
     }
     Ok(records)
 }
@@ -167,17 +178,18 @@ pub(crate) fn decode_tvm_native_debug(bytes: &[u8]) -> Result<Vec<TvmNativeDebug
 /// Extracts and decodes the unique native debug section from an executable image.
 pub(crate) fn inspect_tvm_native_debug(
     image_bytes: &[u8],
-) -> Result<Vec<TvmNativeDebugRecord>, String> {
+) -> ImageResult<Vec<TvmNativeDebugRecord>> {
     let image = object::File::parse(image_bytes)
-        .map_err(|error| format!("error[tvm.debug.native_format]: {error}"))?;
+        .map_err(|error| image_cause("tvm.debug.native_format", error))?;
     let section_name = match image.format() {
         BinaryFormat::Elf => ".debug_terlan",
         BinaryFormat::MachO => "__terlan",
         BinaryFormat::Coff => COFF_DEBUG_SECTION,
         BinaryFormat::Pe => PE_DEBUG_SECTION,
         format => {
-            return Err(format!(
-                "error[tvm.debug.native_format]: unsupported native format {format:?}"
+            return Err(image_error(
+                "tvm.debug.native_format",
+                format_args!("unsupported native format {format:?}"),
             ));
         }
     };
@@ -192,19 +204,20 @@ pub(crate) fn inspect_tvm_native_debug(
         })
         .collect::<Vec<_>>();
     let [section] = sections.as_slice() else {
-        return Err(format!(
-            "error[tvm.debug.section]: expected exactly one `{section_name}` section"
+        return Err(image_error(
+            "tvm.debug.section",
+            format_args!("expected exactly one `{section_name}` section"),
         ));
     };
     let bytes = section
         .data()
-        .map_err(|error| format!("error[tvm.debug.section]: {error}"))?;
+        .map_err(|error| image_cause("tvm.debug.section", error))?;
     decode_tvm_native_debug(bytes)
 }
 
 /// Appends one length-prefixed UTF-8 field.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn push_string(output: &mut Vec<u8>, value: &str) -> Result<(), String> {
+fn push_string(output: &mut Vec<u8>, value: &str) -> ImageResult<()> {
     push_u32(output, value.len())?;
     output.extend_from_slice(value.as_bytes());
     Ok(())
@@ -212,18 +225,20 @@ fn push_string(output: &mut Vec<u8>, value: &str) -> Result<(), String> {
 
 /// Appends one checked little-endian `u32` value.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn push_u32(output: &mut Vec<u8>, value: usize) -> Result<(), String> {
-    let value = u32::try_from(value)
-        .map_err(|_| "error[tvm.debug.size]: native debug value exceeds u32".to_string())?;
+fn push_u32(output: &mut Vec<u8>, value: usize) -> ImageResult<()> {
+    let value = u32::try_from(value).map_err(|error| {
+        image_error("tvm.debug.size", "native debug value exceeds u32").with_source(error)
+    })?;
     output.extend_from_slice(&value.to_le_bytes());
     Ok(())
 }
 
 /// Appends one checked little-endian `u64` value.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-fn push_u64(output: &mut Vec<u8>, value: usize) -> Result<(), String> {
-    let value = u64::try_from(value)
-        .map_err(|_| "error[tvm.debug.size]: native debug value exceeds u64".to_string())?;
+fn push_u64(output: &mut Vec<u8>, value: usize) -> ImageResult<()> {
+    let value = u64::try_from(value).map_err(|error| {
+        image_error("tvm.debug.size", "native debug value exceeds u64").with_source(error)
+    })?;
     output.extend_from_slice(&value.to_le_bytes());
     Ok(())
 }
@@ -233,33 +248,79 @@ fn push_u64_value(output: &mut Vec<u8>, value: u64) {
     output.extend_from_slice(&value.to_le_bytes());
 }
 
+/// Rejects impossible table sizes before reserving storage for decoded rows.
+fn read_count(input: &mut &[u8], minimum_width: usize) -> ImageResult<usize> {
+    let count = read_u32(input)? as usize;
+    if count > input.len() / minimum_width {
+        return Err(image_error(
+            "tvm.debug.truncated",
+            "truncated native debug section",
+        ));
+    }
+    Ok(count)
+}
+
 /// Reads one length-prefixed UTF-8 field.
-fn read_string(input: &mut &[u8]) -> Result<String, String> {
+fn read_string(input: &mut &[u8]) -> ImageResult<String> {
     let length = read_u32(input)? as usize;
-    String::from_utf8(take(input, length)?.to_vec())
-        .map_err(|_| "error[tvm.debug.utf8]: invalid native debug string".to_string())
+    std::str::from_utf8(take(input, length)?)
+        .map(str::to_owned)
+        .map_err(|error| {
+            image_error("tvm.debug.utf8", "invalid native debug string").with_source(error)
+        })
 }
 
 /// Reads one little-endian `u32` value.
-fn read_u32(input: &mut &[u8]) -> Result<u32, String> {
+fn read_u32(input: &mut &[u8]) -> ImageResult<u32> {
     Ok(u32::from_le_bytes(
         take(input, 4)?.try_into().expect("exact u32 bytes"),
     ))
 }
 
 /// Reads one little-endian `u64` value.
-fn read_u64(input: &mut &[u8]) -> Result<u64, String> {
+fn read_u64(input: &mut &[u8]) -> ImageResult<u64> {
     Ok(u64::from_le_bytes(
         take(input, 8)?.try_into().expect("exact u64 bytes"),
     ))
 }
 
 /// Removes an exact prefix from the remaining section bytes.
-fn take<'a>(input: &mut &'a [u8], count: usize) -> Result<&'a [u8], String> {
+fn take<'a>(input: &mut &'a [u8], count: usize) -> ImageResult<&'a [u8]> {
     if input.len() < count {
-        return Err("error[tvm.debug.truncated]: truncated native debug section".to_string());
+        return Err(image_error(
+            "tvm.debug.truncated",
+            "truncated native debug section",
+        ));
     }
     let (value, remaining) = input.split_at(count);
     *input = remaining;
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_table_sizes_are_bounded_by_available_records() {
+        let mut bytes = encode_tvm_native_debug(&[]).unwrap();
+        bytes[MAGIC.len()..].copy_from_slice(&u32::MAX.to_le_bytes());
+        let error = decode_tvm_native_debug(&bytes).unwrap_err();
+        assert_eq!(error.code(), "tvm.debug.truncated");
+
+        // A zero-initialized row with no strings or continuations is legal.
+        bytes[MAGIC.len()..].copy_from_slice(&1u32.to_le_bytes());
+        let row = bytes.len();
+        bytes.resize(row + 64, 0);
+        let decoded = decode_tvm_native_debug(&bytes).unwrap();
+        assert_eq!(encode_tvm_native_debug(&decoded).unwrap(), bytes);
+        for offset in [row + 48, row + 52] {
+            let mut malformed = bytes.clone();
+            malformed[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+            assert_eq!(
+                decode_tvm_native_debug(&malformed).unwrap_err().code(),
+                "tvm.debug.truncated"
+            );
+        }
+    }
 }

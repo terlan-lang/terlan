@@ -515,6 +515,25 @@ fn descriptor_rejects_tampering_and_noncanonical_records() {
 }
 
 #[test]
+fn image_admission_preserves_the_original_parser_error() {
+    use std::error::Error;
+
+    let mut encoded = encode_descriptor(&descriptor()).unwrap();
+    let target = record_payload(&encoded, 1);
+    encoded[target + 2] = 0xff;
+    resign(&mut encoded);
+    let text = decode_descriptor(&encoded).expect_err("invalid target text");
+    assert_eq!(text.code(), "tvm.image.text");
+    assert_eq!(text.operation(), "decode TVM executable descriptor");
+    assert!(text.source().unwrap().is::<std::str::Utf8Error>());
+
+    let object = inspect_tvm_image(b"invalid image", "native-test-target").unwrap_err();
+    assert_eq!(object.code(), "tvm.image.native_format");
+    assert_eq!(object.operation(), "inspect TVM image");
+    assert!(object.source().unwrap().is::<object::Error>());
+}
+
+#[test]
 fn descriptor_rejects_invalid_abi_ids_and_boundary_types() {
     let mut invalid = descriptor();
     invalid.runtime_abi_min = 2;
@@ -678,7 +697,7 @@ fn host_target_identity_rejects_each_independent_abi_dimension() {
     ] {
         let error = validate_host_target_identity(&candidate, &host)
             .expect_err("forged host ABI dimension must fail");
-        assert!(error.contains(field), "unexpected error: {error}");
+        assert_eq!(error.code(), format!("tvm.image.{field}"));
     }
 }
 
@@ -883,10 +902,8 @@ fn native_inspection_accepts_real_elf_and_rejects_wrong_target_and_abi() {
 
 fn assert_error(bytes: &[u8], expected: &str) {
     let error = decode_descriptor(bytes).expect_err("descriptor must fail");
-    assert!(
-        error.context().contains(expected),
-        "unexpected error: {error}"
-    );
+    assert_eq!(error.code(), format!("tvm.image.{expected}"));
+    assert_eq!(error.operation(), "decode TVM executable descriptor");
 }
 
 fn resign(bytes: &mut [u8]) {

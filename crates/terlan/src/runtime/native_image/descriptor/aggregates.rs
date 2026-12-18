@@ -1,19 +1,24 @@
 //! Encoding and validation of managed aggregate image layouts.
 
+use super::super::image_cause;
 use super::*;
 
 /// Encodes the canonical ordered aggregate-layout table.
 pub(super) fn encode_managed_layouts(
     layouts: &[TvmManagedLayoutDescriptor],
-) -> Result<Vec<u8>, String> {
+) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, layouts.len())?;
     for layout in layouts {
         bytes.extend_from_slice(&layout.semantic_id);
         push_u32(
             &mut bytes,
-            u32::try_from(layout.encoded_layout.len()).map_err(|_| {
-                "error[tvm.image.managed_layout_size]: managed layout exceeds u32".to_string()
+            u32::try_from(layout.encoded_layout.len()).map_err(|error| {
+                image_error(
+                    "tvm.image.managed_layout_size",
+                    "managed layout exceeds u32",
+                )
+                .with_source(error)
             })?,
         );
         bytes.extend_from_slice(&layout.encoded_layout);
@@ -22,9 +27,7 @@ pub(super) fn encode_managed_layouts(
 }
 
 /// Decodes the bounded aggregate-layout table before semantic validation.
-pub(super) fn decode_managed_layouts(
-    bytes: &[u8],
-) -> Result<Vec<TvmManagedLayoutDescriptor>, String> {
+pub(super) fn decode_managed_layouts(bytes: &[u8]) -> ImageResult<Vec<TvmManagedLayoutDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut layouts = Vec::with_capacity(count);
@@ -41,36 +44,34 @@ pub(super) fn decode_managed_layouts(
 }
 
 /// Validates ordering, semantic ownership, and canonical aggregate bytes.
-pub(super) fn validate_managed_layouts(
-    layouts: &[TvmManagedLayoutDescriptor],
-) -> Result<(), String> {
+pub(super) fn validate_managed_layouts(layouts: &[TvmManagedLayoutDescriptor]) -> ImageResult<()> {
     for pair in layouts.windows(2) {
         let left = (&pair[0].semantic_id, pair[0].encoded_layout.as_slice());
         let right = (&pair[1].semantic_id, pair[1].encoded_layout.as_slice());
         if left >= right {
-            return Err(
-                "error[tvm.image.managed_layout_order]: managed layouts must be unique and ordered"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.managed_layout_order",
+                "managed layouts must be unique and ordered",
+            ));
         }
     }
     let mut decoded_layouts = BTreeMap::new();
     for layout in layouts {
         let decoded = decode_aggregate_layout(&layout.encoded_layout)
-            .map_err(|error| format!("error[tvm.image.managed_layout]: {error}"))?;
+            .map_err(|error| image_cause("tvm.image.managed_layout", error))?;
         if decoded.managed().semantic_id().bytes() != layout.semantic_id {
-            return Err(
-                "error[tvm.image.managed_layout_identity]: layout semantic identity mismatch"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.managed_layout_identity",
+                "layout semantic identity mismatch",
+            ));
         }
         let canonical = encode_aggregate_layout(&decoded)
-            .map_err(|error| format!("error[tvm.image.managed_layout]: {error}"))?;
+            .map_err(|error| image_cause("tvm.image.managed_layout", error))?;
         if canonical != layout.encoded_layout {
-            return Err(
-                "error[tvm.image.managed_layout_canonical]: aggregate layout is not canonical"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.managed_layout_canonical",
+                "aggregate layout is not canonical",
+            ));
         }
         decoded_layouts
             .entry(layout.semantic_id)
@@ -110,8 +111,9 @@ pub(super) fn validate_managed_layouts(
                 })
                 .collect::<Vec<_>>()
                 .join(",");
-            return Err(format!(
-                "error[tvm.image.managed_layout_family]: one semantic identity has incompatible aggregate layouts: {layouts}"
+            return Err(image_error(
+                "tvm.image.managed_layout_family",
+                format_args!("one semantic identity has incompatible aggregate layouts: {layouts}"),
             ));
         }
         let mut names = BTreeSet::new();
@@ -136,10 +138,9 @@ pub(super) fn validate_managed_layouts(
                     })
                     .collect::<Vec<_>>()
                     .join(",");
-                return Err(format!(
-                    "error[tvm.image.managed_layout_variant]: constructor variants for `{}` must have unique names and discriminants: {layouts}",
+                return Err(image_error("tvm.image.managed_layout_variant", format_args!("constructor variants for `{}` must have unique names and discriminants: {layouts}",
                     first.canonical_type()
-                ));
+                )));
             }
         }
     }

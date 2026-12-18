@@ -1,5 +1,6 @@
 //! Primitive codecs for the frozen native-image descriptor format.
 
+use super::{image_error, ImageResult};
 use super::{
     validate_text, TvmBoundaryType, TvmDependencyDescriptor, TvmImageIntegrity,
     TvmNativeResourceDescriptor, TvmSignatureDescriptor,
@@ -27,7 +28,7 @@ pub(super) fn encode_boundary_type(bytes: &mut Vec<u8>, ty: &TvmBoundaryType) {
     }
 }
 
-pub(super) fn decode_boundary_type(reader: &mut Reader<'_>) -> Result<TvmBoundaryType, String> {
+pub(super) fn decode_boundary_type(reader: &mut Reader<'_>) -> ImageResult<TvmBoundaryType> {
     match reader.u8()? {
         0 => Ok(TvmBoundaryType::Unit),
         1 => Ok(TvmBoundaryType::Bool),
@@ -40,13 +41,14 @@ pub(super) fn decode_boundary_type(reader: &mut Reader<'_>) -> Result<TvmBoundar
         8 => Ok(TvmBoundaryType::Atom),
         9 => Ok(TvmBoundaryType::Bytes),
         10 => Ok(TvmBoundaryType::Managed(reader.array()?)),
-        tag => Err(format!(
-            "error[tvm.image.boundary_type]: unknown type tag {tag}"
+        tag => Err(image_error(
+            "tvm.image.boundary_type",
+            format_args!("unknown type tag {tag}"),
         )),
     }
 }
 
-pub(super) fn encode_u64_list(values: &[u64]) -> Result<Vec<u8>, String> {
+pub(super) fn encode_u64_list(values: &[u64]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, values.len())?;
     for value in values {
@@ -55,7 +57,7 @@ pub(super) fn encode_u64_list(values: &[u64]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-pub(super) fn decode_u64_list(bytes: &[u8]) -> Result<Vec<u64>, String> {
+pub(super) fn decode_u64_list(bytes: &[u8]) -> ImageResult<Vec<u64>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut values = Vec::with_capacity(count);
@@ -66,9 +68,7 @@ pub(super) fn decode_u64_list(bytes: &[u8]) -> Result<Vec<u64>, String> {
     Ok(values)
 }
 
-pub(super) fn encode_resources(
-    resources: &[TvmNativeResourceDescriptor],
-) -> Result<Vec<u8>, String> {
+pub(super) fn encode_resources(resources: &[TvmNativeResourceDescriptor]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, resources.len())?;
     for resource in resources {
@@ -79,7 +79,7 @@ pub(super) fn encode_resources(
     Ok(bytes)
 }
 
-pub(super) fn decode_resources(bytes: &[u8]) -> Result<Vec<TvmNativeResourceDescriptor>, String> {
+pub(super) fn decode_resources(bytes: &[u8]) -> ImageResult<Vec<TvmNativeResourceDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut resources = Vec::with_capacity(count);
@@ -96,7 +96,7 @@ pub(super) fn decode_resources(bytes: &[u8]) -> Result<Vec<TvmNativeResourceDesc
 
 pub(super) fn encode_dependencies(
     dependencies: &[TvmDependencyDescriptor],
-) -> Result<Vec<u8>, String> {
+) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, dependencies.len())?;
     for dependency in dependencies {
@@ -106,7 +106,7 @@ pub(super) fn encode_dependencies(
     Ok(bytes)
 }
 
-pub(super) fn decode_dependencies(bytes: &[u8]) -> Result<Vec<TvmDependencyDescriptor>, String> {
+pub(super) fn decode_dependencies(bytes: &[u8]) -> ImageResult<Vec<TvmDependencyDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut dependencies = Vec::with_capacity(count);
@@ -127,7 +127,7 @@ pub(super) fn encode_integrity(integrity: &TvmImageIntegrity) -> Vec<u8> {
     bytes
 }
 
-pub(super) fn decode_integrity(bytes: &[u8]) -> Result<TvmImageIntegrity, String> {
+pub(super) fn decode_integrity(bytes: &[u8]) -> ImageResult<TvmImageIntegrity> {
     let mut reader = Reader::new(bytes);
     let result = TvmImageIntegrity {
         code_digest: reader.array()?,
@@ -137,7 +137,7 @@ pub(super) fn decode_integrity(bytes: &[u8]) -> Result<TvmImageIntegrity, String
     Ok(result)
 }
 
-pub(super) fn encode_signature(signature: &TvmSignatureDescriptor) -> Result<Vec<u8>, String> {
+pub(super) fn encode_signature(signature: &TvmSignatureDescriptor) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_text(&mut bytes, &signature.signer)?;
     push_u16_count(&mut bytes, signature.signature.len())?;
@@ -145,7 +145,7 @@ pub(super) fn encode_signature(signature: &TvmSignatureDescriptor) -> Result<Vec
     Ok(bytes)
 }
 
-pub(super) fn decode_signature(bytes: &[u8]) -> Result<TvmSignatureDescriptor, String> {
+pub(super) fn decode_signature(bytes: &[u8]) -> ImageResult<TvmSignatureDescriptor> {
     let mut reader = Reader::new(bytes);
     let signer = reader.text()?;
     let len = reader.u16()? as usize;
@@ -154,9 +154,7 @@ pub(super) fn decode_signature(bytes: &[u8]) -> Result<TvmSignatureDescriptor, S
     Ok(TvmSignatureDescriptor { signer, signature })
 }
 
-pub(super) fn encode_texts<'a>(
-    values: impl IntoIterator<Item = &'a str>,
-) -> Result<Vec<u8>, String> {
+pub(super) fn encode_texts<'a>(values: impl IntoIterator<Item = &'a str>) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     for value in values {
         push_text(&mut bytes, value)?;
@@ -164,18 +162,19 @@ pub(super) fn encode_texts<'a>(
     Ok(bytes)
 }
 
-pub(super) fn push_text(bytes: &mut Vec<u8>, value: &str) -> Result<(), String> {
+pub(super) fn push_text(bytes: &mut Vec<u8>, value: &str) -> ImageResult<()> {
     validate_text(value)?;
     push_u16_count(bytes, value.len())?;
     bytes.extend_from_slice(value.as_bytes());
     Ok(())
 }
 
-pub(super) fn push_u16_count(bytes: &mut Vec<u8>, value: usize) -> Result<(), String> {
+pub(super) fn push_u16_count(bytes: &mut Vec<u8>, value: usize) -> ImageResult<()> {
     push_u16(
         bytes,
-        u16::try_from(value)
-            .map_err(|_| "error[tvm.image.count]: descriptor count exceeds u16".to_string())?,
+        u16::try_from(value).map_err(|error| {
+            image_error("tvm.image.count", "descriptor count exceeds u16").with_source(error)
+        })?,
     );
     Ok(())
 }
@@ -192,12 +191,17 @@ pub(super) fn push_u64(bytes: &mut Vec<u8>, value: u64) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-pub(super) fn record<'a>(records: &[(u16, u16, &'a [u8])], kind: u16) -> Result<&'a [u8], String> {
+pub(super) fn record<'a>(records: &[(u16, u16, &'a [u8])], kind: u16) -> ImageResult<&'a [u8]> {
     records
         .iter()
         .find(|(record_kind, _, _)| *record_kind == kind)
         .map(|(_, _, payload)| *payload)
-        .ok_or_else(|| format!("error[tvm.image.missing_record]: missing descriptor record {kind}"))
+        .ok_or_else(|| {
+            image_error(
+                "tvm.image.missing_record",
+                format_args!("missing descriptor record {kind}"),
+            )
+        })
 }
 
 pub(super) struct Reader<'a> {
@@ -210,55 +214,59 @@ impl<'a> Reader<'a> {
         Self { bytes, offset: 0 }
     }
 
-    pub(super) fn take(&mut self, len: usize) -> Result<&'a [u8], String> {
+    pub(super) fn take(&mut self, len: usize) -> ImageResult<&'a [u8]> {
         let end = self
             .offset
             .checked_add(len)
-            .ok_or_else(|| "error[tvm.image.truncated]: descriptor offset overflow".to_string())?;
+            .ok_or_else(|| image_error("tvm.image.truncated", "descriptor offset overflow"))?;
         let value = self
             .bytes
             .get(self.offset..end)
-            .ok_or_else(|| "error[tvm.image.truncated]: truncated descriptor".to_string())?;
+            .ok_or_else(|| image_error("tvm.image.truncated", "truncated descriptor"))?;
         self.offset = end;
         Ok(value)
     }
 
-    pub(super) fn u8(&mut self) -> Result<u8, String> {
+    pub(super) fn u8(&mut self) -> ImageResult<u8> {
         Ok(self.take(1)?[0])
     }
 
-    pub(super) fn u16(&mut self) -> Result<u16, String> {
+    pub(super) fn u16(&mut self) -> ImageResult<u16> {
         Ok(u16::from_le_bytes(self.array()?))
     }
 
-    pub(super) fn u32(&mut self) -> Result<u32, String> {
+    pub(super) fn u32(&mut self) -> ImageResult<u32> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
-    pub(super) fn u64(&mut self) -> Result<u64, String> {
+    pub(super) fn u64(&mut self) -> ImageResult<u64> {
         Ok(u64::from_le_bytes(self.array()?))
     }
 
-    pub(super) fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        self.take(N)?
-            .try_into()
-            .map_err(|_| "error[tvm.image.truncated]: invalid fixed-width field".to_string())
+    pub(super) fn array<const N: usize>(&mut self) -> ImageResult<[u8; N]> {
+        self.take(N)?.try_into().map_err(|error| {
+            image_error("tvm.image.truncated", "invalid fixed-width field").with_source(error)
+        })
     }
 
-    pub(super) fn text(&mut self) -> Result<String, String> {
+    pub(super) fn text(&mut self) -> ImageResult<String> {
         let len = self.u16()? as usize;
         let bytes = self.take(len)?;
-        let value = std::str::from_utf8(bytes)
-            .map_err(|_| "error[tvm.image.text]: descriptor text is not UTF-8".to_string())?;
+        let value = std::str::from_utf8(bytes).map_err(|error| {
+            image_error("tvm.image.text", "descriptor text is not UTF-8").with_source(error)
+        })?;
         validate_text(value)?;
         Ok(value.to_string())
     }
 
-    pub(super) fn finish(self) -> Result<(), String> {
+    pub(super) fn finish(self) -> ImageResult<()> {
         if self.offset == self.bytes.len() {
             Ok(())
         } else {
-            Err("error[tvm.image.record_size]: trailing record bytes".to_string())
+            Err(image_error(
+                "tvm.image.record_size",
+                "trailing record bytes",
+            ))
         }
     }
 

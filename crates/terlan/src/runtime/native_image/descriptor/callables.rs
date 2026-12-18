@@ -1,10 +1,11 @@
 //! Canonical callable-table codec and admission checks.
 
 use super::codec::*;
+use super::{image_error, ImageResult};
 use super::{TvmBoundaryType, TvmCallableDescriptor, TvmExecutableDescriptor};
 
 /// Encodes the closed image-local callable dispatch table.
-pub(super) fn encode_callables(callables: &[TvmCallableDescriptor]) -> Result<Vec<u8>, String> {
+pub(super) fn encode_callables(callables: &[TvmCallableDescriptor]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, callables.len())?;
     for callable in callables {
@@ -20,13 +21,13 @@ pub(super) fn encode_callables(callables: &[TvmCallableDescriptor]) -> Result<Ve
 }
 
 /// Decodes the closed image-local callable dispatch table.
-pub(super) fn decode_callables(bytes: &[u8]) -> Result<Vec<TvmCallableDescriptor>, String> {
+pub(super) fn decode_callables(bytes: &[u8]) -> ImageResult<Vec<TvmCallableDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut callables = Vec::with_capacity(count);
     for _ in 0..count {
         let id = reader.u64()?;
-        let mut decode_types = || -> Result<Vec<TvmBoundaryType>, String> {
+        let mut decode_types = || -> ImageResult<Vec<TvmBoundaryType>> {
             let count = reader.u16()? as usize;
             (0..count)
                 .map(|_| decode_boundary_type(&mut reader))
@@ -44,23 +45,23 @@ pub(super) fn decode_callables(bytes: &[u8]) -> Result<Vec<TvmCallableDescriptor
 }
 
 /// Validates callable signatures against image membership and resource ownership.
-pub(super) fn validate_callables(descriptor: &TvmExecutableDescriptor) -> Result<(), String> {
+pub(super) fn validate_callables(descriptor: &TvmExecutableDescriptor) -> ImageResult<()> {
     for callable in &descriptor.callables {
         if callable.results.len() != 1 {
-            return Err(
-                "error[tvm.image.callable_result]: format 1 requires exactly one callable result"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.callable_result",
+                "format 1 requires exactly one callable result",
+            ));
         }
         if descriptor
             .continuations
             .iter()
             .any(|continuation| continuation.id == callable.id)
         {
-            return Err(
-                "error[tvm.image.callable_collision]: callable and continuation IDs must be disjoint"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.callable_collision",
+                "callable and continuation IDs must be disjoint",
+            ));
         }
         if let Some(export) = descriptor
             .exports
@@ -68,10 +69,10 @@ pub(super) fn validate_callables(descriptor: &TvmExecutableDescriptor) -> Result
             .find(|export| export.id == callable.id)
         {
             if export.parameters != callable.parameters || export.results != callable.results {
-                return Err(
-                    "error[tvm.image.callable_export_signature]: callable and export signatures differ"
-                        .to_string(),
-                );
+                return Err(image_error(
+                    "tvm.image.callable_export_signature",
+                    "callable and export signatures differ",
+                ));
             }
         }
         for boundary_type in callable
@@ -81,10 +82,10 @@ pub(super) fn validate_callables(descriptor: &TvmExecutableDescriptor) -> Result
             .chain(&callable.captures)
         {
             if matches!(boundary_type, TvmBoundaryType::Json) {
-                return Err(
-                    "error[tvm.image.callable_json]: callable closure state cannot use untraced JSON"
-                        .to_string(),
-                );
+                return Err(image_error(
+                    "tvm.image.callable_json",
+                    "callable closure state cannot use untraced JSON",
+                ));
             }
             if let TvmBoundaryType::NativeResource(type_id) = boundary_type {
                 if !descriptor
@@ -92,9 +93,12 @@ pub(super) fn validate_callables(descriptor: &TvmExecutableDescriptor) -> Result
                     .iter()
                     .any(|resource| resource.type_id == *type_id)
                 {
-                    return Err(format!(
-                        "error[tvm.image.resource_reference]: callable {} references undeclared resource {type_id}",
-                        callable.id
+                    return Err(image_error(
+                        "tvm.image.resource_reference",
+                        format_args!(
+                            "callable {} references undeclared resource {type_id}",
+                            callable.id
+                        ),
                     ));
                 }
             }

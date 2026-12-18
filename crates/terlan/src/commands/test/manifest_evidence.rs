@@ -41,7 +41,7 @@ pub(super) enum NativeEvidenceError {
     },
     Decode {
         path: PathBuf,
-        message: String,
+        source: terlan_runtime_abi::BoundaryError,
     },
     Identity {
         path: PathBuf,
@@ -56,9 +56,9 @@ impl fmt::Display for NativeEvidenceError {
                 "error[test.evidence.read]: cannot read `{}`: {source}",
                 path.display()
             ),
-            Self::Decode { path, message } => write!(
+            Self::Decode { path, source } => write!(
                 f,
-                "error[test.evidence.decode]: cannot decode `{}`: {message}",
+                "error[test.evidence.decode]: cannot decode `{}`: {source}",
                 path.display()
             ),
             Self::Identity { path } => write!(
@@ -74,7 +74,8 @@ impl std::error::Error for NativeEvidenceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Read { source, .. } => Some(source),
-            Self::Decode { .. } | Self::Identity { .. } => None,
+            Self::Decode { source, .. } => Some(source),
+            Self::Identity { .. } => None,
         }
     }
 }
@@ -96,9 +97,9 @@ impl NativeCallableEvidence {
             });
         }
         let records =
-            inspect_tvm_native_debug(&image).map_err(|message| NativeEvidenceError::Decode {
+            inspect_tvm_native_debug(&image).map_err(|source| NativeEvidenceError::Decode {
                 path: path.to_owned(),
-                message,
+                source,
             })?;
         let mut declarations = records
             .into_iter()

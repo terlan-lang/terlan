@@ -3,6 +3,7 @@ use super::managed::{
     decode_aggregate_layout, decode_collection_layout, encode_aggregate_layout,
     encode_collection_layout, AtomTable, ManagedAggregateKind,
 };
+use super::{image_error, ImageResult};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -174,9 +175,7 @@ pub struct TvmExecutableDescriptor {
 }
 
 /// Encodes one descriptor using the frozen format-1 canonical record order.
-pub(super) fn encode_descriptor_untyped(
-    descriptor: &TvmExecutableDescriptor,
-) -> Result<Vec<u8>, String> {
+fn encode_descriptor_records(descriptor: &TvmExecutableDescriptor) -> ImageResult<Vec<u8>> {
     validate_descriptor(descriptor)?;
     let mut records = Vec::new();
     append_record(
@@ -273,11 +272,12 @@ pub(super) fn encode_descriptor_untyped(
     let total_len = HEADER_LEN
         .checked_add(records.len())
         .and_then(|len| len.checked_add(DIGEST_LEN))
-        .ok_or_else(|| {
-            "error[tvm.image.descriptor_size]: descriptor length overflow".to_string()
-        })?;
+        .ok_or_else(|| image_error("tvm.image.descriptor_size", "descriptor length overflow"))?;
     if total_len > MAX_DESCRIPTOR_LEN {
-        return Err("error[tvm.image.descriptor_size]: descriptor exceeds 16 MiB".to_string());
+        return Err(image_error(
+            "tvm.image.descriptor_size",
+            "descriptor exceeds 16 MiB",
+        ));
     }
     let record_count = u16::try_from(
         7 + usize::from(descriptor.signature.is_some())
@@ -287,7 +287,9 @@ pub(super) fn encode_descriptor_untyped(
             + usize::from(!descriptor.atoms.is_empty())
             + usize::from(!descriptor.callables.is_empty()),
     )
-    .map_err(|_| "error[tvm.image.record_count]: too many descriptor records".to_string())?;
+    .map_err(|error| {
+        image_error("tvm.image.record_count", "too many descriptor records").with_source(error)
+    })?;
     let mut bytes = Vec::with_capacity(total_len);
     bytes.extend_from_slice(MAGIC);
     push_u16(&mut bytes, FORMAT_MAJOR);
@@ -296,8 +298,9 @@ pub(super) fn encode_descriptor_untyped(
     push_u16(&mut bytes, record_count);
     push_u32(
         &mut bytes,
-        u32::try_from(total_len)
-            .map_err(|_| "error[tvm.image.descriptor_size]: descriptor is too large".to_string())?,
+        u32::try_from(total_len).map_err(|error| {
+            image_error("tvm.image.descriptor_size", "descriptor is too large").with_source(error)
+        })?,
     );
     push_u16(&mut bytes, descriptor.runtime_abi_min);
     push_u16(&mut bytes, descriptor.runtime_abi_max);
@@ -311,40 +314,59 @@ pub(super) fn encode_descriptor_untyped(
 }
 
 /// Decodes and validates one canonical format-1 descriptor.
-pub(super) fn decode_descriptor_untyped(bytes: &[u8]) -> Result<TvmExecutableDescriptor, String> {
+fn decode_descriptor_records(bytes: &[u8]) -> ImageResult<TvmExecutableDescriptor> {
     if bytes.len() < HEADER_LEN + DIGEST_LEN || bytes.len() > MAX_DESCRIPTOR_LEN {
-        return Err("error[tvm.image.descriptor_size]: invalid descriptor length".to_string());
+        return Err(image_error(
+            "tvm.image.descriptor_size",
+            "invalid descriptor length",
+        ));
     }
     if bytes.get(..MAGIC.len()) != Some(MAGIC) {
-        return Err("error[tvm.image.magic]: invalid TVM descriptor magic".to_string());
+        return Err(image_error(
+            "tvm.image.magic",
+            "invalid TVM descriptor magic",
+        ));
     }
     let mut header = Reader::new(&bytes[MAGIC.len()..HEADER_LEN]);
     let major = header.u16()?;
     let minor = header.u16()?;
     if major != FORMAT_MAJOR || minor > FORMAT_MINOR {
-        return Err(format!(
-            "error[tvm.image.format_version]: unsupported descriptor version {major}.{minor}"
+        return Err(image_error(
+            "tvm.image.format_version",
+            format_args!("unsupported descriptor version {major}.{minor}"),
         ));
     }
     if header.u16()? as usize != HEADER_LEN {
-        return Err("error[tvm.image.header_size]: non-canonical header length".to_string());
+        return Err(image_error(
+            "tvm.image.header_size",
+            "non-canonical header length",
+        ));
     }
     let record_count = header.u16()? as usize;
     let total_len = header.u32()? as usize;
     if total_len != bytes.len() {
-        return Err("error[tvm.image.descriptor_size]: declared length mismatch".to_string());
+        return Err(image_error(
+            "tvm.image.descriptor_size",
+            "declared length mismatch",
+        ));
     }
     let runtime_abi_min = header.u16()?;
     let runtime_abi_max = header.u16()?;
     let native_boundary_min = header.u16()?;
     let native_boundary_max = header.u16()?;
     if header.u32()? != 0 {
-        return Err("error[tvm.image.reserved]: reserved header bits must be zero".to_string());
+        return Err(image_error(
+            "tvm.image.reserved",
+            "reserved header bits must be zero",
+        ));
     }
     let digest_offset = bytes.len() - DIGEST_LEN;
     let actual_digest = Sha256::digest(&bytes[..digest_offset]);
     if actual_digest[..] != bytes[digest_offset..] {
-        return Err("error[tvm.image.descriptor_digest]: descriptor digest mismatch".to_string());
+        return Err(image_error(
+            "tvm.image.descriptor_digest",
+            "descriptor digest mismatch",
+        ));
     }
 
     let mut reader = Reader::new(&bytes[HEADER_LEN..digest_offset]);
@@ -355,29 +377,38 @@ pub(super) fn decode_descriptor_untyped(bytes: &[u8]) -> Result<TvmExecutableDes
         let flags = reader.u16()?;
         let len = reader.u32()? as usize;
         if kind <= previous_kind {
-            return Err(
-                "error[tvm.image.record_order]: records must be unique and ordered".to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.record_order",
+                "records must be unique and ordered",
+            ));
         }
         previous_kind = kind;
         if flags & !OPTIONAL_RECORD != 0 {
-            return Err("error[tvm.image.record_flags]: unknown record flags".to_string());
+            return Err(image_error(
+                "tvm.image.record_flags",
+                "unknown record flags",
+            ));
         }
         let payload = reader.take(len)?;
         if kind > CALLABLES_RECORD && flags & OPTIONAL_RECORD == 0 {
-            return Err(format!(
-                "error[tvm.image.record_kind]: unknown mandatory record {kind}"
+            return Err(image_error(
+                "tvm.image.record_kind",
+                format_args!("unknown mandatory record {kind}"),
             ));
         }
         records.push((kind, flags, payload));
     }
     if !reader.is_empty() {
-        return Err("error[tvm.image.record_count]: trailing uncounted records".to_string());
+        return Err(image_error(
+            "tvm.image.record_count",
+            "trailing uncounted records",
+        ));
     }
     for required in REQUIRED_RECORDS {
         if !records.iter().any(|(kind, _, _)| kind == required) {
-            return Err(format!(
-                "error[tvm.image.missing_record]: missing descriptor record {required}"
+            return Err(image_error(
+                "tvm.image.missing_record",
+                format_args!("missing descriptor record {required}"),
             ));
         }
     }
@@ -438,36 +469,32 @@ pub(super) fn decode_descriptor_untyped(bytes: &[u8]) -> Result<TvmExecutableDes
 pub fn encode_descriptor(
     descriptor: &TvmExecutableDescriptor,
 ) -> Result<Vec<u8>, terlan_runtime_abi::BoundaryError> {
-    encode_descriptor_untyped(descriptor).map_err(|error| {
-        terlan_runtime_abi::BoundaryError::message(
-            terlan_runtime_abi::ErrorDomain::NativeImageAdmission,
-            "encode TVM executable descriptor",
-            error,
-        )
-    })
+    encode_descriptor_records(descriptor)
+        .map_err(|error| error.with_operation("encode TVM executable descriptor"))
 }
 
 /// Decodes one executable descriptor with a typed image-boundary failure.
 pub fn decode_descriptor(
     bytes: &[u8],
 ) -> Result<TvmExecutableDescriptor, terlan_runtime_abi::BoundaryError> {
-    decode_descriptor_untyped(bytes).map_err(|error| {
-        terlan_runtime_abi::BoundaryError::message(
-            terlan_runtime_abi::ErrorDomain::NativeImageAdmission,
-            "decode TVM executable descriptor",
-            error,
-        )
-    })
+    decode_descriptor_records(bytes)
+        .map_err(|error| error.with_operation("decode TVM executable descriptor"))
 }
 
-fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), String> {
+fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> ImageResult<()> {
     if descriptor.runtime_abi_min == 0 || descriptor.runtime_abi_min > descriptor.runtime_abi_max {
-        return Err("error[tvm.image.runtime_abi]: invalid runtime ABI range".to_string());
+        return Err(image_error(
+            "tvm.image.runtime_abi",
+            "invalid runtime ABI range",
+        ));
     }
     if descriptor.native_boundary_min == 0
         || descriptor.native_boundary_min > descriptor.native_boundary_max
     {
-        return Err("error[tvm.image.native_boundary]: invalid protocol range".to_string());
+        return Err(image_error(
+            "tvm.image.native_boundary",
+            "invalid protocol range",
+        ));
     }
     for value in [
         &descriptor.target.triple,
@@ -526,21 +553,25 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
             .iter()
             .any(|export| export.id == continuation.id)
     }) {
-        return Err(
-            "error[tvm.image.continuation_collision]: continuation and export IDs must be disjoint"
-                .to_string(),
-        );
+        return Err(image_error(
+            "tvm.image.continuation_collision",
+            "continuation and export IDs must be disjoint",
+        ));
     }
     let mut export_names = BTreeSet::new();
     for export in &descriptor.exports {
         validate_text(&export.name)?;
         if !export_names.insert(export.name.as_str()) {
-            return Err("error[tvm.image.export_name]: export names must be unique".to_string());
+            return Err(image_error(
+                "tvm.image.export_name",
+                "export names must be unique",
+            ));
         }
         if export.results.len() > 1 {
-            return Err(
-                "error[tvm.image.export_result]: format 1 permits at most one result".to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.export_result",
+                "format 1 permits at most one result",
+            ));
         }
         for boundary_type in export.parameters.iter().chain(&export.results) {
             if let TvmBoundaryType::NativeResource(type_id) = boundary_type {
@@ -549,9 +580,12 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
                     .iter()
                     .any(|resource| resource.type_id == *type_id)
                 {
-                    return Err(format!(
-                        "error[tvm.image.resource_reference]: export {} references undeclared resource {type_id}",
-                        export.id
+                    return Err(image_error(
+                        "tvm.image.resource_reference",
+                        format_args!(
+                            "export {} references undeclared resource {type_id}",
+                            export.id
+                        ),
                     ));
                 }
             }
@@ -562,9 +596,12 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
             .capabilities
             .contains(&resource.owner_capability_id)
         {
-            return Err(format!(
-                "error[tvm.image.resource_capability]: resource {} references undeclared capability {}",
-                resource.type_id, resource.owner_capability_id
+            return Err(image_error(
+                "tvm.image.resource_capability",
+                format_args!(
+                    "resource {} references undeclared capability {}",
+                    resource.type_id, resource.owner_capability_id
+                ),
             ));
         }
         if !descriptor
@@ -572,18 +609,21 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
             .iter()
             .any(|export| export.id == resource.cleanup_export_id)
         {
-            return Err(format!(
-                "error[tvm.image.resource_cleanup]: resource {} references undeclared cleanup export {}",
-                resource.type_id, resource.cleanup_export_id
+            return Err(image_error(
+                "tvm.image.resource_cleanup",
+                format_args!(
+                    "resource {} references undeclared cleanup export {}",
+                    resource.type_id, resource.cleanup_export_id
+                ),
             ));
         }
     }
     for continuation in &descriptor.continuations {
         if continuation.results.len() > 1 {
-            return Err(
-                "error[tvm.image.continuation_result]: format 1 permits at most one continuation result"
-                    .to_string(),
-            );
+            return Err(image_error(
+                "tvm.image.continuation_result",
+                "format 1 permits at most one continuation result",
+            ));
         }
         for boundary_type in continuation.parameters.iter().chain(&continuation.results) {
             if let TvmBoundaryType::NativeResource(type_id) = boundary_type {
@@ -592,9 +632,12 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
                     .iter()
                     .any(|resource| resource.type_id == *type_id)
                 {
-                    return Err(format!(
-                        "error[tvm.image.resource_reference]: continuation {} references undeclared resource {type_id}",
-                        continuation.id
+                    return Err(image_error(
+                        "tvm.image.resource_reference",
+                        format_args!(
+                            "continuation {} references undeclared resource {type_id}",
+                            continuation.id
+                        ),
                     ));
                 }
             }
@@ -604,27 +647,32 @@ fn validate_descriptor(descriptor: &TvmExecutableDescriptor) -> Result<(), Strin
     if let Some(signature) = &descriptor.signature {
         validate_text(&signature.signer)?;
         if signature.signature.is_empty() || signature.signature.len() > 4096 {
-            return Err("error[tvm.image.signature]: invalid signature length".to_string());
+            return Err(image_error(
+                "tvm.image.signature",
+                "invalid signature length",
+            ));
         }
     }
     Ok(())
 }
 
-fn validate_nonzero(values: impl Iterator<Item = u64>, label: &str) -> Result<(), String> {
+fn validate_nonzero(values: impl Iterator<Item = u64>, label: &str) -> ImageResult<()> {
     if values.into_iter().any(|value| value == 0) {
-        return Err(format!(
-            "error[tvm.image.{label}_id]: {label} identifiers must be nonzero"
+        return Err(image_error(
+            format!("tvm.image.{label}_id"),
+            format_args!("{label} identifiers must be nonzero"),
         ));
     }
     Ok(())
 }
 
-fn validate_sorted_unique(values: impl Iterator<Item = u64>, label: &str) -> Result<(), String> {
+fn validate_sorted_unique(values: impl Iterator<Item = u64>, label: &str) -> ImageResult<()> {
     let mut previous = None;
     for value in values {
         if previous.is_some_and(|prior| prior >= value) {
-            return Err(format!(
-                "error[tvm.image.{label}_order]: {label} identifiers must be sorted and unique"
+            return Err(image_error(
+                format!("tvm.image.{label}_order"),
+                format_args!("{label} identifiers must be sorted and unique"),
             ));
         }
         previous = Some(value);
@@ -632,34 +680,30 @@ fn validate_sorted_unique(values: impl Iterator<Item = u64>, label: &str) -> Res
     Ok(())
 }
 
-fn validate_text(value: &str) -> Result<(), String> {
+fn validate_text(value: &str) -> ImageResult<()> {
     if value.is_empty() || value.len() > MAX_TEXT_LEN || value.chars().any(char::is_control) {
-        return Err(
-            "error[tvm.image.text]: descriptor text is empty, oversized, or contains controls"
-                .to_string(),
-        );
+        return Err(image_error(
+            "tvm.image.text",
+            "descriptor text is empty, oversized, or contains controls",
+        ));
     }
     Ok(())
 }
 
-fn append_record(
-    bytes: &mut Vec<u8>,
-    kind: u16,
-    flags: u16,
-    payload: Vec<u8>,
-) -> Result<(), String> {
+fn append_record(bytes: &mut Vec<u8>, kind: u16, flags: u16, payload: Vec<u8>) -> ImageResult<()> {
     push_u16(bytes, kind);
     push_u16(bytes, flags);
     push_u32(
         bytes,
-        u32::try_from(payload.len())
-            .map_err(|_| "error[tvm.image.record_size]: record is too large".to_string())?,
+        u32::try_from(payload.len()).map_err(|error| {
+            image_error("tvm.image.record_size", "record is too large").with_source(error)
+        })?,
     );
     bytes.extend_from_slice(&payload);
     Ok(())
 }
 
-fn encode_target(target: &TvmImageTarget) -> Result<Vec<u8>, String> {
+fn encode_target(target: &TvmImageTarget) -> ImageResult<Vec<u8>> {
     encode_texts([
         target.triple.as_str(),
         target.architecture.as_str(),
@@ -668,7 +712,7 @@ fn encode_target(target: &TvmImageTarget) -> Result<Vec<u8>, String> {
     ])
 }
 
-fn decode_target(bytes: &[u8]) -> Result<TvmImageTarget, String> {
+fn decode_target(bytes: &[u8]) -> ImageResult<TvmImageTarget> {
     let mut reader = Reader::new(bytes);
     let result = TvmImageTarget {
         triple: reader.text()?,
@@ -680,7 +724,7 @@ fn decode_target(bytes: &[u8]) -> Result<TvmImageTarget, String> {
     Ok(result)
 }
 
-fn encode_identity(identity: &TvmImageIdentity) -> Result<Vec<u8>, String> {
+fn encode_identity(identity: &TvmImageIdentity) -> ImageResult<Vec<u8>> {
     encode_texts([
         identity.compiler.as_str(),
         identity.build.as_str(),
@@ -689,7 +733,7 @@ fn encode_identity(identity: &TvmImageIdentity) -> Result<Vec<u8>, String> {
     ])
 }
 
-fn decode_identity(bytes: &[u8]) -> Result<TvmImageIdentity, String> {
+fn decode_identity(bytes: &[u8]) -> ImageResult<TvmImageIdentity> {
     let mut reader = Reader::new(bytes);
     let result = TvmImageIdentity {
         compiler: reader.text()?,
@@ -701,7 +745,7 @@ fn decode_identity(bytes: &[u8]) -> Result<TvmImageIdentity, String> {
     Ok(result)
 }
 
-fn encode_exports(exports: &[TvmExportDescriptor]) -> Result<Vec<u8>, String> {
+fn encode_exports(exports: &[TvmExportDescriptor]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, exports.len())?;
     for export in exports {
@@ -719,7 +763,7 @@ fn encode_exports(exports: &[TvmExportDescriptor]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn decode_exports(bytes: &[u8]) -> Result<Vec<TvmExportDescriptor>, String> {
+fn decode_exports(bytes: &[u8]) -> ImageResult<Vec<TvmExportDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut exports = Vec::with_capacity(count);
@@ -747,7 +791,7 @@ fn decode_exports(bytes: &[u8]) -> Result<Vec<TvmExportDescriptor>, String> {
     Ok(exports)
 }
 
-fn encode_continuations(continuations: &[TvmContinuationDescriptor]) -> Result<Vec<u8>, String> {
+fn encode_continuations(continuations: &[TvmContinuationDescriptor]) -> ImageResult<Vec<u8>> {
     let mut bytes = Vec::new();
     push_u16_count(&mut bytes, continuations.len())?;
     for continuation in continuations {
@@ -764,7 +808,7 @@ fn encode_continuations(continuations: &[TvmContinuationDescriptor]) -> Result<V
     Ok(bytes)
 }
 
-fn decode_continuations(bytes: &[u8]) -> Result<Vec<TvmContinuationDescriptor>, String> {
+fn decode_continuations(bytes: &[u8]) -> ImageResult<Vec<TvmContinuationDescriptor>> {
     let mut reader = Reader::new(bytes);
     let count = reader.u16()? as usize;
     let mut continuations = Vec::with_capacity(count);

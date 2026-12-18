@@ -238,7 +238,7 @@ pub(crate) fn encode_native_debug(
             .then_with(|| left.function.cmp(&right.function))
             .then_with(|| left.arity.cmp(&right.arity))
     });
-    encode_tvm_native_debug(&records)
+    encode_tvm_native_debug(&records).map_err(String::from)
 }
 
 /// Finds the combined declaration span for one exact function identity.

@@ -108,6 +108,12 @@ impl BoundaryError {
         }
     }
 
+    /// Names the public operation without rebuilding the diagnostic from text.
+    pub fn with_operation(mut self, operation: &'static str) -> Self {
+        self.operation = operation;
+        self
+    }
+
     /// Returns the subsystem that owns the failure.
     pub const fn domain(&self) -> ErrorDomain {
         self.domain

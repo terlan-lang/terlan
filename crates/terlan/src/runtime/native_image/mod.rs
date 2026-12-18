@@ -1,5 +1,25 @@
 //! Canonical TVM native executable-image admission.
 
+use terlan_runtime_abi::{BoundaryError, ErrorDomain};
+
+type ImageResult<T> = Result<T, BoundaryError>;
+
+fn image_error(code: impl Into<String>, message: impl std::fmt::Display) -> BoundaryError {
+    BoundaryError::diagnostic(
+        ErrorDomain::NativeImageAdmission,
+        code,
+        "validate TVM image",
+        message,
+    )
+}
+
+fn image_cause(
+    code: &'static str,
+    cause: impl std::error::Error + Send + Sync + 'static,
+) -> BoundaryError {
+    image_error(code, &cause).with_source(cause)
+}
+
 mod admission;
 pub(crate) mod aggregate_projection;
 mod boundary_type;
