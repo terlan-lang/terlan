@@ -176,6 +176,22 @@ pub(super) fn bytes_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) ->
     }
 }
 
+/// Project an element constraint back through a list operation. Only a
+/// proven empty operand can adopt this layout without converting elements.
+pub(super) fn list_result_element<'a>(
+    intrinsic: &CorePrimitiveIntrinsic,
+    result: &'a CoreType,
+) -> Option<&'a CoreType> {
+    use CorePrimitiveIntrinsic as P;
+    match intrinsic {
+        P::ListFirst => option_element(result),
+        P::ListRest => list_element(option_element(result)?),
+        P::ListIterator => iterator_element(result),
+        P::ListGet => Some(result),
+        _ => None,
+    }
+}
+
 pub(crate) fn list_intrinsic_return_type(
     element: &CoreType,
     intrinsic: &CorePrimitiveIntrinsic,

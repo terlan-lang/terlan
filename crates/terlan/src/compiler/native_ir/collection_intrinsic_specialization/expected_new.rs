@@ -277,6 +277,10 @@ pub(super) fn specialize_expected_collection_new(
             {
                 call.return_type = expected.clone();
             }
+            CoreIntrinsicId::Primitive(ref id) if list_result_element(id, expected).is_some() => {
+                // Source signatures retain distinctions such as String vs Binary.
+                call.return_type = expected.clone();
+            }
             _ => {}
         },
         CoreExpr::RecordConstruct { fields, .. } | CoreExpr::TemplateInstantiate { fields, .. } => {
@@ -327,6 +331,9 @@ pub(super) fn specialize_expected_collection_new(
         }
         CoreExpr::Let { bindings, body } => {
             specialize_expected_collection_new(body, expected, functions, module);
+            if let Some(producer @ CoreExpr::Intrinsic(_)) = bound_producer(bindings, body) {
+                specialize_expected_collection_new(producer, expected, functions, module);
+            }
             seed_list_head(bindings, body, expected, functions, module);
             seed_list_builders(bindings, body, expected, functions, module);
         }
@@ -387,6 +394,36 @@ fn union_list(ty: &CoreType) -> bool {
     }
 }
 
+/// Follow aliases towards the producing expression in reverse lexical order.
+/// A destructuring binder shadows an older name without forwarding its type.
+fn bound_producer<'a>(
+    bindings: &'a mut [CoreLetBinding],
+    value: &CoreExpr,
+) -> Option<&'a mut CoreExpr> {
+    let CoreExpr::Var(name) = value else {
+        return None;
+    };
+    let mut name = name.as_str();
+    for binding in bindings.iter_mut().rev() {
+        if let CorePattern::Var(bound) = &binding.pattern {
+            if bound != name {
+                continue;
+            }
+            match &mut binding.value {
+                CoreExpr::Var(previous) => name = previous.as_str(),
+                producer => return Some(producer),
+            }
+        } else if super::super::expression::free_variable_analysis::pattern_bound_names(
+            &binding.pattern,
+        )
+        .contains(name)
+        {
+            return None;
+        }
+    }
+    None
+}
+
 /// A stored branch can infer only a subset of a union. Materialize its
 /// constructors in the declared list element layout before lowering the let.
 /// Stop at the nearest binder, including destructuring that shadows a local.
@@ -400,25 +437,14 @@ fn seed_list_head(
     let CoreExpr::ListCons { head, .. } = body else {
         return;
     };
-    let CoreExpr::Var(name) = head.as_ref() else {
-        return;
-    };
     let Some(element) = list_element(expected).filter(|_| union_list(expected)) else {
         return;
     };
-    for binding in bindings.iter_mut().rev() {
-        if matches!(&binding.pattern, CorePattern::Var(bound) if bound == name) {
-            if matches!(binding.value, CoreExpr::Case { .. } | CoreExpr::If { .. }) {
-                specialize_expected_collection_new(&mut binding.value, element, functions, module);
-                annotate_expected_structural_constructors(&mut binding.value, element);
-            }
-            break;
-        }
-        if super::super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
-            .contains(name)
-        {
-            break;
-        }
+    if let Some(producer @ (CoreExpr::Case { .. } | CoreExpr::If { .. })) =
+        bound_producer(bindings, head)
+    {
+        specialize_expected_collection_new(producer, element, functions, module);
+        annotate_expected_structural_constructors(producer, element);
     }
 }
 

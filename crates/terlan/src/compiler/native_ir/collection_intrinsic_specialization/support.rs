@@ -117,6 +117,17 @@ pub(super) fn specialize_intrinsic_arguments(
             types[0] = Some(refined);
         }
     }
+    if let (CoreIntrinsicId::Primitive(id), Some(Some(actual))) = (&call.id, types.first_mut()) {
+        if super::super::empty_list_values::is_bottom_list(actual) {
+            if let Some(element) = list_result_element(id, &call.return_type)
+                .filter(|ty| !ty.contains_dynamic() && **ty != CoreType::Never)
+            {
+                let expected = CoreType::List(Box::new(element.clone()));
+                super::super::empty_list_values::coerce(&mut call.args[0], actual, &expected);
+                *actual = expected;
+            }
+        }
+    }
     Some(types)
 }
 

@@ -88,6 +88,9 @@ fn checked_intrinsics_keep_generic_and_nominal_results_in_core() {
     let mut generic = result("first", P::ListFirst);
     let lookup = result("lookup", P::MapGet);
     assert_ne!(generic, lookup);
+    let empty = result("empty_direct", P::ListFirst);
+    assert_ne!(empty, lookup);
+    assert_ne!(result("empty_rest", P::ListRest), empty);
     generic.visit_names_mut(&mut |name| {
         if name == "T" {
             *name = "Mode".into();

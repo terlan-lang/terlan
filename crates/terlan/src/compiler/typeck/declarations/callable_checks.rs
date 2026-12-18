@@ -68,6 +68,11 @@ pub(super) fn check_syntax_callable_clauses(
 
         let binding_types = binding_type_observations::clause();
         let (instantiated, type_parameters) = instantiate_function_body(scheme, binders);
+        let results = checked_receiver_calls::result_scope();
+        let finish_clause = |subst: &HashMap<TypeVarId, Type>| {
+            results.finish(subst, &type_parameters);
+            binding_types.finish(subst);
+        };
         let mut subst = HashMap::new();
         let mut locals: HashMap<String, Type> = HashMap::new();
         for (pattern, param_type) in clause.patterns.iter().zip(instantiated.params.iter()) {
@@ -216,7 +221,7 @@ pub(super) fn check_syntax_callable_clauses(
             let inferred_substituted = apply_subst(&inferred, &subst);
             if is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases) {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                binding_types.finish(&subst);
+                finish_clause(&subst);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -242,7 +247,7 @@ pub(super) fn check_syntax_callable_clauses(
                 .is_ok()
             {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                binding_types.finish(&subst);
+                finish_clause(&subst);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -254,7 +259,7 @@ pub(super) fn check_syntax_callable_clauses(
                 &mut subst,
             ) {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                binding_types.finish(&subst);
+                finish_clause(&subst);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -280,7 +285,7 @@ pub(super) fn check_syntax_callable_clauses(
         }
 
         binding_type_observations::record(&clause.patterns, &locals, &subst);
-        binding_types.finish(&subst);
+        finish_clause(&subst);
         clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
     }
 

@@ -509,6 +509,7 @@ fn check_syntax_constructor_clauses(
         constructor_expr_ctx.current_bounds = &scheme.bounds;
         let mut local_errors = Vec::new();
         let expected_return = expand_interface_global_aliases(&scheme.ret, aliases);
+        let results = checked_receiver_calls::result_scope();
         let inferred = infer_syntax_expr_in_context(
             &clause.body,
             Some(&expected_return),
@@ -529,6 +530,8 @@ fn check_syntax_constructor_clauses(
                 message: format!("constructor `{}` body {}", constructor_name, message),
                 severity: DiagSeverity::Error,
             });
+        } else {
+            results.finish(&subst, &parameters);
         }
     }
 }

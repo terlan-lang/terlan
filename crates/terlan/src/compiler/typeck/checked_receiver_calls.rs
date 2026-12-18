@@ -93,11 +93,14 @@ pub(super) fn member_arity(expr: &SyntaxExprOutput) -> Option<usize> {
 
 pub(super) mod inline_html;
 
+type ResultSite = (usize, usize, CorePrimitiveIntrinsic);
+
 #[derive(Default)]
 pub(crate) struct ReceiverCalls {
     html: inline_html::Blocks,
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
-    results: HashMap<(usize, usize, CorePrimitiveIntrinsic), Option<CoreType>>,
+    results: HashMap<ResultSite, Option<CoreType>>,
+    pending_results: Vec<(ResultSite, Type)>,
     member_arities: HashMap<MemberSite, Option<usize>>,
     trait_providers: HashMap<CallSite, Option<String>>,
     host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
@@ -370,10 +373,21 @@ pub(super) fn record_result(
             };
             id
         };
-        let checked = checked_type(&apply_subst(result, subst), ctx.current_type_parameters);
-        calls
-            .results
-            .entry((site.start, site.end, id))
+        let site = (site.start, site.end, id);
+        let ty = apply_subst(result, subst);
+        let checked = checked_type(&ty, ctx.current_type_parameters);
+        if checked.is_none() && max_type_var(&ty).is_some() {
+            calls.pending_results.push((site, ty));
+        } else {
+            calls.merge_result(site, checked);
+        }
+    });
+}
+
+impl ReceiverCalls {
+    fn merge_result(&mut self, site: ResultSite, checked: Option<CoreType>) {
+        self.results
+            .entry(site)
             .and_modify(|previous| {
                 // Conflicting speculative checks do not prove a result.
                 if *previous != checked {
@@ -381,7 +395,44 @@ pub(super) fn record_result(
                 }
             })
             .or_insert(checked);
-    });
+    }
+}
+
+/// A clause's return annotation can solve variables after the call has been
+/// visited. Resolve these before another clause reuses the inference IDs.
+pub(super) struct ResultScope(Option<usize>);
+
+pub(super) fn result_scope() -> ResultScope {
+    ResultScope(ACTIVE.with_borrow(|slot| slot.as_ref().map(|calls| calls.pending_results.len())))
+}
+
+impl ResultScope {
+    pub(super) fn finish(
+        mut self,
+        subst: &HashMap<TypeVarId, Type>,
+        parameters: &HashMap<TypeVarId, &str>,
+    ) {
+        let Some(start) = self.0.take() else { return };
+        ACTIVE.with_borrow_mut(|slot| {
+            let Some(calls) = slot else { return };
+            while calls.pending_results.len() > start {
+                let (site, ty) = calls.pending_results.pop().unwrap();
+                calls.merge_result(site, checked_type(&apply_subst(&ty, subst), parameters));
+            }
+        });
+    }
+}
+
+impl Drop for ResultScope {
+    fn drop(&mut self) {
+        if let Some(start) = self.0 {
+            ACTIVE.with_borrow_mut(|slot| {
+                if let Some(calls) = slot {
+                    calls.pending_results.truncate(start);
+                }
+            });
+        }
+    }
 }
 
 pub(super) fn result(span: Span, id: &CorePrimitiveIntrinsic) -> Option<CoreType> {

@@ -85,3 +85,30 @@ binary_value(value: Binary): Bool ->
 @test
 pub map_payload_layout(): Bool ->
     string_value("ok") and binary_value("ok").
+
+empty_direct(): Option[Int] ->
+    List().first().
+
+empty_bound(): Option[Mode] ->
+    let values = List();
+    values.first().
+
+empty_rest(): Option[List[Int]] ->
+    List().rest().
+
+empty_text(): Option[String] ->
+    let value = List().first();
+    let forwarded = value;
+    forwarded.
+
+empty_binary(): Option[Binary] ->
+    let value = List().first();
+    value.
+
+@test
+pub declared_empty_results(): Bool ->
+    empty_direct() == None
+        and empty_bound() == None
+        and empty_rest() == None
+        and empty_text() == None
+        and empty_binary() == None.
