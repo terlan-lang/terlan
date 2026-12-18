@@ -253,7 +253,7 @@ add_labeled_file_patterns(
     case paths {
         [] -> result;
         [pattern | rest] ->
-            let _pushed = result.push(Hash.labeled_file_pattern(id, pattern));
+            let _pushed = result.push(LabeledFilePattern(id = id, pattern = pattern));
             add_labeled_file_patterns(id, rest, result)
     }.
 

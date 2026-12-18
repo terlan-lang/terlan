@@ -46,20 +46,6 @@ pub struct LabeledFilePattern {
 }.
 
 /**
- * Constructs one typed labeled-file digest input.
- */
-@pure
-pub labeled_file(path: String, label: String): LabeledFile ->
-    LabeledFile(path = path, label = label).
-
-/**
- * Constructs one typed generated-artifact inventory pattern.
- */
-@pure
-pub labeled_file_pattern(id: String, pattern: String): LabeledFilePattern ->
-    LabeledFilePattern(id = id, pattern = pattern).
-
-/**
  * Returns the lowercase SHA-256 digest of one UTF-8 string.
  *
  * Input: `text`, encoded as UTF-8 bytes.

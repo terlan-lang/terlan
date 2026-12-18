@@ -3,7 +3,7 @@ module std.crypto.HashTest.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
-import std.crypto.Hash.{audit_labeled_file_patterns, audit_labeled_files, hmac_sha256, labeled_file, labeled_file_pattern, sha256, sha256_bytes, sha256_domain_framed, sha256_file, sha256_framed, sha256_labeled_file_contents, sha256_labeled_file_digests, sha256_nul_separated, sha256_selected_files, sha256_tree, verify_hmac_sha256, verify_sha256_manifest}.
+import std.crypto.Hash.{LabeledFile, LabeledFilePattern, audit_labeled_file_patterns, audit_labeled_files, hmac_sha256, sha256, sha256_bytes, sha256_domain_framed, sha256_file, sha256_framed, sha256_labeled_file_contents, sha256_labeled_file_digests, sha256_nul_separated, sha256_selected_files, sha256_tree, verify_hmac_sha256, verify_sha256_manifest}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{NotFound, write_text}.
 import std.test.Test.{assert_equal}.
@@ -74,7 +74,10 @@ pub labeled_file_hash_preserves_ordered_path_digest_rows(): Bool ->
                     Ok(_second) <- write_text(second, "b");
                     Ok(actual) <-
                         sha256_labeled_file_digests(
-                            List(labeled_file(first, "a.txt"), labeled_file(second, "b.txt")),
+                            List(
+                                LabeledFile(path = first, label = "a.txt"),
+                                LabeledFile(path = second, label = "b.txt"),
+                            ),
                         )
                 } else {
                     _ -> false
@@ -93,7 +96,10 @@ pub labeled_file_hash_rejects_parent_traversal_labels(): Bool ->
             let result =
                 (when {
                     Ok(_written) <- write_text(path, "value");
-                    Err(_reason) <- sha256_labeled_file_digests(List(labeled_file(path, "../value.txt")))
+                    Err(_reason) <-
+                        sha256_labeled_file_digests(
+                            List(LabeledFile(path = path, label = "../value.txt")),
+                        )
                 } else {
                     _ -> false
                 };
@@ -192,7 +198,10 @@ pub labeled_file_content_hash_preserves_binary_length_framing(): Bool ->
                     Ok(_) <- write_text(second, "bb");
                     Ok(digest) <-
                         sha256_labeled_file_contents(
-                            [labeled_file(first, "a.txt"), labeled_file(second, "b.txt")],
+                            [
+                                LabeledFile(path = first, label = "a.txt"),
+                                LabeledFile(path = second, label = "b.txt"),
+                            ],
                         )
                 } else {
                     _ -> false
@@ -208,7 +217,7 @@ pub labeled_file_audit_reports_digest_count_and_forbidden_contents(): Bool ->
         Err(_reason) -> false;
         Ok(root) ->
             let path = root.append("/a.txt");
-            let files = [labeled_file(path, "a.txt")];
+            let files = [LabeledFile(path = path, label = "a.txt")];
             let fragments = [];
             let result =
                 (when {
@@ -240,17 +249,20 @@ pub labeled_pattern_audit_expands_paths_and_rejects_empty_matches(): Bool ->
                 (when {
                     Ok(_) <- create_all(directory);
                     Ok(_) <- write_text(path, "secret/value");
-                    Ok(digest) <- sha256_labeled_file_digests([labeled_file(path, "source:inputs/a.txt")]);
+                    Ok(digest) <-
+                        sha256_labeled_file_digests(
+                            [LabeledFile(path = path, label = "source:inputs/a.txt")],
+                        );
                     Ok(audit) <-
                         audit_labeled_file_patterns(
                             root,
-                            [labeled_file_pattern("source", "inputs/*.txt")],
+                            [LabeledFilePattern(id = "source", pattern = "inputs/*.txt")],
                             ["secret"],
                         );
                     Err(missing) <-
                         audit_labeled_file_patterns(
                             root,
-                            [labeled_file_pattern("missing", "inputs/*.missing")],
+                            [LabeledFilePattern(id = "missing", pattern = "inputs/*.missing")],
                             [],
                         )
                 } else {

@@ -11,18 +11,22 @@ import std.crypto.Hash.
 import std.crypto.Hash.LabeledFile.
 
 pub struct DigestResult {
+
     /**
      * Whether the compilation input inventory was read successfully.
      */
     valid: Bool,
+
     /**
      * Deterministic digest of the compilation input contents.
      */
     digest: String,
+
     /**
      * Number of files contributing to the input digest.
      */
     file_count: Int,
+
     /**
      * Diagnostic explaining an input inventory failure.
      */
@@ -47,7 +51,7 @@ select(root: String, files: List[String], output: List[LabeledFile]): List[Label
                 candidate(path) -> select(
                     root,
                     rest,
-                    [Hash.labeled_file(SourceInventory.child(root, path), path) | output],
+                    [LabeledFile(path = SourceInventory.child(root, path), label = path) | output],
                 );
                 _ -> select(root, rest, output)
             }

@@ -20,10 +20,12 @@ import tvm_aot_platform_matrix.{ReleaseChecksums, ReleasePlatform}.
  * One repository source file and its canonical path inside a release archive.
  */
 pub struct Payload {
+
     /**
      * Filesystem path of the release payload to package.
      */
     source: String,
+
     /**
      * Destination path of this payload within the release archive.
      */
@@ -39,10 +41,12 @@ struct PayloadRoot {
  * Paths of generated checksum and install metadata files.
  */
 pub struct GeneratedMetadata {
+
     /**
      * Filesystem path of the generated checksum manifest.
      */
     checksums: String,
+
     /**
      * Filesystem path of the generated installation manifest.
      */
@@ -239,7 +243,7 @@ labeled_files(
         [value | rest] ->
             if {
                 not String.starts_with(value.archive, prefix) -> labeled_files(rest, prefix, reversed);
-                _ -> let labeled = Hash.labeled_file(value.source, value.archive);
+                _ -> let labeled = LabeledFile(path = value.source, label = value.archive);
                 labeled_files(rest, prefix, [labeled | reversed])
             }
     }.

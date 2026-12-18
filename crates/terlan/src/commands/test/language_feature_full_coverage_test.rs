@@ -33,6 +33,7 @@ fn source_programs_execute_on_the_vm() {
         "std/test/PropertyTest.terl",
         "std/time",
         "std/binary",
+        "std/crypto/HashTest.terl",
         "std/http/ResponseTest.terl",
     ] {
         args.push(root.join(suite).display().to_string());

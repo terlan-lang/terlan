@@ -3,7 +3,6 @@ module tvm_aot_platform_matrix.ReleaseChecksumsTest.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
-import std.crypto.Hash.
 import std.crypto.Hash.LabeledFile.
 import std.io.{Directory, File}.
 import std.test.Test.{assert_equal}.
@@ -15,7 +14,7 @@ files(count: Int, path: String, result: List[LabeledFile]): List[LabeledFile] ->
     if {
         count == 0 -> result;
         _ -> let label = "share/terlan/std/generated/Item" + Int.to_string(count) + ".terl";
-        files(count - 1, path, [Hash.labeled_file(path, label) | result])
+        files(count - 1, path, [LabeledFile(path = path, label = label) | result])
     }.
 
 @test
@@ -36,15 +35,17 @@ pub checksum_rows_preserve_order_and_reject_missing_inputs(): Bool ->
                     Some(expected),
                     ReleaseChecksums.render(
                         [
-                            Hash.labeled_file(path, "first.txt"),
-                            Hash.labeled_file(path, "λ/second.txt"),
+                            LabeledFile(path = path, label = "first.txt"),
+                            LabeledFile(path = path, label = "λ/second.txt"),
                         ],
                     ),
                 )
                     and assert_equal(Some(""), ReleaseChecksums.render([]))
                     and assert_equal(
                         None,
-                        ReleaseChecksums.render([Hash.labeled_file(root + "/missing", "missing")]),
+                        ReleaseChecksums.render(
+                            [LabeledFile(path = root + "/missing", label = "missing")],
+                        ),
                     )
         };
     let cleaned = Directory.remove_all(root);
