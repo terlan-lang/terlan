@@ -38,7 +38,10 @@ Canonical layout follows a rustfmt-style structural policy:
   permits one;
 - `case` and `if` arms are indented one level inside their structural block;
 - multiline fluent chains place each method call on its own continuation line;
-- imports are normalized and ordered deterministically;
+- a multiline comment starts with `/**` on its own line, uses ` * ` on
+  each body line and closes with ` */`. A blank line precedes the block
+  unless it starts the file. Inline comments use `//`;
+- imports are sorted, keeping individually commented selections separate;
 - formatting is deterministic and idempotent.
 
 The module should stay narrow and avoid carrying compiler-wide orchestration state.

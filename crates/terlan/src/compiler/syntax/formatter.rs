@@ -29,7 +29,7 @@ mod repeated_lets;
 use super::quoted_string_literal;
 
 pub(super) fn format_parsed(source: &str, module: &Module) -> String {
-    comments::restore(source, format_module(module))
+    comments::restore(source, import_analysis::format_module(module, source))
 }
 use comprehension::format_list_comprehension;
 use declarations::*;
@@ -47,7 +47,10 @@ use expression_formatting::{
     format_assignment_child, format_case_clause, format_expr, format_let_binding_assignment,
     format_let_binding_value, format_statement_parts, format_type_expr,
 };
-pub(crate) use import_analysis::format_module;
+#[cfg(test)]
+fn format_module(module: &Module) -> String {
+    import_analysis::format_module(module, "")
+}
 use import_analysis::DEFAULT_MAX_LINE_LENGTH;
 pub use import_analysis::{
     format_interface_source_module, format_script_source, format_source_module,

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Checks pinned plugin sources and regenerated bindings with the release compiler.
  * Run from the compiler repository. Git archives isolate local edits and caches.

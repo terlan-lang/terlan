@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Dispatches standard-library validation through reusable modules.
  */

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Proves recursive diagnostics can cross into BackendCompilation safely.
  */

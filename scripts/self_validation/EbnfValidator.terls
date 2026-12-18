@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Dispatches EBNF validation through reusable modules.
  */

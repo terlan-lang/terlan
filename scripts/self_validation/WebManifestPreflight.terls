@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Validates browser and web-profile manifests without delegating JSON work to
  * an untyped host-language snippet.

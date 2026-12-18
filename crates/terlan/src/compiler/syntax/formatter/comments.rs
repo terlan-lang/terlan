@@ -53,22 +53,37 @@ fn locate(before: &[&Token], after: &[&Token], index: usize, trailing: bool) -> 
         .map(|(i, _)| i)
 }
 
-fn without_shebang(text: &str) -> &str {
-    if text.starts_with("#!") {
-        text.split_once('\n').map_or("", |(_, body)| body)
-    } else {
-        text
+// Merging selections can remove the only token a comment belongs to.
+// The grammar admits no strings or operators in an import path.
+pub(super) fn on_import(source: &str, import: &super::ImportDecl) -> bool {
+    let span = import.span;
+    if span.start == span.end || source.is_empty() {
+        return false;
     }
+    let Some(text) = source.get(span.start..span.end) else {
+        return true;
+    };
+    let before = source[..span.start]
+        .trim_end()
+        .rsplit('\n')
+        .next()
+        .unwrap_or_default();
+    let after = source[span.end..].split('\n').next().unwrap_or_default();
+    before.trim_start().starts_with("//")
+        || before.trim_start().starts_with('%')
+        || before.ends_with("*/")
+        || [text, after]
+            .iter()
+            .any(|s| s.contains("//") || s.contains("/*") || s.contains('%'))
 }
 
-pub(super) fn restore(source: &str, formatted: String) -> String {
-    let input = without_shebang(source);
+pub(super) fn restore(input: &str, formatted: String) -> String {
     if !input.contains('/') && !input.contains('%') {
         return formatted;
     }
-    let output = without_shebang(&formatted);
+    let output = formatted.as_str();
     let (Ok(original), Ok(rendered)) = (lex(input), lex(output)) else {
-        return source.to_owned();
+        return input.to_owned();
     };
     // Documentation attached to declarations was already printed by the
     // tree formatter. Adjacent doc tokens can become one canonical block.
@@ -130,7 +145,7 @@ pub(super) fn restore(source: &str, formatted: String) -> String {
         }
         gaps.entry(start).or_default().push((comment, trailing));
     }
-    let mut result = formatted[..formatted.len() - output.len()].to_owned();
+    let mut result = String::with_capacity(formatted.len());
     let mut cursor = 0;
     for (start, group) in gaps {
         result.push_str(&output[cursor..start]);
@@ -147,10 +162,11 @@ pub(super) fn restore(source: &str, formatted: String) -> String {
             }
             padding
         };
+        let mut ends_inline = false;
         for (i, (token, trailing)) in group.iter().enumerate() {
             let block = doc(token) || token.text.contains('\n');
-            let inline = *trailing && i == 0 && !block;
-            if inline {
+            ends_inline = *trailing && i == 0 && !block;
+            if ends_inline {
                 result.push(' ');
             } else {
                 if !result.is_empty() && !result.ends_with('\n') {
@@ -168,7 +184,7 @@ pub(super) fn restore(source: &str, formatted: String) -> String {
             result.push('\n');
         }
         if !next.is_empty() {
-            if next.starts_with("/**") || (gap.contains("\n\n") && group.len() == 1 && group[0].1) {
+            if next.starts_with("/**") || (gap.contains("\n\n") && ends_inline) {
                 result.push('\n');
             }
             result.push_str(&indent);
@@ -286,5 +302,38 @@ pub sum(): Int ->
             "#!/usr/bin/env terlc\n// input\nx = \"α\"; // letter\nx.\n"
         );
         assert_eq!(format_script_source(&printed).unwrap(), printed);
+    }
+
+    #[test]
+    fn trailing_multiline_comment_separates_from_code_only_once() {
+        let printed =
+            twice("module sample.\npub a(): Int -> 1. /* first\nsecond */\npub b(): Int -> 2.");
+        assert!(
+            printed.contains("1.\n\n/**\n * first\n * second\n */\npub b"),
+            "{printed}"
+        );
+    }
+
+    #[test]
+    fn command_preserves_comments_on_selected_imports_and_script_headers() {
+        use crate::commands::fmt::run;
+        use std::{fs, process::ExitCode};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Comments.terls");
+        fs::write(&file, "#!/usr/bin/env terlc\n/** Script */\nimport std.core.Option.Some. //some\nimport std.core.Option.None. //none\n42.\n").unwrap();
+        let path = file.display().to_string();
+        assert_eq!(run(&["--write".into(), path.clone()]), ExitCode::SUCCESS);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(
+            text.starts_with("#!/usr/bin/env terlc\n\n/**\n * Script\n */\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "import std.core.Option.None. // none\nimport std.core.Option.Some. // some"
+            ),
+            "{text}"
+        );
+        assert_eq!(run(&["--check".into(), path]), ExitCode::SUCCESS);
     }
 }

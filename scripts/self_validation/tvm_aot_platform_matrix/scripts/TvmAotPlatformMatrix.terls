@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Dispatches the typed TVM AOT platform target and aggregation checks.
  */

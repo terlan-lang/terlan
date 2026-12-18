@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Dispatches syntax-artifact synchronization through reusable modules.
  */

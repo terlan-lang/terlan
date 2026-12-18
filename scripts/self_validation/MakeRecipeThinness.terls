@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Dispatches Make recipe validation through reusable modules.
  */

@@ -37,14 +37,20 @@ pub fn format_interface_source_module(source: &str) -> Result<String, ParseError
 
 /// Formats a headerless `.terls` script while retaining its optional shebang.
 pub fn format_script_source(source: &str) -> Result<String, ParseError> {
-    let shebang = source
-        .starts_with("#!")
-        .then(|| source.lines().next().unwrap_or_default().to_string());
-    parse_script_for_format(source, "script.Formatter")
-        .map(|module| comments::restore(source, format_script_module(&module, shebang)))
+    let module = parse_script_for_format(source, "script.Formatter")?;
+    let body = format_script_module(&module, source);
+    let Some((header, input)) = source
+        .split_once('\n')
+        .filter(|(line, _)| line.starts_with("#!"))
+    else {
+        return Ok(comments::restore(source, body));
+    };
+    let body = comments::restore(input, body);
+    let gap = if body.starts_with("/**") { "\n" } else { "" };
+    Ok(format!("{}\n{gap}{body}", header.trim_end()))
 }
 
-fn format_script_module(module: &Module, shebang: Option<String>) -> String {
+fn format_script_module(module: &Module, source: &str) -> String {
     let mut authored = module.clone();
     for index in (0..authored.declarations.len()).rev() {
         if matches!(
@@ -57,7 +63,7 @@ fn format_script_module(module: &Module, shebang: Option<String>) -> String {
     }
     let promoted_module = promote_repeated_direct_type_imports(&authored);
     let promoted_module = promote_repeated_direct_value_imports(&promoted_module);
-    let mut script = collapse_compatible_imports(&promoted_module);
+    let mut script = collapse_compatible_imports(&promoted_module, source);
     let entry_index = script
         .declarations
         .iter()
@@ -72,10 +78,6 @@ fn format_script_module(module: &Module, shebang: Option<String>) -> String {
     let body = &entry.clauses[0].body;
 
     let mut out = String::new();
-    if let Some(shebang) = shebang {
-        out.push_str(&shebang);
-        out.push('\n');
-    }
     if !script.docs.is_empty() {
         out.push_str(&format_docs(&script.docs, 0));
         out.push('\n');
@@ -150,24 +152,11 @@ fn collect_script_statement_parts(body: &Expr, parts: &mut Vec<String>) {
     }
 }
 
-/// Formats a parsed Terlan module or interface parse tree back into source text.
-///
-/// Inputs:
-/// - `module`: parsed parse tree from either the canonical `.terl` source parser or the
-///   `.terli` interface parser.
-///
-/// Output:
-/// - Pretty-printed Terlan text with a module header and formatted declarations.
-///
-/// Transformation:
-/// - Renders imports first in canonical alphabetical order, then walks the
-///   remaining declarations in source order. Normal `.terl` parsing rejects
-///   `Decl::Export`; if export declarations appear here they are interface
-///   summaries from `.terli` parsing.
-pub(crate) fn format_module(module: &Module) -> String {
+/// Normalize references and group imports that have no individual comments.
+pub(super) fn format_module(module: &Module, source: &str) -> String {
     let promoted_module = promote_repeated_direct_type_imports(module);
     let promoted_module = promote_repeated_direct_value_imports(&promoted_module);
-    let collapsed_module = collapse_compatible_imports(&promoted_module);
+    let collapsed_module = collapse_compatible_imports(&promoted_module, source);
     format_module_inner(&collapsed_module)
 }
 
@@ -335,7 +324,7 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
     promoted
 }
 
-pub(super) fn collapse_compatible_imports(module: &Module) -> Module {
+fn collapse_compatible_imports(module: &Module, source: &str) -> Module {
     // Only merge selections from the same provider. M.{M} selects one type,
     // whereas importing M exposes its provider-owned public type surface.
 
@@ -355,7 +344,10 @@ pub(super) fn collapse_compatible_imports(module: &Module) -> Module {
             annotations.push(decl_annotations);
             continue;
         };
-        if !decl_annotations.is_empty() || !is_collapsible_import(import) {
+        if !decl_annotations.is_empty()
+            || !is_collapsible_import(import)
+            || comments::on_import(source, import)
+        {
             declarations.push(decl.clone());
             annotations.push(decl_annotations);
             continue;

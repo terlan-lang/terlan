@@ -1,4 +1,5 @@
 #!/usr/bin/env -S terlc run
+
 /**
  * Qualifies a clean source-only checkout before repository self-validation.
  */
