@@ -200,6 +200,26 @@ pub(super) fn normalize_empty_collection_constructor(call: &mut CoreIntrinsicCal
     }
 }
 
+pub(super) fn indexed_element(ty: &CoreType) -> Option<&CoreType> {
+    list_element(ty).or_else(|| super::super::collections::fixed_array(ty).map(|(_, item)| item))
+}
+
+/// Preserve the fixed shape on the literal through calls, including when
+/// declaration coverage retains forwarders that would otherwise be inlined.
+pub(super) fn array_literal(items: &mut Vec<CoreExpr>, element: CoreType) -> (CoreExpr, CoreType) {
+    let ty = CoreType::Apply {
+        constructor: "Array".into(),
+        args: vec![CoreType::Named(format!("$const:{}", items.len())), element],
+    };
+    (
+        CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(std::mem::take(items))),
+            target_type: ty.clone(),
+        },
+        ty,
+    )
+}
+
 /// Persist collection types inferred from callable signatures. The final schema
 /// inventory cannot reconstruct a list element's type from a call name alone.
 pub(super) fn preserve_inferred_list_type(

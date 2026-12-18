@@ -42,6 +42,22 @@ pub(super) fn managed_expression_collection_layouts<'a>(
     Ok(layouts.into_iter().map(Arc::from).collect())
 }
 
+/// Fixed arrays can use the VM's indexed storage operations. Their
+/// descriptor still belongs to Array[N, T], distinct from List[T] and
+/// arrays of every other length. Never accept a symbolic size as concrete.
+pub(super) fn fixed_array(ty: &CoreType) -> Option<(usize, &CoreType)> {
+    let CoreType::Apply { constructor, args } = ty else {
+        return None;
+    };
+    let [CoreType::Named(size), element] = args.as_slice() else {
+        return None;
+    };
+    if constructor != "Array" {
+        return None;
+    }
+    Some((size.strip_prefix("$const:")?.parse().ok()?, element))
+}
+
 /// Inventories one type and every nested collection argument exactly once.
 fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), String> {
     match ty {
@@ -51,6 +67,15 @@ fn inventory_type(ty: &CoreType, layouts: &mut BTreeSet<Vec<u8>>) -> Result<(), 
         }
         CoreType::Apply { constructor, args } => {
             match constructor.rsplit('.').next() {
+                Some("Array") if constructor == "Array" => {
+                    let (_, element) = fixed_array(ty).ok_or_else(|| {
+                        format!(
+                            "error[native_ir.array_size]: unresolved {}",
+                            ty.contract_text()
+                        )
+                    })?;
+                    insert_list(ty, element, layouts)?;
+                }
                 Some("List") if args.len() == 1 => insert_list(ty, &args[0], layouts)?,
                 Some("Map") if args.len() == 2 => insert_map(ty, &args[0], &args[1], layouts)?,
                 Some("Set") if args.len() == 1 => insert_set(ty, &args[0], layouts)?,

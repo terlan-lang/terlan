@@ -247,6 +247,12 @@ pub(super) fn specialize_expr(
             })
             .collect::<Option<Vec<_>>>()
             .map(CoreType::Tuple),
+        CoreExpr::Array(items) => {
+            let item = specialize_elements(items, variables, functions, module)?;
+            let (literal, ty) = array_literal(items, item);
+            *expr = literal;
+            Some(ty)
+        }
         CoreExpr::List(items) => {
             let element = specialize_elements(items, variables, functions, module)
                 .unwrap_or(CoreType::Dynamic);
@@ -333,8 +339,7 @@ pub(super) fn specialize_expr(
             let head_type = specialize_expr(head, variables, functions, module);
             let list = specialize_expr(tail, variables, functions, module)
                 .or_else(|| head_type.map(|head| CoreType::List(Box::new(head))))?;
-            // Preserve the tuple schema before a lexical binding is lowered
-            // to a managed reference that only carries its storage identity.
+            // Preserve the tuple schema before lowering managed references.
             if matches!(head.as_ref(), CoreExpr::Tuple(_)) {
                 if let Some(element) = list_element(&list) {
                     specialize_expected_collection_new(head, element, functions, module);
@@ -345,7 +350,7 @@ pub(super) fn specialize_expr(
         CoreExpr::Index { base, index } => {
             let base_type = specialize_expr(base, variables, functions, module);
             specialize_expr(index, variables, functions, module);
-            let element = base_type.as_ref().and_then(list_element)?.clone();
+            let element = base_type.as_ref().and_then(indexed_element)?.clone();
             let base = std::mem::replace(base, Box::new(CoreExpr::List(Vec::new())));
             let index = std::mem::replace(index, Box::new(CoreExpr::Int(0)));
             let args = vec![*base, *index];
@@ -365,8 +370,7 @@ pub(super) fn specialize_expr(
             args,
             type_args,
         } => {
-            // Lexical callables shadow named functions, including unique names
-            // found in other modules by the signature fallback.
+            // Lexical callables shadow the global signature fallback.
             if let Some(local_type) = variables.get(function) {
                 for argument in args.iter_mut() {
                     specialize_expr(argument, variables, functions, module);
@@ -388,11 +392,7 @@ pub(super) fn specialize_expr(
                 specialize_parameter_arguments(args, &argument_types, signature, functions, module);
             }
             if function == "IndexGet.get_at" && args.len() == 2 {
-                if let Some(element) = argument_types
-                    .first()
-                    .and_then(Option::as_ref)
-                    .and_then(list_element)
-                {
+                if let Some(element) = argument_types[0].as_ref().and_then(indexed_element) {
                     let return_type = element.clone();
                     *expr = CoreExpr::Intrinsic(CoreIntrinsicCall {
                         id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListGet),

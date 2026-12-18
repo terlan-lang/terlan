@@ -13,6 +13,7 @@ fn source_programs_execute_on_the_vm() {
     let mut args = vec!["--target".to_owned(), "terlan-vm".to_owned()];
     for suite in [
         "tests/language",
+        "tests/types",
         "tests/binary",
         "tests/operator",
         "tests/comparison",
@@ -94,6 +95,10 @@ fn type_cases_enter_their_own_compiled_functions() {
                 path.display().to_string(),
                 "--target".into(),
                 "terlan-vm".into(),
+                "--coverage-source".into(),
+                path.display().to_string(),
+                "--coverage-threshold".into(),
+                "100".into(),
                 "--emit-test-result-manifest".into(),
                 manifest.display().to_string(),
             ],
@@ -147,6 +152,8 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        ("invalid(): Int -> #[1, 2][2].", "out of bounds", "Array[2, Int]"),
+        ("take(v: Array[2, Int]): Int -> v[1].\ninvalid(): Int -> take(#[1, 2, 3]).", "Array[2, Int]", "Array[3, Int]"),
         ("only(value: 7): Int -> value.\ninvalid(n: Int): Int -> only(n).", "7", "Int"),
         ("invalid(n: Int): 7 -> n.", "7", "Int"),
         ("invalid(tag: Atom): Atom[\"ready\"] -> tag.", "ready", "Atom"),

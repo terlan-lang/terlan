@@ -453,7 +453,18 @@ fn lower_boundary_collection_value_with_recursive_element(
             fields,
         }));
     }
-    match (body, collection_shape(expected)) {
+    let shape = match (body, super::collections::fixed_array(expected)) {
+        (CoreExpr::List(items), Some((size, element))) if size == items.len() => {
+            Some(CollectionShape::List(element))
+        }
+        (CoreExpr::List(_), Some(_)) => {
+            return Err(
+                "error[native_ir.array_size]: literal length does not match fixed array".into(),
+            )
+        }
+        _ => collection_shape(expected),
+    };
+    match (body, shape) {
         (CoreExpr::Intrinsic(call), Some(CollectionShape::List(_)))
             if call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
                 && call.args.is_empty() =>
@@ -474,9 +485,10 @@ fn lower_boundary_collection_value_with_recursive_element(
         }
         (CoreExpr::List(items), Some(CollectionShape::List(element))) => {
             let semantic = semantic(expected)?;
+            let element = recursive_element.unwrap_or(element);
             let args = lower_typed_values(
                 items,
-                recursive_element.unwrap_or(element),
+                element,
                 params,
                 param_types,
                 functions,
@@ -819,30 +831,7 @@ pub(super) fn transparent_collection_variant<'a>(
     let selected = matching.next()?;
     matching.next().is_none().then_some(selected)
 }
-fn lower_typed_values(
-    values: &[CoreExpr],
-    expected: &CoreType,
-    params: &HashMap<String, usize>,
-    param_types: &HashMap<String, NativeType>,
-    functions: &HashMap<(String, usize), usize>,
-    function_types: &HashMap<(String, usize), NativeType>,
-    constructors: &NativeConstructorLayouts,
-) -> Result<Vec<NativeExpr>, String> {
-    values
-        .iter()
-        .map(|value| {
-            lower_typed_value(
-                value,
-                expected,
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            )
-        })
-        .collect()
-}
+use typed_values::lower_typed_values;
 pub(super) fn lower_typed_value(
     value: &CoreExpr,
     expected: &CoreType,

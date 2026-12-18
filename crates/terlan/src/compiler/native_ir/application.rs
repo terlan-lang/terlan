@@ -371,13 +371,19 @@ impl NativeModule {
             &mut normalized_cores,
         )?;
         super::effect_execution::lower(&mut normalized_cores, &mut specialization_budget)?;
-        let qualified = dynamic_targets::QualifiedReferences::collect(&normalized_cores);
+        let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
+        let qualified = (!preserve_calls)
+            .then(|| dynamic_targets::QualifiedReferences::collect(&normalized_cores));
         for core in &mut normalized_cores {
-            super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
-                core,
-                &mut specialization_budget,
-                &qualified,
-            )?;
+            // Inline private helpers only in ordinary builds. Coverage uses
+            // call-site specialization below so an entry remains observable.
+            if let Some(qualified) = &qualified {
+                super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
+                    core,
+                    &mut specialization_budget,
+                    qualified,
+                )?;
+            }
             super::higher_order_context::specialize_higher_order_contexts(
                 core,
                 &mut specialization_budget,
@@ -385,7 +391,6 @@ impl NativeModule {
         }
         super::nested_closure_lifting::lift_nested_closure_arguments(&mut normalized_cores)?;
         list_builder_recursion::normalize_recursive_list_builders(&mut normalized_cores);
-        let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
         if !preserve_calls {
             record_forwarders::inline_record_forwarders(&mut normalized_cores);
         }

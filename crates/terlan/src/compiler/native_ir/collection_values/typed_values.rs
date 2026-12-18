@@ -349,3 +349,28 @@ fn local_nullary_constructor(value: &CoreExpr, expected: &CoreType) -> Option<Co
         args: Vec::new(),
     })
 }
+
+pub(super) fn lower_typed_values(
+    values: &[CoreExpr],
+    expected: &CoreType,
+    params: &HashMap<String, usize>,
+    param_types: &HashMap<String, NativeType>,
+    functions: &HashMap<(String, usize), usize>,
+    function_types: &HashMap<(String, usize), NativeType>,
+    constructors: &NativeConstructorLayouts,
+) -> Result<Vec<NativeExpr>, String> {
+    values
+        .iter()
+        .map(|value| {
+            lower_typed_value(
+                value,
+                expected,
+                params,
+                param_types,
+                functions,
+                function_types,
+                constructors,
+            )
+        })
+        .collect()
+}

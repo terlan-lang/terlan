@@ -171,14 +171,24 @@ hidden(values: List[AnyBox]): List[AnyBox] ->
 pub existential_container(): Bool ->
     hidden([]) == [].
 
-pub type Ready.
+type TypeProbeReady.
 
 is_ready(tag: Atom): Bool ->
     case tag {
-        Ready -> true;
+        TypeProbeReady -> true;
         _ -> false
     }.
 
 @test
 pub pattern_narrowing(): Bool ->
-    is_ready(Ready) and not is_ready(Atom["waiting"]).
+    is_ready(TypeProbeReady) and not is_ready(Atom["waiting"]).
+
+at(values: Array[3, Int], index: Int): Int ->
+    values[index].
+
+read_text(values: Array[2, String], index: Int): String ->
+    values[index].
+
+@test
+pub indexed_array_arguments(): Bool ->
+    at(#[2, 4, 6], 2) == 6 and read_text(#["abc", "xyz"], 1) == "xyz".
