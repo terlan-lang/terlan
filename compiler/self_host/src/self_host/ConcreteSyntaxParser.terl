@@ -163,6 +163,7 @@ parse_token(
     output: List[ConcreteSyntaxNode],
 ): NodeParse ->
     if {
+        value.terminal == "sql-raw-text" -> parse_at(rest, expected_close, [leaf(value) | output]);
         expected_close != "" and value.text == expected_close -> NodeParse(
             valid = true,
             nodes = reverse(output),

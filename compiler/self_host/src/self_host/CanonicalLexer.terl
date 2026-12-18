@@ -3,7 +3,8 @@
  */
 module self_host.CanonicalLexer.
 
-import self_host.CanonicalToken.{BinaryToken, CanonicalLexError, CanonicalLexOutput, CanonicalToken, CommentToken, ContextualKeywordToken, DocCommentToken, EndToken, FloatToken, IntegerToken, KeywordToken, LowerIdentifierToken, ModuleDocCommentToken, OperatorToken, PunctuationToken, StringToken, TokenCategory, UpperIdentifierToken}.
+import self_host.CanonicalToken.{BinaryToken, CanonicalLexError, CanonicalLexOutput, CanonicalToken, CommentToken, ContextualKeywordToken, DocCommentToken, EndToken, FloatToken, IntegerToken, KeywordToken, LowerIdentifierToken, ModuleDocCommentToken, OperatorToken, PunctuationToken, SqlRawToken, StringToken, TokenCategory, UpperIdentifierToken}.
+import self_host.SqlPayload.
 import std.collections.List.
 import std.core.{Int, String}.
 
@@ -583,11 +584,73 @@ scan_one(source: String, scan: Scan): Scan ->
         _ -> scan_after_space(source, scan, index, byte)
     }.
 
+/**
+ * The accumulator stores preceding tokens in reverse source order.
+ */
 @pure
-scan_all(source: String, scan: Scan): Scan ->
+significant(tokens: List[CanonicalToken]): List[CanonicalToken] ->
+    case tokens {
+        [] -> [];
+        [head | rest] ->
+            if {
+                head.category == CommentToken
+                    or head.category == DocCommentToken
+                    or head.category == ModuleDocCommentToken -> significant(rest);
+                _ -> tokens
+            }
+    }.
+
+@pure
+sql_owner(tokens: List[CanonicalToken], depth: Int): Bool ->
+    case significant(tokens) {
+        [] -> false;
+        [head | rest] ->
+            if {
+                depth == 0 -> head.terminal == "atom" and head.text == "sql";
+                head.terminal == "]" -> sql_owner(rest, depth + 1);
+                head.terminal == "[" -> sql_owner(rest, depth - 1);
+                _ -> sql_owner(rest, depth)
+            }
+    }.
+
+@pure
+typed_sql(tokens: List[CanonicalToken]): Bool ->
+    case significant(tokens) {
+        [head | rest] -> head.terminal == "]" and sql_owner(rest, 1);
+        [] -> false
+    }.
+
+@pure
+raw_macro(tokens: List[CanonicalToken], opening: Int): Bool ->
+    case significant(tokens) {
+        [head | _] ->
+            head.text == "html"
+                or head.category == LowerIdentifierToken and head.end_byte == opening;
+        [] -> false
+    }.
+
+@pure
+scan_sql(source: String, scan: Scan): Scan ->
+    let start = scan.index + 1;
+    let close = SqlPayload.closing_brace(source, start);
+    if {
+        close < 0 -> fail(scan, scan.index, source.byte_size(), "unterminated typed SQL payload");
+        _ -> let opened = advance(scan, start, token(PunctuationToken, "{", source, scan.index, start));
+        let payload = advance(opened, close, token(SqlRawToken, "sql-raw-text", source, start, close));
+        advance(payload, close + 1, token(PunctuationToken, "}", source, close, close + 1))
+    }.
+
+@pure
+scan_all(source: String, scan: Scan, raw_depth: Int): Scan ->
     if {
         scan.index == source.byte_size() -> scan;
-        _ -> scan_all(source, scan_one(source, scan))
+        _ -> let current = source.utf8_byte_at(scan.index);
+        if {
+            current == 123 and raw_depth == 0 and typed_sql(scan.tokens) -> scan_all(source, scan_sql(source, scan), 0);
+            current == 123 and (raw_depth > 0 or raw_macro(scan.tokens, scan.index)) -> scan_all(source, scan_one(source, scan), raw_depth + 1);
+            current == 125 and raw_depth > 0 -> scan_all(source, scan_one(source, scan), raw_depth - 1);
+            _ -> scan_all(source, scan_one(source, scan), raw_depth)
+        }
     }.
 
 /**
@@ -599,6 +662,7 @@ pub lex(source: String): CanonicalLexOutput ->
         scan_all(
             source,
             Scan(index = 0, tokens = List[CanonicalToken](), errors = List[CanonicalLexError]()),
+            0,
         );
     let eof = CanonicalToken(EndToken, "eof", "", source.byte_size(), source.byte_size());
     CanonicalLexOutput(

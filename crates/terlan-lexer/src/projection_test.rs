@@ -179,3 +179,15 @@ fn returned_record_fields_cannot_introduce_declaration_arrows() {
         assert_eq!(tokens[openings[0]].start, source.rfind('(').unwrap());
     }
 }
+
+#[test]
+fn sql_payloads_keep_their_kind_even_when_the_text_is_a_keyword() {
+    for payload in ["true", "_", "Int", "html", "", "select '}'"] {
+        let source = format!("sql[Int] {{{payload}}}");
+        let tokens = lex(&source).unwrap();
+        let projected = crate::token_projection::project(&tokens).unwrap();
+        let raw = &projected[5];
+        assert_eq!(raw.terminal, "sql-raw-text", "{source}");
+        assert_eq!(&source[raw.span.start..raw.span.end], payload);
+    }
+}

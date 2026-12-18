@@ -399,6 +399,7 @@ contextualize_one(
     rest: List[CanonicalToken],
 ): CanonicalToken ->
     if {
+        token.terminal == "sql-raw-text" -> token;
         raw_quoted_text(token) -> with_terminal(token, "raw-quoted-text");
         _ -> contextualize_after_raw(token, previous, next, rest)
     }.

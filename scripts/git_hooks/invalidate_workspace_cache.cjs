@@ -63,7 +63,10 @@ function workspaceInputs(metadata, target, root) {
     'terlan-grammar': [grammar],
     'terlan-grammar-validation': [grammar, 'tree-sitter-terlan/test/corpus/syntax_contract.txt'],
     'terlan-parser-generator': [grammar],
-    'terlan-lexer': ['tree-sitter-terlan/src/sql_identifier_ranges.h'],
+    'terlan-lexer': [
+      'tree-sitter-terlan/src/sql_identifier_ranges.h',
+      'compiler/self_host/src/self_host/SqlIdentifierRanges.terl',
+    ],
     'terlan-test-orchestrator': ['docs/quality/RUST_VALIDATION_TIERS.tsv', 'scripts/download_validated_release_artifacts.sh'],
   };
   const packages = {};

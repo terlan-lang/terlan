@@ -34,11 +34,11 @@ pub method_call(value: Dynamic): Dynamic ->
 pub dynamic_call(function: Dynamic): Dynamic ->
     function(42).
 
-pub record_access(person: Dynamic): Dynamic ->
-    person#Person.name.
+pub record_access(person: Person): Dynamic ->
+    person.name.
 
-pub record_update(person: Dynamic): Dynamic ->
-    person#Person{name: "Grace"}.
+pub record_update(person: Person): Person ->
+    Person {name: "Grace", age: person.age}.
 
 pub constructor_chain(): Dynamic ->
     prepare() with finish().
@@ -91,4 +91,4 @@ pub html_value(): Dynamic ->
     }.
 
 pub raw_macro_value(): Dynamic ->
-    sql {select * from examples where active = true}.
+    sql[List[Person]] {select * from examples where active = true}.

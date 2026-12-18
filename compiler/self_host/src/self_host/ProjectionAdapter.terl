@@ -49,6 +49,7 @@ first_kind(values: List[KindCandidate]): ProjectionTokenKind ->
 kind(token: CanonicalToken): ProjectionTokenKind ->
     first_kind(
         [
+            KindCandidate(token.terminal == "sql-raw-text", OtherProjection),
             KindCandidate(token.text == "(", LParenProjection),
             KindCandidate(token.text == ")", RParenProjection),
             KindCandidate(token.text == "[", LBracketProjection),
@@ -119,6 +120,7 @@ pub adapt(values: List[CanonicalToken]): List[ProjectionToken] ->
 @pure
 concrete_terminal(value: CanonicalToken): String ->
     if {
+        value.terminal == "sql-raw-text" -> value.terminal;
         value.text == "_" -> "_";
         _ -> value.terminal
     }.
@@ -136,7 +138,9 @@ concrete_tokens_at(
         [value | rest] ->
             if {
                 terminal_is(value, "eof", "EOF")
-                    or value.text == "" and value.start_byte == value.end_byte -> concrete_tokens_at(rest, output);
+                    or value.terminal != "sql-raw-text"
+                        and value.text == ""
+                        and value.start_byte == value.end_byte -> concrete_tokens_at(rest, output);
                 _ -> concrete_tokens_at(
                     rest,
                     [ProjectedCanonicalToken(concrete_terminal(value), value.text, value.start_byte, value.end_byte) | output],
@@ -205,7 +209,9 @@ raw_candidate(value: ProjectionToken, rest: List[ProjectionToken]): Bool ->
     case next_nontrivia(rest) {
         Some(next) ->
             (value.kind == AtomProjection or value.text == "html") and next.kind == LBraceProjection
-                or value.kind == AtomProjection and value.text == "sql" and next.kind == LBracketProjection;
+                or value.kind == AtomProjection
+                    and value.text == "sql"
+                    and next.kind == LBracketProjection;
         None -> false
     }.
 

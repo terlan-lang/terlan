@@ -28,8 +28,64 @@ negative_lexing(): Bool ->
     not CanonicalLexer.lex("module bad.String.\nvalue(): String -> \"open.\n").valid
         and not CanonicalLexer.lex("module bad.Byte.\nvalue(): Int -> ~1.\n").valid.
 
+@pure
+typed_payload(payload: String): Bool ->
+    let prefix = "conn.sql[List[Row]] /* comment */ {";
+    let source = String.concat([prefix, payload, "}"]);
+    let output = CanonicalLexer.lex(source);
+    let matches = [item | item <- output.tokens, item.terminal == "sql-raw-text"];
+    output.valid
+        and (case matches {
+            [item | []] ->
+                item.text == payload
+                    and item.start_byte == prefix.byte_size()
+                    and item.end_byte == source.byte_size() - 1;
+            _ -> false
+        }).
+
+@pure
+positive_sql(): Bool ->
+    typed_payload("select 1")
+        and typed_payload("")
+        and typed_payload("true")
+        and typed_payload("select 'a''}', \"x}\" /* outer /* } */ } */ -- }\n")
+        and typed_payload("select $tag$ } 世界 $tag$, $$ } $$, $1")
+        and typed_payload("select 名$tag$, 😀$tag$ } $tag$")
+        and typed_payload(String.concat(["select $", "{if { enabled -> \"}\"; _ -> \"{\" }}"]))
+        and typed_payload("select {nested} \\}")
+        and not has_payload("plain[Int] {select 1}")
+        and not has_payload("html {sql[Int] {select 1}}").
+
+@pure
+has_payload(source: String): Bool ->
+    let output = CanonicalLexer.lex(source);
+    [item | item <- output.tokens, item.terminal == "sql-raw-text"] != [].
+
+@pure
+unterminated(body: String): Bool ->
+    let source = String.append("sql[Row] {", body);
+    let output = CanonicalLexer.lex(source);
+    not output.valid
+        and (case output.errors {
+            [error | []] ->
+                error.message == "unterminated typed SQL payload"
+                    and error.start_byte == 9
+                    and error.end_byte == source.byte_size();
+            _ -> false
+        }).
+
+@pure
+negative_sql(): Bool ->
+    unterminated("$tag$ } $other$}")
+        and unterminated(" /* outer /* inner */ }")
+        and unterminated(" -- }")
+        and unterminated(" 'unterminated }")
+        and unterminated(String.concat(["select $", "{value}"])).
+
 pub self_test(): Bool ->
     positive_lexing()
         and positive_comments_and_radices()
         and positive_numeric_separators()
-        and negative_lexing().
+        and negative_lexing()
+        and positive_sql()
+        and negative_sql().

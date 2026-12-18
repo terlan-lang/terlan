@@ -14,7 +14,10 @@ pub fn project(tokens: &[Token]) -> Result<Vec<LalrpopSyntaxTokenOutput>, LexErr
         .iter()
         .filter(|token| token.kind != TokenKind::EOF)
         .map(|token| {
-            let terminal = if token.kind == TokenKind::String && token.text.starts_with('\'') {
+            // Only Terlan tokens are eligible for contextual keyword labels.
+            let terminal = if token.kind == TokenKind::SqlRawText {
+                "sql-raw-text"
+            } else if token.kind == TokenKind::String && token.text.starts_with('\'') {
                 "raw-quoted-text"
             } else if token.text == "_" {
                 "_"
@@ -94,7 +97,9 @@ pub fn project(tokens: &[Token]) -> Result<Vec<LalrpopSyntaxTokenOutput>, LexErr
                         TokenKind::Float => "float",
                         TokenKind::String => "string",
                         TokenKind::RawEscape => "raw-escape",
-                        TokenKind::SqlRawText => "sql-raw-text",
+                        TokenKind::SqlRawText => {
+                            unreachable!("SQL was projected before keyword lookup")
+                        }
                         TokenKind::Binary => "binary",
                         TokenKind::LParen => "(",
                         TokenKind::RParen => ")",

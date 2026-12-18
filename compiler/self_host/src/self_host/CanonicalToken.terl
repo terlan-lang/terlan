@@ -22,6 +22,8 @@ pub type StringToken.
 
 pub type BinaryToken.
 
+pub type SqlRawToken.
+
 pub type OperatorToken.
 
 pub type PunctuationToken.
@@ -43,6 +45,7 @@ pub type TokenCategory =
     | FloatToken
     | StringToken
     | BinaryToken
+    | SqlRawToken
     | OperatorToken
     | PunctuationToken
     | CommentToken

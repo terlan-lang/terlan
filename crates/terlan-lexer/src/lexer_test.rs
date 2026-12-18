@@ -272,6 +272,19 @@ fn editor_sql_identifier_ranges_match_compiler_unicode() {
         .collect::<Vec<_>>();
     assert!(!ranges.is_empty());
     assert!(ranges.windows(2).all(|pair| pair[0].1 < pair[1].0));
+    let table = include_str!("../../../compiler/self_host/src/self_host/SqlIdentifierRanges.terl");
+    let encoded = table
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix('"')?.strip_suffix("\","))
+        .collect::<String>();
+    let expected = ranges
+        .iter()
+        .map(|(start, end)| format!("{start:06X}{:06X}", end + 1))
+        .collect::<String>();
+    assert_eq!(
+        encoded, expected,
+        "regenerate the self-hosted SQL boundaries with sql_identifier_ranges.rs --terlan"
+    );
     let mut range = 0;
     for value in 0x80..=0x10ffff {
         while range < ranges.len() && value > ranges[range].1 {

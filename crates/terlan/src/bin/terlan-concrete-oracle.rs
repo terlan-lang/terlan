@@ -67,13 +67,13 @@ fn parse_nodes(
 ) -> Result<(Vec<Node>, usize), Box<dyn std::error::Error>> {
     let mut nodes = Vec::new();
     while let Some((terminal, start, end, text)) = tokens.get(index) {
-        if expected_close == Some(text.as_str()) {
+        if expected_close == Some(terminal.as_str()) {
             return Ok((nodes, index + 1));
         }
-        if matches!(text.as_str(), ")" | "]" | "}") {
+        if matches!(terminal.as_str(), ")" | "]" | "}") {
             return Err((format!("unexpected closing delimiter {text:?} at {start}")).into());
         }
-        let close = match text.as_str() {
+        let close = match terminal.as_str() {
             "(" => Some((")", "group-()")),
             "[" => Some(("]", "group-[]")),
             "{" => Some(("}", "group-{}")),
