@@ -29,7 +29,7 @@ fn canonical_contract_disambiguates_lists_and_covers_remote_calls() {
     };
     assert!(matches!(
         &items.last().unwrap().kind,
-        EbnfGrammarExprKind::Nonterminal { name } if name.as_rule() == Rule::EOF
+        EbnfGrammarExprKind::Nonterminal { name } if name.as_rule() == Rule::Eof
     ));
 }
 

@@ -148,9 +148,9 @@ fn generate_internal(
         if public.is_empty() && inline::lexical_alias(rule.name.as_str(), &rules, &lexical_roots) {
             output.push_str("#[inline]\n");
         }
-        let identity = match rule.name.as_rule() {
-            Rule::External(name) => format!("Rule::External({})", quoted(name)),
-            known => format!("Rule::{known}"),
+        let identity = match rule.name.as_rule().rust_variant() {
+            Some(variant) => format!("Rule::{variant}"),
+            None => format!("Rule::External({})", quoted(rule.name.as_str())),
         };
         output.push_str(&format!(
             "{public}{}: SyntaxNode = <start:@L> <children:{helper}> <end:@R> => SyntaxNode::rule({}, start, end, children);\n",

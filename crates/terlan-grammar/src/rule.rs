@@ -1,16 +1,19 @@
 //! Rule identity is distinct from token spelling and diagnostic text.
 
 macro_rules! grammar_rules {
-    ($($rule:ident,)*) => {
+    ($($rule:ident => $name:literal,)*) => {
         // A module contract also projects four compiler-defined names.
         // Keep them distinct from productions read from the canonical file.
-        grammar_rules!(@variants $($rule,)* Program, ModuleName, ExportDecl, RawDecl,);
+        grammar_rules!(@variants $($rule => $name,)*
+            Program => "Program", ModuleName => "ModuleName",
+            ExportDecl => "ExportDecl", RawDecl => "RawDecl",
+        );
         impl<'a> Rule<'a> {
             /// Canonical declarations in source order.
             pub const ALL: &'static [Rule<'static>] = &[$(Rule::$rule,)*];
         }
     };
-    (@variants $($rule:ident,)*) => {
+    (@variants $($rule:ident => $name:literal,)*) => {
         /// Every canonical rule has a variant. Only names introduced by
         /// other grammars need to store an owned or borrowed spelling.
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
@@ -25,7 +28,7 @@ macro_rules! grammar_rules {
         impl OwnedRule {
             pub fn from_name(name: &str) -> Self {
                 match name {
-                    $(stringify!($rule) => Self::$rule,)*
+                    $($name => Self::$rule,)*
                     other => Self::External(other.to_owned()),
                 }
             }
@@ -46,14 +49,22 @@ macro_rules! grammar_rules {
             /// Convert a name read from grammar source or serialized metadata.
             pub fn from_name(name: &'a str) -> Self {
                 match name {
-                    $(stringify!($rule) => Self::$rule,)*
+                    $($name => Self::$rule,)*
                     other => Self::External(other),
+                }
+            }
+
+            /// Rust identifier for generated parser actions, if this is a built-in rule.
+            pub fn rust_variant(self) -> Option<&'static str> {
+                match self {
+                    $(Self::$rule => Some(stringify!($rule)),)*
+                    Self::External(_) => None,
                 }
             }
 
             pub fn as_str(self) -> &'a str {
                 match self {
-                    $(Self::$rule => stringify!($rule),)*
+                    $(Self::$rule => $name,)*
                     Self::External(name) => name,
                 }
             }

@@ -79,6 +79,25 @@ fn full_generated_program_preserves_declarations_and_spans() {
     assert!(SyntaxSpecParser::new().parse(tokens).is_err());
 }
 
+#[test]
+fn source_end_keeps_its_grammar_spelling_through_generated_parser_and_json() {
+    let source = "module sample.Main. // trailing comment\n";
+    let tree = SyntaxSpecParser::new()
+        .parse(source_tokens(source).unwrap())
+        .unwrap();
+    let end = find(&tree, Rule::Eof).expect("parsed EOF production");
+    assert_eq!((end.start, end.end), (source.len(), source.len()));
+    let NodeKind::Rule(rule) = end.kind else {
+        unreachable!()
+    };
+    let json = serde_json::to_string(&OwnedRule::from_name(rule.as_str())).unwrap();
+    assert_eq!(json, r#""EOF""#);
+    assert_eq!(
+        serde_json::from_str::<OwnedRule>(&json).unwrap(),
+        OwnedRule::Eof
+    );
+}
+
 type ParserToken = Result<(usize, Token, usize), String>;
 
 fn source_tokens(source: &str) -> Result<Vec<ParserToken>, String> {

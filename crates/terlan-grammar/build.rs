@@ -21,7 +21,12 @@ fn main() {
         if let (EbnfTokenKind::Identifier(name), EbnfTokenKind::Define) =
             (&pair[0].kind, &pair[1].kind)
         {
-            writeln!(variants, "    {name},").unwrap();
+            // Preserve the exact contract spelling independently of Rust casing.
+            let mut variant = name.clone();
+            if variant.bytes().all(|byte| byte.is_ascii_uppercase()) {
+                variant[1..].make_ascii_lowercase();
+            }
+            writeln!(variants, "    {variant} => {name:?},").unwrap();
         }
     }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
