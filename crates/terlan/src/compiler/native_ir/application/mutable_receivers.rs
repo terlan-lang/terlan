@@ -278,24 +278,8 @@ fn binding_receiver(
         function,
         arity,
     )
-    .filter(|(intrinsic, _)| intrinsic_receiver_command(intrinsic))
+    .filter(|(intrinsic, _)| intrinsic.requires_receiver_writeback())
     .map(|_| (name.clone(), true))
-}
-
-fn intrinsic_receiver_command(intrinsic: &crate::terlan_typeck::CorePrimitiveIntrinsic) -> bool {
-    use crate::terlan_typeck::CorePrimitiveIntrinsic as Primitive;
-
-    matches!(
-        intrinsic,
-        Primitive::ListPush
-            | Primitive::ListClear
-            | Primitive::MapPut
-            | Primitive::MapRemove
-            | Primitive::MapClear
-            | Primitive::SetAdd
-            | Primitive::SetRemove
-            | Primitive::SetClear
-    )
 }
 
 fn resolve_expr(

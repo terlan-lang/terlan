@@ -2,22 +2,28 @@ module std.service.ServiceFoundationTest.
 
 import std.log.Field.{bool, int, string}.
 import std.log.Log.{event}.
-import std.service.Config.{secret, value}.
+import std.service.Config.{SecretRef, ValueRef}.
 import std.service.Context.{current}.
 import std.service.Lifecycle.{health}.
 import std.service.Metrics.{declared_counter, record}.
 import std.service.Trace.{begin, finish}.
 
+@test
+pub references_preserve_names_without_accessing_configuration(): Bool ->
+    let config = ValueRef[String]("registry.public_url");
+    let signing_key = SecretRef("registry.signing_key");
+    config.name == "registry.public_url" and signing_key.name == "registry.signing_key".
+
 pub contract_surface_compiles(): Bool ->
     let request = current();
-    let config = value("registry.public_url");
-    let signing_key = secret("registry.signing_key");
+    let config = ValueRef[String]("registry.public_url");
+    let signing_key = SecretRef("registry.signing_key");
     let state = health();
     let requests = declared_counter("http_requests", ["route_id", "status_class"], 64);
     event(
         "registry request",
         [string("route_id", "package"), int("status", 200), bool("cached", false)],
     );
-    record(requests, 1.0, ["package", "2xx"]);
+    requests.record(1.0, ["package", "2xx"]);
     let span = begin("registry.publish");
-    (finish(span); true).
+    (span.finish(); true).

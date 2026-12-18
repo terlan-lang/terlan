@@ -66,8 +66,10 @@ pub opaque type Port.
  * Output: `EnvVar`.
  * Transformation: stores both strings in a typed value used by `Command`.
  */
-pub env(key: String, value: String): EnvVar ->
-    EnvVar(key = key, value = value).
+pub constructor EnvVar {
+    (key: String, value: String): EnvVar ->
+        EnvVar {key: key, value: value}
+}.
 
 /**
  * Builds a command description.
@@ -76,8 +78,10 @@ pub env(key: String, value: String): EnvVar ->
  * Output: `Command`.
  * Transformation: stores command startup data without starting a process.
  */
-pub command(executable: String, arguments: List[String], environment: List[EnvVar]): Command ->
-    Command(executable = executable, arguments = arguments, environment = environment).
+pub constructor Command {
+    (executable: String, arguments: List[String], environment: List[EnvVar]): Command ->
+        Command {executable: executable, arguments: arguments, environment: environment}
+}.
 
 /**
  * Starts an external process.

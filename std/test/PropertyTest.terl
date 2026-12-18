@@ -103,8 +103,8 @@ pub for_all_accepts_filtered_generated_values(): Bool ->
  */
 @test
 pub deterministic_seed_replay_is_stable(): Bool ->
-    assert_equal([2, 3, 1], sample(replay(1, elements([1, 2, 3]))))
-        and assert_equal([2, 3, 1], sample(replay(4, elements([1, 2, 3])))).
+    assert_equal([2, 3, 1], elements([1, 2, 3]).replay(1).sample())
+        and assert_equal([2, 3, 1], elements([1, 2, 3]).replay(4).sample()).
 
 /**
  * Verifies shrinking reports smaller candidates that still fail.
@@ -147,7 +147,7 @@ pub shrink_report_records_minimal_failure_and_path(): Bool ->
  */
 @test
 pub property_report_includes_reproduction_command(): Bool ->
-    case report(5, int_range(-1, 1), (value) -> value > 0) {
+    case int_range(-1, 1).report(5, (value) -> value > 0) {
         {false, 5, command} -> assert_equal("terlc test --seed 5", command);
         _ -> false
     }.
@@ -163,7 +163,7 @@ pub property_report_includes_reproduction_command(): Bool ->
  */
 @test
 pub property_run_report_includes_case_count(): Bool ->
-    case run_report(1, elements([1, 2, 3]), (value) -> value > 0) {
+    case elements([1, 2, 3]).run_report(1, (value) -> value > 0) {
         {true, 1, 3, command} -> assert_equal("terlc test --seed 1", command);
         _ -> false
     }.

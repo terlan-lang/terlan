@@ -24,6 +24,15 @@ fn source_programs_execute_on_the_vm() {
         "std/collections",
         "std/vm/BytesTest.terl",
         "std/vm/BitStringTest.terl",
+        // The lifetime test starts a POSIX child and checks it with signal zero.
+        #[cfg(unix)]
+        "std/vm/PortTest.terl",
+        "std/service/ServiceFoundationTest.terl",
+        "std/test/GenTest.terl",
+        "std/test/PropertyTest.terl",
+        "std/time",
+        "std/binary",
+        "std/http/ResponseTest.terl",
     ] {
         args.push(root.join(suite).display().to_string());
     }

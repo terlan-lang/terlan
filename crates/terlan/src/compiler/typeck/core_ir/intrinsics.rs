@@ -216,6 +216,23 @@ pub enum CorePrimitiveIntrinsic {
 }
 
 impl CorePrimitiveIntrinsic {
+    /// Persistent collection commands return the replacement for the lexical
+    /// receiver. Resource operations such as close consume a handle and return
+    /// their ordinary result instead.
+    pub(crate) fn requires_receiver_writeback(&self) -> bool {
+        matches!(
+            self,
+            Self::ListPush
+                | Self::ListClear
+                | Self::MapPut
+                | Self::MapRemove
+                | Self::MapClear
+                | Self::SetAdd
+                | Self::SetRemove
+                | Self::SetClear
+        )
+    }
+
     /// Returns the stable registry key for a primitive intrinsic.
     ///
     /// Inputs:

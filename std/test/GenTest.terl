@@ -203,7 +203,7 @@ pub sized_generator_threads_explicit_size(): Bool ->
 pub recursive_generator_applies_bounded_steps(): Bool ->
     assert_equal(
         [1, 2, 2],
-        sample(recursive(2, constant(1), (generator) -> one_of(generator, constant(2)))),
+        constant(1).recursive(2, (generator) -> generator.one_of(constant(2))).sample(),
     ).
 
 /**

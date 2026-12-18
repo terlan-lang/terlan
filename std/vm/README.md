@@ -73,7 +73,8 @@ at the largest `Int`, without clock reads or sleeps.
 This value model does not schedule timers. Native lowering for TCP and
 port byte I/O remains unavailable.
 
-Use `Port.command(executable, arguments, environment).open()` in trusted
+Import `Command` and `EnvVar` from `std.vm.Port`. Use
+`Command(executable, arguments, environment).open()` in trusted
 VM scripts to start a child. The opening actor owns its opaque handle.
 Call `port.close()` to stop and reap the child before continuing. Actor
 exit also releases outstanding ports. The VM owns the process group on

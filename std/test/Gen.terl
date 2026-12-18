@@ -273,10 +273,10 @@ pub sized[T](size: Int, builder: (Int) -> Gen[T]): Gen[T] ->
  * Transformation: makes recursive generation explicit and finite so property
  * tests cannot accidentally create unbounded sample spaces.
  */
-pub recursive[T](depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
+pub (base: Gen[T]) recursive(depth: Int, step: (Gen[T]) -> Gen[T]): Gen[T] ->
     if {
         depth <= 0 -> base;
-        _ -> recursive(depth - 1, step(base), step)
+        _ -> step(base).recursive(depth - 1, step)
     }.
 
 /**
@@ -287,8 +287,8 @@ pub recursive[T](depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
  * Transformation: makes seed replay observable while keeping generator values
  * finite and deterministic.
  */
-pub replay[T](seed: Int, generator: Gen[T]): Gen[T] ->
-    {Atom["gen"], replay_values(seed, sample(generator))}.
+pub (generator: Gen[T]) replay(seed: Int): Gen[T] ->
+    {Atom["gen"], replay_values(seed, generator.sample())}.
 
 /**
  * Builds an optional-value generator from one payload generator.
@@ -479,8 +479,8 @@ pub (generator: Gen[T]) shrink_report(property: (T) -> Assertion, shrinker: (T) 
  * Output: report containing pass/fail, seed, and reproduction command.
  * Transformation: applies deterministic replay before evaluating the property.
  */
-pub report[T](seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyReport ->
-    {for_all(replay(seed, generator), property), seed, reproduction_command(seed)}.
+pub (generator: Gen[T]) report(seed: Int, property: (T) -> Assertion): PropertyReport ->
+    {generator.replay(seed).for_all(property), seed, reproduction_command(seed)}.
 
 /**
  * Runs a property and returns a stable report with case count.
@@ -491,9 +491,9 @@ pub report[T](seed: Int, generator: Gen[T], property: (T) -> Assertion): Propert
  * Transformation: applies deterministic replay once, evaluates the property,
  * and records the replayed sample count used by the run.
  */
-pub run_report[T](seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyRunReport ->
-    let replayed = replay(seed, generator);
-    {for_all(replayed, property), seed, case_count(replayed), reproduction_command(seed)}.
+pub (generator: Gen[T]) run_report(seed: Int, property: (T) -> Assertion): PropertyRunReport ->
+    let replayed = generator.replay(seed);
+    {replayed.for_all(property), seed, replayed.case_count(), reproduction_command(seed)}.
 
 /**
  * Attaches one stable label to a property result.

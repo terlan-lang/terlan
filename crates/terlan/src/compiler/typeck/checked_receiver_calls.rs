@@ -364,7 +364,11 @@ pub(super) fn record_resolved(
         &call.function,
         expr.children.len() + call.defaults.len(),
     );
-    let target = if mutable {
+    let target = if mutable
+        && intrinsic
+            .as_ref()
+            .is_none_or(CorePrimitiveIntrinsic::requires_receiver_writeback)
+    {
         CapturedReceiverCall::Mutable(call, order, intrinsic)
     } else if let Some(id) = intrinsic {
         CapturedReceiverCall::Primitive(call, order, id)

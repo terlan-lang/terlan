@@ -14,8 +14,18 @@ pub struct SecretRef {
     name: String,
 }.
 
-pub value(name: String): ValueRef[String] ->
-    ValueRef(name = name).
+/**
+ * Names a configuration value without reading it.
+ */
+pub constructor ValueRef[T] {
+    (name: String): ValueRef[T] ->
+        ValueRef {name: name}
+}.
 
-pub secret(name: String): SecretRef ->
-    SecretRef(name = name).
+/**
+ * Names a secret without exposing its contents.
+ */
+pub constructor SecretRef {
+    (name: String): SecretRef ->
+        SecretRef {name: name}
+}.

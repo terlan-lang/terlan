@@ -7,8 +7,7 @@ import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
 import std.system.Process.
 import std.time.Clock.
-import std.vm.Port.
-import std.vm.Port.{InvalidCommand, PortSpawnFailed}.
+import std.vm.Port.{Command, EnvVar, InvalidCommand, PortSpawnFailed, close, open}.
 
 ready(path: String, attempts: Int): Bool ->
     if {
@@ -30,7 +29,7 @@ lifetime(path: String): Bool ->
             "printf %s $$ > \"$PORT_READY.tmp\" && mv \"$PORT_READY.tmp\" \"$PORT_READY\" && exec sleep 45",
         ];
     when {
-        Ok(port) <- Port.command("/bin/sh", args, [Port.env("PORT_READY", path)]).open()
+        Ok(port) <- Command("/bin/sh", args, [EnvVar("PORT_READY", path)]).open()
     } else {
         _ -> false
     };
@@ -65,8 +64,8 @@ pub port_close_reaps_child(): Bool ->
  */
 @test
 pub port_open_reports_typed_errors(): Bool ->
-    let invalid = Port.command("", [], []).open();
-    let missing = Port.command("/missing/terlan-port-executable", [], []).open();
+    let invalid = Command("", [], []).open();
+    let missing = Command("/missing/terlan-port-executable", [], []).open();
     case {invalid, missing} {
         {Err(first), Err(second)} ->
             first.code == InvalidCommand and second.code == PortSpawnFailed;

@@ -239,7 +239,7 @@ pub(super) fn checked_receiver_call_target<'a>(
     if let Some(id) = core_primitive_intrinsic(&identity.module, &identity.function, arity) {
         let storage = collection_command_type(receiver_type.clone(), source_method, arity, types);
         if !typed_receiver_intrinsic(&storage, source_method, arity)
-            .is_some_and(|(typed, _)| typed == id && super::intrinsic_receiver_command(&typed))
+            .is_some_and(|(typed, _)| typed == id && typed.requires_receiver_writeback())
         {
             return Err(mismatch(receiver_type));
         }
