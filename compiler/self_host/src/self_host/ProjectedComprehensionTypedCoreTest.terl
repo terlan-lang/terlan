@@ -1,63 +1,99 @@
 /**
- * Comprehension-generated lambda binders retain typed Core identity.
+ * Follow generator and result facts through rewriting, binding and call lowering.
  */
 module self_host.ProjectedComprehensionTypedCoreTest.
 
-import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
-import self_host.{ProjectedComprehensionDesugar, ProjectedExpressionSupportIrPlan}.
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import self_host.Syntax.SyntaxSpan.
+import self_host.{ProjectedComprehensionDesugar, ProjectedExpressionIrPlan, ProjectedExpressionSupportIrPlan}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 
-node(
-    kind: String,
-    text: String,
-    children: List[ProjectedExpressionNode],
-): ProjectedExpressionNode ->
-    ProjectedExpressionNode(kind, text, 10, 40, children).
+comprehension(): ProjectedExpressionNode ->
+    let result = ProjectedExpressionNode("identifier", "rendered", 11, 19, []);
+    let pattern = ProjectedExpressionNode("binding-pattern", "item", 22, 26, []);
+    let source = ProjectedExpressionNode("identifier", "items", 30, 35, []);
+    let generator = ProjectedExpressionNode("generator", "<-", 22, 35, [pattern, source]);
+    ProjectedExpressionNode("list-comprehension", "|", 10, 36, [result, generator]).
+
+checked_generator(input: String, expected: String, callback_type: String): Bool ->
+    let expression = ProjectedExpressionResult(true, Some(comprehension()), [], "");
+    let body = ProjectedBody("render", SyntaxSpan(0, 37), expression);
+    let facts = [InferredTypeFact(1, Some("String"), 11), InferredTypeFact(4, Some(input), 30)];
+    let projected = ProjectedComprehensionDesugar.bodies_with_facts(ProjectedBodies(true, [body]), facts);
+    when {
+        [mapped] <- projected.values;
+        Some(call) <- mapped.expression.node;
+        [_items, callback] <- call.children;
+        [parameters, _body] <- callback.children;
+        [pattern] <- parameters.children;
+        [parameter] <- ProjectedExpressionSupportIrPlan.lambda_parameters_with_facts(callback, facts);
+        [binding] <-
+            ProjectedExpressionSupportIrPlan.shallow_pattern_bindings(
+                pattern,
+                "%environment",
+                facts,
+                [parameter],
+            );
+        Some(name) <- binding.result
+    } else {
+        _ -> false
+    };
+    let plan = ProjectedExpressionIrPlan.lower_expression(call, 0, facts, []);
+    when {
+        [source, closure, invocation] <- plan.instructions
+    } else {
+        _ -> false
+    };
+    let metadata = ProjectedExpressionSupportIrPlan.shallow_pattern_operands("%subject", pattern);
+    call.kind == "list-flat-map"
+        and pattern.kind == "typed-pattern"
+        and parameter.name == "_comprehension_22"
+        and parameter.type_name == expected
+        and name == parameter.name
+        and binding.resolved_type == Some(expected)
+        and metadata == ["%subject", "pattern-v2", "binding-pattern", "_comprehension_22", "0"]
+        and source.resolved_type == Some(input)
+        and closure.resolved_type == Some(callback_type)
+        and invocation.resolved_type == Some("List[String]")
+        and plan.result_type == invocation.resolved_type.
 
 @test
-pub generated_lambda_parameter_desugars_to_typed_binding_core(): Bool ->
-    let comprehension =
-        node(
-            "list-comprehension",
-            "|",
-            [
-                node("identifier", "rendered", []),
-                node(
-                    "generator",
-                    "<-",
-                    [node("binding-pattern", "item", []), node("identifier", "items", [])],
-                ),
-            ],
-        );
-    let projected = ProjectedComprehensionDesugar.expression(comprehension);
-    case projected.children {
-        [_source, callback] ->
-            projected.kind == "list-flat-map"
-                and (when {
-    {[patterns, _body], [parameter]} <- {callback.children, ProjectedExpressionSupportIrPlan.lambda_parameters(callback)};
-    [pattern] <- patterns.children
-} else {
-    _ -> false
-};
-let metadata = ProjectedExpressionSupportIrPlan.shallow_pattern_operands("%subject", pattern);
-when {
-    [binding] <-
-        ProjectedExpressionSupportIrPlan.shallow_pattern_bindings(
-            pattern,
-            "%environment",
-            [],
-            [parameter],
-        );
-    Some(name) <- binding.result
-} else {
-    _ -> false
-};
-pattern.kind == "typed-pattern"
-    and parameter.name == "_comprehension_10"
-    and parameter.type_name == "Dynamic"
-    and name == parameter.name
-    and binding.resolved_type == Some(parameter.type_name)
-    and metadata == ["%subject", "pattern-v2", "binding-pattern", "_comprehension_10", "0"]);
+pub generator_and_result_have_independent_checked_types(): Bool ->
+    checked_generator("List[Option[Int]]", "Option[Int]", "(Option[Int]) -> List[String]").
+
+@test
+pub explicit_dynamic_element_is_preserved(): Bool ->
+    checked_generator("List[Dynamic]", "Dynamic", "(Dynamic) -> List[String]").
+
+@test
+pub missing_facts_cannot_authorize_a_dynamic_callback(): Bool ->
+    let projected = ProjectedComprehensionDesugar.expression(comprehension());
+    when {
+        [_items, callback] <- projected.children;
+        [parameter] <- ProjectedExpressionSupportIrPlan.lambda_parameters_with_facts(callback, []);
+        [patterns, _body] <- callback.children;
+        [pattern] <- patterns.children;
+        [binding] <-
+            ProjectedExpressionSupportIrPlan.shallow_pattern_bindings(
+                pattern,
+                "%environment",
+                [],
+                [parameter],
+            )
+    } else {
         _ -> false
-    }.
+    };
+    let plan = ProjectedExpressionIrPlan.lower_expression(projected, 0, [], []);
+    when {
+        [_source, closure, invocation] <- plan.instructions
+    } else {
+        _ -> false
+    };
+    parameter.type_name == ""
+        and binding.resolved_type == None
+        and closure.resolved_type == None
+        and invocation.resolved_type == None
+        and plan.result_type == None.

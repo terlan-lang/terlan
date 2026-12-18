@@ -1,0 +1,68 @@
+/**
+ * Follow source comprehension bindings through the projected parser and resolver.
+ */
+module self_host.ProjectedComprehensionScopeTest.
+
+import self_host.ProjectedBindingSyntax.BindingResolution.
+import self_host.{CanonicalLexer, ProjectedBindingResolution, ProjectedBodyParser, ProjectedParser, ProjectedSemanticEventAdapter, ProjectedSignatureParser, ProjectionAdapter}.
+import std.core.Option.Some.
+
+bindings(source: String): BindingResolution ->
+    let tokens = ProjectionAdapter.rewrite(source, CanonicalLexer.lex(source).tokens);
+    let declarations = ProjectedParser.parse(source, tokens).declarations;
+    let signatures = ProjectedSignatureParser.parse(tokens, declarations);
+    let bodies = ProjectedBodyParser.parse(tokens, declarations);
+    ProjectedBindingResolution.resolve(
+        ProjectedSemanticEventAdapter.adapt_binding_events(bodies, signatures),
+    ).
+
+@test
+pub generator_source_precedes_its_own_binding(): Bool ->
+    let result =
+        bindings(
+            "module demo.Source.\npub run(items: List[Int]): List[Int] -> [items | items <- items].\n",
+        );
+    when {
+        [source, yielded] <- result.references;
+        Some(outer) <- source.declaration_offset;
+        Some(inner) <- yielded.declaration_offset
+    } else {
+        _ -> false
+    };
+    result.diagnostics == []
+        and source.name == "items"
+        and yielded.name == "items"
+        and outer < yielded.byte_offset
+        and inner > yielded.byte_offset
+        and inner < source.byte_offset.
+
+@test
+pub generator_cannot_reference_a_later_binding(): Bool ->
+    let result =
+        bindings(
+            "module demo.Invalid.\npub run(rows: List[List[Int]]): List[Int] -> [item | item <- row, row <- rows].\n",
+        );
+    case result.diagnostics {
+        [error] -> error.code == "unresolved-binding";
+        _ -> false
+    }.
+
+@test
+pub generator_can_use_an_earlier_binding(): Bool ->
+    let result =
+        bindings(
+            "module demo.Rows.\npub run(rows: List[List[Int]]): List[Int] -> [item | row <- rows, item <- row].\n",
+        );
+    when {
+        [rows, row, item] <- result.references;
+        Some(source) <- rows.declaration_offset;
+        Some(outer) <- row.declaration_offset;
+        Some(inner) <- item.declaration_offset
+    } else {
+        _ -> false
+    };
+    result.diagnostics == []
+        and source < outer
+        and outer < inner
+        and row.name == "row"
+        and item.name == "item".

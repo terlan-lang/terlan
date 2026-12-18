@@ -1,14 +1,17 @@
 # gate	source
 type-resolution	compiler/self_host/src/self_host/ProjectedArrayIrPlanTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedArrayTypeMergeTest.terl
+type-resolution	compiler/self_host/src/self_host/ProjectedBackendCompileTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedBindingRootTypeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedCallableArgumentTypecheckTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedCanonicalIrPlanTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedCanonicalTypeTest.terl
+type-resolution	compiler/self_host/src/self_host/ProjectedComprehensionScopeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedComprehensionTypedCoreTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedDynamicCallTypeMergeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedDynamicCallTypeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedImportedTypeCatalogTest.terl
+type-resolution	compiler/self_host/src/self_host/ProjectedListTypeMergeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedMapTypeMergeTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedNamedArgumentTypecheckTest.terl
 type-resolution	compiler/self_host/src/self_host/ProjectedRecordAccessTypeMergeTest.terl
@@ -32,6 +35,7 @@ pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternBindingO
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternBindingSemanticsTest.terl
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternBindingTypeMergeTest.terl
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternPayloadTypesTest.terl
+pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternPlanScannerTest.terl
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternSemanticsTest.terl
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedPatternTypeFactsTest.terl
 pattern-exhaustiveness	compiler/self_host/src/self_host/ProjectedSemanticPatternBindingsTest.terl

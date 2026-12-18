@@ -8,6 +8,7 @@ import self_host.ProjectedCallableSyntax.CallableResolution.
 import self_host.ProjectedCallableTypeMerge.
 import self_host.ProjectedExpressionSupportIrPlan.node_size.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedListType.list_element_type.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
@@ -99,6 +100,19 @@ list_elements(value: ProjectedExpressionNode, node_id: Int): List[ElementRef] ->
 list_site(value: ProjectedExpressionNode, node_id: Int): Option[ListSite] ->
     if {
         value.kind == "list" -> Some(ListSite(node_id, value.start_byte, value.kind, list_elements(value, node_id), None));
+        value.kind == "list-comprehension" -> case value.children {
+            [result | _] ->
+                Some(
+                    ListSite(
+                        node_id,
+                        value.start_byte,
+                        value.kind,
+                        [ElementRef(node_id + 1, result.start_byte)],
+                        None,
+                    ),
+                );
+            [] -> None
+        };
         value.kind == "list-cons" -> case value.children {
             [head, tail] ->
                 Some(
@@ -194,13 +208,6 @@ constructor FactIndex {
 fact_index(values: List[InferredTypeFact]): FactIndex ->
     index_fact_types(values, Map[Int, String](), Map[Int, String]()).
 
-list_element_type(value: String): Option[String] ->
-    let length = value.byte_size();
-    if {
-        length >= 6 and value.utf8_slice(0, 5) == "List[" and value.utf8_slice(length - 1, 1) == "]" -> Some(value.utf8_slice(5, length - 6));
-        _ -> None
-    }.
-
 indexed_type(node_id: Int, byte_offset: Int, facts: FactIndex): Option[String] ->
     case facts.by_node.get(node_id) {
         Some(type_name) -> Some(type_name);
@@ -240,7 +247,7 @@ type_base(value: String): String ->
 compatible_type(left: String, right: String): Bool ->
     left == right
         or type_base(left) == type_base(right)
-    and (not String.contains(left, "[") or not String.contains(right, "[")).
+            and (not String.contains(left, "[") or not String.contains(right, "[")).
 
 existing_list_type(site: ListSite, facts: FactIndex): Option[String] ->
     when {
@@ -473,9 +480,9 @@ site_diagnostic(
             and inferred_type(value, fallback) == None
             and scalar_element_evidence(value, facts, fallback)
             and (first_known_type(value.elements, facts) != None
-    or tail_type(value, facts) != None
-    or first_known_type(value.elements, fallback) != None
-    or tail_type(value, fallback) != None) -> Some(
+                or tail_type(value, facts) != None
+                or first_known_type(value.elements, fallback) != None
+                or tail_type(value, fallback) != None) -> Some(
             TypeConstraintDiagnostic(
                 "heterogeneous-list",
                 "list elements and cons tail must have one element type",

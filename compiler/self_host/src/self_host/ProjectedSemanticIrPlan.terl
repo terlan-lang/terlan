@@ -13,7 +13,7 @@ import self_host.ProjectedEmbeddedControlIrPlan.{EmbeddedBranchPlan}.
 import self_host.ProjectedEmbeddedGeneralControlIrPlan.{embedded_case_at, embedded_if_any_at, root_embedded_case_blocks, root_refutable_let_blocks}.
 import self_host.ProjectedEmbeddedIfIrPlan.{root_embedded_if_blocks}.
 import self_host.ProjectedExpressionIrPlan.{lower_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, present_type, register, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, present_type, register, resolved_return, shallow_pattern_bindings_with_source, shallow_pattern_operands, shallow_pattern_supported, some_string, type_text}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
@@ -53,12 +53,6 @@ function_plan_for_node(
         MethodPayload(method) ->
             function_plan_for_method(module_name, declaration, method, node, facts);
         _ -> None
-    }.
-
-declared_return_name(valid: Bool, text: String): String ->
-    case valid {
-        true -> text;
-        false -> ""
     }.
 
 declared_return_type(valid: Bool, text: String, fallback: Option[String]): Option[String] ->
@@ -209,20 +203,19 @@ pub function_plan_for_function(
     let arity = parameter_count(params);
     let native = native_declaration(declaration, node);
     let expression = lower_expression(node, 0, local_facts, params);
-    let return_name = declared_return_name(function.return_type.valid, function.return_type.syntax.text);
-    let blocks =
-        projected_function_blocks(
-            node,
-            return_name,
-            projected_linear_blocks(expression),
-            local_facts,
-            params,
-        );
     let resolved_return_type =
         declared_return_type(
             function.return_type.valid,
             function.return_type.syntax.text,
             expression.result_type,
+        );
+    let blocks =
+        projected_function_blocks(
+            node,
+            type_text(resolved_return_type),
+            projected_linear_blocks(expression),
+            local_facts,
+            params,
         );
     let source_name = declaration.symbol_name;
     let name = symbol_base(source_name);
@@ -260,20 +253,19 @@ function_plan_for_method(
     let arity = parameter_count(params);
     let native = native_declaration(declaration, node);
     let expression = lower_expression(node, 0, local_facts, params);
-    let return_name = declared_return_name(method.return_type.valid, method.return_type.syntax.text);
-    let blocks =
-        projected_function_blocks(
-            node,
-            return_name,
-            projected_linear_blocks(expression),
-            local_facts,
-            params,
-        );
     let resolved_return_type =
         declared_return_type(
             method.return_type.valid,
             method.return_type.syntax.text,
             expression.result_type,
+        );
+    let blocks =
+        projected_function_blocks(
+            node,
+            type_text(resolved_return_type),
+            projected_linear_blocks(expression),
+            local_facts,
+            params,
         );
     let source_name = declaration.symbol_name;
     let name = symbol_base(source_name);
@@ -311,12 +303,6 @@ projected_linear_blocks(expression: ExpressionPlan): List[SemanticBlockPlan] ->
             ),
         ),
     ].
-
-try_type_name(value: Option[String]): String ->
-    case value {
-        Some(name) -> name;
-        None -> ""
-    }.
 
 returned_result(blocks: List[SemanticBlockPlan], fallback: String): String ->
     case blocks {
@@ -561,7 +547,7 @@ try_blocks_with_handlers(
     let body_blocks =
         projected_function_blocks(
             body,
-            try_type_name(body_plan.result_type),
+            type_text(body_plan.result_type),
             projected_linear_blocks(body_plan),
             facts,
             parameters,
@@ -580,7 +566,7 @@ try_blocks_with_handlers(
             success_region(
                 success,
                 success_id,
-                try_type_name(body_plan.result_type),
+                type_text(body_plan.result_type),
                 result_type,
                 facts,
                 parameters,
@@ -857,7 +843,7 @@ pub expression_blocks_with_try(
     let expression = lower_expression(node, 0, facts, parameters);
     projected_function_blocks(
         node,
-        try_type_name(expression.result_type),
+        type_text(expression.result_type),
         projected_linear_blocks(expression),
         facts,
         parameters,
@@ -1092,16 +1078,13 @@ root_case_three_direct(
                 second_body_plan,
                 third_pattern,
                 third_body_plan,
-                projected_phi_type(return_name),
+                return_name,
                 facts,
                 parameters,
             ),
         );
         _ -> None
     }.
-
-projected_phi_type(return_name: String): String ->
-    return_name.
 
 root_case_three_blocks(
     subject_plan: ExpressionPlan,
@@ -1164,7 +1147,13 @@ root_case_three_blocks(
         SemanticBlockPlan(
             "case_body_0",
             concat_instructions(
-                shallow_pattern_bindings(first_pattern, first_environment, facts, parameters),
+                shallow_pattern_bindings_with_source(
+                    first_pattern,
+                    first_environment,
+                    subject_plan.result_type,
+                    facts,
+                    parameters,
+                ),
                 first_body_plan.instructions,
             ),
             SemanticTerminatorPlan("jump", List[String](), ["case_join"]),
@@ -1185,7 +1174,13 @@ root_case_three_blocks(
         SemanticBlockPlan(
             "case_body_1",
             concat_instructions(
-                shallow_pattern_bindings(second_pattern, second_environment, facts, parameters),
+                shallow_pattern_bindings_with_source(
+                    second_pattern,
+                    second_environment,
+                    subject_plan.result_type,
+                    facts,
+                    parameters,
+                ),
                 second_body_plan.instructions,
             ),
             SemanticTerminatorPlan("jump", List[String](), ["case_join"]),
@@ -1206,7 +1201,13 @@ root_case_three_blocks(
         SemanticBlockPlan(
             "case_body_2",
             concat_instructions(
-                shallow_pattern_bindings(third_pattern, third_environment, facts, parameters),
+                shallow_pattern_bindings_with_source(
+                    third_pattern,
+                    third_environment,
+                    subject_plan.result_type,
+                    facts,
+                    parameters,
+                ),
                 third_body_plan.instructions,
             ),
             SemanticTerminatorPlan("jump", List[String](), ["case_join"]),
@@ -1392,7 +1393,7 @@ lambda_function_plan(
                     resolved_return_type = present_type(expression.result_type),
                     blocks = projected_function_blocks(
                         body,
-                        "",
+                        type_text(expression.result_type),
                         projected_linear_blocks(expression),
                         facts,
                         parameters,

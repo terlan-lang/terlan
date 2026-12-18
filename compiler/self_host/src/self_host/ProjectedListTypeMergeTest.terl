@@ -214,3 +214,25 @@ pub cons_tail_closes_an_open_generic_head(): Bool ->
                 and merged.diagnostics == [];
         _ -> false
     }.
+
+@test
+pub comprehension_selects_only_the_yielded_element(): Bool ->
+    let result = ProjectedExpressionNode("string", "label", 1, 8, []);
+    let generator = ProjectedExpressionNode("generator", "<-", 11, 24, []);
+    let expression = ProjectedExpressionNode("list-comprehension", "|", 0, 25, [result, generator]);
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, Some("List"), 0),
+                    InferredTypeFact(1, Some("String"), 1),
+                    InferredTypeFact(2, Some("Int"), 11),
+                ],
+                [],
+            ),
+            expression,
+        );
+    case merged.facts {
+        [list | _] -> list.type_name == Some("List[String]") and merged.diagnostics == [];
+        _ -> false
+    }.

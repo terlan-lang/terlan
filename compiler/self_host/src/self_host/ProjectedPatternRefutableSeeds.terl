@@ -4,6 +4,7 @@
 module self_host.ProjectedPatternRefutableSeeds.
 
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthorityIndex.cached_list_element_type.
 import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternFactIndex, PatternSeedCacheEntry, PatternSeedInput, PatternTypeSeed, RefutableSources}.
 import self_host.ProjectedPatternCaseSeeds.{clauses_seeds, subject_type}.
 import self_host.ProjectedPatternPayloadSeeds.pattern_seeds.
@@ -21,7 +22,12 @@ pub binding_seeds(
 ): List[PatternTypeSeed] ->
     when {
         [pattern_node, source] <- value.children;
-        Some(source_type) <- subject_type(source, node_id + 1 + node_size(pattern_node), facts)
+        Some(subject) <- subject_type(source, node_id + 1 + node_size(pattern_node), facts);
+        Some(source_type) <-
+            if {
+                value.kind == "generator" -> cached_list_element_type(subject, catalog);
+                _ -> Some(subject)
+            }
     } else {
         _ -> List[PatternTypeSeed]()
     };

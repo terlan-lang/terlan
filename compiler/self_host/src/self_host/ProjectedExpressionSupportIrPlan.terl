@@ -6,6 +6,7 @@ module self_host.ProjectedExpressionSupportIrPlan.
 import self_host.BackendSyntax.{BackendDeclaration}.
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedListType.list_element_type.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
 import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticInstructionPlan}.
@@ -101,10 +102,10 @@ lambda_pattern_type(pattern: ProjectedExpressionNode): String ->
 lambda_parameter(pattern: ProjectedExpressionNode): IrParameter ->
     IrParameter(lambda_pattern_name(pattern), lambda_pattern_type(pattern)).
 
-resolved_type_or_dynamic(value: Option[String]): String ->
+pub type_text(value: Option[String]): String ->
     case value {
         Some(type_name) -> type_name;
-        None -> "Dynamic"
+        None -> ""
     }.
 
 lambda_parameter_type_with_facts(
@@ -115,7 +116,7 @@ lambda_parameter_type_with_facts(
     if {
         declared != "" -> declared;
         _ -> let inferred = expression_type(pattern, facts, List[IrParameter]());
-        resolved_type_or_dynamic(inferred)
+        type_text(inferred)
     }.
 
 lambda_parameter_nodes(values: List[ProjectedExpressionNode]): List[IrParameter] ->
@@ -327,29 +328,23 @@ pattern_binding_type(
         _ -> expression_type(pattern, facts, parameters)
     }.
 
-list_element_type(value: String): String ->
-    if {
-        String.starts_with(value, "List[") and String.ends_with(value, "]") -> value.utf8_slice(5, value.byte_size() - 6);
-        _ -> "Dynamic"
-    }.
-
-pattern_child_source_type(kind: String, index: Int, source_type: String): String ->
-    if {
-        kind == "list-cons-pattern" and index == 0 -> list_element_type(source_type);
-        kind == "list-cons-pattern" and index == 1 -> source_type;
-        kind == "list-pattern" -> list_element_type(source_type);
-        _ -> "Dynamic"
+pattern_child_source_type(kind: String, index: Int, source_type: Option[String]): Option[String] ->
+    case source_type {
+        Some(name) where kind == "list-pattern" or kind == "list-cons-pattern" and index == 0 ->
+            list_element_type(name);
+        Some(_) where kind == "list-cons-pattern" and index == 1 -> source_type;
+        _ -> None
     }.
 
 resolved_pattern_binding_type(
     pattern: ProjectedExpressionNode,
-    source_type: String,
+    source_type: Option[String],
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): Option[String] ->
     case pattern_binding_type(pattern, facts, parameters) {
         Some(type_name) -> Some(type_name);
-        None -> Some(source_type)
+        None -> source_type
     }.
 
 pattern_operands(pattern: ProjectedExpressionNode): List[String] ->
@@ -436,7 +431,7 @@ indexed_binding(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
     index: Int,
-    source_type: String,
+    source_type: Option[String],
     root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
@@ -461,7 +456,7 @@ indexed_pattern_bindings(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
     index: Int,
-    source_type: String,
+    source_type: Option[String],
     root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
@@ -502,7 +497,7 @@ indexed_pattern_children(
     parameters: List[IrParameter],
     index: Int,
     child_index: Int,
-    source_type: String,
+    source_type: Option[String],
     root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
@@ -545,19 +540,13 @@ pub shallow_pattern_bindings(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[SemanticInstructionPlan] ->
-    let inferred = expression_type(pattern, facts, parameters);
-    let source_type = resolved_type_or_dynamic(inferred);
-    let operands = pattern_operands(pattern);
-    indexed_pattern_bindings(
-    pattern,
-    environment,
-    facts,
-    parameters,
-    0,
-    source_type,
-    source_type,
-    operands,
-).instructions.
+    shallow_pattern_bindings_with_source(
+        pattern,
+        environment,
+        pattern_binding_type(pattern, facts, parameters),
+        facts,
+        parameters,
+    ).
 
 pub shallow_pattern_bindings_with_source(
     pattern: ProjectedExpressionNode,
@@ -566,7 +555,7 @@ pub shallow_pattern_bindings_with_source(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[SemanticInstructionPlan] ->
-    let resolved_source_type = resolved_type_or_dynamic(source_type);
+    let resolved_source_type = present_type(source_type);
     let operands = pattern_operands(pattern);
     indexed_pattern_bindings(
     pattern,
@@ -575,13 +564,13 @@ pub shallow_pattern_bindings_with_source(
     parameters,
     0,
     resolved_source_type,
-    resolved_source_type,
+    type_text(resolved_source_type),
     operands,
 ).instructions.
 
 pattern_parameters_at(
     pattern: ProjectedExpressionNode,
-    source_type: String,
+    source_type: Option[String],
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[IrParameter] ->
@@ -597,7 +586,7 @@ pattern_child_parameters(
     values: List[ProjectedExpressionNode],
     parent_kind: String,
     child_index: Int,
-    source_type: String,
+    source_type: Option[String],
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[IrParameter] ->
@@ -628,7 +617,7 @@ pub pattern_parameters(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[IrParameter] ->
-    let resolved_source_type = resolved_type_or_dynamic(source_type);
+    let resolved_source_type = present_type(source_type);
     pattern_parameters_at(pattern, resolved_source_type, facts, parameters).
 
 pattern_children_bindings(
@@ -700,7 +689,7 @@ pub indexed_label(prefix: String, index: Int): String ->
  */
 pub present_type(value: Option[String]): Option[String] ->
     case value {
-        Some(name) where name != "" -> Some(name);
+        Some(name) where name != "" and name != "_" -> Some(name);
         _ -> None
     }.
 
@@ -714,13 +703,18 @@ fact_type(byte_offset: Int, values: List[InferredTypeFact]): Option[String] ->
             }
     }.
 
-fact_type_by_node(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
+fact_type_by_node(
+    node_id: Int,
+    byte_offset: Int,
+    values: List[InferredTypeFact],
+): Option[String] ->
     case values {
         [] -> None;
         [value | rest] ->
             case present_type(value.type_name) {
-                Some(name) where value.node_id == node_id -> Some(name);
-                _ -> fact_type_by_node(node_id, rest)
+                Some(name) where value.node_id == node_id and value.byte_offset == byte_offset ->
+                    Some(name);
+                _ -> fact_type_by_node(node_id, byte_offset, rest)
             }
     }.
 
@@ -795,12 +789,12 @@ pub expression_type_at(
             or node.kind == "primary" -> case parameter_type(node.text, parameters) {
             Some(name) -> Some(name);
             None ->
-                case fact_type_by_node(node_id, facts) {
+                case fact_type_by_node(node_id, node.start_byte, facts) {
                     Some(name) -> Some(name);
                     None -> expression_type(node, facts, parameters)
                 }
         };
-        _ -> case fact_type_by_node(node_id, facts) {
+        _ -> case fact_type_by_node(node_id, node.start_byte, facts) {
             Some(name) -> Some(name);
             None -> expression_type(node, facts, parameters)
         }

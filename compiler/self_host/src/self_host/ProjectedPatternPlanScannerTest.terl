@@ -66,3 +66,16 @@ pub planned_case_seeds_reuse_typed_subject_authority(): Bool ->
     let facts = pattern_fact_index([InferredTypeFact(1, Some("Option[Int]"), 10)]);
     let planned = plan(ProjectedBodies(true, [body(expression)]));
     plan_seeds(planned, facts, authority_index(PatternAuthorityCatalog([], []))) == [PatternTypeSeed(4, 25, "Int")].
+
+@test
+pub generator_patterns_bind_each_element_instead_of_the_container(): Bool ->
+    let child = node("binding-pattern", "value", 12, []);
+    let pattern = node("constructor-pattern", "Some", 10, [child]);
+    let source = node("identifier", "items", 30, []);
+    let generator = node("generator", "<-", 10, [pattern, source]);
+    let planned = plan(ProjectedBodies(true, [body(generator)]));
+    let catalog = authority_index(PatternAuthorityCatalog([], []));
+    let facts = pattern_fact_index([InferredTypeFact(3, Some("List[Option[Int]]"), 30)]);
+    let unrelated = pattern_fact_index([InferredTypeFact(3, Some("sample.List[Option[Int]]"), 30)]);
+    plan_seeds(planned, facts, catalog) == [PatternTypeSeed(2, 12, "Int")]
+        and plan_seeds(planned, unrelated, catalog) == [].

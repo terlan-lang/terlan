@@ -1,0 +1,33 @@
+/**
+ * Extracts a single list element type without accepting unrelated nominal owners.
+ */
+module self_host.ProjectedListType.
+
+import self_host.Delimited.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+@pure
+list_owner(name: String): Bool ->
+    name == "List" or name == "std.collections.List" or name == "std.collections.List.List".
+
+@pure
+pub list_element_type(value: String): Option[String] ->
+    let text = String.trim(value);
+    let opening = Delimited.top_level_byte(text, 91);
+    when {
+        true <- opening > 0 and String.ends_with(text, "]");
+        true <- list_owner(String.trim(text.utf8_slice(0, opening)));
+        true <- Delimited.balanced(text);
+        [element] <-
+            Delimited.split_top_level(
+                text.utf8_slice(opening + 1, text.byte_size() - opening - 2),
+                44,
+            )
+    } else {
+        _ -> None
+    };
+    if {
+        element == "" or element == "_" -> None;
+        _ -> Some(element)
+    }.

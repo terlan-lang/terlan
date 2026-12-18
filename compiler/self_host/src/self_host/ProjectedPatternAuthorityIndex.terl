@@ -5,6 +5,7 @@ module self_host.ProjectedPatternAuthorityIndex.
 
 import self_host.Delimited.
 import self_host.ModuleInterfaceSyntax.ExportedStructField.
+import self_host.ProjectedListType.list_element_type.
 import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog, PatternConstructorContract, PatternRecordContract}.
 import self_host.ProjectedPatternBindingSyntax.PatternAuthorityIndex.
 import self_host.ProjectedPatternFactIndex.type_base.
@@ -43,13 +44,6 @@ pub cached_generic_arguments(value: String, catalog: PatternAuthorityIndex): Lis
             let resolved = generic_arguments(value);
             let _inserted = catalog.generic_arguments_by_type.put(value, resolved);
             resolved
-    }.
-
-list_element_type(value: String): Option[String] ->
-    let opening = Delimited.top_level_byte(value, 91);
-    if {
-        type_base(value) != "List" or opening < 0 or not String.ends_with(value, "]") -> None;
-        _ -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
     }.
 
 pub cached_list_element_type(value: String, catalog: PatternAuthorityIndex): Option[String] ->

@@ -4,6 +4,7 @@
 module self_host.ProjectedBackendCompileTest.
 
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
+import self_host.SelfHostIrSyntax.{IrBlock, IrFunction, IrInstruction}.
 import self_host.{CanonicalLexer, ProjectedBackendCompile, ProjectedFrontend}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -71,7 +72,7 @@ record_field_receiver_method_reaches_backend(): Bool ->
         None -> false
     }.
 
-typed_length_call(values: List[self_host.SelfHostIrSyntax.IrInstruction]): Bool ->
+typed_length_call(values: List[IrInstruction]): Bool ->
     case values {
         [] -> false;
         [value | rest] ->
@@ -90,13 +91,13 @@ typed_length_call(values: List[self_host.SelfHostIrSyntax.IrInstruction]): Bool 
             }
     }.
 
-typed_length_call_blocks(values: List[self_host.SelfHostIrSyntax.IrBlock]): Bool ->
+typed_length_call_blocks(values: List[IrBlock]): Bool ->
     case values {
         [] -> false;
         [value | rest] -> typed_length_call(value.instructions) or typed_length_call_blocks(rest)
     }.
 
-typed_length_call_functions(values: List[self_host.SelfHostIrSyntax.IrFunction]): Bool ->
+typed_length_call_functions(values: List[IrFunction]): Bool ->
     case values {
         [] -> false;
         [value | rest] ->
@@ -130,3 +131,54 @@ pub self_test(): Bool ->
         and record_field_call_argument_reaches_backend()
         and record_field_receiver_method_reaches_backend()
         and generic_record_field_call_retains_the_declared_field_type().
+
+typed_phi(values: List[IrInstruction], expected: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            value.opcode == "phi" and value.type_name == expected or typed_phi(rest, expected)
+    }.
+
+has_typed_join(values: List[IrBlock], expected: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> typed_phi(value.instructions, expected) or has_typed_join(rest, expected)
+    }.
+
+typed_callback(values: List[IrFunction], input: String, output: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            case value.parameters {
+                [parameter] where String.starts_with(value.name, "$lambda$") and parameter.type_name == input ->
+                    value.return_type == output and has_typed_join(value.blocks, output);
+                _ -> typed_callback(rest, input, output)
+            }
+    }.
+
+@test
+pub generator_type_reaches_the_emitted_callback_and_its_join(): Bool ->
+    let backend =
+        compile(
+            "module demo.Names.\nimport std.collections.List.\npub run(items: List[Int]): List[String] -> [\"x\" | item <- items].\n",
+        );
+    case backend.envelope {
+        None -> false;
+        Some(envelope) ->
+            backend.diagnostics == []
+                and typed_callback(envelope.ir_module.functions, "Int", "List[String]")
+    }.
+
+@test
+pub nested_generators_retain_distinct_parameter_types(): Bool ->
+    let backend =
+        compile(
+            "module demo.Rows.\nimport std.collections.List.\npub run(rows: List[List[Int]]): List[Int] -> [item | row <- rows, item <- row].\n",
+        );
+    case backend.envelope {
+        None -> false;
+        Some(envelope) ->
+            backend.diagnostics == []
+                and typed_callback(envelope.ir_module.functions, "List[Int]", "List[Int]")
+                and typed_callback(envelope.ir_module.functions, "Int", "List[Int]")
+    }.

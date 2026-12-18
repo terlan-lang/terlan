@@ -166,71 +166,23 @@ record_access_binding_events(
         [] -> binding_events_at(rest, output)
     }.
 
-@pure
-generator_patterns(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    case values {
-        [] -> List[ProjectedExpressionNode]();
-        [value | rest] where value.kind == "generator" ->
-            case value.children {
-                [pattern | _] -> [pattern | generator_patterns(rest)];
-                [] -> generator_patterns(rest)
-            };
-        [_value | rest] -> generator_patterns(rest)
-    }.
-
-@pure
-generator_sources(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    case values {
-        [] -> List[ProjectedExpressionNode]();
-        [value | rest] where value.kind == "generator" ->
-            case value.children {
-                [_pattern, source] -> [source | generator_sources(rest)];
-                _ -> generator_sources(rest)
-            };
-        [_value | rest] -> generator_sources(rest)
-    }.
-
-@pure
-non_generator_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    case values {
-        [] -> List[ProjectedExpressionNode]();
-        [value | rest] where value.kind == "generator" -> non_generator_nodes(rest);
-        [value | rest] -> [value | non_generator_nodes(rest)]
-    }.
-
-@pure
-comprehension_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    concat_nodes(generator_sources(values), non_generator_nodes(values)).
-
-@pure
-comprehension_pattern_task(node: ProjectedExpressionNode): ProjectedExpressionNode ->
-    task(
-        "$pattern",
-        ProjectedExpressionNode(
-            "comprehension-patterns",
-            "",
-            node.start_byte,
-            node.end_byte,
-            generator_patterns(node.children),
-        ),
-    ).
-
+/**
+ * A generator sees the outer scope and earlier qualifiers. Only the yielded
+ * expression is evaluated after every qualifier, despite appearing first.
+ */
 @pure
 list_comprehension_binding_events(
     node: ProjectedExpressionNode,
     rest: List[ProjectedExpressionNode],
     output: List[BindingEvent],
 ): List[BindingEvent] ->
-    binding_events_at(
-        concat_nodes(
-            [scope_task("$enter-scope", node), comprehension_pattern_task(node)],
-            concat_nodes(
-                comprehension_nodes(node.children),
-                [scope_task("$leave-scope", node) | rest],
-            ),
-        ),
-        output,
-    ).
+    case node.children {
+        [] -> binding_events_at(rest, output);
+        [result | qualifiers] ->
+            let pending = [result | [scope_task("$leave-scope", node) | rest]];
+            let work = concat_nodes(sequential_binding_tasks(qualifiers), pending);
+            binding_events_at([scope_task("$enter-scope", node) | work], output)
+    }.
 
 @pure
 if_clauses(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
@@ -249,19 +201,19 @@ if_binding_events(
     binding_events_at(concat_nodes(if_clauses(node.children), rest), output).
 
 @pure
-refutable_binding_tasks(value: ProjectedExpressionNode): List[ProjectedExpressionNode] ->
+source_then_pattern(value: ProjectedExpressionNode): List[ProjectedExpressionNode] ->
     case value.children {
         [pattern, source] -> [source, task("$pattern", pattern)];
         _ -> [value]
     }.
 
 @pure
-refutable_tasks(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
+sequential_binding_tasks(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
         [] -> List[ProjectedExpressionNode]();
-        [value | rest] where value.kind == "binding" and value.text == "<-" ->
-            concat_nodes(refutable_binding_tasks(value), refutable_tasks(rest));
-        [value | rest] -> [value | refutable_tasks(rest)]
+        [value | rest] where value.kind == "generator" or value.kind == "binding" and value.text == "<-" ->
+            concat_nodes(source_then_pattern(value), sequential_binding_tasks(rest));
+        [value | rest] -> [value | sequential_binding_tasks(rest)]
     }.
 
 @pure
@@ -273,7 +225,10 @@ refutable_binding_events(
     binding_events_at(
         concat_nodes(
             [scope_task("$enter-scope", node)],
-            concat_nodes(refutable_tasks(node.children), [scope_task("$leave-scope", node) | rest]),
+            concat_nodes(
+                sequential_binding_tasks(node.children),
+                [scope_task("$leave-scope", node) | rest],
+            ),
         ),
         output,
     ).
@@ -957,12 +912,12 @@ comparison_constraint_kind(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "binary"
             and (node.text == "=="
-    or node.text == "!="
-    or node.text == "<"
-    or node.text == ">"
-    or node.text == "<="
-    or node.text == ">="
-    or node.text == "in") -> "compare-same";
+                or node.text == "!="
+                or node.text == "<"
+                or node.text == ">"
+                or node.text == "<="
+                or node.text == ">="
+                or node.text == "in") -> "compare-same";
         _ -> binary_constraint_kind(node)
     }.
 
@@ -1118,9 +1073,9 @@ node_constraint(
     if {
         node.kind == "unary" and node.text == "not" -> known_constraint(node, node_id, "Bool");
         (node.kind == "primary"
-    or node.kind == "identifier"
-    or node.kind == "atom"
-    or node.kind == "constructor")
+            or node.kind == "identifier"
+            or node.kind == "atom"
+            or node.kind == "constructor")
             and node.text == "Unit" -> known_constraint(node, node_id, "Unit");
         dynamic_call_node(node) -> TypeConstraintEvent(
             kind = "call-result",

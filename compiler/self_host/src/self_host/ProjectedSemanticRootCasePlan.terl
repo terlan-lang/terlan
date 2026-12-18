@@ -12,7 +12,7 @@ import self_host.ProjectedEmbeddedControlIrPlan.{EmbeddedBranchPlan}.
 import self_host.ProjectedEmbeddedGeneralControlIrPlan.{embedded_case_at, embedded_if_any_at, root_embedded_case_blocks, root_refutable_let_blocks}.
 import self_host.ProjectedEmbeddedIfIrPlan.{root_embedded_if_blocks}.
 import self_host.ProjectedExpressionIrPlan.{lower_expression}.
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_return, shallow_pattern_bindings_with_source, shallow_pattern_operands, shallow_pattern_supported, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
@@ -158,7 +158,13 @@ root_case_one_blocks(
         SemanticBlockPlan(
             "root_case_body_0",
             concat_instructions(
-                shallow_pattern_bindings(pattern, environment, facts, parameters),
+                shallow_pattern_bindings_with_source(
+                    pattern,
+                    environment,
+                    subject_plan.result_type,
+                    facts,
+                    parameters,
+                ),
                 body_plan.instructions,
             ),
             SemanticTerminatorPlan("return", [body_plan.result], List[String]()),
@@ -440,13 +446,10 @@ root_case_two_direct_bound(
         first_body_plan,
         second_pattern,
         second_body_plan,
-        projected_phi_type(return_name),
+        return_name,
         facts,
         parameters,
     ).
-
-projected_phi_type(return_name: String): String ->
-    return_name.
 
 embedded_case_or_if_at(
     node: ProjectedExpressionNode,
@@ -516,8 +519,22 @@ root_case_two_prepare(
             shallow_pattern_operands(subject_plan.result, second_pattern),
             some_string("PatternMatch"),
         );
-    let first_bindings = shallow_pattern_bindings(first_pattern, first_environment, facts, parameters);
-    let second_bindings = shallow_pattern_bindings(second_pattern, second_environment, facts, parameters);
+    let first_bindings =
+        shallow_pattern_bindings_with_source(
+            first_pattern,
+            first_environment,
+            subject_plan.result_type,
+            facts,
+            parameters,
+        );
+    let second_bindings =
+        shallow_pattern_bindings_with_source(
+            second_pattern,
+            second_environment,
+            subject_plan.result_type,
+            facts,
+            parameters,
+        );
     let first_embedded =
         embedded_case_or_if_at(
             first_body,

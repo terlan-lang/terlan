@@ -6,9 +6,10 @@ module self_host.ProjectedComprehensionDesugar.
 import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
 import self_host.ProjectedExpressionSupportIrPlan.{expression_type}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectedListType.list_element_type.
 import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
 
 struct GeneratorBody {
@@ -21,20 +22,54 @@ constructor GeneratorBody {
         GeneratorBody {parameter: parameter, matching: matching}
 }.
 
-typed(name: String): String ->
-    "$type:" + name.
-
-known_type(value: ProjectedExpressionNode, facts: List[InferredTypeFact]): String ->
-    case expression_type(value, facts, []) {
-        Some(name) -> name;
-        None -> "Dynamic"
+/**
+ * Generated nodes share offsets with their source patterns. Mark absent evidence
+ * explicitly so a later lookup cannot borrow the pattern's type as a callback.
+ */
+typed(name: Option[String]): String ->
+    case name {
+        Some(value) -> "$type:" + value;
+        None -> "$type:"
     }.
 
-list_element_type(value: String): String ->
-    if {
-        String.starts_with(value, "List[") and String.ends_with(value, "]") -> String.utf8_slice(value, 5, String.byte_size(value) - 6);
-        _ -> "Dynamic"
+generator_element(
+    source: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+): Option[String] ->
+    case expression_type(source, facts, []) {
+        Some(name) -> list_element_type(name);
+        None -> None
     }.
+
+callback_type(element: Option[String], result: Option[String]): Option[String] ->
+    case {element, result} {
+        {Some(input), Some(output)} -> Some("(" + input + ") -> " + output);
+        _ -> None
+    }.
+
+generator_parameter(name: String, start: Int, element: Option[String]): ProjectedExpressionNode ->
+    case element {
+        Some(value) ->
+            ProjectedExpressionNode("typed-pattern", name + ": " + value, start, start, []);
+        None -> ProjectedExpressionNode("binding-pattern", name, start, start, [])
+    }.
+
+result_list_type(
+    value: ProjectedExpressionNode,
+    result: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+): Option[String] ->
+    when {
+        Some(list_type) <- expression_type(value, facts, []);
+        Some(_) <- list_element_type(list_type)
+    } else {
+        _ ->
+            case expression_type(result, facts, []) {
+                Some(element) -> Some("List[" + element + "]");
+                None -> None
+            }
+    };
+    Some(list_type).
 
 transform_values(
     values: List[ProjectedExpressionNode],
@@ -45,10 +80,10 @@ transform_values(
         [value | rest] -> [expression_at(value, facts) | transform_values(rest, facts)]
     }.
 
-empty_list(anchor: ProjectedExpressionNode, list_type: String): ProjectedExpressionNode ->
+empty_list(anchor: ProjectedExpressionNode, list_type: Option[String]): ProjectedExpressionNode ->
     ProjectedExpressionNode("list", typed(list_type), anchor.start_byte, anchor.end_byte, []).
 
-singleton(value: ProjectedExpressionNode, list_type: String): ProjectedExpressionNode ->
+singleton(value: ProjectedExpressionNode, list_type: Option[String]): ProjectedExpressionNode ->
     ProjectedExpressionNode("list", typed(list_type), value.start_byte, value.end_byte, [value]).
 
 clause(pattern: ProjectedExpressionNode, body: ProjectedExpressionNode): ProjectedExpressionNode ->
@@ -58,7 +93,7 @@ filter_body(
     filter: ProjectedExpressionNode,
     condition: ProjectedExpressionNode,
     body: ProjectedExpressionNode,
-    list_type: String,
+    list_type: Option[String],
 ): ProjectedExpressionNode ->
     let fallback = empty_list(filter, list_type);
     ProjectedExpressionNode(
@@ -79,18 +114,11 @@ generator_body(
     generator: ProjectedExpressionNode,
     pattern: ProjectedExpressionNode,
     body: ProjectedExpressionNode,
-    element_type: String,
-    list_type: String,
+    element_type: Option[String],
+    list_type: Option[String],
 ): GeneratorBody ->
     let name = "_comprehension_" + Int.to_string(generator.start_byte);
-    let parameter =
-        ProjectedExpressionNode(
-            "typed-pattern",
-            name + ": " + element_type,
-            generator.start_byte,
-            generator.start_byte,
-            [],
-        );
+    let parameter = generator_parameter(name, generator.start_byte, element_type);
     let subject = ProjectedExpressionNode("identifier", name, generator.start_byte, generator.start_byte, []);
     let fallback = empty_list(generator, list_type);
     let matching =
@@ -122,9 +150,9 @@ generator_call(
     source: ProjectedExpressionNode,
     body: ProjectedExpressionNode,
     facts: List[InferredTypeFact],
-    list_type: String,
+    list_type: Option[String],
 ): ProjectedExpressionNode ->
-    let element_type = list_element_type(known_type(source, facts));
+    let element_type = generator_element(source, facts);
     let generated = generator_body(generator, pattern, body, element_type, list_type);
     let parameters =
         ProjectedExpressionNode(
@@ -137,7 +165,7 @@ generator_call(
     let callback =
         ProjectedExpressionNode(
             "lambda",
-            typed("(" + element_type + ") -> " + list_type),
+            typed(callback_type(element_type, list_type)),
             generator.start_byte,
             generated.matching.end_byte,
             [parameters, generated.matching],
@@ -154,7 +182,7 @@ lower_qualifiers(
     values: List[ProjectedExpressionNode],
     result: ProjectedExpressionNode,
     facts: List[InferredTypeFact],
-    list_type: String,
+    list_type: Option[String],
 ): ProjectedExpressionNode ->
     case values {
         [] -> singleton(result, list_type);
@@ -212,7 +240,7 @@ desugar_comprehension(
 ): ProjectedExpressionNode ->
     case value.children {
         [result | qualifiers] ->
-            let list_type = "List[" + known_type(result, facts) + "]";
+            let list_type = result_list_type(value, result, facts);
             lower_qualifiers(qualifiers, result, facts, list_type);
         [] -> value
     }.
