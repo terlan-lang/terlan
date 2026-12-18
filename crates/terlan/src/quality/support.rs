@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use crate::terlan_quality::QualityResult;
+use crate::terlan_syntax::{parse_module_as_syntax_output, SyntaxDeclarationPayload};
 
 /// Creates one process- and time-scoped fixture directory for quality tests.
 #[cfg(test)]
@@ -271,49 +272,54 @@ fn append_rust_tree(directory: &Path, output: &mut String) -> QualityResult<()> 
     Ok(())
 }
 
-/// Collects public Terlan functions immediately preceded by `@test`.
+/// Parse the module using the same grammar as the compiler.
+pub(super) fn parse_terlan_contract(
+    root: &Path,
+    relative: &str,
+    label: &str,
+) -> QualityResult<crate::terlan_syntax::SyntaxModuleOutput> {
+    let source = fs::read_to_string(root.join(relative))
+        .map_err(|error| format!("{relative}: failed to read {label}: {error}"))?;
+    parse_module_as_syntax_output(&source)
+        .map_err(|error| format!("{relative}: failed to parse {label}: {error:?}"))
+}
+
+/// Compare type spellings independently of layout.
+pub(super) fn normalized_type(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect()
+}
+
+/// Collect public test declarations from parsed source, including multiline signatures.
 pub(crate) fn annotated_public_test_names(
     root: &Path,
     relative: &str,
     diagnostics: &mut Vec<String>,
 ) -> BTreeSet<String> {
-    let text = match fs::read_to_string(root.join(relative)) {
-        Ok(text) => text,
+    let module = match parse_terlan_contract(root, relative, "positive test file") {
+        Ok(module) => module,
         Err(error) => {
-            diagnostics.push(format!(
-                "{relative}: failed to read positive test file: {error}"
-            ));
+            diagnostics.push(error);
             return BTreeSet::new();
         }
     };
-
-    let mut names = BTreeSet::new();
-    let mut previous_was_test = false;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed == "@test" {
-            previous_was_test = true;
-            continue;
-        }
-        if previous_was_test && trimmed.starts_with("pub ") {
-            if let Some(name) = public_function_name(trimmed) {
-                names.insert(name.to_string());
-            } else {
-                diagnostics.push(format!(
-                    "{relative}: failed to read @test function name from `{trimmed}`"
-                ));
+    module
+        .declarations
+        .into_iter()
+        .filter_map(|declaration| match declaration.payload {
+            SyntaxDeclarationPayload::Function {
+                name,
+                is_public: true,
+                params,
+                ..
+            } if params.is_empty()
+                && declaration.annotations.iter().any(|a| a.path == ["test"]) =>
+            {
+                Some(name)
             }
-            previous_was_test = false;
-        } else if !trimmed.is_empty() && !trimmed.starts_with('@') {
-            previous_was_test = false;
-        }
-    }
-    names
-}
-
-fn public_function_name(line: &str) -> Option<&str> {
-    let after_pub = line.strip_prefix("pub ")?;
-    let name_end = after_pub.find('(')?;
-    let name = &after_pub[..name_end];
-    (!name.is_empty()).then_some(name)
+            _ => None,
+        })
+        .collect()
 }

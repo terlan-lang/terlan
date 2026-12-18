@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::support::{normalized_type, parse_terlan_contract};
 use crate::terlan_quality::QualityResult;
-use crate::terlan_syntax::{parse_module_as_syntax_output, SyntaxDeclarationPayload};
+use crate::terlan_syntax::SyntaxDeclarationPayload;
 
 const REPORT_PATH: &str = "target/quality/vm-web-config-secret-boundary-report.json";
 
@@ -645,17 +646,6 @@ fn validate_value_constructor(
     diagnostics
 }
 
-fn parse_terlan_contract(
-    root: &Path,
-    relative: &str,
-    label: &str,
-) -> QualityResult<crate::terlan_syntax::SyntaxModuleOutput> {
-    let source = fs::read_to_string(root.join(relative))
-        .map_err(|error| format!("{relative}: failed to read {label}: {error}"))?;
-    parse_module_as_syntax_output(&source)
-        .map_err(|error| format!("{relative}: failed to parse {label}: {error:?}"))
-}
-
 fn validate_callables(
     relative: &str,
     declarations: &[crate::terlan_syntax::SyntaxDeclarationOutput],
@@ -731,13 +721,6 @@ fn receiver_matches(
         (Some(actual), Some(expected)) => expected.matches(&actual.name, &actual.annotation.text),
         _ => false,
     }
-}
-
-fn normalized_type(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect()
 }
 
 fn render_callable(required: RequiredCallable) -> String {

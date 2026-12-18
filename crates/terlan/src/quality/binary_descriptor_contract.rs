@@ -4,7 +4,9 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use super::support::{annotated_public_test_names, normalized_type, parse_terlan_contract};
 use crate::terlan_quality::{render_failure, QualityResult};
+use crate::terlan_syntax::{SyntaxDeclarationOutput, SyntaxDeclarationPayload as Decl};
 
 const MATRIX_PATH: &str = "docs/compiler/type_spec/binary_descriptor_matrix.json";
 const STD_SOURCE_PATH: &str = "std/binary/Binary.terl";
@@ -41,23 +43,24 @@ const REQUIRED_DOC_TERMS: &[&str] = &[
     "make binary-descriptor-check",
 ];
 
-const REQUIRED_SOURCE_TERMS: &[&str] = &[
-    "pub type UInt[Width]",
-    "pub type IntBits[Width]",
-    "pub type Bytes[Width]",
-    "pub type Bits[Width]",
-    "pub type Rest",
-    "pub struct CountedLength",
-    "pub struct BinaryCodec[T]",
-    "pub make_counted_bytes",
-    "pub make_counted_bits",
-    "pub struct ProtocolField",
-    "pub struct ProtocolShape",
-    "pub struct ProtocolShapeAlias",
-    "pub struct ProtocolShapeSet",
-    "pub (descriptor: BinaryDescriptor) validate_descriptor",
-    "pub (shape: ProtocolShape) validate_protocol_shape",
-    "pub (set: ProtocolShapeSet) validate_protocol_shape_set",
+const REQUIRED_METHODS: &[(&str, &str, &str)] = &[
+    ("CountedLength", "make_counted_bytes", "BinaryDescriptor"),
+    ("CountedLength", "make_counted_bits", "BinaryDescriptor"),
+    (
+        "BinaryDescriptor",
+        "validate_descriptor",
+        "Result[BinaryDescriptor, BinaryDecodeError]",
+    ),
+    (
+        "ProtocolShape",
+        "validate_protocol_shape",
+        "Result[ProtocolShape, BinaryDecodeError]",
+    ),
+    (
+        "ProtocolShapeSet",
+        "validate_protocol_shape_set",
+        "Result[ProtocolShapeSet, BinaryDecodeError]",
+    ),
 ];
 
 /// Summary produced by the binary descriptor contract gate.
@@ -110,8 +113,8 @@ pub fn run_binary_descriptor_contract(
 ) -> QualityResult<BinaryDescriptorContractSummary> {
     let mut diagnostics = Vec::new();
     let matrix = read_matrix(root, &mut diagnostics);
-    let source = read_text(root, STD_SOURCE_PATH, &mut diagnostics);
-    let test_source = read_text(root, STD_TEST_PATH, &mut diagnostics);
+    let source = parse_terlan_contract(root, STD_SOURCE_PATH, "binary descriptors")?;
+    let test_names = annotated_public_test_names(root, STD_TEST_PATH, &mut diagnostics);
     let readme = read_text(root, STD_README_PATH, &mut diagnostics);
     let release_manifest = read_text(root, RELEASE_MANIFEST_PATH, &mut diagnostics);
     let release_api_tests = read_text(root, RELEASE_API_TESTS_PATH, &mut diagnostics);
@@ -127,15 +130,15 @@ pub fn run_binary_descriptor_contract(
         diagnostics.extend(validate_matrix_header(matrix));
         diagnostics.extend(validate_descriptor_rows(
             matrix,
-            &source,
-            &test_source,
+            &source.declarations,
+            &test_names,
             &release_api_tests,
         ));
-        diagnostics.extend(validate_runtime_tests(matrix, &test_source));
+        diagnostics.extend(validate_runtime_tests(matrix, &test_names));
         diagnostics.extend(validate_coverage_inventories(matrix, root));
     }
 
-    diagnostics.extend(validate_required_source_terms(&source));
+    diagnostics.extend(validate_methods(&source.declarations));
     diagnostics.extend(validate_required_doc_terms(STD_README_PATH, &readme));
     diagnostics.extend(validate_release_manifest(&release_manifest));
 
@@ -197,8 +200,8 @@ fn validate_matrix_header(matrix: &BinaryDescriptorMatrix) -> Vec<String> {
 
 fn validate_descriptor_rows(
     matrix: &BinaryDescriptorMatrix,
-    source: &str,
-    test_source: &str,
+    declarations: &[SyntaxDeclarationOutput],
+    test_names: &BTreeSet<String>,
     release_api_tests: &str,
 ) -> Vec<String> {
     let mut diagnostics = Vec::new();
@@ -236,9 +239,7 @@ fn validate_descriptor_rows(
                 row.id, row.runtime
             ));
         }
-        if !source.contains(&format!(" {}", row.type_name))
-            && !source.contains(&format!("{} ", row.type_name))
-        {
+        if !has_descriptor(declarations, &row.type_name) {
             diagnostics.push(format!(
                 "{STD_SOURCE_PATH}: missing descriptor type `{}` from matrix row `{}`",
                 row.type_name, row.id
@@ -248,14 +249,14 @@ fn validate_descriptor_rows(
             &row.id,
             "positive_tests",
             &row.positive_tests,
-            test_source,
+            test_names,
             &mut diagnostics,
         );
         validate_test_list(
             &row.id,
             "adversarial_tests",
             &row.adversarial_tests,
-            test_source,
+            test_names,
             &mut diagnostics,
         );
         if !release_api_tests.contains(&format!("std.binary.Binary.{}", row.type_name)) {
@@ -281,7 +282,7 @@ fn validate_test_list(
     row_id: &str,
     field: &str,
     tests: &[String],
-    test_source: &str,
+    test_names: &BTreeSet<String>,
     diagnostics: &mut Vec<String>,
 ) {
     if tests.is_empty() {
@@ -290,8 +291,7 @@ fn validate_test_list(
         ));
     }
     for test in tests {
-        let needle = format!("pub {test}(");
-        if !test_source.contains(&needle) {
+        if !test_names.contains(test.as_str()) {
             diagnostics.push(format!(
                 "{MATRIX_PATH}: descriptor `{row_id}` references missing test `{test}`"
             ));
@@ -299,7 +299,10 @@ fn validate_test_list(
     }
 }
 
-fn validate_runtime_tests(matrix: &BinaryDescriptorMatrix, test_source: &str) -> Vec<String> {
+fn validate_runtime_tests(
+    matrix: &BinaryDescriptorMatrix,
+    test_names: &BTreeSet<String>,
+) -> Vec<String> {
     let mut diagnostics = Vec::new();
     let listed = matrix
         .runtime_tests
@@ -312,7 +315,7 @@ fn validate_runtime_tests(matrix: &BinaryDescriptorMatrix, test_source: &str) ->
         }
     }
     for test in &matrix.runtime_tests {
-        if !test_source.contains(&format!("pub {test}(")) {
+        if !test_names.contains(test.as_str()) {
             diagnostics.push(format!(
                 "{MATRIX_PATH}: runtime test `{test}` is not declared in `{STD_TEST_PATH}`"
             ));
@@ -345,17 +348,50 @@ fn validate_coverage_inventories(matrix: &BinaryDescriptorMatrix, root: &Path) -
     diagnostics
 }
 
-fn validate_required_source_terms(source: &str) -> Vec<String> {
-    REQUIRED_SOURCE_TERMS
+fn has_descriptor(declarations: &[SyntaxDeclarationOutput], expected: &str) -> bool {
+    let (is_alias, arity) = match expected {
+        "UInt" | "IntBits" | "Bytes" | "Bits" => (true, 1),
+        "Rest" => (true, 0),
+        "BinaryCodec" => (false, 1),
+        _ => (false, 0),
+    };
+    declarations
         .iter()
-        .filter_map(|term| {
-            if source.contains(term) {
-                None
-            } else {
-                Some(format!("{STD_SOURCE_PATH}: missing required term `{term}`"))
-            }
+        .any(|declaration| match &declaration.payload {
+            Decl::Type {
+                name,
+                params,
+                is_public: true,
+                ..
+            } => is_alias && name == expected && params.len() == arity,
+            Decl::Struct {
+                name,
+                generic_params,
+                is_public: true,
+                ..
+            } => !is_alias && name == expected && generic_params.len() == arity,
+            _ => false,
         })
-        .collect()
+}
+
+fn validate_methods(declarations: &[SyntaxDeclarationOutput]) -> Vec<String> {
+    let mut diagnostics = Vec::new();
+    for &(owner, method, result) in REQUIRED_METHODS {
+        let found = declarations.iter().any(|declaration| matches!(
+            &declaration.payload,
+            Decl::Method { receiver, name, generic_params, params, return_type, is_public: true, .. }
+                if name == method && !receiver.is_mutable
+                    && normalized_type(&receiver.annotation.text) == owner
+                    && generic_params.is_empty() && params.is_empty()
+                    && normalized_type(&return_type.text) == normalized_type(result)
+        ));
+        if !found {
+            diagnostics.push(format!(
+                "{STD_SOURCE_PATH}: missing public method `{owner}.{method}() -> {result}`"
+            ));
+        }
+    }
+    diagnostics
 }
 
 fn validate_required_doc_terms(path: &str, text: &str) -> Vec<String> {
