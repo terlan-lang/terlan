@@ -9,8 +9,7 @@ use std::process::ExitCode;
 #[test]
 fn source_programs_execute_on_the_vm() {
     let root = repo_root();
-    let output = TestDirectory::new("language-features", "source-to-vm");
-    let mut args = vec!["--target".to_owned(), "terlan-vm".to_owned()];
+    let mut corpus = Vec::new();
     for suite in [
         "tests/language",
         "tests/types",
@@ -36,7 +35,13 @@ fn source_programs_execute_on_the_vm() {
         "std/crypto/HashTest.terl",
         "std/http/ResponseTest.terl",
     ] {
-        args.push(root.join(suite).display().to_string());
+        let path = root.join(suite);
+        if path.is_dir() {
+            super::collect_test_files(&path, &mut corpus).expect("discover VM test files");
+        } else {
+            assert!(path.is_file(), "missing suite {}", path.display());
+            corpus.push(path);
+        }
     }
     for matrix in [
         "language_feature_coverage_matrix.json",
@@ -62,22 +67,47 @@ fn source_programs_execute_on_the_vm() {
                 "invalid test file {}",
                 file.display()
             );
-            args.push(file.display().to_string());
+            corpus.push(file);
         }
     }
-    // The batch runner deduplicates files and shares compilation per suite.
-    let status = super::run(
-        CliCommand {
-            verb: Some("test".into()),
-            args,
-        },
-        CliState {
-            out_dir: output.join("out"),
-            cache_dir: Some(output.join("cache")),
-            ..CliState::default()
-        },
-    );
-    assert_eq!(status, ExitCode::SUCCESS);
+    corpus.sort();
+    corpus.dedup();
+    assert!(!corpus.is_empty());
+
+    // Balance independent images by module count. Never split one project
+    // between workers or let workers share mutable output and cache paths.
+    let mut groups = super::suite::group_test_files(corpus);
+    groups.sort_by_key(|(_, files)| std::cmp::Reverse(files.len()));
+    let workers = crate::compiler_workers::limit(groups.len(), 3);
+    let mut batches = vec![Vec::new(); workers];
+    for (_, files) in groups {
+        batches
+            .iter_mut()
+            .min_by_key(|batch| batch.len())
+            .unwrap()
+            .extend(files);
+    }
+    crate::compiler_workers::for_each_mut("source-to-vm", &mut batches, workers, |files| {
+        let output = TestDirectory::new("language-features", "source-to-vm");
+        let mut args = vec!["--target".to_owned(), "terlan-vm".to_owned()];
+        args.extend(files.iter().map(|file| file.display().to_string()));
+        let status = super::run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState {
+                out_dir: output.join("out"),
+                cache_dir: Some(output.join("cache")),
+                ..CliState::default()
+            },
+        );
+        if status != ExitCode::SUCCESS {
+            return Err(format!("VM corpus failed for {files:?}"));
+        }
+        Ok(())
+    })
+    .expect("execute every VM suite");
 }
 
 /// Check every discovered type case against the entry actually run in the VM.

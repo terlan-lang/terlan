@@ -32,7 +32,7 @@ use crate::validation::target_profile::TargetProfile;
 use crate::CliState;
 
 #[derive(PartialEq, Eq)]
-enum TestFileGroup {
+pub(super) enum TestFileGroup {
     Project(PathBuf),
     Standalone(PathBuf),
 }
@@ -50,16 +50,8 @@ fn test_file_group(file: &Path) -> TestFileGroup {
     )
 }
 
-/// Validates a JS test directory once per owning project and reuses unchanged
-/// module validation evidence.
-pub(super) fn run_js_test_files(
-    args: &TestArgs,
-    mut state: CliState,
-    profile: TargetProfile,
-    files: Vec<PathBuf>,
-    support_files: &[PathBuf],
-) -> ExitCode {
-    state.target_profile = profile;
+/// Keep project dependencies and all modules sharing a native image together.
+pub(super) fn group_test_files(files: Vec<PathBuf>) -> Vec<(TestFileGroup, Vec<PathBuf>)> {
     let mut groups: Vec<(TestFileGroup, Vec<PathBuf>)> = Vec::new();
     for file in files {
         let context = test_file_group(&file);
@@ -72,6 +64,20 @@ pub(super) fn run_js_test_files(
             groups.push((context, vec![file]));
         }
     }
+    groups
+}
+
+/// Validates a JS test directory once per owning project and reuses unchanged
+/// module validation evidence.
+pub(super) fn run_js_test_files(
+    args: &TestArgs,
+    mut state: CliState,
+    profile: TargetProfile,
+    files: Vec<PathBuf>,
+    support_files: &[PathBuf],
+) -> ExitCode {
+    state.target_profile = profile;
+    let groups = group_test_files(files);
 
     let cache_enabled = args.test_names.is_empty()
         && std::env::var("TERLAN_TEST_FORCE_RERUN").as_deref() != Ok("1");
@@ -206,18 +212,7 @@ pub(super) fn run_terlan_vm_test_files(
     exhaustive_project: bool,
     support_files: &[PathBuf],
 ) -> ExitCode {
-    let mut groups: Vec<(TestFileGroup, Vec<PathBuf>)> = Vec::new();
-    for file in files {
-        let context = test_file_group(&file);
-        if let Some((_, grouped)) = groups
-            .iter_mut()
-            .find(|(candidate, _)| candidate == &context)
-        {
-            grouped.push(file);
-        } else {
-            groups.push((context, vec![file]));
-        }
-    }
+    let groups = group_test_files(files);
 
     let mut failed = false;
     let mut coverage = args.coverage.then(DeclarationCoverage::default);
