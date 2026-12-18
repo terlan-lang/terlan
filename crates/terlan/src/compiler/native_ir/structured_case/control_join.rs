@@ -159,3 +159,31 @@ pub(super) fn tagged_some_tuple(ty: &CoreType) -> bool {
         Some(CoreType::AtomLiteral(tag)) if tag == "some"
     )
 }
+
+/// A parameter can retain a recursive name while a pattern-bound value
+/// exposes another layer of the same declaration. Compare the actual fields
+/// with the same nested nominal identities used by the managed ABI.
+pub(super) fn same_struct_layout(left: &CoreType, right: &CoreType) -> bool {
+    use crate::compiler::native_ir::expression::normalize_recursive_managed_type;
+    let (
+        CoreType::Struct {
+            name: owner,
+            fields: left,
+        },
+        CoreType::Struct {
+            name: other,
+            fields: right,
+        },
+    ) = (left, right)
+    else {
+        return false;
+    };
+    owner == other
+        && left.len() == right.len()
+        && left.iter().zip(right.iter()).all(|(a, b)| {
+            a.name == b.name
+                && a.is_private == b.is_private
+                && normalize_recursive_managed_type(&a.ty)
+                    == normalize_recursive_managed_type(&b.ty)
+        })
+}

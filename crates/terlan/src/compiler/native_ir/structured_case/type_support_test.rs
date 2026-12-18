@@ -736,3 +736,33 @@ fn named_error_and_expanded_result_keep_one_error_discriminant() {
         None
     );
 }
+
+#[test]
+fn recursive_record_joins_preserve_the_owner_and_field_contract() {
+    use super::type_support::merge_control_types;
+    use crate::terlan_typeck::CoreStructTypeField;
+
+    let node = |name: &str, ty: CoreType| CoreType::Struct {
+        name: name.into(),
+        fields: std::sync::Arc::from([CoreStructTypeField {
+            name: "children".into(),
+            ty: CoreType::List(Box::new(ty)),
+            is_private: false,
+        }]),
+    };
+    let shallow = node("tree.Node", CoreType::Named("tree.Node".into()));
+    let expanded = node("tree.Node", node("tree.Node", shallow.clone()));
+    for (left, right) in [
+        (shallow.clone(), expanded.clone()),
+        (expanded, shallow.clone()),
+    ] {
+        assert_eq!(merge_control_types(left.clone(), right), Some(left));
+    }
+    for other in [
+        node("other.Node", CoreType::Named("tree.Node".into())),
+        node("tree.Node", CoreType::Named("other.Node".into())),
+        node("tree.Node", CoreType::Int),
+    ] {
+        assert_eq!(merge_control_types(shallow.clone(), other), None);
+    }
+}

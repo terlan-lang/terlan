@@ -121,3 +121,39 @@ pub check(): Bool -> select(Some(3)) == 3 and select(None) == -1.
         include_str!("../../../../../../std/core/Option.terl"),
     ]);
 }
+
+/// The two children have the same owner but reach the list through
+/// different expansion paths. Neither element should acquire a union box.
+#[test]
+fn recursive_list_combines_parameter_and_matched_record() {
+    check_sources(&[
+        r#"module recursive_pair.
+import std.collections.List.
+import std.core.Option.
+import std.core.Option.{Some, None}.
+struct Node { name: String, children: List[Node] }.
+struct Parsed { valid: Bool, node: Option[Node] }.
+make(name: String, children: List[Node]): Node ->
+    Node {name: name, children: children}.
+parse(name: String): Parsed ->
+    Parsed {valid: true, node: Some(make(name, []))}.
+join(left: Node, name: String): Parsed ->
+    let parsed = parse(name);
+    case parsed.node {
+        Some(right) -> Parsed {valid: parsed.valid, node: Some(make("pair", [left, right]))};
+        None -> parsed
+    }.
+pub check(): Bool ->
+    let result = join(make("left", []), "right");
+    case result.node {
+        Some(parent) -> case parent.children {
+            [first, second] -> first.name == "left" and second.name == "right";
+            _ -> false
+        };
+        None -> false
+    }.
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+        include_str!("../../../../../../std/collections/List.terl"),
+    ]);
+}

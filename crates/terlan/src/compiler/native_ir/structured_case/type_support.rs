@@ -417,7 +417,7 @@ pub(in crate::compiler::native_ir) fn merge_control_types(
     expected: CoreType,
     found: CoreType,
 ) -> Option<CoreType> {
-    if expected == found {
+    if expected == found || control_join::same_struct_layout(&expected, &found) {
         return Some(expected);
     }
     if expected == CoreType::Never {
