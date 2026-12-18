@@ -1,4 +1,5 @@
 use std::{env, fs, path::PathBuf};
+use terlan_grammar::Rule;
 
 fn main() {
     // Select one deterministic LR(1) generator. The precise algorithm finishes
@@ -16,7 +17,11 @@ fn main() {
     let aliases_path = out.join("aliases.lalrpop");
     fs::write(
         &aliases_path,
-        terlan_parser_generator::generate(&aliases, &["Start", "PathStart"]).unwrap(),
+        terlan_parser_generator::generate(
+            &aliases,
+            &[Rule::External("Start"), Rule::External("PathStart")],
+        )
+        .unwrap(),
     )
     .unwrap();
     lalrpop::Configuration::new()
@@ -29,9 +34,9 @@ fn main() {
         terlan_grammar::ebnf::compile_ebnf(&fs::read_to_string(canonical_path).unwrap()).unwrap();
     let module = terlan_parser_generator::generate_with_lexical_rules(
         &canonical,
-        &["ModuleDecl"],
+        &[Rule::ModuleDecl],
         &["dot immediately followed by a name or private field marker"],
-        &["LowerIdent", "UpperIdent"],
+        &[Rule::LowerIdent, Rule::UpperIdent],
     )
     .unwrap();
     let module_path = out.join("canonical_module.lalrpop");
@@ -47,7 +52,7 @@ fn main() {
         .unwrap();
     let types = terlan_parser_generator::terlan::generate(
         &canonical,
-        &["TypeExpr", "CastTypePrimary", "Annotation"],
+        &[Rule::TypeExpr, Rule::CastTypePrimary, Rule::Annotation],
     )
     .unwrap();
     let types_path = out.join("canonical_types.lalrpop");
@@ -66,9 +71,12 @@ fn main() {
         "Name ::= ? identifier ? .",
     );
     let contract = terlan_grammar::ebnf::compile_ebnf(&scanner_grammar).unwrap();
-    let scanner =
-        terlan_parser_generator::generate_with_scanner(&contract, &["Program"], &["identifier"])
-            .unwrap();
+    let scanner = terlan_parser_generator::generate_with_scanner(
+        &contract,
+        &[Rule::External("Program")],
+        &["identifier"],
+    )
+    .unwrap();
     let scanner_path = out.join("external.lalrpop");
     fs::write(&scanner_path, scanner.source).unwrap();
     fs::write(
@@ -85,9 +93,9 @@ fn main() {
     let contract = terlan_grammar::ebnf::compile_ebnf(&lexical_grammar).unwrap();
     let lexical = terlan_parser_generator::generate_with_lexical_rules(
         &contract,
-        &["Program"],
+        &[Rule::External("Program")],
         &[],
-        &["Name"],
+        &[Rule::External("Name")],
     )
     .unwrap();
     let lexical_path = out.join("lexical.lalrpop");
@@ -106,7 +114,7 @@ fn main() {
         ("changed", source.replace("\"*\"", "\"/\"")),
     ] {
         let grammar = terlan_grammar::ebnf::compile_ebnf(&source).expect("read EBNF");
-        let generated = terlan_parser_generator::generate(&grammar, &["Program"])
+        let generated = terlan_parser_generator::generate(&grammar, &[Rule::External("Program")])
             .expect("emit from EBNF without handwritten productions");
         let path = out.join(format!("{name}.lalrpop"));
         fs::write(&path, generated).expect("write generated build artifact");

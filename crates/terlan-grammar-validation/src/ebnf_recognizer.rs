@@ -725,7 +725,7 @@ fn lexical_pattern(
                 return Err(format!("recursive lexical rule {name}"));
             }
             let rule = grammar
-                .rule(name)
+                .rule(terlan_grammar::Rule::from_name(name))
                 .ok_or_else(|| format!("undefined lexical rule {name}"))?;
             stack.push(name.clone());
             let pattern = lexical_pattern(grammar, &rule.expr, stack)?;

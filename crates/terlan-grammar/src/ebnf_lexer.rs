@@ -1,5 +1,14 @@
-use crate::ebnf::{EbnfError, EbnfParseResult};
 use crate::span::Span;
+
+/// EBNF parser diagnostic with source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EbnfError {
+    pub message: String,
+    pub span: Span,
+}
+
+/// Result type returned by the internal EBNF lexer and parser.
+pub type EbnfParseResult<T> = Result<T, EbnfError>;
 
 /// One token emitted by the EBNF lexer.
 #[derive(Debug, Clone, PartialEq, Eq)]

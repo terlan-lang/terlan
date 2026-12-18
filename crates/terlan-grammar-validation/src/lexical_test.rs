@@ -3,6 +3,7 @@ use crate::lexical_fixture::{
     lexical,
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
+use terlan_grammar::Rule;
 
 fn scan_tokens<T: Copy>(
     source: &str,
@@ -113,7 +114,7 @@ fn generated_annotations_distinguish_entries_from_standalone_values() {
         "@tag{Build.Mode: Fast}",
     ] {
         let tree = parse(source).unwrap();
-        assert_eq!(tree.kind, NodeKind::Rule("Annotation"));
+        assert_eq!(tree.kind, NodeKind::Rule(Rule::Annotation));
         assert_eq!((tree.start, tree.end), (0, source.len()));
     }
     for source in ["@tag{build.mode:}", "@tag{build..mode}"] {
@@ -151,15 +152,18 @@ fn canonical_types_preserve_precedence_and_qualified_names() {
     let source = "exists T. (T) -> Int | Float";
     let tree = parse(source).unwrap();
     let existential = &tree.children[0];
-    assert_eq!(existential.kind, NodeKind::Rule("ExistentialType"));
+    assert_eq!(existential.kind, NodeKind::Rule(Rule::ExistentialType));
     let body = existential.children.last().unwrap();
-    assert_eq!(body.kind, NodeKind::Rule("TypeExpr"));
+    assert_eq!(body.kind, NodeKind::Rule(Rule::TypeExpr));
     assert_eq!(&source[body.start..body.end], "(T) -> Int | Float");
     let arrow = &body.children[0];
-    assert_eq!(arrow.kind, NodeKind::Rule("TypeArrow"));
+    assert_eq!(arrow.kind, NodeKind::Rule(Rule::TypeArrow));
     let return_type = arrow.children.last().unwrap();
     assert_eq!(&source[return_type.start..return_type.end], "Int | Float");
-    assert_eq!(return_type.children[0].kind, NodeKind::Rule("TypeUnion"));
+    assert_eq!(
+        return_type.children[0].kind,
+        NodeKind::Rule(Rule::TypeUnion)
+    );
     assert_eq!(return_type.children[0].children.len(), 3);
     for invalid in [
         "sample..Value",
@@ -203,9 +207,9 @@ fn canonical_module_rule_executes_directly_from_the_language_ebnf() {
     };
     let source = "module sample.Math";
     let tree = parse(source).unwrap();
-    assert_eq!(tree.kind, NodeKind::Rule("ModuleDecl"));
+    assert_eq!(tree.kind, NodeKind::Rule(Rule::ModuleDecl));
     assert_eq!((tree.start, tree.end), (0, source.len()));
-    assert_eq!(tree.children[1].kind, NodeKind::Rule("ModulePath"));
+    assert_eq!(tree.children[1].kind, NodeKind::Rule(Rule::ModulePath));
     assert_eq!(
         &source[tree.children[1].start..tree.children[1].end],
         "sample.Math"

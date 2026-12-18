@@ -5,6 +5,7 @@ use terlan_generated_parser::{
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
+use terlan_grammar::Rule;
 
 mod diagnostics;
 mod fragments;
@@ -91,7 +92,7 @@ pub fn parse_metadata(source: &str) -> Result<SyntaxNode> {
     )?;
     tree.children
         .into_iter()
-        .find(|node| node.kind == NodeKind::Rule("MetadataBlock"))
+        .find(|node| node.kind == NodeKind::Rule(Rule::MetadataBlock))
         .ok_or_else(|| ParseError::new("metadata entry has no metadata block", 0, source.len()))
 }
 
@@ -163,12 +164,12 @@ pub fn parse_script_body(source: &str) -> Result<SyntaxNode> {
     let sequence = tree
         .children
         .into_iter()
-        .find(|node| node.kind == NodeKind::Rule("SourceSequence"))
+        .find(|node| node.kind == NodeKind::Rule(Rule::SourceSequence))
         .ok_or_else(|| ParseError::new("source has no source sequence", 0, source.len()))?;
     if sequence
         .children
         .iter()
-        .any(|node| node.kind == NodeKind::Rule("Declaration"))
+        .any(|node| node.kind == NodeKind::Rule(Rule::Declaration))
     {
         return Err(ParseError::new(
             "script-body fragment cannot contain declarations",
@@ -179,7 +180,7 @@ pub fn parse_script_body(source: &str) -> Result<SyntaxNode> {
     sequence
         .children
         .into_iter()
-        .find(|node| node.kind == NodeKind::Rule("ScriptBody"))
+        .find(|node| node.kind == NodeKind::Rule(Rule::ScriptBody))
         .ok_or_else(|| {
             ParseError::new(
                 "script-body fragment requires an executable expression",
@@ -195,7 +196,7 @@ mod entry_test;
 fn expand_patterns(source: &str, node: &mut SyntaxNode) -> Result<()> {
     let mut pending = vec![node];
     while let Some(node) = pending.pop() {
-        if node.kind == NodeKind::Rule("RefutablePrefix") {
+        if node.kind == NodeKind::Rule(Rule::RefutablePrefix) {
             let fragment = source.get(node.start..node.end).ok_or_else(|| {
                 ParseError::new("invalid refutable prefix span", node.start, node.end)
             })?;

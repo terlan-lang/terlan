@@ -1,6 +1,6 @@
 use super::*;
 
-fn count(node: &SyntaxNode, name: &str) -> usize {
+fn count(node: &SyntaxNode, name: Rule<'_>) -> usize {
     usize::from(matches!(node.kind, NodeKind::Rule(rule) if rule == name))
         + node
             .children
@@ -13,11 +13,11 @@ fn count(node: &SyntaxNode, name: &str) -> usize {
 fn full_source_distinguishes_declarations_from_the_script_tail() {
     let source = "import std.io.Console.{println}. increment(value: Int): Int -> value + 1. answer = increment(41); println(answer). // end";
     let tree = parse_source(source).unwrap();
-    assert_eq!(tree.kind, NodeKind::Rule("SyntaxSpec"));
+    assert_eq!(tree.kind, NodeKind::Rule(Rule::SyntaxSpec));
     assert_eq!(tree.end, source.len());
-    assert_eq!(count(&tree, "Declaration"), 2);
-    assert_eq!(count(&tree, "ScriptBody"), 1);
-    assert_eq!(count(&tree, "ScriptBinding"), 1);
+    assert_eq!(count(&tree, Rule::Declaration), 2);
+    assert_eq!(count(&tree, Rule::ScriptBody), 1);
+    assert_eq!(count(&tree, Rule::ScriptBinding), 1);
 }
 
 #[test]
@@ -50,10 +50,10 @@ fn fragment_entries_do_not_require_eof_markers_or_reserve_contextual_names() {
         parse_type(source).unwrap_or_else(|error| panic!("{source}: {error}"));
     }
     let script = parse_script_body("answer = 40 + 2; answer.").unwrap();
-    assert_eq!(count(&script, "ScriptBinding"), 1);
+    assert_eq!(count(&script, Rule::ScriptBinding), 1);
     let expression = parse_expression("value <- read(); value").unwrap();
-    assert_eq!(count(&expression, "RefutablePrefix"), 1);
-    assert_eq!(count(&expression, "Pattern"), 1);
+    assert_eq!(count(&expression, Rule::RefutablePrefix), 1);
+    assert_eq!(count(&expression, Rule::Pattern), 1);
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn script_body_uses_complete_source_grammar_with_fragment_policy() {
         "answer = 42; answer.",
     ] {
         let tree = parse_script_body(source).unwrap_or_else(|error| panic!("{source}: {error}"));
-        assert_eq!(tree.kind, NodeKind::Rule("ScriptBody"));
+        assert_eq!(tree.kind, NodeKind::Rule(Rule::ScriptBody));
     }
 }
 
@@ -85,8 +85,8 @@ fn script_body_uses_complete_source_grammar_with_fragment_policy() {
 fn contextual_configuration_names_preserve_full_script_casts() {
     for source in ["machine as Int.", "static as [Int]."] {
         let tree = parse_source(source).unwrap_or_else(|error| panic!("{source}: {error}"));
-        assert_eq!(count(&tree, "ScriptBody"), 1);
-        assert_eq!(count(&tree, "Declaration"), 0);
+        assert_eq!(count(&tree, Rule::ScriptBody), 1);
+        assert_eq!(count(&tree, Rule::Declaration), 0);
     }
 }
 
@@ -94,7 +94,7 @@ fn contextual_configuration_names_preserve_full_script_casts() {
 fn metadata_mode_is_internal_and_preserves_opaque_configuration_bodies() {
     let source = "{ active: true; list: [one, two,]; map: {key: 1,}; }";
     let metadata = parse_metadata(source).unwrap();
-    assert_eq!(metadata.kind, NodeKind::Rule("MetadataBlock"));
+    assert_eq!(metadata.kind, NodeKind::Rule(Rule::MetadataBlock));
     assert_eq!(metadata.end, source.len());
     assert!(
         parse_source(source).is_err(),
@@ -104,8 +104,8 @@ fn metadata_mode_is_internal_and_preserves_opaque_configuration_bodies() {
     assert!(parse_metadata("{} trailing").is_err());
     let source = "target vm { arbitrary => payload { nested } }.";
     let tree = parse_source(source).unwrap();
-    assert_eq!(count(&tree, "ConfigRawBlock"), 1);
-    assert_eq!(count(&tree, "MetadataBlock"), 0);
+    assert_eq!(count(&tree, Rule::ConfigRawBlock), 1);
+    assert_eq!(count(&tree, Rule::MetadataBlock), 0);
 }
 
 #[test]
@@ -240,10 +240,10 @@ fn sql_type_diagnostics_preserve_the_embedded_context() {
 #[test]
 fn shared_fragment_entries_preserve_trivia_and_eof_spans() {
     type Parse = fn(&str) -> Result<SyntaxNode>;
-    let entries: [(&str, &str, Parse); 3] = [
-        ("Expr", "value", parse_expression),
-        ("Pattern", "Some(value)", parse_pattern),
-        ("TypeExpr", "List[Int]", parse_type),
+    let entries: [(Rule<'static>, &str, Parse); 3] = [
+        (Rule::Expr, "value", parse_expression),
+        (Rule::Pattern, "Some(value)", parse_pattern),
+        (Rule::TypeExpr, "List[Int]", parse_type),
     ];
     for (rule, fragment, parse) in entries {
         let source = format!("  {fragment} /* trailing é */");

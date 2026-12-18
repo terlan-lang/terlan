@@ -6,8 +6,9 @@ use crate::canonical_program_fixture::{
     scanner_tokens::{Token, LEXICAL_RULES, TERMINALS},
 };
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
+use terlan_grammar::Rule;
 
-fn find<'a>(node: &'a SyntaxNode, rule: &str) -> Option<&'a SyntaxNode> {
+fn find<'a>(node: &'a SyntaxNode, rule: Rule<'_>) -> Option<&'a SyntaxNode> {
     if matches!(node.kind, NodeKind::Rule(name) if name == rule) {
         return Some(node);
     }
@@ -64,15 +65,15 @@ fn full_generated_program_preserves_declarations_and_spans() {
     tokens.insert(5, Ok((start, marker, start)));
     tokens.push(eof(source));
     let tree = SyntaxSpecParser::new().parse(tokens.clone()).unwrap();
-    assert_eq!(tree.kind, NodeKind::Rule("SyntaxSpec"));
-    assert_eq!(count(&tree, "Declaration"), 2);
+    assert_eq!(tree.kind, NodeKind::Rule(Rule::SyntaxSpec));
+    assert_eq!(count(&tree, Rule::Declaration), 2);
     assert_eq!((tree.start, tree.end), (0, source.len()));
-    let function = find(&tree, "TypedFunction").unwrap();
+    let function = find(&tree, Rule::TypedFunction).unwrap();
     assert_eq!(
         &source[function.start..function.end],
         "identity(value: Value): Value -> value"
     );
-    assert!(find(function, "FixedParam").is_some());
+    assert!(find(function, Rule::FixedParam).is_some());
     tokens.remove(tokens.len() - 2).unwrap(); // Remove the declaration period, retaining EOF.
     assert!(SyntaxSpecParser::new().parse(tokens).is_err());
 }
@@ -125,7 +126,7 @@ fn eof(source: &str) -> Result<(usize, Token, usize), String> {
     Ok((source.len(), token, source.len()))
 }
 
-fn count(node: &SyntaxNode, name: &str) -> usize {
+fn count(node: &SyntaxNode, name: Rule<'_>) -> usize {
     usize::from(matches!(node.kind, NodeKind::Rule(rule) if rule == name))
         + node
             .children
@@ -145,8 +146,8 @@ fn generated_program_accepts_real_lexer_tokens_and_preserves_byte_spans() {
         let tree = SyntaxSpecParser::new()
             .parse(source_tokens(source).unwrap())
             .unwrap_or_else(|error| panic!("{source}: {error:?}"));
-        assert_eq!(tree.kind, NodeKind::Rule("SyntaxSpec"));
-        let function = find(&tree, "TypedFunction").unwrap();
+        assert_eq!(tree.kind, NodeKind::Rule(Rule::SyntaxSpec));
+        let function = find(&tree, Rule::TypedFunction).unwrap();
         assert!(source[function.start..function.end].starts_with("identity("));
         assert_eq!(tree.end, source.len());
     }
@@ -195,14 +196,18 @@ fn generated_program_matches_real_source_declaration_corpus() {
 #[test]
 fn collapsed_source_payloads_preserve_exact_byte_extents() {
     for (body, rule, expected) in [
-        ("markup{ λ {nested} \\} }", "RawText", " λ {nested} \\} "),
-        ("markup{}", "RawText", ""),
+        (
+            "markup{ λ {nested} \\} }",
+            Rule::RawText,
+            " λ {nested} \\} ",
+        ),
+        ("markup{}", Rule::RawText, ""),
         (
             "sql[Row]{select $$ } ${ignored} $$, ${value}}",
-            "SqlRawText",
+            Rule::SqlRawText,
             "select $$ } ${ignored} $$, ${value}",
         ),
-        ("[x | x <- values]", "RefutablePrefix", "x <-"),
+        ("[x | x <- values]", Rule::RefutablePrefix, "x <-"),
     ] {
         let source = format!("module sample.Main. probe(): Value -> {body}.");
         let tree = SyntaxSpecParser::new()
@@ -309,13 +314,13 @@ fn bodyless_intrinsic_receiver_declaration_has_no_dummy_expression() {
     let tree = SyntaxSpecParser::new()
         .parse(source_tokens(source).unwrap())
         .unwrap();
-    let method = find(&tree, "MethodFunction").unwrap();
+    let method = find(&tree, Rule::MethodFunction).unwrap();
     assert_eq!(
         &source[method.start..method.end],
         "iterator(): std.collections.Iterator[T]"
     );
-    assert!(find(method, "FunctionBodyArrow").is_none());
-    assert!(find(method, "Expr").is_none());
+    assert!(find(method, Rule::FunctionBodyArrow).is_none());
+    assert!(find(method, Rule::Expr).is_none());
 }
 
 #[test]
@@ -388,7 +393,7 @@ fn lowered_ebnf_expressions_preserve_precedence_sequences_and_spans() {
     let tree = SyntaxSpecParser::new()
         .parse(source_tokens(source).unwrap())
         .unwrap();
-    let expression = find(&tree, "Expr").unwrap();
+    let expression = find(&tree, Rule::Expr).unwrap();
     let lowered = lower_expression(source, expression).unwrap();
     assert_eq!(lowered.kind, Kind::Sequence);
     assert_eq!(lowered.children.len(), 2);
@@ -408,7 +413,7 @@ fn lowered_ebnf_expressions_preserve_precedence_sequences_and_spans() {
         let tree = SyntaxSpecParser::new()
             .parse(source_tokens(&source).unwrap())
             .unwrap();
-        let lowered = lower_expression(&source, find(&tree, "Expr").unwrap()).unwrap();
+        let lowered = lower_expression(&source, find(&tree, Rule::Expr).unwrap()).unwrap();
         assert_eq!(lowered.kind, kind);
         assert_eq!(lowered.children.len(), length);
     }
@@ -419,7 +424,12 @@ fn unknown_cst_rules_fail_without_source_reparsing() {
     // A syntactically valid source fragment must not make an unrecognized CST
     // node succeed by falling back to a source parser.
     let source = "f(name = 1)";
-    let node = SyntaxNode::rule("UnknownExpressionRule", 0, source.len(), vec![]);
+    let node = SyntaxNode::rule(
+        Rule::External("UnknownExpressionRule"),
+        0,
+        source.len(),
+        vec![],
+    );
     let error = terlan_syntax_lowering::lower_expression(source, &node).unwrap_err();
     assert_eq!(error.rule, "UnknownExpressionRule");
     assert_eq!((error.start, error.end), (0, source.len()));
@@ -433,7 +443,7 @@ fn lowered_postfix_chains_preserve_receiver_arguments_and_spans() {
         .parse(source_tokens(source).unwrap())
         .unwrap();
     let lowered =
-        terlan_syntax_lowering::lower_expression(source, find(&tree, "Expr").unwrap()).unwrap();
+        terlan_syntax_lowering::lower_expression(source, find(&tree, Rule::Expr).unwrap()).unwrap();
     assert_eq!(lowered.kind, Kind::FieldAccess);
     assert_eq!(lowered.text.as_deref(), Some("#value"));
     assert_eq!(
@@ -460,7 +470,7 @@ fn generic_calls_and_casts_preserve_type_arguments() {
         .parse(source_tokens(source).unwrap())
         .unwrap();
     let node =
-        terlan_syntax_lowering::lower_expression(source, find(&tree, "Expr").unwrap()).unwrap();
+        terlan_syntax_lowering::lower_expression(source, find(&tree, Rule::Expr).unwrap()).unwrap();
     assert_eq!(node.kind, Kind::Cast);
     assert_eq!(node.children[1].kind, Kind::TypeList);
     assert_eq!(node.children[1].children[0].text.as_deref(), Some("Int"));
@@ -481,7 +491,7 @@ fn converted_control_flow_preserves_bindings_guards_and_sequences() {
         .parse(source_tokens(source).unwrap())
         .unwrap();
     let node =
-        terlan_syntax_lowering::lower_expression(source, find(&tree, "Expr").unwrap()).unwrap();
+        terlan_syntax_lowering::lower_expression(source, find(&tree, Rule::Expr).unwrap()).unwrap();
     assert_eq!(node.kind, Kind::Let);
     assert_eq!(node.children[0].kind, Kind::PatternTuple);
     assert_eq!(node.children[0].children[1].text.as_deref(), Some("_"));
@@ -509,7 +519,7 @@ fn typed_lambda_keeps_recognized_type_structure() {
         .parse(source_tokens(source).unwrap())
         .unwrap();
     let node =
-        terlan_syntax_lowering::lower_expression(source, find(&tree, "Expr").unwrap()).unwrap();
+        terlan_syntax_lowering::lower_expression(source, find(&tree, Rule::Expr).unwrap()).unwrap();
     assert_eq!(node.kind, Kind::Lambda);
     let parameter = &node.children[0];
     assert_eq!(parameter.text.as_deref(), Some("items"));
@@ -531,11 +541,11 @@ fn structured_refutable_bindings_preserve_patterns_and_continuations() {
     ] {
         let source = format!("module sample.Main. value(): Int -> {expression}.");
         let tree = terlan_source_parser::parse_source(&source).unwrap();
-        let prefix = find(&tree, "RefutablePrefix").unwrap();
-        assert_eq!(prefix.children[0].kind, NodeKind::Rule("Pattern"));
+        let prefix = find(&tree, Rule::RefutablePrefix).unwrap();
+        assert_eq!(prefix.children[0].kind, NodeKind::Rule(Rule::Pattern));
         assert_eq!(prefix.children[1].kind, NodeKind::Terminal("<-"));
         assert_eq!(&source[prefix.children[1].start..prefix.children[1].end], "<-");
-        let node = terlan_syntax_lowering::lower_expression(&source, find(&tree, "Expr").unwrap()).unwrap();
+        let node = terlan_syntax_lowering::lower_expression(&source, find(&tree, Rule::Expr).unwrap()).unwrap();
         let refutable = if node.kind == Kind::Lambda { node.children.last().unwrap() } else { &node };
         assert_eq!(refutable.kind, Kind::Refutable);
         assert_eq!(refutable.children[0].kind, Kind::Refutable);
@@ -560,7 +570,7 @@ fn clause_binding_continuations_preserve_nested_callback_lambdas() {
             let source = format!("module sample.Main. factory(): Value -> (input) -> {owner} {{ (true) -> {binding} apply[Int](value, (item) -> item); (false) -> None }}.");
             let tree = terlan_source_parser::parse_source(&source)
                 .unwrap_or_else(|error| panic!("{source}: {error:?}"));
-            let expression = find(&tree, "Expr").unwrap();
+            let expression = find(&tree, Rule::Expr).unwrap();
             terlan_syntax_lowering::lower_expression(&source, expression)
                 .unwrap_or_else(|error| panic!("{source}: {error:?}"));
         }
@@ -571,7 +581,7 @@ fn clause_binding_continuations_preserve_nested_callback_lambdas() {
 fn refutable_islands_fail_closed_and_keep_utf8_byte_spans() {
     let source = "module sample.Main. value(): Int -> Atom[\"é\"] <- input; 1.";
     let tree = terlan_source_parser::parse_source(source).unwrap();
-    let prefix = find(&tree, "RefutablePrefix").unwrap();
+    let prefix = find(&tree, Rule::RefutablePrefix).unwrap();
     let pattern = terlan_syntax_lowering::lower_pattern(source, &prefix.children[0]).unwrap();
     assert_eq!(&source[pattern.span.start..pattern.span.end], "Atom[\"é\"]");
     for pattern in ["x + y", "Some(", "x; y"] {
@@ -593,7 +603,7 @@ fn keyed_patterns_and_comprehensions_keep_structured_patterns() {
         "module sample.Main. value(): Value -> [x | Point {#x: Some(x)} <- values, x > 0].";
     let tree = terlan_source_parser::parse_source(source).unwrap();
     let node =
-        terlan_syntax_lowering::lower_expression(source, find(&tree, "Expr").unwrap()).unwrap();
+        terlan_syntax_lowering::lower_expression(source, find(&tree, Rule::Expr).unwrap()).unwrap();
     assert_eq!(node.kind, Kind::ListComprehension);
     assert_eq!(node.children.len(), 3);
     let generator = &node.children[1];
@@ -630,8 +640,9 @@ fn atoms_and_macro_forms_keep_payloads_and_spans() {
     ] {
         let source = format!("module sample.Main. value(): Value -> {expression}.");
         let tree = terlan_source_parser::parse_source(&source).unwrap();
-        let node = terlan_syntax_lowering::lower_expression(&source, find(&tree, "Expr").unwrap())
-            .unwrap();
+        let node =
+            terlan_syntax_lowering::lower_expression(&source, find(&tree, Rule::Expr).unwrap())
+                .unwrap();
         assert_eq!(node.kind, kind);
         assert_eq!(node.text.as_deref(), text);
         assert_eq!(&source[node.span.start..node.span.end], expression);
@@ -721,7 +732,7 @@ fn long_let_sequence_converts_without_recursive_continuations() {
             .parse(source_tokens(&source).unwrap())
             .unwrap();
         let lowered =
-            terlan_syntax_lowering::lower_expression(&source, find(&tree, "Expr").unwrap())
+            terlan_syntax_lowering::lower_expression(&source, find(&tree, Rule::Expr).unwrap())
                 .unwrap();
         let mut node = &lowered;
         for (index, start) in starts.into_iter().enumerate() {

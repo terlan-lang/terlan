@@ -2,6 +2,7 @@
 //! Recognition belongs entirely to the generated parser. Unsupported conversion
 //! is an explicit error; this crate never reparses source or invokes a fallback.
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
+use terlan_grammar::Rule;
 use terlan_syntax_types::lalrpop_syntax::{
     LalrpopPostfixSyntax as Postfix, LalrpopSyntaxNode as Output, LalrpopSyntaxNodeKind as Kind,
 };
@@ -26,7 +27,7 @@ pub use types::lower_type;
 
 type Result<T> = std::result::Result<T, LoweringError>;
 
-fn rule(node: &SyntaxNode) -> Option<&str> {
+fn rule(node: &SyntaxNode) -> Option<Rule<'static>> {
     match node.kind {
         NodeKind::Rule(name) => Some(name),
         _ => None,
@@ -35,7 +36,7 @@ fn rule(node: &SyntaxNode) -> Option<&str> {
 
 fn error(node: &SyntaxNode, message: &str) -> LoweringError {
     LoweringError {
-        rule: rule(node).unwrap_or("terminal").into(),
+        rule: rule(node).map(Rule::as_str).unwrap_or("terminal").into(),
         start: node.start,
         end: node.end,
         message: message.into(),
@@ -104,7 +105,7 @@ fn lower_let_chain(source: &str, mut node: &SyntaxNode) -> Result<Output> {
         }
         if !matches!(
             rule(node),
-            Some("LetExpr" | "LambdaLetExpr" | "ListLambdaLetExpr")
+            Some(Rule::LetExpr | Rule::LambdaLetExpr | Rule::ListLambdaLetExpr)
         ) {
             break;
         }
@@ -135,20 +136,20 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
     }
     spelling(source, node)?;
     match rule(node) {
-        Some("BinaryLayout") => binary_layout(source, node),
+        Some(Rule::BinaryLayout) => binary_layout(source, node),
         Some(
-            "RefutableExpr"
-            | "LambdaRefutableExpr"
-            | "ListLambdaRefutableExpr"
-            | "RefutableBinding"
-            | "Generator",
+            Rule::RefutableExpr
+            | Rule::LambdaRefutableExpr
+            | Rule::ListLambdaRefutableExpr
+            | Rule::RefutableBinding
+            | Rule::Generator,
         ) => {
             let values = rules(node)
-                .filter(|child| rule(child) != Some("ClosingSemicolon"))
+                .filter(|child| rule(child) != Some(Rule::ClosingSemicolon))
                 .map(|child| {
-                    if rule(child) == Some("RefutablePrefix") {
+                    if rule(child) == Some(Rule::RefutablePrefix) {
                         let pattern = rules(child)
-                            .find(|item| rule(item) == Some("Pattern"))
+                            .find(|item| rule(item) == Some(Rule::Pattern))
                             .ok_or_else(|| {
                                 error(child, "refutable pattern island has not been recognized")
                             })?;
@@ -160,7 +161,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 .collect::<Result<_>>()?;
             Ok(branch(
                 node,
-                if rule(node) == Some("Generator") {
+                if rule(node) == Some(Rule::Generator) {
                     Kind::Generator
                 } else {
                     Kind::Refutable
@@ -169,7 +170,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("CallArg") => {
+        Some(Rule::CallArg) => {
             let children = rules(node).collect::<Vec<_>>();
             match children.as_slice() {
                 [value] => lower_expression(source, value),
@@ -187,19 +188,19 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 _ => Err(error(node, "invalid call argument structure")),
             }
         }
-        Some("TryExpr") => {
+        Some(Rule::TryExpr) => {
             let mut values = Vec::new();
             let mut of_count = 0;
             let mut catch_count = 0;
             let mut has_after = false;
             for child in &node.children {
                 match rule(child) {
-                    Some("ClosingSemicolon") => {}
-                    Some("Clause") => {
+                    Some(Rule::ClosingSemicolon) => {}
+                    Some(Rule::Clause) => {
                         of_count += 1;
                         values.push(lower_expression(source, child)?);
                     }
-                    Some("CatchClause") => {
+                    Some(Rule::CatchClause) => {
                         catch_count += 1;
                         values.push(lower_expression(source, child)?);
                     }
@@ -220,7 +221,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("IndexAssignExpr" | "ListLambdaIndexAssignExpr") => {
+        Some(Rule::IndexAssignExpr | Rule::ListLambdaIndexAssignExpr) => {
             let mut children = rules(node);
             let primary = children
                 .next()
@@ -234,7 +235,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 if parts.len() != 2 {
                     return Err(error(tail, "invalid indexed assignment"));
                 }
-                if rule(parts[0]) == Some("IndexSuffix") {
+                if rule(parts[0]) == Some(Rule::IndexSuffix) {
                     value = Output::apply_postfix(value, vec![lower_suffix(source, parts[0])?]);
                     let right = lower_expression(source, parts[1])?;
                     return Ok(Output::branch(
@@ -252,12 +253,12 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 tail = parts[1];
             }
         }
-        Some("LambdaExpr" | "ListLambdaExpr") => {
+        Some(Rule::LambdaExpr | Rule::ListLambdaExpr) => {
             let mut values = Vec::new();
             for child in rules(node) {
                 match rule(child) {
-                    Some("LambdaOpen") => {}
-                    Some("LambdaParameterList") => {
+                    Some(Rule::LambdaOpen) => {}
+                    Some(Rule::LambdaParameterList) => {
                         for param in rules(child) {
                             let children = rules(param).collect::<Vec<_>>();
                             match children.as_slice() {
@@ -285,7 +286,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                             }
                         }
                     }
-                    Some("LambdaBody" | "ListLambdaBody") => {
+                    Some(Rule::LambdaBody | Rule::ListLambdaBody) => {
                         values.push(lower_expression(source, child)?)
                     }
                     _ => return Err(error(child, "unsupported lambda structure")),
@@ -293,21 +294,21 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             }
             Ok(branch(node, Kind::Lambda, None, values))
         }
-        Some("QuoteExpr" | "ListLambdaQuoteExpr") => Ok(branch(
+        Some(Rule::QuoteExpr | Rule::ListLambdaQuoteExpr) => Ok(branch(
             node,
             Kind::Quote,
             None,
             vec![transparent(source, node)?],
         )),
-        Some("KeyedContainerExpr" | "NominalKeyedExpr") => {
-            let nominal = rule(node) == Some("NominalKeyedExpr");
+        Some(Rule::KeyedContainerExpr | Rule::NominalKeyedExpr) => {
+            let nominal = rule(node) == Some(Rule::NominalKeyedExpr);
             let mut name = None;
             let mut fields = Vec::new();
             for child in rules(node) {
                 match rule(child) {
-                    Some("TypeName") => name = Some(spelling(source, child)?.into()),
-                    Some("NominalKeyedOpen") => {}
-                    Some("KeyedField") => fields.push(lower_expression(source, child)?),
+                    Some(Rule::TypeName) => name = Some(spelling(source, child)?.into()),
+                    Some(Rule::NominalKeyedOpen) => {}
+                    Some(Rule::KeyedField) => fields.push(lower_expression(source, child)?),
                     _ => return Err(error(child, "unexpected keyed container child")),
                 }
             }
@@ -322,7 +323,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 fields,
             ))
         }
-        Some("KeyedField") => {
+        Some(Rule::KeyedField) => {
             let children = rules(node).collect::<Vec<_>>();
             if children.len() != 2 {
                 return Err(error(node, "invalid keyed field"));
@@ -342,7 +343,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 vec![lower_expression(source, children[1])?],
             ))
         }
-        Some("ConsListExpr") => Ok(branch(
+        Some(Rule::ConsListExpr) => Ok(branch(
             node,
             Kind::ListCons,
             None,
@@ -350,17 +351,22 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 .map(|child| lower_expression(source, child))
                 .collect::<Result<_>>()?,
         )),
-        Some("LetExpr" | "LambdaLetExpr" | "ListLambdaLetExpr") => lower_let_chain(source, node),
-        Some("CaseExpr" | "IfExpr") => {
+        Some(Rule::LetExpr | Rule::LambdaLetExpr | Rule::ListLambdaLetExpr) => {
+            lower_let_chain(source, node)
+        }
+        Some(Rule::CaseExpr | Rule::IfExpr) => {
             let children = rules(node)
                 .filter(|child| {
-                    !matches!(rule(child), Some("ClosingSemicolon" | "IfClauseSemicolon"))
+                    !matches!(
+                        rule(child),
+                        Some(Rule::ClosingSemicolon | Rule::IfClauseSemicolon)
+                    )
                 })
                 .map(|child| lower_expression(source, child))
                 .collect::<Result<_>>()?;
             Ok(branch(
                 node,
-                if rule(node) == Some("CaseExpr") {
+                if rule(node) == Some(Rule::CaseExpr) {
                     Kind::Case
                 } else {
                     Kind::If
@@ -369,7 +375,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 children,
             ))
         }
-        Some("Clause" | "CatchClause") => {
+        Some(Rule::Clause | Rule::CatchClause) => {
             let mut children = rules(node);
             let patterns = children
                 .next()
@@ -390,7 +396,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("IfClause") => {
+        Some(Rule::IfClause) => {
             let mut values = Vec::new();
             for child in &node.children {
                 if child.kind == NodeKind::Terminal("_") {
@@ -401,10 +407,10 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             }
             Ok(branch(node, Kind::Clause, Some("if".into()), values))
         }
-        Some("Int") => leaf(source, node, Kind::Int),
-        Some("Float") => leaf(source, node, Kind::Float),
-        Some("StringLiteral") => leaf(source, node, Kind::String),
-        Some("AtomLiteralExpr") => {
+        Some(Rule::Int) => leaf(source, node, Kind::Int),
+        Some(Rule::Float) => leaf(source, node, Kind::Float),
+        Some(Rule::StringLiteral) => leaf(source, node, Kind::String),
+        Some(Rule::AtomLiteralExpr) => {
             let value = rules(node)
                 .next()
                 .ok_or_else(|| error(node, "missing atom spelling"))?;
@@ -415,7 +421,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 vec![],
             ))
         }
-        Some("MacroExpr") => {
+        Some(Rule::MacroExpr) => {
             let name = rules(node)
                 .next()
                 .ok_or_else(|| error(node, "missing macro name"))?;
@@ -426,16 +432,16 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 vec![],
             ))
         }
-        Some("UnquoteExpr") => Ok(branch(
+        Some(Rule::UnquoteExpr) => Ok(branch(
             node,
             Kind::Unquote,
             None,
             vec![transparent(source, node)?],
         )),
-        Some("RawMacroExpr") => leaf(source, node, Kind::RawMacro),
-        Some("HtmlBlockExpr") => Ok(branch(node, Kind::RawMacro, Some("html".into()), vec![])),
-        Some("ComprehensionQualifier" | "ComprehensionFilter") => transparent(source, node),
-        Some("ListGeneratorExpr") => Ok(branch(
+        Some(Rule::RawMacroExpr) => leaf(source, node, Kind::RawMacro),
+        Some(Rule::HtmlBlockExpr) => Ok(branch(node, Kind::RawMacro, Some("html".into()), vec![])),
+        Some(Rule::ComprehensionQualifier | Rule::ComprehensionFilter) => transparent(source, node),
+        Some(Rule::ListGeneratorExpr) => Ok(branch(
             node,
             Kind::ListComprehension,
             None,
@@ -443,20 +449,20 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 .map(|child| lower_expression(source, child))
                 .collect::<Result<_>>()?,
         )),
-        Some("Binding" | "UpperIdent" | "LocalName" | "ConfigBool") => {
+        Some(Rule::Binding | Rule::UpperIdent | Rule::LocalName | Rule::ConfigBool) => {
             leaf(source, node, Kind::Binding)
         }
         Some(
-            "AssignmentExpr"
-            | "AssignExpr"
-            | "LambdaLeadingBody"
-            | "LambdaBody"
-            | "ListLambdaLeadingBody"
-            | "ListLambdaBody",
+            Rule::AssignmentExpr
+            | Rule::AssignExpr
+            | Rule::LambdaLeadingBody
+            | Rule::LambdaBody
+            | Rule::ListLambdaLeadingBody
+            | Rule::ListLambdaBody,
         ) => transparent(source, node),
-        Some("Expr" | "LambdaConstructorBody" | "ListLambdaConstructorBody") => {
+        Some(Rule::Expr | Rule::LambdaConstructorBody | Rule::ListLambdaConstructorBody) => {
             let children = rules(node)
-                .filter(|child| !matches!(rule(child), Some("LambdaSequenceSemicolon")))
+                .filter(|child| !matches!(rule(child), Some(Rule::LambdaSequenceSemicolon)))
                 .map(|child| lower_expression(source, child))
                 .collect::<Result<Vec<_>>>()?;
             match children.len() {
@@ -465,7 +471,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 _ => Ok(branch(node, Kind::Sequence, None, children)),
             }
         }
-        Some("PrimaryExpr") => {
+        Some(Rule::PrimaryExpr) => {
             let value = transparent(source, node)?;
             if node
                 .children
@@ -477,10 +483,10 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 Ok(value)
             }
         }
-        Some("TupleExpr" | "ArrayExpr" | "ListExpr") => {
+        Some(Rule::TupleExpr | Rule::ArrayExpr | Rule::ListExpr) => {
             let kind = match rule(node) {
-                Some("TupleExpr") => Kind::Tuple,
-                Some("ArrayExpr") => Kind::Array,
+                Some(Rule::TupleExpr) => Kind::Tuple,
+                Some(Rule::ArrayExpr) => Kind::Array,
                 _ => Kind::List,
             };
             let children = rules(node)
@@ -488,12 +494,12 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 .collect::<Result<_>>()?;
             Ok(branch(node, kind, None, children))
         }
-        Some("UnaryExpr") => {
+        Some(Rule::UnaryExpr) => {
             let children = rules(node).collect::<Vec<_>>();
             if children.len() == 1 {
                 return lower_expression(source, children[0]);
             }
-            if children.len() != 2 || rule(children[0]) != Some("UnaryOp") {
+            if children.len() != 2 || rule(children[0]) != Some(Rule::UnaryOp) {
                 return Err(error(node, "invalid unary expression"));
             }
             Ok(branch(
@@ -504,9 +510,18 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             ))
         }
         Some(
-            "OrExpr" | "AndExpr" | "CmpExpr" | "BitOrExpr" | "BitXorExpr" | "BitAndExpr"
-            | "ShiftExpr" | "AddExpr" | "MulExpr" | "ListElementOrExpr" | "ListElementAndExpr"
-            | "ListElementCmpExpr",
+            Rule::OrExpr
+            | Rule::AndExpr
+            | Rule::CmpExpr
+            | Rule::BitOrExpr
+            | Rule::BitXorExpr
+            | Rule::BitAndExpr
+            | Rule::ShiftExpr
+            | Rule::AddExpr
+            | Rule::MulExpr
+            | Rule::ListElementOrExpr
+            | Rule::ListElementAndExpr
+            | Rule::ListElementCmpExpr,
         ) => {
             let mut children = node.children.iter();
             let first = children
@@ -528,7 +543,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             }
             Ok(value)
         }
-        Some("ConstructorChainExpr" | "ListElementExpr" | "ListElementChain") => {
+        Some(Rule::ConstructorChainExpr | Rule::ListElementExpr | Rule::ListElementChain) => {
             let mut values = rules(node)
                 .map(|child| lower_expression(source, child))
                 .collect::<Result<Vec<_>>>()?;
@@ -547,7 +562,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("ListElementBitwiseExpr") => {
+        Some(Rule::ListElementBitwiseExpr) => {
             let mut children = node.children.iter();
             let first = children
                 .next()
@@ -565,7 +580,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             }
             Ok(Output::fold_bitwise(left, tail))
         }
-        Some("CastExpr") => {
+        Some(Rule::CastExpr) => {
             let mut children = rules(node);
             let first = children
                 .next()
@@ -583,7 +598,7 @@ pub fn lower_expression(source: &str, mut node: &SyntaxNode) -> Result<Output> {
             }
             Ok(value)
         }
-        Some("PostfixExpr") => {
+        Some(Rule::PostfixExpr) => {
             let mut children = rules(node);
             let primary = children
                 .next()
@@ -621,15 +636,15 @@ fn lower_postfix(source: &str, tail: &SyntaxNode, suffixes: &mut Vec<Postfix>) -
 fn lower_suffix(source: &str, suffix: &SyntaxNode) -> Result<Postfix> {
     let end = suffix.end;
     Ok(match rule(suffix) {
-        Some("SqlSuffix") => {
+        Some(Rule::SqlSuffix) => {
             let query = rules(suffix)
-                .find(|node| rule(node) == Some("TypedSqlExpr"))
+                .find(|node| rule(node) == Some(Rule::TypedSqlExpr))
                 .ok_or_else(|| error(suffix, "missing SQL block"))?;
             Postfix::Sql(leaf(source, query, Kind::RawMacro)?)
         }
-        Some("FieldSuffix") => {
+        Some(Rule::FieldSuffix) => {
             let name = rules(suffix)
-                .find(|child| rule(child) == Some("NameRef"))
+                .find(|child| rule(child) == Some(Rule::NameRef))
                 .ok_or_else(|| error(suffix, "missing field name"))?;
             let private = suffix
                 .children
@@ -644,7 +659,7 @@ fn lower_suffix(source: &str, suffix: &SyntaxNode) -> Result<Postfix> {
                 end,
             }
         }
-        Some("IndexSuffix") => {
+        Some(Rule::IndexSuffix) => {
             let index = rules(suffix)
                 .next()
                 .ok_or_else(|| error(suffix, "missing index"))?;
@@ -653,21 +668,23 @@ fn lower_suffix(source: &str, suffix: &SyntaxNode) -> Result<Postfix> {
                 end,
             }
         }
-        Some("FunCallSuffix") => {
+        Some(Rule::FunCallSuffix) => {
             let mut args = Vec::new();
             let mut type_args = None;
             for child in rules(suffix) {
                 match rule(child) {
-                    Some("GenericCallTypeArgs") => {
+                    Some(Rule::GenericCallTypeArgs) => {
                         let mut values = Vec::new();
-                        for list in rules(child).filter(|item| rule(item) == Some("TypeExprList")) {
+                        for list in
+                            rules(child).filter(|item| rule(item) == Some(Rule::TypeExprList))
+                        {
                             for arg in rules(list) {
                                 values.push(lower_type(source, arg)?);
                             }
                         }
                         type_args = Some(values);
                     }
-                    Some("CallArgList") => {
+                    Some(Rule::CallArgList) => {
                         for arg in rules(child) {
                             args.push(lower_expression(source, arg)?);
                         }
@@ -690,7 +707,7 @@ fn lower_suffix(source: &str, suffix: &SyntaxNode) -> Result<Postfix> {
 
 fn transparent_expression_child(node: &SyntaxNode) -> Option<&SyntaxNode> {
     match rule(node)? {
-        "PrimaryExpr"
+        Rule::PrimaryExpr
             if node
                 .children
                 .first()
@@ -698,43 +715,43 @@ fn transparent_expression_child(node: &SyntaxNode) -> Option<&SyntaxNode> {
         {
             None
         }
-        "PostfixExpr" => {
+        Rule::PostfixExpr => {
             let mut children = rules(node);
             let primary = children.next()?;
             let tail = children.next()?;
             (tail.children.is_empty() && children.next().is_none()).then_some(primary)
         }
-        "AssignmentExpr"
-        | "AssignExpr"
-        | "LambdaLeadingBody"
-        | "ListLambdaLeadingBody"
-        | "ListLambdaBody"
-        | "ListLambdaConstructorBody"
-        | "ListElementChain"
-        | "LambdaBody"
-        | "Expr"
-        | "LambdaConstructorBody"
-        | "PrimaryExpr"
-        | "UnaryExpr"
-        | "ConstructorChainExpr"
-        | "ListElementExpr"
-        | "OrExpr"
-        | "AndExpr"
-        | "CmpExpr"
-        | "BitOrExpr"
-        | "BitXorExpr"
-        | "BitAndExpr"
-        | "ShiftExpr"
-        | "AddExpr"
-        | "MulExpr"
-        | "ListElementOrExpr"
-        | "ListElementAndExpr"
-        | "ListElementCmpExpr"
-        | "ListElementBitwiseExpr"
-        | "CastExpr"
-        | "ComprehensionQualifier"
-        | "ComprehensionFilter"
-        | "CallArg" => {
+        Rule::AssignmentExpr
+        | Rule::AssignExpr
+        | Rule::LambdaLeadingBody
+        | Rule::ListLambdaLeadingBody
+        | Rule::ListLambdaBody
+        | Rule::ListLambdaConstructorBody
+        | Rule::ListElementChain
+        | Rule::LambdaBody
+        | Rule::Expr
+        | Rule::LambdaConstructorBody
+        | Rule::PrimaryExpr
+        | Rule::UnaryExpr
+        | Rule::ConstructorChainExpr
+        | Rule::ListElementExpr
+        | Rule::OrExpr
+        | Rule::AndExpr
+        | Rule::CmpExpr
+        | Rule::BitOrExpr
+        | Rule::BitXorExpr
+        | Rule::BitAndExpr
+        | Rule::ShiftExpr
+        | Rule::AddExpr
+        | Rule::MulExpr
+        | Rule::ListElementOrExpr
+        | Rule::ListElementAndExpr
+        | Rule::ListElementCmpExpr
+        | Rule::ListElementBitwiseExpr
+        | Rule::CastExpr
+        | Rule::ComprehensionQualifier
+        | Rule::ComprehensionFilter
+        | Rule::CallArg => {
             let mut children = rules(node);
             let child = children.next()?;
             children.next().is_none().then_some(child)
@@ -745,18 +762,18 @@ fn transparent_expression_child(node: &SyntaxNode) -> Option<&SyntaxNode> {
 
 fn binary_layout(source: &str, node: &SyntaxNode) -> Result<Output> {
     let names = rules(node)
-        .filter(|part| rule(part) == Some("NameRef"))
+        .filter(|part| rule(part) == Some(Rule::NameRef))
         .collect::<Vec<_>>();
     if names.len() != 1 {
         return Err(error(node, "invalid binary layout header"));
     }
     let mut fields = Vec::new();
-    for field in rules(node).filter(|part| rule(part) == Some("BinaryLayoutField")) {
+    for field in rules(node).filter(|part| rule(part) == Some(Rule::BinaryLayoutField)) {
         let key = rules(field)
-            .find(|part| rule(part) == Some("BinaryLayoutKey"))
+            .find(|part| rule(part) == Some(Rule::BinaryLayoutKey))
             .ok_or_else(|| error(field, "missing binary field key"))?;
         let descriptor = rules(field)
-            .find(|part| rule(part) == Some("TypeExpr"))
+            .find(|part| rule(part) == Some(Rule::TypeExpr))
             .ok_or_else(|| error(field, "missing binary field descriptor"))?;
         let descriptor = lower_type(source, descriptor)?;
         fields.push(Output::branch(

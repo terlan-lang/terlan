@@ -1,4 +1,5 @@
 //! Audits real-source semantic conversion independently of module conversion.
+use terlan_grammar::Rule;
 #[cfg(feature = "canonical-program")]
 fn main() {
     use std::collections::BTreeMap;
@@ -9,7 +10,7 @@ fn main() {
         passed: &mut usize,
         failures: &mut BTreeMap<String, (usize, String)>,
     ) {
-        if node.kind == NodeKind::Rule("Expr") {
+        if node.kind == NodeKind::Rule(Rule::Expr) {
             match terlan_syntax_lowering::lower_expression(source, node) {
                 Ok(_) => *passed += 1,
                 Err(error) => {

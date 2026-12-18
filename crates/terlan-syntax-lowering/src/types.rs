@@ -11,13 +11,13 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
             .collect::<Result<Vec<_>>>()
     };
     match rule(node) {
-        Some("TypeExpr" | "ReceiverType" | "TypeLiteral" | "TraitRef") => {
+        Some(Rule::TypeExpr | Rule::ReceiverType | Rule::TypeLiteral | Rule::TraitRef) => {
             let child = children
                 .first()
                 .ok_or_else(|| error(node, "missing type"))?;
             lower_type(source, child)
         }
-        Some("TypePrimary") => {
+        Some(Rule::TypePrimary) => {
             let child = children
                 .first()
                 .ok_or_else(|| error(node, "missing type primary"))?;
@@ -32,17 +32,17 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 Ok(value)
             }
         }
-        Some("TypeArrow" | "TypeUnion") => {
+        Some(Rule::TypeArrow | Rule::TypeUnion) => {
             let mut values = Vec::new();
             for child in &children {
-                if rule(child) != Some("LambdaOpen") {
+                if rule(child) != Some(Rule::LambdaOpen) {
                     values.push(lower_type(source, child)?);
                 }
             }
-            let arrow = rule(node) == Some("TypeArrow")
+            let arrow = rule(node) == Some(Rule::TypeArrow)
                 && children
                     .first()
-                    .is_some_and(|child| rule(child) == Some("LambdaOpen"));
+                    .is_some_and(|child| rule(child) == Some(Rule::LambdaOpen));
             if !arrow && values.len() == 1 {
                 return Ok(values.remove(0));
             }
@@ -57,7 +57,7 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("TypeArgument") => {
+        Some(Rule::TypeArgument) => {
             let mut values = lower_children()?;
             if values.len() == 1 {
                 Ok(values.remove(0))
@@ -70,10 +70,10 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 ))
             }
         }
-        Some("AppliedTypeRef") => {
+        Some(Rule::AppliedTypeRef) => {
             let mut args = Vec::new();
             for child in &children {
-                if rule(child) == Some("TypeArgs") {
+                if rule(child) == Some(Rule::TypeArgs) {
                     for list in rules(child) {
                         for arg in rules(list) {
                             args.push(lower_type(source, arg)?);
@@ -88,17 +88,17 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 args,
             ))
         }
-        Some("NamedType") => {
+        Some(Rule::NamedType) => {
             let fields = children
                 .iter()
                 .skip(1)
                 .map(|child| lower_type(source, child))
                 .collect::<Result<Vec<_>>>()?;
-            let named = rule(children[0]) == Some("TypeName")
+            let named = rule(children[0]) == Some(Rule::TypeName)
                 || children
                     .iter()
                     .skip(1)
-                    .any(|child| rule(child) == Some("TypeKeyedField"));
+                    .any(|child| rule(child) == Some(Rule::TypeKeyedField));
             Ok(branch(
                 node,
                 if named { Kind::TypeTuple } else { Kind::Type },
@@ -110,11 +110,11 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 fields,
             ))
         }
-        Some("CastTypePrimary") => {
+        Some(Rule::CastTypePrimary) => {
             let child = children
                 .first()
                 .ok_or_else(|| error(node, "missing cast type"))?;
-            if rule(child) == Some("CastTypePrimary") {
+            if rule(child) == Some(Rule::CastTypePrimary) {
                 Ok(branch(
                     node,
                     Kind::TypeList,
@@ -136,16 +136,16 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 ))
             }
         }
-        Some("TypeList") => Ok(branch(
+        Some(Rule::TypeList) => Ok(branch(
             node,
             Kind::TypeList,
             Some("list".into()),
             lower_children()?,
         )),
-        Some("TypeTuple") => {
+        Some(Rule::TypeTuple) => {
             let mut values = Vec::new();
             for child in &children {
-                if rule(child) == Some("TypeTupleTail") {
+                if rule(child) == Some(Rule::TypeTupleTail) {
                     for item in rules(child) {
                         values.push(lower_type(source, item)?);
                     }
@@ -155,8 +155,8 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
             }
             Ok(branch(node, Kind::TypeTuple, None, values))
         }
-        Some("TypeKeyedContainer") => Ok(branch(node, Kind::TypeMap, None, lower_children()?)),
-        Some("TypeKeyedField") => {
+        Some(Rule::TypeKeyedContainer) => Ok(branch(node, Kind::TypeMap, None, lower_children()?)),
+        Some(Rule::TypeKeyedField) => {
             if children.len() != 2 {
                 return Err(error(node, "invalid type field"));
             }
@@ -167,25 +167,30 @@ pub fn lower_type(source: &str, node: &SyntaxNode) -> Result<Output> {
                 vec![lower_type(source, children[1])?],
             ))
         }
-        Some("ExistentialType") => Ok(branch(
+        Some(Rule::ExistentialType) => Ok(branch(
             node,
             Kind::TypeExistential,
             Some("exists".into()),
             children
                 .iter()
-                .filter(|child| rule(child) != Some("SelectorDot"))
+                .filter(|child| rule(child) != Some(Rule::SelectorDot))
                 .map(|child| lower_type(source, child))
                 .collect::<Result<_>>()?,
         )),
-        Some("AtomTypeLiteral") => Ok(branch(
+        Some(Rule::AtomTypeLiteral) => Ok(branch(
             node,
             Kind::Type,
             Some(spelling(source, node)?.into()),
             lower_children()?,
         )),
         Some(
-            "TypeVar" | "TypeName" | "TypeRef" | "TypePlaceholder" | "Int" | "Float"
-            | "StringLiteral",
+            Rule::TypeVar
+            | Rule::TypeName
+            | Rule::TypeRef
+            | Rule::TypePlaceholder
+            | Rule::Int
+            | Rule::Float
+            | Rule::StringLiteral,
         ) => leaf(source, node, Kind::Type),
         _ => Err(error(node, "type conversion is not implemented yet")),
     }

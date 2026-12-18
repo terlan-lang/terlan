@@ -870,7 +870,10 @@ pub(super) fn hir_rejects_broken_syntax_contract() {
     let mut contract =
         canonical_terlan_syntax_contract().expect("compile canonical syntax contract");
     contract.entry_rule = Some("Program".to_string());
-    let expr_rule = contract.rule("Expr").expect("Expr rule").clone();
+    let expr_rule = contract
+        .rule(terlan_grammar::Rule::Expr)
+        .expect("Expr rule")
+        .clone();
     let expr_rule_index = contract
         .rules
         .iter()

@@ -2,6 +2,7 @@
 use super::{ParserToken, SyntaxNode, SyntaxSpecParser, Token, TERMINALS};
 use lalrpop_util::ParseError;
 use terlan_grammar::tree::NodeKind;
+use terlan_grammar::Rule;
 
 pub(super) enum Entry {
     Expression,
@@ -16,15 +17,15 @@ pub(super) fn parse(
     let (marker, rule) = match entry {
         Entry::Expression => (
             "@predicate:internal entry marker for expression fragments",
-            "Expr",
+            Rule::Expr,
         ),
         Entry::Pattern => (
             "@predicate:internal entry marker for pattern fragments",
-            "Pattern",
+            Rule::Pattern,
         ),
         Entry::Type => (
             "@predicate:internal entry marker for type fragments",
-            "TypeExpr",
+            Rule::TypeExpr,
         ),
     };
     let token = |name| {

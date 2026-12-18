@@ -8,11 +8,11 @@ pub fn lower_metadata(
     node: &SyntaxNode,
     normalize_integer: impl Fn(&str) -> String,
 ) -> Result<Vec<SyntaxConfigEntryOutput>> {
-    if rule(node) != Some("MetadataBlock") {
+    if rule(node) != Some(Rule::MetadataBlock) {
         return Err(error(node, "expected metadata block"));
     }
     rules(node)
-        .filter(|part| rule(part) == Some("ConfigEntry"))
+        .filter(|part| rule(part) == Some(Rule::ConfigEntry))
         .map(|part| entry(source, part, &normalize_integer))
         .collect()
 }
@@ -23,15 +23,15 @@ fn entry(
     normalize: &impl Fn(&str) -> String,
 ) -> Result<SyntaxConfigEntryOutput> {
     let key = rules(node)
-        .find(|part| rule(part) == Some("ConfigKey"))
+        .find(|part| rule(part) == Some(Rule::ConfigKey))
         .ok_or_else(|| error(node, "missing metadata key"))?;
     let key = rules(key)
-        .filter(|part| rule(part) == Some("ConfigKeyName"))
+        .filter(|part| rule(part) == Some(Rule::ConfigKeyName))
         .map(|part| spelling(source, part).map(str::to_owned))
         .collect::<Result<Vec<_>>>()?
         .join(".");
     let value = rules(node)
-        .find(|part| rule(part) == Some("ConfigValue"))
+        .find(|part| rule(part) == Some(Rule::ConfigValue))
         .ok_or_else(|| error(node, "missing metadata value"))?;
     Ok(SyntaxConfigEntryOutput {
         key,
@@ -49,30 +49,30 @@ fn value_output(
         .next()
         .ok_or_else(|| error(node, "missing metadata value variant"))?;
     Ok(match rule(value) {
-        Some("ConfigBool") => Value::Bool {
+        Some(Rule::ConfigBool) => Value::Bool {
             value: spelling(source, value)? == "true",
         },
-        Some("ConfigSymbol") => Value::Symbol {
+        Some(Rule::ConfigSymbol) => Value::Symbol {
             value: spelling(source, value)?.into(),
         },
-        Some("Int") => Value::Int {
+        Some(Rule::Int) => Value::Int {
             value: normalize(spelling(source, value)?),
         },
-        Some("Float") => Value::Float {
+        Some(Rule::Float) => Value::Float {
             value: spelling(source, value)?.into(),
         },
-        Some("StringLiteral") => Value::String {
+        Some(Rule::StringLiteral) => Value::String {
             value: spelling(source, value)?.into(),
         },
-        Some("ConfigList") => Value::List {
+        Some(Rule::ConfigList) => Value::List {
             values: rules(value)
-                .filter(|part| rule(part) == Some("ConfigValue"))
+                .filter(|part| rule(part) == Some(Rule::ConfigValue))
                 .map(|part| value_output(source, part, normalize))
                 .collect::<Result<_>>()?,
         },
-        Some("ConfigMap") => Value::Map {
+        Some(Rule::ConfigMap) => Value::Map {
             entries: rules(value)
-                .filter(|part| rule(part) == Some("ConfigMapEntry"))
+                .filter(|part| rule(part) == Some(Rule::ConfigMapEntry))
                 .map(|part| entry(source, part, normalize))
                 .collect::<Result<_>>()?,
         },

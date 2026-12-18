@@ -15,9 +15,9 @@ fn parses_simple_rules() {
     .expect("parse ebnf");
 
     assert_eq!(grammar.rules.len(), 3);
-    assert!(grammar.rule("Program").is_some());
+    assert!(grammar.rule(Rule::External("Program")).is_some());
     assert!(matches!(
-        grammar.rule("Declaration").unwrap().expr.kind,
+        grammar.rule(Rule::Declaration).unwrap().expr.kind,
         EbnfGrammarExprKind::Alternation { .. }
     ));
 }
@@ -30,20 +30,15 @@ fn parses_canonical_terlan_ebnf() {
     ))
     .expect("parse canonical Terlan EBNF");
 
-    assert!(grammar.rule("SyntaxSpec").is_some());
-    assert!(grammar.rule("ScriptBody").is_some());
-    assert!(grammar.rule("ScriptBody").is_some());
-    assert!(grammar.rule("ScriptBinding").is_some());
-    assert!(grammar.rule("Declaration").is_some());
-    assert!(grammar.rule("ShapeDecl").is_some());
-    assert!(grammar.rule("StructuralParameterPattern").is_some());
-    assert!(grammar.rule("Expr").is_some());
-    assert!(grammar.rule("StringLiteral").is_some());
+    assert_eq!(grammar.rules.len(), Rule::ALL.len());
+    for (definition, &rule) in grammar.rules.iter().zip(Rule::ALL) {
+        assert_eq!(Rule::from_name(&definition.name), rule);
+        assert_eq!(grammar.rule(rule), Some(definition));
+    }
     assert!(matches!(
-        grammar.rule("LowerIdent").unwrap().expr.kind,
+        grammar.rule(Rule::LowerIdent).unwrap().expr.kind,
         EbnfGrammarExprKind::Sequence { .. }
     ));
-    assert!(grammar.rules.len() > 100);
 }
 
 /// Verifies the public parse entry point returns a grammar contract.
@@ -77,7 +72,9 @@ fn compiles_ebnf_to_spanned_contract() {
     assert_eq!(output.format_version, 1);
     assert_eq!(output.entry_rule, Some("Program".to_string()));
     assert_eq!(output.rules.len(), 2);
-    let program = output.rule("Program").expect("Program rule");
+    let program = output
+        .rule(Rule::External("Program"))
+        .expect("Program rule");
     assert_eq!(program.id, "rule:Program");
     assert_eq!(program.expr.id, "rule:Program/expr");
     assert!(program.span.end > program.span.start);
@@ -169,30 +166,30 @@ impl ContractSummary {
     ///   public syntax contract.
     fn from_contract(contract: &EbnfGrammarContract) -> Self {
         let key_rules = [
-            "SyntaxSpec",
-            "Declaration",
-            "DeclarationCore",
-            "Annotation",
-            "AnnotationBlock",
-            "AnnotationItem",
-            "AnnotationEntry",
-            "AnnotationValue",
-            "AnnotationSchemaDecl",
-            "ShapeDecl",
-            "StructuralParameterPattern",
-            "Expr",
-            "OrExpr",
-            "AndExpr",
-            "PostfixExpr",
-            "PrimaryExpr",
-            "Pattern",
-            "ListPattern",
-            "FunCallSuffix",
-            "FieldSuffix",
-            "RawMacroExpr",
-            "ConfigDecl",
-            "MetadataBlock",
-            "TypeRef",
+            Rule::SyntaxSpec,
+            Rule::Declaration,
+            Rule::DeclarationCore,
+            Rule::Annotation,
+            Rule::AnnotationBlock,
+            Rule::AnnotationItem,
+            Rule::AnnotationEntry,
+            Rule::AnnotationValue,
+            Rule::AnnotationSchemaDecl,
+            Rule::ShapeDecl,
+            Rule::StructuralParameterPattern,
+            Rule::Expr,
+            Rule::OrExpr,
+            Rule::AndExpr,
+            Rule::PostfixExpr,
+            Rule::PrimaryExpr,
+            Rule::Pattern,
+            Rule::ListPattern,
+            Rule::FunCallSuffix,
+            Rule::FieldSuffix,
+            Rule::RawMacroExpr,
+            Rule::ConfigDecl,
+            Rule::MetadataBlock,
+            Rule::TypeRef,
         ]
         .into_iter()
         .map(|name| {

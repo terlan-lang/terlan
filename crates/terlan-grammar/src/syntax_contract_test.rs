@@ -4,31 +4,32 @@ use super::*;
 fn canonical_contract_disambiguates_lists_and_covers_remote_calls() {
     let contract = canonical_terlan_syntax_contract().expect("canonical contract");
     let EbnfGrammarExprKind::Sequence { items } =
-        &contract.rule("ListGeneratorExpr").unwrap().expr.kind
+        &contract.rule(Rule::ListGeneratorExpr).unwrap().expr.kind
     else {
         panic!("comprehension must be a sequence");
     };
     assert!(matches!(
         &items[3].kind,
-        EbnfGrammarExprKind::Nonterminal { name } if name == "Generator"
+        EbnfGrammarExprKind::Nonterminal { name } if name == Rule::Generator.as_str()
     ));
     let EbnfGrammarExprKind::Alternation { items } =
-        &contract.rule("PostfixSuffix").unwrap().expr.kind
+        &contract.rule(Rule::PostfixSuffix).unwrap().expr.kind
     else {
         panic!("reference calls must include remote calls");
     };
     assert!(items.iter().any(|item| matches!(
         &item.kind,
-        EbnfGrammarExprKind::Nonterminal { name } if name == "FieldSuffix"
+        EbnfGrammarExprKind::Nonterminal { name } if name == Rule::FieldSuffix.as_str()
     )));
-    assert!(contract.rule("PatternList1").is_none());
-    let EbnfGrammarExprKind::Sequence { items } = &contract.rule("SyntaxSpec").unwrap().expr.kind
+    assert!(contract.rule(Rule::External("PatternList1")).is_none());
+    let EbnfGrammarExprKind::Sequence { items } =
+        &contract.rule(Rule::SyntaxSpec).unwrap().expr.kind
     else {
         panic!("complete source requires EOF");
     };
     assert!(matches!(
         &items.last().unwrap().kind,
-        EbnfGrammarExprKind::Nonterminal { name } if name == "EOF"
+        EbnfGrammarExprKind::Nonterminal { name } if name == Rule::EOF.as_str()
     ));
 }
 
@@ -37,11 +38,18 @@ fn canonical_contract_compiles_from_embedded_ebnf() {
     let contract = canonical_terlan_syntax_contract().expect("compile canonical syntax contract");
 
     assert_eq!(contract.format_version, 1);
-    assert_eq!(contract.entry_rule.as_deref(), Some("SyntaxSpec"));
-    assert!(contract.rule("Declaration").is_some());
-    assert!(contract.rule("Expr").is_some());
+    assert_eq!(
+        contract.entry_rule.as_deref(),
+        Some(Rule::SyntaxSpec.as_str())
+    );
+    assert!(contract.rule(Rule::Declaration).is_some());
+    assert!(contract.rule(Rule::Expr).is_some());
     assert!(matches!(
-        contract.rule("PrimaryExpr").expect("PrimaryExpr").expr.kind,
+        contract
+            .rule(Rule::PrimaryExpr)
+            .expect("PrimaryExpr")
+            .expr
+            .kind,
         EbnfGrammarExprKind::Alternation { .. }
     ));
 }
@@ -87,7 +95,10 @@ fn validated_canonical_contract_returns_checked_contract() {
     let contract =
         validated_canonical_terlan_syntax_contract().expect("validated canonical syntax contract");
 
-    assert_eq!(contract.entry_rule.as_deref(), Some("SyntaxSpec"));
+    assert_eq!(
+        contract.entry_rule.as_deref(),
+        Some(Rule::SyntaxSpec.as_str())
+    );
 }
 
 #[test]
@@ -102,7 +113,7 @@ fn cached_canonical_contract_returns_stable_contract_reference() {
     let second = cached_canonical_terlan_syntax_contract().expect("cached syntax contract");
 
     assert!(std::ptr::eq(first, second));
-    assert_eq!(first.entry_rule.as_deref(), Some("SyntaxSpec"));
+    assert_eq!(first.entry_rule.as_deref(), Some(Rule::SyntaxSpec.as_str()));
 }
 
 #[test]
@@ -236,7 +247,7 @@ fn validator_rejects_broken_contract() {
     let expr_rule_index = contract
         .rules
         .iter()
-        .position(|rule| rule.name == "Expr")
+        .position(|rule| rule.name == Rule::Expr.as_str())
         .expect("Expr rule index");
     contract.rules[expr_rule_index].expr.kind = EbnfGrammarExprKind::Terminal {
         value: "broken".to_string(),
@@ -256,7 +267,7 @@ fn validator_rejects_unreachable_rules() {
     let mut contract =
         canonical_terlan_syntax_contract().expect("compile canonical syntax contract");
     let mut unused = contract
-        .rule("SourceSequence")
+        .rule(Rule::SourceSequence)
         .expect("SourceSequence rule")
         .clone();
     unused.name = "UnusedSyntax".to_string();

@@ -7,3 +7,6 @@ pub mod span;
 pub mod tree;
 
 pub mod syntax_contract;
+
+mod rule;
+pub use rule::Rule;

@@ -80,7 +80,9 @@ fn shared_syntax_conformance_corpus_matches_contract() {
     let mut failures = Vec::new();
     for case in manifest.cases {
         assert!(
-            grammar.rule(&case.rule).is_some(),
+            grammar
+                .rule(terlan_grammar::Rule::from_name(&case.rule))
+                .is_some(),
             "{}: unknown rule {}",
             case.id,
             case.rule

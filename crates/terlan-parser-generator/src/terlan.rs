@@ -3,15 +3,16 @@
 use crate::{GeneratedParser, GenerationError};
 use std::collections::BTreeSet;
 use terlan_grammar::ebnf::{EbnfGrammarContract, EbnfGrammarExpr, EbnfGrammarExprKind as Kind};
+use terlan_grammar::Rule;
 
 /// Generates the requested Terlan parser entries with built-in lexical and predicate bindings.
 pub fn generate(
     grammar: &EbnfGrammarContract,
-    entries: &[&str],
+    entries: &[Rule<'_>],
 ) -> Result<GeneratedParser, GenerationError> {
     let mut required = BTreeSet::new();
     for entry in entries {
-        if let Some(root) = grammar.rule(entry) {
+        if let Some(root) = grammar.rule(*entry) {
             predicates(
                 grammar,
                 &root.expr,
@@ -52,7 +53,7 @@ pub fn generate(
         grammar,
         entries,
         &bindings,
-        &["LowerIdent", "UpperIdent", "Int", "Float"],
+        &[Rule::LowerIdent, Rule::UpperIdent, Rule::Int, Rule::Float],
     )
 }
 
@@ -64,7 +65,7 @@ fn predicates<'a>(
 ) {
     match &expr.kind {
         Kind::Nonterminal { name } if visited.insert(name) => {
-            if let Some(rule) = grammar.rule(name) {
+            if let Some(rule) = grammar.rule(Rule::from_name(name)) {
                 predicates(grammar, &rule.expr, visited, found);
             }
         }

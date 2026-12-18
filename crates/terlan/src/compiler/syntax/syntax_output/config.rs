@@ -1,6 +1,7 @@
 use super::*;
 use crate::terlan_syntax::span::Span;
 use terlan_grammar::tree::{NodeKind, SyntaxNode};
+use terlan_grammar::Rule;
 pub use terlan_syntax_lowering::{SyntaxConfigEntryOutput, SyntaxConfigValueOutput};
 
 /// Returns whether a preserved raw declaration is a canonical config declaration.
@@ -58,11 +59,11 @@ pub(super) fn parse_config_entries(
             Span::new(span.start + error.span.start, span.start + error.span.end),
         )
     })?;
-    let Some(block) = find(&tree, "ConfigRawBlock") else {
+    let Some(block) = find(&tree, Rule::ConfigRawBlock) else {
         return Ok(Vec::new());
     };
     // Existing metadata semantics apply to lower-case target identifiers.
-    let target = find(&tree, "ConfigIdentifier").expect("config block has a target");
+    let target = find(&tree, Rule::ConfigIdentifier).expect("config block has a target");
     if text[target.start..target.end]
         .chars()
         .next()
@@ -90,7 +91,7 @@ pub(super) fn parse_config_entries(
     })
 }
 
-fn find<'a>(node: &'a SyntaxNode, name: &str) -> Option<&'a SyntaxNode> {
+fn find<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> Option<&'a SyntaxNode> {
     if matches!(node.kind, NodeKind::Rule(rule) if rule == name) {
         return Some(node);
     }

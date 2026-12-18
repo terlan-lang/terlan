@@ -10,6 +10,7 @@ mod lexical;
 pub mod terlan;
 
 use terlan_grammar::ebnf::{EbnfGrammarContract, EbnfGrammarExpr, EbnfGrammarExprKind as Kind};
+use terlan_grammar::Rule;
 
 /// Parser-generation failure identifying the grammar rule and source byte range.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ impl std::error::Error for GenerationError {}
 /// Emits complete LALRPOP source. Entries are EBNF rule names, not productions.
 pub fn generate(
     grammar: &EbnfGrammarContract,
-    entries: &[&str],
+    entries: &[Rule<'_>],
 ) -> Result<String, GenerationError> {
     generate_internal(grammar, entries, None, &[]).map(|result| result.source)
 }
@@ -52,7 +53,7 @@ pub struct GeneratedParser {
 /// Unknown predicates and unused bindings are errors.
 pub fn generate_with_scanner(
     grammar: &EbnfGrammarContract,
-    entries: &[&str],
+    entries: &[Rule<'_>],
     predicates: &[&str],
 ) -> Result<GeneratedParser, GenerationError> {
     generate_internal(grammar, entries, Some(predicates), &[])
@@ -62,19 +63,21 @@ pub fn generate_with_scanner(
 /// expressions are derived from the grammar, not authored in another file.
 pub fn generate_with_lexical_rules(
     grammar: &EbnfGrammarContract,
-    entries: &[&str],
+    entries: &[Rule<'_>],
     predicates: &[&str],
-    lexical_roots: &[&str],
+    lexical_roots: &[Rule<'_>],
 ) -> Result<GeneratedParser, GenerationError> {
     generate_internal(grammar, entries, Some(predicates), lexical_roots)
 }
 
 fn generate_internal(
     grammar: &EbnfGrammarContract,
-    entries: &[&str],
+    entries: &[Rule<'_>],
     predicates: Option<&[&str]>,
-    lexical_roots: &[&str],
+    lexical_roots: &[Rule<'_>],
 ) -> Result<GeneratedParser, GenerationError> {
+    let entries: Vec<_> = entries.iter().map(|entry| entry.as_str()).collect();
+    let lexical_roots: Vec<_> = lexical_roots.iter().map(|root| root.as_str()).collect();
     let mut rules = BTreeMap::new();
     for rule in &grammar.rules {
         if !valid_name(&rule.name) {
@@ -104,8 +107,8 @@ fn generate_internal(
             break;
         }
     }
-    let lexical_patterns = lexical::patterns(&rules, lexical_roots, &nullable)?;
-    let reachable = lexical::parser_rules(&rules, entries, lexical_roots);
+    let lexical_patterns = lexical::patterns(&rules, &lexical_roots, &nullable)?;
+    let reachable = lexical::parser_rules(&rules, &entries, &lexical_roots);
     let mut emitter = Emitter {
         rules: &rules,
         nullable,
@@ -116,7 +119,7 @@ fn generate_internal(
         terminals: BTreeSet::new(),
     };
     let mut output = String::from(
-        "// Generated from EBNF. Do not edit.\nuse terlan_grammar::tree::SyntaxNode;\ngrammar;\n\n",
+        "// Generated from EBNF. Do not edit.\nuse terlan_grammar::tree::SyntaxNode;\nuse terlan_grammar::Rule;\ngrammar;\n\n",
     );
     for rule in &grammar.rules {
         if !lexical_roots.is_empty() && !reachable.contains(rule.name.as_str()) {
@@ -138,12 +141,16 @@ fn generate_internal(
         } else {
             ""
         };
-        if public.is_empty() && inline::lexical_alias(&rule.name, &rules, lexical_roots) {
+        if public.is_empty() && inline::lexical_alias(&rule.name, &rules, &lexical_roots) {
             output.push_str("#[inline]\n");
         }
+        let identity = match Rule::from_name(&rule.name) {
+            Rule::External(name) => format!("Rule::External({})", quoted(name)),
+            known => format!("Rule::{known}"),
+        };
         output.push_str(&format!(
             "{public}{}: SyntaxNode = <start:@L> <children:{helper}> <end:@R> => SyntaxNode::rule({}, start, end, children);\n",
-            rule.name, quoted(&rule.name),
+            rule.name, identity,
         ));
     }
     for helper in emitter.helpers {
@@ -344,17 +351,23 @@ mod tests {
             ("Start ::= \"a\" . Start ::= \"b\" .", "duplicate rule"),
         ] {
             let grammar = compile_ebnf(source).unwrap();
-            let error = generate(&grammar, &["Start"]).unwrap_err();
+            let error = generate(&grammar, &[Rule::External("Start")]).unwrap_err();
             assert!(error.message.contains(expected), "{error}");
         }
     }
     #[test]
     fn deterministic_output_depends_on_ebnf_productions() {
         let grammar = compile_ebnf("Start ::= [ \"x\" ] { \"y\" } .").unwrap();
-        let output = generate(&grammar, &["Start"]).unwrap();
-        assert_eq!(output, generate(&grammar, &["Start"]).unwrap());
+        let output = generate(&grammar, &[Rule::External("Start")]).unwrap();
+        assert_eq!(
+            output,
+            generate(&grammar, &[Rule::External("Start")]).unwrap()
+        );
         let changed = compile_ebnf("Start ::= [ \"z\" ] { \"y\" } .").unwrap();
-        assert_ne!(output, generate(&changed, &["Start"]).unwrap());
+        assert_ne!(
+            output,
+            generate(&changed, &[Rule::External("Start")]).unwrap()
+        );
     }
 
     #[test]
@@ -369,8 +382,13 @@ mod tests {
             ("Start ::= Word . Word ::= ? custom ? .", "not a regular"),
         ] {
             let grammar = compile_ebnf(source).unwrap();
-            let error =
-                generate_with_lexical_rules(&grammar, &["Start"], &[], &["Word"]).unwrap_err();
+            let error = generate_with_lexical_rules(
+                &grammar,
+                &[Rule::External("Start")],
+                &[],
+                &[Rule::External("Word")],
+            )
+            .unwrap_err();
             assert!(error.message.contains(expected), "{error}");
         }
     }
@@ -379,7 +397,8 @@ mod tests {
     fn scanner_terminals_cannot_impersonate_generated_tokens() {
         for prefix in ["@predicate:", "@lexical:"] {
             let grammar = compile_ebnf(&format!("Start ::= \"{prefix}Word\" .")).unwrap();
-            let error = generate_with_scanner(&grammar, &["Start"], &[]).unwrap_err();
+            let error =
+                generate_with_scanner(&grammar, &[Rule::External("Start")], &[]).unwrap_err();
             assert!(error.message.contains("reserved scanner"), "{error}");
         }
     }

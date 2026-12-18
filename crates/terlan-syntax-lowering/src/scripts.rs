@@ -3,7 +3,7 @@ use super::*;
 /// Constructs the script module directly from recognized source. Synthetic
 /// declarations have empty spans; user declarations retain original offsets.
 pub fn lower_script(source: &str, node: &SyntaxNode, module_name: &str) -> Result<Output> {
-    if rule(node) != Some("SyntaxSpec") {
+    if rule(node) != Some(Rule::SyntaxSpec) {
         return Err(error(node, "expected complete source"));
     }
     let synthetic = |kind, text: &str| Output::branch(kind, 0, 0, Some(text.into()), vec![]);
@@ -19,11 +19,11 @@ pub fn lower_script(source: &str, node: &SyntaxNode, module_name: &str) -> Resul
         ),
     ];
     let mut sequence = rules(node)
-        .find(|part| rule(part) == Some("SourceSequence"))
+        .find(|part| rule(part) == Some(Rule::SourceSequence))
         .ok_or_else(|| error(node, "missing source sequence"))?;
     let mut prelude_end = 0;
     let script = loop {
-        for declaration in rules(sequence).filter(|part| rule(part) == Some("Declaration")) {
+        for declaration in rules(sequence).filter(|part| rule(part) == Some(Rule::Declaration)) {
             let value = lower_declaration(source, declaration)?;
             declarations::reject_source_export(declaration, &value)?;
             if value.kind == Kind::ModuleDeclaration {
@@ -50,11 +50,11 @@ pub fn lower_script(source: &str, node: &SyntaxNode, module_name: &str) -> Resul
             prelude_end = declaration.end;
             values.push(value);
         }
-        if let Some(script) = rules(sequence).find(|part| rule(part) == Some("ScriptBody")) {
+        if let Some(script) = rules(sequence).find(|part| rule(part) == Some(Rule::ScriptBody)) {
             break script;
         }
         sequence = rules(sequence)
-            .find(|part| rule(part) == Some("SourceSequence"))
+            .find(|part| rule(part) == Some(Rule::SourceSequence))
             .ok_or_else(|| error(sequence, "script is missing its executable expression"))?;
     };
     // The entrypoint owns leading comments after the declaration prelude.
@@ -89,7 +89,7 @@ pub fn lower_script(source: &str, node: &SyntaxNode, module_name: &str) -> Resul
 /// Lowers authored script expressions directly, without synthetic source or
 /// reparsing. An implicit binding scopes over the remaining script expressions.
 pub fn lower_script_body(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if rule(node) != Some("ScriptBody") {
+    if rule(node) != Some(Rule::ScriptBody) {
         return Err(error(node, "expected ScriptBody"));
     }
     let expressions = rules(node).collect::<Vec<_>>();
@@ -98,9 +98,9 @@ pub fn lower_script_body(source: &str, node: &SyntaxNode) -> Result<Output> {
         let value = rules(expression)
             .next()
             .ok_or_else(|| error(expression, "missing script expression"))?;
-        if rule(value) == Some("ScriptBinding") {
+        if rule(value) == Some(Rule::ScriptBinding) {
             let parts = rules(value).collect::<Vec<_>>();
-            if parts.len() != 2 || rule(parts[0]) != Some("Binding") {
+            if parts.len() != 2 || rule(parts[0]) != Some(Rule::Binding) {
                 return Err(error(value, "invalid script binding"));
             }
             let binding = lower_expression(source, parts[0])?;

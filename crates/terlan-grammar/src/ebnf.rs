@@ -2,12 +2,8 @@ use crate::ebnf_lexer::{EbnfLexer, EbnfToken, EbnfTokenKind};
 use crate::span::Span;
 use serde::{Deserialize, Serialize};
 
-/// EBNF parser diagnostic with source span.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EbnfError {
-    pub message: String,
-    pub span: Span,
-}
+pub use crate::ebnf_lexer::{EbnfError, EbnfParseResult};
+use crate::Rule;
 
 /// Serializable source span used in EBNF contract artifacts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -70,8 +66,8 @@ impl EbnfGrammarContract {
     ///
     /// Transformation:
     /// - Performs a linear lookup over the compiled rule list.
-    pub fn rule(&self, name: &str) -> Option<&EbnfGrammarRule> {
-        self.rules.iter().find(|rule| rule.name == name)
+    pub fn rule(&self, name: Rule<'_>) -> Option<&EbnfGrammarRule> {
+        self.rules.iter().find(|rule| rule.name == name.as_str())
     }
 }
 
@@ -221,9 +217,6 @@ pub fn compile_ebnf_to_json(input: &str) -> EbnfCompileResult<String> {
 pub fn compile_ebnf_contract_to_json(input: &str) -> EbnfCompileResult<String> {
     compile_ebnf_to_json(input)
 }
-
-/// Result type returned by the internal EBNF lexer and parser.
-pub type EbnfParseResult<T> = Result<T, EbnfError>;
 
 /// Recursive-descent parser for EBNF token streams.
 struct EbnfParser {

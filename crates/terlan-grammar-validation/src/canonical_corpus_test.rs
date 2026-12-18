@@ -24,7 +24,11 @@ fn canonical_ebnf_acceptance_matches_shared_source_corpus() {
     for case in manifest["cases"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         assert!(
-            grammar.rule(case["rule"].as_str().unwrap()).is_some(),
+            grammar
+                .rule(terlan_grammar::Rule::from_name(
+                    case["rule"].as_str().unwrap()
+                ))
+                .is_some(),
             "{id}"
         );
         let source = sources.remove(id).unwrap();

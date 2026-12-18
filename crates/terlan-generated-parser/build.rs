@@ -1,4 +1,5 @@
 use std::{collections::HashMap, env, fs, path::PathBuf};
+use terlan_grammar::Rule;
 
 #[path = "src/action_table.rs"]
 mod action_table;
@@ -14,7 +15,8 @@ fn main() {
     let grammar = terlan_grammar::ebnf::compile_ebnf(&fs::read_to_string(source).unwrap()).unwrap();
     // Internal fragment markers share this automaton instead of regenerating
     // the reachable grammar for each public parser entry.
-    let generated = terlan_parser_generator::terlan::generate(&grammar, &["SyntaxSpec"]).unwrap();
+    let generated =
+        terlan_parser_generator::terlan::generate(&grammar, &[Rule::SyntaxSpec]).unwrap();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let path = out.join("canonical_program.lalrpop");
     fs::write(&path, generated.source).unwrap();

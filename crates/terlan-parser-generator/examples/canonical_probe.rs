@@ -6,6 +6,7 @@ use std::{
     path::PathBuf,
     process::{Command, Stdio},
 };
+use terlan_grammar::Rule;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let report = !env::args().any(|arg| arg == "--no-report");
@@ -20,8 +21,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = include_str!("../../../docs/grammar/TERLAN_SYNTAX_SPEC.ebnf");
     let grammar = terlan_grammar::ebnf::compile_ebnf(source)
         .map_err(|error| format!("EBNF reader: {error:?}"))?;
-    let entry = env::args().nth(2).unwrap_or_else(|| "SyntaxSpec".into());
-    let generated = terlan_parser_generator::terlan::generate(&grammar, &[&entry])?;
+    let entry = env::args()
+        .nth(2)
+        .unwrap_or_else(|| Rule::SyntaxSpec.to_string());
+    let generated =
+        terlan_parser_generator::terlan::generate(&grammar, &[Rule::from_name(&entry)])?;
     let path = output.join("canonical.lalrpop");
     fs::write(&path, generated.source)?;
     fs::write(

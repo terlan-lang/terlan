@@ -5,12 +5,12 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
     spelling(source, node)?;
     let children = rules(node).collect::<Vec<_>>();
     match rule(node) {
-        Some("BinaryLayout") => binary_layout(source, node),
-        Some("StructuralParameterPattern") => {
+        Some(Rule::BinaryLayout) => binary_layout(source, node),
+        Some(Rule::StructuralParameterPattern) => {
             let Some(first) = children.first() else {
                 return leaf(source, node, Kind::Pattern);
             };
-            if rule(first) != Some("ConstructorAtom") {
+            if rule(first) != Some(Rule::ConstructorAtom) {
                 return lower_pattern(source, first);
             }
             let mut arguments = Vec::new();
@@ -26,13 +26,13 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 arguments,
             ))
         }
-        Some("Pattern" | "LetBindingPattern") => {
+        Some(Rule::Pattern | Rule::LetBindingPattern) => {
             let child = children
                 .first()
                 .ok_or_else(|| error(node, "missing pattern"))?;
             lower_pattern(source, child)
         }
-        Some("PrimaryPattern" | "BindingSubpattern") => {
+        Some(Rule::PrimaryPattern | Rule::BindingSubpattern) => {
             let Some(child) = children.first() else {
                 return leaf(source, node, Kind::Pattern);
             };
@@ -53,14 +53,14 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
             }
         }
         Some(
-            "Binding"
-            | "ConfigBool"
-            | "Int"
-            | "Float"
-            | "StringLiteral"
-            | "QualifiedConstantPattern",
+            Rule::Binding
+            | Rule::ConfigBool
+            | Rule::Int
+            | Rule::Float
+            | Rule::StringLiteral
+            | Rule::QualifiedConstantPattern,
         ) => leaf(source, node, Kind::Pattern),
-        Some("AtomLiteralExpr") => {
+        Some(Rule::AtomLiteralExpr) => {
             let value = children
                 .first()
                 .ok_or_else(|| error(node, "missing atom spelling"))?;
@@ -71,8 +71,8 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 vec![],
             ))
         }
-        Some("TuplePattern" | "BindingTuplePattern" | "ListPattern") => {
-            let kind = if rule(node) != Some("ListPattern") {
+        Some(Rule::TuplePattern | Rule::BindingTuplePattern | Rule::ListPattern) => {
+            let kind = if rule(node) != Some(Rule::ListPattern) {
                 Kind::PatternTuple
             } else if node
                 .children
@@ -89,15 +89,15 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 .collect::<Result<_>>()?;
             Ok(branch(node, kind, None, values))
         }
-        Some("KeyedContainerPattern" | "StructPattern") => {
-            let nominal = rule(node) == Some("StructPattern");
+        Some(Rule::KeyedContainerPattern | Rule::StructPattern) => {
+            let nominal = rule(node) == Some(Rule::StructPattern);
             let mut name = None;
             let mut fields = Vec::new();
             for child in children {
                 match rule(child) {
-                    Some("TypeName") => name = Some(spelling(source, child)?.into()),
-                    Some("NominalKeyedOpen") => {}
-                    Some("PatternKeyedField" | "StructPatternField") => {
+                    Some(Rule::TypeName) => name = Some(spelling(source, child)?.into()),
+                    Some(Rule::NominalKeyedOpen) => {}
+                    Some(Rule::PatternKeyedField | Rule::StructPatternField) => {
                         fields.push(lower_pattern(source, child)?)
                     }
                     _ => return Err(error(child, "unexpected keyed pattern child")),
@@ -114,7 +114,7 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 fields,
             ))
         }
-        Some("PatternKeyedField" | "StructPatternField") => {
+        Some(Rule::PatternKeyedField | Rule::StructPatternField) => {
             if children.len() != 2 {
                 return Err(error(node, "invalid pattern field"));
             }
@@ -133,7 +133,7 @@ pub fn lower_pattern(source: &str, node: &SyntaxNode) -> Result<Output> {
                 vec![lower_pattern(source, children[1])?],
             ))
         }
-        Some("ConstructorPattern") => {
+        Some(Rule::ConstructorPattern) => {
             let name = children
                 .first()
                 .ok_or_else(|| error(node, "missing constructor name"))?;

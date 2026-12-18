@@ -1,6 +1,8 @@
+mod annotations;
 use super::*;
+use annotations::{annotation, annotation_schema};
 
-fn child<'a>(node: &'a SyntaxNode, name: &str) -> Result<&'a SyntaxNode> {
+fn child<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> Result<&'a SyntaxNode> {
     rules(node)
         .find(|child| rule(child) == Some(name))
         .ok_or_else(|| error(node, &format!("missing {name}")))
@@ -30,15 +32,15 @@ pub fn lower_interface_module(source: &str, node: &SyntaxNode) -> Result<Output>
 
 fn lower_module_with_mode(source: &str, node: &SyntaxNode, interface: bool) -> Result<Output> {
     let values = match rule(node) {
-        Some("SyntaxSpec") => {
-            let mut sequence = child(node, "SourceSequence")?;
+        Some(Rule::SyntaxSpec) => {
+            let mut sequence = child(node, Rule::SourceSequence)?;
             let mut values = Vec::new();
             loop {
-                if rules(sequence).any(|part| rule(part) == Some("ScriptBody")) {
+                if rules(sequence).any(|part| rule(part) == Some(Rule::ScriptBody)) {
                     return Err(error(sequence, "module cannot contain a script body"));
                 }
                 if let Some(declaration) =
-                    rules(sequence).find(|part| rule(part) == Some("Declaration"))
+                    rules(sequence).find(|part| rule(part) == Some(Rule::Declaration))
                 {
                     let value = lower_declaration(source, declaration)?;
                     if !interface {
@@ -46,7 +48,7 @@ fn lower_module_with_mode(source: &str, node: &SyntaxNode, interface: bool) -> R
                     }
                     values.push(value);
                 }
-                match rules(sequence).find(|part| rule(part) == Some("SourceSequence")) {
+                match rules(sequence).find(|part| rule(part) == Some(Rule::SourceSequence)) {
                     Some(next) => sequence = next,
                     None => break,
                 }
@@ -89,11 +91,11 @@ pub(super) fn reject_source_export(node: &SyntaxNode, value: &Output) -> Result<
 /// Preserves annotations and source spans; unsupported productions return an error.
 pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
     match rule(node) {
-        Some("Declaration") => {
-            let core = child(node, "DeclarationCore")?;
+        Some(Rule::Declaration) => {
+            let core = child(node, Rule::DeclarationCore)?;
             let mut value = lower_declaration(source, core)?;
             let mut annotations = rules(node)
-                .filter(|child| rule(child) == Some("Annotation"))
+                .filter(|child| rule(child) == Some(Rule::Annotation))
                 .map(|child| annotation(source, child))
                 .collect::<Result<Vec<_>>>()?;
             if let Some(first) = annotations.first() {
@@ -103,7 +105,7 @@ pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
             value.children = annotations;
             Ok(value)
         }
-        Some("DeclarationCore") => {
+        Some(Rule::DeclarationCore) => {
             let inner = rules(node)
                 .next()
                 .ok_or_else(|| error(node, "empty declaration"))?;
@@ -111,33 +113,33 @@ pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
             value.span.end = node.end;
             Ok(value)
         }
-        Some("ModuleDecl") => Ok(branch(
+        Some(Rule::ModuleDecl) => Ok(branch(
             node,
             Kind::ModuleDeclaration,
-            Some(spelling(source, child(node, "ModulePath")?)?.into()),
+            Some(spelling(source, child(node, Rule::ModulePath)?)?.into()),
             vec![],
         )),
-        Some("ImportDecl") => Ok(branch(
+        Some(Rule::ImportDecl) => Ok(branch(
             node,
             Kind::ImportDeclaration,
             Some(
-                spelling(source, child(node, "ImportItem")?)?
+                spelling(source, child(node, Rule::ImportItem)?)?
                     .trim_end()
                     .into(),
             ),
             vec![],
         )),
-        Some("InterfaceExportDecl") => {
+        Some(Rule::InterfaceExportDecl) => {
             let items = rules(node)
-                .filter(|item| rule(item) == Some("InterfaceExportItem"))
+                .filter(|item| rule(item) == Some(Rule::InterfaceExportItem))
                 .map(|item| {
                     Ok(branch(
                         item,
                         Kind::ExportItem,
                         Some(format!(
                             "{}/{}",
-                            spelling(source, child(item, "InterfaceExportName")?)?,
-                            spelling(source, child(item, "Int")?)?
+                            spelling(source, child(item, Rule::InterfaceExportName)?)?,
+                            spelling(source, child(item, Rule::Int)?)?
                         )),
                         vec![],
                     ))
@@ -150,59 +152,61 @@ pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                 items,
             ))
         }
-        Some("ConstantDecl") => Ok(branch(
+        Some(Rule::ConstantDecl) => Ok(branch(
             node,
             Kind::ConstantDeclaration,
             Some(format!(
                 "{}{}",
                 public(node),
-                spelling(source, child(node, "ConstName")?)?
+                spelling(source, child(node, Rule::ConstName)?)?
             )),
             vec![
-                lower_type(source, child(node, "TypeExpr")?)?,
-                lower_expression(source, child(node, "Expr")?)?,
+                lower_type(source, child(node, Rule::TypeExpr)?)?,
+                lower_expression(source, child(node, Rule::Expr)?)?,
             ],
         )),
-        Some("FunctionDecl") => {
-            if let Some(clauses) = rules(node).find(|part| rule(part) == Some("ClauseFunction")) {
+        Some(Rule::FunctionDecl) => {
+            if let Some(clauses) = rules(node).find(|part| rule(part) == Some(Rule::ClauseFunction))
+            {
                 clause_function(source, node, clauses)
             } else {
-                callable(source, node, child(node, "TypedFunction")?, None, false)
+                callable(source, node, child(node, Rule::TypedFunction)?, None, false)
             }
         }
-        Some("MethodDecl") => callable(
+        Some(Rule::MethodDecl) => callable(
             source,
             node,
-            child(node, "MethodFunction")?,
-            Some(child(node, "Receiver")?),
+            child(node, Rule::MethodFunction)?,
+            Some(child(node, Rule::Receiver)?),
             false,
         ),
-        Some("TypeDecl" | "OpaqueTypeDecl" | "StructDecl" | "ConstructorDecl") => {
+        Some(Rule::TypeDecl | Rule::OpaqueTypeDecl | Rule::StructDecl | Rule::ConstructorDecl) => {
             data_declaration(source, node)
         }
-        Some("TraitDecl" | "TraitImplDecl") => trait_declaration(source, node),
-        Some("TraitImplMethod") => lower_declaration(
+        Some(Rule::TraitDecl | Rule::TraitImplDecl) => trait_declaration(source, node),
+        Some(Rule::TraitImplMethod) => lower_declaration(
             source,
             rules(node)
                 .next()
                 .ok_or_else(|| error(node, "missing impl method"))?,
         ),
-        Some("TemplateDecl") => {
-            let mut values = rules(child(node, "TemplateProps")?)
-                .filter(|part| rule(part) == Some("TemplateProp"))
+        Some(Rule::TemplateDecl) => {
+            let mut values = rules(child(node, Rule::TemplateProps)?)
+                .filter(|part| rule(part) == Some(Rule::TemplateProp))
                 .map(|part| struct_field(source, part))
                 .collect::<Result<Vec<_>>>()?;
-            let name = spelling(source, child(node, "TypeName")?)?;
-            let identity =
-                if let Some(body) = rules(node).find(|part| rule(part) == Some("HtmlBlockExpr")) {
-                    values.push(lower_expression(source, body)?);
-                    name.to_string()
-                } else {
-                    format!(
-                        "{name} from {}",
-                        spelling(source, child(node, "StringLiteral")?)?
-                    )
-                };
+            let name = spelling(source, child(node, Rule::TypeName)?)?;
+            let identity = if let Some(body) =
+                rules(node).find(|part| rule(part) == Some(Rule::HtmlBlockExpr))
+            {
+                values.push(lower_expression(source, body)?);
+                name.to_string()
+            } else {
+                format!(
+                    "{name} from {}",
+                    spelling(source, child(node, Rule::StringLiteral)?)?
+                )
+            };
             Ok(branch(
                 node,
                 Kind::TemplateDeclaration,
@@ -210,16 +214,19 @@ pub fn lower_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                 values,
             ))
         }
-        Some("ConstFunctionDecl") => callable(source, node, node, None, true),
-        Some("AnnotationSchemaDecl") => annotation_schema(source, node),
-        Some("ShapeDecl") => shape_declaration(source, node),
-        Some("ConfigDecl") => leaf(source, node, Kind::ConfigDeclaration),
-        Some("StaticDecl") => {
+        Some(Rule::ConstFunctionDecl) => callable(source, node, node, None, true),
+        Some(Rule::AnnotationSchemaDecl) => annotation_schema(source, node),
+        Some(Rule::ShapeDecl) => shape_declaration(source, node),
+        Some(Rule::ConfigDecl) => leaf(source, node, Kind::ConfigDeclaration),
+        Some(Rule::StaticDecl) => {
             let mut children = Vec::new();
-            if let Some(annotation) = rules(node).find(|part| rule(part) == Some("TypeExpr")) {
+            if let Some(annotation) = rules(node).find(|part| rule(part) == Some(Rule::TypeExpr)) {
                 children.push(lower_type(source, annotation)?);
             }
-            children.push(lower_expression(source, child(node, "AssignmentExpr")?)?);
+            children.push(lower_expression(
+                source,
+                child(node, Rule::AssignmentExpr)?,
+            )?);
             Ok(branch(
                 node,
                 Kind::RawMacro,
@@ -239,10 +246,13 @@ fn clause_function(source: &str, outer: &SyntaxNode, node: &SyntaxNode) -> Resul
     {
         let name = parts
             .iter()
-            .find(|part| rule(part) == Some("NameRef"))
+            .find(|part| rule(part) == Some(Rule::NameRef))
             .ok_or_else(|| error(node, "missing clause name"))?;
         let mut children = Vec::new();
-        if let Some(patterns) = parts.iter().find(|part| rule(part) == Some("PatternList")) {
+        if let Some(patterns) = parts
+            .iter()
+            .find(|part| rule(part) == Some(Rule::PatternList))
+        {
             children = rules(patterns)
                 .map(|pattern| lower_pattern(source, pattern))
                 .collect::<Result<_>>()?;
@@ -253,7 +263,7 @@ fn clause_function(source: &str, outer: &SyntaxNode, node: &SyntaxNode) -> Resul
             .any(|part| part.kind == NodeKind::Terminal("where"));
         let expressions = parts
             .iter()
-            .filter(|part| rule(part) == Some("AssignmentExpr"))
+            .filter(|part| rule(part) == Some(Rule::AssignmentExpr))
             .collect::<Vec<_>>();
         if expressions.len() != 1 + usize::from(guard) {
             return Err(error(node, "invalid clause guard/body structure"));
@@ -287,11 +297,11 @@ fn callable(
     receiver: Option<&SyntaxNode>,
     constant: bool,
 ) -> Result<Output> {
-    let name = spelling(source, child(node, "NameRef")?)?;
+    let name = spelling(source, child(node, Rule::NameRef)?)?;
     let mut values = Vec::new();
     if let Some(receiver) = receiver {
-        let name = child(receiver, "NameRef")?;
-        let ty = lower_type(source, child(receiver, "ReceiverType")?)?;
+        let name = child(receiver, Rule::NameRef)?;
+        let ty = lower_type(source, child(receiver, Rule::ReceiverType)?)?;
         values.push(Output::branch(
             Kind::Receiver,
             name.start,
@@ -317,15 +327,15 @@ fn callable(
     // return type and optional body in source order, after the receiver.
     for part in rules(node) {
         match rule(part) {
-            Some("CallableTypeParams") => {
+            Some(Rule::CallableTypeParams) => {
                 let mut parameters = Vec::new();
                 let mut constraints = Vec::new();
                 for part in rules(part) {
                     parameters.push(type_parameter(source, part)?);
                     if let Some(bounds) =
-                        rules(part).find(|node| rule(node) == Some("CallableTypeBounds"))
+                        rules(part).find(|node| rule(node) == Some(Rule::CallableTypeBounds))
                     {
-                        let name = child(child(part, "TypeBinder")?, "TypeVar")?;
+                        let name = child(child(part, Rule::TypeBinder)?, Rule::TypeVar)?;
                         let text =
                             format!("{}: {}", spelling(source, name)?, spelling(source, bounds)?);
                         constraints.push(branch(part, Kind::Type, Some(text), vec![]));
@@ -336,19 +346,23 @@ fn callable(
                 values.extend(parameters);
                 values.extend(constraints);
             }
-            Some("ParamList") => {
+            Some(Rule::ParamList) => {
                 for param in rules(part) {
                     values.push(parameter(source, param)?);
                     parameter_count += 1;
                 }
             }
-            Some("TypeExpr") => values.push(lower_type(source, part)?),
-            Some("Expr") => {
+            Some(Rule::TypeExpr) => values.push(lower_type(source, part)?),
+            Some(Rule::Expr) => {
                 values.push(lower_expression(source, part)?);
                 body = true;
             }
             Some(
-                "NameRef" | "NamedCallableStart" | "FunctionBodyArrow" | "Receiver" | "Annotation",
+                Rule::NameRef
+                | Rule::NamedCallableStart
+                | Rule::FunctionBodyArrow
+                | Rule::Receiver
+                | Rule::Annotation,
             ) => {}
             _ => return Err(error(part, "unexpected callable child")),
         }
@@ -371,7 +385,7 @@ fn callable(
 }
 
 fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if rule(node) == Some("Param") {
+    if rule(node) == Some(Rule::Param) {
         return parameter(
             source,
             rules(node)
@@ -379,17 +393,20 @@ fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
                 .ok_or_else(|| error(node, "missing parameter"))?,
         );
     }
-    if matches!(rule(node), Some("PatternParam" | "AliasedPatternParam")) {
-        let pattern = child(node, "StructuralParameterPattern")?;
+    if matches!(
+        rule(node),
+        Some(Rule::PatternParam | Rule::AliasedPatternParam)
+    ) {
+        let pattern = child(node, Rule::StructuralParameterPattern)?;
         let mut values = vec![lower_pattern(source, pattern)?];
-        if let Some(annotation) = rules(node).find(|part| rule(part) == Some("TypeExpr")) {
+        if let Some(annotation) = rules(node).find(|part| rule(part) == Some(Rule::TypeExpr)) {
             values.push(lower_type(source, annotation)?);
         }
-        if let Some(default) = rules(node).find(|part| rule(part) == Some("AssignmentExpr")) {
+        if let Some(default) = rules(node).find(|part| rule(part) == Some(Rule::AssignmentExpr)) {
             values.push(lower_expression(source, default)?);
         }
-        let name = if rule(node) == Some("AliasedPatternParam") {
-            spelling(source, child(node, "LocalName")?)?
+        let name = if rule(node) == Some(Rule::AliasedPatternParam) {
+            spelling(source, child(node, Rule::LocalName)?)?
         } else {
             source
                 .get(values[0].span.start..values[0].span.end)
@@ -403,14 +420,14 @@ fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
             values,
         ));
     }
-    if !matches!(rule(node), Some("FixedParam" | "VarargsParam")) {
+    if !matches!(rule(node), Some(Rule::FixedParam | Rule::VarargsParam)) {
         return Err(error(node, "unknown parameter form"));
     }
     let name = rules(node)
-        .find(|child| matches!(rule(child), Some("NameRef" | "LocalName")))
+        .find(|child| matches!(rule(child), Some(Rule::NameRef | Rule::LocalName)))
         .ok_or_else(|| error(node, "missing parameter name"))?;
-    let mut values = vec![lower_type(source, child(node, "TypeExpr")?)?];
-    if let Some(default) = rules(node).find(|child| rule(child) == Some("AssignmentExpr")) {
+    let mut values = vec![lower_type(source, child(node, Rule::TypeExpr)?)?];
+    if let Some(default) = rules(node).find(|child| rule(child) == Some(Rule::AssignmentExpr)) {
         values.push(lower_expression(source, default)?);
     }
     let end = values.last().unwrap().span.end;
@@ -420,7 +437,7 @@ fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
         end,
         Some(format!(
             "{}{}{}",
-            if rule(node) == Some("VarargsParam") {
+            if rule(node) == Some(Rule::VarargsParam) {
                 "..."
             } else {
                 ""
@@ -433,23 +450,23 @@ fn parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn type_parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if let Some(param) = rules(node).find(|part| rule(part) == Some("ConstTypeParam")) {
+    if let Some(param) = rules(node).find(|part| rule(part) == Some(Rule::ConstTypeParam)) {
         return leaf(source, param, Kind::Type);
     }
-    let node = child(node, "TypeBinder")?;
+    let node = child(node, Rule::TypeBinder)?;
     let mut variance = None;
     let mut values = Vec::new();
     let mut end = node.start;
     for part in rules(node) {
         end = part.end;
         match rule(part) {
-            Some("Variance") => variance = Some(spelling(source, part)?.into()),
-            Some("TypeVar") => {}
-            Some("ImplicationConstraint") => values.push(evidence(source, part)?),
-            Some("HigherKindArity") => {
+            Some(Rule::Variance) => variance = Some(spelling(source, part)?.into()),
+            Some(Rule::TypeVar) => {}
+            Some(Rule::ImplicationConstraint) => values.push(evidence(source, part)?),
+            Some(Rule::HigherKindArity) => {
                 for slot in rules(part) {
                     let variance = rules(slot)
-                        .find(|child| rule(child) == Some("Variance"))
+                        .find(|child| rule(child) == Some(Rule::Variance))
                         .map(|child| spelling(source, child).map(str::to_owned))
                         .transpose()?;
                     values.push(branch(slot, Kind::Type, variance, vec![]));
@@ -472,51 +489,16 @@ fn type_parameter(source: &str, node: &SyntaxNode) -> Result<Output> {
     ))
 }
 
-fn annotation_schema(source: &str, node: &SyntaxNode) -> Result<Output> {
-    let mut entries = Vec::new();
-    for entry in rules(node).filter(|part| rule(part) == Some("AnnotationSchemaEntry")) {
-        let entry = child(entry, "AnnotationKeySchema")?;
-        let name = child(entry, "AnnotationPath")?;
-        let value_type = child(entry, "AnnotationValueType")?;
-        let mut values = vec![annotation(source, child(value_type, "AnnotationValue")?)?];
-        let mut end = values[0].span.end;
-        if let Some(options) = rules(entry).find(|part| rule(part) == Some("AnnotationKeyOptions"))
-        {
-            end = options.end;
-            for item in rules(options).filter(|part| rule(part) == Some("AnnotationItem")) {
-                values.push(annotation(source, item)?);
-            }
-        }
-        entries.push(Output::branch(
-            Kind::AnnotationValue,
-            name.start,
-            end,
-            Some(spelling(source, name)?.into()),
-            values,
-        ));
-    }
-    Ok(branch(
-        node,
-        Kind::Annotation,
-        Some(format!(
-            "{}schema {}",
-            public(node),
-            spelling(source, child(node, "AnnotationPath")?)?
-        )),
-        entries,
-    ))
-}
-
 fn shape_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
     let mut values = Vec::new();
-    if let Some(parameters) = rules(node).find(|part| rule(part) == Some("PatternList")) {
+    if let Some(parameters) = rules(node).find(|part| rule(part) == Some(Rule::PatternList)) {
         values = rules(parameters)
             .map(|part| lower_pattern(source, part))
             .collect::<Result<_>>()?;
     }
     let parameter_count = values.len();
-    values.push(lower_pattern(source, child(node, "Pattern")?)?);
-    let guard = rules(node).find(|part| rule(part) == Some("Expr"));
+    values.push(lower_pattern(source, child(node, Rule::Pattern)?)?);
+    let guard = rules(node).find(|part| rule(part) == Some(Rule::Expr));
     if let Some(guard) = guard {
         values.push(lower_expression(source, guard)?);
     }
@@ -526,93 +508,15 @@ fn shape_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
         Some(format!(
             "{}{};params:{parameter_count};guard:{}",
             public(node),
-            spelling(source, child(node, "TypeName")?)?,
+            spelling(source, child(node, Rule::TypeName)?)?,
             guard.is_some()
         )),
         values,
     ))
 }
 
-fn annotation(source: &str, node: &SyntaxNode) -> Result<Output> {
-    match rule(node) {
-        Some("Annotation") => {
-            let path = child(node, "AnnotationPath")?;
-            let mut values = Vec::new();
-            let mut end = path.end;
-            if let Some(block) = rules(node).find(|child| rule(child) == Some("AnnotationBlock")) {
-                end = block.end;
-                for item in rules(block).filter(|child| rule(child) != Some("ClosingSemicolon")) {
-                    values.push(annotation(source, item)?);
-                }
-            }
-            Ok(Output::branch(
-                Kind::Annotation,
-                node.start,
-                end,
-                Some(spelling(source, path)?.into()),
-                values,
-            ))
-        }
-        Some("AnnotationItem") => {
-            let value = rules(node)
-                .next()
-                .ok_or_else(|| error(node, "empty annotation item"))?;
-            if rule(value) == Some("AnnotationEntry") {
-                annotation(source, value)
-            } else {
-                let value = annotation(source, value)?;
-                Ok(Output::branch(
-                    Kind::AnnotationValue,
-                    node.start,
-                    value.span.end,
-                    Some("value".into()),
-                    vec![value],
-                ))
-            }
-        }
-        Some("AnnotationEntry") => {
-            let values = rules(node)
-                .map(|child| annotation(source, child))
-                .collect::<Result<Vec<_>>>()?;
-            Ok(Output::branch(
-                Kind::AnnotationValue,
-                node.start,
-                values.last().unwrap().span.end,
-                Some("entry".into()),
-                values,
-            ))
-        }
-        Some("AnnotationValue" | "AnnotationKey") => annotation(
-            source,
-            rules(node)
-                .next()
-                .ok_or_else(|| error(node, "missing annotation value"))?,
-        ),
-        Some("AnnotationList" | "AnnotationObject") => Ok(branch(
-            node,
-            Kind::AnnotationValue,
-            Some(
-                if rule(node) == Some("AnnotationList") {
-                    "list"
-                } else {
-                    "object"
-                }
-                .into(),
-            ),
-            rules(node)
-                .filter(|child| rule(child) != Some("ClosingSemicolon"))
-                .map(|child| annotation(source, child))
-                .collect::<Result<_>>()?,
-        )),
-        Some("AnnotationQualifiedName" | "Int" | "Float" | "StringLiteral") => {
-            leaf(source, node, Kind::AnnotationValue)
-        }
-        _ => Err(error(node, "annotation conversion is not implemented yet")),
-    }
-}
-
 fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
-    let name = spelling(source, child(node, "TypeName")?)?;
+    let name = spelling(source, child(node, Rule::TypeName)?)?;
     let mut values = Vec::new();
     let mut params = 0;
     let mut implements = 0;
@@ -623,49 +527,49 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
     let mut representation = false;
     for part in rules(node) {
         match rule(part) {
-            Some("TypeName") => {}
-            Some("TypeParams") => {
+            Some(Rule::TypeName) => {}
+            Some(Rule::TypeParams) => {
                 for param in rules(part) {
                     values.push(type_parameter(source, param)?);
                     params += 1;
                 }
             }
-            Some("ImplementsClause") => {
+            Some(Rule::ImplementsClause) => {
                 for ty in rules(part) {
                     values.push(lower_type(source, ty)?);
                     implements += 1;
                 }
             }
-            Some("StructIncludes") => {
+            Some(Rule::StructIncludes) => {
                 for ty in rules(part) {
                     values.push(lower_type(source, ty)?);
                     includes += 1;
                 }
             }
-            Some("TypeExpr") => {
+            Some(Rule::TypeExpr) => {
                 values.push(lower_type(source, part)?);
                 representation = true;
             }
-            Some("StructBody") => {
+            Some(Rule::StructBody) => {
                 for field in rules(part) {
                     values.push(struct_field(source, field)?);
                     fields += 1;
                 }
             }
-            Some("ConstructorClause") => {
+            Some(Rule::ConstructorClause) => {
                 let mut items = Vec::new();
                 let mut count = 0;
                 for item in rules(part) {
                     match rule(item) {
-                        Some("ParamList") => {
+                        Some(Rule::ParamList) => {
                             for param in rules(item) {
                                 items.push(parameter(source, param)?);
                                 count += 1;
                             }
                         }
-                        Some("TypeExpr") => items.push(lower_type(source, item)?),
-                        Some("AssignmentExpr") => items.push(lower_expression(source, item)?),
-                        Some("FunctionBodyArrow") => {}
+                        Some(Rule::TypeExpr) => items.push(lower_type(source, item)?),
+                        Some(Rule::AssignmentExpr) => items.push(lower_expression(source, item)?),
+                        Some(Rule::FunctionBodyArrow) => {}
                         _ => return Err(error(item, "unexpected constructor clause child")),
                     }
                 }
@@ -683,18 +587,18 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                 ));
                 clauses += 1;
             }
-            Some("ValuedUnionBody") => {
+            Some(Rule::ValuedUnionBody) => {
                 let mut count = 0;
                 for item in rules(part) {
-                    if rule(item) == Some("TypeExpr") {
+                    if rule(item) == Some(Rule::TypeExpr) {
                         values.push(lower_type(source, item)?);
                     } else {
-                        let value = lower_expression(source, child(item, "ListElementExpr")?)?;
+                        let value = lower_expression(source, child(item, Rule::ListElementExpr)?)?;
                         values.push(Output::branch(
                             Kind::ValuedUnionArm,
                             item.start,
                             value.span.end,
-                            Some(spelling(source, child(item, "ConstName")?)?.into()),
+                            Some(spelling(source, child(item, Rule::ConstName)?)?.into()),
                             vec![value],
                         ));
                         count += 1;
@@ -706,10 +610,10 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
         }
     }
     let (kind, text) = match rule(node) {
-        Some("StructDecl") => (Kind::StructDeclaration, format!("{}{name};params:{params};includes:{includes};implements:{implements};fields:{fields}", public(node))),
-        Some("ConstructorDecl") => (Kind::ConstructorDeclaration, format!("{}{name};params:{params};clauses:{clauses}", public(node))),
-        Some("OpaqueTypeDecl") if implements == 0 => (Kind::TypeDeclaration, format!("{}opaque {name};params:{params};representation:{representation}", public(node))),
-        Some("OpaqueTypeDecl") => return Err(error(node, "opaque implements metadata has no production ABI yet")),
+        Some(Rule::StructDecl) => (Kind::StructDeclaration, format!("{}{name};params:{params};includes:{includes};implements:{implements};fields:{fields}", public(node))),
+        Some(Rule::ConstructorDecl) => (Kind::ConstructorDeclaration, format!("{}{name};params:{params};clauses:{clauses}", public(node))),
+        Some(Rule::OpaqueTypeDecl) if implements == 0 => (Kind::TypeDeclaration, format!("{}opaque {name};params:{params};representation:{representation}", public(node))),
+        Some(Rule::OpaqueTypeDecl) => return Err(error(node, "opaque implements metadata has no production ABI yet")),
         _ => (Kind::TypeDeclaration, if let Some(arms) = arms { format!("{}valued {name};params:{params};arms:{arms}", public(node)) }
             else { format!("{}{name};params:{params};implements:{implements};representation:{representation}", public(node)) }),
     };
@@ -717,9 +621,9 @@ fn data_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn struct_field(source: &str, node: &SyntaxNode) -> Result<Output> {
-    let name = spelling(source, child(node, "StructFieldName")?)?;
-    let mut values = vec![lower_type(source, child(node, "TypeExpr")?)?];
-    if let Some(value) = rules(node).find(|child| rule(child) == Some("AssignmentExpr")) {
+    let name = spelling(source, child(node, Rule::StructFieldName)?)?;
+    let mut values = vec![lower_type(source, child(node, Rule::TypeExpr)?)?];
+    if let Some(value) = rules(node).find(|child| rule(child) == Some(Rule::AssignmentExpr)) {
         values.push(lower_expression(source, value)?);
     }
     Ok(Output::branch(
@@ -732,11 +636,12 @@ fn struct_field(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn evidence(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if let Some(shape) = rules(node).find(|part| rule(part) == Some("StructuralEvidenceShape")) {
+    if let Some(shape) = rules(node).find(|part| rule(part) == Some(Rule::StructuralEvidenceShape))
+    {
         let mut fields = Vec::new();
         for field in rules(shape) {
-            let name = child(field, "LocalName")?;
-            let ty = lower_type(source, child(field, "TypeExpr")?)?;
+            let name = child(field, Rule::LocalName)?;
+            let ty = lower_type(source, child(field, Rule::TypeExpr)?)?;
             fields.push(Output::branch(
                 Kind::TypeField,
                 field.start,
@@ -759,7 +664,10 @@ fn evidence(source: &str, node: &SyntaxNode) -> Result<Output> {
         .start;
     let end = parts.last().unwrap().end;
     let mut args = Vec::new();
-    for part in parts.iter().filter(|part| rule(part) == Some("TypeArgs")) {
+    for part in parts
+        .iter()
+        .filter(|part| rule(part) == Some(Rule::TypeArgs))
+    {
         for list in rules(part) {
             for ty in rules(list) {
                 args.push(lower_type(source, ty)?);
@@ -776,41 +684,41 @@ fn evidence(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
-    let implementation = rule(node) == Some("TraitImplDecl");
+    let implementation = rule(node) == Some(Rule::TraitImplDecl);
     let mut values = Vec::new();
     let mut params = 0;
     let mut supers = 0;
     let mut body = false;
     for part in rules(node) {
         match rule(part) {
-            Some("TypeName") => {}
-            Some("TypeParams") => {
+            Some(Rule::TypeName) => {}
+            Some(Rule::TypeParams) => {
                 for param in rules(part) {
                     values.push(type_parameter(source, param)?);
                     params += 1;
                 }
             }
-            Some("TraitRef") => {
+            Some(Rule::TraitRef) => {
                 values.push(lower_type(source, part)?);
                 supers += 1;
             }
-            Some("TraitMember") => values.push(trait_member(
+            Some(Rule::TraitMember) => values.push(trait_member(
                 source,
                 rules(part)
                     .next()
                     .ok_or_else(|| error(part, "empty trait member"))?,
             )?),
-            Some("TraitImplRef") => {
+            Some(Rule::TraitImplRef) => {
                 let mut args = Vec::new();
-                for arg in rules(part).filter(|arg| rule(arg) == Some("TraitImplArg")) {
-                    if let Some(ty) = rules(arg).find(|ty| rule(ty) == Some("TypeExpr")) {
+                for arg in rules(part).filter(|arg| rule(arg) == Some(Rule::TraitImplArg)) {
+                    if let Some(ty) = rules(arg).find(|ty| rule(ty) == Some(Rule::TypeExpr)) {
                         args.push(lower_type(source, ty)?);
                     } else {
                         args.push(branch(
                             arg,
                             Kind::Type,
                             Some(spelling(source, arg)?.into()),
-                            vec![evidence(source, child(arg, "ImplicationConstraint")?)?],
+                            vec![evidence(source, child(arg, Rule::ImplicationConstraint)?)?],
                         ));
                     }
                 }
@@ -821,19 +729,19 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
                     args,
                 ));
             }
-            Some("TypeExpr") => {
+            Some(Rule::TypeExpr) => {
                 values.push(lower_type(source, part)?);
                 body = true;
             }
-            Some("TraitImplMember") => {
+            Some(Rule::TraitImplMember) => {
                 let mut annotations = rules(part)
-                    .filter(|part| rule(part) == Some("Annotation"))
+                    .filter(|part| rule(part) == Some(Rule::Annotation))
                     .map(|part| annotation(source, part))
                     .collect::<Result<Vec<_>>>()?;
                 let member = rules(part)
-                    .find(|part| rule(part) != Some("Annotation"))
+                    .find(|part| rule(part) != Some(Rule::Annotation))
                     .ok_or_else(|| error(part, "empty impl member"))?;
-                let mut value = if rule(member) == Some("TraitImplConst") {
+                let mut value = if rule(member) == Some(Rule::TraitImplConst) {
                     trait_member(source, member)?
                 } else {
                     lower_declaration(source, member)?
@@ -859,7 +767,7 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
         format!(
             "{}{};params:{params};supers:{supers}",
             public(node),
-            spelling(source, child(node, "TypeName")?)?
+            spelling(source, child(node, Rule::TypeName)?)?
         )
     };
     Ok(branch(
@@ -875,17 +783,20 @@ fn trait_declaration(source: &str, node: &SyntaxNode) -> Result<Output> {
 }
 
 fn trait_member(source: &str, node: &SyntaxNode) -> Result<Output> {
-    if matches!(rule(node), Some("TraitConstDecl" | "TraitImplConst")) {
+    if matches!(
+        rule(node),
+        Some(Rule::TraitConstDecl | Rule::TraitImplConst)
+    ) {
         let mut values = Vec::new();
         for part in rules(node) {
             match rule(part) {
-                Some("TypeExpr") => values.push(lower_type(source, part)?),
-                Some("Expr") => values.push(lower_expression(source, part)?),
-                Some("ConstName") => {}
+                Some(Rule::TypeExpr) => values.push(lower_type(source, part)?),
+                Some(Rule::Expr) => values.push(lower_expression(source, part)?),
+                Some(Rule::ConstName) => {}
                 _ => return Err(error(part, "unexpected trait constant child")),
             }
         }
-        let end = if rule(node) == Some("TraitImplConst") {
+        let end = if rule(node) == Some(Rule::TraitImplConst) {
             node.end
         } else {
             values.last().unwrap().span.end
@@ -894,14 +805,14 @@ fn trait_member(source: &str, node: &SyntaxNode) -> Result<Output> {
             Kind::ConstantDeclaration,
             node.start,
             end,
-            Some(spelling(source, child(node, "ConstName")?)?.into()),
+            Some(spelling(source, child(node, Rule::ConstName)?)?.into()),
             values,
         ));
     }
-    let receiver = rules(node).find(|part| rule(part) == Some("Receiver"));
+    let receiver = rules(node).find(|part| rule(part) == Some(Rule::Receiver));
     let mut value = callable(source, node, node, receiver, false)?;
     let mut annotations = rules(node)
-        .filter(|part| rule(part) == Some("Annotation"))
+        .filter(|part| rule(part) == Some(Rule::Annotation))
         .map(|part| annotation(source, part))
         .collect::<Result<Vec<_>>>()?;
     let text = value.text.take().unwrap();
@@ -918,7 +829,8 @@ fn trait_member(source: &str, node: &SyntaxNode) -> Result<Output> {
         annotations.len()
     ));
     value.kind = Kind::FunctionDeclaration;
-    value.span.start = receiver.map_or(child(node, "NameRef")?.start, |receiver| receiver.start);
+    value.span.start =
+        receiver.map_or(child(node, Rule::NameRef)?.start, |receiver| receiver.start);
     value.span.end = value.children.last().unwrap().span.end;
     annotations.append(&mut value.children);
     value.children = annotations;

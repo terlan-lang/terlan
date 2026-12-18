@@ -1,3 +1,4 @@
+use crate::Rule;
 use std::{collections::BTreeSet, sync::OnceLock};
 
 use super::ebnf_lexer::{EbnfLexer, EbnfTokenKind};
@@ -517,7 +518,7 @@ fn source_line(source: &str, byte: usize) -> usize {
 pub fn validate_syntax_contract(contract: &EbnfGrammarContract) -> Vec<SyntaxContractDiagnostic> {
     let mut diagnostics = Vec::new();
 
-    if contract.entry_rule.as_deref() != Some("SyntaxSpec") {
+    if contract.entry_rule.as_deref().map(Rule::from_name) != Some(Rule::SyntaxSpec) {
         diagnostics.push(SyntaxContractDiagnostic {
             span: Span::new(0, 0),
             message: "syntax contract entry rule must be SyntaxSpec".to_string(),
@@ -526,7 +527,7 @@ pub fn validate_syntax_contract(contract: &EbnfGrammarContract) -> Vec<SyntaxCon
 
     require_all_rules_reachable(contract, &mut diagnostics);
 
-    for rule in REQUIRED_SYNTAX_RULES {
+    for &rule in REQUIRED_SYNTAX_RULES {
         if contract.rule(rule).is_none() {
             diagnostics.push(SyntaxContractDiagnostic {
                 span: Span::new(0, 0),
@@ -535,248 +536,128 @@ pub fn validate_syntax_contract(contract: &EbnfGrammarContract) -> Vec<SyntaxCon
         }
     }
 
-    require_rule_reference(contract, "SyntaxSpec", "SourceSequence", &mut diagnostics);
-    require_rule_reference(contract, "SourceSequence", "Declaration", &mut diagnostics);
-    require_rule_reference(contract, "SourceSequence", "ScriptBody", &mut diagnostics);
-    require_rule_reference(contract, "Declaration", "Annotation", &mut diagnostics);
-    require_rule_reference(contract, "Declaration", "DeclarationCore", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "DeclarationCore",
-        "AnnotationSchemaDecl",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationBlock",
-        "AnnotationItem",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationItem",
-        "AnnotationEntry",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationItem",
-        "AnnotationValue",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationEntry",
-        "AnnotationValue",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationValue",
-        "AnnotationQualifiedName",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationValue",
-        "AnnotationList",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationValue",
-        "AnnotationObject",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationSchemaDecl",
-        "AnnotationSchemaEntry",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationSchemaEntry",
-        "AnnotationKeySchema",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationKeySchema",
-        "AnnotationValueType",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationKeySchema",
-        "AnnotationKeyOptions",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "AnnotationValueType",
-        "AnnotationValue",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "DeclarationCore", "ConfigDecl", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "DeclarationCore",
-        "TraitImplDecl",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "ConfigDecl", "ConfigRawBlock", &mut diagnostics);
-    require_rule_reference(contract, "SyntaxSpec", "MetadataBlock", &mut diagnostics);
-    require_rule_reference(contract, "Expr", "AssignmentExpr", &mut diagnostics);
-    require_rule_reference(contract, "AssignmentExpr", "LetExpr", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "AssignmentExpr",
-        "RefutableExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "AssignmentExpr", "AssignExpr", &mut diagnostics);
-    require_rule_reference(contract, "AssignExpr", "IndexAssignExpr", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "AssignExpr",
-        "ConstructorChainExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "IndexAssignExpr", "PrimaryExpr", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "IndexAssignExpr",
-        "IndexAssignmentTail",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "IndexAssignmentTail",
-        "IndexSuffix",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "IndexAssignmentTail",
-        "AssignmentExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "LetExpr", "AssignmentExpr", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "RefutableExpr",
-        "RefutableBinding",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "RefutableExpr",
-        "AssignmentExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "RefutableBinding",
-        "RefutablePrefix",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "RefutableBinding",
-        "AssignmentExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(contract, "OrExpr", "AndExpr", &mut diagnostics);
-    require_rule_reference(contract, "OrExpr", "OrOp", &mut diagnostics);
-    require_rule_reference(contract, "AndExpr", "CmpExpr", &mut diagnostics);
-    require_rule_reference(contract, "AndExpr", "AndOp", &mut diagnostics);
-    require_rule_reference(contract, "CmpExpr", "BitOrExpr", &mut diagnostics);
-    require_rule_reference(contract, "BitOrExpr", "BitXorExpr", &mut diagnostics);
-    require_rule_reference(contract, "BitXorExpr", "BitAndExpr", &mut diagnostics);
-    require_rule_reference(contract, "BitAndExpr", "ShiftExpr", &mut diagnostics);
-    require_rule_reference(contract, "ShiftExpr", "AddExpr", &mut diagnostics);
-    require_rule_reference(contract, "AddExpr", "MulExpr", &mut diagnostics);
-    require_rule_reference(contract, "MulExpr", "CastExpr", &mut diagnostics);
-    require_rule_reference(contract, "CastExpr", "UnaryExpr", &mut diagnostics);
-    require_rule_reference(contract, "CastExpr", "CastTypePrimary", &mut diagnostics);
-    require_rule_reference(contract, "UnaryExpr", "PostfixExpr", &mut diagnostics);
-    require_rule_reference(contract, "PostfixExpr", "PrimaryExpr", &mut diagnostics);
-    require_rule_reference(contract, "PrimaryExpr", "CaseExpr", &mut diagnostics);
-    require_rule_reference(contract, "AssignmentExpr", "LambdaExpr", &mut diagnostics);
-    require_rule_reference(contract, "PrimaryExpr", "TryExpr", &mut diagnostics);
-    require_rule_reference(contract, "PrimaryExpr", "IfExpr", &mut diagnostics);
-    require_rule_reference(contract, "PostfixSuffix", "FunCallSuffix", &mut diagnostics);
-    require_rule_reference(contract, "TypeRef", "QualifiedTypeTail", &mut diagnostics);
-    require_rule_reference(contract, "TypeRef", "TypeName", &mut diagnostics);
-    require_rule_reference(contract, "Pattern", "PrimaryPattern", &mut diagnostics);
-    require_rule_reference(contract, "ListPattern", "Pattern", &mut diagnostics);
-    require_rule_reference(contract, "ListExpr", "ListElementExpr", &mut diagnostics);
-    require_rule_reference(
-        contract,
-        "ConsListExpr",
-        "ListElementExpr",
-        &mut diagnostics,
-    );
-    require_rule_reference(
-        contract,
-        "ListGeneratorExpr",
-        "ListElementExpr",
-        &mut diagnostics,
-    );
-
+    for &(source, target) in REQUIRED_REFERENCES {
+        require_rule_reference(contract, source, target, &mut diagnostics);
+    }
     diagnostics
 }
 
-const REQUIRED_SYNTAX_RULES: &[&str] = &[
-    "SyntaxSpec",
-    "SourceSequence",
-    "Declaration",
-    "DeclarationCore",
-    "Annotation",
-    "AnnotationBlock",
-    "AnnotationItem",
-    "AnnotationEntry",
-    "AnnotationValue",
-    "AnnotationQualifiedName",
-    "AnnotationList",
-    "AnnotationObject",
-    "AnnotationSchemaDecl",
-    "AnnotationKeySchema",
-    "AnnotationKeyOptions",
-    "AnnotationValueType",
-    "ModuleDecl",
-    "ImportDecl",
-    "TypeDecl",
-    "OpaqueTypeDecl",
-    "StructDecl",
-    "ConstructorDecl",
-    "TraitDecl",
-    "TraitImplDecl",
-    "FunctionDecl",
-    "ConfigDecl",
-    "MetadataBlock",
-    "TypeExpr",
-    "Expr",
-    "LetExpr",
-    "RefutableExpr",
-    "RefutableBinding",
-    "OrExpr",
-    "OrOp",
-    "AndExpr",
-    "AndOp",
-    "BitOrExpr",
-    "BitXorExpr",
-    "BitAndExpr",
-    "ShiftExpr",
-    "ShiftOp",
-    "ListElementExpr",
-    "ListElementBitwiseExpr",
-    "ListElementBitwiseOp",
-    "CastExpr",
-    "PrimaryExpr",
-    "Pattern",
-    "FunCallSuffix",
+const REQUIRED_REFERENCES: &[(Rule<'static>, Rule<'static>)] = &[
+    (Rule::SyntaxSpec, Rule::SourceSequence),
+    (Rule::SourceSequence, Rule::Declaration),
+    (Rule::SourceSequence, Rule::ScriptBody),
+    (Rule::Declaration, Rule::Annotation),
+    (Rule::Declaration, Rule::DeclarationCore),
+    (Rule::DeclarationCore, Rule::AnnotationSchemaDecl),
+    (Rule::AnnotationBlock, Rule::AnnotationItem),
+    (Rule::AnnotationItem, Rule::AnnotationEntry),
+    (Rule::AnnotationItem, Rule::AnnotationValue),
+    (Rule::AnnotationEntry, Rule::AnnotationValue),
+    (Rule::AnnotationValue, Rule::AnnotationQualifiedName),
+    (Rule::AnnotationValue, Rule::AnnotationList),
+    (Rule::AnnotationValue, Rule::AnnotationObject),
+    (Rule::AnnotationSchemaDecl, Rule::AnnotationSchemaEntry),
+    (Rule::AnnotationSchemaEntry, Rule::AnnotationKeySchema),
+    (Rule::AnnotationKeySchema, Rule::AnnotationValueType),
+    (Rule::AnnotationKeySchema, Rule::AnnotationKeyOptions),
+    (Rule::AnnotationValueType, Rule::AnnotationValue),
+    (Rule::DeclarationCore, Rule::ConfigDecl),
+    (Rule::DeclarationCore, Rule::TraitImplDecl),
+    (Rule::ConfigDecl, Rule::ConfigRawBlock),
+    (Rule::SyntaxSpec, Rule::MetadataBlock),
+    (Rule::Expr, Rule::AssignmentExpr),
+    (Rule::AssignmentExpr, Rule::LetExpr),
+    (Rule::AssignmentExpr, Rule::RefutableExpr),
+    (Rule::AssignmentExpr, Rule::AssignExpr),
+    (Rule::AssignExpr, Rule::IndexAssignExpr),
+    (Rule::AssignExpr, Rule::ConstructorChainExpr),
+    (Rule::IndexAssignExpr, Rule::PrimaryExpr),
+    (Rule::IndexAssignExpr, Rule::IndexAssignmentTail),
+    (Rule::IndexAssignmentTail, Rule::IndexSuffix),
+    (Rule::IndexAssignmentTail, Rule::AssignmentExpr),
+    (Rule::LetExpr, Rule::AssignmentExpr),
+    (Rule::RefutableExpr, Rule::RefutableBinding),
+    (Rule::RefutableExpr, Rule::AssignmentExpr),
+    (Rule::RefutableBinding, Rule::RefutablePrefix),
+    (Rule::RefutableBinding, Rule::AssignmentExpr),
+    (Rule::OrExpr, Rule::AndExpr),
+    (Rule::OrExpr, Rule::OrOp),
+    (Rule::AndExpr, Rule::CmpExpr),
+    (Rule::AndExpr, Rule::AndOp),
+    (Rule::CmpExpr, Rule::BitOrExpr),
+    (Rule::BitOrExpr, Rule::BitXorExpr),
+    (Rule::BitXorExpr, Rule::BitAndExpr),
+    (Rule::BitAndExpr, Rule::ShiftExpr),
+    (Rule::ShiftExpr, Rule::AddExpr),
+    (Rule::AddExpr, Rule::MulExpr),
+    (Rule::MulExpr, Rule::CastExpr),
+    (Rule::CastExpr, Rule::UnaryExpr),
+    (Rule::CastExpr, Rule::CastTypePrimary),
+    (Rule::UnaryExpr, Rule::PostfixExpr),
+    (Rule::PostfixExpr, Rule::PrimaryExpr),
+    (Rule::PrimaryExpr, Rule::CaseExpr),
+    (Rule::AssignmentExpr, Rule::LambdaExpr),
+    (Rule::PrimaryExpr, Rule::TryExpr),
+    (Rule::PrimaryExpr, Rule::IfExpr),
+    (Rule::PostfixSuffix, Rule::FunCallSuffix),
+    (Rule::TypeRef, Rule::QualifiedTypeTail),
+    (Rule::TypeRef, Rule::TypeName),
+    (Rule::Pattern, Rule::PrimaryPattern),
+    (Rule::ListPattern, Rule::Pattern),
+    (Rule::ListExpr, Rule::ListElementExpr),
+    (Rule::ConsListExpr, Rule::ListElementExpr),
+    (Rule::ListGeneratorExpr, Rule::ListElementExpr),
+];
+
+const REQUIRED_SYNTAX_RULES: &[Rule<'static>] = &[
+    Rule::SyntaxSpec,
+    Rule::SourceSequence,
+    Rule::Declaration,
+    Rule::DeclarationCore,
+    Rule::Annotation,
+    Rule::AnnotationBlock,
+    Rule::AnnotationItem,
+    Rule::AnnotationEntry,
+    Rule::AnnotationValue,
+    Rule::AnnotationQualifiedName,
+    Rule::AnnotationList,
+    Rule::AnnotationObject,
+    Rule::AnnotationSchemaDecl,
+    Rule::AnnotationKeySchema,
+    Rule::AnnotationKeyOptions,
+    Rule::AnnotationValueType,
+    Rule::ModuleDecl,
+    Rule::ImportDecl,
+    Rule::TypeDecl,
+    Rule::OpaqueTypeDecl,
+    Rule::StructDecl,
+    Rule::ConstructorDecl,
+    Rule::TraitDecl,
+    Rule::TraitImplDecl,
+    Rule::FunctionDecl,
+    Rule::ConfigDecl,
+    Rule::MetadataBlock,
+    Rule::TypeExpr,
+    Rule::Expr,
+    Rule::LetExpr,
+    Rule::RefutableExpr,
+    Rule::RefutableBinding,
+    Rule::OrExpr,
+    Rule::OrOp,
+    Rule::AndExpr,
+    Rule::AndOp,
+    Rule::BitOrExpr,
+    Rule::BitXorExpr,
+    Rule::BitAndExpr,
+    Rule::ShiftExpr,
+    Rule::ShiftOp,
+    Rule::ListElementExpr,
+    Rule::ListElementBitwiseExpr,
+    Rule::ListElementBitwiseOp,
+    Rule::CastExpr,
+    Rule::PrimaryExpr,
+    Rule::Pattern,
+    Rule::FunCallSuffix,
 ];
 
 /// Requires one grammar rule to reference another rule.
@@ -786,8 +667,8 @@ const REQUIRED_SYNTAX_RULES: &[&str] = &[
 /// checks its expression tree for the referenced nonterminal.
 fn require_rule_reference(
     contract: &EbnfGrammarContract,
-    rule_name: &str,
-    referenced_rule: &str,
+    rule_name: Rule<'_>,
+    referenced_rule: Rule<'_>,
     diagnostics: &mut Vec<SyntaxContractDiagnostic>,
 ) {
     let Some(rule) = contract.rule(rule_name) else {
@@ -816,7 +697,7 @@ fn require_all_rules_reachable(
         if !reachable.insert(name.clone()) {
             continue;
         }
-        let Some(rule) = contract.rule(&name) else {
+        let Some(rule) = contract.rule(Rule::from_name(&name)) else {
             continue;
         };
         collect_rule_references(&rule.expr, &mut pending);
@@ -855,9 +736,9 @@ fn collect_rule_references(expr: &EbnfGrammarExpr, references: &mut Vec<String>)
 /// Inputs: grammar expression and rule name. Output: reference flag.
 /// Transformation: recursively scans nested expression forms for a matching
 /// nonterminal.
-fn expr_references_rule(expr: &EbnfGrammarExpr, rule_name: &str) -> bool {
+fn expr_references_rule(expr: &EbnfGrammarExpr, rule_name: Rule<'_>) -> bool {
     match &expr.kind {
-        EbnfGrammarExprKind::Nonterminal { name } => name == rule_name,
+        EbnfGrammarExprKind::Nonterminal { name } => name == rule_name.as_str(),
         EbnfGrammarExprKind::Sequence { items } | EbnfGrammarExprKind::Alternation { items } => {
             items
                 .iter()

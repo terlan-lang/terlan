@@ -14,19 +14,29 @@ mod scanner_test;
 mod tests {
     use super::*;
     use terlan_grammar::tree::{NodeKind, SyntaxNode};
+    use terlan_grammar::Rule;
 
     #[test]
     fn finite_aliases_preserve_named_nodes_without_premature_lr_reduction() {
-        for (source, expected) in [("x:a", "Identifier"), ("x:b", "Value")] {
+        for (source, expected) in [
+            ("x:a", Rule::External("Identifier")),
+            ("x:b", Rule::External("Value")),
+        ] {
             let tree = aliases::StartParser::new().parse(source).unwrap();
             assert_eq!(tree.children[0].kind, NodeKind::Rule(expected));
-            assert_eq!(tree.children[0].children[0].kind, NodeKind::Rule("Name"));
+            assert_eq!(
+                tree.children[0].children[0].kind,
+                NodeKind::Rule(Rule::External("Name"))
+            );
             assert_eq!((tree.children[0].start, tree.children[0].end), (0, 1));
         }
         assert!(aliases::StartParser::new().parse("x:c").is_err());
         for source in ["x.end", "x.x.end", "x.x.x.end"] {
             let tree = aliases::PathStartParser::new().parse(source).unwrap();
-            assert_eq!(tree.children[0].kind, NodeKind::Rule("Path"));
+            assert_eq!(
+                tree.children[0].kind,
+                NodeKind::Rule(Rule::External("Path"))
+            );
             assert_eq!(
                 &source[tree.children[0].start..tree.children[0].end],
                 source.strip_suffix(".end").unwrap()
@@ -35,16 +45,16 @@ mod tests {
         assert!(aliases::PathStartParser::new().parse("x.x.").is_err());
     }
 
-    fn find<'a>(node: &'a SyntaxNode, name: &str) -> &'a SyntaxNode {
+    fn find<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> &'a SyntaxNode {
         if matches!(node.kind, NodeKind::Rule(rule) if rule == name) {
             return node;
         }
         node.children
             .iter()
             .find_map(|child| search(child, name))
-            .expect(name)
+            .expect(name.as_str())
     }
-    fn search<'a>(node: &'a SyntaxNode, name: &str) -> Option<&'a SyntaxNode> {
+    fn search<'a>(node: &'a SyntaxNode, name: Rule<'_>) -> Option<&'a SyntaxNode> {
         if matches!(node.kind, NodeKind::Rule(rule) if rule == name) {
             return Some(node);
         }
@@ -58,12 +68,15 @@ mod tests {
         assert_eq!(tree.children.len(), 2);
         assert_eq!(tree.start, 0);
         assert_eq!(tree.end, source.len());
-        let receiver = find(&tree, "Receiver");
+        let receiver = find(&tree, Rule::Receiver);
         assert_eq!(&source[receiver.start..receiver.end], "(x:T)");
-        let sum = find(&tree, "Sum");
+        let sum = find(&tree, Rule::External("Sum"));
         assert_eq!(sum.children.len(), 3);
         assert_eq!(sum.children[1].kind, NodeKind::Terminal("+"));
-        assert_eq!(sum.children[2].kind, NodeKind::Rule("Product"));
+        assert_eq!(
+            sum.children[2].kind,
+            NodeKind::Rule(Rule::External("Product"))
+        );
         assert_eq!(sum.children[2].children[1].kind, NodeKind::Terminal("*"));
         assert!(functions::ProgramParser::new().parse("").is_ok());
     }

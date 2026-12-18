@@ -1,4 +1,5 @@
 //! Reports declaration-conversion gaps without stopping at a module's first gap.
+use terlan_grammar::Rule;
 #[cfg(feature = "canonical-program")]
 fn main() {
     use std::collections::BTreeMap;
@@ -12,20 +13,16 @@ fn main() {
         let mut sequence = tree
             .children
             .iter()
-            .find(|node| node.kind == terlan_grammar::tree::NodeKind::Rule("SourceSequence"))
+            .find(|node| node.kind == terlan_grammar::tree::NodeKind::Rule(Rule::SourceSequence))
             .unwrap();
         let mut source_declarations = Vec::new();
         loop {
-            source_declarations.extend(
-                sequence.children.iter().filter(|node| {
-                    node.kind == terlan_grammar::tree::NodeKind::Rule("Declaration")
-                }),
-            );
-            match sequence
-                .children
-                .iter()
-                .find(|node| node.kind == terlan_grammar::tree::NodeKind::Rule("SourceSequence"))
-            {
+            source_declarations.extend(sequence.children.iter().filter(|node| {
+                node.kind == terlan_grammar::tree::NodeKind::Rule(Rule::Declaration)
+            }));
+            match sequence.children.iter().find(|node| {
+                node.kind == terlan_grammar::tree::NodeKind::Rule(Rule::SourceSequence)
+            }) {
                 Some(next) => sequence = next,
                 None => break,
             }
