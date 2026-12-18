@@ -20,6 +20,7 @@ pub type Unknown = std.io.File.Unknown.
 pub type DirectoryErrorCode = NotFound | PermissionDenied | InvalidPath | Unknown.
 
 pub struct DirectoryError includes Error {
+
     /**
      * Filesystem path of the object.
      */

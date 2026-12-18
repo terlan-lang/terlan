@@ -11,14 +11,17 @@ import std.time.Clock.
  * One proleptic-Gregorian calendar date.
  */
 pub struct Date {
+
     /**
      * Calendar year.
      */
     year: Int,
+
     /**
      * One-based calendar month.
      */
     month: Int,
+
     /**
      * One-based day of month.
      */

@@ -10,6 +10,7 @@ pub(super) use crate::terlan_syntax::parser::{
 };
 pub(super) use crate::terlan_syntax::syntax_output::binary_op_text;
 
+mod comments;
 mod comprehension;
 mod declaration_formatting;
 mod declarations;
@@ -26,6 +27,10 @@ mod reference_rewriting;
 mod repeated_lets;
 
 use super::quoted_string_literal;
+
+pub(super) fn format_parsed(source: &str, module: &Module) -> String {
+    comments::restore(source, format_module(module))
+}
 use comprehension::format_list_comprehension;
 use declarations::*;
 use html::format_html_block;

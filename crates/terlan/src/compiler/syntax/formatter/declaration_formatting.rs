@@ -318,7 +318,7 @@ pub(super) fn import_sort_key(decl: &Decl) -> (u8, String) {
     }
 }
 
-/// Formats parsed TypeDoc-style documentation as canonical block comments.
+/// Formats parsed Javadoc-style documentation as canonical block comments.
 ///
 /// Inputs:
 /// - `docs`: normalized documentation text captured by the lexer.
@@ -338,6 +338,9 @@ pub(super) fn format_docs(docs: &[String], indent: usize) -> String {
 
     let padding = "    ".repeat(indent);
     let mut out = String::new();
+    if indent > 0 {
+        out.push('\n');
+    }
     out.push_str(&padding);
     out.push_str("/**");
     for line in docs.iter().flat_map(|doc| doc.lines()) {

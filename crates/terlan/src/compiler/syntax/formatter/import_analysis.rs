@@ -15,10 +15,9 @@ pub(super) const BINARY_LAYOUT_MAX_INLINE_LENGTH: usize = 120;
 ///
 /// Transformation:
 /// - Parses the source into the parser's private parse tree and immediately
-///   renders it back to canonical source text. The parse tree is not exposed to
-///   callers.
+///   renders it back to canonical source text.
 pub fn format_source_module(source: &str) -> Result<String, ParseError> {
-    parse_module(source).map(|module| format_module(&module))
+    parse_module(source).map(|module| format_parsed(source, &module))
 }
 
 /// Formats canonical Terlan interface text.
@@ -33,7 +32,7 @@ pub fn format_source_module(source: &str) -> Result<String, ParseError> {
 /// - Parses interface-only declaration forms such as export summaries into the
 ///   parser's private parse tree and renders them without exposing that tree.
 pub fn format_interface_source_module(source: &str) -> Result<String, ParseError> {
-    parse_interface_module(source).map(|module| format_module(&module))
+    parse_interface_module(source).map(|module| format_parsed(source, &module))
 }
 
 /// Formats a headerless `.terls` script while retaining its optional shebang.
@@ -42,7 +41,7 @@ pub fn format_script_source(source: &str) -> Result<String, ParseError> {
         .starts_with("#!")
         .then(|| source.lines().next().unwrap_or_default().to_string());
     parse_script_for_format(source, "script.Formatter")
-        .map(|module| format_script_module(&module, shebang))
+        .map(|module| comments::restore(source, format_script_module(&module, shebang)))
 }
 
 fn format_script_module(module: &Module, shebang: Option<String>) -> String {

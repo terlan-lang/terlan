@@ -63,6 +63,7 @@ pub type FileErrorCode =
  * instead of exposing backend-specific error atoms directly.
  */
 pub struct FileError includes Error {
+
     /**
      * Path associated with a file error.
      */
@@ -87,10 +88,12 @@ pub constructor FileError {
  * validators can scan discovered file sets without positional bookkeeping.
  */
 pub struct TextFile {
+
     /**
      * Requested path stored in a batch-read value.
      */
     path: String,
+
     /**
      * Decoded UTF-8 contents stored in a batch-read value.
      */

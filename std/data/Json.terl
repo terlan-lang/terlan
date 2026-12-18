@@ -46,6 +46,7 @@ pub encode(value: JsonEncodable): Json.
  * data shape without exposing target-specific exception values.
  */
 pub struct JsonError includes Error {
+
     /**
      * JSON error's byte offset, or zero when unavailable.
      */
@@ -62,10 +63,12 @@ pub struct JsonError includes Error {
  * are absent or non-string, while preserving exact array and field order.
  */
 pub struct StringFieldRow {
+
     /**
      * Whether a projected JSON array element was an object.
      */
     object: Bool,
+
     /**
      * Projected optional strings in requested field order.
      */
@@ -76,18 +79,22 @@ pub struct StringFieldRow {
  * One parent row and its nested object-array string projection.
  */
 pub struct NestedStringFieldRow {
+
     /**
      * Whether the projected parent row was an object.
      */
     object: Bool,
+
     /**
      * Projected parent string fields in requested order.
      */
     values: List[Option[String]],
+
     /**
      * Whether the requested child member was a JSON array.
      */
     child_array: Bool,
+
     /**
      * Child object-array projection in source order.
      */
@@ -100,14 +107,17 @@ pub struct NestedStringFieldRow {
  * handles, so validation code can safely retain them across continuations.
  */
 pub struct RequiredFieldProjection {
+
     /**
      * Required string values in requested order.
      */
     strings: List[String],
+
     /**
      * Required integer values in requested order.
      */
     ints: List[Int],
+
     /**
      * Required array lengths in requested order.
      */
@@ -123,14 +133,17 @@ pub struct RequiredFieldProjection {
  * cross the native boundary in bounded batches instead of once per field.
  */
 pub struct RequiredFieldRow {
+
     /**
      * Required string values projected from one object-array row.
      */
     strings: List[String],
+
     /**
      * Required integer values projected from one object-array row.
      */
     ints: List[Int],
+
     /**
      * Required boolean values projected from one object-array row.
      */

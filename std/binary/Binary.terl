@@ -54,10 +54,12 @@ pub type DescriptorKind = UIntSegment | IntSegment | BytesSegment | BitsSegment 
  * rewritten during encoding.
  */
 pub struct CountedLength {
+
     /**
      * Name of the preceding integer field.
      */
     source: String,
+
     /**
      * Largest accepted segment length in its descriptor's units.
      */
@@ -82,18 +84,22 @@ pub constructor CountedLength {
  * validation and the descriptor-directed protocol codecs.
  */
 pub struct BinaryDescriptor {
+
     /**
      * Descriptor kind.
      */
     kind: DescriptorKind,
+
     /**
      * Fixed width, or zero when counted supplies the runtime width.
      */
     width: Int,
+
     /**
      * Whether the descriptor is terminal.
      */
     terminal: Bool,
+
     /**
      * Explicit runtime length dependency, absent for fixed descriptors.
      */
@@ -156,10 +162,12 @@ pub type EndianPolicy = BigEndian | LittleEndian.
  * Transformation: records explicit packet layout for checked codecs.
  */
 pub struct ProtocolField {
+
     /**
      * Protocol field name.
      */
     name: String,
+
     /**
      * Protocol field binary descriptor.
      */
@@ -183,18 +191,22 @@ pub constructor ProtocolField {
  * data for the checked VM byte and bit codecs.
  */
 pub struct ProtocolShape {
+
     /**
      * Protocol shape name.
      */
     name: String,
+
     /**
      * Protocol shape endian policy.
      */
     endian: EndianPolicy,
+
     /**
      * Protocol shape fields in source order.
      */
     fields: List[ProtocolField],
+
     /**
      * Whether the protocol shape ends with a terminal rest field.
      */
@@ -216,10 +228,12 @@ pub constructor ProtocolShape {
  * Alias chains are intentionally rejected so resolution remains deterministic.
  */
 pub struct ProtocolShapeAlias {
+
     /**
      * Protocol shape alias name.
      */
     name: String,
+
     /**
      * Direct protocol shape targeted by an alias.
      */
@@ -241,14 +255,17 @@ pub constructor ProtocolShapeAlias {
  * entire set before exposing it to protocol decoders or encoders.
  */
 pub struct ProtocolShapeSet {
+
     /**
      * Protocol shape set name.
      */
     name: String,
+
     /**
      * Direct protocol shapes in declaration order.
      */
     shapes: List[ProtocolShape],
+
     /**
      * Protocol aliases in declaration order.
      */
@@ -1029,10 +1046,12 @@ pub compact_frame_shape(): ProtocolShape ->
  * neither user records nor field meanings are discovered automatically.
  */
 pub struct BinaryCodec[T] {
+
     /**
      * Prefix decoder for this value type.
      */
     decoder: (BitString) -> Result[{T, BitString}, BinaryDecodeError],
+
     /**
      * Encoder for this value type.
      */

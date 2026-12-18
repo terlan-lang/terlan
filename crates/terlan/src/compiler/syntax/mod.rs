@@ -96,7 +96,7 @@ pub fn format_validated_source_module(input: &str) -> EbnfCompileResult<String> 
     let module = parser::parse_module(input)
         .map_err(|error| EbnfCompileError::Parse(error.message, error.span))?;
     syntax_output::module_as_validated_syntax_output(&module, SyntaxSourceKind::Module)?;
-    Ok(formatter::format_module(&module))
+    Ok(formatter::format_parsed(input, &module))
 }
 
 /// Parses, validates through syntax output, and formats an interface once.
@@ -104,7 +104,7 @@ pub fn format_validated_interface_module(input: &str) -> EbnfCompileResult<Strin
     let module = parser::parse_interface_module(input)
         .map_err(|error| EbnfCompileError::Parse(error.message, error.span))?;
     syntax_output::module_as_validated_syntax_output(&module, SyntaxSourceKind::Interface)?;
-    Ok(formatter::format_module(&module))
+    Ok(formatter::format_parsed(input, &module))
 }
 
 /// Converts a type alias name into its implicit singleton atom payload.
