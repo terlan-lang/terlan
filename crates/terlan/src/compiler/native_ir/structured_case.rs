@@ -30,6 +30,7 @@ mod string;
 #[path = "structured_case/suspending.rs"]
 mod suspending;
 mod tagged_union;
+pub(super) use tagged_union::tagged_union_variant;
 mod type_disjoint;
 pub(super) use type_disjoint::type_excludes_pattern;
 mod widen;
@@ -58,6 +59,20 @@ use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
     option_element_type, struct_field_type, tuple_element_type,
 };
+
+/// Shadow every bound name, including when its new type is unavailable.
+pub(super) fn rebind_pattern(
+    scope: &mut HashMap<String, CoreType>,
+    pattern: &CorePattern,
+    ty: Option<CoreType>,
+) {
+    for name in super::expression::pattern_bound_names(pattern) {
+        scope.remove(&name);
+    }
+    if let Some(ty) = ty {
+        bind_pattern_types(pattern, &ty, scope);
+    }
+}
 
 const MAX_STRUCTURED_PATTERN_DEPTH: usize = 64;
 const MAX_STRUCTURED_PATTERN_BINDINGS: usize = 128;

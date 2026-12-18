@@ -52,7 +52,10 @@ pub(super) fn infer_expression_type(
             Some(CoreType::Bool)
         }
         CoreExpr::Atom(_) => Some(CoreType::Atom),
-        CoreExpr::Var(name) => variables.get(name).cloned(),
+        CoreExpr::Var(name) => variables
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Tuple(items) => items
             .iter()
             .map(|item| infer_expression_type(item, variables).map(CoreTupleTypeElem::Type))

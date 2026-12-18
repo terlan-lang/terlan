@@ -42,11 +42,10 @@ pub(in crate::compiler::native_ir) fn infer_type(
             Some(CoreType::Named("Unit".into()))
         }
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
-        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Var(name) if name == "Unit" => Some(CoreType::Named("Unit".into())),
         CoreExpr::Var(name) => variables
             .get(name)
             .cloned()
+            .or_else(|| CoreType::implicit_value(name))
             .or_else(|| unambiguous_callable_type(name, templates, module)),
         CoreExpr::RemoteFunRef {
             module,
@@ -513,7 +512,9 @@ fn unambiguous_callable_type(
     Some(signature)
 }
 
-fn concrete_callable_signature(candidate: &CoreFunction) -> Option<CoreType> {
+pub(in crate::compiler::native_ir) fn concrete_callable_signature(
+    candidate: &CoreFunction,
+) -> Option<CoreType> {
     let params = candidate
         .params
         .iter()

@@ -88,6 +88,7 @@ pub(super) fn install_local_record_layouts(
     core: &mut CoreModule,
     layouts: &mut Arc<NativeConstructorLayouts>,
 ) -> Result<(), String> {
+    let mut reflects = false;
     for clause in core.functions.iter_mut().flat_map(|f| &mut f.clauses) {
         for expression in clause
             .guard
@@ -102,6 +103,7 @@ pub(super) fn install_local_record_layouts(
                 if result.is_err() {
                     return;
                 }
+                reflects = reflects || super::super::reflection::requires_lowering(expr);
                 let joined;
                 let ty = match &*expr {
                     // A record can carry its checked layout directly on a
@@ -137,6 +139,9 @@ pub(super) fn install_local_record_layouts(
             });
             result?;
         }
+    }
+    if reflects {
+        super::super::reflection::install(Arc::make_mut(layouts))?;
     }
     Ok(())
 }

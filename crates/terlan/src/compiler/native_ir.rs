@@ -150,6 +150,7 @@ mod escape;
 #[cfg(test)]
 mod escape_test;
 mod expression;
+mod reflection;
 pub(crate) use expression::{free_clause_variables, pattern_bound_names};
 #[cfg(test)]
 #[path = "native_ir/field_projection_test.rs"]

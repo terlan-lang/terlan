@@ -146,6 +146,11 @@ pub(super) fn rewrite(
                         )
                 });
             }
+            // A specialized input may make a guarded arm impossible. Resolve
+            // this before inferring the join or introducing payload casts.
+            if let Some(ty) = &scrutinee_type {
+                refine_type_guards(clauses, ty);
+            }
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {
@@ -240,4 +245,67 @@ fn retain_record_layout(value: &mut CoreExpr, ty: &CoreType) {
         }
         _ => {}
     }
+}
+
+/// Only a direct variable test is pure enough to discard. The case retains
+/// its scrutinee and all earlier predicates in the original evaluation order.
+fn refine_type_guards(clauses: &mut Vec<crate::terlan_typeck::CoreCaseClause>, ty: &CoreType) {
+    use crate::terlan_typeck::{
+        CoreIntrinsicId, CoreLetBinding, CorePattern, CorePrimitiveIntrinsic,
+    };
+    let mut remaining = clauses.len();
+    clauses.retain_mut(|clause| {
+        let CorePattern::Var(name) = &clause.pattern else {
+            return true;
+        };
+        let Some(CoreExpr::Intrinsic(call)) = &clause.guard else {
+            return true;
+        };
+        let [CoreExpr::Var(value), CoreExpr::Var(expected)] = call.args.as_slice() else {
+            return true;
+        };
+        if name != value
+            || !matches!(
+                call.id,
+                CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IsType)
+            )
+            || !crate::terlan_typeck::is_implicit_type_value_name(expected)
+        {
+            return true;
+        }
+        let Some(target) = crate::terlan_typeck::core_type_from_text(expected) else {
+            return true;
+        };
+        if *ty == CoreType::Number && matches!(target, CoreType::Int | CoreType::Float) {
+            let narrowed = CoreLetBinding {
+                pattern: clause.pattern.clone(),
+                value: CoreExpr::Cast {
+                    expr: Box::new(CoreExpr::Var(name.clone())),
+                    target_type: target,
+                },
+            };
+            // Both specialization rounds visit retained generic bodies.
+            if let CoreExpr::Let { bindings, .. } = &clause.body {
+                if bindings.first() == Some(&narrowed) {
+                    return true;
+                }
+            }
+            let body = std::mem::replace(&mut clause.body, CoreExpr::Int(0));
+            clause.body = CoreExpr::Let {
+                bindings: vec![narrowed],
+                body: Box::new(body),
+            };
+            return true;
+        }
+        let scalar = matches!(
+            ty,
+            CoreType::Int | CoreType::Float | CoreType::Bool | CoreType::String | CoreType::Atom
+        );
+        let numeric = target == CoreType::Number && matches!(ty, CoreType::Int | CoreType::Float);
+        if remaining > 1 && scalar && ty != &target && target != CoreType::Dynamic && !numeric {
+            remaining -= 1;
+            return false;
+        }
+        true
+    });
 }

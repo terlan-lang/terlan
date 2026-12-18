@@ -94,6 +94,7 @@ mod type_instantiation;
 use type_instantiation::*;
 
 mod primitive_surface;
+pub(crate) use primitive_surface::is_implicit_type_value_name;
 use primitive_surface::*;
 
 mod constructors;

@@ -30,6 +30,15 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
             {
                 if let Some(expr) = &mut summary.core_expr {
                     crate::terlan_typeck::visit_core_expr_mut(expr, &mut |expr| match expr {
+                        CoreExpr::Intrinsic(call) => {
+                            if let Some(target_type) = reflected_signature(call, resolved) {
+                                let reference = &mut call.args[0];
+                                *reference = CoreExpr::Cast {
+                                    expr: Box::new(reference.clone()),
+                                    target_type,
+                                };
+                            }
+                        }
                         CoreExpr::RemoteCall {
                             module,
                             function,
@@ -136,3 +145,55 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
 #[cfg(test)]
 #[path = "implementation_dependencies_test.rs"]
 mod tests;
+
+/// A named function used only for reflection needs its interface, even when
+/// the provider is a compiler intrinsic with no executable application body.
+/// Read the declared types directly. The inference representation conflates
+/// source String and Binary, which have different runtime identities.
+fn reflected_signature(
+    call: &super::CoreIntrinsicCall,
+    resolved: &ResolvedModule,
+) -> Option<super::CoreType> {
+    use super::{core_type_from_text, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
+    if !matches!(
+        call.id,
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::TypeOf | CorePrimitiveIntrinsic::IsType)
+    ) {
+        return None;
+    }
+    let CoreExpr::RemoteFunRef {
+        module,
+        function,
+        arity,
+    } = call.args.first()?
+    else {
+        return None;
+    };
+    let provider = resolved.interface_map.get(module)?;
+    let key = (function.clone(), *arity);
+    let signature = match provider.function_overloads.get(&key).map(Vec::as_slice) {
+        Some([signature]) => signature,
+        None => provider.functions.get(&key)?,
+        _ => return None,
+    };
+    if !signature.public || !signature.generic_params.is_empty() {
+        return None;
+    }
+    let declared = |text: &str| {
+        let mut ty = core_type_from_text(text)?;
+        ty.visit_names_mut(&mut |name| {
+            if provider.public_types.contains(name) || provider.opaque_types.contains(name) {
+                *name = format!("{module}.{name}");
+            }
+        });
+        Some(ty)
+    };
+    Some(CoreType::Arrow {
+        params: signature
+            .params
+            .iter()
+            .map(|p| declared(&p.annotation))
+            .collect::<Option<_>>()?,
+        return_type: Box::new(declared(&signature.return_type)?),
+    })
+}

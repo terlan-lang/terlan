@@ -74,7 +74,10 @@ pub(super) fn specialize_receiver(
     module: &str,
 ) -> Option<CoreType> {
     match expr {
-        CoreExpr::Var(name) => variables.get(name).cloned(),
+        CoreExpr::Var(name) => variables
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         _ => specialize_expr(expr, variables, functions, module),
     }
 }
@@ -159,7 +162,10 @@ pub(super) fn specialize_variable(
     let CoreExpr::Var(name) = expr else {
         return None;
     };
-    let ty = variables.get(name)?.clone();
+    let ty = variables
+        .get(name)
+        .cloned()
+        .or_else(|| CoreType::implicit_value(name))?;
     if super::super::empty_list_values::is_bottom_list(&ty) {
         *expr = CoreExpr::Cast {
             expr: Box::new(CoreExpr::List(Vec::new())),

@@ -18,6 +18,7 @@ use bound_refinement::canonical_binding_types;
 /// Every callable candidate grouped by its qualified name and arity.
 #[derive(Default)]
 pub(in crate::compiler::native_ir) struct CallableTemplates {
+    pub(super) preserve_calls: bool,
     pub(in crate::compiler::native_ir) functions: BTreeMap<(String, usize), Vec<CoreFunction>>,
     receivers: super::super::application::mutable_receivers::ReceiverTargets,
     conformances: HashMap<String, Vec<nominal_parameters::GenericConformance>>,
@@ -36,6 +37,7 @@ impl CallableTemplates {
     /// Starts a callable catalog with the application's shared receiver index.
     pub(in crate::compiler::native_ir) fn new(cores: &[CoreModule]) -> Self {
         Self {
+            preserve_calls: false,
             functions: BTreeMap::new(),
             receivers: super::super::application::mutable_receivers::receiver_targets(cores),
             conformances: collect_conformances(cores),

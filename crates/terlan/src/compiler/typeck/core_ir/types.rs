@@ -43,6 +43,18 @@ pub enum CoreType {
 }
 
 impl CoreType {
+    /// Resolve prelude values only after the lexical environment has been checked.
+    pub(crate) fn implicit_value(name: &str) -> Option<Self> {
+        match name {
+            "true" | "false" => Some(Self::Bool),
+            "Unit" => Some(Self::Named("Unit".into())),
+            _ if crate::terlan_typeck::is_implicit_type_value_name(name) => {
+                Some(Self::Named("Type".into()))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn js_string_literal(&self) -> Option<&str> {
         use crate::support::js_binding_registry::STRING_LITERAL;
         let Self::Apply { constructor, args } = self else {

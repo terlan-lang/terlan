@@ -58,7 +58,7 @@ pub(super) fn infer_implicit_type_value(name: &str) -> Option<Type> {
 ///   standard-library types such as `Option`, `Result`, `List`, `Map`, or `Set`.
 ///   `Unit` is excluded here so `pub main(): Unit -> Unit.` keeps working as a
 ///   value expression.
-pub(super) fn is_implicit_type_value_name(name: &str) -> bool {
+pub(crate) fn is_implicit_type_value_name(name: &str) -> bool {
     matches!(
         name,
         "Bool" | "Int" | "Float" | "Number" | "String" | "Atom" | "Type" | "Dynamic" | "Never"
@@ -292,31 +292,17 @@ pub(super) fn structural_option_type(inner: Type) -> Type {
     ])
 }
 
-/// Returns the narrowed type implied by a built-in guard predicate.
-///
-/// Inputs:
-/// - `callee_name`: guard function name from a condition expression.
-///
-/// Output:
-/// - Narrowed type for supported guard predicates.
-/// - `None` for ordinary calls that do not narrow source variables.
-///
-/// Transformation:
-/// - Maps guard predicate names onto the internal type representation consumed
-///   by branch-local refinement.
-pub(super) fn guard_narrow_type(callee_name: &str) -> Option<Type> {
-    match callee_name {
-        "is_integer" => Some(Type::Int),
-        "is_binary" => Some(Type::Binary),
-        "is_atom" => Some(Type::Atom),
-        "is_boolean" => Some(Type::Bool),
-        "is_list" => Some(Type::List(Box::new(Type::Dynamic))),
-        "is_map" => Some(Type::Named {
-            module: None,
-            name: "Map".to_string(),
-            args: Vec::new(),
-        }),
-        "is_tuple" => Some(Type::Tuple(Vec::new())),
+/// A guard proves a type only when the target is a known type value.
+/// A user function with a historical predicate name supplies no evidence.
+pub(super) fn guard_narrow_type(name: &str) -> Option<Type> {
+    match name {
+        "Int" => Some(Type::Int),
+        "Float" => Some(Type::Float),
+        "String" => Some(Type::Binary),
+        "Atom" => Some(Type::Atom),
+        "Bool" => Some(Type::Bool),
+        "Number" => Some(Type::Number),
+        "Type" => infer_implicit_type_value(name),
         _ => None,
     }
 }

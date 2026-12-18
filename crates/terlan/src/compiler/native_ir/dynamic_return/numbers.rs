@@ -8,6 +8,7 @@ use crate::terlan_typeck::{
     CoreIntrinsicId, CoreLetBinding, CoreModule, CorePattern, CoreType,
 };
 
+use super::super::structured_case::rebind_pattern as bind;
 use super::super::{expression, structured_case, NativeFunctionCoreTypes};
 
 type Variables = HashMap<String, CoreType>;
@@ -202,15 +203,6 @@ impl Join {
         } else {
             self.kind
         }
-    }
-}
-
-fn bind(scope: &mut Variables, pattern: &CorePattern, ty: Option<CoreType>) {
-    for name in expression::pattern_bound_names(pattern) {
-        scope.remove(&name);
-    }
-    if let Some(ty) = ty {
-        structured_case::bind_pattern_types(pattern, &ty, scope);
     }
 }
 

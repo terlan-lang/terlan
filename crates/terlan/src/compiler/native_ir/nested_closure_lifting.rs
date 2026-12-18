@@ -416,7 +416,13 @@ fn rewrite(
                 )
             )
             .then_some(&call.return_type);
-            for arg in &mut call.args {
+            for (index, arg) in call.args.iter_mut().enumerate() {
+                if index == 0
+                    && super::reflection::is_reflection(&call.id)
+                    && super::reflection::referenced_signature(arg).is_some()
+                {
+                    continue;
+                }
                 rewrite(arg, expected, variables, environment, generated, ordinal)?;
             }
         }

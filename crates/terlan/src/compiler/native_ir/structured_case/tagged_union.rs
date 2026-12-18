@@ -151,7 +151,9 @@ pub(super) fn tagged_union_by_atom(
     })
 }
 
-pub(super) fn tagged_union_variant(variant: &CoreType) -> Option<(&str, &[CoreTupleTypeElem])> {
+pub(in crate::compiler::native_ir) fn tagged_union_variant(
+    variant: &CoreType,
+) -> Option<(&str, &[CoreTupleTypeElem])> {
     let CoreType::Tuple(elements) = variant else {
         return None;
     };

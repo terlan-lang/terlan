@@ -520,9 +520,8 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         | P::StringSplit
         | P::StringSplitOnce => LoweringCoverage::native("Intrinsic.core.string"),
         P::VmEffectRun => LoweringCoverage::rewritten("Intrinsic.vm.effect.run"),
-        P::TypeOf
-        | P::IsType
-        | P::ListConcat
+        P::TypeOf | P::IsType => LoweringCoverage::rewritten("Intrinsic.core.type"),
+        P::ListConcat
         | P::ListSubtract
         | P::ListPush
         | P::ListClear

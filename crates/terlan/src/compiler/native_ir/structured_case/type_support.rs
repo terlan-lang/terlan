@@ -53,9 +53,10 @@ fn core_expr_type_impl(
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
-        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Var(name) if name == "Unit" => Some(CoreType::Named("Unit".into())),
-        CoreExpr::Var(name) => types.get(name).cloned(),
+        CoreExpr::Var(name) => types
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Call { function, args, .. } => functions
             .get(&(function.clone(), args.len()))
             .map(|core_type| core_type.as_ref().clone()),
@@ -109,6 +110,16 @@ fn core_expr_type_impl(
         CoreExpr::ListCons { tail, .. } => {
             let list = core_expr_type_impl(tail, types, functions, constructors)?;
             list_variant_type(Some(&list)).ok().cloned()
+        }
+        CoreExpr::Array(items) => {
+            let CoreType::List(element) =
+                super::super::expression::homogeneous_list_type(items, |item| {
+                    core_expr_type_impl(item, types, functions, constructors)
+                })?
+            else {
+                return None;
+            };
+            Some(super::super::collections::array_type(items.len(), *element))
         }
         CoreExpr::List(items) => super::super::expression::homogeneous_list_type(items, |item| {
             core_expr_type_impl(item, types, functions, constructors)

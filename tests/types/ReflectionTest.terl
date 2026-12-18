@@ -1,0 +1,169 @@
+module tests.types.ReflectionTest.
+
+import std.core.Int.{from_string}.
+import std.core.Option.{Option}.
+import std.vm.{Message, Process}.
+
+pub struct First {
+    value: Int,
+}.
+
+pub struct Second {
+    value: Int,
+}.
+
+kind[T](value: T): Type ->
+    type_of(value).
+
+matches[T](value: T, expected: Type): Bool ->
+    is_type(value, expected).
+
+@test
+pub primitive_type_values(): Bool ->
+    type_of(1) == Int
+        and type_of(1.0) == Float
+        and is_type(3, type_of(1))
+        and is_type(true, Bool)
+        and is_type("abc", String)
+        and is_type(Atom["hello"], Atom)
+        and type_of(Int) == Type
+        and is_type(Int, Type)
+        and not is_type(1, Bool)
+        and not is_type(1, Never)
+        and not is_type(true, Int)
+        and is_type(Unit, Dynamic).
+
+@test
+pub preserve_nominal_identity(): Bool ->
+    let first = First {value: 1};
+    let second = Second {value: 1};
+    kind(first) == type_of(First {value: 2})
+        and kind(first) != kind(second)
+        and matches(first, kind(first))
+        and not matches(first, kind(second)).
+
+@test
+pub preserve_container_types(): Bool ->
+    kind([1]) == type_of([2, 3])
+        and kind([1]) != kind([1.5])
+        and type_of(#[1]) != type_of(#[1, 2])
+        and type_of([1]) != type_of(#[1]).
+
+choose(flag: Bool): Number ->
+    if {
+        flag -> 7;
+        _ -> 0.125
+    }.
+
+guard(value: Number): Bool ->
+    case value {
+        n where is_type(n, Int) -> true;
+        _ -> false
+    }.
+
+@test
+pub runtime_number_tags(): Bool ->
+    type_of(choose(true)) == Int
+        and type_of(choose(false)) == Float
+        and is_type(choose(false), Number)
+        and is_type(choose(true), Number)
+        and not is_type(choose(false), Int)
+        and guard(choose(true))
+        and not guard(choose(false)).
+
+observe(id: Int): Int ->
+    let current = Process.current[Int]();
+    _ <- current.send(Message.wrap[Int](id));
+    id.
+
+@test
+pub operands_run_once_in_order(): Bool ->
+    let same = is_type(observe(1), type_of(observe(2)));
+    let current = Process.current[Int]();
+    _ <- current.send(Message.wrap[Int](3));
+    let first = Process.receive[Int]().unwrap();
+    let second = Process.receive[Int]().unwrap();
+    let last = Process.receive[Int]().unwrap();
+    same and first == 1 and second == 2 and last == 3.
+
+type Choice = Atom["no"] | {Atom["yes"], Int}.
+
+absent(value: Choice): Bool ->
+    is_type(value, Atom).
+
+@test
+pub union_selects_active_variant(): Bool ->
+    absent(Atom["no"]) and not absent({Atom["yes"], 4}).
+
+pub struct Box[T] {
+    value: T,
+}.
+
+wrap[T](value: T): Box[T] ->
+    Box {value: value}.
+
+@test
+pub parametric_and_tuple_types(): Bool ->
+    type_of(wrap(1)) == type_of(wrap(2))
+        and type_of(wrap(1)) != type_of(wrap(1.0))
+        and type_of({1, 2}) != type_of({1, 2.0}).
+
+increment(n: Int): Int ->
+    n + 1.
+
+decrement(n: Int): Int ->
+    n - 1.
+
+positive(n: Int): Bool ->
+    n > 0.
+
+@test
+pub callable_signature_identity(): Bool ->
+    type_of(increment) == type_of(decrement)
+        and type_of(increment) != type_of(positive)
+        and increment(2) == 3
+        and decrement(3) == 2
+        and positive(4).
+
+infer(value: Dynamic): Type ->
+    type_of(value).
+
+@test
+pub specialized_dynamic_inputs(): Bool ->
+    infer(1) == Int and infer(2.0) == Float.
+
+pub guarded_number(value: Number): Int ->
+    case value {
+        n where is_type(n, Int) -> n;
+        _ -> 0
+    }.
+
+guarded_dynamic(value: Dynamic): Int ->
+    case value {
+        n where is_type(n, Int) -> n;
+        _ -> 0
+    }.
+
+@test
+pub narrow_only_on_success(): Bool ->
+    guarded_number(21) == 21
+        and guarded_number(3.75) == 0
+        and guarded_dynamic(12) == 12
+        and guarded_dynamic("miss") == 0.
+
+@test
+pub stored_type_values(): Bool ->
+    let kinds = [Int, Float, String];
+    let actual = type_of(kinds[0]);
+    kinds[0] == type_of(4)
+        and kinds[1] == type_of(3.5)
+        and is_type("hello", kinds[2])
+        and actual == Type
+        and type_of(from_string) != type_of(increment).
+
+parse(value: String): Option[Int] ->
+    from_string(value).
+
+@test
+pub remote_and_local_signatures(): Bool ->
+    type_of(from_string) == type_of(parse) and parse("3") == from_string("3").

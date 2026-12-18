@@ -180,7 +180,6 @@ pub(super) fn specialize_expr(
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) if value == "Unit" => Some(CoreType::Named("Unit".to_string())),
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
-        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Var(_) => specialize_variable(expr, variables),
         // A callback can supply the only witness for a collection element.
         // Use the exact overload picked before this pass so a case scrutinee

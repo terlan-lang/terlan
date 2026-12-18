@@ -8,9 +8,8 @@ use crate::terlan_typeck::{
 
 const MAX_GENERIC_SPECIALIZATIONS: usize = 128;
 
-mod record_forwarding;
-use record_forwarding::inline_record_forwarder;
 mod constructor_projection;
+mod record_forwarding;
 pub(super) use constructor_projection::{
     constructor_arguments, constructor_factory, constructor_result, map_constructor_instance,
 };
@@ -47,14 +46,15 @@ use contextual_arguments::{
 pub(super) use generic_unification::substitute;
 pub(super) use generic_unification::unify;
 pub(super) use inference::contains_implicit_generic_type;
-pub(super) use inference::infer_type;
 use inference::{
     common_concrete_parameter_types, const_method_widened_fields, infer_generic_argument_types,
 };
+pub(super) use inference::{concrete_callable_signature, infer_type};
 use nominal_parameters::collect_conformances;
 pub(super) use nominal_parameters::{
     collect_implicit_generic_params, contains_generic_parameter, generic_parameters,
-    generic_parameters_with_nominals, inherited_nominal_parameters, nominal_parameter_catalog,
+    generic_parameters_with_nominals, inherited_nominal_parameters, materialize_nominal_parameters,
+    nominal_parameter_catalog,
 };
 use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{bind_pattern_types, lambda_type_scope, structural_tuple_variant};
@@ -76,21 +76,26 @@ pub(super) fn specialize_application_generics_with_budget(
     cores: &mut [CoreModule],
     budget: &mut super::specialization_budget::SpecializationBudget,
 ) -> Result<(), String> {
-    specialize_application_generics(cores, budget, false, None)
+    specialize_application_generics(cores, budget, false, false, None)
 }
 
 pub(super) fn specialize_application_generics(
     cores: &mut [CoreModule],
     budget: &mut super::specialization_budget::SpecializationBudget,
     retain_generic_templates: bool,
+    preserve_calls: bool,
     reuse: Option<&super::FunctionReuse>,
 ) -> Result<(), String> {
     materialize_nominal_parameters(cores);
-    let templates = application_callable_templates(cores);
+    let mut templates = application_callable_templates(cores);
+    templates.preserve_calls = preserve_calls;
     if templates.functions.is_empty() {
         return Ok(());
     }
-    let mut cache = reuse.and_then(|reuse| reuse.generic.lock().ok());
+    // A cached ordinary rewrite may already have removed the callee.
+    let mut cache = reuse
+        .filter(|_| !preserve_calls)
+        .and_then(|reuse| reuse.generic.lock().ok());
     let mut pass = cache
         .as_deref_mut()
         .and_then(|cache| cache.pass(cores, retain_generic_templates));
@@ -147,32 +152,6 @@ pub(super) fn application_callable_templates(cores: &[CoreModule]) -> CallableTe
         }
     }
     templates
-}
-
-/// Persists receiver-owned nominal parameters before transparent aliases erase
-/// the receiver's declaration identity.
-///
-/// A method such as `(keys: Gen[K]) map_of[V](values: Gen[V])` owns `K`
-/// through `Gen` and declares `V` directly. Once `Gen[K]` expands to its tuple
-/// storage, later specialization can no longer recover that ownership from the
-/// parameter type. Materializing both parameters while the nominal receiver is
-/// still present keeps receiver and qualified-call inference equivalent.
-pub(in crate::compiler::native_ir) fn materialize_nominal_parameters(cores: &mut [CoreModule]) {
-    let nominal_parameters = nominal_parameter_catalog(cores);
-    for core in cores.iter_mut() {
-        let mut scoped_parameters = std::borrow::Cow::Borrowed(&nominal_parameters);
-        for declaration in &core.types {
-            if !declaration.params.is_empty() {
-                scoped_parameters
-                    .to_mut()
-                    .insert(declaration.name.clone(), declaration.parameter_names());
-            }
-        }
-        for function in &mut core.functions {
-            function.generic_params =
-                generic_parameters_with_nominals(function, &scoped_parameters);
-        }
-    }
 }
 
 fn rewrite_expr(
@@ -501,16 +480,8 @@ fn rewrite_expr(
                     }))
                     .collect(),
             );
-            if let Some(inlined) = inline_record_forwarder(template, args) {
-                // Keep the instantiated layout when the constructor call
-                // disappears. Field names alone cannot distinguish owners.
-                *expr = match &template.core_return_type {
-                    Some(result @ CoreType::Apply { .. }) => CoreExpr::Cast {
-                        expr: Box::new(inlined),
-                        target_type: substitute(result, &template.generic_params, &substitution),
-                    },
-                    _ => inlined,
-                };
+            if let Some(inlined) = templates.inline_forwarder(template, args, &substitution) {
+                *expr = inlined;
                 return Ok(());
             }
             if let Some(name) = cache.lookup(&key) {

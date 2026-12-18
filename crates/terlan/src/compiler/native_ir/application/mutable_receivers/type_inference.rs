@@ -77,8 +77,10 @@ pub(super) fn infer_core_type(
     module: &str,
 ) -> Option<CoreType> {
     match expr {
-        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Var(name) => variables.get(name).cloned(),
+        CoreExpr::Var(name) => variables
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
         CoreExpr::Int(_) => Some(CoreType::Int),

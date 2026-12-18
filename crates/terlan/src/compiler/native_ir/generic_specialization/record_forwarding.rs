@@ -1,12 +1,31 @@
 //! Inlines identity record constructors without changing argument evaluation order.
 
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern};
+use crate::terlan_typeck::{CoreExpr, CoreFunction, CorePattern, CoreType};
 use std::collections::{HashMap, HashSet};
 
-pub(super) fn inline_record_forwarder(
-    template: &CoreFunction,
-    arguments: &[CoreExpr],
-) -> Option<CoreExpr> {
+impl super::CallableTemplates {
+    pub(super) fn inline_forwarder(
+        &self,
+        template: &CoreFunction,
+        args: &[CoreExpr],
+        substitution: &HashMap<String, CoreType>,
+    ) -> Option<CoreExpr> {
+        if self.preserve_calls {
+            return None;
+        }
+        let inlined = inline_record_forwarder(template, args)?;
+        // Field names alone cannot distinguish owners after inlining.
+        Some(match &template.core_return_type {
+            Some(result @ CoreType::Apply { .. }) => CoreExpr::Cast {
+                expr: Box::new(inlined),
+                target_type: super::substitute(result, &template.generic_params, substitution),
+            },
+            _ => inlined,
+        })
+    }
+}
+
+fn inline_record_forwarder(template: &CoreFunction, arguments: &[CoreExpr]) -> Option<CoreExpr> {
     let [clause] = template.clauses.as_slice() else {
         return None;
     };

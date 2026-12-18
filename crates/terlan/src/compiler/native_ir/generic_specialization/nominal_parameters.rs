@@ -404,3 +404,29 @@ pub(in crate::compiler::native_ir) fn contains_generic_parameter(
         _ => false,
     }
 }
+
+/// Persists receiver-owned nominal parameters before transparent aliases erase
+/// the receiver's declaration identity.
+///
+/// A method such as `(keys: Gen[K]) map_of[V](values: Gen[V])` owns `K`
+/// through `Gen` and declares `V` directly. Once `Gen[K]` expands to its tuple
+/// storage, later specialization can no longer recover that ownership from the
+/// parameter type. Materializing both parameters while the nominal receiver is
+/// still present keeps receiver and qualified-call inference equivalent.
+pub(in crate::compiler::native_ir) fn materialize_nominal_parameters(cores: &mut [CoreModule]) {
+    let nominal_parameters = nominal_parameter_catalog(cores);
+    for core in cores.iter_mut() {
+        let mut scoped_parameters = std::borrow::Cow::Borrowed(&nominal_parameters);
+        for declaration in &core.types {
+            if !declaration.params.is_empty() {
+                scoped_parameters
+                    .to_mut()
+                    .insert(declaration.name.clone(), declaration.parameter_names());
+            }
+        }
+        for function in &mut core.functions {
+            function.generic_params =
+                generic_parameters_with_nominals(function, &scoped_parameters);
+        }
+    }
+}

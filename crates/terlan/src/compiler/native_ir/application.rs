@@ -323,12 +323,14 @@ impl NativeModule {
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
         super::dynamic_return::specialize_open_inputs(&mut normalized_cores);
         timings.mark("pre-specialization");
+        let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
         // Monomorphization must observe typed constructor patterns before
         // scalar case lowering erases their payload types into managed words.
         super::generic_specialization::specialize_application_generics(
             &mut normalized_cores,
             &mut specialization_budget,
             true,
+            preserve_calls,
             reuse,
         )?;
         timings.mark("generic-specialization");
@@ -347,6 +349,7 @@ impl NativeModule {
             &mut normalized_cores,
             &mut specialization_budget,
             false,
+            preserve_calls,
             reuse,
         )?;
         // Deferred overload selection has now converted every reachable
@@ -372,7 +375,6 @@ impl NativeModule {
             &mut normalized_cores,
         )?;
         super::effect_execution::lower(&mut normalized_cores, &mut specialization_budget)?;
-        let preserve_calls = policy == super::NativeCodegenPolicy::DeclarationCoverage;
         let qualified = (!preserve_calls)
             .then(|| dynamic_targets::QualifiedReferences::collect(&normalized_cores));
         for core in &mut normalized_cores {
@@ -491,6 +493,7 @@ impl NativeModule {
         timings.inventory("late-normalization-and-struct-retention", &normalized_cores);
         let constructor_layouts =
             super::constructors::native_application_constructor_layouts(&mut normalized_cores)?;
+        super::reflection::lower(&mut normalized_cores, &constructor_layouts)?;
         timings.mark("constructor-layouts");
         let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();
         super::application_admission::validate_core_application(

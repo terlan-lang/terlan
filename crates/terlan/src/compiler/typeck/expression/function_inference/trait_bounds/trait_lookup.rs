@@ -550,49 +550,39 @@ pub(crate) fn remap_type_var_id(
     })
 }
 
-/// Refines local types using a simple syntax guard.
-///
-/// Inputs:
-/// - `guard`: syntax-output guard expression.
-/// - `locals`: mutable local type environment.
-/// - `aliases` and `subst`: visible aliases and current substitutions.
-///
-/// Output:
-/// - No direct return value; `locals` may be narrowed.
-///
-/// Transformation:
-/// - Recognizes supported type-test guard calls and narrows the target local
-///   when the narrowed type unifies with the existing type.
+/// Narrow only the guarded branch. Never constrain a generic variable in
+/// every branch just because one runtime predicate could succeed.
 pub(crate) fn refine_by_syntax_guard(
     guard: &SyntaxExprOutput,
     locals: &mut HashMap<String, Type>,
     aliases: &HashMap<String, TypeAlias>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) {
-    if guard.kind != SyntaxExprKind::Call || guard.remote.is_some() || guard.children.len() != 2 {
+    let [_, value, target] = guard.children.as_slice() else {
+        return;
+    };
+    if guard.kind != SyntaxExprKind::Call
+        || guard.remote.is_some()
+        || syntax_callee_name(guard) != Some("is_type")
+        || value.kind != SyntaxExprKind::Var
+        || target.kind != SyntaxExprKind::Var
+    {
         return;
     }
-
-    let Some(callee_name) = syntax_callee_name(guard) else {
+    let (Some(name), Some(target)) = (value.text.as_deref(), target.text.as_deref()) else {
         return;
     };
-    let Some(guard_target) = guard.children.get(1).and_then(|arg| match arg.kind {
-        SyntaxExprKind::Var => arg.text.as_deref(),
-        _ => None,
-    }) else {
+    if locals.contains_key(target) || locals.contains_key("is_type") {
+        return;
+    }
+    let (Some(existing), Some(narrowed)) = (locals.get(name), guard_narrow_type(target)) else {
         return;
     };
-    let Some(narrowed) = guard_narrow_type(callee_name) else {
-        return;
-    };
-
-    if let Some(existing) = locals.get(guard_target) {
-        if unify(existing, &narrowed, subst).is_ok() {
-            let narrowed = expand_type_aliases(&narrowed, aliases);
-            if let Some(value) = locals.get_mut(guard_target) {
-                *value = narrowed;
-            }
-        }
+    let actual = expand_type_aliases(&apply_subst(existing, subst), aliases);
+    if matches!(actual, Type::Dynamic | Type::Term | Type::Var(_))
+        || (actual == Type::Number && matches!(narrowed, Type::Int | Type::Float))
+    {
+        locals.insert(name.to_owned(), narrowed);
     }
 }
 

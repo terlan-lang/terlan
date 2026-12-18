@@ -264,8 +264,10 @@ fn rewrite_expr(
         CoreExpr::Binary(_) => Some(CoreType::String),
         CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
-        CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Var(name) => environment.get(name).cloned(),
+        CoreExpr::Var(name) => environment
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Cast { expr, target_type } => {
             rewrite_expr(expr, current_module, environment, groups, returns, aliases)?;
             Some(target_type.clone())
