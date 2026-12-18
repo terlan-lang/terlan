@@ -89,9 +89,28 @@ pub(super) fn load_bundle(
 pub(in crate::formal_pipeline) struct Inputs {
     bundles: Vec<Hash>,
     providers: BTreeMap<String, Option<Hash>>,
+    summaries: BTreeMap<String, Hash>,
+}
+
+fn summary(path: &Path, interface: &ModuleInterface) -> Hash {
+    let mut digest = SourceDigest::default();
+    digest.record(path, &interface.to_terlan_interface_text());
+    for name in &interface.dependency_modules {
+        digest.field(name.as_bytes());
+    }
+    digest.finish()
 }
 
 impl Inputs {
+    pub(in crate::formal_pipeline) fn observe_summary(
+        &mut self,
+        path: &Path,
+        interface: &ModuleInterface,
+    ) {
+        self.summaries
+            .insert(interface.module.clone(), summary(path, interface));
+    }
+
     pub(in crate::formal_pipeline) fn observe(
         &mut self,
         name: &str,
@@ -101,13 +120,47 @@ impl Inputs {
             .insert(name.to_owned(), provider_digest(source));
     }
 
-    fn providers_match(&self, active: &Path) -> bool {
+    fn providers_match(
+        &self,
+        active: &Path,
+        local: &[(PathBuf, String, SyntaxModuleOutput)],
+    ) -> bool {
         let mut lookup = SourceLookup::new(active);
         self.providers.iter().all(|(name, expected)| {
             // Replay module lookups, never paths supplied by the cache.
-            name.split('.').all(|part| {
+            if !name.split('.').all(|part| {
                 !part.is_empty() && part.chars().all(|c| c == '_' || c.is_alphanumeric())
-            }) && provider_digest(provider(name, &mut lookup).as_ref()) == *expected
+            }) {
+                return false;
+            }
+            let source = provider(name, &mut lookup);
+            if provider_digest(source.as_ref()) == *expected {
+                return true;
+            }
+            // Only a provider in this check's exact source snapshot can
+            // change bodies. Recreate the raw interface used by lookup,
+            // before macro expansion or imported trait elaboration.
+            let (Some((path, text)), Some(saved)) = (source, self.summaries.get(name)) else {
+                return false;
+            };
+            if !local.iter().any(|(file, body, syntax)| {
+                file == &path && body == &text && syntax.module_name == *name
+            }) {
+                return false;
+            }
+            let Ok(syntax) = crate::formal_pipeline::source_artifacts::parse(
+                None,
+                &path.to_string_lossy(),
+                &text,
+            ) else {
+                return false;
+            };
+            syntax.module_name == *name
+                && !crate::terlan_typeck::has_struct_includes(&syntax)
+                && summary(
+                    &path,
+                    &crate::terlan_hir::syntax_module_output_to_interface(&syntax),
+                ) == *saved
         })
     }
 }
@@ -125,7 +178,7 @@ pub(crate) struct Directory<'a> {
     pub dependencies: &'a [(PathBuf, SyntaxModuleOutput)],
     pub cache_dir: &'a Path,
     pub cache: Option<&'a DiskSourceCache>,
-    pub identity: (Hash, Hash),
+    pub dependency_identity: Hash,
 }
 
 impl Directory<'_> {
@@ -199,6 +252,29 @@ impl Directory<'_> {
         traits
     }
 
+    // With only local sources, collect() reads published interface bytes
+    // and follows these module requests. validate() independently checks
+    // the entire bundle and provider lookups, including misses. A source
+    // dependency graph also consumes syntax directly, so keep its full key.
+    fn identity(&self) -> (Hash, Hash) {
+        let mut digest = SourceDigest::default();
+        let local_only = self.dependencies.is_empty();
+        digest.field(&[local_only as u8]);
+        for (file, source, syntax) in self.local {
+            if local_only {
+                digest.record(file, &syntax.module_name);
+                let required = interface_loading::source_dependency_modules(syntax);
+                digest.field(&(required.len() as u64).to_le_bytes());
+                for name in required {
+                    digest.field(name.as_bytes());
+                }
+            } else {
+                digest.record(file, source);
+            }
+        }
+        (digest.finish(), self.dependency_identity)
+    }
+
     fn collect(&self, inputs: &mut Inputs) -> SourceInterfaceGraph {
         if !self.dependencies.is_empty() {
             return SourceInterfaceGraph::collect_tracked(
@@ -234,7 +310,7 @@ impl Directory<'_> {
         entry: &Evidence,
         previous: &HashMap<String, Dependencies>,
     ) -> Result<(), &'static str> {
-        if self.identity != entry.identity || entry.dependencies.len() != self.local.len() {
+        if self.identity() != entry.identity || entry.dependencies.len() != self.local.len() {
             return Err("sources");
         }
         let mut directories = BTreeSet::new();
@@ -248,9 +324,14 @@ impl Directory<'_> {
             return Err("sidecars");
         }
         if let Some((path, _)) = self.sources().next() {
+            let local = if self.dependencies.is_empty() {
+                self.local
+            } else {
+                &[]
+            };
             if !entry
                 .inputs
-                .providers_match(Path::new(path.to_string_lossy().as_ref()))
+                .providers_match(Path::new(path.to_string_lossy().as_ref()), local)
             {
                 return Err("providers");
             }
@@ -291,7 +372,7 @@ impl Directory<'_> {
             let count = fresh.interfaces.len();
             graph = Some(fresh);
             Ok::<_, std::convert::Infallible>(Evidence {
-                identity: self.identity,
+                identity: self.identity(),
                 count,
                 inputs,
                 dependencies,
@@ -326,7 +407,7 @@ impl Directory<'_> {
             };
             cache
                 .get_or_try_insert_validated(
-                    b"\0directory-interfaces-v1",
+                    b"\0directory-interfaces-v2",
                     &scope.finish(),
                     accept,
                     produce,

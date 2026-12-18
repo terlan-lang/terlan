@@ -163,16 +163,24 @@ pub(super) fn load_reachable_sources(
             }
             Some(interface)
         };
-        if let Some(inputs) = inputs.as_deref_mut() {
-            inputs.observe(&module_name, source.as_ref());
-        }
-        let shipped = source.and_then(|(path, text)| load(&path.to_string_lossy(), &text));
+        let shipped = source
+            .as_ref()
+            .and_then(|(path, text)| load(&path.to_string_lossy(), text));
+        let from_disk = shipped.is_some();
         let parsed = shipped.or_else(|| {
             let entry = EMBEDDED_STD_INTERFACES
                 .iter()
                 .find(|entry| entry.module == module_name && !entry.namespace)?;
             load(&format!("{}.terl", entry.module), entry.source)
         });
+        if let Some(inputs) = inputs.as_deref_mut() {
+            inputs.observe(&module_name, source.as_ref());
+            if from_disk && !source_modules.contains_key(&module_name) {
+                if let (Some((path, _)), Some(interface)) = (&source, &parsed) {
+                    inputs.observe_summary(path, interface);
+                }
+            }
+        }
         if let Some(interface) = parsed {
             required.extend(interface.dependency_modules.iter().cloned());
             interfaces.insert(module_name, interface);

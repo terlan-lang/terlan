@@ -14,6 +14,8 @@ mod direct_aot_cache;
 mod direct_aot_local_shard;
 #[path = "direct_aot_package.rs"]
 mod direct_aot_package;
+#[path = "directory_reuse.rs"]
+mod directory_reuse;
 #[path = "execution_shard_process.rs"]
 mod execution_shard_process;
 #[path = "js_receiver_alias.rs"]

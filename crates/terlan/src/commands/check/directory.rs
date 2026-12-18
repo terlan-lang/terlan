@@ -71,7 +71,6 @@ pub(crate) fn run_check_dir(
     let mut changed_interfaces = BTreeSet::new();
 
     let syntax_cache = crate::formal_pipeline::source_artifacts::open(&cache_dir);
-    let mut local = evidence::SourceDigest::default();
     for file in &files {
         let path_text = file.to_string_lossy().to_string();
         let source = match crate::support::read_file(&path_text) {
@@ -90,10 +89,7 @@ pub(crate) fn run_check_dir(
             &path_text,
             &source,
         ) {
-            Ok(output) => {
-                local.record(file, &source);
-                output
-            }
+            Ok(output) => output,
             Err(crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span)) => {
                 crate::support::emit_diagnostic(
                     "parse_error",
@@ -356,7 +352,7 @@ pub(crate) fn run_check_dir(
         dependencies: &dependencies.sources,
         cache_dir: &cache_dir,
         cache: syntax_cache.as_ref(),
-        identity: (local.finish(), dependencies.identity),
+        dependency_identity: dependencies.identity,
     };
     let traits = inventory.trait_interfaces();
     let reader = terlan_storage::interface_cache::CheckedReader::open(&cache_dir);
@@ -391,13 +387,15 @@ pub(crate) fn run_check_dir(
             changed_interfaces.insert(module_name.clone());
         }
         let source_hash = fingerprint(source.as_bytes());
-        if previous_manifest.as_ref().is_none_or(|manifest| {
-            manifest.source_hash != source_hash
-                || manifest.syntax_contract_identity != syntax_contract_identity
-        }) {
-            changed_sources.insert(module_name.clone());
-        } else if let Some(manifest) = previous_manifest {
+        if let Some(manifest) =
+            previous_manifest.filter(|m| m.syntax_contract_identity == syntax_contract_identity)
+        {
+            if manifest.source_hash != source_hash {
+                changed_sources.insert(module_name.clone());
+            }
             previous_dependencies.insert(module_name.clone(), manifest.dependencies);
+        } else {
+            changed_sources.insert(module_name.clone());
         }
     }
     drop(reader);
@@ -441,29 +439,29 @@ pub(crate) fn run_check_dir(
         return ExitCode::from(1);
     }
 
-    let can_reuse =
-        state.incremental && modules_to_check.is_empty() && phase_manifest_root.is_none();
-    let Some(graph) = inventory.load(
+    let incremental = state.incremental && phase_manifest_root.is_none();
+    let direct_vm =
+        incremental && target_profile == crate::validation::target_profile::TargetProfile::Vm;
+    let local_edit = direct_vm && !has_dependencies && changed_interfaces.is_empty();
+    let graph = inventory.load(
         &previous_dependencies,
-        can_reuse,
+        incremental && (modules_to_check.is_empty() || local_edit),
         &format!("{:?}/{:?}", state.native_policy, target_profile),
         state.timings,
-    ) else {
-        return ExitCode::SUCCESS;
-    };
+    );
     drop(dependencies);
-    let interfaces = &graph.interfaces;
-    let source_graph = has_dependencies.then_some(&graph);
+    let source_graph = graph.as_ref().filter(|_| has_dependencies);
 
     // An empty dependency scan can mean the final provider was removed.
     // Compare against the same manifest used for source invalidation, even
     // when this check has only local and standard interfaces left.
-    if state.incremental {
+    if let Some(graph) = graph.as_ref().filter(|_| state.incremental) {
         for (file, _, syntax) in &parsed_modules {
             if modules_to_check.contains(&syntax.module_name) {
                 continue;
             }
-            let current = collect_syntax_dependency_hashes(syntax, interfaces, Some(file), None);
+            let current =
+                collect_syntax_dependency_hashes(syntax, &graph.interfaces, Some(file), None);
             if previous_dependencies.get(&syntax.module_name) != Some(&current) {
                 modules_to_check.insert(syntax.module_name.clone());
             }
@@ -491,10 +489,7 @@ pub(crate) fn run_check_dir(
             println!("INTERFACE_CHANGED {}", module_name);
         }
 
-        if state.incremental
-            && phase_manifest_root.is_none()
-            && target_profile == crate::validation::target_profile::TargetProfile::Vm
-        {
+        if direct_vm {
             state.target_profile = target_profile;
             match crate::commands::build::vm_artifact::compile_checked_vm_artifacts_with_interfaces(
                 &file.to_string_lossy(),
@@ -520,6 +515,10 @@ pub(crate) fn run_check_dir(
             }
         }
 
+        let interfaces = &graph
+            .as_ref()
+            .expect("non-VM recheck requires a graph")
+            .interfaces;
         let (mut syntax_output, imported_macro_diagnostics) =
             expand_syntax_macros_with_interfaces(syntax_output.clone(), interfaces);
         if !imported_macro_diagnostics.is_empty() {
