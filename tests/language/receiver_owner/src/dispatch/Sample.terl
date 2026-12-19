@@ -1,0 +1,40 @@
+module dispatch.Sample.
+
+import dispatch.Threshold.{Compare, Threshold}.
+
+pub struct Sample[V] {
+    value: V,
+    offset: Int,
+}.
+
+pub struct Limit {
+    value: Int,
+}.
+
+pub struct Lower[K] {
+    key: K,
+}.
+
+pub struct Upper[K] {
+    key: K,
+}.
+
+pub impl Compare[Limit] for Sample[V] {
+    (sample: Sample[V]) threshold(): Threshold[Limit, Int] ->
+        Threshold[Limit, Int](build = (value: Int) -> Limit {value: value + sample.offset}).
+}.
+
+pub (bound: Lower[K]) accepts(limit: Limit): Bool ->
+    limit.value >= 18.
+
+pub (bound: Upper[K]) accepts(limit: Limit): Bool ->
+    limit.value <= 16.
+
+pub lower(): Lower[String] ->
+    Lower {key: "low"}.
+
+pub upper(): Upper[String] ->
+    Upper {key: "high"}.
+
+pub sample[T](value: T, offset: Int): Sample[T] ->
+    Sample {value: value, offset: offset}.

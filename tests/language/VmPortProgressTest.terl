@@ -1,0 +1,101 @@
+module tests.language.VmPortProgressTest.
+
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.io.{Directory, File}.
+import std.system.Process.{command}.
+import std.vm.Port.{Command, EnvVar, close, open, read}.
+import std.vm.Process.{Process}.
+import std.vm.{Bytes, Message, Process, Timeout}.
+
+type Request = {reply: Process[Bool], path: String}.
+
+/**
+ * The OS child cannot reply until the second actor creates the file.
+ */
+pub spawn_853(): Unit ->
+    let task = Process.receive[Request]().unwrap();
+    let script = "while [ ! -f \"$GO\" ]; do sleep 0.01; done; printf A";
+    let success =
+        case Command("/bin/sh", ["-c", script], [EnvVar("GO", task.path)]).open() {
+            Ok(port) ->
+                _ <- task.reply.send(Message.wrap[Bool](true));
+                let result =
+                    case Timeout.milliseconds(2_000) {
+                        Some(limit) -> port.read(1, limit) == Ok(Bytes.from_list([65]));
+                        _ -> false
+                    };
+                _ <- port.close();
+                result;
+            Err(_) ->
+                _ <- task.reply.send(Message.wrap[Bool](false));
+                false
+        };
+    task.reply.send(Message.wrap[Bool](success)).
+
+@test
+pub port_read_allows_another_actor_to_unblock_the_child(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-port-progress.")
+    } else {
+        _ -> false
+    };
+    let path = root + "/go";
+    let worker = Process.entry[Request](853).spawn();
+    _ <- worker.send(Message.wrap[Request]({reply: Process.current[Bool](), path: path}));
+    let started = Process.receive[Bool]().unwrap();
+    _ <- Process.yield_now();
+    let ready = File.write_text(path, "go");
+    let done = Process.receive[Bool]().unwrap();
+    let cleaned = Directory.remove_all(root);
+    started and ready == Ok(Unit) and done and cleaned == Ok(Unit).
+
+/**
+ * Announce the child only after it has published its PID. The second read
+ * has no deadline and must be released by actor cancellation.
+ */
+pub spawn_854(): Unit ->
+    let task = Process.receive[Request]().unwrap();
+    let script = "printf %s $$ > \"$PID_FILE\" && printf A && exec sleep 45";
+    case Command("/bin/sh", ["-c", script], [EnvVar("PID_FILE", task.path)]).open() {
+        Ok(port) ->
+            let started =
+                case Timeout.milliseconds(2_000) {
+                    Some(limit) -> port.read(1, limit) == Ok(Bytes.from_list([65]));
+                    _ -> false
+                };
+            _ <- task.reply.send(Message.wrap[Bool](started));
+            _ <- port.read(1, Timeout.forever());
+            _ <- port.close();
+            Unit;
+        Err(_) -> task.reply.send(Message.wrap[Bool](false))
+    }.
+
+status(pid: String): Int ->
+    case command("/bin/kill").with_arguments(["-0", pid]).run() {
+        Ok(output) -> output.status;
+        Err(_) -> -1
+    }.
+
+@test
+pub cancelling_a_parked_reader_reaps_its_child(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-port-cancel.")
+    } else {
+        _ -> false
+    };
+    let path = root + "/pid";
+    let worker = Process.entry[Request](854).spawn();
+    _ <- worker.send(Message.wrap[Request]({reply: Process.current[Bool](), path: path}));
+    let started = Process.receive[Bool]().unwrap();
+    let pid =
+        case File.read_text(path) {
+            Ok(value) -> value;
+            Err(_) -> ""
+        };
+    let alive = pid != "" and status(pid) == 0;
+    _ <- worker.cancel();
+    _ <- Process.yield_now();
+    let reaped = pid != "" and status(pid) == 1;
+    let cleaned = Directory.remove_all(root);
+    started and alive and reaped and cleaned == Ok(Unit).

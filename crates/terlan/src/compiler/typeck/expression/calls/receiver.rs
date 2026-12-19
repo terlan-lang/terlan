@@ -638,7 +638,7 @@ fn infer_trait_receiver_method_call(
         .map(|arg| qualify_imported_named_heads(arg, ctx))
         .collect::<Vec<_>>();
 
-    let mut success = None::<(Type, HashMap<TypeVarId, Type>, String, String, Vec<Type>)>;
+    let mut success = None;
     let mut matches = 0usize;
     let mut visible_trait_names = visible_receiver_trait_names(method, ctx);
 
@@ -707,13 +707,7 @@ fn infer_trait_receiver_method_call(
             {
                 matches += 1;
                 if success.is_none() {
-                    success = Some((
-                        ty,
-                        trial_subst,
-                        impl_candidate.provider_module.clone(),
-                        impl_candidate.dispatch_trait_name.clone(),
-                        impl_candidate.impl_type_args.clone(),
-                    ));
+                    success = Some((ty, trial_subst, impl_candidate));
                 } else {
                     break;
                 }
@@ -725,22 +719,26 @@ fn infer_trait_receiver_method_call(
     }
 
     if matches == 1 {
-        if let Some((ty, inferred_subst, provider_module, dispatch_trait_name, impl_type_args)) =
-            success
-        {
+        if let Some((ty, inferred_subst, selected)) = success {
+            let provider_module = selected.provider_module.as_str();
             if let Some(expr) = expr {
-                crate::terlan_typeck::checked_receiver_calls::used_provider(&provider_module);
+                crate::terlan_typeck::checked_receiver_calls::used_provider(provider_module);
                 crate::terlan_typeck::checked_receiver_calls::record_trait_provider(
                     expr,
-                    &provider_module,
+                    provider_module,
                 );
                 if !expr.arg_names.iter().any(Option::is_some) {
-                    // Only concrete impl declarations have a fixed dispatch owner.
-                    // Their generic IDs are declaration-local, whereas inferred_subst
-                    // contains fresh call IDs and unrelated caller bindings.
-                    let dispatch_args = impl_type_args
+                    // Name the selected declaration before instantiating the caller.
+                    // An impl binder may have the same ID as an unrelated caller type.
+                    let binders = selected
+                        .impl_binders
                         .iter()
-                        .map(|ty| checked_dispatch_parameter_type(ty, &provider_module))
+                        .map(|(id, name)| (*id, name.as_str()))
+                        .collect();
+                    let dispatch_args = selected
+                        .impl_type_args
+                        .iter()
+                        .map(|ty| checked_dispatch_parameter_type(ty, provider_module, &binders))
                         .collect::<Option<Vec<_>>>();
                     let type_arguments = expr
                         .type_args
@@ -750,7 +748,7 @@ fn infer_trait_receiver_method_call(
                     if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
                     {
                         let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
-                            trait_name: dispatch_trait_name,
+                            trait_name: selected.dispatch_trait_name.clone(),
                             type_args: dispatch_args,
                             method: method.to_string(),
                         }
@@ -808,14 +806,21 @@ fn infer_trait_receiver_method_call(
     None
 }
 
-fn checked_dispatch_parameter_type(ty: &Type, provider_module: &str) -> Option<CoreType> {
-    let mut ty = crate::terlan_typeck::checked_receiver_calls::checked_parameter_type(ty)?;
+fn checked_dispatch_parameter_type(
+    ty: &Type,
+    provider_module: &str,
+    binders: &HashMap<TypeVarId, &str>,
+) -> Option<CoreType> {
+    let mut ty = crate::terlan_typeck::checked_receiver_calls::checked_type(ty, binders)?;
     ty.visit_names_mut(&mut |name| {
         // A provider emits the primitive Unit in its method identity. A
         // consumer may see the same type through its imported public path.
         if matches!(name.as_str(), "std.core.Unit" | "std.core.Unit.Unit") {
             *name = "Unit".to_string();
-        } else if name != "Unit" && !name.contains('.') {
+        } else if name != "Unit"
+            && !name.contains('.')
+            && !binders.values().any(|binder| *binder == name.as_str())
+        {
             *name = crate::terlan_hir::public_type_path(provider_module, name);
         }
     });

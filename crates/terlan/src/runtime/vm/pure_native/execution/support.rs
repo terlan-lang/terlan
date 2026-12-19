@@ -377,16 +377,6 @@ pub(super) fn capability_identity(tag: i64) -> VmRuntimeResult<(String, String)>
             "filesystem".to_string(),
             "std.crypto.hash.sha256_selected_files".to_string(),
         )),
-        69 => Ok(("process".into(), "std.vm.port.open".into())),
-        70 => Ok(("process".into(), "std.vm.port.close".into())),
-        67 => Ok((
-            "process".to_string(),
-            "std.system.process.open_stream".to_string(),
-        )),
-        68 => Ok((
-            "process".to_string(),
-            "std.system.process.stream_step".to_string(),
-        )),
         48 => Ok((
             "process".to_string(),
             "std.system.process.run_length_framed".to_string(),

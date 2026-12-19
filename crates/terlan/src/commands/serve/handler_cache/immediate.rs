@@ -85,25 +85,10 @@ impl LocalImmediateShard {
         pending: &mut Option<PureNativeSuspension>,
         waker: &std::task::Waker,
     ) -> Result<std::task::Poll<OwnedInvocationStep>, String> {
-        self.shard.register_mailbox_waker(owner, waker)?;
-        let suspension = pending
-            .take()
-            .ok_or_else(|| "error[serve.aot.mailbox]: missing receive continuation".to_string())?;
-        let identity = (suspension.request_id(), suspension.continuation_id());
-        let result = self.shard.resume_call(owner, suspension);
-        match result {
-            Ok(PureNativeExecution::Suspended(suspension))
-                if suspension.operation() == TvmTransitionOperation::Receive
-                    && (suspension.request_id(), suspension.continuation_id()) == identity =>
-            {
-                *pending = Some(*suspension);
-                Ok(std::task::Poll::Pending)
-            }
-            result => {
-                self.shard.clear_mailbox_waker(owner);
-                self.advance(route, owner, result?)
-                    .map(std::task::Poll::Ready)
-            }
+        use std::task::Poll;
+        match self.shard.poll_mailbox_call(owner, pending, waker)? {
+            Poll::Pending => Ok(Poll::Pending),
+            Poll::Ready(execution) => self.advance(route, owner, execution).map(Poll::Ready),
         }
     }
 

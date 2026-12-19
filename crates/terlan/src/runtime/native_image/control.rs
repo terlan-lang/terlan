@@ -32,16 +32,20 @@ pub(crate) mod sql_error {
     pub(crate) const QUERY_FAILED: &str = "query_failed";
 }
 
+/// Actor-owned process calls keep every operand typed across suspension.
+pub(crate) mod process;
+
 /// Returns the complete transition-word count for one fixed-arity capability.
 /// Variable package and SQL frames deliberately return `None` and are decoded
 /// by their protocol-specific branches.
 pub const fn tvm_fixed_capability_frame_words(tag: i64) -> Option<usize> {
+    if let Some(operation) = process::Operation::from_tag(tag) {
+        return Some(4 + operation.arguments().len());
+    }
     match tag {
         8 | 12 | 33 | 59 => Some(4),
         1 | 2 | 3 | 6 | 9 | 10 | 11 | 13 | 14 | 15 | 16 | 18 | 19 | 22 | 23 | 30 | 31 | 32 | 35
-        | 38 | 40 | 44 | 46 | 48 | 49 | 53 | 54 | 55 | 58 | 62 | 63 | 64 | 67 | 68 | 69 | 70 => {
-            Some(5)
-        }
+        | 38 | 40 | 44 | 46 | 48 | 49 | 53 | 54 | 55 | 58 | 62 | 63 | 64 => Some(5),
         4 | 5 | 17 | 20 | 34 | 43 | 45 | 47 | 50 | 51 | 52 | 56 | 61 | 65 | 66 => Some(6),
         24 | 39 | 41 | 57 => Some(7),
         21 => Some(10),

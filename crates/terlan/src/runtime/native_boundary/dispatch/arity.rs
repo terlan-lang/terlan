@@ -82,6 +82,8 @@ const OPERATION_ARITIES: &[(&str, usize)] = &[
     ("std.system.process.run_length_framed", 1),
     ("std.vm.port.open", 1),
     ("std.vm.port.close", 1),
+    ("std.vm.port.read", 3),
+    ("std.vm.port.write", 2),
     ("std.system.process.open_stream", 1),
     ("std.system.process.stream_step", 1),
     ("std.system.platform.current", 0),

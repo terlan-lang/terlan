@@ -194,3 +194,26 @@ fn targeted_sql_requires_a_receiver_even_for_zero_placeholders() {
     operands[TVM_SQL_CAPABILITY_PREFIX_WORDS - 1] = 1;
     assert!(validate_capability_arguments(&operands).is_err());
 }
+
+#[test]
+fn process_capability_frames_must_match_their_entire_signature() {
+    use crate::runtime::native_image::control::process::Operation;
+    use crate::terlan_native_boundary::dispatch::operation_arity;
+    for operation in [
+        Operation::Stream,
+        Operation::Step,
+        Operation::Open,
+        Operation::Close,
+        Operation::Write,
+        Operation::Read,
+    ] {
+        let arity = operation_arity(operation.name()).unwrap();
+        assert_eq!(operation.arguments().len(), arity);
+        let mut words = vec![0; 4 + arity];
+        words[0] = operation as i64;
+        assert!(validate_capability_arguments(&words).is_ok());
+        assert!(validate_capability_arguments(&words[0..words.len() - 1]).is_err());
+        words.push(0);
+        assert!(validate_capability_arguments(&words).is_err());
+    }
+}

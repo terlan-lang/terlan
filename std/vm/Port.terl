@@ -20,6 +20,26 @@ pub type InvalidCommand.
 pub type PortSpawnFailed.
 
 /**
+ * A read must request at least one byte.
+ */
+pub type InvalidPortReadSize.
+
+/**
+ * No bytes were available before the read deadline.
+ */
+pub type PortTimeout.
+
+/**
+ * The child closed its output pipe.
+ */
+pub type PortEndOfStream.
+
+/**
+ * The operating system rejected a port read or write.
+ */
+pub type PortIoFailed.
+
+/**
  * EnvVar represents one environment variable assignment.
  *
  * Input: key and value strings supplied by a caller.
@@ -98,8 +118,9 @@ pub (command: Command) open(): Result[Port, Error].
  *
  * Input: a port receiver and byte buffer.
  * Output: `Ok(Unit)` on successful write, otherwise `Err(Error)`.
- * Transformation: sends a binary frame to the runtime port without exposing
- * backend stream messages.
+ * The actor waits until the entire buffer is written. Other actors may run
+ * while the child drains its input. Pipe I/O requires Linux or macOS and
+ * returns PortIoFailed on other targets.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
@@ -110,8 +131,9 @@ pub (port: Port) write(bytes: Bytes): Result[Unit, Error].
  *
  * Input: a port receiver, maximum byte count, and timeout.
  * Output: `Ok(Bytes)` when data is read, otherwise `Err(Error)`.
- * Transformation: receives target port output and normalizes timeout or exit
- * failures into the standard error channel.
+ * Reads at most 64 KiB per call and may return fewer bytes than requested.
+ * A timeout leaves the port open. End of stream returns PortEndOfStream.
+ * Pipe I/O requires Linux or macOS and returns PortIoFailed on other targets.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic

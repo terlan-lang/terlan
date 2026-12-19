@@ -348,23 +348,24 @@ fn infer_call_type(
         // identity while the callable catalog contains concrete declaration-
         // site implementations. Preserve the method identity here and let
         // argument unification select the applicable implementation.
-        let method = function.rsplit('.').next()?;
-        let owner = function.strip_suffix(&format!(".{method}"))?;
-        let checked_trait_owner = crate::terlan_typeck::bound_trait_dispatch_name(owner);
-        let suffix = format!(".{method}");
-        fallback = templates
-            .functions
-            .iter()
-            .filter(|((_, arity), _)| *arity == args.len())
-            .flat_map(|(_, candidates)| candidates.iter())
-            .filter(|candidate| match checked_trait_owner {
-                Some(owner) => candidate.trait_method.as_ref().is_some_and(|identity| {
-                    identity.method == method
-                        && (identity.trait_name == owner || identity.dispatch_owner() == owner)
-                }),
-                None => candidate.name.ends_with(&suffix),
-            })
-            .collect();
+        let (owner, method) = function.rsplit_once('.')?;
+        let bound = crate::terlan_typeck::bound_trait_dispatch_name(owner);
+        fallback.extend(trait_callables::trait_candidates(
+            templates,
+            bound.unwrap_or(owner),
+            method,
+            args.len(),
+        ));
+        if bound.is_none() && fallback.is_empty() {
+            let suffix = format!(".{method}");
+            fallback.extend(
+                templates
+                    .functions
+                    .iter()
+                    .filter(|((name, arity), _)| *arity == args.len() && name.ends_with(&suffix))
+                    .flat_map(|(_, candidates)| candidates),
+            );
+        }
     }
     // Inference only reads signatures. Borrow candidates so a fallback
     // lookup never copies the bodies of unrelated functions of equal arity.

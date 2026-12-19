@@ -426,3 +426,40 @@ fn fallback_inference_keeps_overloads_and_direct_resolution_local() {
     assert_eq!(infer(&ambiguous, "first.pick"), Some(CoreType::Int));
     assert_eq!(infer(&ambiguous, "contract.missing"), None);
 }
+
+#[test]
+fn checked_trait_result_precedes_unrelated_same_named_functions() {
+    let owner = provider(
+        "module dispatch.Owner.
+         pub trait Mapper[T] { (value: T) mapper(): (Int) -> Int. }.
+         pub impl Mapper for Int {
+             (value: Int) mapper(): (Int) -> Int -> ((x: Int) -> x + value).
+         }.",
+    );
+    let identity = owner
+        .functions
+        .iter()
+        .find_map(|function| function.trait_method.as_ref())
+        .unwrap();
+    let specific = identity.dispatch_owner();
+    let bound = crate::terlan_typeck::bound_trait_dispatch_owner(&identity.trait_name);
+    let unrelated = provider("module unrelated. pub mapper(value: Int): Bool -> true.");
+    let templates = super::super::application_callable_templates(&[owner, unrelated]);
+    for owner in [specific, bound] {
+        let result = infer_call_type(
+            &format!("{owner}.mapper"),
+            &[CoreExpr::Int(3)],
+            &[],
+            &HashMap::new(),
+            &templates,
+            "dispatch.Consumer",
+        );
+        assert_eq!(
+            result,
+            Some(CoreType::Arrow {
+                params: vec![CoreType::Int],
+                return_type: Box::new(CoreType::Int),
+            })
+        );
+    }
+}

@@ -11,7 +11,36 @@ use crate::terlan_native_boundary::{
 
 /// The last owner reaps the process group even on actor failure.
 #[derive(Clone)]
-pub struct ProcessPort(Arc<Mutex<OwnedChild>>);
+pub struct ProcessPort(Arc<Mutex<ChildPipes>>);
+
+pub(in super::super) mod io;
+
+struct ChildPipes {
+    child: OwnedChild,
+    input: std::process::ChildStdin,
+    output: std::process::ChildStdout,
+}
+
+impl ChildPipes {
+    fn new(mut child: OwnedChild) -> std::io::Result<Self> {
+        let input = child
+            .take_stdin()
+            .ok_or_else(|| std::io::Error::other("Missing port stdin"))?;
+        let output = child
+            .take_stdout()
+            .ok_or_else(|| std::io::Error::other("Missing port stdout"))?;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            terlan_process_owner::pipe::set_nonblocking(&input)?;
+            terlan_process_owner::pipe::set_nonblocking(&output)?;
+        }
+        Ok(Self {
+            child,
+            input,
+            output,
+        })
+    }
+}
 
 impl PartialEq for ProcessPort {
     fn eq(&self, other: &Self) -> bool {
@@ -79,7 +108,7 @@ pub(in super::super) fn open(
         Ok(command) => command,
         Err((message, _)) => return Ok(failure("invalid_command", message)),
     };
-    let child = match OwnedChild::spawn(command) {
+    let child = match OwnedChild::spawn(command).and_then(ChildPipes::new) {
         Ok(child) => child,
         Err(error) => return Ok(failure("port_spawn_failed", error.to_string())),
     };
@@ -107,6 +136,7 @@ pub(in super::super) fn close(
     port.0
         .lock()
         .map_err(|_| DispatchError::new("port.lock", "Port lock failed", 0))?
+        .child
         .finish()
         .map_err(|error| DispatchError::new("port.close", error.to_string(), 0))?;
     store

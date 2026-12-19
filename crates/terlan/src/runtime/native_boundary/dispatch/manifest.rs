@@ -10,7 +10,7 @@ use super::{DispatchError, NativeBoundaryBridgeValue};
 
 static POSTGRES_MANIFEST_VALIDATION: OnceLock<Result<(), Vec<String>>> = OnceLock::new();
 
-pub(super) fn validate_native_boundary_dispatch(
+pub(crate) fn validate_native_boundary_dispatch(
     operation: &str,
     args: &[NativeBoundaryBridgeValue],
     granted_capabilities: Option<&[&str]>,
@@ -38,6 +38,21 @@ pub(super) fn validate_native_boundary_dispatch(
             }
         }
         let valid_shape = match operation {
+            "std.vm.port.write" => matches!(
+                args,
+                [
+                    NativeBoundaryBridgeValue::Handle(_),
+                    NativeBoundaryBridgeValue::Bytes(_)
+                ]
+            ),
+            "std.vm.port.read" => matches!(
+                args,
+                [
+                    NativeBoundaryBridgeValue::Handle(_),
+                    NativeBoundaryBridgeValue::Int(_),
+                    NativeBoundaryBridgeValue::Record { .. }
+                ]
+            ),
             "std.vm.port.close" => matches!(args, [NativeBoundaryBridgeValue::Handle(_)]),
             _ => matches!(args, [NativeBoundaryBridgeValue::Record { .. }]),
         };

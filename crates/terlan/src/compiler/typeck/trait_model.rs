@@ -57,6 +57,8 @@ pub(super) struct ParsedTraitSignature {
 pub(super) struct ResolvedTraitMethod {
     pub(super) scheme: FunctionScheme,
     pub(super) impl_type_args: Vec<Type>,
+    /// Binder names belong to this impl declaration, independently of call-site IDs.
+    pub(super) impl_binders: std::sync::Arc<HashMap<usize, String>>,
     pub(super) has_receiver: bool,
     /// Canonical trait identity used by NativeIR overload selection.
     pub(super) dispatch_trait_name: String,
@@ -626,6 +628,13 @@ fn collect_trait_method_candidates(
         return;
     }
 
+    let impl_binders = std::sync::Arc::new(
+        arg_vars
+            .iter()
+            .map(|(name, id)| (*id, name.clone()))
+            .collect::<HashMap<_, _>>(),
+    );
+
     let inherited_methods = collect_trait_methods_with_inheritance(
         trait_signatures,
         trait_name,
@@ -734,6 +743,7 @@ fn collect_trait_method_candidates(
             .push(ResolvedTraitMethod {
                 scheme: specialized,
                 impl_type_args: impl_type_args.clone(),
+                impl_binders: impl_binders.clone(),
                 has_receiver: method_sig.has_receiver,
                 dispatch_trait_name: provider.trait_name.to_string(),
                 provider_module: provider.module.to_string(),

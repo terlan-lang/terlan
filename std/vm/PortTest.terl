@@ -3,11 +3,13 @@
  */
 module std.vm.PortTest.
 
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.io.{Directory, File}.
 import std.system.Process.
 import std.time.Clock.
-import std.vm.Port.{Command, EnvVar, InvalidCommand, PortSpawnFailed, close, open}.
+import std.vm.Port.{Command, EnvVar, InvalidCommand, InvalidPortReadSize, PortEndOfStream, PortSpawnFailed, PortTimeout, close, open, read, write}.
+import std.vm.{Bytes, Timeout}.
 
 ready(path: String, attempts: Int): Bool ->
     if {
@@ -71,3 +73,92 @@ pub port_open_reports_typed_errors(): Bool ->
             first.code == InvalidCommand and second.code == PortSpawnFailed;
         _ -> false
     }.
+
+/**
+ * Preserve arbitrary bytes and the unread suffix across bounded reads.
+ */
+@test
+pub port_echo_round_trips_bytes(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(port) <- Command("/bin/cat", [], []).open()
+    } else {
+        _ -> false
+    };
+    let bytes = Bytes.from_list([0, 17, 255]);
+    let sent = port.write(bytes);
+    let first = port.read(1, limit);
+    let rest = port.read(2, limit);
+    _ <- port.close();
+    sent == Ok(Unit)
+        and first == Ok(Bytes.from_list([0]))
+        and rest == Ok(Bytes.from_list([17, 255])).
+
+/**
+ * A timeout must leave the port usable and report a different error from an invalid size.
+ */
+@test
+pub port_timeout_does_not_consume_a_later_reply(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(10);
+        Some(later) <- Timeout.milliseconds(2_000);
+        Ok(port) <- Command("/bin/cat", [], []).open()
+    } else {
+        _ -> false
+    };
+    let invalid = port.read(0, limit);
+    let timed_out = port.read(1, limit);
+    let byte = Bytes.from_list([42]);
+    let sent = port.write(byte);
+    let response = port.read(1, later);
+    _ <- port.close();
+    case {invalid, timed_out} {
+        {Err(first), Err(second)} ->
+            first.code == InvalidPortReadSize
+                and second.code == PortTimeout
+                and sent == Ok(Unit)
+                and response == Ok(byte);
+        _ -> false
+    }.
+
+/**
+ * A child that exits without writing has reached EOF.
+ */
+@test
+pub port_exit_reports_end_of_stream(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(port) <- Command("/bin/true", [], []).open()
+    } else {
+        _ -> false
+    };
+    let received = port.read(1, limit);
+    _ <- port.close();
+    case received {
+        Err(error) -> error.code == PortEndOfStream;
+        _ -> false
+    }.
+
+payload(bytes: Bytes, doublings: Int): Bytes ->
+    if {
+        doublings == 0 -> bytes;
+        _ -> payload(bytes.concat(bytes), doublings - 1)
+    }.
+
+/**
+ * More than one pipeful must be delivered exactly once before write returns.
+ */
+@test
+pub port_write_resumes_after_backpressure(): Bool ->
+    let script = "IFS= read -r line && [ \"$(printf %s \"$line\" | wc -c)\" -eq 131072 ] && printf Y";
+    when {
+        Some(limit) <- Timeout.milliseconds(5_000);
+        Ok(port) <- Command("/bin/sh", ["-c", script], []).open()
+    } else {
+        _ -> false
+    };
+    let body = payload(Bytes.from_utf8("x"), 17);
+    let sent = port.write(body.concat(Bytes.from_list([10])));
+    let response = port.read(1, limit);
+    _ <- port.close();
+    sent == Ok(Unit) and response == Ok(Bytes.from_utf8("Y")).

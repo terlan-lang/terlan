@@ -96,6 +96,58 @@ impl PureNativeExecutionShard {
         Ok(true)
     }
 
+    /// Validate authority before accessing a parked actor's resources. Cancellation
+    /// settles the exact pending operation without executing its continuation.
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    pub(crate) fn register_capability_waker(
+        &mut self,
+        owner: VmProcessId,
+        suspension: &PureNativeSuspension,
+        wait: &PureNativeCapabilityWait,
+        waker: &std::task::Waker,
+    ) -> Result<bool, String> {
+        let epoch = self.require_active_epoch("register_capability_waker")?;
+        wait.validate(self.supervisor.shard_id(), epoch, owner, suspension)?;
+        if self.register_resident_waker(owner, waker)? {
+            return Ok(true);
+        }
+        if self.actors.processes().get(owner).is_some() {
+            self.finish_owner(owner, VmExitReason::Killed)?;
+        }
+        self.commit_epoch_operation(wait.completion)?;
+        Ok(false)
+    }
+
+    /// Subscribe before checking mail so a send cannot race the decision to park.
+    /// Only the exact same receive continuation remains pending.
+    pub(crate) fn poll_mailbox_call(
+        &mut self,
+        owner: VmProcessId,
+        pending: &mut Option<PureNativeSuspension>,
+        waker: &std::task::Waker,
+    ) -> Result<std::task::Poll<PureNativeExecution>, String> {
+        use crate::runtime::native_image::control::TvmTransitionOperation;
+        use std::task::Poll;
+        let suspension = pending
+            .take()
+            .ok_or("error[execution_shard.mailbox]: missing receive continuation")?;
+        self.register_mailbox_waker(owner, waker)?;
+        let identity = (suspension.request_id(), suspension.continuation_id());
+        match self.resume_call(owner, suspension) {
+            Ok(PureNativeExecution::Suspended(next))
+                if next.operation() == TvmTransitionOperation::Receive
+                    && (next.request_id(), next.continuation_id()) == identity =>
+            {
+                *pending = Some(*next);
+                Ok(Poll::Pending)
+            }
+            result => {
+                self.clear_mailbox_waker(owner);
+                result.map(Poll::Ready)
+            }
+        }
+    }
+
     pub(crate) fn register_mailbox_waker(
         &mut self,
         owner: VmProcessId,

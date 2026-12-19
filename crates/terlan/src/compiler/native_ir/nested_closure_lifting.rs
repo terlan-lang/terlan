@@ -750,8 +750,7 @@ fn closure_factory(
     factory.public = false;
     factory.generic_params.clear();
     factory.native_operation = None;
-    factory.trait_method = None;
-    factory.receiver_method = false;
+    factory.clear_method_dispatch();
     factory.params = captures
         .iter()
         .map(|name| {

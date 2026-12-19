@@ -1,5 +1,6 @@
 //! Typed CoreIR process-transition recognition for direct AOT lowering.
 
+use crate::runtime::native_image::control::process::Operation as Process;
 use crate::terlan_typeck::{
     CoreExpr, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreRuntimeCapability, CoreType,
 };
@@ -156,10 +157,16 @@ pub(super) fn process_transition(
             ))
         }
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortOpen) => {
-            fixed_transition(call, 69, 1, None)
+            process_call(call, Process::Open)
         }
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortClose) => {
-            fixed_transition(call, 70, 1, None)
+            process_call(call, Process::Close)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortWrite) => {
+            process_call(call, Process::Write)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortRead) => {
+            process_call(call, Process::Read)
         }
         CoreIntrinsicId::Runtime(capability) => capability_transition(call, capability),
         CoreIntrinsicId::NativeOperation {
@@ -353,8 +360,10 @@ fn capability_transition(
         CoreRuntimeCapability::SystemProcessRun => (22, 1),
         CoreRuntimeCapability::SystemProcessRunMany => (31, 1),
         CoreRuntimeCapability::SystemProcessRunLengthFramed => (48, 1),
-        CoreRuntimeCapability::SystemProcessOpenStream => (67, 1),
-        CoreRuntimeCapability::SystemProcessStreamStep => (68, 1),
+        CoreRuntimeCapability::SystemProcessOpenStream => {
+            return process_call(call, Process::Stream)
+        }
+        CoreRuntimeCapability::SystemProcessStreamStep => return process_call(call, Process::Step),
         CoreRuntimeCapability::DirectoryEntries => (13, 1),
         CoreRuntimeCapability::DirectoryFilesRecursive => (14, 1),
         CoreRuntimeCapability::DirectoryFilesRecursiveExcluding => (17, 2),
@@ -378,6 +387,13 @@ fn capability_transition(
         CoreRuntimeCapability::GitSourceTreeIdentity => (53, 1),
     };
     fixed_transition(call, tag, arity, Some(capability))
+}
+
+fn process_call(
+    call: &crate::terlan_typeck::CoreIntrinsicCall,
+    operation: Process,
+) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
+    fixed_transition(call, operation as i64, operation.arguments().len(), None)
 }
 
 fn fixed_transition(

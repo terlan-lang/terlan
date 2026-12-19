@@ -66,13 +66,7 @@ pub(super) fn call(
     owner_process_id: u64,
     request: &PureNativeCapabilityRequest,
 ) -> VmRuntimeResult<ReplValue> {
-    let arguments = request.package_arguments.as_ref().ok_or_else(|| {
-        "error[native_boundary.direct_std]: direct std call has no package arguments".to_string()
-    })?;
-    let arguments = arguments
-        .iter()
-        .map(|value| repl_to_bridge(value, owner_process_id))
-        .collect::<Result<Vec<_>, _>>()?;
+    let arguments = bridge_arguments(owner_process_id, request)?;
     let dispatched = if is_process_operation(&request.operation) {
         dispatch_with_resources_for_process_with_policy(
             resources,
@@ -90,6 +84,44 @@ pub(super) fn call(
             &arguments,
         )
     };
+    project(resources, owner_process_id, request, dispatched)
+}
+
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(super) fn port_arguments(
+    owner: u64,
+    request: &PureNativeCapabilityRequest,
+) -> VmRuntimeResult<Vec<NativeBoundaryBridgeValue>> {
+    let args = bridge_arguments(owner, request)?;
+    crate::terlan_native_boundary::dispatch::validate_native_boundary_dispatch(
+        &request.operation,
+        &args,
+        Some(&["process"]),
+        Some(&[NativeBoundaryWorkerClass::LongRunningCancellable]),
+    )
+    .map_err(dispatch_error)?;
+    Ok(args)
+}
+
+fn bridge_arguments(
+    owner_process_id: u64,
+    request: &PureNativeCapabilityRequest,
+) -> VmRuntimeResult<Vec<NativeBoundaryBridgeValue>> {
+    let arguments = request.package_arguments.as_ref().ok_or_else(|| {
+        "error[native_boundary.direct_std]: direct std call has no package arguments".to_string()
+    })?;
+    arguments
+        .iter()
+        .map(|value| repl_to_bridge(value, owner_process_id))
+        .collect()
+}
+
+fn project(
+    resources: &ResourceStore,
+    owner_process_id: u64,
+    request: &PureNativeCapabilityRequest,
+    dispatched: Result<NativeBoundaryBridgeValue, DispatchError>,
+) -> VmRuntimeResult<ReplValue> {
     match dispatched {
         Ok(value) => {
             let value = bridge_to_repl(resources, owner_process_id, value)?;
@@ -223,7 +255,7 @@ fn supported_handle_type(type_name: &str) -> bool {
     )
 }
 
-fn bridge_to_repl(
+pub(super) fn bridge_to_repl(
     resources: &ResourceStore,
     owner_process_id: u64,
     value: NativeBoundaryBridgeValue,
@@ -434,7 +466,7 @@ pub(super) fn typed_result_error(error: DispatchError, error_name: &str) -> Repl
     }
 }
 
-fn dispatch_error(error: DispatchError) -> String {
+pub(super) fn dispatch_error(error: DispatchError) -> String {
     format!("error[{}]: {}", error.code(), error.message())
 }
 

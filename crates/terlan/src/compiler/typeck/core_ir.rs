@@ -241,6 +241,15 @@ pub struct CoreTraitMethodIdentity {
 }
 
 impl CoreFunction {
+    /// Generated call targets retain their source location for diagnostics.
+    /// Only the declaration participates in receiver and trait selection.
+    pub(crate) fn clear_method_dispatch(&mut self) {
+        self.receiver_method = false;
+        self.receiver_mutable = false;
+        self.receiver_command = false;
+        self.trait_method = None;
+    }
+
     pub(crate) fn generic_parameter_names(&self) -> Vec<String> {
         self.generic_params
             .iter()

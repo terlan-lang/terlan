@@ -164,7 +164,7 @@ fn dispatch_with_resources_authorized(
 }
 
 /// Converts a cooperative cancellation observation into the stable boundary error.
-fn reject_cancelled(
+pub(super) fn reject_cancelled(
     cancellation: Option<&NativeBoundaryCancellationToken>,
 ) -> Result<(), DispatchError> {
     if cancellation.is_some_and(NativeBoundaryCancellationToken::is_cancelled) {
@@ -216,6 +216,9 @@ fn execute_resource_dispatch(
         return random::dispatch(store, caller_process_id, operation, args);
     }
     if super::is_process_operation(operation) {
+        if matches!(operation, "std.vm.port.read" | "std.vm.port.write") {
+            return super::process::port::io::run(store, caller_process_id, args, cancellation);
+        }
         if operation == "std.vm.port.close" {
             let handle = expect_bridge_handle(operation, args, 0)?;
             return super::process::port::close(store, caller_process_id, handle);

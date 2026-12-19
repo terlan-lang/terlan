@@ -40,7 +40,7 @@ fn start(store: &mut ResourceStore) -> (Bridge, std::path::PathBuf) {
     let ResourceValue::ProcessPort(port) = store.get_for_owner(handle, 11).unwrap() else {
         panic!("wrong resource")
     };
-    let pid = port.0.lock().unwrap().id();
+    let pid = port.0.lock().unwrap().child.id();
     let path = std::path::PathBuf::from(format!("/proc/{pid}"));
     assert!(path.exists());
     (Bridge::Handle(handle), path)
@@ -113,4 +113,52 @@ fn port_operations_require_process_admission_and_typed_arguments() {
     )
     .is_err());
     assert_eq!(store.dispose_owner(11), 0);
+}
+
+#[test]
+fn pending_io_checks_generation_and_owner_on_every_attempt() {
+    let mut store = ResourceStore::default();
+    let (port, child) = start(&mut store);
+    let mut read = io::Progress::default();
+    let timeout = Bridge::Record {
+        name: "Timeout".into(),
+        fields: vec![(
+            "milliseconds".into(),
+            Bridge::Record {
+                name: "None".into(),
+                fields: vec![],
+            },
+        )],
+    };
+    let args = [port.clone(), Bridge::Int(1), timeout];
+    assert!(read.attempt(&store, 11, &args).unwrap().is_none());
+    assert!(read.attempt(&store, 12, &args).is_err());
+    let write = [port, Bridge::Bytes(vec![1])];
+    assert!(dispatch(
+        &mut store,
+        12,
+        &["process"],
+        ADMITTED,
+        "std.vm.port.write",
+        &write
+    )
+    .is_err());
+    assert!(dispatch(&mut store, 11, &[], ADMITTED, "std.vm.port.write", &write).is_err());
+    assert!(dispatch(&mut store, 11, &["process"], &[], "std.vm.port.read", &args).is_err());
+    assert_eq!(store.dispose_owner(11), 1);
+    assert!(!child.exists());
+    let (_, replacement) = start(&mut store);
+    assert!(read.attempt(&store, 11, &args).is_err());
+    assert!(dispatch(
+        &mut store,
+        11,
+        &["process"],
+        ADMITTED,
+        "std.vm.port.write",
+        &write
+    )
+    .is_err());
+    assert!(replacement.exists());
+    assert_eq!(store.dispose_owner(11), 1);
+    assert!(!replacement.exists());
 }

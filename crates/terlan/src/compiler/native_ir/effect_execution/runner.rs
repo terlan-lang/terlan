@@ -18,8 +18,7 @@ pub(super) fn build(
     helper.name = name;
     // Retain the real source call owner for debug metadata. A generated runner
     // has no source declaration of its own, just like other lowering helpers.
-    helper.receiver_method = false;
-    helper.trait_method = None;
+    helper.clear_method_dispatch();
     // Link-visible to checked callers in other modules, but not added to the
     // source module's export declarations. The generated name is not source syntax.
     helper.public = true;

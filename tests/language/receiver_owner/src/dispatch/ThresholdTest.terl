@@ -1,0 +1,15 @@
+module dispatch.ThresholdTest.
+
+import dispatch.{Sample, Threshold}.
+
+/**
+ * Preserve the independent result argument through a generic implementation,
+ * a generic method and a final overloaded receiver in a different module.
+ */
+@test
+pub generic_impl_result_selects_the_right_overload(): Bool ->
+    let sample = Sample.sample(9, 2);
+    let low = Sample.lower();
+    let high = Sample.upper();
+    low.accepts(sample.threshold().apply(16))
+        and high.accepts(Sample.sample("different type", -1).threshold().apply(17)).

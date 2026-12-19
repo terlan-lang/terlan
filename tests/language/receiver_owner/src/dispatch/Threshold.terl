@@ -1,0 +1,13 @@
+module dispatch.Threshold.
+
+pub struct Threshold[Condition, V] {
+    build: (V) -> Condition,
+}.
+
+pub trait Compare[Source, Condition] {
+    (source: Source) threshold(): Threshold[Condition, Int].
+}.
+
+pub (threshold: Threshold[Condition, V]) apply(value: V): Condition ->
+    let build = threshold.build;
+    build(value).

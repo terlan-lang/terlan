@@ -255,7 +255,7 @@ fn rewrite_expr(
                         let mut body = witness.clone();
                         body.name = local.clone();
                         // The clone is executable code, not another impl.
-                        body.trait_method = None;
+                        body.clear_method_dispatch();
                         generated.push(body);
                         local
                     };
@@ -485,6 +485,7 @@ fn rewrite_expr(
             let mut specialized = template.clone();
             specialized.name = name.clone();
             specialized.public = false;
+            specialized.clear_method_dispatch();
             specialized.generic_params.clear();
             specialized.generic_bounds.clear();
             for (parameter, ty) in specialized.params.iter_mut().zip(parameters) {

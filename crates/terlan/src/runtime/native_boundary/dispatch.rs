@@ -25,6 +25,10 @@ mod package_registry;
 mod panic_boundary;
 mod platform_dispatch;
 mod process;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) use manifest::validate_native_boundary_dispatch;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) use process::port::io::Progress as PortProgress;
 pub use process::port::ProcessPort;
 pub use process::stream::ProcessStream;
 
@@ -39,6 +43,8 @@ pub(crate) fn is_process_operation(operation: &str) -> bool {
             | "std.system.process.stream_step"
             | "std.vm.port.open"
             | "std.vm.port.close"
+            | "std.vm.port.read"
+            | "std.vm.port.write"
     )
 }
 

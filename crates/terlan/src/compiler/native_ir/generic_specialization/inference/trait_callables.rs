@@ -2,6 +2,27 @@
 
 use super::*;
 
+/// Both pre-rewrite inference and specialization must see the same declarations.
+/// Generated body names do not end in the source method name.
+pub(super) fn trait_candidates<'a>(
+    templates: &'a CallableTemplates,
+    owner: &'a str,
+    method: &'a str,
+    arity: usize,
+) -> impl Iterator<Item = &'a CoreFunction> {
+    templates
+        .functions
+        .iter()
+        .filter(move |((_, count), _)| *count == arity)
+        .flat_map(|(_, candidates)| candidates)
+        .filter(move |candidate| {
+            candidate.trait_method.as_ref().is_some_and(|identity| {
+                identity.method == method
+                    && (identity.trait_name == owner || identity.dispatch_owner() == owner)
+            })
+        })
+}
+
 /// Resolves a checked qualified trait-operation placeholder to its one
 /// declaration-site implementation after generic arguments become concrete.
 pub(in crate::compiler::native_ir) fn qualified_trait_callable(
@@ -24,16 +45,7 @@ pub(in crate::compiler::native_ir) fn qualified_trait_callable(
         return None;
     }
     let owner = checked_trait_owner.unwrap_or(owner);
-    let mut checked_trait_matches = templates
-        .functions
-        .values()
-        .flatten()
-        .filter(|candidate| {
-            candidate.trait_method.as_ref().is_some_and(|identity| {
-                identity.method == method
-                    && (identity.trait_name == owner || identity.dispatch_owner() == owner)
-            })
-        })
+    let mut checked_trait_matches = trait_candidates(templates, owner, method, args.len())
         .filter(|candidate| {
             infer_generic_argument_types(candidate, args, type_args, variables, templates, module)
                 .is_ok()

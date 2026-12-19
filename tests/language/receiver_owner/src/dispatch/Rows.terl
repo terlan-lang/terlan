@@ -1,0 +1,52 @@
+module dispatch.Rows.
+
+import std.core.Option.
+import std.core.Option.{Some}.
+
+pub struct Field[V, M] {
+    value: V,
+    model: M,
+}.
+
+pub struct Row[V, M] {
+    entry: V,
+    #step: (Int, Int) -> Int,
+    model: M,
+}.
+
+pub trait Project[Source, V, M] {
+    (source: Source) values(): Row[V, M].
+}.
+
+pub impl Project[Option[V], M] for Field[V, M] {
+    (field: Field[V, M]) values(): Row[Option[V], M] ->
+        Row {entry: Some(field.value), #step: ((a: Int, b: Int) -> a + b), model: field.model}.
+}.
+
+pub impl Project[V, M] for Row[V, M] {
+    (row: Row[V, M]) values(): Row[V, M] ->
+        row.
+}.
+
+pub (left: Field[V, M]) combine[U](right: Field[U, M]): Row[{Option[V], Option[U]}, M] ->
+    left.values().combine(right).
+
+pub (left: Row[V, M]) combine[U](other: Field[U, M]): Row[{V, Option[U]}, M] ->
+    let right = other.values();
+    let prior = left.#step;
+    let next = right.#step;
+    Row {
+        entry: {left.entry, right.entry},
+        #step: ((a: Int, b: Int) ->
+            let first = prior(a, b);
+            let second = next(first, b);
+            second),
+        model: left.model,
+    }.
+
+pub (row: Row[V, M]) total(): Int ->
+    let step = row.#step;
+    step(1, 3).
+
+pub field[V, M](v: V, m: M): Field[V, M] ->
+    Field {value: v, model: m}.

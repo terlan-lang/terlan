@@ -9,14 +9,24 @@ use crate::runtime::vm::pure_native::{
 use std::sync::Arc;
 use std::task::{Wake, Waker};
 
-/// Transport notifications wake the VM owner, never execute generated code themselves.
-struct OwnerWake(std::thread::Thread);
+mod ports;
+pub(super) use ports::Ports;
+
+/// A worker can wake the owner both before and after the first pipe wait.
+struct OwnerWake {
+    thread: std::thread::Thread,
+    notify: std::sync::OnceLock<mio::Waker>,
+}
 impl Wake for OwnerWake {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
+        self.wake_by_ref();
     }
     fn wake_by_ref(self: &Arc<Self>) {
-        self.0.unpark();
+        if let Some(notify) = self.notify.get() {
+            let _ = notify.wake();
+        } else {
+            self.thread.unpark();
+        }
     }
 }
 
@@ -70,7 +80,13 @@ fn execute_root(
     execution: PureNativeExecution,
 ) -> VmRuntimeResult<ReplValue> {
     let mut execution = Some(execution);
-    let waker = Waker::from(Arc::new(OwnerWake(std::thread::current())));
+    let wake = Arc::new(OwnerWake {
+        thread: std::thread::current(),
+        notify: Default::default(),
+    });
+    let waker = Waker::from(wake.clone());
+    let mut reactor = None;
+    let mut mailbox = None;
     loop {
         helpers.storage_workers.register_waker(&waker);
         helpers.postgres_workers.register_waker(&waker);
@@ -208,18 +224,34 @@ fn execute_root(
                 }
             }
         }
+        let port_progress = match Ports::advance(shard, helpers, owner, &mut execution, &waker) {
+            Ok(progress) => progress,
+            Err(error) => return cancel_with_error(shard, owner, error),
+        };
         let resident_progress = match service_resident_capability(shard, helpers) {
             Ok(progress) => progress,
             Err(error) => return cancel_with_error(shard, owner, error),
         };
+        if mailbox.is_some() {
+            if let std::task::Poll::Ready(next) =
+                shard.poll_mailbox_call(owner, &mut mailbox, &waker)?
+            {
+                execution = Some(next);
+            }
+        }
         let Some(current) = execution.take() else {
-            if !resident_progress && !storage_progress && !postgres_progress {
-                std::thread::park_timeout(
+            if !resident_progress && !storage_progress && !postgres_progress && !port_progress {
+                let limit = helpers
+                    .storage_workers
+                    .idle_duration()
+                    .min(helpers.postgres_workers.idle_duration());
+                if let Err(error) =
                     helpers
-                        .storage_workers
-                        .idle_duration()
-                        .min(helpers.postgres_workers.idle_duration()),
-                );
+                        .ports
+                        .park(&helpers.direct_std_resources, limit, &mut reactor, &wake)
+                {
+                    return cancel_with_error(shard, owner, error);
+                }
             }
             continue;
         };
@@ -235,6 +267,12 @@ fn execute_root(
                     Ok(wait) => wait,
                     Err(error) => return cancel_with_error(shard, owner, error),
                 };
+                if ports::handles(&wait) {
+                    if let Err(error) = helpers.ports.submit(owner, *suspension, wait) {
+                        return cancel_with_error(shard, owner, error);
+                    }
+                    continue;
+                }
                 if shard.has_native_service(&wait) {
                     execution = Some(shard.resume_native_service_call(owner, *suspension, wait)?);
                     continue;
@@ -320,6 +358,13 @@ fn execute_root(
                         })?
                 }
             }
+            PureNativeExecution::Suspended(suspension)
+                if suspension.operation() == TvmTransitionOperation::Receive
+                    && helpers.ports.has_pending() =>
+            {
+                mailbox = Some(*suspension);
+                continue;
+            }
             PureNativeExecution::Suspended(suspension) => shard.resume_call(owner, *suspension)?,
         });
     }
@@ -353,6 +398,13 @@ fn service_resident_capability(
         if shard.resume_resident_capability_value_call(owner, suspension, wait, value)? {
             helpers.close_owner(owner.as_u64());
         }
+        return Ok(true);
+    }
+    if ports::handles(&wait) {
+        helpers
+            .ports
+            .submit(owner, suspension, wait)
+            .map_err(|error| fail_resident_capability(shard, helpers, owner, error))?;
         return Ok(true);
     }
     if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {

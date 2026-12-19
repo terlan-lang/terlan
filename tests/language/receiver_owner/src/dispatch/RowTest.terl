@@ -1,0 +1,21 @@
+module dispatch.RowTest.
+
+import dispatch.Rows.
+import std.core.Option.{Some}.
+
+/**
+ * Reusing the string projection in a later specialization must select the
+ * same declaration even when the compiler already generated a body for it.
+ */
+@test
+pub nested_projection_keeps_the_imported_argument(): Bool ->
+    let number = Rows.field(41, "model");
+    let text = Rows.field("hello", "model");
+    let row = number.combine(text).combine(text).combine(text);
+    let again = row.values();
+    when {
+        {{{Some(a), Some(b)}, Some(c)}, Some(d)} <- again.entry
+    } else {
+        _ -> false
+    };
+    a == 41 and b == "hello" and c == "hello" and d == "hello" and again.total() == 13.

@@ -160,7 +160,7 @@ crossterm = "0.29.0"
 cssparser = "0.37.0"
 html5ever = "0.39.0"
 mime_guess.workspace = true
-mio = { workspace = true, features = ["net", "os-poll"] }
+mio = { workspace = true, features = ["net", "os-ext", "os-poll"] }
 oxc_allocator = "0.134.0"
 oxc_ast = "0.134.0"
 oxc_ast_visit = "0.134.0"
