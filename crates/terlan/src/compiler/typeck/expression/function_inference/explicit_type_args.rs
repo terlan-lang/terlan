@@ -28,7 +28,26 @@ pub(crate) fn bind_explicit_call_type_args(
         return Ok(());
     }
 
-    let generic_vars = ordered_function_scheme_type_vars(scheme);
+    bind_explicit_variables(
+        scheme,
+        function_name,
+        type_args,
+        ctx,
+        subst,
+        ordered_function_scheme_type_vars(scheme),
+    )
+}
+
+/// A specialized trait signature also includes caller variables, which are
+/// never positions in the method's explicit type argument list.
+pub(super) fn bind_explicit_variables(
+    scheme: &FunctionScheme,
+    function_name: Option<&str>,
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    generic_vars: Vec<TypeVarId>,
+) -> Result<(), String> {
     if generic_vars.len() != type_args.len() {
         let name = function_name.unwrap_or("function");
         return Err(format!(

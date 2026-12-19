@@ -85,7 +85,7 @@ fn cast_source_is_assignable_to_target(
 ///   active generic bound proves the conversion is explicit.
 ///
 /// Transformation:
-/// - Applies substitutions, expands local aliases, canonicalizes the two trait
+/// - Applies substitutions, expands local aliases, preserves the two trait
 ///   arguments, and reuses the normal trait-bound lookup cache so cast
 ///   conversion proof follows the same conformance visibility rules as generic
 ///   function bounds.
@@ -97,6 +97,5 @@ fn cast_source_has_conversion_to_target(
 ) -> bool {
     let source = expand_type_aliases(&apply_subst(source_type, subst), ctx.aliases);
     let target = expand_type_aliases(&apply_subst(target_type, subst), ctx.aliases);
-    let bound_args = canonicalize_trait_lookup_types(&[source, target]);
-    trait_has_bound_implementation("Convertable", &bound_args, ctx)
+    trait_has_bound_implementation("Convertable", &[source, target], ctx)
 }

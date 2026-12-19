@@ -44,6 +44,8 @@ fn direct_trait_parameter_interfaces_preserve_named_relationships() {
 module direct_interface.
 pub trait Policy[Value] { (value: Value) accepts(): Bool. }.
 pub trait Decode[Decoder, Value] { (decoder: Decoder) read(): Value. }.
+pub trait Convert[Output, Input] { (value: Input) convert(): Output. }.
+pub convert_or[I, O](fallback: O, value: Convert[O, I]): O -> value.convert().
 pub decode[D, V](decoder: Decode[D, V], fallback: V): V -> decoder.read().
 pub keep[T](value: Policy[T], other: T): T -> other.
 pub accept(value: Policy): Bool -> value.accepts().
@@ -64,6 +66,13 @@ pub trait Compose[Owner] {
     assert!(!rendered.contains(")[Policy["), "{rendered}");
     assert!(
         rendered.contains("decode[D, V](decoder: Decode[D, V], fallback: V): V."),
+        "{rendered}"
+    );
+    let converted = &interface.functions[&("convert_or".to_owned(), 2)];
+    assert_eq!(converted.params[0].annotation, "O");
+    assert_eq!(converted.params[1].annotation, "I");
+    assert!(
+        rendered.contains("convert_or[I, O](fallback: O, value: Convert[O, I]): O."),
         "{rendered}"
     );
     assert!(!rendered.contains(")[Decode["), "{rendered}");

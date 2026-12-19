@@ -6,8 +6,8 @@ use crate::terlan_syntax::{span::Span, SyntaxDeclarationPayload, SyntaxModuleOut
 use super::{
     imported_type_names_for_module, imported_type_text_refs, normalize_type_param_name,
     parse_generic_bounds, parse_structural_implication_bounds, parse_type_expr,
-    substitute_type_vars, syntax_declared_implements, syntax_trait_impl_to_parsed, FunctionBound,
-    FunctionScheme, Type,
+    substitute_type_vars, syntax_declared_implements, syntax_trait_impl_to_parsed, FunctionScheme,
+    Type,
 };
 
 mod interface_methods;
@@ -449,7 +449,8 @@ fn collect_syntax_declared_implements_trait_method_calls(
                 continue;
             };
             let trait_name = implemented_trait.name.clone();
-            let dispatch_trait_name = canonical_trait_name(&trait_name, module, resolved);
+            let dispatch_trait_name =
+                trait_provider_path(&trait_name, &module.module_name, &resolved.imported_traits);
             let mut synthesized = HashMap::new();
             collect_trait_method_candidates(
                 &mut synthesized,
@@ -523,7 +524,8 @@ fn collect_syntax_explicit_trait_method_calls(
             continue;
         };
         let trait_name = impl_decl.target.name.clone();
-        let dispatch_trait_name = canonical_trait_name(&trait_name, module, resolved);
+        let dispatch_trait_name =
+            trait_provider_path(&trait_name, &module.module_name, &resolved.imported_traits);
         let mut synthesized = HashMap::new();
         collect_trait_method_candidates(
             &mut synthesized,
@@ -552,23 +554,20 @@ fn collect_syntax_explicit_trait_method_calls(
     }
 }
 
-fn canonical_trait_name(
-    trait_name: &str,
-    module: &SyntaxModuleOutput,
-    resolved: &ResolvedModule,
+/// Keep the same declaration identity at bound checking, Core conversion
+/// and receiver dispatch, including renamed imports and primary traits.
+pub(super) fn trait_provider_path(
+    name: &str,
+    module: &str,
+    imports: &HashMap<String, crate::terlan_hir::ImportedItem>,
 ) -> String {
-    resolved.imported_traits.get(trait_name).map_or_else(
-        || {
-            if trait_name.contains('.') {
-                trait_name.to_string()
-            } else {
-                crate::terlan_hir::public_type_path(&module.module_name, trait_name)
-            }
-        },
-        |imported| {
-            crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-        },
-    )
+    if let Some(item) = imports.get(name) {
+        crate::terlan_hir::public_type_path(&item.source_module, &item.source_name)
+    } else if name.contains('.') {
+        name.to_owned()
+    } else {
+        crate::terlan_hir::public_type_path(module, name)
+    }
 }
 
 /// Adds trait method candidates for one conformance declaration.
@@ -644,98 +643,21 @@ fn collect_trait_method_candidates(
     .unwrap_or_default();
 
     for (method_name, method_sig) in &inherited_methods {
-        let mut method_vars = HashMap::new();
-        // Implementation arguments and trait signature parameters occupy
-        // separate variable namespaces. Reusing zero-based IDs here makes a
-        // blanket impl such as `IndexSet[Vector[T], Int, T]` substitute the
-        // trait parameter with itself and erase the assigned value to Dynamic.
-        let mut next_method_var = next_arg_var;
-        for name in &trait_signature.type_params {
-            method_vars.insert(normalize_type_param_name(name), next_method_var);
-            next_method_var += 1;
-        }
-        for name in &method_sig.generic_params {
-            method_vars.insert(normalize_type_param_name(name), next_method_var);
-            next_method_var += 1;
-        }
-
-        let parsed_params = method_sig
-            .params
-            .iter()
-            .map(|param| {
-                parse_type_expr(
-                    &param.ty,
-                    alias_names,
-                    &mut method_vars,
-                    &mut next_method_var,
-                )
-            })
-            .collect::<Option<Vec<_>>>();
-
-        let parsed_return = parse_type_expr(
-            &method_sig.return_type,
+        let Some((mut specialized, _)) = specialize_trait_method(
+            trait_signature,
+            method_sig,
+            &impl_type_args,
             alias_names,
-            &mut method_vars,
-            &mut next_method_var,
-        );
-        let Some(parsed_return) = parsed_return else {
+            next_arg_var,
+        ) else {
             continue;
         };
-        let Some(parsed_params) = parsed_params else {
-            continue;
-        };
-
-        let mut substitution = HashMap::new();
-        let mut valid = true;
-        for (param_name, param_type) in trait_signature
-            .type_params
-            .iter()
-            .zip(impl_type_args.iter())
-        {
-            if let Some(var_id) = method_vars.get(&normalize_type_param_name(param_name)) {
-                substitution.insert(*var_id, param_type.clone());
-            } else {
-                valid = false;
-                break;
-            }
-        }
-        if !valid {
-            continue;
-        }
-
-        let Some(parsed_bounds) =
-            parse_generic_bounds(&method_sig.generic_bounds, &method_vars, alias_names)
-        else {
-            continue;
-        };
-        let mut specialized_bounds: Vec<FunctionBound> = parsed_bounds
-            .into_iter()
-            .map(|bound| FunctionBound {
-                trait_name: bound.trait_name,
-                trait_args: bound
-                    .trait_args
-                    .into_iter()
-                    .map(|arg| substitute_type_vars(&arg, &substitution))
-                    .collect(),
-            })
-            .collect();
         let Some(structural_bounds) =
             parse_structural_implication_bounds(&impl_decl.generic_params, &arg_vars, alias_names)
         else {
             continue;
         };
-        specialized_bounds.extend(structural_bounds);
-
-        let specialized = FunctionScheme {
-            skip_inference: Vec::new(),
-            params: parsed_params
-                .into_iter()
-                .map(|param| substitute_type_vars(&param, &substitution))
-                .collect(),
-            ret: substitute_type_vars(&parsed_return, &substitution),
-            generic_params: method_sig.generic_params.clone(),
-            bounds: specialized_bounds,
-        };
+        specialized.bounds.extend(structural_bounds);
 
         methods
             .entry((trait_name.to_string(), method_name.clone()))
@@ -749,4 +671,56 @@ fn collect_trait_method_candidates(
                 provider_module: provider.module.to_string(),
             });
     }
+}
+
+/// Provider declarations and active bounds use the same method scheme.
+/// Allocate the signature outside its caller, then substitute only the trait
+/// parameters. Each method retains its own independent generic arguments.
+pub(super) fn specialize_trait_method(
+    signature: &ParsedTraitSignature,
+    method: &TraitMethodSignature,
+    arguments: &[Type],
+    aliases: &HashSet<String>,
+    mut next: usize,
+) -> Option<(FunctionScheme, std::ops::Range<usize>)> {
+    if signature.type_params.len() != arguments.len() {
+        return None;
+    }
+    let mut vars = HashMap::new();
+    let mut substitution = HashMap::new();
+    for (name, argument) in signature.type_params.iter().zip(arguments) {
+        vars.insert(normalize_type_param_name(name), next);
+        substitution.insert(next, argument.clone());
+        next += 1;
+    }
+    let first = next;
+    for name in &method.generic_params {
+        vars.insert(normalize_type_param_name(name), next);
+        next += 1;
+    }
+    let method_variables = first..next;
+    let mut parse = |text: &str| {
+        let ty = parse_type_expr(text, aliases, &mut vars, &mut next)?;
+        Some(substitute_type_vars(&ty, &substitution))
+    };
+    let params = method
+        .params
+        .iter()
+        .map(|param| parse(&param.ty))
+        .collect::<Option<Vec<_>>>()?;
+    let ret = parse(&method.return_type)?;
+    let mut bounds = parse_generic_bounds(&method.generic_bounds, &vars, aliases)?;
+    for arg in bounds.iter_mut().flat_map(|bound| &mut bound.trait_args) {
+        *arg = substitute_type_vars(arg, &substitution);
+    }
+    Some((
+        FunctionScheme {
+            skip_inference: Vec::new(),
+            params,
+            ret,
+            generic_params: method.generic_params.clone(),
+            bounds,
+        },
+        method_variables,
+    ))
 }

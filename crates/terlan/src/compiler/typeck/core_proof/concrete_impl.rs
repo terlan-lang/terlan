@@ -197,18 +197,7 @@ pub(super) fn trait_type_arguments(
 }
 
 pub(super) fn canonical_trait_name(head: &str, resolved: &ResolvedModule) -> String {
-    resolved.imported_traits.get(head).map_or_else(
-        || {
-            if head.contains('.') {
-                head.to_string()
-            } else {
-                crate::terlan_hir::public_type_path(&resolved.name, head)
-            }
-        },
-        |imported| {
-            crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-        },
-    )
+    crate::terlan_typeck::trait_provider_path(head, &resolved.name, &resolved.imported_traits)
 }
 
 fn rewrite_trait_summary(

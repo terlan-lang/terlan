@@ -15,7 +15,7 @@ pub(crate) use trait_bounds::{
     refine_call_local_trait_bounds, structural_implication_field_type,
     trait_has_bound_implementation, TraitLookupCache,
 };
-pub(super) use trait_bounds::{TraitMethodLookupKey, TraitMethodLookupResult};
+pub(super) use trait_bounds::{infer_bound_method, TraitMethodLookupKey, TraitMethodLookupResult};
 
 /// Infers a function call while checking generic trait bounds.
 ///
@@ -501,7 +501,7 @@ pub(super) fn check_argument(
             return Err(message);
         }
     }
-    Ok(())
+    check_parameter_independence(ctx.rigid_type_parameters, subst)
 }
 
 fn infer_intersection_argument(

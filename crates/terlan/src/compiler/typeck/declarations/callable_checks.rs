@@ -66,13 +66,10 @@ pub(super) fn check_syntax_callable_clauses(
             continue;
         }
 
+        let diagnostics_before_clause = diagnostics.len();
         let binding_types = binding_type_observations::clause();
         let (instantiated, type_parameters) = instantiate_function_body(scheme, binders);
         let results = checked_receiver_calls::result_scope();
-        let finish_clause = |subst: &HashMap<TypeVarId, Type>| {
-            results.finish(subst, &type_parameters);
-            binding_types.finish(subst);
-        };
         let mut subst = HashMap::new();
         let mut locals: HashMap<String, Type> = HashMap::new();
         for (pattern, param_type) in clause.patterns.iter().zip(instantiated.params.iter()) {
@@ -99,6 +96,32 @@ pub(super) fn check_syntax_callable_clauses(
             }
         }
 
+        // A refutable head can establish a concrete shape for this clause.
+        // Keep its name available for explicit type arguments, but require every
+        // still-generic parameter to stay independent throughout the body.
+        let mut remaining;
+        let rigid = if subst.is_empty() {
+            &type_parameters
+        } else {
+            remaining = type_parameters.clone();
+            remaining.retain(|id, _| matches!(apply_subst(&Type::Var(*id), &subst), Type::Var(_)));
+            &remaining
+        };
+        let finish_clause = |subst: &HashMap<TypeVarId, Type>,
+                             diagnostics: &mut Vec<Diagnostic>| {
+            // Recovery types from an earlier diagnostic cannot supply evidence.
+            if diagnostics.len() == diagnostics_before_clause {
+                if let Err(message) = check_parameter_independence(rigid, subst) {
+                    diagnostics.push(Diagnostic {
+                        span,
+                        message: format!("{callable_label}: {message}"),
+                        severity: DiagSeverity::Error,
+                    });
+                }
+            }
+            results.finish(subst, &type_parameters);
+            binding_types.finish(subst);
+        };
         let function_values = locals
             .iter()
             .filter(|(_, value_type)| {
@@ -121,6 +144,7 @@ pub(super) fn check_syntax_callable_clauses(
         }
         let mut local_expr_ctx = expr_ctx_with_current_bounds(expr_ctx, &instantiated.bounds);
         local_expr_ctx.current_type_parameters = &type_parameters;
+        local_expr_ctx.rigid_type_parameters = rigid;
         local_expr_ctx.effectful_calls = facts;
         let mut proven_pure_receiver_calls = Vec::new();
         if requires_pure_body {
@@ -207,21 +231,12 @@ pub(super) fn check_syntax_callable_clauses(
 
         let inferred_expanded = expand_resolved_aliases(&inferred, aliases);
 
-        // The result may solve inference variables, but cannot impose a new
-        // equality or a concrete type on independent declaration parameters.
-        let open_parameters = type_parameters
-            .keys()
-            .filter_map(|&id| match apply_subst(&Type::Var(id), &subst) {
-                Type::Var(open) => Some(open),
-                _ => None,
-            })
-            .collect::<HashSet<_>>();
         if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
             let expected_substituted = apply_subst(&instantiated.ret, &subst);
             let inferred_substituted = apply_subst(&inferred, &subst);
             if is_subtype_with_aliases(&inferred_substituted, &expected_substituted, aliases) {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst);
+                finish_clause(&subst, diagnostics);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -247,7 +262,7 @@ pub(super) fn check_syntax_callable_clauses(
                 .is_ok()
             {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst);
+                finish_clause(&subst, diagnostics);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -259,7 +274,7 @@ pub(super) fn check_syntax_callable_clauses(
                 &mut subst,
             ) {
                 binding_type_observations::record(&clause.patterns, &locals, &subst);
-                finish_clause(&subst);
+                finish_clause(&subst, diagnostics);
                 clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
                 continue;
             }
@@ -268,24 +283,10 @@ pub(super) fn check_syntax_callable_clauses(
                 message,
                 severity: DiagSeverity::Error,
             });
-        } else if !open_parameters.is_empty() {
-            let mut independent = HashSet::new();
-            if !open_parameters.iter().all(|&id| {
-                matches!(apply_subst(&Type::Var(id), &subst), Type::Var(other) if independent.insert(other))
-            }) {
-                diagnostics.push(Diagnostic {
-                    span,
-                    message: format!(
-                        "return type of {callable_name} cannot specialize its generic parameters: expected {} found {}",
-                        pretty_type(&expected_return), pretty_type(&inferred_expanded)
-                    ),
-                    severity: DiagSeverity::Error,
-                });
-            }
         }
 
         binding_type_observations::record(&clause.patterns, &locals, &subst);
-        finish_clause(&subst);
+        finish_clause(&subst, diagnostics);
         clause_patterns.push((clause.patterns.clone(), span, clause.guard.is_some()));
     }
 

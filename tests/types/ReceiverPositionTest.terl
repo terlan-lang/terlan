@@ -1,0 +1,40 @@
+module tests.types.ReceiverPositionTest.
+
+pub struct Gauge {
+    reading: Int,
+}.
+
+pub trait Measure[Output, Input] {
+    (value: Input) mode(): Int.
+}.
+
+pub impl Measure[Int] for Gauge {
+    (value: Gauge) mode(): Int ->
+        value.reading + 1.
+}.
+
+pub impl Measure[String] for Gauge {
+    (value: Gauge) mode(): Int ->
+        value.reading + 2.
+}.
+
+pub impl Measure[Bool] for Gauge {
+    (value: Gauge) mode(): Int ->
+        value.reading + 3.
+}.
+
+direct[I, O](target: O, value: Measure[O, I]): Int ->
+    value.mode().
+
+bounded[I: Measure[O], O](target: O, value: I): Int ->
+    value.mode().
+
+@test
+pub receiver_follows_the_contract(): Bool ->
+    let gauge = Gauge {reading: 40};
+    direct(7, gauge) == 41
+        and bounded(7, gauge) == 41
+        and direct("a", gauge) == 42
+        and bounded("a", gauge) == 42
+        and direct(true, gauge) == 43
+        and bounded(true, gauge) == 43.

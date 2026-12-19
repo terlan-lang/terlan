@@ -445,3 +445,68 @@ pub stop(): Bool -> keep(4, 130) == None.
     );
     execute(source);
 }
+
+#[test]
+fn renamed_traits_select_their_own_provider_and_complete_instance() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("src/probe");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        dir.path().join("terlan.toml"),
+        "[package]\nname = \"probe\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\n",
+    )
+    .unwrap();
+    let write = |name: &str, body: &str| {
+        let path = source.join(format!("{name}.terl"));
+        let module = format!("module probe.{name}.\n{body}\n");
+        let formatted = crate::terlan_syntax::format_validated_source_module(&module).unwrap();
+        fs::write(&path, formatted).unwrap();
+        path
+    };
+    write(
+        "Definitions",
+        r#"
+pub struct Gauge { reading: Int }.
+pub gauge(reading: Int): Gauge -> Gauge {reading: reading}.
+"#,
+    );
+    for (provider, offset) in [("First", 10), ("Second", 20)] {
+        write(
+            provider,
+            &format!(
+                r#"
+import probe.Definitions.{{Gauge}}.
+pub trait Measure[Output, Input] {{ (value: Input) mode(): Int. }}.
+pub impl Measure[Int] for Gauge {{
+    (value: Gauge) mode(): Int -> value.reading + {offset}.
+}}.
+pub impl Measure[String] for Gauge {{
+    (value: Gauge) mode(): Int -> value.reading + {offset} + 1.
+}}.
+"#
+            ),
+        );
+    }
+    write(
+        "Forward",
+        r#"
+import probe.First.{Measure as AMode}.
+import probe.Second.{Measure as BMode}.
+pub forward_a[I, O](target: O, value: AMode[O, I]): Int -> value.mode().
+pub forward_b[I: BMode[O], O](target: O, value: I): Int -> value.mode().
+"#,
+    );
+    let test = write(
+        "BoundaryTest",
+        r#"
+import probe.Definitions.{gauge}.
+import probe.Forward.{forward_a, forward_b}.
+@test
+pub select_provider(): Bool ->
+    let value = gauge(3);
+    forward_a(7, value) == 13 and forward_a("a", value) == 14
+        and forward_b(7, value) == 23 and forward_b("a", value) == 24.
+"#,
+    );
+    crate::commands::test::language_feature_full_coverage_test::check_type_suite(&test);
+}

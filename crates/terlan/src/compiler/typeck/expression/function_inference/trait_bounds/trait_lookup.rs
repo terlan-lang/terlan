@@ -95,6 +95,17 @@ pub(crate) fn infer_trait_method_call_from_current_bounds(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Type> {
+    infer_bound_method(trait_name, method_name, arg_types, &[], ctx, subst)
+}
+
+pub(in crate::compiler::typeck) fn infer_bound_method(
+    trait_name: &str,
+    method_name: &str,
+    arg_types: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Option<Type> {
     let trait_signature = ctx.trait_signatures.get(trait_name)?;
     let inherited_methods = collect_trait_methods_with_inheritance(
         ctx.trait_signatures,
@@ -109,88 +120,54 @@ pub(crate) fn infer_trait_method_call_from_current_bounds(
         .iter()
         .filter(|bound| bound.trait_name == trait_name)
     {
-        if bound.trait_args.len() != trait_signature.type_params.len() {
-            continue;
-        }
-
-        let mut method_vars = HashMap::new();
-        let mut next_method_var = 0usize;
-        for name in &trait_signature.type_params {
-            method_vars.insert(normalize_type_param_name(name), next_method_var);
-            next_method_var += 1;
-        }
-
-        let parsed_params = method_sig
-            .params
-            .iter()
-            .map(|param| {
-                parse_type_expr(
-                    &param.ty,
-                    ctx.alias_names,
-                    &mut method_vars,
-                    &mut next_method_var,
-                )
-            })
-            .collect::<Option<Vec<_>>>()?;
-        let parsed_return = parse_type_expr(
-            &method_sig.return_type,
+        let first =
+            call_type_var_floor(arg_types, type_args, ctx, subst).max(ctx.next_inference_var.get());
+        let (mut scheme, variables) = specialize_trait_method(
+            trait_signature,
+            method_sig,
+            &bound.trait_args,
             ctx.alias_names,
-            &mut method_vars,
-            &mut next_method_var,
+            first,
         )?;
-
-        let mut trait_subst = HashMap::new();
-        for (param_name, arg_type) in trait_signature.type_params.iter().zip(&bound.trait_args) {
-            let var_id = *method_vars.get(&normalize_type_param_name(param_name))?;
-            trait_subst.insert(var_id, arg_type.clone());
+        for ty in scheme
+            .params
+            .iter_mut()
+            .chain(std::iter::once(&mut scheme.ret))
+            .chain(
+                scheme
+                    .bounds
+                    .iter_mut()
+                    .flat_map(|bound| &mut bound.trait_args),
+            )
+        {
+            *ty = qualify_imported_named_heads(ty, ctx);
         }
-
-        let bounds: Vec<FunctionBound> =
-            parse_generic_bounds(&method_sig.generic_bounds, &method_vars, ctx.alias_names)?
-                .into_iter()
-                .map(|method_bound| FunctionBound {
-                    trait_name: method_bound.trait_name,
-                    trait_args: method_bound
-                        .trait_args
-                        .into_iter()
-                        .map(|arg| substitute_type_vars(&arg, &trait_subst))
-                        .collect(),
-                })
-                .collect();
-        let scheme = FunctionScheme {
-            skip_inference: Vec::new(),
-            params: parsed_params
-                .into_iter()
-                .map(|param| {
-                    qualify_imported_named_heads(&substitute_type_vars(&param, &trait_subst), ctx)
-                })
-                .collect(),
-            ret: qualify_imported_named_heads(
-                &substitute_type_vars(&parsed_return, &trait_subst),
-                ctx,
-            ),
-            generic_params: Vec::new(),
-            bounds: bounds
-                .into_iter()
-                .map(|bound| FunctionBound {
-                    trait_name: bound.trait_name,
-                    trait_args: bound
-                        .trait_args
-                        .iter()
-                        .map(|arg| qualify_imported_named_heads(arg, ctx))
-                        .collect(),
-                })
-                .collect(),
-        };
-
+        ctx.reserve_fresh_types(
+            scheme
+                .params
+                .iter()
+                .chain(std::iter::once(&scheme.ret))
+                .chain(scheme.bounds.iter().flat_map(|bound| &bound.trait_args)),
+        );
         let mut trial_subst = subst.clone();
+        if !type_args.is_empty() {
+            explicit_type_args::bind_explicit_variables(
+                &scheme,
+                Some(method_name),
+                type_args,
+                ctx,
+                &mut trial_subst,
+                variables.collect(),
+            )
+            .ok()?;
+        }
         if let Ok(return_type) = infer_instantiated_function_with_bounds_from(
             &scheme,
             Some(method_name),
             arg_types,
             ctx,
             &mut trial_subst,
-            None,
+            Some(first),
         ) {
             *subst = trial_subst;
             return Some(return_type);
@@ -220,7 +197,7 @@ pub(crate) fn trait_has_bound_implementation(
 ) -> bool {
     let cache_key = TraitBoundLookupKey {
         trait_name: trait_name.to_string(),
-        bound_args: bound_args.to_vec(),
+        bound_args: canonicalize_trait_lookup_types(bound_args),
     };
     if ctx.current_bounds.is_empty() {
         let cache = ctx.trait_lookup_cache.borrow();
@@ -375,21 +352,8 @@ fn append_interface_conformances(
     }
 }
 
-/// Checks whether active generic bounds satisfy a requested trait bound.
-///
-/// Inputs:
-/// - `trait_name`: trait being required, such as `Eq`.
-/// - `bound_args`: canonicalized required trait arguments.
-/// - `ctx`: expression inference context carrying the current callable bounds.
-///
-/// Output:
-/// - `true` when one active callable bound has the same trait name and
-///   unifies with `bound_args`; otherwise `false`.
-///
-/// Transformation:
-/// - Expands local aliases in the active bound arguments and performs a
-///   renaming-tolerant unification check without mutating inference
-///   substitution state.
+/// Active bounds belong to the caller. Only independent provider schemes
+/// may rename their variables before matching.
 fn current_bounds_satisfy_trait_bound(
     trait_name: &str,
     bound_args: &[Type],
@@ -407,7 +371,7 @@ fn current_bounds_satisfy_trait_bound(
             .iter()
             .map(|arg| expand_type_aliases(arg, ctx.aliases))
             .collect::<Vec<_>>();
-        types_unify_with_renaming(bound_args, &active_args).is_ok()
+        bound_args == active_args
     })
 }
 

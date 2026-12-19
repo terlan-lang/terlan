@@ -5,6 +5,7 @@ use super::*;
 mod defaults;
 mod implementation;
 pub(crate) use implementation::dependency_receiver_diagnostics;
+use implementation::Owner;
 #[cfg(test)]
 mod implementation_test;
 
@@ -49,17 +50,34 @@ fn split_arguments(inner: &str, separator: crate::terlan_syntax::TokenKind) -> O
     (depth == 0 && arguments.iter().all(|argument| !argument.is_empty())).then_some(arguments)
 }
 
-fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, usize> {
+/// A unary trait can constrain its sole argument even without methods.
+/// Multi-argument annotations must name the receiver established by the
+/// trait contract. Keep independent arguments in their declared order.
+fn witness(params: &[String], receiver: impl FnOnce() -> Option<Owner>) -> Option<Owner> {
+    if !first_order_trait(params) {
+        return None;
+    }
+    if params.len() == 1 {
+        return Some(Owner { index: 0, arity: 1 });
+    }
+    receiver()
+}
+
+fn interface_witness(signature: &TraitSignature) -> Option<Owner> {
+    witness(&signature.type_params, || Owner::from_interface(signature))
+}
+
+pub(super) fn witness_index(signature: &TraitSignature) -> Option<usize> {
+    interface_witness(signature).map(|owner| owner.index)
+}
+
+fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, Owner> {
     let mut traits = HashMap::new();
     for interface in interfaces.values() {
         for (name, signature) in &interface.traits {
-            if first_order_trait(&signature.type_params) {
-                let canonical = public_type_path(&interface.module, name);
-                traits.insert(canonical, signature.type_params.len());
-                traits.insert(
-                    format!("{}.{}", interface.module, name),
-                    signature.type_params.len(),
-                );
+            if let Some(owner) = interface_witness(signature) {
+                traits.insert(public_type_path(&interface.module, name), owner);
+                traits.insert(format!("{}.{}", interface.module, name), owner);
             }
         }
     }
@@ -70,21 +88,23 @@ fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, usi
 fn named_trait_parameter(
     annotation: &mut String,
     generics: &[String],
-    traits: &HashMap<String, usize>,
+    traits: &HashMap<String, Owner>,
 ) -> Option<String> {
     // Avoid lexing ordinary generic data types for every loaded interface.
     if generics.is_empty() || !traits.contains_key(annotation.split_once('[')?.0.trim()) {
         return None;
     }
     let (head, arguments) = trait_application(annotation)?;
-    if traits.get(head) != Some(&arguments.len())
+    let owner = traits.get(head)?;
+    let subject = *arguments.get(owner.index)?;
+    if owner.arity != arguments.len()
         || generics.iter().any(|name| name == head)
-        || !generics.iter().any(|name| name == arguments[0])
+        || !generics.iter().any(|name| name == subject)
     {
         return None;
     }
     let bound = format!("{head}[{}]", arguments.join(", "));
-    *annotation = arguments[0].to_owned();
+    *annotation = subject.to_owned();
     Some(bound)
 }
 
@@ -92,7 +112,7 @@ fn parameter(
     annotation: &mut String,
     generic_params: &mut Vec<String>,
     bounds: &mut Vec<String>,
-    traits: &HashMap<String, usize>,
+    traits: &HashMap<String, Owner>,
     occupied: &str,
 ) {
     let annotation_head = annotation.trim().split('[').next().unwrap_or_default();
@@ -104,8 +124,7 @@ fn parameter(
     }
 
     // An explicitly named witness preserves relationships with other inputs
-    // and the result. The first trait argument is the parameter's concrete
-    // type; remaining arguments retain their declared relationships.
+    // and the result, regardless of the receiver position.
     if let Some(bound) = named_trait_parameter(annotation, generic_params, traits) {
         if !bounds.contains(&bound) {
             bounds.push(bound);
@@ -113,7 +132,7 @@ fn parameter(
         return;
     }
     let trait_name = annotation.trim();
-    if traits.get(trait_name) != Some(&1) {
+    if traits.get(trait_name).is_none_or(|owner| owner.arity != 1) {
         return;
     }
     let mut ordinal = 0;
@@ -136,7 +155,7 @@ fn constructor_parameters<'a>(
     owner: &[String],
     result: &str,
     bounds: &mut Vec<(usize, String)>,
-    traits: &HashMap<String, usize>,
+    traits: &HashMap<String, Owner>,
 ) {
     let mut annotations = annotations.collect::<Vec<_>>();
     if !annotations
@@ -163,7 +182,7 @@ fn syntax_parameters(
     generic_params: &mut Vec<String>,
     bounds: &mut Vec<String>,
     return_type: &str,
-    traits: &HashMap<String, usize>,
+    traits: &HashMap<String, Owner>,
 ) {
     let occupied = format!(
         "{} {return_type}",
@@ -210,8 +229,11 @@ pub(super) fn normalize_trait_parameters_for_resolution(
     }
     for declaration in &module.declarations {
         if let SyntaxDeclarationPayload::Trait { name, params, .. } = &declaration.payload {
-            if first_order_trait(params) {
-                traits.insert(name.clone(), params.len());
+            traits.remove(name);
+            if let Some(owner) = witness(params, || {
+                implementation::declared_owner(&declaration.payload)
+            }) {
+                traits.insert(name.clone(), owner);
             }
         }
     }
@@ -300,10 +322,8 @@ pub(super) fn normalize_trait_parameter_interfaces(
     for interface in interfaces.values_mut() {
         let mut visible = std::borrow::Cow::Borrowed(&traits);
         for (name, signature) in &interface.traits {
-            if first_order_trait(&signature.type_params) {
-                visible
-                    .to_mut()
-                    .insert(name.clone(), signature.type_params.len());
+            if let Some(owner) = interface_witness(signature) {
+                visible.to_mut().insert(name.clone(), owner);
             }
         }
         for signature in interface.constructors.values_mut().flatten() {

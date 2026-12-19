@@ -511,7 +511,6 @@ fn check_function_bounds_with_structural_subst(
             .into());
         }
 
-        let resolved_args = canonicalize_trait_lookup_types(&resolved_args);
         let display_trait_name = ctx
             .imported_traits
             .values()

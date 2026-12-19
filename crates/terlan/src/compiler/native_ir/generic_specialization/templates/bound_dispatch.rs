@@ -75,21 +75,8 @@ impl CallableTemplates {
         if candidates.len() < 2 {
             return None;
         }
-        // Keep ordinary receiver inference for distinct implementation owners.
-        // Only a shared receiver needs the remaining trait arguments.
-        let CoreType::Apply { args, .. } = required else {
-            return None;
-        };
-        let receiver = args.first()?;
-        let mut providers = candidates.iter().filter(|candidate| {
-            let CoreType::Apply { args, .. } = &candidate.instance else {
-                return false;
-            };
-            args.first().is_some_and(|ty| {
-                unify(ty, receiver, &candidate.generic_params, &mut HashMap::new()).is_ok()
-            })
-        });
-        providers.nth(1)?;
+        // A trait can put the receiver in any argument position. Only the
+        // complete, specialized obligation can select a unique provider.
         let mut matching = candidates.iter().filter(|candidate| {
             unify(
                 &candidate.instance,

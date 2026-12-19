@@ -503,6 +503,7 @@ fn check_syntax_constructor_clauses(
             .enumerate()
             .collect::<HashMap<_, _>>();
         constructor_expr_ctx.current_type_parameters = &parameters;
+        constructor_expr_ctx.rigid_type_parameters = &parameters;
         constructor_expr_ctx.fresh_type_var_floor = constructor_expr_ctx
             .fresh_type_var_floor
             .max(parameters.len());
@@ -524,7 +525,9 @@ fn check_syntax_constructor_clauses(
         }
 
         let inferred_expanded = expand_resolved_aliases(&inferred, aliases);
-        if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
+        if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst)
+            .and_then(|()| check_parameter_independence(&parameters, &subst))
+        {
             diagnostics.push(Diagnostic {
                 span,
                 message: format!("constructor `{}` body {}", constructor_name, message),

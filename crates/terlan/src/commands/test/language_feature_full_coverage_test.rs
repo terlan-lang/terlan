@@ -204,6 +204,36 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
     for (body, expected, actual) in [
+        (
+            "pub trait Compare[T] { (value: T) before(other: T): Bool. }.\ninvalid[A: Compare, B: Compare](a: A, b: B): Bool -> a.before(b).",
+            "Compare",
+            "before",
+        ),
+        (
+            "pub trait Compare[T] { (value: T) before(other: T): Bool. }.\nordered[T: Compare](a: T, b: T): Bool -> a.before(b).\ninvalid[A: Compare, B](a: A, b: B): Bool -> ordered(b, b).",
+            "expected trait bound",
+            "Compare",
+        ),
+        (
+            "choose[T](a: T, b: T): T -> a.\ninvalid[A, B](a: A, b: B): A -> let unused = choose(a, b); a.",
+            "generic parameters",
+            "independent",
+        ),
+        (
+            "only(value: Int): Int -> value.\ninvalid[A](value: A): Int -> only(value).",
+            "generic parameter",
+            "Int",
+        ),
+        (
+            "only(value: Int): Int -> value.\ninvalid[A, B]({left, right}: A, other: B): Int -> only(other).",
+            "generic parameter `B`",
+            "Int",
+        ),
+        (
+            "pub struct Pair[A, B] { first: A, second: B }.\npub constructor Pair[A, B] { (a: A, b: B): Pair[A, B] -> Pair {first: b, second: a} }.",
+            "generic parameters",
+            "independent",
+        ),
         ("import std.core.Option.{Option, Some}.\nconvert[A, B](value: A, f: (A) -> B): B -> f(value).\ncheck(value: Option[String]): Bool -> value == Some(\"seven\").\ninvalid(): Bool -> convert(Some(7), check).", "some, Int", "some, Binary"),
         ("import std.core.Result.{Ok, Result}.\nconvert[A, B](value: A, f: (A) -> B): B -> f(value).\ninvalid(): Bool -> convert(Ok(7), (item: Result[String, Int]) -> item == Ok(\"seven\")).", "ok, Int", "ok, Binary"),
         ("invalid(v: Dynamic): String -> case v { x where is_type(x, Int) -> x; _ -> \"other\" }.", "Binary", "Int"),

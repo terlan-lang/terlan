@@ -5,9 +5,9 @@ use super::*;
 /// A trait parameter is the owner only when all declared receivers identify
 /// the same parameter. An associated function contributes no evidence.
 #[derive(Clone, Copy)]
-struct Owner {
-    index: usize,
-    arity: usize,
+pub(super) struct Owner {
+    pub(super) index: usize,
+    pub(super) arity: usize,
 }
 
 impl Owner {
@@ -44,7 +44,7 @@ impl Owner {
         })
     }
 
-    fn from_interface(signature: &TraitSignature) -> Option<Self> {
+    pub(super) fn from_interface(signature: &TraitSignature) -> Option<Self> {
         Self::from_receivers(
             &signature.type_params,
             signature
@@ -179,7 +179,7 @@ fn normalize_bounds(
     }
 }
 
-fn declared_owner(payload: &SyntaxDeclarationPayload) -> Option<Owner> {
+pub(super) fn declared_owner(payload: &SyntaxDeclarationPayload) -> Option<Owner> {
     let SyntaxDeclarationPayload::Trait {
         params, methods, ..
     } = payload

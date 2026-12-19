@@ -29,6 +29,11 @@ pub(super) fn collect_conformances(
             .iter()
             .map(|declaration| declaration.name.as_str())
             .collect::<HashSet<_>>();
+        let local_traits = core
+            .trait_types
+            .iter()
+            .map(|declaration| declaration.trait_name.as_str())
+            .collect::<HashSet<_>>();
         for conformance in &core.trait_conformances {
             let Some(mut instance) =
                 crate::terlan_typeck::core_type_from_text(&conformance.trait_ref)
@@ -47,6 +52,13 @@ pub(super) fn collect_conformances(
                     *name = format!("{}.{}", core.module, name);
                 }
             });
+            // Keep equally named traits from different providers in distinct
+            // catalogs. Local conformance text retains its source spelling.
+            if let CoreType::Apply { constructor, .. } = &mut instance {
+                if local_traits.contains(constructor.as_str()) {
+                    *constructor = crate::terlan_hir::public_type_path(&core.module, constructor);
+                }
+            }
             let declared = instance;
             let instance = expand_conformance_aliases(&declared, &aliases, &mut blocked);
             let CoreType::Apply { constructor, .. } = &instance else {

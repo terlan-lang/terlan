@@ -87,7 +87,7 @@ pub(super) fn qualify(
             );
         }
     }
-    if names.is_empty() && singletons.is_empty() && binding_proof_traits.is_empty() {
+    if names.is_empty() && singletons.is_empty() && resolved.imported_traits.is_empty() {
         return;
     }
     for declaration in &mut core.types {
@@ -116,6 +116,9 @@ pub(super) fn qualify(
             if let CoreType::Apply { constructor, .. } = bound {
                 if let Some(bound) = binding_proof_traits.get(constructor) {
                     *constructor = (*bound).to_owned();
+                } else if resolved.imported_traits.contains_key(constructor) {
+                    *constructor =
+                        trait_provider_path(constructor, &resolved.name, &resolved.imported_traits);
                 }
             }
             qualify_type(bound, &names, &singletons, &function.generic_params);

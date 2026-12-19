@@ -1,0 +1,60 @@
+module tests.types.IndependentOwnerTest.
+
+import std.core.Option.{Option, Some}.
+
+pub trait Compare[T] {
+    (value: T) before(other: T): Bool.
+}.
+
+pub struct Ascending {
+    code: Int,
+}.
+
+pub struct Descending {
+    code: Int,
+}.
+
+pub impl Compare for Ascending {
+    (value: Ascending) before(other: Ascending): Bool ->
+        value.code < other.code.
+}.
+
+pub impl Compare for Descending {
+    (value: Descending) before(other: Descending): Bool ->
+        value.code > other.code.
+}.
+
+ordered[T: Compare](first: T, second: T): Bool ->
+    first.before(second).
+
+compare[A: Compare, B: Compare](low: A, high: A, first: B, last: B): Bool ->
+    low.before(high) and not first.before(last) and ordered(low, high) and ordered(last, first).
+
+pair[A, B](left: A, right: B): Option[{B, A}] ->
+    Some({right, left}).
+
+@test
+pub independent_owners_dispatch_their_own_methods(): Bool ->
+    let low = Ascending {code: 2};
+    let high = Ascending {code: 8};
+    let first = Descending {code: 2};
+    let last = Descending {code: 8};
+    compare(low, high, first, last) and pair(7, "eight") == Some({"eight", 7}).
+
+pub trait Carry[T] {
+    (owner: T) carry[Item](item: Item): Item.
+}.
+
+pub impl Carry for Ascending {
+    (owner: Ascending) carry[Item](item: Item): Item ->
+        item.
+}.
+
+two_calls[Owner: Carry, Other, Value](owner: Owner, other: Other, value: Value): {Other, Value} ->
+    let first = owner.carry(other);
+    let second = owner.carry[Value](value);
+    {first, second}.
+
+@test
+pub method_parameters_are_fresh_on_each_call(): Bool ->
+    two_calls(Ascending {code: 2}, "first", 7) == {"first", 7}.

@@ -657,18 +657,19 @@ fn render_direct_trait_parameters(
         let Some((head, arguments)) = super::trait_parameters::trait_application(bound) else {
             return true;
         };
-        let argument = arguments[0];
-        if !generic_params.iter().any(|name| name == argument) {
-            return true;
-        }
-        let known_trait = interface.traits.values().any(|signature| {
-            super::trait_parameters::first_order_trait(&signature.type_params)
-                && signature.type_params.len() == arguments.len()
+        let Some(signature) = interface.traits.values().find(|signature| {
+            signature.type_params.len() == arguments.len()
                 && (head.trim() == signature.name
                     || normalize_type_text(head.trim())
                         == normalize_type_text(&format!("{}.{}", interface.module, signature.name)))
-        });
-        if !known_trait {
+        }) else {
+            return true;
+        };
+        let Some(index) = super::trait_parameters::witness_index(signature) else {
+            return true;
+        };
+        let argument = arguments[index];
+        if !generic_params.iter().any(|name| name == argument) {
             return true;
         }
         let Some(param) = params

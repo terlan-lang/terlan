@@ -3,9 +3,7 @@
 //! can walk a chain iteratively. Never cut ordinary case arms or move exits.
 
 use super::{bind_pattern_types_with_templates, infer_type, lambda_type_scope, CallableTemplates};
-use crate::compiler::native_ir::{
-    case_lowering::MAX_SCALAR_CASE_DEPTH, expression::free_variables,
-};
+use crate::compiler::native_ir::expression::free_variables;
 use crate::terlan_typeck::{
     visit_core_expr_children_mut, CoreExpr, CoreExprSummary, CoreFunction, CoreFunctionClause,
     CoreFunctionSource, CoreModule, CoreParam, CorePattern, CoreProofCoverage, CoreType,
@@ -13,6 +11,11 @@ use crate::terlan_typeck::{
 use std::collections::HashMap;
 
 type Scope = HashMap<String, CoreType>;
+
+// Generated matches share the stack with enclosing expressions and each
+// binding's own calls. Leave room for both on a default Rust worker stack.
+// This controls helper size only. Explicit case depth is checked separately.
+const BINDINGS_PER_CONTINUATION: usize = 16;
 
 /// Use the checked application catalog before template and list lowering.
 /// The worklist includes newly created continuations.
@@ -36,7 +39,7 @@ pub(in crate::compiler::native_ir) fn prepare(
                     steps += 1;
                 }
             });
-            if steps <= MAX_SCALAR_CASE_DEPTH {
+            if steps <= BINDINGS_PER_CONTINUATION {
                 continue;
             }
             let mut context = Context {
@@ -98,7 +101,7 @@ impl Context<'_> {
                     }
                     let next = depth + usize::from(clause.binding_success);
                     if clause.binding_success
-                        && next >= MAX_SCALAR_CASE_DEPTH
+                        && next >= BINDINGS_PER_CONTINUATION
                         && continues(&clause.body)
                         && self.split(&mut clause.body, &locals)?
                     {

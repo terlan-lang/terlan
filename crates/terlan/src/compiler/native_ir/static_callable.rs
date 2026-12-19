@@ -359,21 +359,26 @@ impl StaticCallableNormalizer<'_> {
         clauses: &[crate::terlan_typeck::CoreCaseClause],
         callables: &HashMap<String, StaticCallable>,
     ) -> Result<Vec<crate::terlan_typeck::CoreCaseClause>, String> {
-        clauses
-            .iter()
-            .map(|clause| {
-                let mut scope = callables.clone();
-                remove_pattern_callables(&clause.pattern, &mut scope);
-                let mut clause = clause.clone();
-                clause.guard = clause
-                    .guard
-                    .as_ref()
-                    .map(|guard| self.rewrite(guard, &scope))
-                    .transpose()?;
-                clause.body = self.rewrite(&clause.body, &scope)?;
-                Ok(clause)
-            })
-            .collect()
+        // A clause body may contain the entire remaining binding chain.
+        // Rebuild it once, without recursively cloning each untouched suffix.
+        let mut rewritten = Vec::with_capacity(clauses.len());
+        for clause in clauses {
+            let mut scope = callables.clone();
+            remove_pattern_callables(&clause.pattern, &mut scope);
+            let guard = clause
+                .guard
+                .as_ref()
+                .map(|guard| self.rewrite(guard, &scope))
+                .transpose()?;
+            let body = self.rewrite(&clause.body, &scope)?;
+            rewritten.push(crate::terlan_typeck::CoreCaseClause {
+                binding_success: clause.binding_success,
+                pattern: clause.pattern.clone(),
+                guard,
+                body,
+            });
+        }
+        Ok(rewritten)
     }
 
     /// Rewrites sequential bindings and erases callable-only bindings.

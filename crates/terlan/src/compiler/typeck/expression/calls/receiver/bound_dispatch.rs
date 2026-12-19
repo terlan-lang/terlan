@@ -15,21 +15,16 @@ pub(super) fn infer_current_bound_receiver_call(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Option<Type> {
-    let result =
-        infer_trait_method_call_from_current_bounds(trait_name, method, arg_types, ctx, subst)?;
+    let result = function_inference::infer_bound_method(
+        trait_name,
+        method,
+        arg_types,
+        &expr.type_args,
+        ctx,
+        subst,
+    )?;
     if expr.arg_names.iter().all(Option::is_none) {
-        let trait_owner = ctx.imported_traits.get(trait_name).map_or_else(
-            || {
-                if trait_name.contains('.') {
-                    trait_name.to_string()
-                } else {
-                    crate::terlan_hir::public_type_path(ctx.current_module, trait_name)
-                }
-            },
-            |imported| {
-                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-            },
-        );
+        let trait_owner = trait_provider_path(trait_name, ctx.current_module, ctx.imported_traits);
         let type_arguments = expr
             .type_args
             .iter()
