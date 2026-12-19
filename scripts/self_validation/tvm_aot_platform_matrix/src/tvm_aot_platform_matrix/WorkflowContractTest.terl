@@ -582,6 +582,9 @@ pub compiler_order_contract_is_line_ending_independent(): Bool ->
     compiler_before_platform_text_valid(workflow)
         and compiler_before_platform_text_valid(windows)
         and not compiler_before_platform_text_valid(
+            workflow.replace("artifacts, specialized, policy", "artifacts, policy"),
+        )
+        and not compiler_before_platform_text_valid(
             windows
                 .replace(
                     "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\r\n    if:",
@@ -644,7 +647,10 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("timeout-minutes: 15")
         and compiler.contains("Reuse unchanged compiler validation")
         and compiler.contains("name: Compiler support validation (\${{ matrix.scope }})")
-        and compiler.contains("scope: [contracts, checks, semantic, packages, artifacts, policy]")
+        and compiler
+            .contains(
+                "scope: [contracts, checks, semantic, packages, artifacts, specialized, policy]",
+            )
         and compiler.contains("TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}")
         and compiler.contains("name: Compiler Rust lint")
         and compiler.contains("name: Exact release component features")

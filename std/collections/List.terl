@@ -7,7 +7,7 @@
 module std.collections.List.
 
 import std.collections.Iterator.
-import std.core.Option.{None, Option}.
+import std.core.Option.{Option}.
 import std.core.Unit.
 
 /**
@@ -43,7 +43,7 @@ pub constructor List[T] {
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (list: List[T]) is_empty(): Bool -> true.
+pub (list: List[T]) is_empty(): Bool.
 
 /**
  * Returns the number of values in a list.
@@ -54,7 +54,7 @@ pub (list: List[T]) is_empty(): Bool -> true.
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (list: List[T]) length(): Int -> 0.
+pub (list: List[T]) length(): Int.
 
 /**
  * Returns the first value in a list.
@@ -66,8 +66,7 @@ pub (list: List[T]) length(): Int -> 0.
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (list: List[T]) first(): Option[T] ->
-    None.
+pub (list: List[T]) first(): Option[T].
 
 /**
  * Returns every value after the first.
@@ -80,8 +79,7 @@ pub (list: List[T]) first(): Option[T] ->
  * intrinsic without changing the receiver.
  */
 @compiler.intrinsic
-pub (list: List[T]) rest(): Option[List[T]] ->
-    None.
+pub (list: List[T]) rest(): Option[List[T]].
 
 /**
  * Concatenates two lists in source order.
@@ -93,8 +91,7 @@ pub (list: List[T]) rest(): Option[List[T]] ->
  * intrinsic and leaves both input lists unchanged.
  */
 @compiler.intrinsic
-pub (list: List[T]) concat(other: List[T]): List[T] ->
-    list.
+pub (list: List[T]) concat(other: List[T]): List[T].
 
 /**
  * Maps each value to a list and concatenates those lists in source order.
@@ -118,8 +115,7 @@ pub (values: List[A]) flat_map[A, B](callback: (A) -> List[B]): List[B] ->
  * intrinsic, uses structural value equality, and leaves both inputs unchanged.
  */
 @compiler.intrinsic
-pub (list: List[T]) subtract(values: List[T]): List[T] ->
-    list.
+pub (list: List[T]) subtract(values: List[T]): List[T].
 
 /**
  * Returns an iterator over the list.
@@ -158,8 +154,7 @@ pub (list: List[T]) each(cb: (T) -> Unit): Unit ->
  * continue with the updated receiver.
  */
 @compiler.intrinsic
-pub (mut list: List[T]) push(value: T): Unit ->
-    list.
+pub (mut list: List[T]) push(value: T): Unit.
 
 /**
  * Removes every value from a list.
@@ -170,5 +165,4 @@ pub (mut list: List[T]) push(value: T): Unit ->
  * intrinsic and updates the receiver binding so it becomes empty.
  */
 @compiler.intrinsic
-pub (mut list: List[T]) clear(): Unit ->
-    list.
+pub (mut list: List[T]) clear(): Unit.

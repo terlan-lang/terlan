@@ -4,7 +4,7 @@ use crate::terlan_syntax::{
     SyntaxTraitMethodOutput,
 };
 
-use crate::terlan_purity::{infer_body_available_pure_callables, CallableIdentity};
+use crate::terlan_purity::{infer_pure_callables, CallableIdentity};
 
 use super::support::{declaration_is_compiler_pure, sanitize_html_text};
 use super::{
@@ -27,7 +27,7 @@ use super::{
 ///   with source-shaped signatures, declaration sections, and rendered
 ///   documentation blocks.
 pub(crate) fn render_syntax_module_docs_html(module: &SyntaxModuleOutput) -> String {
-    let known_pure = infer_body_available_pure_callables(module);
+    let known_pure = infer_pure_callables(module);
     let title = format!("{} documentation", module.module_name);
     let module_docs = render_doc_lines_html(&module.docs);
     let table_of_contents = render_syntax_module_html_toc(module, &known_pure);

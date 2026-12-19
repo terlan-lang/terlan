@@ -7,48 +7,58 @@ use crate::support::record_property_projection::{
     has_named_property, overlapping_property_types, ProjectionField,
 };
 use crate::terlan_typeck::{
-    core_type_from_text, CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreModule,
-    CoreType,
+    core_type_from_text, CoreEffectSet, CoreExpr, CoreFunction, CoreIntrinsicCall, CoreIntrinsicId,
+    CoreModule, CoreType,
 };
 
 use super::super::super::generic_specialization::{
-    declared_record_field_type, declared_value_type, indexed_union, projection_field,
-    projection_type, record_index_key_with, record_key_literal, refine_record_field_bound,
-    substitute, unify,
+    contains_generic_parameter, declared_record_field_type, declared_value_type, indexed_union,
+    projection_field, projection_type, record_index_key_with, record_key_literal,
+    refine_record_field_bound, substitute, unify,
 };
 use super::{
     callable_identity, fixed_key_target, projected_key_target, receiver_target, NominalTypes,
     ReceiverTarget, ReceiverTargets,
 };
 
-pub(super) fn function_results(cores: &[CoreModule]) -> HashMap<(String, usize), CoreType> {
+/// Keep callable identity even when its result still depends on the callee's
+/// parameters. Only a concrete result can supply receiver evidence before
+/// specialization. Otherwise the next resolution pass sees the instantiated call.
+type Results = HashMap<(String, usize), Option<CoreType>>;
+
+pub(super) fn function_result(function: &CoreFunction) -> Option<CoreType> {
+    function
+        .core_return_type
+        .clone()
+        .or_else(|| core_type_from_text(&function.return_type))
+        .filter(|ty| !contains_generic_parameter(ty, &function.generic_params))
+}
+
+pub(super) fn function_results(cores: &[CoreModule]) -> Results {
     cores
         .iter()
         .flat_map(|core| {
-            core.functions.iter().filter_map(move |function| {
-                function
-                    .core_return_type
-                    .clone()
-                    .or_else(|| core_type_from_text(&function.return_type))
-                    .map(|result| {
-                        (
-                            (format!("{}.{}", core.module, function.name), function.arity),
-                            result,
-                        )
-                    })
+            core.functions.iter().map(move |function| {
+                (
+                    (format!("{}.{}", core.module, function.name), function.arity),
+                    function_result(function),
+                )
             })
         })
         .collect()
 }
 
 pub(super) struct FunctionResults<'a> {
-    pub(super) qualified: &'a HashMap<(String, usize), CoreType>,
-    pub(super) local: HashMap<(String, usize), CoreType>,
+    pub(super) qualified: &'a Results,
+    pub(super) local: Results,
 }
 
 impl FunctionResults<'_> {
     pub(super) fn get(&self, key: &(String, usize)) -> Option<&CoreType> {
-        self.local.get(key).or_else(|| self.qualified.get(key))
+        self.local
+            .get(key)
+            .or_else(|| self.qualified.get(key))?
+            .as_ref()
     }
 
     pub(super) fn contains_key(&self, key: &(String, usize)) -> bool {
@@ -59,8 +69,7 @@ impl FunctionResults<'_> {
 #[cfg(test)]
 impl FunctionResults<'static> {
     pub(super) fn empty() -> Self {
-        static EMPTY: std::sync::LazyLock<HashMap<(String, usize), CoreType>> =
-            std::sync::LazyLock::new(HashMap::new);
+        static EMPTY: std::sync::LazyLock<Results> = std::sync::LazyLock::new(HashMap::new);
         Self {
             qualified: &EMPTY,
             local: HashMap::new(),

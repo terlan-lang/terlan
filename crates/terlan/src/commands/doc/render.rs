@@ -33,7 +33,7 @@ use serde_json::{json, Value};
 mod const_expr;
 use const_expr::render_const_expr_text;
 
-use crate::terlan_purity::{infer_body_available_pure_callables, CallableIdentity};
+use crate::terlan_purity::{infer_pure_callables, CallableIdentity};
 
 struct SyntaxTraitImplDocumentation<'a> {
     trait_ref: &'a SyntaxTypeOutput,
@@ -55,7 +55,7 @@ pub(super) struct SyntaxCallableDocumentation<'a> {
 
 /// Renders public syntax declarations and their metadata as Markdown.
 pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) -> String {
-    let known_pure = infer_body_available_pure_callables(module);
+    let known_pure = infer_pure_callables(module);
     let mut out = String::new();
     out.push_str(&format!("# `{}`\n\n", module.module_name));
     push_markdown_doc_block(&mut out, &module.docs);
@@ -408,7 +408,7 @@ pub(crate) fn render_syntax_module_docs_markdown(module: &SyntaxModuleOutput) ->
 ///   compiler-owned documentation model without depending on a target runtime
 ///   documentation generator.
 pub(crate) fn render_syntax_module_docs_json(module: &SyntaxModuleOutput) -> String {
-    let known_pure = infer_body_available_pure_callables(module);
+    let known_pure = infer_pure_callables(module);
     let declarations = module
         .declarations
         .iter()

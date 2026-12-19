@@ -7,7 +7,7 @@
 module std.collections.Map.
 
 import std.collections.{Iterator, List}.
-import std.core.Option.{None, Option}.
+import std.core.Option.{Option}.
 import std.core.Unit.
 
 /**
@@ -46,7 +46,7 @@ from_entries[K, V](entries: List[{K, V}]): Map[K, V].
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) is_empty(): Bool -> true.
+pub (map: Map[K, V]) is_empty(): Bool.
 
 /**
  * Returns the number of entries in a map.
@@ -58,7 +58,7 @@ pub (map: Map[K, V]) is_empty(): Bool -> true.
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) size(): Int -> 0.
+pub (map: Map[K, V]) size(): Int.
 
 /**
  * Looks up a value by key.
@@ -71,8 +71,7 @@ pub (map: Map[K, V]) size(): Int -> 0.
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) get(key: K): Option[V] ->
-    None.
+pub (map: Map[K, V]) get(key: K): Option[V].
 
 /**
  * Returns whether a key exists.
@@ -85,7 +84,7 @@ pub (map: Map[K, V]) get(key: K): Option[V] ->
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) contains_key(key: K): Bool -> false.
+pub (map: Map[K, V]) contains_key(key: K): Bool.
 
 /**
  * Returns a value and a map without the requested key.
@@ -124,8 +123,7 @@ pub (map: Map[K, V]) iterator(): Iterator[{K, V}].
  */
 @pure
 @compiler.intrinsic
-pub (mut map: Map[K, V]) put(key: K, value: V): Unit ->
-    map.
+pub (mut map: Map[K, V]) put(key: K, value: V): Unit.
 
 /**
  * Removes a key-value entry if it exists.
@@ -137,8 +135,7 @@ pub (mut map: Map[K, V]) put(key: K, value: V): Unit ->
  */
 @pure
 @compiler.intrinsic
-pub (mut map: Map[K, V]) remove(key: K): Unit ->
-    map.
+pub (mut map: Map[K, V]) remove(key: K): Unit.
 
 /**
  * Removes every entry from a map.
@@ -150,8 +147,7 @@ pub (mut map: Map[K, V]) remove(key: K): Unit ->
  */
 @pure
 @compiler.intrinsic
-pub (mut map: Map[K, V]) clear(): Unit ->
-    map.
+pub (mut map: Map[K, V]) clear(): Unit.
 
 /**
  * Converts key-value entries into a map. Later entries replace earlier duplicate keys.

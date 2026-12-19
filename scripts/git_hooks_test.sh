@@ -1332,6 +1332,36 @@ CARGO
   done
 )
 
+# A failed live database test must reach local admission and exactly one
+# hosted scope. Other scopes must not rebuild its dedicated compiler.
+(
+  cd "$temporary/early-bindings"
+  printf 'std/db/Postgres.terl\n' > changes.txt
+  cat > cache/debug/terlc <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+test "$2" = scripts/git_hooks/scripts/Plan.terls
+printf 'shell\n'
+TERLC
+  mkdir -p scripts
+  cat > scripts/with_postgres_tools.sh <<'TOOLS'
+#!/usr/bin/env bash
+set -eu
+test "$2" = scripts/check_postgres_source_worker.sh
+exit 47
+TOOLS
+  refresh_early_toolchain
+  for scope in complete specialized policy packages; do
+    status=0
+    PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" TERLAN_HOSTED_TERLAN_SCOPE="$scope" \
+      bash "$check_driver" changes.txt unused > "$temporary/database-$scope.log" 2>&1 || status=$?
+    case "$scope" in
+      complete|specialized) test "$status" = 47 ;;
+      policy|packages) test "$status" = 0 ;;
+    esac
+  done
+)
+
 # Rust lanes that execute native capability integration tests must provision
 # their declared companion once and pass its exact path to every test child.
 grep -Fq 'build required native test companion once' \
@@ -2387,6 +2417,7 @@ fi
   mkdir -p "$temporary/rust-owners/new" "$temporary/rust-owners/crates/terlan/src/commands/db"
   cd "$temporary/rust-owners"
   touch new/routes_test.rs crates/terlan/src/commands/db/live_test.rs
+  CARGO_TARGET_DIR="$PWD/target"
   specialized_rust_tests="$PWD/changed.txt"
   printf '%s\n' old/deleted_test.rs new/routes_test.rs \
     new/routes_test.rs crates/terlan/src/commands/db/live_test.rs > "$specialized_rust_tests"
@@ -2438,7 +2469,8 @@ RESOLVER
   run_specialized_rust_test_owners
   test "$(cat calls)" = actual::tests::
   grep -Fq -- '--features validation-union -- --list' inventory-calls
-  grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq -- --list' inventory-calls
+  grep -Fq -- "--target-dir $CARGO_TARGET_DIR/postgres-validation --lib --no-default-features --features native-codegen,postgres-libpq -- --list" inventory-calls
+  grep -Fq -- "--target-dir $CARGO_TARGET_DIR/postgres-validation --lib" postgres-calls
   grep -F 'scripts/with_postgres_tools.sh bash scripts/run_exact_cargo_test.sh' postgres-calls | grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::'
   grep -Fq -- 'libpq_docker_gate_test:: -- --include-ignored' postgres-calls
   grep -Fq -- '--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness multicore_tsan_harness_test::' postgres-calls

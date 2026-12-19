@@ -77,13 +77,10 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
     for core in cores {
         let mut local_results = HashMap::new();
         for function in &core.functions {
-            if let Some(result) = function
-                .core_return_type
-                .clone()
-                .or_else(|| core_type_from_text(&function.return_type))
-            {
-                local_results.insert((function.name.clone(), function.arity), result);
-            }
+            local_results.insert(
+                (function.name.clone(), function.arity),
+                type_inference::function_result(function),
+            );
         }
         let results = FunctionResults {
             qualified: &qualified_results,

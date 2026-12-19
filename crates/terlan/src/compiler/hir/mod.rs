@@ -1,6 +1,6 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
-pub(super) use crate::terlan_purity::infer_body_available_pure_callables;
+pub(super) use crate::terlan_purity::infer_pure_callables;
 pub(super) use crate::terlan_syntax::{
     span::Span, SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxExprKind,
     SyntaxModuleOutput, SyntaxParamOutput, SyntaxSourceKind,

@@ -6,7 +6,6 @@
  */
 module std.io.Directory.
 
-import std.core.Result.{Err}.
 import std.core.{Error, Result, Unit}.
 
 pub type NotFound = std.io.File.NotFound.
@@ -47,15 +46,13 @@ pub struct TreeUsage {
  * Returns the sorted immediate children of `path`.
  */
 @compiler.intrinsic
-pub entries(path: String): Result[List[String], DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+pub entries(path: String): Result[List[String], DirectoryError].
 
 /**
  * Returns sorted regular files below `path` without following symlinks.
  */
 @compiler.intrinsic
-pub files_recursive(path: String): Result[List[String], DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+pub files_recursive(path: String): Result[List[String], DirectoryError].
 
 /**
  * Returns sorted regular files while pruning directories by exact basename.
@@ -64,8 +61,7 @@ pub files_recursive(path: String): Result[List[String], DirectoryError] ->
 pub files_recursive_excluding(
     path: String,
     excluded_directory_names: List[String],
-): Result[List[String], DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+): Result[List[String], DirectoryError].
 
 /**
  * Finds directories with one exact basename below `path`.
@@ -80,15 +76,13 @@ pub find_named_recursive_excluding(
     path: String,
     name: String,
     excluded_directory_names: List[String],
-): Result[List[String], DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+): Result[List[String], DirectoryError].
 
 /**
  * Measures a directory tree without following symbolic links.
  */
 @compiler.intrinsic
-pub tree_usage(path: String): Result[TreeUsage, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+pub tree_usage(path: String): Result[TreeUsage, DirectoryError].
 
 /**
  * Copies one directory tree into a destination that does not yet exist.
@@ -101,8 +95,7 @@ pub copy_tree_excluding(
     source: String,
     destination: String,
     excluded_entry_names: List[String],
-): Result[Unit, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", source)).
+): Result[Unit, DirectoryError].
 
 /**
  * Creates a symbolic link at `link_path` pointing to an existing directory.
@@ -111,26 +104,22 @@ pub copy_tree_excluding(
  * create directory symbolic links return a typed directory error.
  */
 @compiler.intrinsic
-pub create_symbolic_link(target_directory: String, link_path: String): Result[Unit, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", link_path)).
+pub create_symbolic_link(target_directory: String, link_path: String): Result[Unit, DirectoryError].
 
 /**
  * Creates `path` and every missing parent.
  */
 @compiler.intrinsic
-pub create_all(path: String): Result[Unit, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+pub create_all(path: String): Result[Unit, DirectoryError].
 
 /**
  * Removes one directory tree without traversing symlink targets.
  */
 @compiler.intrinsic
-pub remove_all(path: String): Result[Unit, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", path)).
+pub remove_all(path: String): Result[Unit, DirectoryError].
 
 /**
  * Atomically creates and returns a unique directory below the host temporary root.
  */
 @compiler.intrinsic
-pub create_temporary(prefix: String): Result[String, DirectoryError] ->
-    Err(DirectoryError(Unknown, "unknown directory error", prefix)).
+pub create_temporary(prefix: String): Result[String, DirectoryError].

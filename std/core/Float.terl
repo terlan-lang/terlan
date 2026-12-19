@@ -140,7 +140,7 @@ pub (left: Float) compare(right: Float): std.core.Ordering.Comparison ->
  * ```
  */
 @compiler.intrinsic
-pub (value: Float) to_string(): String -> "".
+pub (value: Float) to_string(): String.
 
 /**
  * Parses a canonical UTF-8 `String` into `Float`.
@@ -159,8 +159,7 @@ pub (value: Float) to_string(): String -> "".
  * ```
  */
 @compiler.intrinsic
-pub from_string(value: String): Option[Float] ->
-    None.
+pub from_string(value: String): Option[Float].
 
 /**
  * Converts an exactly integral finite Float to Int.
@@ -172,8 +171,7 @@ pub from_string(value: String): Option[Float] ->
  * rounding, saturation, or precision loss.
  */
 @compiler.intrinsic
-pub (value: Float) to_int_exact(): Option[Int] ->
-    None.
+pub (value: Float) to_int_exact(): Option[Int].
 
 /**
  * Returns the greatest whole Float not greater than the input.
@@ -184,7 +182,7 @@ pub (value: Float) to_int_exact(): Option[Int] ->
  * primitive intrinsic.
  */
 @compiler.intrinsic
-pub (value: Float) floor(): Float -> 0.0.
+pub (value: Float) floor(): Float.
 
 /**
  * Returns the least whole Float not less than the input.
@@ -195,7 +193,7 @@ pub (value: Float) floor(): Float -> 0.0.
  * primitive intrinsic.
  */
 @compiler.intrinsic
-pub (value: Float) ceil(): Float -> 0.0.
+pub (value: Float) ceil(): Float.
 
 /**
  * Returns the natural logarithm of a positive finite Float.
@@ -206,7 +204,7 @@ pub (value: Float) ceil(): Float -> 0.0.
  * Use `checked_log()` to handle zero and negative arguments in source.
  */
 @compiler.intrinsic
-pub (value: Float) log(): Float -> 0.0.
+pub (value: Float) log(): Float.
 
 /**
  * Returns the principal arctangent of a finite Float in radians.
@@ -218,7 +216,7 @@ pub (value: Float) log(): Float -> 0.0.
  * by `log`.
  */
 @compiler.intrinsic
-pub (value: Float) atan(): Float -> 0.0.
+pub (value: Float) atan(): Float.
 
 /**
  * Returns the principal square root of a non-negative finite Float.
@@ -230,146 +228,146 @@ pub (value: Float) atan(): Float -> 0.0.
  * diagnostic used by `log`.
  */
 @compiler.intrinsic
-pub (value: Float) sqrt(): Float -> 0.0.
+pub (value: Float) sqrt(): Float.
 
 /**
  * Returns the nearest whole binary64 value, with halfway cases away from zero.
  */
 @compiler.intrinsic
-pub (value: Float) round(): Float -> 0.0.
+pub (value: Float) round(): Float.
 
 /**
  * Removes the fractional component of a finite binary64 value.
  */
 @compiler.intrinsic
-pub (value: Float) trunc(): Float -> 0.0.
+pub (value: Float) trunc(): Float.
 
 /**
  * Returns `e` raised to a finite binary64 exponent.
  * Use `checked_exp()` when the result could overflow.
  */
 @compiler.intrinsic
-pub (value: Float) exp(): Float -> 0.0.
+pub (value: Float) exp(): Float.
 
 /**
  * Returns the base-two logarithm of a positive finite value.
  */
 @compiler.intrinsic
-pub (value: Float) log2(): Float -> 0.0.
+pub (value: Float) log2(): Float.
 
 /**
  * Returns the base-ten logarithm of a positive finite value.
  */
 @compiler.intrinsic
-pub (value: Float) log10(): Float -> 0.0.
+pub (value: Float) log10(): Float.
 
 /**
  * Returns the finite real cube root of a finite value.
  */
 @compiler.intrinsic
-pub (value: Float) cbrt(): Float -> 0.0.
+pub (value: Float) cbrt(): Float.
 
 /**
  * Returns the sine of a finite angle in radians.
  */
 @compiler.intrinsic
-pub (value: Float) sin(): Float -> 0.0.
+pub (value: Float) sin(): Float.
 
 /**
  * Returns the cosine of a finite angle in radians.
  */
 @compiler.intrinsic
-pub (value: Float) cos(): Float -> 0.0.
+pub (value: Float) cos(): Float.
 
 /**
  * Returns the tangent of a finite angle in radians.
  */
 @compiler.intrinsic
-pub (value: Float) tan(): Float -> 0.0.
+pub (value: Float) tan(): Float.
 
 /**
  * Returns the principal arcsine in radians for a value in `[-1, 1]`.
  */
 @compiler.intrinsic
-pub (value: Float) asin(): Float -> 0.0.
+pub (value: Float) asin(): Float.
 
 /**
  * Returns the principal arccosine in radians for a value in `[-1, 1]`.
  */
 @compiler.intrinsic
-pub (value: Float) acos(): Float -> 0.0.
+pub (value: Float) acos(): Float.
 
 /**
  * Returns the hyperbolic sine of a finite value.
  */
 @compiler.intrinsic
-pub (value: Float) sinh(): Float -> 0.0.
+pub (value: Float) sinh(): Float.
 
 /**
  * Returns the hyperbolic cosine of a finite value.
  */
 @compiler.intrinsic
-pub (value: Float) cosh(): Float -> 0.0.
+pub (value: Float) cosh(): Float.
 
 /**
  * Returns the hyperbolic tangent of a finite value.
  */
 @compiler.intrinsic
-pub (value: Float) tanh(): Float -> 0.0.
+pub (value: Float) tanh(): Float.
 
 /**
  * Returns the inverse hyperbolic sine of a finite value.
  */
 @compiler.intrinsic
-pub (value: Float) asinh(): Float -> 0.0.
+pub (value: Float) asinh(): Float.
 
 /**
  * Returns the inverse hyperbolic cosine of a finite value at least one.
  */
 @compiler.intrinsic
-pub (value: Float) acosh(): Float -> 0.0.
+pub (value: Float) acosh(): Float.
 
 /**
  * Returns the inverse hyperbolic tangent of a finite value in `(-1, 1)`.
  */
 @compiler.intrinsic
-pub (value: Float) atanh(): Float -> 0.0.
+pub (value: Float) atanh(): Float.
 
 /**
  * Returns two raised to a finite binary64 exponent.
  */
 @compiler.intrinsic
-pub (value: Float) exp2(): Float -> 0.0.
+pub (value: Float) exp2(): Float.
 
 /**
  * Returns `exp(value) - 1` without losing precision near zero.
  */
 @compiler.intrinsic
-pub (value: Float) expm1(): Float -> 0.0.
+pub (value: Float) expm1(): Float.
 
 /**
  * Returns `log(1 + value)` without losing precision near zero.
  */
 @compiler.intrinsic
-pub (value: Float) log1p(): Float -> 0.0.
+pub (value: Float) log1p(): Float.
 
 /**
  * Raises a finite base to a finite exponent and requires a finite real result.
  */
 @compiler.intrinsic
-pub (base: Float) pow(exponent: Float): Float -> 0.0.
+pub (base: Float) pow(exponent: Float): Float.
 
 /**
  * Returns the principal angle of the finite vector `(x, y)` in radians.
  */
 @compiler.intrinsic
-pub (y: Float) atan2(x: Float): Float -> 0.0.
+pub (y: Float) atan2(x: Float): Float.
 
 /**
  * Returns the finite Euclidean length of a two-dimensional finite vector.
  */
 @compiler.intrinsic
-pub (x: Float) hypot(y: Float): Float -> 0.0.
+pub (x: Float) hypot(y: Float): Float.
 
 /**
  * Returns the square of a finite value.

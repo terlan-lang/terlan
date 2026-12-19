@@ -268,3 +268,113 @@ pub run(items: List[Int]): Unit ->\n\
         "missing imported effect diagnostic: {diagnostics:?}"
     );
 }
+
+/// Both declaration forms must export the same types and effects. Consumers
+/// exercise the exported fact through a receiver call inside a guard.
+#[test]
+fn intrinsic_receiver_keeps_its_proof_without_a_body() {
+    let mut rendered = Vec::new();
+    for body in [" -> 0", ""] {
+        let provider = parse_module_as_syntax_output(&format!(
+            "module std.core.String. @compiler.intrinsic pub (value: String) length(): Int{body}."
+        ))
+        .unwrap();
+        let interface = syntax_module_output_to_interface(&provider);
+        assert!(interface.functions[&("length".into(), 1)].pure);
+        rendered.push(interface.to_terlan_interface_type_text());
+        let interfaces = HashMap::from([(provider.module_name.clone(), interface)]);
+        let consumer = parse_module_as_syntax_output(
+            "module client.Example. import std.core.String.{length}.
+             @pure pub size(value: String): Int ->
+                case value { s where s.length() > 0 -> s.length(); _ -> 0 }.",
+        )
+        .unwrap();
+        let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces);
+        assert!(
+            resolved.module.diagnostics.is_empty(),
+            "{:?}",
+            resolved.module.diagnostics
+        );
+        let diagnostics = type_check_syntax_module_output(&consumer, &resolved.module);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+    assert_eq!(rendered[0], rendered[1]);
+}
+
+#[test]
+fn intrinsic_proofs_require_pure_defaults_and_no_write_back() {
+    for (module, signature, name, arity) in [
+        (
+            "std.core.String",
+            "length(value: String = read()): Int",
+            "length",
+            1,
+        ),
+        (
+            "std.collections.List",
+            "(mut items: List[Int]) clear(): Unit",
+            "clear",
+            1,
+        ),
+        (
+            "std.core.Task",
+            "(task: Task[Int]) result(): Result[Int, Error]",
+            "result",
+            1,
+        ),
+        ("std.core.String", "length(): Int", "length", 0),
+    ] {
+        let provider = parse_module_as_syntax_output(&format!(
+            "module {module}. @compiler.native pub read(): String. @compiler.intrinsic pub {signature}."
+        )).unwrap();
+        assert!(
+            !syntax_module_output_to_interface(&provider).functions[&(name.into(), arity)].pure,
+            "{signature}"
+        );
+    }
+}
+
+#[test]
+fn guards_reject_unproven_intrinsics_with_or_without_placeholder_bodies() {
+    for (module, name, args, params) in [
+        ("std.vm.Debugger", "debug", "", ""),
+        ("std.vm.Process", "receive_int", "", ""),
+        ("std.vm.Tcp", "listen", "80", "port: Int"),
+        ("std.io.Console", "println", "\"x\"", "value: String"),
+        ("std.core.String", "unknown", "", ""),
+        ("external.Library", "unknown", "", ""),
+    ] {
+        for body in [" -> 0", ""] {
+            let provider = parse_module_as_syntax_output(&format!(
+                "module {module}. @compiler.intrinsic pub {name}({params}): Int{body}."
+            ))
+            .unwrap();
+            let interface = syntax_module_output_to_interface(&provider);
+            assert!(
+                !interface.functions[&(name.into(), usize::from(!args.is_empty()))].pure,
+                "{module}.{name}"
+            );
+            let interfaces = HashMap::from([(provider.module_name.clone(), interface)]);
+            let alias = module.rsplit('.').next().unwrap();
+            let consumer = parse_module_as_syntax_output(&format!(
+                "module consumer.Example. import {module}.
+                 pub classify(n: Int): Int ->
+                    case n {{ x where {alias}.{name}({args}) > 0 -> x; _ -> 0 }}."
+            ))
+            .unwrap();
+            let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces);
+            assert!(
+                resolved.module.diagnostics.is_empty(),
+                "{:?}",
+                resolved.module.diagnostics
+            );
+            let diagnostics = type_check_syntax_module_output(&consumer, &resolved.module);
+            assert!(
+                diagnostics.iter().any(|d| d
+                    .message
+                    .contains("case guard must be pure; found effectful imported function call")),
+                "{module}.{name}: {diagnostics:?}"
+            );
+        }
+    }
+}

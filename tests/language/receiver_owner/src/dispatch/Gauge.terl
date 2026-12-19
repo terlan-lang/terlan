@@ -1,0 +1,21 @@
+module dispatch.Gauge.
+
+import dispatch.Observe.{Observe}.
+import dispatch.domain.Reading.{Reading}.
+import std.core.Option.{Option, Some}.
+
+pub struct Gauge {
+    level: Int,
+}.
+
+pub (gauge: Gauge) sample(): Reading ->
+    Reading(value = gauge.level).
+
+pub impl Observe for Gauge {
+    (gauge: Gauge) read_value(): Reading ->
+        gauge.sample().
+    (gauge: Gauge) latest(): Option[Reading] ->
+        Some(gauge.sample()).
+    (gauge: Gauge) accepts(value: Reading): Bool ->
+        value.value == gauge.level.
+}.

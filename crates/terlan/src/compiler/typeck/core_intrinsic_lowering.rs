@@ -37,64 +37,13 @@ pub(super) fn core_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> O
 /// placeholder bodies. Unknown intrinsic declarations remain conservatively
 /// unproven instead of being inferred pure from those placeholders.
 pub(crate) fn core_intrinsic_is_pure(module: &str, function: &str, arity: usize) -> bool {
-    if module == "std.vm.Message" && matches!((function, arity), ("wrap", 1) | ("unwrap", 1)) {
-        return true;
+    match (module, function, arity) {
+        ("std.vm.Message", "wrap" | "unwrap", 1)
+        | ("std.vm.Process", "entry" | "timer" | "resource_kind" | "exit_reason", 1)
+        | ("std.vm.Process", "priority" | "normal" | "background", 0) => true,
+        _ => core_primitive_intrinsic(module, function, arity)
+            .is_some_and(|op| effects::primitive_effect(&op) == effects::PrimitiveEffect::Pure),
     }
-    if module == "std.vm.Process" {
-        if matches!(
-            (function, arity),
-            ("entry", 1)
-                | ("timer", 1)
-                | ("resource_kind", 1)
-                | ("exit_reason", 1)
-                | ("priority", 0)
-                | ("normal", 0)
-                | ("background", 0)
-        ) {
-            return true;
-        }
-        if matches!(
-            (function, arity),
-            ("current", 0)
-                | ("send", 2)
-                | ("receive", 0)
-                | ("spawn", 1)
-                | ("spawn_detached", 1)
-                | ("sleep", 1)
-                | ("link", 1)
-                | ("monitor", 1)
-                | ("acquire", 1)
-                | ("cancel", 1)
-                | ("fail", 1)
-                | ("schedule", 1)
-        ) {
-            return false;
-        }
-    }
-    if let Some(intrinsic) = core_primitive_intrinsic(module, function, arity) {
-        return !matches!(
-            intrinsic,
-            CorePrimitiveIntrinsic::VmEffectRun
-                | CorePrimitiveIntrinsic::VmProcessYield
-                | CorePrimitiveIntrinsic::VmProcessSendInt
-                | CorePrimitiveIntrinsic::VmProcessSendString
-                | CorePrimitiveIntrinsic::VmProcessReceiveString
-                | CorePrimitiveIntrinsic::VmProcessSendBytes
-                | CorePrimitiveIntrinsic::VmProcessReceiveBytes
-                | CorePrimitiveIntrinsic::VmProcessSendBinary
-                | CorePrimitiveIntrinsic::VmProcessReceiveBinary
-                | CorePrimitiveIntrinsic::VmProcessSendAtom
-                | CorePrimitiveIntrinsic::VmProcessReceiveAtom
-                | CorePrimitiveIntrinsic::VmProcessSleep
-                | CorePrimitiveIntrinsic::VmProcessFail
-                | CorePrimitiveIntrinsic::VmProcessSchedule
-                | CorePrimitiveIntrinsic::VmPortOpen
-                | CorePrimitiveIntrinsic::VmPortWrite
-                | CorePrimitiveIntrinsic::VmPortRead
-                | CorePrimitiveIntrinsic::VmPortClose
-        );
-    }
-    core_runtime_capability(module, function, arity).is_none() && !module.starts_with("std.")
 }
 
 /// Converts a local syntax-output call into a compiler-owned intrinsic call.
@@ -538,28 +487,10 @@ fn intrinsic_or_args(
 pub(crate) fn core_primitive_intrinsic_effects(
     intrinsic: &CorePrimitiveIntrinsic,
 ) -> CoreEffectSet {
-    match intrinsic {
-        CorePrimitiveIntrinsic::VmEffectRun
-        | CorePrimitiveIntrinsic::VmDebuggerBreak
-        | CorePrimitiveIntrinsic::VmProcessYield
-        | CorePrimitiveIntrinsic::VmProcessSendInt
-        | CorePrimitiveIntrinsic::VmProcessReceiveInt
-        | CorePrimitiveIntrinsic::VmProcessSendString
-        | CorePrimitiveIntrinsic::VmProcessReceiveString
-        | CorePrimitiveIntrinsic::VmProcessSendBytes
-        | CorePrimitiveIntrinsic::VmProcessReceiveBytes
-        | CorePrimitiveIntrinsic::VmProcessSendBinary
-        | CorePrimitiveIntrinsic::VmProcessReceiveBinary
-        | CorePrimitiveIntrinsic::VmProcessSendAtom
-        | CorePrimitiveIntrinsic::VmProcessReceiveAtom
-        | CorePrimitiveIntrinsic::VmProcessSleep
-        | CorePrimitiveIntrinsic::VmProcessFail
-        | CorePrimitiveIntrinsic::VmProcessSchedule => core_vm_effect_execution_set(),
-        CorePrimitiveIntrinsic::VmPortOpen
-        | CorePrimitiveIntrinsic::VmPortWrite
-        | CorePrimitiveIntrinsic::VmPortRead
-        | CorePrimitiveIntrinsic::VmPortClose => core_io_effect_set(),
-        _ => core_pure_effect_set(),
+    match effects::primitive_effect(intrinsic) {
+        effects::PrimitiveEffect::VmExecution => core_vm_effect_execution_set(),
+        effects::PrimitiveEffect::Io => core_io_effect_set(),
+        effects::PrimitiveEffect::Pure => core_pure_effect_set(),
     }
 }
 

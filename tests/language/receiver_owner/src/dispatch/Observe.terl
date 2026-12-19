@@ -1,0 +1,13 @@
+module dispatch.Observe.
+
+import dispatch.domain.Reading.{Reading}.
+import std.core.Option.{Option}.
+
+pub trait Observe[Owner] {
+    (owner: Owner) read_value(): Reading.
+    (owner: Owner) latest(): Option[Reading].
+    (owner: Owner) accepts(value: Reading): Bool.
+}.
+
+pub observed[T](owner: Observe[T]): Int ->
+    owner.read_value().value.

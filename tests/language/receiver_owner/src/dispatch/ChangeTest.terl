@@ -1,0 +1,23 @@
+module dispatch.ChangeTest.
+
+import dispatch.Change.{Change, Meter, Step, current_value}.
+import dispatch.Gauge.{Gauge}.
+import std.core.Result.{Ok, Result}.
+
+advance_with[M: Step[State, Input, Failure], State, Input, Failure](
+    meter: M,
+    previous: State,
+    input: Input,
+): Result[Change[State], Failure] ->
+    meter.advance(previous, input).
+
+@test
+pub trait_receiver_preserves_the_instantiated_result_payload(): Bool ->
+    let meter = Meter(scale = 2);
+    let initial = Gauge(level = 3);
+    when {
+        Ok(change) <- advance_with(meter, initial, 4)
+    } else {
+        _ -> false
+    };
+    change.valid() and change.current_value().level == 11.

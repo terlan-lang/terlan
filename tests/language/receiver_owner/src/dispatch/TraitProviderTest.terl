@@ -1,0 +1,29 @@
+module dispatch.TraitProviderTest.
+
+import dispatch.Gauge.{Gauge, accepts, latest, read_value, sample}.
+import dispatch.Observe.{observed}.
+import std.core.Option.{Some}.
+
+struct Reading {
+    value: String,
+}.
+
+@test
+pub trait_result_keeps_its_provider_without_a_type_import(): Bool ->
+    let gauge = Gauge(level = 17);
+    let local = Reading {value: "local"};
+    let value = gauge.read_value().value;
+    local.value == "local"
+        and value == 17
+        and observed(gauge) == 17
+        and gauge.accepts(gauge.sample()).
+
+@test
+pub nested_trait_result_keeps_the_same_owner(): Bool ->
+    let gauge = Gauge(level = 29);
+    when {
+        Some(reading) <- gauge.latest()
+    } else {
+        _ -> false
+    };
+    reading.value == 29 and gauge.accepts(reading).

@@ -41,8 +41,7 @@ pub type Step[T] = {value: T, next: Iterator[T]}.
  */
 @pure
 @compiler.intrinsic
-pub (iterator: Iterator[T]) next(): Option[Step[T]] ->
-    None.
+pub (iterator: Iterator[T]) next(): Option[Step[T]].
 
 /**
  * Applies a callback to each value yielded by an iterator.

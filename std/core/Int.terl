@@ -180,8 +180,7 @@ pub (left: Int) checked_mul(right: Int): Option[Int] ->
  */
 @pure
 @compiler.intrinsic
-pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int] ->
-    None.
+pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
 
 /**
  * Multiplies and divides through a widened intermediate, rounding to nearest.
@@ -191,8 +190,7 @@ pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int] ->
  */
 @pure
 @compiler.intrinsic
-pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int] ->
-    None.
+pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int].
 
 /**
  * Divides two integers when the operation is defined and fits in `Int`.
@@ -272,7 +270,7 @@ pub (left: Int) compare(right: Int): std.core.Ordering.Comparison ->
  * ```
  */
 @compiler.intrinsic
-pub (value: Int) to_string(): String -> "".
+pub (value: Int) to_string(): String.
 
 /**
  * Renders an `Int` using an explicit base from 2 through 36.
@@ -291,8 +289,7 @@ pub (value: Int) to_string(): String -> "".
  * ```
  */
 @compiler.intrinsic
-pub (value: Int) to_string_base(base: Int): Option[String] ->
-    None.
+pub (value: Int) to_string_base(base: Int): Option[String].
 
 /**
  * Parses a canonical UTF-8 `String` into `Int`.
@@ -311,8 +308,7 @@ pub (value: Int) to_string_base(base: Int): Option[String] ->
  * ```
  */
 @compiler.intrinsic
-pub from_string(value: String): Option[Int] ->
-    None.
+pub from_string(value: String): Option[Int].
 
 /**
  * Parses a complete signed integer string using a base from 2 through 36.
@@ -331,5 +327,4 @@ pub from_string(value: String): Option[Int] ->
  * ```
  */
 @compiler.intrinsic
-pub from_string_base(value: String, base: Int): Option[Int] ->
-    None.
+pub from_string_base(value: String, base: Int): Option[Int].

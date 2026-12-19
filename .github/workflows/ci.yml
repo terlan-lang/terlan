@@ -835,7 +835,7 @@ jobs:
   validation-support:
     # All scopes are required. Shared source contracts run once, independent
     # of project checks, semantic snapshots, other tests and release policy.
-    # The dedicated release-component-features job owns feature builds.
+    # Run feature-specific tests independently of release and proof checks.
     needs: [changes, source-preflight, rust-suite-prepare]
     name: Compiler support validation (${{ matrix.scope }})
     runs-on: ubuntu-24.04
@@ -843,7 +843,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [contracts, checks, semantic, packages, artifacts, policy]
+        scope: [contracts, checks, semantic, packages, artifacts, specialized, policy]
     # Toolchain restoration takes about two minutes before validation starts.
     # The validation command owns its separate fifteen-minute hard ceiling.
     timeout-minutes: 18

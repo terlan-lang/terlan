@@ -13,11 +13,10 @@ import std.core.Option.
  * Returns the number of application arguments.
  */
 @compiler.intrinsic
-pub count(): Int -> 0.
+pub count(): Int.
 
 /**
  * Returns one argument or `None` when the index is outside the run vector.
  */
 @compiler.intrinsic
-pub get(index: Int): Option[String] ->
-    None.
+pub get(index: Int): Option[String].

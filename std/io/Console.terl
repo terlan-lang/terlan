@@ -6,7 +6,6 @@
  */
 module std.io.Console.
 
-import std.core.Result.{Err}.
 import std.core.{Error, Option, Result, Unit}.
 
 /**
@@ -27,8 +26,7 @@ import std.core.{Error, Option, Result, Unit}.
  * ```
  */
 @compiler.intrinsic
-pub println(value: String): Unit ->
-    Unit.
+pub println(value: String): Unit.
 
 /**
  * Writes a diagnostic string followed by one line terminator to standard error.
@@ -40,8 +38,7 @@ pub println(value: String): Unit ->
  * keep diagnostics separate from machine-readable standard output.
  */
 @compiler.intrinsic
-pub eprintln(value: String): Unit ->
-    Unit.
+pub eprintln(value: String): Unit.
 
 /**
  * Reads one bounded UTF-8 line from the application's standard input.
@@ -53,5 +50,4 @@ pub eprintln(value: String): Unit ->
  * can wait for input and is VM-owned; it never reads a helper's RPC channel.
  */
 @compiler.intrinsic
-pub read_line(max_bytes: Int): Result[Option[String], Error] ->
-    Err(Error(Atom["console.unavailable"], "Console input is unavailable on this target.")).
+pub read_line(max_bytes: Int): Result[Option[String], Error].

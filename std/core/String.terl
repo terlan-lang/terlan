@@ -29,7 +29,7 @@
  */
 module std.core.String.
 
-import std.core.Option.{None, Some}.
+import std.core.Option.{Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.core.{Bool, Float, Int, Option, Unit}.
 
@@ -283,7 +283,7 @@ pub (left: String) append(right: String): String ->
  * ```
  */
 @compiler.intrinsic
-pub concat(values: List[String]): String -> "".
+pub concat(values: List[String]): String.
 
 /**
  * Enables receiver-oriented concatenation for a list of strings.
@@ -317,7 +317,7 @@ pub impl ConcatStrings for List[String] {
  */
 @pure
 @compiler.intrinsic
-pub (value: String) contains(pattern: String): Bool -> false.
+pub (value: String) contains(pattern: String): Bool.
 
 /**
  * Returns whether a `String` starts with a prefix.
@@ -336,7 +336,7 @@ pub (value: String) contains(pattern: String): Bool -> false.
  */
 @pure
 @compiler.intrinsic
-pub (value: String) starts_with(prefix: String): Bool -> false.
+pub (value: String) starts_with(prefix: String): Bool.
 
 /**
  * Returns whether a `String` ends with a suffix.
@@ -355,7 +355,7 @@ pub (value: String) starts_with(prefix: String): Bool -> false.
  * ```
  */
 @compiler.intrinsic
-pub (value: String) ends_with(suffix: String): Bool -> false.
+pub (value: String) ends_with(suffix: String): Bool.
 
 /**
  * Counts user-visible text units in a `String`.
@@ -373,7 +373,7 @@ pub (value: String) ends_with(suffix: String): Bool -> false.
  * ```
  */
 @compiler.intrinsic
-pub (value: String) length(): Int -> 0.
+pub (value: String) length(): Int.
 
 /**
  * Counts encoded bytes in a `String`.
@@ -391,7 +391,7 @@ pub (value: String) length(): Int -> 0.
  * ```
  */
 @compiler.intrinsic
-pub (value: String) byte_size(): Int -> 0.
+pub (value: String) byte_size(): Int.
 
 /**
  * Converts a `String` to lowercase.
@@ -409,8 +409,7 @@ pub (value: String) byte_size(): Int -> 0.
  * ```
  */
 @compiler.intrinsic
-pub (value: String) lowercase(): String ->
-    value.
+pub (value: String) lowercase(): String.
 
 /**
  * Converts a `String` to uppercase.
@@ -428,8 +427,7 @@ pub (value: String) lowercase(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) uppercase(): String ->
-    value.
+pub (value: String) uppercase(): String.
 
 /**
  * Reverses a `String` by portable text units.
@@ -448,8 +446,7 @@ pub (value: String) uppercase(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) reverse(): String ->
-    value.
+pub (value: String) reverse(): String.
 
 /**
  * Returns the Unicode scalar values in a `String`.
@@ -470,7 +467,7 @@ pub (value: String) reverse(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) characters(): List[String] -> [].
+pub (value: String) characters(): List[String].
 
 /**
  * Returns the Unicode scalar numbers in a `String`.
@@ -483,7 +480,7 @@ pub (value: String) characters(): List[String] -> [].
  * representation over allocating a managed one-character `String` per scalar.
  */
 @compiler.intrinsic
-pub (value: String) codepoints(): List[Int] -> [].
+pub (value: String) codepoints(): List[Int].
 
 /**
  * Reads one byte from the canonical UTF-8 encoding.
@@ -493,7 +490,7 @@ pub (value: String) codepoints(): List[Int] -> [].
  * ordinary text logic should use Unicode-scalar operations.
  */
 @compiler.intrinsic
-pub (value: String) utf8_byte_at(index: Int): Int -> 0.
+pub (value: String) utf8_byte_at(index: Int): Int.
 
 /**
  * Finds the next byte belonging to a caller-supplied ASCII candidate set.
@@ -507,7 +504,7 @@ pub (value: String) utf8_byte_at(index: Int): Int -> 0.
  * candidate set when they need to preserve line accounting while jumping.
  */
 @compiler.intrinsic
-pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int -> -1.
+pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int.
 
 /**
  * Copies one byte range whose endpoints are valid UTF-8 scalar boundaries.
@@ -516,8 +513,7 @@ pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int -> -
  * explicit prevents scanners from confusing byte offsets with scalar counts.
  */
 @compiler.intrinsic
-pub (value: String) utf8_slice(start: Int, length: Int): String ->
-    value.
+pub (value: String) utf8_slice(start: Int, length: Int): String.
 
 /**
  * Removes leading and trailing whitespace from a `String`.
@@ -535,8 +531,7 @@ pub (value: String) utf8_slice(start: Int, length: Int): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) trim(): String ->
-    value.
+pub (value: String) trim(): String.
 
 /**
  * Removes leading whitespace from a `String`.
@@ -554,8 +549,7 @@ pub (value: String) trim(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) trim_start(): String ->
-    value.
+pub (value: String) trim_start(): String.
 
 /**
  * Removes trailing whitespace from a `String`.
@@ -573,8 +567,7 @@ pub (value: String) trim_start(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) trim_end(): String ->
-    value.
+pub (value: String) trim_end(): String.
 
 /**
  * Replaces every occurrence of a pattern in a `String`.
@@ -593,8 +586,7 @@ pub (value: String) trim_end(): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) replace(pattern: String, replacement: String): String ->
-    value.
+pub (value: String) replace(pattern: String, replacement: String): String.
 
 /**
  * Splits a `String` on every occurrence of a separator.
@@ -612,7 +604,7 @@ pub (value: String) replace(pattern: String, replacement: String): String ->
  * ```
  */
 @compiler.intrinsic
-pub (value: String) split(on: String): List[String] -> [].
+pub (value: String) split(on: String): List[String].
 
 /**
  * Splits a `String` on the first occurrence of a separator.
@@ -631,8 +623,7 @@ pub (value: String) split(on: String): List[String] -> [].
  * ```
  */
 @compiler.intrinsic
-pub (value: String) split_once(on: String): Option[{String, String}] ->
-    None.
+pub (value: String) split_once(on: String): Option[{String, String}].
 
 /**
  * Joins ordered string values with one separator between adjacent values.

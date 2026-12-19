@@ -23,17 +23,29 @@ pub builds_deleted_change(): Change[Int] ->
     Resource.deleted(1).
 
 pub reads_change_kind(value: Change[Int]): ChangeKind ->
-    Resource.kind(value).
+    value.kind().
 
 pub reads_change_value(value: Change[Int]): Int ->
-    Resource.value(value).
+    value.value().
 
 @test
 pub inserted_change_has_kind_and_value(): Bool ->
-    assert_equal(Inserted, Resource.kind(Resource.inserted(1)))
-        and assert_equal(1, Resource.value(Resource.inserted(1))).
+    let change = Resource.inserted(1);
+    assert_equal(Inserted, change.kind())
+        and assert_equal(1, change.value())
+        and change.is_inserted()
+        and not change.is_updated()
+        and not change.is_deleted().
 
 @test
 pub updated_and_deleted_changes_have_expected_kinds(): Bool ->
-    assert_equal(Updated, Resource.kind(Resource.updated(2)))
-        and assert_equal(Deleted, Resource.kind(Resource.deleted(3))).
+    let update = Resource.updated("same");
+    let deletion = Resource.deleted("same");
+    assert_equal(Updated, update.kind())
+        and assert_equal(Deleted, deletion.kind())
+        and not update.is_inserted()
+        and update.is_updated()
+        and not update.is_deleted()
+        and not deletion.is_inserted()
+        and not deletion.is_updated()
+        and deletion.is_deleted().

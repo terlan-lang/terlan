@@ -7,7 +7,7 @@ use crate::terlan_typeck::{CoreExpr, CoreType};
 fn receiver_scan_keeps_commands_and_nested_unresolved_calls() {
     let results = super::FunctionResults {
         qualified: &HashMap::new(),
-        local: HashMap::from([(("local".into(), 1), CoreType::Int)]),
+        local: HashMap::from([(("local".into(), 1), Some(CoreType::Int))]),
     };
     let mutable = std::collections::HashSet::from([("change", 1)]);
     let call = |name: &str| CoreExpr::Call {
@@ -763,8 +763,10 @@ fn option_variant_branch_retains_constructor_binding_receiver_type() {
             field_key_parameters: Vec::new(),
         }],
     )]);
-    let function_results =
-        HashMap::from([(("std.core.Int.checked_abs".to_string(), 1), optional_int)]);
+    let function_results = HashMap::from([(
+        ("std.core.Int.checked_abs".to_string(), 1),
+        Some(optional_int),
+    )]);
 
     let function_results = super::FunctionResults {
         qualified: &function_results,

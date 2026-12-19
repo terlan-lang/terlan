@@ -6,6 +6,7 @@ import std.core.{Error, Option, Result}.
 import std.data.Json.
 import std.http.Cookies.Jar.
 import std.http.Request.
+import std.service.Context.{RequestContext, Source}.
 import std.test.Test.{assert_equal}.
 
 type InvalidBody = Atom["http.body_json"].
@@ -88,3 +89,36 @@ pub empty_request_body_has_no_file_and_rejects_json(): Bool ->
             Err(reason) -> reason.code == InvalidBody and reason.message != "";
             Ok(_) -> false
         }).
+
+@test
+pub direct_request_normalizes_headers_and_preserves_metadata_with_context(): Bool ->
+    let request =
+        Request(
+            method = "POST",
+            path = "/items/42",
+            headers = [
+                {"Accept", "application/json"},
+                {"CoOkIe", "session=test-session"},
+                {"cookie", "theme=dark"},
+            ],
+            params = [{"id", "42"}],
+            query_string = "page=2",
+            body = "{\"item\":42}",
+        );
+    let source = Source(module_name = "shop.Items", function_name = "update", file = "Items.terl", line = 7);
+    let context = RequestContext("req-1", "conn-1", "items", "update", "release", None, source, None);
+    let attached = request.with_context(context);
+    assert_equal(None, request.context())
+        and assert_equal(Some(context), attached.context())
+        and assert_equal("", attached.body_file_path())
+        and assert_equal(None, attached.cookie("theme"))
+        and request_accessors_report_expected_values(attached).
+
+@test
+pub direct_request_defaults_to_an_empty_get(): Bool ->
+    let request = Request();
+    assert_equal("GET", request.method())
+        and assert_equal("/", request.path())
+        and assert_equal("", request.body_text())
+        and assert_equal(None, request.cookie("session"))
+        and assert_equal(None, request.context()).

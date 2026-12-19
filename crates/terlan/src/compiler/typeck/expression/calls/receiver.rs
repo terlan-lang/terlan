@@ -702,13 +702,9 @@ fn infer_trait_receiver_method_call(
                 continue;
             }
             let mut trial_subst = subst.clone();
-            if let Ok(ty) = infer_function_with_bounds(
-                &impl_candidate.scheme,
-                Some(method),
-                &dispatch_arg_types,
-                ctx,
-                &mut trial_subst,
-            ) {
+            if let Ok(ty) =
+                impl_candidate.infer_call(Some(method), &dispatch_arg_types, ctx, &mut trial_subst)
+            {
                 matches += 1;
                 if success.is_none() {
                     success = Some((

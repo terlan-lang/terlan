@@ -1,4 +1,4 @@
-use super::CoreEffectSet;
+use super::{CoreEffectSet, CorePrimitiveIntrinsic};
 
 /// Builds the canonical pure Core effect set.
 ///
@@ -66,5 +66,191 @@ pub(crate) fn core_vm_effect_execution_set() -> CoreEffectSet {
 pub(crate) fn core_receiver_mutation_effect_set() -> CoreEffectSet {
     CoreEffectSet {
         effects: vec!["receiver_mutation".to_string()],
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PrimitiveEffect {
+    Pure,
+    VmExecution,
+    Io,
+}
+
+/// Interface inference and CoreIR must agree. Require an explicit decision
+/// for every new primitive, including operations without a source body.
+pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
+    use CorePrimitiveIntrinsic::*;
+    match op {
+        TaskResult
+        | VmEffectRun
+        | VmDebuggerBreak
+        | VmProcessYield
+        | VmProcessSendInt
+        | VmProcessReceiveInt
+        | VmProcessSendString
+        | VmProcessReceiveString
+        | VmProcessSendBytes
+        | VmProcessReceiveBytes
+        | VmProcessSendBinary
+        | VmProcessReceiveBinary
+        | VmProcessSendAtom
+        | VmProcessReceiveAtom
+        | VmProcessSleep
+        | VmProcessFail
+        | VmProcessSchedule => PrimitiveEffect::VmExecution,
+        VmTcpListen
+        | VmTcpListenWithBacklog
+        | VmTcpAccept
+        | VmTcpConnect
+        | VmTcpSend
+        | VmTcpReceive
+        | VmTcpClose
+        | VmTcpCloseListener
+        | VmPortOpen
+        | VmPortWrite
+        | VmPortRead
+        | VmPortClose => PrimitiveEffect::Io,
+        TypeOf
+        | IsType
+        | MemoryLayoutSize
+        | MemoryLayoutAlignment
+        | MemoryLayoutStorage
+        | BoolToString
+        | BoolFromString
+        | AtomToString
+        | ValueToString
+        | IntToString
+        | IntFromString
+        | IntToStringBase
+        | IntFromStringBase
+        | IntCheckedMulDiv
+        | IntCheckedMulDivRound
+        | FloatToString
+        | FloatFromString
+        | FloatToIntExact
+        | FloatFloor
+        | FloatCeil
+        | FloatLog
+        | FloatAtan
+        | FloatSqrt
+        | FloatRound
+        | FloatTrunc
+        | FloatExp
+        | FloatLog2
+        | FloatLog10
+        | FloatCbrt
+        | FloatSin
+        | FloatCos
+        | FloatTan
+        | FloatAsin
+        | FloatAcos
+        | FloatSinh
+        | FloatCosh
+        | FloatTanh
+        | FloatAsinh
+        | FloatAcosh
+        | FloatAtanh
+        | FloatExp2
+        | FloatExpm1
+        | FloatLog1p
+        | FloatPow
+        | FloatAtan2
+        | FloatHypot
+        | StringCompare
+        | StringConcat
+        | StringContains
+        | StringStartsWith
+        | StringEndsWith
+        | StringLength
+        | StringByteSize
+        | StringLowercase
+        | StringUppercase
+        | StringReverse
+        | StringCharacters
+        | StringCodepoints
+        | StringUtf8ByteAt
+        | StringUtf8FindAnyByte
+        | StringUtf8Slice
+        | StringTrim
+        | StringTrimStart
+        | StringTrimEnd
+        | StringReplace
+        | StringSplit
+        | StringSplitOnce
+        | ListNew
+        | ListIsEmpty
+        | ListLength
+        | ListGet
+        | ListFirst
+        | ListRest
+        | ListConcat
+        | ListSubtract
+        | ListIterator
+        | ListPush
+        | ListClear
+        | IteratorNext
+        | MapNew
+        | MapFromEntries
+        | MapIsEmpty
+        | MapSize
+        | MapGet
+        | MapTake
+        | MapContainsKey
+        | MapIterator
+        | MapPut
+        | MapRemove
+        | MapClear
+        | SetNew
+        | SetFromList
+        | SetIsEmpty
+        | SetSize
+        | SetContains
+        | SetIterator
+        | SetAdd
+        | SetRemove
+        | SetClear
+        | TaskDone
+        | TaskFailed
+        | VmBytesFromUtf8
+        | VmBytesFromList
+        | VmBytesToList
+        | VmBytesLength
+        | VmBytesStartsWith
+        | VmBytesContains
+        | VmBytesFirstNonAsciiWhitespace
+        | VmBytesConcat
+        | VmBytesSlice
+        | VmBytesReadUintBe
+        | VmBytesReadIntBe
+        | VmBytesReadUintLe
+        | VmBytesReadIntLe
+        | VmBitStringFromBytes
+        | VmBitStringFromAllBytes
+        | VmBitStringFromExactBytes
+        | VmBitStringRequireExactBits
+        | VmBitStringFromUintBe
+        | VmBitStringFromIntBe
+        | VmBitStringFromUintLe
+        | VmBitStringFromIntLe
+        | VmBitStringUtf8Scalar
+        | VmBitStringToUtf8Scalar
+        | VmBitStringUtf16BeScalar
+        | VmBitStringUtf16LeScalar
+        | VmBitStringToUtf16BeScalar
+        | VmBitStringToUtf16LeScalar
+        | VmBitStringUtf32BeScalar
+        | VmBitStringUtf32LeScalar
+        | VmBitStringToUtf32BeScalar
+        | VmBitStringToUtf32LeScalar
+        | VmBitStringBitLength
+        | VmBitStringByteLength
+        | VmBitStringIsByteAligned
+        | VmBitStringSlice
+        | VmBitStringConcat
+        | VmBitStringToBytes
+        | VmBitStringToUintBe
+        | VmBitStringToIntBe
+        | VmBitStringToUintLe
+        | VmBitStringToIntLe => PrimitiveEffect::Pure,
     }
 }

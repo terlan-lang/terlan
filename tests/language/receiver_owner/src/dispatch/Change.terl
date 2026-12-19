@@ -1,0 +1,35 @@
+module dispatch.Change.
+
+import dispatch.Gauge.{Gauge}.
+import std.core.Result.{Ok, Result}.
+
+pub trait Valid[Item] {
+    (value: Item) valid(): Bool.
+}.
+
+pub struct Change[Snapshot] {
+    current: Snapshot,
+    increment: Int,
+}.
+
+pub impl Valid for Change[Snapshot] {
+    (change: Change[Snapshot]) valid(): Bool ->
+        change.increment > 0.
+}.
+
+pub (change: Change[Snapshot]) current_value(): Snapshot ->
+    change.current.
+
+pub trait Step[Owner, State, Input, Failure] {
+    (owner: Owner) advance(previous: State, input: Input): Result[Change[State], Failure].
+}.
+
+pub struct Meter {
+    scale: Int,
+}.
+
+pub impl Step[Gauge, Int, Int] for Meter {
+    (meter: Meter) advance(previous: Gauge, input: Int): Result[Change[Gauge], Int] ->
+        let delta = input * meter.scale;
+        Ok(Change {current: Gauge(level = previous.level + delta), increment: delta}).
+}.

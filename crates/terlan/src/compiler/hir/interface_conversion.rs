@@ -10,7 +10,7 @@ use trait_conformances::collect_syntax_trait_conformances;
 pub(super) fn syntax_module_output_to_prepared_interface(
     module: &SyntaxModuleOutput,
 ) -> ModuleInterface {
-    let inferred_pure_callables = infer_body_available_pure_callables(module);
+    let inferred_pure_callables = infer_pure_callables(module);
     let mut public_types = HashSet::new();
     let mut private_types = HashSet::new();
     let mut opaque_types = HashSet::new();

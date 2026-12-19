@@ -447,21 +447,13 @@ struct StreamAction {
  * Register the child with the VM before returning its owner-checked handle.
  */
 @compiler.intrinsic
-open_stream(request: StreamRequest): Result[Stream, ProcessError] ->
-    Err(
-        ProcessError(
-            code = InvalidRequest,
-            message = "Streaming unavailable",
-            program = request.command.program,
-        ),
-    ).
+open_stream(request: StreamRequest): Result[Stream, ProcessError].
 
 /**
  * Read one event or release a handle through the same resource registry.
  */
 @compiler.intrinsic
-stream_step(action: StreamAction): Result[Chunk, ProcessError] ->
-    Err(ProcessError(code = InvalidRequest, message = "Streaming unavailable", program = "")).
+stream_step(action: StreamAction): Result[Chunk, ProcessError].
 
 /**
  * Start a streaming command on Linux or macOS. Choose 1 through 65536 bytes per read.

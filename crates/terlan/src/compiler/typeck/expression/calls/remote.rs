@@ -147,15 +147,8 @@ pub(super) fn infer_syntax_remote_call(
                         continue;
                     }
                     let mut trial_subst = subst.clone();
-                    let qualified_scheme =
-                        qualify_imported_function_scheme(&impl_candidate.scheme, ctx);
-                    let infer_result = infer_function_with_bounds(
-                        &qualified_scheme,
-                        None,
-                        &dispatch_arg_types,
-                        ctx,
-                        &mut trial_subst,
-                    );
+                    let infer_result =
+                        impl_candidate.infer_call(None, &dispatch_arg_types, ctx, &mut trial_subst);
                     if infer_result.is_ok() {
                         matches += 1;
                         if matching.is_none() {
@@ -189,10 +182,7 @@ pub(super) fn infer_syntax_remote_call(
                 let mut inferred_subst = subst.clone();
                 let mut success = None::<(Type, HashMap<TypeVarId, Type>)>;
                 if let Some(impl_candidate) = impls.get(index) {
-                    let qualified_scheme =
-                        qualify_imported_function_scheme(&impl_candidate.scheme, ctx);
-                    if let Ok(ty) = infer_function_with_bounds(
-                        &qualified_scheme,
+                    if let Ok(ty) = impl_candidate.infer_call(
                         None,
                         &dispatch_arg_types,
                         ctx,
@@ -790,156 +780,45 @@ fn named_type_heads_match(left: &Type, right: &Type) -> bool {
     }
 }
 
-/// Canonicalizes visible type names inside one inferred type tree.
-///
-/// Inputs:
-/// - `ty`: source-visible type inferred at a call site or stored on a trait
-///   candidate.
-/// - `ctx`: expression context containing selected/default imported type names.
-///
-/// Output:
-/// - Type tree with imported unqualified named heads rewritten to their
-///   provider-qualified nominal names and explicit references to the current
-///   module rewritten to the local spelling used by declarations.
-///
-/// Transformation:
-/// - Recurses through generic arguments, tuple/list/map/function shapes, and
-///   higher-kinded applications so imported opaque types such as
-///   `List[Int]` compare with provider conformances recorded as
-///   `std.collections.List.List[Int]`, while `app.Model.State` compares with
-///   the local declaration spelling `State` inside `app.Model`.
+/// Resolve imported and local identities before comparing call arguments.
 pub(crate) fn qualify_imported_named_heads(ty: &Type, ctx: &ExprInferContext<'_>) -> Type {
-    match ty {
-        Type::Named { module, name, args } => {
-            let args = args
-                .iter()
-                .map(|arg| qualify_imported_named_heads(arg, ctx))
-                .collect::<Vec<_>>();
-            if module.is_none() {
-                if let Some(imported) = ctx.imported_type_names.get(name) {
-                    return Type::Named {
-                        module: imported.module.clone(),
-                        name: imported.name.clone(),
-                        args,
-                    };
-                }
-            }
-            Type::Named {
-                module: module
-                    .as_ref()
-                    .filter(|module| module.as_str() != ctx.current_module)
-                    .cloned(),
-                name: name.clone(),
-                args,
-            }
-        }
-        Type::Apply { constructor, args } => Type::Apply {
-            constructor: *constructor,
-            args: args
-                .iter()
-                .map(|arg| qualify_imported_named_heads(arg, ctx))
-                .collect(),
-        },
-        Type::List(inner) => {
-            let inner = qualify_imported_named_heads(inner, ctx);
-            if let Some(imported) = ctx.imported_type_names.get("List") {
-                Type::Named {
-                    module: imported.module.clone(),
-                    name: imported.name.clone(),
-                    args: vec![inner],
-                }
-            } else {
-                Type::List(Box::new(inner))
-            }
-        }
-        Type::Tuple(items) => Type::Tuple(
-            items
-                .iter()
-                .map(|item| qualify_imported_named_heads(item, ctx))
-                .collect(),
-        ),
-        Type::Union(items) => Type::Union(
-            items
-                .iter()
-                .map(|item| qualify_imported_named_heads(item, ctx))
-                .collect(),
-        ),
-        Type::Map(fields) => Type::Map(
-            fields
-                .iter()
-                .map(|field| super::super::MapFieldType {
-                    key: field.key.clone(),
-                    value: qualify_imported_named_heads(&field.value, ctx),
-                    required: field.required,
-                    readonly: field.readonly,
-                })
-                .collect(),
-        ),
-        Type::Function { params, ret } => Type::Function {
-            params: params
-                .iter()
-                .map(|param| qualify_imported_named_heads(param, ctx))
-                .collect(),
-            ret: Box::new(qualify_imported_named_heads(ret, ctx)),
-        },
-        Type::Callable {
-            params,
-            ret,
-            effects,
-        } => crate::terlan_typeck::types::callable_type(
-            params
-                .iter()
-                .map(|param| qualify_imported_named_heads(param, ctx))
-                .collect(),
-            qualify_imported_named_heads(ret, ctx),
-            qualify_imported_named_heads(effects, ctx),
-        ),
-        Type::Array { size, elem } => Type::Array {
-            size: *size,
-            elem: Box::new(qualify_imported_named_heads(elem, ctx)),
-        },
-        other => other.clone(),
-    }
+    qualify_in_scope(ty, ctx.imported_type_names, Some(ctx.current_module))
 }
 
-/// Qualifies imported named heads inside one function scheme.
-///
-/// Inputs:
-/// - `scheme`: a resolved callable scheme from a trait implementation.
-/// - `ctx`: active expression context with imported type-name metadata.
-///
-/// Output:
-/// - A cloned scheme whose parameter, return, and bound argument types use the
-///   same provider-qualified names as call-site argument inference.
-///
-/// Transformation:
-/// - Keeps candidate filtering and final function inference on the same type
-///   spelling so a trait impl over an imported constructor such as `Map` does
-///   not match during candidate filtering and then fail during unification.
-fn qualify_imported_function_scheme(
-    scheme: &FunctionScheme,
-    ctx: &ExprInferContext<'_>,
-) -> FunctionScheme {
-    FunctionScheme {
-        skip_inference: scheme.skip_inference.clone(),
-        params: scheme
-            .params
-            .iter()
-            .map(|param| qualify_imported_named_heads(param, ctx))
-            .collect(),
-        ret: qualify_imported_named_heads(&scheme.ret, ctx),
-        generic_params: scheme.generic_params.clone(),
-        bounds: scheme
-            .bounds
-            .iter()
-            .map(|bound| FunctionBound {
-                trait_name: bound.trait_name.clone(),
-                trait_args: bound
-                    .trait_args
-                    .iter()
-                    .map(|arg| qualify_imported_named_heads(arg, ctx))
-                    .collect(),
-            })
-            .collect(),
+impl ResolvedTraitMethod {
+    /// Use the same nominal identities for receiver, qualified and indexed
+    /// calls. Interface text uses a short public path for a module's primary
+    /// type, including when nested in a return value or generic bound.
+    pub(in super::super) fn infer_call(
+        &self,
+        function_name: Option<&str>,
+        args: &[Type],
+        ctx: &ExprInferContext<'_>,
+        subst: &mut HashMap<TypeVarId, Type>,
+    ) -> Result<Type, String> {
+        let scheme = &self.scheme;
+        let qualified = FunctionScheme {
+            skip_inference: scheme.skip_inference.clone(),
+            params: scheme
+                .params
+                .iter()
+                .map(|param| qualify_imported_named_heads(param, ctx))
+                .collect(),
+            ret: qualify_imported_named_heads(&scheme.ret, ctx),
+            generic_params: scheme.generic_params.clone(),
+            bounds: scheme
+                .bounds
+                .iter()
+                .map(|bound| FunctionBound {
+                    trait_name: bound.trait_name.clone(),
+                    trait_args: bound
+                        .trait_args
+                        .iter()
+                        .map(|arg| qualify_imported_named_heads(arg, ctx))
+                        .collect(),
+                })
+                .collect(),
+        };
+        infer_function_with_bounds(&qualified, function_name, args, ctx, subst)
     }
 }

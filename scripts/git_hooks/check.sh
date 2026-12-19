@@ -10,7 +10,7 @@ hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_terlan_scope=${TERLAN_HOSTED_TERLAN_SCOPE:-complete}
 case "$hosted_terlan_scope" in
-  complete|contracts|checks|semantic|packages|artifacts|policy) ;;
+  complete|contracts|checks|semantic|packages|artifacts|specialized|policy) ;;
   *) echo "unsupported hosted Terlan scope: $hosted_terlan_scope" >&2; exit 2 ;;
 esac
 # Local admission owns every check. On hosted runners the required matrix
@@ -572,7 +572,11 @@ run_specialized_rust_test_owners() {
     root=crates/terlan/src/lib.rs
     case "$profile" in
       union) target=(--lib --features validation-union) ;;
-      postgres) target=(--lib --no-default-features --features native-codegen,postgres-libpq) ;;
+      postgres)
+        # Match with_postgres_tools.sh so the harness and its CLI share
+        # dependencies without replacing the validation-union binaries.
+        target=(--target-dir "$CARGO_TARGET_DIR/postgres-validation" --lib
+          --no-default-features --features native-codegen,postgres-libpq) ;;
       multicore)
         root=crates/terlan/src/quality/multicore_tsan_harness.rs
         target=(--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness) ;;
@@ -1120,9 +1124,15 @@ if [[ "$hosted_terlan_scope" == contracts ]]; then exit 0; fi
 # Keep this package and its integration fixture under one coverage owner.
 if grep -Eq '^(std/db/Postgres(Test)?\.terl|tests/fixtures/postgres_worker/.*|scripts/(check_postgres_source_worker|with_postgres_tools)\.sh)$' "$changes"; then
   case "$hosted_terlan_scope" in
-    complete|packages) bash scripts/with_postgres_tools.sh bash scripts/check_postgres_source_worker.sh ;;
+    complete|specialized) bash scripts/with_postgres_tools.sh bash scripts/check_postgres_source_worker.sh ;;
   esac
   printf '%s\n' std/db/Postgres.terl std/db/PostgresTest.terl >> "$prechecked_terlan"
+fi
+# Keep the separate Rust feature builds and live database checks together.
+# The required matrix joins them with policy after each has finished.
+if [[ "$hosted_terlan_scope" == specialized ]]; then
+  run_specialized_rust_test_owners
+  exit 0
 fi
 if [[ "$hosted_terlan_scope" != policy ]] && lane_has terlan; then
   echo 'pre-commit: early terlan ownership and coverage'
@@ -1199,7 +1209,9 @@ fi
 # A changed test fixture must fail before its broad owning lane. The shared
 # Cargo harness is content-addressed, so the subsequent workspace superset
 # reuses the executable rather than compiling another copy.
-run_specialized_rust_test_owners
+if [[ "$hosted_terlan_scope" == complete ]]; then
+  run_specialized_rust_test_owners
+fi
 
 # Focused Terlan and generated-contract checks above are cheaper and produce
 # more actionable diagnostics than broad Cargo suites. The plan's Clippy marker

@@ -49,100 +49,80 @@ pub(crate) fn qualify_type_names(
     ty: &Type,
     qualified_names: &HashMap<String, QualifiedTypeName>,
 ) -> Type {
+    qualify_in_scope(ty, qualified_names, None)
+}
+
+/// When checking calls, local types have no module qualifier and a list
+/// literal can denote the visible List provider. Both contexts must resolve
+/// a public default type path (such as demo.Clock) to its full owner.
+pub(crate) fn qualify_in_scope(
+    ty: &Type,
+    names: &HashMap<String, QualifiedTypeName>,
+    current_module: Option<&str>,
+) -> Type {
+    let qualify = |ty: &Type| qualify_in_scope(ty, names, current_module);
     match ty {
-        Type::Named {
-            module: None,
-            name,
-            args,
-        } => {
-            let args = args
-                .iter()
-                .map(|arg| qualify_type_names(arg, qualified_names))
-                .collect();
-            if let Some(qualified) = qualified_names.get(name) {
-                Type::Named {
-                    module: qualified.module.clone(),
-                    name: qualified.name.clone(),
-                    args,
-                }
-            } else {
-                Type::Named {
-                    module: None,
-                    name: name.clone(),
-                    args,
-                }
+        Type::Named { module, name, args } => {
+            let args = args.iter().map(qualify).collect();
+            let resolved = match module {
+                Some(owner) => names.get(&format!("{owner}.{name}")),
+                None => names.get(name),
+            };
+            let (owner, name) = resolved.map_or((module, name), |ty| (&ty.module, &ty.name));
+            Type::Named {
+                module: owner
+                    .as_ref()
+                    .filter(|owner| Some(owner.as_str()) != current_module)
+                    .cloned(),
+                name: name.clone(),
+                args,
             }
         }
-        Type::Named {
-            module: Some(module),
-            name,
-            args,
-        } => {
-            let args = args
-                .iter()
-                .map(|arg| qualify_type_names(arg, qualified_names))
-                .collect();
-            let visible_name = format!("{module}.{name}");
-            if let Some(qualified) = qualified_names.get(&visible_name) {
+        Type::Apply { constructor, args } => Type::Apply {
+            constructor: *constructor,
+            args: args.iter().map(qualify).collect(),
+        },
+        Type::List(inner) => {
+            let inner = qualify(inner);
+            if let Some(list) = current_module.and_then(|_| names.get("List")) {
                 Type::Named {
-                    module: qualified.module.clone(),
-                    name: qualified.name.clone(),
-                    args,
+                    module: list.module.clone(),
+                    name: list.name.clone(),
+                    args: vec![inner],
                 }
             } else {
-                Type::Named {
-                    module: Some(module.clone()),
-                    name: name.clone(),
-                    args,
-                }
+                Type::List(Box::new(inner))
             }
         }
-        Type::List(inner) => Type::List(Box::new(qualify_type_names(inner, qualified_names))),
-        Type::Tuple(items) => Type::Tuple(
-            items
-                .iter()
-                .map(|item| qualify_type_names(item, qualified_names))
-                .collect(),
-        ),
-        Type::Union(items) => Type::Union(
-            items
-                .iter()
-                .map(|item| qualify_type_names(item, qualified_names))
-                .collect(),
-        ),
+        Type::Tuple(items) => Type::Tuple(items.iter().map(qualify).collect()),
+        Type::Union(items) => Type::Union(items.iter().map(qualify).collect()),
         Type::Map(fields) => Type::Map(
             fields
                 .iter()
                 .map(|field| MapFieldType {
                     key: field.key.clone(),
-                    value: qualify_type_names(&field.value, qualified_names),
+                    value: qualify(&field.value),
                     required: field.required,
                     readonly: field.readonly,
                 })
                 .collect(),
         ),
         Type::Function { params, ret } => Type::Function {
-            params: params
-                .iter()
-                .map(|param| qualify_type_names(param, qualified_names))
-                .collect(),
-            ret: Box::new(qualify_type_names(ret, qualified_names)),
+            params: params.iter().map(qualify).collect(),
+            ret: Box::new(qualify(ret)),
         },
         Type::Callable {
             params,
             ret,
             effects,
         } => crate::terlan_typeck::types::callable_type(
-            params
-                .iter()
-                .map(|param| qualify_type_names(param, qualified_names))
-                .collect(),
-            qualify_type_names(ret, qualified_names),
-            qualify_type_names(effects, qualified_names),
+            params.iter().map(qualify).collect(),
+            qualify(ret),
+            qualify(effects),
         ),
         Type::Array { size, elem } => Type::Array {
             size: *size,
-            elem: Box::new(qualify_type_names(elem, qualified_names)),
+            elem: Box::new(qualify(elem)),
         },
         other => other.clone(),
     }

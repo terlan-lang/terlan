@@ -8,32 +8,10 @@ use crate::terlan_syntax::{
 /// Local callable identity represented as source name and effective arity.
 pub(crate) type CallableIdentity = (String, usize);
 
-/// Infers conservative purity proofs for body-available module callables.
-///
-/// Inputs:
-/// - `module`: parsed syntax output with function and receiver-method bodies.
-///
-/// Output:
-/// - Function name/arity identities whose bodies are explicitly proven or can
-///   be inferred pure without external interface knowledge.
-///
-/// Transformation:
-/// - Starts body-available callables as pure candidates, then removes any
-///   candidate that performs a structural effect or reaches an unproven call.
-/// - Keeps mutually recursive components pure when every reachable expression
-///   remains effect-free.
-/// - Treats unknown/native calls conservatively, because interface
-///   construction cannot inspect external implementations.
-/// - Analyzes every callable with an available body regardless of unrelated
-///   metadata annotations such as `@test`; annotations do not suppress
-///   compiler-owned inference.
-pub(crate) fn infer_body_available_pure_callables(
-    module: &SyntaxModuleOutput,
-) -> HashSet<CallableIdentity> {
-    // `@pure` assertions are semantically validated by typechecking before a
-    // module can be emitted. Keep that validated metadata available to this
-    // syntax-level projection while independently inferring every other
-    // body-available callable.
+/// Infer module purity from source bodies and compiler-owned operations.
+/// Explicit proofs are checked by typechecking. Other candidates must remain
+/// effect-free through their defaults, bodies and all reachable local calls.
+pub(crate) fn infer_pure_callables(module: &SyntaxModuleOutput) -> HashSet<CallableIdentity> {
     let explicit = module
         .declarations
         .iter()
@@ -44,8 +22,7 @@ pub(crate) fn infer_body_available_pure_callables(
         .declarations
         .iter()
         .filter(|declaration| !declaration_has_pure_annotation(declaration))
-        .filter(|declaration| callable_has_body(declaration))
-        .filter(|declaration| compiler_intrinsic_is_inferably_pure(module, declaration))
+        .filter(|declaration| callable_can_infer_purity(module, declaration))
         .filter_map(syntax_declaration_callable_identity)
         .collect::<HashSet<_>>();
     let mut proven = explicit;
@@ -75,8 +52,8 @@ pub(crate) fn infer_body_available_pure_callables(
     }
 }
 
-/// Keeps compiler intrinsic placeholders from masquerading as source proofs.
-fn compiler_intrinsic_is_inferably_pure(
+/// Only a reviewed intrinsic can supply a proof without a source body.
+fn callable_can_infer_purity(
     module: &SyntaxModuleOutput,
     declaration: &SyntaxDeclarationOutput,
 ) -> bool {
@@ -84,7 +61,12 @@ fn compiler_intrinsic_is_inferably_pure(
         return false;
     }
     if !declaration_has_annotation(declaration, &["compiler", "intrinsic"]) {
-        return true;
+        return callable_has_body(declaration);
+    }
+    // A pure persistent operation can still write back to a mutable receiver.
+    if matches!(&declaration.payload, SyntaxDeclarationPayload::Method { receiver, .. } if receiver.is_mutable)
+    {
+        return false;
     }
     let Some((function, arity)) = syntax_declaration_callable_identity(declaration) else {
         return false;

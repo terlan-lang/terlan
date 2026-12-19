@@ -3,7 +3,7 @@ module std.core.StringTest.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
-import std.core.String.{ConcatStrings, JoinStrings, concat, join}.
+import std.core.String.{ConcatStrings, JoinStrings, concat, join, show}.
 import std.test.Test.{Row, assert, assert_equal, each_result, row}.
 
 pub ordering_compare(left: String, right: String): Comparison ->
@@ -246,3 +246,11 @@ pub string_list_receivers_preserve_order_and_empty_elements(): Bool ->
     assert_equal("onetwo", values.concat())
         and assert_equal("one::two", values.join(":"))
         and assert_equal(values.join(":"), join(values, ":")).
+
+@test
+pub show_uses_the_implementation_for_each_primitive(): Bool ->
+    assert_equal("false", show(false))
+        and assert_equal("-7", show(-7))
+        and assert_equal("1.5", show(1.5))
+        and assert_equal("✓", show("✓"))
+        and assert_equal("unit", show(Unit)).

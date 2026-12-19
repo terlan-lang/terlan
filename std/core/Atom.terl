@@ -76,4 +76,4 @@ pub equal[T](left: T, right: T): Bool ->
  * ```
  */
 @compiler.intrinsic
-pub (value: Atom) to_string(): String -> "".
+pub (value: Atom) to_string(): String.

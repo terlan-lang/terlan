@@ -43,7 +43,7 @@ from_list[T](values: List[T]): Set[T].
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (set: Set[T]) is_empty(): Bool -> true.
+pub (set: Set[T]) is_empty(): Bool.
 
 /**
  * Returns the number of unique values in a set.
@@ -54,7 +54,7 @@ pub (set: Set[T]) is_empty(): Bool -> true.
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (set: Set[T]) size(): Int -> 0.
+pub (set: Set[T]) size(): Int.
 
 /**
  * Returns whether a value exists in a set.
@@ -66,7 +66,7 @@ pub (set: Set[T]) size(): Int -> 0.
  * intrinsic and observes the receiver without changing its contents.
  */
 @compiler.intrinsic
-pub (set: Set[T]) contains(value: T): Bool -> false.
+pub (set: Set[T]) contains(value: T): Bool.
 
 /**
  * Creates an iterator over set values.
@@ -90,8 +90,7 @@ pub (set: Set[T]) iterator(): Iterator[T].
  * continue with the updated receiver.
  */
 @compiler.intrinsic
-pub (mut set: Set[T]) add(value: T): Unit ->
-    set.
+pub (mut set: Set[T]) add(value: T): Unit.
 
 /**
  * Removes a value from a set.
@@ -102,8 +101,7 @@ pub (mut set: Set[T]) add(value: T): Unit ->
  * intrinsic and updates the receiver binding in source order.
  */
 @compiler.intrinsic
-pub (mut set: Set[T]) remove(value: T): Unit ->
-    set.
+pub (mut set: Set[T]) remove(value: T): Unit.
 
 /**
  * Removes every value from a set.
@@ -114,8 +112,7 @@ pub (mut set: Set[T]) remove(value: T): Unit ->
  * intrinsic and updates the receiver binding so it becomes empty.
  */
 @compiler.intrinsic
-pub (mut set: Set[T]) clear(): Unit ->
-    set.
+pub (mut set: Set[T]) clear(): Unit.
 
 /**
  * Converts the list into a set, keeping each distinct value.

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::terlan_hir::{FunctionSignature, ModuleInterface, ParamSignature};
 use crate::terlan_purity::{
-    infer_body_available_pure_callables, syntax_declaration_callable_identity, CallableIdentity,
+    infer_pure_callables, syntax_declaration_callable_identity, CallableIdentity,
 };
 use crate::terlan_syntax::{
     SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxModuleOutput, SyntaxParamOutput,
@@ -76,7 +76,7 @@ fn local_hover_markdown(module: &SyntaxModuleOutput, identifier: &str) -> Option
         );
     }
 
-    let known_pure = infer_body_available_pure_callables(module);
+    let known_pure = infer_pure_callables(module);
     module.declarations.iter().find_map(|declaration| {
         let markdown = declaration_hover_markdown(declaration, identifier, &known_pure)?;
         let is_target_type = matches!(
