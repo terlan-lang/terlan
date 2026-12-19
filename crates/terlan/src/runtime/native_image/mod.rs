@@ -28,6 +28,8 @@ pub(crate) mod debug;
 mod descriptor;
 pub(crate) mod dispatch_lookup;
 mod image;
+pub(crate) mod mailbox_type;
+pub(crate) use mailbox_type::MailboxType;
 pub mod managed;
 pub mod package_validation;
 mod sealed;

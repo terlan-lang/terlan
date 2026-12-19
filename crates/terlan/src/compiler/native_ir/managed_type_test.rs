@@ -588,9 +588,9 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
                 operation: NativeTransitionOperation::SendTyped,
                 ref arguments,
                 ..
-            } if arguments.len() == 5
-                && arguments[1..4]
-                    == [NativeExpr::Int(tag), NativeExpr::Int(0), NativeExpr::Int(0)]
+            } if arguments.len() == 7
+                && arguments[1..6]
+                    == [tag, 0, 0, 0, 0].map(NativeExpr::Int)
         ));
         let receive_name = format!("receive_{suffix}");
         let receive = functions
@@ -603,7 +603,7 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
                 operation: NativeTransitionOperation::ReceiveTyped,
                 ref arguments,
                 ..
-            } if arguments == &[NativeExpr::Int(tag), NativeExpr::Int(0), NativeExpr::Int(0)]
+            } if arguments == &[tag, 0, 0, 0, 0].map(NativeExpr::Int)
         ));
     }
     let pair_type = functions
@@ -613,11 +613,12 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
         .copied()
         .expect("qualified Pair parameter type");
     assert!(matches!(pair_type, NativeType::ManagedRef(_)));
-    let pair_transition_words = pair_type.boundary_type().transition_words();
+    let [tag, lo, hi] = pair_type.boundary_type().transition_words();
+    let pair_transition_words = [tag, lo, hi, 0, 0];
     let pair_words = pair_transition_words.map(NativeExpr::Int);
     for (name, operation, expected_arguments) in [
-        ("send_pair", NativeTransitionOperation::SendTyped, 5),
-        ("receive_pair", NativeTransitionOperation::ReceiveTyped, 3),
+        ("send_pair", NativeTransitionOperation::SendTyped, 7),
+        ("receive_pair", NativeTransitionOperation::ReceiveTyped, 5),
     ] {
         let function = functions
             .iter()
@@ -635,7 +636,7 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
         assert_eq!(arguments.len(), expected_arguments, "{name}");
         let metadata_start = usize::from(name == "send_pair");
         assert_eq!(
-            arguments[metadata_start..metadata_start + 3],
+            arguments[metadata_start..metadata_start + 5],
             pair_words,
             "{name}"
         );
@@ -674,9 +675,9 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
         .expect("composed typed receive must emit native code");
     // The exact identity wrapper is erased, leaving a tail receive with no
     // completion callable. A semantically observable wrapper still composes a
-    // five-word continuation frame.
-    assert_typed_receive_frame(&object, composed_export, [5, 0, 0], false);
-    assert_typed_receive_frame(&object, composed_size_export, [5, 0, 0], true);
+    // seven-word continuation frame.
+    assert_typed_receive_frame(&object, composed_export, [5, 0, 0, 0, 0], false);
+    assert_typed_receive_frame(&object, composed_size_export, [5, 0, 0, 0, 0], true);
     assert_typed_receive_frame(&object, pair_receive_export, pair_transition_words, false);
 }
 
@@ -684,7 +685,7 @@ fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
 fn assert_typed_receive_frame(
     object: &[u8],
     export_id: u64,
-    type_words: [i64; 3],
+    type_words: [i64; 5],
     completion_frame: bool,
 ) {
     let root = std::env::temp_dir().join(format!(
@@ -706,11 +707,11 @@ fn assert_typed_receive_frame(
         with_dispatch_lookup_harness(TYPED_RECEIVE_HARNESS)
             .replace("$EXPORT_ID", &export_id.to_string())
             .replace("$TYPE_WORDS", &type_words)
-            .replace("$EXPECTED_LEN", if completion_frame { "5" } else { "3" })
+            .replace("$EXPECTED_LEN", if completion_frame { "7" } else { "5" })
             .replace(
                 "$COMPLETION_ASSERTIONS",
                 if completion_frame {
-                    "assert_ne!(transitions[3], 0);\n    assert_eq!(transitions[4], 0);"
+                    "assert_ne!(transitions[5], 0);\n    assert_eq!(transitions[6], 0);"
                 } else {
                     ""
                 },
@@ -783,10 +784,10 @@ fn main() {
             &mut transition_len,
         )
     };
-    assert_eq!(status, 23);
+    assert_eq!(status, 38);
     assert_ne!(result, 0);
     assert_eq!(transition_len, $EXPECTED_LEN);
-    assert_eq!(&transitions[..3], &[$TYPE_WORDS]);
+    assert_eq!(&transitions[..5], &[$TYPE_WORDS]);
     $COMPLETION_ASSERTIONS
 }
 "#;

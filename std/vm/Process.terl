@@ -185,7 +185,9 @@ pub (entry: Entry[T]) spawn_detached[T](): Process[T].
 pub (process: Process[T]) send[T: ActorMessage](message: Message[T]): Unit.
 
 /**
- * Receives the oldest queued message.
+ * Receives the oldest queued message of the requested type.
+ * Two payloads can use the same storage and still have distinct types.
+ * For example, receiving an Int leaves queued process handles untouched.
  *
  * Input: concrete mailbox payload type `T` selected at the call site.
  * Output: the oldest matching `Message[T]` after the actor resumes.
@@ -201,8 +203,8 @@ pub receive[T](): Message[T].
  *
  * Input: one predicate that accepts a message payload.
  * Output: the first matching message after the current actor resumes.
- * Transformation: scans only the current actor mailbox, preserves skipped
- * messages in order, and parks when no matching payload is available.
+ * Transformation: filters by the payload type before running the predicate,
+ * preserves skipped messages in order, and parks when no match is available.
  */
 @target.vm {process_mailbox: true}
 pub receive_where[T](predicate: (T) -> Bool): Message[T] ->

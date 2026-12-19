@@ -160,9 +160,10 @@ through the VM and checks the generated runtime manifests.
 - A test returning anything other than `true` or `false` fails the run with a
   stable test-result diagnostic.
 - `--coverage` reports runtime-backed source-declaration coverage for project
-  source roots. Generated specializations and continuations are grouped under
-  their owning declaration; `--coverage-threshold` makes the percentage a
-  command gate. Repeated `--coverage-source <file|dir>` options restrict the
+  source roots. Standalone runs include every selected file and directory.
+  Reordering the inputs preserves the percentage. Generated specializations
+  and continuations count toward their owning declaration.
+  `--coverage-threshold` makes the percentage a command gate. Repeated `--coverage-source <file|dir>` options restrict the
   denominator to explicitly owned production sources. Their executable
   declarations count even if a test filter excludes every caller. The
   compiler preserves receiver projections in coverage images. Ordinary

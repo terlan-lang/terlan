@@ -1,0 +1,133 @@
+module tests.language.VmMailboxIdentityTest.
+
+import std.collections.Iterator.{Iterator, next}.
+import std.core.Option.{None, Some}.
+import std.vm.Message.{Message}.
+import std.vm.Process.{ActorMessage, Process}.
+import std.vm.{Message, Process}.
+
+pub type Blue.
+
+pub type Amber.
+
+pub struct One {
+    value: Int,
+}.
+
+pub struct Two {
+    value: Int,
+}.
+
+pub type Mode: Int = LOWER = 1 | UPPER = 2.
+
+pub type Level: Int = FIRST = 1 | SECOND = 2.
+
+type Alias = Mode.
+
+pub type Color: String = BLUE = "blue" | RED = "red".
+
+queue[T: ActorMessage](value: T): Unit ->
+    let current = Process.current[T]();
+    current.send(Message.wrap[T](value)).
+
+@test
+pub physical_process_reference_is_not_a_number(): Bool ->
+    let owner = Process.current[Int]();
+    _ <- owner.send(Message.wrap[Int](888));
+    _ <- queue[Process[Int]](owner);
+    let _returned = Process.receive[Process[Int]]().unwrap();
+    let number = Process.receive[Int]().unwrap();
+    number == 888.
+
+@test
+pub singleton_variant_is_not_the_next_atom(): Bool ->
+    _ <- queue[Blue](Blue);
+    _ <- queue[Amber](Amber);
+    let picked = Process.receive[Amber]().unwrap();
+    let earlier = Process.receive[Blue]().unwrap();
+    picked == Amber and earlier == Blue.
+
+@test
+pub same_shape_record_is_not_the_same_declaration(): Bool ->
+    _ <- queue[One](One {value: 1});
+    _ <- queue[Two](Two {value: 2});
+    let second = Process.receive[Two]().unwrap();
+    let first = Process.receive[One]().unwrap();
+    second.value == 2 and first.value == 1.
+
+@test
+pub selective_receive_matches_aliases_and_preserves_unrelated_values(): Bool ->
+    _ <- queue[Level](Level.SECOND);
+    _ <- queue[Int](3);
+    _ <- queue[Mode](Mode.LOWER);
+    _ <- queue[Alias](Mode.UPPER);
+    let wanted = Mode.UPPER;
+    let selected = Process.receive_where[Mode]((value: Mode) -> value == wanted);
+    let _yielded = Process.yield_now();
+    let earlier = Process.receive[Alias]().unwrap();
+    let number = Process.receive[Int]().unwrap();
+    let level = Process.receive[Level]().unwrap();
+    selected.unwrap() == Mode.UPPER
+        and earlier == Mode.LOWER
+        and level == Level.SECOND
+        and number == 3.
+
+pub spawn_862(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    parent.send(Message.wrap[Int](43)).
+
+@test
+pub handle_type_arguments_survive_a_round_trip(): Bool ->
+    let child = Process.entry[Process[Int]](862).spawn();
+    let self = Process.current[Int]();
+    _ <- queue[Process[Int]](self);
+    _ <- queue[Process[Process[Int]]](child);
+    let worker = Process.receive[Process[Process[Int]]]().unwrap();
+    let reply = Process.receive[Process[Int]]().unwrap();
+    _ <- worker.send(Message.wrap[Process[Int]](reply));
+    let result = Process.receive[Int]().unwrap();
+    result == 43.
+
+@test
+pub iterator_does_not_consume_a_list(): Bool ->
+    let plain = [11];
+    let input = [22];
+    _ <- queue[List[Int]](plain);
+    _ <- queue[Iterator[Int]](input.iterator());
+    let step = Process.receive[Iterator[Int]]().unwrap();
+    let back = Process.receive[List[Int]]().unwrap();
+    case step.next() {
+        Some({value: value, next: _}) -> value == 22 and back == plain;
+        None -> false
+    }.
+
+@test
+pub wrapped_list_does_not_consume_a_list(): Bool ->
+    let plain = [11];
+    let input = [22];
+    _ <- queue[List[Int]](plain);
+    let payload = Message.wrap[List[Int]](input);
+    _ <- queue[Message[List[Int]]](payload);
+    let step = Process.receive[Message[List[Int]]]().unwrap();
+    let back = Process.receive[List[Int]]().unwrap();
+    let content = step.unwrap();
+    content == input and back == plain.
+
+@test
+pub color_and_raw_text(): Bool ->
+    _ <- queue[String]("text");
+    _ <- queue[Color](Color.BLUE);
+    let color = Process.receive[Color]().unwrap();
+    let plain = Process.receive[String]().unwrap();
+    color == Color.BLUE and plain == "text".
+
+@test
+pub scalar_receive_cannot_consume_a_process_handle(): Bool ->
+    let owner = Process.current[Int]();
+    _ <- queue[Process[Int]](owner);
+    _ <- queue[Int](81);
+    let scalar = Process.receive_int();
+    let returned = Process.receive[Process[Int]]().unwrap();
+    _ <- returned.send(Message.wrap[Int](82));
+    let last = Process.receive[Int]().unwrap();
+    scalar == 81 and last == 82.

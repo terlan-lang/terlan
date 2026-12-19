@@ -757,18 +757,9 @@ fn run_terlan_vm_test_file_group(
                 eprintln!("error[test.coverage.image]: VM tests did not produce a native image");
                 return ExitCode::from(1);
             };
-            let standalone_root = [PathBuf::from(&args.path)];
-            let coverage_source_roots = if args.coverage_sources.is_empty() {
-                project_context
-                    .as_ref()
-                    .map_or(standalone_root.as_slice(), |context| {
-                        context.coverage_source_roots.as_slice()
-                    })
-            } else {
-                args.coverage_sources.as_slice()
-            };
+            let coverage_source_roots = args.coverage_roots(project_context.as_ref());
             if let Err(message) = super::planning_facts::timed(state.timings, "coverage", || {
-                coverage.record_image(native_image, coverage_source_roots, &covered_callables)
+                coverage.record_image(native_image, &coverage_source_roots, &covered_callables)
             }) {
                 eprintln!("{message}");
                 return ExitCode::from(1);

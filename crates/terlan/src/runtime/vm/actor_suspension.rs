@@ -2,6 +2,8 @@ use super::super::resource::{
     VmResourceDescriptor, VmResourceEvent, VmResourceId, VmResourceTransferPolicy,
 };
 use super::{ReplValue, VmActorRuntime, ACTOR_OPERATION_REDUCTIONS};
+use crate::runtime::native_image::MailboxType;
+#[cfg(test)]
 use crate::runtime::native_image::TvmBoundaryType;
 use crate::runtime::vm::process::receive::ReceiveAction;
 use crate::runtime::vm::process::{
@@ -196,12 +198,12 @@ impl VmActorRuntime {
         continuation_id: u64,
         recipient_id: u64,
         payload: ReplValue,
-        boundary_type: TvmBoundaryType,
+        mailbox_type: MailboxType,
     ) -> Result<u64, String> {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
         let recipient = VmProcessId::from_native_recipient(recipient_id)?;
-        let message_id = self.send_typed(owner, recipient, payload, boundary_type)?;
+        let message_id = self.send_typed(owner, recipient, payload, mailbox_type)?;
         self.consume_native_continuation(owner, (request_id, continuation_id))?;
         Ok(message_id)
     }
@@ -214,12 +216,12 @@ impl VmActorRuntime {
         continuation_id: u64,
         recipient_id: u64,
         fragment: crate::runtime::vm::process::VmManagedMailboxToken,
-        boundary_type: TvmBoundaryType,
+        mailbox_type: MailboxType,
     ) -> Result<u64, String> {
         let owner =
             self.validate_native_continuation_owner(owner_id, request_id, continuation_id)?;
         let recipient = VmProcessId::from_native_recipient(recipient_id)?;
-        let message_id = self.send_typed_managed(owner, recipient, fragment, boundary_type)?;
+        let message_id = self.send_typed_managed(owner, recipient, fragment, mailbox_type)?;
         self.consume_native_continuation(owner, (request_id, continuation_id))?;
         Ok(message_id)
     }
@@ -261,7 +263,13 @@ impl VmActorRuntime {
         let outcome = self.memory.selective_receive_message_with_scan(
             &mut self.processes,
             owner,
-            |message| matches!(message.payload, ReplValue::Int(_)),
+            |message| {
+                matches!(message.payload, ReplValue::Int(_))
+                    && message
+                        .mailbox_type
+                        .as_ref()
+                        .is_none_or(|ty| !ty.is_refined())
+            },
         )?;
         let reductions = u64::try_from(outcome.inspected_messages)
             .unwrap_or(u64::MAX)
@@ -298,7 +306,7 @@ impl VmActorRuntime {
             owner_id,
             request_id,
             continuation_id,
-            boundary_type,
+            &boundary_type.clone().into(),
             ReceiveAction::First,
             |message| encode(&message.payload),
         )
@@ -310,7 +318,7 @@ impl VmActorRuntime {
         owner_id: u64,
         request_id: u64,
         continuation_id: u64,
-        boundary_type: &TvmBoundaryType,
+        mailbox_type: &MailboxType,
         action: ReceiveAction,
         mut encode: impl FnMut(&VmMessage) -> Result<i64, String>,
     ) -> Result<Option<i64>, String> {
@@ -324,7 +332,7 @@ impl VmActorRuntime {
                         ReceiveAction::Next(cursor) => {
                             let found = process.mailbox_after(cursor).find(|message| {
                                 scanned += 1;
-                                message.boundary_type.as_ref() == Some(boundary_type)
+                                message.mailbox_type.as_ref() == Some(mailbox_type)
                             });
                             found
                                 .map(|message| {
@@ -340,7 +348,7 @@ impl VmActorRuntime {
                                 .mailbox_after(id - 1)
                                 .next()
                                 .filter(|m| {
-                                    m.id == id && m.boundary_type.as_ref() == Some(boundary_type)
+                                    m.id == id && m.mailbox_type.as_ref() == Some(mailbox_type)
                                 })
                                 .ok_or("error[pure_native_receive]: stale mailbox candidate")?;
                             encode(message).map(Some)
@@ -361,7 +369,7 @@ impl VmActorRuntime {
             |message| {
                 if conversion_error.is_some()
                     || matches!(action, ReceiveAction::Accept(id) if message.id != id)
-                    || message.boundary_type.as_ref() != Some(boundary_type)
+                    || message.mailbox_type.as_ref() != Some(mailbox_type)
                 {
                     return false;
                 }

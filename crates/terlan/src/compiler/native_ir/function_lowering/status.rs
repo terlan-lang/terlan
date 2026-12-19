@@ -22,8 +22,9 @@ pub(crate) const FLOAT_OVERFLOW: i32 = 18;
 pub(crate) const FLOAT_DIVISION_BY_ZERO: i32 = 19;
 pub(crate) const MANAGED_RUNTIME_UNAVAILABLE: i32 = 20;
 pub(crate) const INVALID_MANAGED_REFERENCE: i32 = 21;
-pub(crate) const SEND_TYPED: i32 = 22;
-pub(crate) const RECEIVE_TYPED: i32 = 23;
+pub(crate) use crate::runtime::native_image::mailbox_type::{
+    RECEIVE_SELECTED, RECEIVE_TYPED, SEND_TYPED,
+};
 pub(crate) const CAPABILITY: i32 = 24;
 pub(crate) const DEBUG: i32 = 25;
 pub(crate) const IDENTITY: i32 = 26;
@@ -36,4 +37,3 @@ pub(crate) const RESOURCE_RELEASE: i32 = 32;
 pub(crate) const PURE_TAIL_COMPONENT: i32 = 33;
 pub(crate) const SUSPENDING_TAIL_COMPONENT: i32 = 34;
 pub(crate) const SPAWN_DETACHED: i32 = 35;
-pub(crate) const RECEIVE_SELECTED: i32 = 36;

@@ -495,7 +495,7 @@ fn typed_native_mailbox_preserves_identity_and_commits_after_receiver_encoding()
             97,
             owner.as_u64(),
             ReplValue::String("owned message".to_string()),
-            crate::runtime::native_image::TvmBoundaryType::String,
+            crate::runtime::native_image::TvmBoundaryType::String.into(),
         )
         .expect("typed send should publish an owned value");
     runtime
@@ -537,7 +537,7 @@ fn typed_native_receive_rolls_back_conversion_failure_and_skips_other_types() {
             owner,
             owner,
             ReplValue::String("typed".to_string()),
-            crate::runtime::native_image::TvmBoundaryType::String,
+            crate::runtime::native_image::TvmBoundaryType::String.into(),
         )
         .expect("queue typed payload");
     runtime
@@ -601,7 +601,7 @@ fn typed_native_receive_distinguishes_bytes_binary_and_atom_sidecars() {
             owner,
             owner,
             ReplValue::Bytes(Arc::from(&b"same"[..])),
-            TvmBoundaryType::Bytes,
+            TvmBoundaryType::Bytes.into(),
         )
         .expect("queue typed Bytes");
     runtime
@@ -609,7 +609,7 @@ fn typed_native_receive_distinguishes_bytes_binary_and_atom_sidecars() {
             owner,
             owner,
             ReplValue::BitString(VmBitString::from_bytes(b"same", 32).expect("aligned Binary")),
-            TvmBoundaryType::Binary,
+            TvmBoundaryType::Binary.into(),
         )
         .expect("queue typed Binary");
     runtime
@@ -617,7 +617,7 @@ fn typed_native_receive_distinguishes_bytes_binary_and_atom_sidecars() {
             owner,
             owner,
             ReplValue::Atom("ready".to_owned()),
-            TvmBoundaryType::Atom,
+            TvmBoundaryType::Atom.into(),
         )
         .expect("queue typed Atom");
 

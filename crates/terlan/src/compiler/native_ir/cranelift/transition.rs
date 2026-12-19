@@ -3,7 +3,7 @@ use cranelift_frontend::FunctionBuilder;
 
 use super::super::{status, NativeTransitionOperation};
 
-const TRANSITION_ARGUMENT_COUNTS: (usize, usize, usize) = (2, 5, 3);
+use crate::runtime::native_image::mailbox_type::{SELECT_WORDS, SEND_WORDS, TYPE_WORDS};
 
 pub(super) struct TransitionFlags {
     pub(super) sent: Value,
@@ -125,15 +125,13 @@ pub(super) fn expected_value_count(
     let send_count = builder
         .ins()
         .uextend(cranelift_codegen::ir::types::I64, flags.sent);
-    let send_count = builder
-        .ins()
-        .imul_imm_s(send_count, TRANSITION_ARGUMENT_COUNTS.0 as i64);
+    let send_count = builder.ins().imul_imm_s(send_count, 2);
     let typed_send_count = builder
         .ins()
         .uextend(cranelift_codegen::ir::types::I64, flags.typed_sent);
     let typed_send_count = builder
         .ins()
-        .imul_imm_s(typed_send_count, TRANSITION_ARGUMENT_COUNTS.1 as i64);
+        .imul_imm_s(typed_send_count, SEND_WORDS as i64);
     let send_count = builder.ins().iadd(send_count, typed_send_count);
     let one_count = builder
         .ins()
@@ -143,11 +141,11 @@ pub(super) fn expected_value_count(
         .uextend(cranelift_codegen::ir::types::I64, flags.typed_received);
     let typed_receive_count = builder
         .ins()
-        .imul_imm_s(typed_receive_count, TRANSITION_ARGUMENT_COUNTS.2 as i64);
+        .imul_imm_s(typed_receive_count, TYPE_WORDS as i64);
     let selected = builder
         .ins()
         .uextend(cranelift_codegen::ir::types::I64, flags.selected);
-    let selected = builder.ins().imul_imm_s(selected, 6);
+    let selected = builder.ins().imul_imm_s(selected, SELECT_WORDS as i64);
     let transition_count = builder.ins().iadd(send_count, one_count);
     let transition_count = builder.ins().iadd(transition_count, selected);
     let transition_count = builder.ins().iadd(transition_count, typed_receive_count);

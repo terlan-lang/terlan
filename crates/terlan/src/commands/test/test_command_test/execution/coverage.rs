@@ -291,6 +291,57 @@ pub standalone_declarations_are_covered(): Bool -> increment(forward(1)) == 2.
     );
 }
 
+/// A green first file must not hide an unexecuted branch in another file.
+#[test]
+fn standalone_coverage_aggregates_all_inputs_in_either_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("FirstTest.terl");
+    let second = dir.path().join("SecondTest.terl");
+    fs::write(
+        &first,
+        "module sample.FirstTest.\n@test\npub first(): Bool -> true.\n",
+    )
+    .unwrap();
+    fs::write(
+        &second,
+        r#"module sample.SecondTest.
+
+false_branch(): Bool -> false.
+choose(flag: Bool): Bool -> if { flag -> true; _ -> false_branch() }.
+
+@test
+pub second(): Bool -> choose(true).
+"#,
+    )
+    .unwrap();
+    let check = |paths: [&std::path::Path; 2], threshold: u8, focused: bool| {
+        let mut args = paths.map(|p| p.display().to_string()).to_vec();
+        args.extend(["--coverage-threshold".into(), threshold.to_string()]);
+        if focused {
+            args.extend(["--coverage-source".into(), first.display().to_string()]);
+        }
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState {
+                out_dir: dir.path().join("out"),
+                cache_dir: Some(dir.path().join("cache")),
+                ..CliState::default()
+            },
+        )
+    };
+    for paths in [
+        [first.as_path(), second.as_path()],
+        [second.as_path(), first.as_path()],
+    ] {
+        assert_eq!(check(paths, 75, false), ExitCode::SUCCESS);
+        assert_eq!(check(paths, 76, false), ExitCode::from(1));
+        assert_eq!(check(paths, 100, true), ExitCode::SUCCESS);
+    }
+}
+
 /// Verifies unrelated standalone directories remain separate native suites.
 #[test]
 fn explicit_standalone_paths_group_by_parent_directory() {

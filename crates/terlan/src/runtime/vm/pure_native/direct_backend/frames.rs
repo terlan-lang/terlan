@@ -4,7 +4,7 @@ use crate::runtime::native_image::control::{
     tvm_fixed_capability_frame_words, TvmControlFrame, TvmTransitionOperation,
     TVM_SQL_CAPABILITY_PREFIX_WORDS, TVM_SQL_CAPABILITY_TAG, TVM_TARGETED_SQL_CAPABILITY_TAG,
 };
-use crate::runtime::native_image::TvmBoundaryType;
+use crate::runtime::native_image::{mailbox_type as mailbox, TvmBoundaryType};
 
 /// Separates transition arguments from the captured continuation values.
 pub(super) fn frame_from_status(
@@ -37,9 +37,9 @@ pub(super) fn frame_from_status(
         30 => (TvmTransitionOperation::Unlink, 1),
         31 => (TvmTransitionOperation::Demonitor, 1),
         32 => (TvmTransitionOperation::ResourceRelease, 1),
-        22 => (TvmTransitionOperation::Send, 5),
-        23 => (TvmTransitionOperation::Receive, 3),
-        36 => (TvmTransitionOperation::Receive, 6),
+        mailbox::SEND_TYPED => (TvmTransitionOperation::Send, mailbox::SEND_WORDS),
+        mailbox::RECEIVE_TYPED => (TvmTransitionOperation::Receive, mailbox::TYPE_WORDS),
+        mailbox::RECEIVE_SELECTED => (TvmTransitionOperation::Receive, mailbox::SELECT_WORDS),
         25 => (TvmTransitionOperation::Debug, 0),
         26 => (TvmTransitionOperation::Identity, 0),
         27 => (TvmTransitionOperation::FailureTyped, 1),

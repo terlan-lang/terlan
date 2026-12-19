@@ -7,6 +7,7 @@ use crate::runtime::native_image::control::{RECEIVE_ACCEPT, RECEIVE_INSPECT, REC
 #[derive(Debug, Default)]
 struct TypedIoEpochBackend {
     cursor: Option<(i64, i64)>,
+    refined: bool,
 }
 
 impl NativeImageBackend for TypedIoEpochBackend {
@@ -17,7 +18,17 @@ impl NativeImageBackend for TypedIoEpochBackend {
         _export_id: u64,
         _args: &[ReplValue],
     ) -> Result<TvmControlFrame, String> {
-        let mut arguments = TvmBoundaryType::Int.transition_words().to_vec();
+        use crate::runtime::native_image::{managed::SemanticTypeId, MailboxType};
+        let mailbox = if self.refined {
+            MailboxType::for_source(
+                TvmBoundaryType::Int,
+                SemanticTypeId::from_canonical("Process[Int]").unwrap(),
+            )
+            .unwrap()
+        } else {
+            TvmBoundaryType::Int.into()
+        };
+        let mut arguments = mailbox.transition_words().to_vec();
         if let Some((action, cursor)) = self.cursor {
             arguments.extend([action, context.owner_id() as i64, cursor]);
         }
@@ -64,6 +75,7 @@ impl NativeImageBackend for TypedIoEpochBackend {
     fn fork_box(&self) -> Result<Box<dyn NativeImageBackend>, String> {
         Ok(Box::new(Self {
             cursor: self.cursor,
+            refined: self.refined,
         }))
     }
 }
@@ -96,14 +108,15 @@ pub(super) fn typed_io_epoch_boundary(image_identity: &str, digest: u8) -> PureN
 
 #[test]
 fn external_wakes_cannot_skip_mailbox_selection() {
-    for cursor in [
-        None,
-        Some((RECEIVE_NEXT_ID, 0)),
-        Some((RECEIVE_INSPECT, 1)),
-        Some((RECEIVE_ACCEPT, 1)),
+    for (cursor, refined) in [
+        (None, false),
+        (None, true),
+        (Some((RECEIVE_NEXT_ID, 0)), false),
+        (Some((RECEIVE_INSPECT, 1)), false),
+        (Some((RECEIVE_ACCEPT, 1)), false),
     ] {
         let mut image = typed_io_epoch_boundary("typed-mailbox", 13);
-        image.backend = Some(Box::new(TypedIoEpochBackend { cursor }));
+        image.backend = Some(Box::new(TypedIoEpochBackend { cursor, refined }));
         let mut shard = PureNativeExecutionShard::with_boundary(image);
         let (owner, execution) = shard.begin_call("local.TypedIo.wait", &[]).unwrap();
         let PureNativeExecution::Suspended(receive) = execution else {
@@ -111,15 +124,15 @@ fn external_wakes_cannot_skip_mailbox_selection() {
         };
         let wait = shard.io_wait(owner, &receive).unwrap();
         let result = shard.resume_io_call(owner, *receive, wait.wake(ReplValue::Int(42)));
-        if cursor.is_none() {
+        if cursor.is_none() && !refined {
             assert!(matches!(
                 result.unwrap(),
                 PureNativeExecution::Complete(ReplValue::Bool(true))
             ));
             shard.finish_completed_call(owner).unwrap();
         } else {
-            let error =
-                result.expect_err("an external value must not stand in for a mailbox cursor");
+            let error = result
+                .expect_err("an external value must not stand in for typed mailbox selection");
             assert!(error.contains("pure_native_io.mailbox"), "{error}");
         }
         assert!(shard.actors().processes().get(owner).is_none());

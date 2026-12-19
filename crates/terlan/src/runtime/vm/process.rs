@@ -90,7 +90,7 @@ pub(crate) struct VmMessage {
     pub(crate) sender: VmProcessId,
     pub(crate) payload: ReplValue,
     /// Exact native boundary identity for typed AOT mailbox traffic.
-    pub(crate) boundary_type: Option<crate::runtime::native_image::TvmBoundaryType>,
+    pub(crate) mailbox_type: Option<crate::runtime::native_image::MailboxType>,
     /// Opaque receiver-owned graph token retained without public materialization.
     pub(crate) managed_fragment: Option<VmManagedMailboxToken>,
     pub(crate) accounted_bytes: usize,
@@ -113,7 +113,7 @@ pub(crate) struct VmManagedMailboxToken {
 /// Payload, ownership, accounting, and priority admitted to one mailbox.
 struct VmMessageDelivery {
     payload: ReplValue,
-    boundary_type: Option<crate::runtime::native_image::TvmBoundaryType>,
+    mailbox_type: Option<crate::runtime::native_image::MailboxType>,
     managed_fragment: Option<VmManagedMailboxToken>,
     accounted_bytes: usize,
     priority: VmMessagePriority,
@@ -679,7 +679,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload,
-                boundary_type: None,
+                mailbox_type: None,
                 managed_fragment: None,
                 accounted_bytes: 0,
                 priority: VmMessagePriority::Ordinary,
@@ -703,7 +703,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload,
-                boundary_type: None,
+                mailbox_type: None,
                 managed_fragment: None,
                 accounted_bytes: 0,
                 priority: VmMessagePriority::Priority,
@@ -748,7 +748,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload,
-                boundary_type: None,
+                mailbox_type: None,
                 managed_fragment: None,
                 accounted_bytes,
                 priority: VmMessagePriority::Ordinary,
@@ -772,7 +772,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload,
-                boundary_type: None,
+                mailbox_type: None,
                 managed_fragment: None,
                 accounted_bytes,
                 priority: VmMessagePriority::Priority,
@@ -786,7 +786,7 @@ impl VmProcessTable {
         sender: VmProcessId,
         recipient: VmProcessId,
         payload: ReplValue,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
         accounted_bytes: usize,
     ) -> Result<u64, String> {
         self.validate_send(sender, recipient)?;
@@ -795,7 +795,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload,
-                boundary_type: Some(boundary_type),
+                mailbox_type: Some(mailbox_type),
                 managed_fragment: None,
                 accounted_bytes,
                 priority: VmMessagePriority::Ordinary,
@@ -809,7 +809,7 @@ impl VmProcessTable {
         sender: VmProcessId,
         recipient: VmProcessId,
         fragment: VmManagedMailboxToken,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
         accounted_bytes: usize,
     ) -> Result<u64, String> {
         self.validate_send(sender, recipient)?;
@@ -818,7 +818,7 @@ impl VmProcessTable {
             recipient,
             VmMessageDelivery {
                 payload: ReplValue::Unit,
-                boundary_type: Some(boundary_type),
+                mailbox_type: Some(mailbox_type),
                 managed_fragment: Some(fragment),
                 accounted_bytes,
                 priority: VmMessagePriority::Ordinary,
@@ -848,7 +848,7 @@ impl VmProcessTable {
     ) -> Result<u64, String> {
         let VmMessageDelivery {
             payload,
-            boundary_type,
+            mailbox_type,
             managed_fragment,
             accounted_bytes,
             priority,
@@ -862,7 +862,7 @@ impl VmProcessTable {
                     publication_sequence: 0,
                     sender,
                     payload,
-                    boundary_type,
+                    mailbox_type,
                     managed_fragment,
                     accounted_bytes,
                     priority,

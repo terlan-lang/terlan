@@ -96,13 +96,6 @@ pub terlan_format(paths: List[String]): Bool ->
 pub version_metadata(paths: List[String]): Bool ->
     affected(paths, ".terlan-hook/version-metadata", "").
 
-proof_evidence_input(paths: List[String]): Bool ->
-    affected(paths, "proofs/lean/artifacts/", "")
-        or affected(paths, "proofs/lean/ci/lean-proof-artifacts.tsv", "")
-        or affected(paths, "proofs/lean/gaps/", "")
-        or affected(paths, "std/NATIVE_BOUNDARY_SECURITY.tsv", "")
-        or affected(paths, "std/summaries/", ".native_boundary.json").
-
 selected(condition: Bool, name: String, lanes: List[String]): List[String] ->
     if {
         condition -> [name | lanes];
@@ -649,12 +642,6 @@ native_construction_path(path: String): Bool ->
         or path == "crates/terlan/src/compiler/native_ir/source_constructor_test.rs"
         or path == "crates/terlan/src/compiler/native_ir/structured_case/lowering.rs".
 
-native_construction(paths: List[String]): Bool ->
-    case paths {
-        [] -> false;
-        [path | rest] -> native_construction_path(path) or native_construction(rest)
-    }.
-
 single_native_construction(paths: List[String]): Bool ->
     single_native_construction_after(paths, false).
 
@@ -691,13 +678,13 @@ non_native_compiler(paths: List[String]): Bool ->
  */
 pub vm_contracts(paths: List[String]): Bool ->
     native_lowering(paths)
-        or affected(paths, "crates/terlan/src/runtime/native_image/managed/", "")
-        or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper", "")
-        or affected(
-            paths,
-            "crates/terlan/src/runtime/vm/pure_native/direct_backend/managed_values",
-            "",
-        ).
+        or affected(paths, "crates/terlan/src/compiler/typeck/", ".rs")
+        or affected(paths, "crates/terlan/src/runtime/native_image/", ".rs")
+        or affected(paths, "crates/terlan/src/runtime/vm/", ".rs")
+        or affected(paths, "crates/terlan/src/runtime/vm.rs", "")
+        or affected(paths, "tests/language/Vm", "Test.terl")
+        or affected(paths, "tests/types/", "Test.terl")
+        or affected(paths, "std/vm/", ".terl").
 
 /**
  * Native lowering must execute the foundational core source contracts. Rust

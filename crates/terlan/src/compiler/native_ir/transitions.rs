@@ -80,10 +80,9 @@ pub(super) fn process_transition(
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessReceiveAtom) => {
             typed_receive_transition(call, NativeType::Atom)
         }
-        CoreIntrinsicId::VmProcessSendMessage(value_type) => typed_send_transition_as(
+        CoreIntrinsicId::VmProcessSendMessage(value_type) => typed_send_transition(
             call,
             native_type(Some(value_type), &value_type.contract_text())?,
-            value_type,
         ),
         CoreIntrinsicId::VmProcessReceiveMessage(value_type) => typed_receive_transition(
             call,
@@ -492,36 +491,92 @@ fn capability_collection_argument(
     }
 }
 
-/// Lowers one exact typed mailbox send into its fixed transition frame.
+/// Keep the physical layout for transport, even when multiple source
+/// contracts use that layout (e.g. Iterator[T] and List[T]).
+fn mailbox_metadata(
+    call: &crate::terlan_typeck::CoreIntrinsicCall,
+    native_type: NativeType,
+) -> Option<Vec<CoreExpr>> {
+    use crate::runtime::native_image::{managed::SemanticTypeId, MailboxType};
+    let storage = native_type.boundary_type();
+    let mailbox = match &call.id {
+        CoreIntrinsicId::VmProcessSendMessage(value)
+        | CoreIntrinsicId::VmProcessReceiveMessage(value) => match mailbox_contract(value) {
+            Some(contract) => {
+                let id = SemanticTypeId::from_canonical(&contract).ok()?;
+                if matches!(native_type, NativeType::ManagedRef(layout) if layout == id) {
+                    MailboxType::from(storage)
+                } else {
+                    MailboxType::for_source(storage, id)?
+                }
+            }
+            None => MailboxType::from(storage),
+        },
+        _ => MailboxType::from(storage),
+    };
+    Some(
+        mailbox
+            .transition_words()
+            .into_iter()
+            .map(CoreExpr::Int)
+            .collect(),
+    )
+}
+
+/// Only the built-in scalar protocols are identified by their carrier alone.
+fn mailbox_contract(value: &CoreType) -> Option<String> {
+    use super::standard_abi;
+    let canonical = match value {
+        CoreType::Int
+        | CoreType::Float
+        | CoreType::Bool
+        | CoreType::String
+        | CoreType::Binary
+        | CoreType::Atom => return None,
+        CoreType::Named(name)
+            if standard_abi::bytes(name) || standard_abi::binary(name) || name == "Unit" =>
+        {
+            return None
+        }
+        CoreType::Union(variants) => CoreType::Union(super::structured_case::canonical_atom_union(
+            variants.clone(),
+        )),
+        CoreType::Apply { constructor, args }
+            if standard_abi::process_handle(constructor) || standard_abi::message(constructor) =>
+        {
+            CoreType::Apply {
+                constructor: constructor
+                    .rsplit('.')
+                    .next()
+                    .expect("constructor")
+                    .to_owned(),
+                args: args.clone(),
+            }
+        }
+        CoreType::Named(name) if standard_abi::process_scalar(name) => {
+            CoreType::Named(name.rsplit('.').next().expect("name").to_owned())
+        }
+        _ => return Some(super::expression::managed_semantic_contract(value)),
+    };
+    Some(super::expression::managed_semantic_contract(&canonical))
+}
+
+/// Send the checked payload using the same metadata as every receive mode.
 fn typed_send_transition(
     call: &crate::terlan_typeck::CoreIntrinsicCall,
     native_type: NativeType,
 ) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
-    if call.args.len() != 2 {
+    let [recipient, value] = call.args.as_slice() else {
         return None;
-    }
-    let mut arguments = vec![call.args[0].clone()];
-    arguments.extend(typed_transition_metadata(native_type));
-    arguments.push(call.args[1].clone());
-    Some((NativeTransitionOperation::SendTyped, arguments, None))
-}
-
-/// Lowers a typed mailbox send while retaining the concrete source payload
-/// type as a checked representation-preserving cast. Generic record lowering
-/// uses that target to emit the exact monomorphized managed identity.
-fn typed_send_transition_as(
-    call: &crate::terlan_typeck::CoreIntrinsicCall,
-    native_type: NativeType,
-    value_type: &crate::terlan_typeck::CoreType,
-) -> Option<(NativeTransitionOperation, Vec<CoreExpr>, Option<NativeType>)> {
-    if call.args.len() != 2 {
-        return None;
-    }
-    let mut arguments = vec![call.args[0].clone()];
-    arguments.extend(typed_transition_metadata(native_type));
-    arguments.push(CoreExpr::Cast {
-        expr: Box::new(call.args[1].clone()),
-        target_type: value_type.clone(),
+    };
+    let mut arguments = vec![recipient.clone()];
+    arguments.extend(mailbox_metadata(call, native_type)?);
+    arguments.push(match &call.id {
+        CoreIntrinsicId::VmProcessSendMessage(value_type) => CoreExpr::Cast {
+            expr: Box::new(value.clone()),
+            target_type: value_type.clone(),
+        },
+        _ => value.clone(),
     });
     Some((NativeTransitionOperation::SendTyped, arguments, None))
 }
@@ -541,7 +596,7 @@ fn typed_receive_transition(
             "accept_message" => (RECEIVE_ACCEPT, native_type),
             _ => return None,
         };
-        let mut words = typed_transition_metadata(native_type);
+        let mut words = mailbox_metadata(call, native_type)?;
         words.extend([CoreExpr::Int(mode), actor.clone(), cursor.clone()]);
         return Some((
             NativeTransitionOperation::ReceiveSelected,
@@ -549,13 +604,14 @@ fn typed_receive_transition(
             Some(result),
         ));
     }
-    call.args.is_empty().then(|| {
-        (
-            NativeTransitionOperation::ReceiveTyped,
-            typed_transition_metadata(native_type),
-            Some(native_type),
-        )
-    })
+    if !call.args.is_empty() {
+        return None;
+    }
+    Some((
+        NativeTransitionOperation::ReceiveTyped,
+        mailbox_metadata(call, native_type)?,
+        Some(native_type),
+    ))
 }
 
 /// Encodes one exact native type as scalar CoreIR transition arguments.

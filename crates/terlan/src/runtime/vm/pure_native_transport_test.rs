@@ -37,7 +37,7 @@ impl NativeImageBackend for TypedMailboxBackend {
             owner_id,
             continuation_id: 901,
             operation: TvmTransitionOperation::Send,
-            arguments: vec![owner_id as i64, tag, low, high, 37],
+            arguments: vec![owner_id as i64, tag, low, high, 0, 0, 37],
             values: Vec::new(),
         })
     }
@@ -57,7 +57,9 @@ impl NativeImageBackend for TypedMailboxBackend {
                 owner_id,
                 continuation_id: 907,
                 operation: TvmTransitionOperation::Receive,
-                arguments: TvmBoundaryType::String.transition_words().to_vec(),
+                arguments: crate::runtime::native_image::MailboxType::from(TvmBoundaryType::String)
+                    .transition_words()
+                    .to_vec(),
                 values: Vec::new(),
             }),
             907 if values == [41] => Ok(TvmControlFrame::Success {
@@ -328,6 +330,8 @@ impl NativeImageBackend for ManagedMailboxBackend {
                 tag,
                 low,
                 high,
+                0,
+                0,
                 i64::from_ne_bytes(pair.encoded_abi_word().to_ne_bytes()),
             ],
             values: Vec::new(),
@@ -349,7 +353,9 @@ impl NativeImageBackend for ManagedMailboxBackend {
                 owner_id,
                 continuation_id: 919,
                 operation: TvmTransitionOperation::Receive,
-                arguments: self.boundary_type().transition_words().to_vec(),
+                arguments: crate::runtime::native_image::MailboxType::from(self.boundary_type())
+                    .transition_words()
+                    .to_vec(),
                 values: Vec::new(),
             }),
             919 if values.len() == 1 => Ok(TvmControlFrame::Success {

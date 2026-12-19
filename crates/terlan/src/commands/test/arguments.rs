@@ -31,6 +31,24 @@ pub(super) struct TestArgs {
 }
 
 impl TestArgs {
+    /// Explicit filters own the denominator. Otherwise each project owns
+    /// its source roots and standalone runs own all selected input paths.
+    pub(super) fn coverage_roots(
+        &self,
+        project: Option<&super::execution::TestProjectContext>,
+    ) -> Vec<PathBuf> {
+        if !self.coverage_sources.is_empty() {
+            return self.coverage_sources.clone();
+        }
+        if let Some(context) = project {
+            return context.coverage_source_roots.clone();
+        }
+        std::iter::once(&self.path)
+            .chain(&self.additional_paths)
+            .map(PathBuf::from)
+            .collect()
+    }
+
     /// Source filters select the coverage denominator. Every coverage run
     /// must keep the actual callable entries visible to the VM.
     pub(super) fn image_options(&self, incremental: bool) -> TestImageOptions {

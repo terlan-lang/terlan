@@ -324,9 +324,13 @@ impl PureNativeBoundary {
         } else {
             None
         };
+        use crate::runtime::native_image::mailbox_type::{
+            MailboxType, SELECT_WORDS, SEND_WORDS, TYPE_WORDS,
+        };
         let typed_transition = matches!(
             (&operation, arguments.len()),
-            (TvmTransitionOperation::Send, 5) | (TvmTransitionOperation::Receive, 3 | 6)
+            (TvmTransitionOperation::Send, SEND_WORDS)
+                | (TvmTransitionOperation::Receive, TYPE_WORDS | SELECT_WORDS)
         );
         let resident_recipient = matches!(
             operation,
@@ -345,7 +349,7 @@ impl PureNativeBoundary {
         } else if typed_transition {
             match operation {
                 TvmTransitionOperation::Send => {
-                    let boundary_type = TvmBoundaryType::from_transition_words(&arguments[1..4])?;
+                    let mailbox_type = MailboxType::decode(&arguments[1..=TYPE_WORDS])?;
                     let recipient = u64::try_from(arguments[0]).map_err(|_| {
                         "error[pure_native_transition_arguments]: Send recipient must be a positive process identity".to_string()
                     })?;
@@ -356,8 +360,8 @@ impl PureNativeBoundary {
                     if let Some(fragment) = backend.copy_transition_value(
                         context,
                         recipient,
-                        &boundary_type,
-                        arguments[4],
+                        mailbox_type.storage(),
+                        arguments[SEND_WORDS - 1],
                     )? {
                         let rollback = fragment;
                         if let Err(error) = actors.service_native_send_managed(
@@ -366,7 +370,7 @@ impl PureNativeBoundary {
                             continuation_id,
                             recipient,
                             fragment,
-                            boundary_type,
+                            mailbox_type,
                         ) {
                             backend.rollback_transition_value(context, rollback)?;
                             return Err(error);
@@ -374,8 +378,8 @@ impl PureNativeBoundary {
                     } else {
                         let payload = backend.decode_transition_value(
                             context,
-                            &boundary_type,
-                            arguments[4],
+                            mailbox_type.storage(),
+                            arguments[SEND_WORDS - 1],
                         )?;
                         actors.service_native_send_typed(
                             owner_id,
@@ -383,7 +387,7 @@ impl PureNativeBoundary {
                             continuation_id,
                             recipient,
                             payload,
-                            boundary_type,
+                            mailbox_type,
                         )?;
                     }
                     Some(Vec::new())
@@ -395,19 +399,23 @@ impl PureNativeBoundary {
                     })?;
                     let receive = TypedReceive::decode(arguments)?;
                     receive.check_owner(owner_id)?;
-                    let boundary_type = receive.payload;
+                    let mailbox_type = receive.payload;
                     let mut received_fragment = None;
                     let received = actors.service_native_receive_typed_message(
                         owner_id,
                         request_id,
                         continuation_id,
-                        &boundary_type,
+                        &mailbox_type,
                         receive.action,
                         |message| {
                             if !matches!(receive.action, ReceiveAction::Inspect(_)) {
                                 received_fragment = message.managed_fragment;
                             }
-                            backend.encode_transition_message(context, &boundary_type, message)
+                            backend.encode_transition_message(
+                                context,
+                                mailbox_type.storage(),
+                                message,
+                            )
                         },
                     )?;
                     if received.is_some() {

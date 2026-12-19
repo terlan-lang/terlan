@@ -1,7 +1,9 @@
 //! Scheduler transition argument validation.
 
 use crate::runtime::native_image::control::TvmTransitionOperation;
-use crate::runtime::native_image::TvmBoundaryType;
+use crate::runtime::native_image::mailbox_type::{
+    MailboxType, SELECT_WORDS, SEND_WORDS, TYPE_WORDS,
+};
 
 use super::validate_capability_arguments;
 
@@ -27,24 +29,24 @@ pub(crate) fn validate_transition_arguments(
             "error[pure_native_transition_arguments]: Yield transition must not carry operation arguments"
                 .to_string(),
         ),
-        TvmTransitionOperation::Send if !matches!(arguments.len(), 2 | 5) => Err(format!(
-            "error[pure_native_transition_arguments]: Send transition requires 2 scalar or 5 typed arguments, received {} arguments",
+        TvmTransitionOperation::Send if !matches!(arguments.len(), 2 | SEND_WORDS) => Err(format!(
+            "error[pure_native_transition_arguments]: Send transition requires 2 scalar or {SEND_WORDS} typed arguments, received {} arguments",
             arguments.len()
         )),
         TvmTransitionOperation::Send if arguments[0] <= 0 => Err(
             "error[pure_native_transition_arguments]: Send recipient must be a positive process identity"
                 .to_string(),
         ),
-        TvmTransitionOperation::Send if arguments.len() == 5 => {
-            Ok(TvmBoundaryType::from_transition_words(&arguments[1..4]).map(|_| ())?)
+        TvmTransitionOperation::Send if arguments.len() == SEND_WORDS => {
+            MailboxType::decode(&arguments[1..=TYPE_WORDS]).map(|_| ())
         }
         TvmTransitionOperation::Send => Ok(()),
         TvmTransitionOperation::Receive if arguments.is_empty() => Ok(()),
-        TvmTransitionOperation::Receive if matches!(arguments.len(), 3 | 6) => {
+        TvmTransitionOperation::Receive if matches!(arguments.len(), TYPE_WORDS | SELECT_WORDS) => {
             crate::runtime::vm::process::receive::TypedReceive::decode(arguments).map(|_| ())
         }
         TvmTransitionOperation::Receive => Err(format!(
-            "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, 3 typed or 6 selective arguments, received {} arguments",
+            "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, {TYPE_WORDS} typed or {SELECT_WORDS} selective arguments, received {} arguments",
             arguments.len()
         )),
         TvmTransitionOperation::Spawn | TvmTransitionOperation::SpawnDetached if arguments.len() != 1 => Err(format!(

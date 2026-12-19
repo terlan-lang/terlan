@@ -660,6 +660,7 @@ vm_contract_modules=(
   BitString Bytes Cluster DistributedState DistributedStorage Fault ModelSync
   PersistentActor Process Scheduler Task Timeout
 )
+vm_source_tests=(tests/language/Vm*Test.terl tests/types/*Test.terl)
 run_vm_contracts_lane() {
   local module elapsed started=$SECONDS
   local command=(test) coverage=()
@@ -671,6 +672,16 @@ run_vm_contracts_lane() {
   echo 'pre-commit: early VM source contracts'
   "$terlc" --cache-dir "$CARGO_TARGET_DIR/terlan-cache/vm-contracts" \
     "${command[@]}" --coverage "${coverage[@]}" --coverage-threshold 100
+  # These programs exercise the full compiler, including mailbox transfers.
+  # Name every source so pruning an uncalled helper still costs coverage.
+  local source cache="$CARGO_TARGET_DIR/terlan-cache/vm-source-tests"
+  coverage=()
+  for source in "${vm_source_tests[@]}"; do
+    coverage+=(--coverage-source "$source")
+  done
+  "$terlc" --cache-dir "$cache" test "${vm_source_tests[@]}"
+  "$terlc" --cache-dir "$cache" test "${vm_source_tests[@]}" \
+    --coverage "${coverage[@]}" --coverage-threshold 100
   elapsed=$((SECONDS - started))
   echo "pre-commit: VM source contracts finished in ${elapsed}s"
   if (( elapsed > 60 )); then
@@ -1075,6 +1086,7 @@ if lane_has vm-contracts; then
     printf 'std/vm/%s.terl\nstd/vm/%sTest.terl\n' "$module" "$module" \
       >> "$prechecked_terlan"
   done
+  printf '%s\n' "${vm_source_tests[@]}" >> "$prechecked_terlan"
   remaining_plan="${plan%.plan}.without-vm-contracts.plan"
   grep -Fvx 'vm-contracts' "$plan" > "$remaining_plan" || true
   mv "$remaining_plan" "$plan"

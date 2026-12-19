@@ -324,7 +324,7 @@ fn native_transition_argument_contract_rejects_malformed_send_before_parking() {
     assert_eq!(
         validate_transition_arguments(&TvmTransitionOperation::Send, &[7])
             .expect_err("missing payload must fail"),
-        "error[pure_native_transition_arguments]: Send transition requires 2 scalar or 5 typed arguments, received 1 arguments"
+        "error[pure_native_transition_arguments]: Send transition requires 2 scalar or 7 typed arguments, received 1 arguments"
     );
     assert_eq!(
         validate_transition_arguments(&TvmTransitionOperation::Send, &[0, 11])
@@ -343,7 +343,7 @@ fn native_transition_argument_contract_rejects_malformed_receive_before_parking(
     assert_eq!(
         validate_transition_arguments(&TvmTransitionOperation::Receive, &[1])
             .expect_err("Receive arguments must fail"),
-        "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, 3 typed or 6 selective arguments, received 1 arguments"
+        "error[pure_native_transition_arguments]: Receive transition requires 0 scalar, 5 typed or 8 selective arguments, received 1 arguments"
     );
 }
 
@@ -473,7 +473,7 @@ fn selective_receive_rejects_invalid_cursors_and_foreign_mailboxes() {
     use crate::runtime::vm::process::receive::TypedReceive;
 
     let [tag, lo, hi] = TvmBoundaryType::String.transition_words();
-    let frame = |mode, actor, id| [tag, lo, hi, mode, actor, id];
+    let frame = |mode, actor, id| [tag, lo, hi, 17, 19, mode, actor, id];
     let cursor = TypedReceive::decode(&frame(RECEIVE_NEXT_ID, 9, 0)).unwrap();
     assert!(cursor.check_owner(9).is_ok());
     assert!(cursor.check_owner(8).is_err());
@@ -499,7 +499,7 @@ fn selective_receive_keeps_the_lease_and_accounting_until_commit() {
 
     let mut actors = VmActorRuntime::default();
     let owner = actors.spawn_root(VmProcessSource::new("native.Test", "scan", 0));
-    let ty = TvmBoundaryType::Int;
+    let ty = crate::runtime::native_image::MailboxType::from(TvmBoundaryType::Int);
     let first = actors
         .send_typed(owner, owner, ReplValue::Int(1), ty.clone())
         .unwrap();

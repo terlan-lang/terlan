@@ -2,7 +2,8 @@
 use super::{VmMessage, VmMessagePriority, VmProcess};
 use crate::runtime::native_image::{
     control::{RECEIVE_ACCEPT, RECEIVE_INSPECT, RECEIVE_NEXT_ID},
-    TvmBoundaryType,
+    mailbox_type::TYPE_WORDS,
+    MailboxType, TvmBoundaryType,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,16 +16,19 @@ pub(crate) enum ReceiveAction {
 
 /// Checked transition metadata shared by continuation admission and execution.
 pub(crate) struct TypedReceive {
-    pub(crate) payload: TvmBoundaryType,
+    pub(crate) payload: MailboxType,
     pub(crate) action: ReceiveAction,
     owner: Option<u64>,
 }
 
 impl TypedReceive {
     pub(crate) fn decode(words: &[i64]) -> Result<Self, String> {
-        let (owner, action) = match words {
-            [_, _, _] => (None, ReceiveAction::First),
-            [_, _, _, mode, owner, id] if *owner > 0 => {
+        let (metadata, selector) = words
+            .split_at_checked(TYPE_WORDS)
+            .ok_or("error[pure_native_transition_arguments]: missing mailbox type")?;
+        let (owner, action) = match selector {
+            [] => (None, ReceiveAction::First),
+            [mode, owner, id] if *owner > 0 => {
                 let action = match *mode {
                     RECEIVE_NEXT_ID if *id >= 0 => ReceiveAction::Next(*id as u64),
                     RECEIVE_INSPECT if *id > 0 => ReceiveAction::Inspect(*id as u64),
@@ -45,7 +49,7 @@ impl TypedReceive {
             }
         };
         Ok(Self {
-            payload: TvmBoundaryType::from_transition_words(&words[..3])?,
+            payload: MailboxType::decode(metadata)?,
             owner,
             action,
         })
@@ -54,7 +58,7 @@ impl TypedReceive {
     pub(crate) fn result(self) -> TvmBoundaryType {
         match self.action {
             ReceiveAction::Next(_) => TvmBoundaryType::Int,
-            _ => self.payload,
+            _ => self.payload.storage().clone(),
         }
     }
 

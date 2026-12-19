@@ -1,7 +1,7 @@
 //! Typed external wakeups for parked direct-native continuations.
 
 use crate::runtime::native_image::control::TvmTransitionOperation;
-use crate::runtime::native_image::TvmBoundaryType;
+use crate::runtime::native_image::{MailboxType, TvmBoundaryType};
 use crate::runtime::vm::execution_shard_protocol::{VmExecutionShardId, VmShardEpoch};
 use crate::runtime::vm::process::receive::{ReceiveAction, TypedReceive};
 use crate::runtime::vm::process::VmProcessId;
@@ -25,7 +25,7 @@ pub(crate) struct PureNativeIoWait {
     /// Cursor operations must resume against the owning actor's mailbox.
     action: ReceiveAction,
     /// Exact value type accepted from the completed VM I/O operation.
-    boundary_type: TvmBoundaryType,
+    boundary_type: MailboxType,
 }
 
 impl PureNativeIoWait {
@@ -67,9 +67,9 @@ impl PureNativeIoWait {
     /// An external value cannot stand in for a message ID, inspection or
     /// removal, even when the payload and cursor have identical native types.
     pub(crate) fn require_external_receive(&self) -> Result<(), String> {
-        if self.action != ReceiveAction::First {
+        if self.action != ReceiveAction::First || self.boundary_type.is_refined() {
             return Err(
-                "error[pure_native_io.mailbox]: selective receive requires the actor mailbox"
+                "error[pure_native_io.mailbox]: selective or refined receive requires the actor mailbox"
                     .into(),
             );
         }
@@ -78,7 +78,7 @@ impl PureNativeIoWait {
 
     /// Returns the runtime value type accepted by this wait.
     pub(crate) fn boundary_type(&self) -> &TvmBoundaryType {
-        &self.boundary_type
+        self.boundary_type.storage()
     }
 
     /// Returns the exact admitted generation authorized to accept completion.

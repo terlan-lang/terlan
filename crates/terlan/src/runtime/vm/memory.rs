@@ -357,7 +357,7 @@ impl VmMemoryAccountant {
         sender: VmProcessId,
         recipient: VmProcessId,
         payload: ReplValue,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
     ) -> Result<VmAccountedMessageSend, String> {
         processes.validate_send(sender, recipient)?;
         let logical_bytes = logical_value_bytes(&payload).map_err(|error| error.to_string())?;
@@ -372,7 +372,7 @@ impl VmMemoryAccountant {
             sender,
             recipient,
             payload,
-            boundary_type,
+            mailbox_type,
             logical_bytes,
         )?;
         Ok(VmAccountedMessageSend {
@@ -392,7 +392,7 @@ impl VmMemoryAccountant {
         sender: VmProcessId,
         recipient: VmProcessId,
         fragment: super::process::VmManagedMailboxToken,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
     ) -> Result<VmAccountedMessageSend, String> {
         processes.validate_send(sender, recipient)?;
         if fragment.sender() != sender.as_u64() || fragment.receiver() != recipient.as_u64() {
@@ -413,7 +413,7 @@ impl VmMemoryAccountant {
             sender,
             recipient,
             fragment,
-            boundary_type,
+            mailbox_type,
             logical_bytes,
         )?;
         Ok(VmAccountedMessageSend {

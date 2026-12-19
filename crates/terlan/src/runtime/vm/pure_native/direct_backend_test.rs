@@ -118,8 +118,8 @@ fn execution_runtime_interleaves_owner_scoped_continuations() {
 
 #[test]
 fn typed_transition_statuses_preserve_operation_metadata_and_capture_words() {
-    let send =
-        frame_from_status(1, 2, 22, 41, vec![7, 5, 0, 0, 101, 103]).expect("typed send frame");
+    let send = frame_from_status(1, 2, 37, 41, vec![7, 5, 0, 0, 71, 72, 101, 103])
+        .expect("typed send frame");
     assert_eq!(
         send,
         TvmControlFrame::Transition {
@@ -127,11 +127,12 @@ fn typed_transition_statuses_preserve_operation_metadata_and_capture_words() {
             owner_id: 2,
             continuation_id: 41,
             operation: TvmTransitionOperation::Send,
-            arguments: vec![7, 5, 0, 0, 101],
+            arguments: vec![7, 5, 0, 0, 71, 72, 101],
             values: vec![103],
         }
     );
-    let receive = frame_from_status(3, 4, 23, 43, vec![5, 0, 0, 107]).expect("typed receive frame");
+    let receive =
+        frame_from_status(3, 4, 38, 43, vec![5, 0, 0, 71, 72, 107]).expect("typed receive frame");
     assert_eq!(
         receive,
         TvmControlFrame::Transition {
@@ -139,7 +140,7 @@ fn typed_transition_statuses_preserve_operation_metadata_and_capture_words() {
             owner_id: 4,
             continuation_id: 43,
             operation: TvmTransitionOperation::Receive,
-            arguments: vec![5, 0, 0],
+            arguments: vec![5, 0, 0, 71, 72],
             values: vec![107],
         }
     );
@@ -248,7 +249,8 @@ fn typed_receive_continuation_requires_its_exact_managed_result_type() {
     };
     let injected = transition_injected_type(
         &TvmTransitionOperation::Receive,
-        &TvmBoundaryType::String.transition_words(),
+        &crate::runtime::native_image::MailboxType::from(TvmBoundaryType::String)
+            .transition_words(),
     )
     .expect("typed receive metadata");
     let (result, captures) = split_continuation_types(injected.as_ref(), &continuation)

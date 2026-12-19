@@ -579,14 +579,14 @@ impl VmActorRuntime {
         sender: VmProcessId,
         recipient: VmProcessId,
         payload: ReplValue,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
     ) -> Result<u64, String> {
         let accounted = self.memory.send_typed_value_message(
             &mut self.processes,
             sender,
             recipient,
             payload,
-            boundary_type,
+            mailbox_type,
         )?;
         self.finish_actor_send(sender, recipient, accounted)
     }
@@ -597,14 +597,14 @@ impl VmActorRuntime {
         sender: VmProcessId,
         recipient: VmProcessId,
         fragment: super::process::VmManagedMailboxToken,
-        boundary_type: crate::runtime::native_image::TvmBoundaryType,
+        mailbox_type: crate::runtime::native_image::MailboxType,
     ) -> Result<u64, String> {
         let accounted = self.memory.send_typed_managed_message(
             &mut self.processes,
             sender,
             recipient,
             fragment,
-            boundary_type,
+            mailbox_type,
         )?;
         self.finish_actor_send(sender, recipient, accounted)
     }
