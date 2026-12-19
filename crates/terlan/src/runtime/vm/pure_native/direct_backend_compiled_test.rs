@@ -42,24 +42,12 @@ impl Fixture {
                 include_str!("../../../../tests/fixtures/direct_scalar_calls.terl"),
             ),
             (
-                "direct_non_tail_calls",
-                include_str!("../../../../tests/fixtures/direct_non_tail_calls.terl"),
-            ),
-            (
                 "direct_multi_stage_calls",
                 include_str!("../../../../tests/fixtures/direct_multi_stage_calls.terl"),
             ),
             (
-                "direct_condition_expr",
-                include_str!("../../../../tests/fixtures/direct_condition_expr.terl"),
-            ),
-            (
                 "direct_conditions",
                 include_str!("../../../../tests/fixtures/direct_conditions.terl"),
-            ),
-            (
-                "direct_tail_calls",
-                include_str!("../../../../tests/fixtures/direct_tail_calls.terl"),
             ),
         ] {
             let header = format!("module {module}.\n\nimport std.vm.Process.\n");

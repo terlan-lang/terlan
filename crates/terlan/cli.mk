@@ -19,6 +19,7 @@ endif
 TERLAN_BENCHMARK := $(TERLAN_PREBUILT_BINARY) terlan-benchmark validation-union --
 EXACT_CARGO_TEST ?= bash scripts/run_exact_cargo_test.sh
 TERLC_EXACT_TEST := $(EXACT_CARGO_TEST) -p terlan --lib
+POSTGRES_EXACT_TEST = bash scripts/with_postgres_tools.sh $(EXACT_CARGO_TEST) --locked -p terlan --lib --no-default-features --features native-codegen,postgres-libpq
 TERLAN_TEST_WORKSPACE_ROOT ?= target/test-workspaces
 BROWSER_PACKAGE_PREFLIGHT_DIR ?= $(TERLAN_TEST_WORKSPACE_ROOT)/browser-package-preflight
 STATIC_PROFILE_PREFLIGHT_DIR ?= $(TERLAN_TEST_WORKSPACE_ROOT)/static-profile-preflight
@@ -593,10 +594,10 @@ native-boundary-postgres-docker-check:
 	$(CARGO) test -p terlan-libpq --all-targets
 	$(RUST_TEST) -p terlan --lib \
 		commands::bind::c_abi_binding_generator::c_abi_binding_generator_test::
-	$(TERLC_EXACT_TEST) \
+	$(POSTGRES_EXACT_TEST) \
 		runtime::vm::postgres::libpq_worker::libpq_docker_gate_test::libpq_docker_gate_validates_success_failure_cancellation_and_cleanup \
 		-- --ignored --exact
-	$(TERLC_EXACT_TEST) \
+	$(POSTGRES_EXACT_TEST) \
 		commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres \
 		-- --ignored --exact
 

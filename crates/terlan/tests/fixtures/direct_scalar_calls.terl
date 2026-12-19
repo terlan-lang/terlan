@@ -25,3 +25,251 @@ pub yielded_add(value: Int): Int ->
 pub yielded_bool(flag: Bool): Bool ->
     Process.yield_now();
     flag.
+
+pub non_tail_yielding(flag: Bool): Int ->
+    branch_yield(flag) + 1.
+
+pub non_tail_yielding_offset(flag: Bool, offset: Int): Int ->
+    branch_yield(flag) + offset.
+
+pub non_tail_nested(flag: Bool): Int ->
+    (branch_yield(flag) + 1) * 2.
+
+pub non_tail_negated(flag: Bool): Int ->
+    -branch_yield(flag).
+
+pub non_tail_call_argument(flag: Bool): Int ->
+    add(branch_yield(flag), 1).
+
+pub non_tail_second_call_argument(divisor: Int, flag: Bool): Int ->
+    add(1 div divisor, branch_yield(flag)).
+
+pub non_tail_let(flag: Bool): Int ->
+    let value = branch_yield(flag);
+    value + 2.
+
+pub non_tail_later_let(divisor: Int, flag: Bool): Int ->
+    let checked = 1 div divisor;
+    let value = branch_yield(flag);
+    checked + value.
+
+pub non_tail_local_capture(flag: Bool, value: Int, offset: Int): Int ->
+    branch_yield_local(flag, value) + offset.
+
+pub non_tail_bool(flag: Bool): Bool ->
+    not yielded_bool(flag).
+
+pub non_tail_condition(flag: Bool): Int ->
+    if {
+        yielded_bool(flag) -> 70;
+        _ -> 71
+    }.
+
+pub non_tail_checked_argument(divisor: Int): Int ->
+    branch_yield(1 div divisor > 0) + 3.
+
+pub non_tail_branch(which: Bool, flag: Bool): Int ->
+    if {
+        which -> branch_yield(flag) + 4;
+        _ -> 5
+    }.
+
+pub tail_composed_call(flag: Bool): Int ->
+    non_tail_yielding(flag).
+
+pub non_tail_eager_right(divisor: Int, flag: Bool): Int ->
+    1 div divisor + branch_yield(flag).
+
+pub non_tail_two_calls(first: Bool, second: Bool): Int ->
+    branch_yield(first) + branch_yield(second).
+
+pub call_then_direct_yield(flag: Bool, value: Int): Int ->
+    branch_yield(flag) + (Process.yield_now();
+    value).
+
+pub direct_yield_then_call(value: Int, flag: Bool): Int ->
+    (Process.yield_now();
+    value) + branch_yield(flag).
+
+pub non_tail_eight_calls(
+    a: Bool,
+    b: Bool,
+    c: Bool,
+    d: Bool,
+    e: Bool,
+    f: Bool,
+    g: Bool,
+    h: Bool,
+): Int ->
+    add(
+        branch_yield(a),
+        add(
+            branch_yield(b),
+            add(
+                branch_yield(c),
+                add(
+                    branch_yield(d),
+                    add(
+                        branch_yield(e),
+                        add(branch_yield(f), add(branch_yield(g), branch_yield(h))),
+                    ),
+                ),
+            ),
+        ),
+    ).
+
+pub yield_only(): Unit ->
+    Process.yield_now().
+
+pub unit_identity(value: Unit): Unit ->
+    value.
+
+pub yield_unit_capture(value: Unit): Unit ->
+    Process.yield_now();
+    value.
+
+pub yield_unit_then_int(value: Int): Int ->
+    let ignored = yield_only();
+    value + 1.
+
+pub tail_yield_only(): Unit ->
+    yield_only().
+
+pub two_unit_effects(value: Int): Int ->
+    let first = yield_only();
+    let second = yield_only();
+    value.
+
+pub eight_unit_effects(value: Int): Int ->
+    let first = yield_only();
+    let second = yield_only();
+    let third = yield_only();
+    let fourth = yield_only();
+    let fifth = yield_only();
+    let sixth = yield_only();
+    let seventh = yield_only();
+    let eighth = yield_only();
+    value.
+
+pub yield_comparison_condition(value: Int): Int ->
+    if {
+        (Process.yield_now();
+        value) > 10 -> 51;
+        _ -> 52
+    }.
+
+pub yield_not_condition(flag: Bool): Int ->
+    if {
+        not (Process.yield_now();
+        flag) -> 53;
+        _ -> 54
+    }.
+
+pub yield_and_rhs(left: Bool, right: Bool): Int ->
+    if {
+        left
+            and (Process.yield_now();
+            right) -> 55;
+        _ -> 56
+    }.
+
+pub yield_or_rhs(left: Bool, right: Bool): Int ->
+    if {
+        left
+            or (Process.yield_now();
+            right) -> 57;
+        _ -> 58
+    }.
+
+pub yield_and_rhs_only(left: Bool, right: Bool): Int ->
+    if {
+        left
+            and (Process.yield_now();
+            right) -> 59
+    }.
+
+pub yield_and_rhs_then_body(left: Bool, right: Bool): Int ->
+    if {
+        left
+            and (Process.yield_now();
+            right) -> (Process.yield_now(); 60);
+        _ -> 61
+    }.
+
+pub yield_or_rhs_then_body(left: Bool, right: Bool): Int ->
+    if {
+        left
+            or (Process.yield_now();
+            right) -> (Process.yield_now(); 74);
+        _ -> 75
+    }.
+
+pub yield_nested_and_rhs(first: Bool, second: Bool, third: Bool): Int ->
+    if {
+        first
+            and (second
+                and (Process.yield_now();
+                third)) -> 62;
+        _ -> 63
+    }.
+
+pub checked_before_yield_rhs(divisor: Int, flag: Bool): Int ->
+    if {
+        1 div divisor > 0
+            and (Process.yield_now();
+            flag) -> 64;
+        _ -> 65
+    }.
+
+pub yield_eager_right_condition(divisor: Int, value: Int): Int ->
+    if {
+        1 div divisor > (Process.yield_now();
+        value) -> 68;
+        _ -> 69
+    }.
+
+pub yield_eager_value(divisor: Int, value: Int): Int ->
+    1 div divisor + (Process.yield_now();
+    value).
+
+pub yield_unary_value(value: Int): Int ->
+    -(Process.yield_now();
+    value).
+
+pub yield_second_call_argument(divisor: Int, value: Int): Int ->
+    add(1 div divisor, (Process.yield_now(); value)).
+
+pub yield_first_call_argument(value: Int, divisor: Int): Int ->
+    add((Process.yield_now(); value), 1 div divisor).
+
+pub call_yielding(flag: Bool): Int ->
+    branch_yield(flag).
+
+pub tail_yielding_local(flag: Bool, value: Int): Int ->
+    branch_yield_local(flag, value).
+
+pub tail_yielding_branch(which: Bool, flag: Bool): Int ->
+    if {
+        which -> branch_yield(flag);
+        _ -> yielded_add(41)
+    }.
+
+pub tail_yielding_chain(flag: Bool): Int ->
+    call_yielding(flag).
+
+pub tail_yielding_bool(flag: Bool): Bool ->
+    yielded_bool(flag).
+
+pub tail_yielding_prefix(flag: Bool, value: Int): Int ->
+    if {
+        flag -> let next = value + 1;
+        yielded_add(next);
+        _ -> value
+    }.
+
+pub tail_yielding_checked(flag: Bool, divisor: Int): Int ->
+    if {
+        flag -> let checked = 1 div divisor;
+        yielded_add(checked);
+        _ -> 7
+    }.

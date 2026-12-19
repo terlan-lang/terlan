@@ -5,12 +5,8 @@ fn native_aot_wraps_terminal_non_tail_calls_in_caller_continuations() {
     // The private compiled backend checks exact callee/caller capture shapes,
     // continuation identities, suspension counts, and invalid resume authority.
     program::assert_program(
-        "direct_non_tail_calls",
-        include_str!("../fixtures/direct_non_tail_calls.terl"),
-        &[(
-            "direct_scalar_calls",
-            include_str!("../fixtures/direct_scalar_calls.terl"),
-        )],
+        "direct_scalar_calls",
+        include_str!("../fixtures/direct_scalar_calls.terl"),
         &[
             "branch_yield(true) == 41",
             "non_tail_yielding(false) == 8",

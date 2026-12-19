@@ -18,10 +18,12 @@ struct PackageVersions {
 }.
 
 pub struct Duplicate {
+
     /**
      * Crate name present at multiple resolved versions.
      */
     name: String,
+
     /**
      * Versions selected for the duplicated crate.
      */
@@ -29,26 +31,32 @@ pub struct Duplicate {
 }.
 
 pub struct DependencyFeature {
+
     /**
      * Dependency crate name.
      */
     name: String,
+
     /**
      * Whether this dependency enables its default features.
      */
     default_features: Bool,
+
     /**
      * Explicit features enabled on the dependency.
      */
     features: List[String],
+
     /**
      * Cargo dependency kind, such as normal, build, or dev.
      */
     kind: String,
+
     /**
      * Whether Cargo declares the dependency optional.
      */
     optional: Bool,
+
     /**
      * Whether Cargo resolves this dependency from an external registry or
      * source instead of a repository-local path.
@@ -57,10 +65,12 @@ pub struct DependencyFeature {
 }.
 
 pub struct PackageFanout {
+
     /**
      * Package whose enabled dependencies are reported.
      */
     name: String,
+
     /**
      * Dependencies and feature selections contributing to this package.
      */
@@ -76,30 +86,37 @@ struct State {
 }.
 
 pub struct CargoAnalysis {
+
     /**
      * Whether Cargo dependency analysis completed successfully.
      */
     valid: Bool,
+
     /**
      * Resolved packages and their dependency relationships.
      */
     nodes: List[GraphNode],
+
     /**
      * Integration test targets discovered in Cargo metadata.
      */
     integration_targets: List[String],
+
     /**
      * Number of direct dependencies in the analyzed package.
      */
     direct_dependency_count: Int,
+
     /**
      * Crates resolved at multiple versions.
      */
     duplicates: List[Duplicate],
+
     /**
      * Dependency feature selections grouped by package.
      */
     feature_fanout: List[PackageFanout],
+
     /**
      * Diagnostic explaining a Cargo dependency analysis failure.
      */

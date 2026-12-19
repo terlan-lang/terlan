@@ -89,8 +89,8 @@ std-package-coverage-100-check: shape-implications-check
 
 .PHONY: stdlib-postgres-worker-check
 # Checks the standard library Postgres source worker
-stdlib-postgres-worker-check: | terlan-compiler-bootstrap
-	bash scripts/check_postgres_source_worker.sh
+stdlib-postgres-worker-check:
+	bash scripts/with_postgres_tools.sh bash scripts/check_postgres_source_worker.sh
 
 .PHONY: stdlib-postgres-server-check
 # Checks the standard library Postgres server resumes protocol and generated owners

@@ -7,7 +7,8 @@ use crate::runtime::vm::postgres::{VmPostgresDecodedValue, VmPostgresTransaction
 use crate::runtime::vm::postgres_command::VmPostgresCommandClient;
 use crate::terlan_native::postgres;
 
-const POSTGRES_COMMAND_PACKAGE_REV: &str = "4204dff8bc255513899faddaddd7edc2bda0adbb";
+const TEST_ADAPTER: &str =
+    include_str!("../../../../../tests/fixtures/db_adapter/src/live_adapter/Commands.terl");
 
 const LIVE_POSTGRES_SKIP_MESSAGE: &str =
     "skipping live Postgres migration lifecycle: TERLAN_TEST_POSTGRES_URL is not configured";
@@ -312,16 +313,20 @@ fn type_check_live_sql_contract(
     )
 }
 
-fn write_live_migration_evidence(evidence: &LiveMigrationEvidence) {
+fn fingerprint(content: &[u8]) -> String {
     use sha2::Digest;
-    let digest = sha2::Sha256::digest(crate::validation::sql_verifier::POSTGRES_TEST_VERIFIER);
-    let verifier_fingerprint = format!(
+    let digest = sha2::Sha256::digest(content);
+    format!(
         "sha256:{}",
         digest
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>()
-    );
+    )
+}
+
+fn write_live_migration_evidence(evidence: &LiveMigrationEvidence) {
+    let verifier_fingerprint = fingerprint(crate::validation::sql_verifier::POSTGRES_TEST_VERIFIER);
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
@@ -331,8 +336,8 @@ fn write_live_migration_evidence(evidence: &LiveMigrationEvidence) {
     let parent = path.parent().expect("live evidence path parent");
     fs::create_dir_all(parent).expect("create live migration evidence directory");
     let report = serde_json::json!({
-        "schema": "terlan.vm-db-migration-live-evidence.v2",
-        "package_command_revision": POSTGRES_COMMAND_PACKAGE_REV,
+        "schema": "terlan.vm-db-migration-live-evidence.v3",
+        "adapter_source_sha256": fingerprint(TEST_ADAPTER.as_bytes()),
         "package_adapter_required": true,
         "package_verifier_abi": "sql_analyze",
         "package_verifier_fingerprint": verifier_fingerprint,
@@ -435,57 +440,36 @@ fn prepare_package_project(root: &Path) {
         "module live_probe.Probe.\npub name(): String -> \"live database fixture\".\n",
     )
     .expect("write non-web source");
-    fs::write(root.join("terlan.toml"), format!(
-        "[package]\nname = \"live_probe\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n[dependencies]\nterlan-postgres = {{ git = \"https://github.com/terlan-lang/terlan-postgres.git\", rev = \"{POSTGRES_COMMAND_PACKAGE_REV}\" }}\n"))
-        .expect("write package-selected project manifest");
-    terlan_migrations::initialize_adapter(root, "postgres.Commands")
-        .expect("initialize package runner");
-    let local = workspace_root()
-        .parent()
-        .expect("workspace parent")
-        .join("terlan-postgres");
-    let cache = std::env::var_os("TERLAN_PACKAGE_CACHE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join(".terlan/packages"));
-    let cached = cache.join("git").join(POSTGRES_COMMAND_PACKAGE_REV);
-    if local.join(".git").exists() && !cached.exists() {
-        fs::create_dir_all(cached.parent().unwrap()).expect("create package cache");
-        assert!(std::process::Command::new("git")
-            .args(["clone", "--quiet", "--no-checkout", "--no-local"])
-            .arg(&local)
-            .arg(&cached)
-            .status()
-            .expect("seed local package")
-            .success());
-        assert!(std::process::Command::new("git")
-            .arg("-C")
-            .arg(&cached)
-            .args([
-                "checkout",
-                "--quiet",
-                "--detach",
-                POSTGRES_COMMAND_PACKAGE_REV
-            ])
-            .status()
-            .expect("checkout pinned package")
-            .success());
-        assert!(std::process::Command::new("git")
-            .arg("-C")
-            .arg(&cached)
-            .args([
-                "remote",
-                "set-url",
-                "origin",
-                "https://github.com/terlan-lang/terlan-postgres.git"
-            ])
-            .status()
-            .expect("set package origin")
-            .success());
-    }
-    assert!(std::process::Command::new(compiler_executable())
-        .args(["package", "fetch"])
-        .arg(root)
-        .status()
-        .expect("resolve pinned package")
-        .success());
+    fs::write(
+        root.join("terlan.toml"),
+        r#"[package]
+name = "live_probe"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+[dependencies]
+live_adapter = { path = "adapter" }
+"#,
+    )
+    .expect("write project manifest");
+
+    // Exercise package resolution without consulting a sibling checkout, Git or a shared cache.
+    let adapter = root.join("adapter");
+    fs::create_dir_all(adapter.join("src/live_adapter")).expect("create test adapter");
+    fs::write(
+        adapter.join("terlan.toml"),
+        r#"[package]
+name = "live_adapter"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .expect("write adapter manifest");
+    fs::write(adapter.join("src/live_adapter/Commands.terl"), TEST_ADAPTER)
+        .expect("write test adapter");
+    terlan_migrations::initialize_adapter(root, "live_adapter.Commands")
+        .expect("initialize application migration runner");
 }

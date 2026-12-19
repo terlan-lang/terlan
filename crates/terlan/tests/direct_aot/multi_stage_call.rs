@@ -7,7 +7,6 @@ fn native_aot_wraps_bounded_linear_multi_stage_callees() {
     program::assert_program(
         "direct_multi_stage_calls",
         include_str!("../fixtures/direct_multi_stage_calls.terl"),
-        &[],
         &[
             "yielded_add_twice(1) == 3",
             "non_tail_multi_stage() == 4",

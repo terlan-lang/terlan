@@ -2218,7 +2218,7 @@ db-package-tools:
 
 # Checks the VM database migration command against a live Postgres
 vm-db-migration-command-check: vm-dev-dependency-orchestration-check db-command-check cli-build db-package-tools
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact --nocapture
+	$(POSTGRES_EXACT_TEST) commands::db::live_test::run_db_migration_and_snapshot_lifecycle_against_docker_postgres -- --ignored --exact --nocapture
 	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan --lib --features validation-union vm_db_migration_command
 	$(TERLAN_QUALITY) vm-db-migration-command
 	test -s target/quality/vm-db-migration-report.json

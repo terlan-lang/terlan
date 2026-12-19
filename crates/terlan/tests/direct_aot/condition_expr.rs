@@ -5,12 +5,8 @@ fn native_aot_composes_non_linear_scalar_conditions_in_evaluation_order() {
     // The same source is admitted by the private compiled boundary, which
     // asserts ordered captures, exact suspension counts, and resume authority.
     program::assert_program(
-        "direct_condition_expr",
-        include_str!("../fixtures/direct_condition_expr.terl"),
-        &[(
-            "direct_scalar_calls",
-            include_str!("../fixtures/direct_scalar_calls.terl"),
-        )],
+        "direct_scalar_calls",
+        include_str!("../fixtures/direct_scalar_calls.terl"),
         &[
             "yield_comparison_condition(11) == 51",
             "yield_comparison_condition(10) == 52",

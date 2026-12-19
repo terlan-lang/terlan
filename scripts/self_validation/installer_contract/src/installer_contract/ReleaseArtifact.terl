@@ -7,30 +7,37 @@ import std.core.Option.{None, Some}.
 import std.core.{Option, String}.
 
 pub struct Platform {
+
     /**
      * Operating system targeted by this release artifact.
      */
     operating_system: String,
+
     /**
      * Processor architecture targeted by this release artifact.
      */
     architecture: String,
+
     /**
      * Published release archive filename.
      */
     artifact: String,
+
     /**
      * Compiler executable filename.
      */
     compiler: String,
+
     /**
      * Virtual machine executable filename.
      */
     vm: String,
+
     /**
      * Native worker executable filename.
      */
     native_worker: String,
+
     /**
      * Language server executable filename.
      */

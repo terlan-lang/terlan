@@ -13,7 +13,6 @@ use crate::aot_fixture_directory as fixture_directory;
 pub(super) fn assert_program(
     module: &str,
     fixture: &str,
-    support: &[(&str, &str)],
     checks: &[&str],
     failures: &[(&str, &str)],
 ) {
@@ -26,10 +25,6 @@ pub(super) fn assert_program(
     let source = root.join(format!("{module}.terl"));
     let output = root.join("build");
     let mut program = fixture.to_owned();
-    for (module, source) in support {
-        let header = format!("module {module}.\n\nimport std.vm.Process.\n");
-        program.push_str(source.strip_prefix(&header).expect("shared fixture header"));
-    }
     program.push_str("\npub contract(): Bool ->\n    ");
     program.push_str(&checks.join("\n        and "));
     program.push_str(".\n");

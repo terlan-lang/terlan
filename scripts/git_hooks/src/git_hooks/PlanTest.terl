@@ -258,6 +258,16 @@ pub specialized_integration_tests_require_their_owning_environment(): Bool ->
         ].
 
 @test
+pub migration_adapter_edits_run_the_live_owner_once(): Bool ->
+    let adapter = "tests/fixtures/db_adapter/src/live_adapter/Commands.terl";
+    let wrapper = "scripts/with_postgres_tools.sh";
+    let owner = "crates/terlan/src/commands/db/live_test.rs";
+    let expected = ["specialized-rust-test:crates/terlan/src/commands/db/live_test.rs"];
+    Plan.prefixed_specialized_rust_tests([adapter]) == expected
+        and Plan.prefixed_specialized_rust_tests([wrapper]) == expected
+        and Plan.prefixed_specialized_rust_tests([owner, wrapper, adapter]) == expected.
+
+@test
 pub ordinary_docs_avoid_artifact_workloads(): Bool ->
     Plan.preflight_lanes(["README.md"]) == []
         and not Plan.artifact_budget(["README.md"])

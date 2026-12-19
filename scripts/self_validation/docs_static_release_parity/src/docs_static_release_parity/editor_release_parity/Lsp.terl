@@ -16,6 +16,7 @@ import std.system.Process.
 import std.system.Process.{EnvironmentEntry, FramedExchange}.
 
 pub struct LspSummary {
+
     /**
      * Hover result categories covered by the language server smoke check.
      */

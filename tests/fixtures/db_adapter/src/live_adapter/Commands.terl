@@ -1,0 +1,169 @@
+/**
+ * Local test adapter for the CLI migration protocol. The live probe owns
+ * only live_users and its own history table in a disposable database.
+ */
+module live_adapter.Commands.
+
+import std.collections.List.
+import std.core.Option.Some.
+import std.core.Result.{Err, Ok}.
+import std.core.{Error, Result, String, Unit}.
+import std.data.Json.
+import std.db.Postgres.{Connection, batch_execute, connect, execute, query_one, transaction}.
+import std.io.Console.eprintln.
+import std.system.{Arguments, Environment, Process}.
+
+type ProbeError.
+
+read_json(db: Connection, sql: String): Result[Json, Error] ->
+    when {
+        Ok(Some(row)) <- db.query_one(sql, [])
+    } else {
+        Err(reason) -> Err(reason);
+        _ -> Err(Error(ProbeError, "Missing probe result"))
+    };
+    row.json("document").
+
+catalog(db: Connection): Result[Json, Error] ->
+    read_json(
+        db,
+        "SELECT jsonb_build_object('databaseProduct', 'PostgreSQL', 'enums', '[]'::jsonb, " + "'relations', jsonb_build_array(jsonb_build_object('schema', table_schema, 'name', table_name, " + "'kind', 'table', 'constraints', (SELECT jsonb_agg(jsonb_build_object('name', conname, " + "'kind', contype, 'definition', pg_get_constraintdef(oid)) ORDER BY conname) " + "FROM pg_constraint WHERE conrelid = 'public.live_users'::regclass), " + "'indexes', (SELECT jsonb_agg(jsonb_build_object('name', indexname, 'definition', indexdef) " + "ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'live_users'), " + "'columns', jsonb_agg(jsonb_build_object('name', column_name, 'ordinal', ordinal_position, " + "'dataType', data_type, 'userTypeSchema', udt_schema, 'userTypeName', udt_name, " + "'nullable', is_nullable = 'YES', 'default', column_default, 'identity', is_identity = 'YES', " + "'identityGeneration', identity_generation, 'generated', is_generated = 'ALWAYS', " + "'generationExpression', generation_expression) ORDER BY ordinal_position)))) AS document " + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'live_users' " + "GROUP BY table_schema, table_name",
+    ).
+
+invoke(tool: String, args: List[String], input: Json): Result[String, Error] ->
+    case Process.command(tool)
+        .with_arguments(args)
+        .with_stdin(input.to_string())
+        .with_timeout_ms(60_000)
+        .run() {
+        Err(reason) -> Err(Error(ProbeError, reason.message));
+        Ok(output) ->
+            if {
+                output.status == 0 -> Ok(output.stdout);
+                _ -> Err(Error(ProbeError, output.stderr))
+            }
+    }.
+
+apply_plan(db: Connection, plan: Json, index: Int, count: Int): Result[Unit, Error] ->
+    if {
+        index == count -> Ok(Unit);
+        _ -> when {
+            Ok(entry) <- plan.at(index);
+            Ok(value) <- entry.get("up_sql");
+            Ok(sql) <- value.as_string();
+            Ok(version) <- entry.get("version");
+            Ok(name) <- entry.get("name");
+            Ok(checksum) <- entry.get("checksum")
+        } else {
+            _ -> Err(Error(ProbeError, "Invalid migration entry"))
+        };
+        when {
+            Ok(_) <- db.batch_execute(sql);
+            Ok(1) <-
+                db
+                    .execute(
+                        "INSERT INTO live_probe_history(version, name, checksum) VALUES ($1, $2, $3)",
+                        [version, name, checksum],
+                    )
+        } else {
+            Err(reason) -> Err(reason);
+            _ -> Err(Error(ProbeError, "Missing migration history row"))
+        };
+        apply_plan(db, plan, index + 1, count)
+    }.
+
+migrate(db: Connection, action: String, directory: String, tool: String): Result[Unit, Error] ->
+    when {
+        Ok(Some(row)) <- db.query_one("SELECT pg_try_advisory_xact_lock(1413829196, 1296648018) AS acquired", []);
+        Ok(true) <- row.bool("acquired")
+    } else {
+        Err(reason) -> Err(reason);
+        _ -> Err(Error(ProbeError, "db.migration.lock_conflict"))
+    };
+    let setup =
+        if {
+            action == "rebuild"
+                and Arguments.get(2) == Some("true")
+                and Arguments.get(3) == Some("true") -> db.batch_execute("DROP TABLE IF EXISTS public.live_probe_history, public.live_users");
+            action == "rebuild" -> Err(Error(ProbeError, "Expected confirmed development rebuild"));
+            _ -> Ok(Unit)
+        };
+    when {
+        Ok(_) <- setup;
+        Ok(_) <-
+            db
+                .batch_execute(
+                    "CREATE TABLE IF NOT EXISTS live_probe_history (version text PRIMARY KEY, name text, checksum text, applied_at timestamptz DEFAULT now())",
+                );
+        Ok(history) <-
+            read_json(
+                db,
+                "SELECT coalesce(jsonb_agg(jsonb_build_object('version', version, 'name', name, 'checksum', checksum, " + "'applied_at', to_char(applied_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')) ORDER BY version), '[]'::jsonb) AS document FROM live_probe_history",
+            )
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    if {
+        action == "snapshot" -> when {
+            Some(output) <- Arguments.get(2)
+        } else {
+            _ -> Err(Error(ProbeError, "Missing snapshot output"))
+        };
+        let args = ["snapshot", directory, "--capture", "-", "--output", output];
+        let options =
+            if {
+                Arguments.get(3) == Some("true") -> args.concat(["--check"]);
+                _ -> args
+            };
+        when {
+            Ok(schema) <- catalog(db);
+            Ok(_) <-
+                invoke(
+                    tool,
+                    options,
+                    Json.encode(
+                        {schema: "terlan.schema-capture.v1", catalog: schema, history: history},
+                    ),
+                )
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        Ok(Unit);
+        action == "status" -> when {
+            Ok(_) <- invoke(tool, ["status", directory, "--history", "-"], history)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        Ok(Unit);
+        action == "apply" or action == "rebuild" -> when {
+            Ok(source) <- invoke(tool, ["plan", directory, "--history", "-"], history)
+        } else {
+            Err(reason) -> Err(reason)
+        };
+        when {
+            Ok(doc) <- Json.parse(source);
+            Ok(pending) <- doc.get("pending");
+            Ok(count) <- pending.length()
+        } else {
+            _ -> Err(Error(ProbeError, "Invalid migration plan"))
+        };
+        apply_plan(db, pending, 0, count);
+        _ -> Err(Error(ProbeError, "Unexpected command"))
+    }.
+
+pub run(): Bool ->
+    when {
+        Some(url) <- Environment.get("TERLAN_DATABASE_URL");
+        Some(tool) <- Environment.get("TERLAN_MIGRATIONS");
+        Some(action) <- Arguments.get(0);
+        Some(directory) <- Arguments.get(1);
+        Ok(pool) <- connect({url: url})
+    } else {
+        _ -> false
+    };
+    case transaction[Unit](pool, (db) -> migrate(db, action, directory, tool)) {
+        Ok(_) -> true;
+        Err(reason) ->
+            let _printed = eprintln(reason.message);
+            false
+    }.

@@ -15,10 +15,12 @@ import std.io.File.{read_text}.
  * Exact installed editor evidence retained in the release report.
  */
 pub struct EditorSummary {
+
     /**
      * Version reported by the editor extension.
      */
     version: String,
+
     /**
      * Command identifiers contributed by the editor extension.
      */
@@ -32,6 +34,7 @@ pub struct EditorSummary {
  * Exact installed Tree-sitter evidence retained in the release report.
  */
 pub struct TreeSummary {
+
     /**
      * Version declared by the editor source tree.
      */

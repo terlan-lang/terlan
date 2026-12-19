@@ -7,7 +7,6 @@ fn native_aot_composes_suspending_conditions_with_enclosing_control_flow() {
     program::assert_program(
         "direct_conditions",
         include_str!("../fixtures/direct_conditions.terl"),
-        &[],
         &[
             "yield_condition(true) == 31",
             "yield_condition(false) == 32",

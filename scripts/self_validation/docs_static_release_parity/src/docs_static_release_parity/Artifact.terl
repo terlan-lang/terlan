@@ -14,22 +14,27 @@ import std.system.{Environment, Platform}.
  * Current-host release artifact and installed binary naming contract.
  */
 pub struct ReleasePlatform {
+
     /**
      * Operating system targeted by this release artifact.
      */
     operating_system: String,
+
     /**
      * Processor architecture targeted by this release artifact.
      */
     architecture: String,
+
     /**
      * Published release archive filename.
      */
     artifact_name: String,
+
     /**
      * Compiler executable filename within the release archive.
      */
     compiler_binary_name: String,
+
     /**
      * Language server executable filename within the release archive.
      */

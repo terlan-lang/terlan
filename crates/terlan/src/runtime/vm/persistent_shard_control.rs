@@ -105,7 +105,7 @@ fn publish_to(
         return Err(control_error("control path is not a directory"));
     }
     let sequence = NEXT_EVENT_SEQUENCE
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
             value.checked_add(1)
         })
         .map_err(|_| control_error("admission event sequence exhausted"))?;

@@ -11,6 +11,7 @@ import std.core.Option.{None, Some}.
 import std.core.{Int, Option, String}.
 
 pub struct Cycle {
+
     /**
      * Ordered dependency path forming the cycle.
      */
@@ -18,10 +19,12 @@ pub struct Cycle {
 }.
 
 pub struct BlastRadius {
+
     /**
      * Domain whose downstream dependencies are being measured.
      */
     domain: String,
+
     /**
      * Domains transitively depending on this domain.
      */

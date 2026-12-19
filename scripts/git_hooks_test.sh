@@ -271,7 +271,7 @@ esac
 CARGO
 printf '#!/usr/bin/env bash\nexit 0\n' > "$temporary/early-bindings/bin/make"
 printf 'exit 0\n' > "$temporary/early-bindings/scripts/build_artifact_bootstrap_test.sh"
-# Readability must check only changed Terlan files and fail before
+# Readability must check unchanged tracked Terlan files and fail before
 # release-profile work. The release build sentinel makes ordering observable.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
 #!/usr/bin/env bash
@@ -299,7 +299,9 @@ refresh_early_toolchain() {
 }
 mkdir -p "$temporary/early-bindings/std/core"
 printf 'module std.core.Int.\n' > "$temporary/early-bindings/std/core/Int.terl"
-printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt"
+git init --quiet --initial-branch=main "$temporary/early-bindings"
+git -C "$temporary/early-bindings" add std/core/Int.terl
+printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
 (
   cd "$temporary/early-bindings"
   bash "$(dirname "$driver")/git_hooks/compiler_input_key.sh" "$PWD" > cache/.terlan-compiler-input
@@ -313,6 +315,7 @@ printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt
     > "$temporary/early-readability.log" 2>&1 || status=$?
   test "$status" = 35
 )
+git -C "$temporary/early-bindings" rm --cached -q std/core/Int.terl
 # A broad formatter lane may be selected for a non-Terlan hook change. The
 # driver must not invoke lint or fmt with an empty path list.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
@@ -2436,7 +2439,7 @@ RESOLVER
   test "$(cat calls)" = actual::tests::
   grep -Fq -- '--features validation-union -- --list' inventory-calls
   grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq -- --list' inventory-calls
-  grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::' postgres-calls
+  grep -F 'scripts/with_postgres_tools.sh bash scripts/run_exact_cargo_test.sh' postgres-calls | grep -Fq -- '--no-default-features --features native-codegen,postgres-libpq commands::db::live_test::'
   grep -Fq -- 'libpq_docker_gate_test:: -- --include-ignored' postgres-calls
   grep -Fq -- '--bin terlan-multicore-tsan-harness --no-default-features --features multicore-tsan-harness multicore_tsan_harness_test::' postgres-calls
   grep -Fq -- 'typed_query::tests:: -- --include-ignored' postgres-calls

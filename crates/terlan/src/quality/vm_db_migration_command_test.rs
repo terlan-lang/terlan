@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::json;
 
 use super::{
-    parse_migration_filename, run_vm_db_migration_command, validate_report, LIVE_EVIDENCE_PATH,
-    MIGRATION_FIXTURES, SOURCE_CONTRACTS,
+    parse_migration_filename, run_vm_db_migration_command, sha256, validate_report, ADAPTER_SOURCE,
+    LIVE_EVIDENCE_PATH, MIGRATION_FIXTURES, SOURCE_CONTRACTS,
 };
 
 struct TestRepo {
@@ -50,11 +50,13 @@ impl TestRepo {
                 "-- +terlan Up\nSELECT 1;\n",
             )?;
         }
+        let adapter = "module live_adapter.Commands.\npub run(): Bool -> true.\n";
+        self.write(ADAPTER_SOURCE, adapter)?;
         self.write(
             LIVE_EVIDENCE_PATH,
             &serde_json::to_string_pretty(&json!({
-                "schema": "terlan.vm-db-migration-live-evidence.v2",
-                "package_command_revision": "a".repeat(40),
+                "schema": "terlan.vm-db-migration-live-evidence.v3",
+                "adapter_source_sha256": format!("sha256:{}", sha256(adapter.as_bytes())),
                 "package_adapter_required": true,
                 "migration_snapshot_id": format!("sha256:{}", "1".repeat(64)),
                 "schema_fingerprint": format!("sha256:{}", "2".repeat(64)),
@@ -379,5 +381,18 @@ fn gate_rejects_live_evidence_without_package_adapter() {
     repo.write(LIVE_EVIDENCE_PATH, &evidence.to_string())
         .unwrap();
     let error = run_vm_db_migration_command(repo.root()).expect_err("legacy execution must fail");
-    assert!(error.contains("required pinned package adapter"));
+    assert!(error.contains("required local adapter"));
+}
+
+#[test]
+fn gate_rejects_evidence_from_a_different_adapter() {
+    let repo = TestRepo::new("adapter-drift").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    repo.write(
+        ADAPTER_SOURCE,
+        "module live_adapter.Commands.\npub run(): Bool -> false.\n",
+    )
+    .expect("change adapter");
+    let error = run_vm_db_migration_command(repo.root()).expect_err("stale adapter evidence");
+    assert!(error.contains("required local adapter"));
 }

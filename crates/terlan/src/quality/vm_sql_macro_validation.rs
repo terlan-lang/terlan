@@ -137,7 +137,7 @@ fn validate_live_sql_evidence(evidence: &LiveSqlEvidence) -> Vec<String> {
         Some(&evidence.schema_fingerprint),
         Some(&evidence.migration_snapshot_id),
     );
-    if evidence.schema != "terlan.vm-db-migration-live-evidence.v2" {
+    if evidence.schema != "terlan.vm-db-migration-live-evidence.v3" {
         diagnostics.push(format!(
             "{LIVE_EVIDENCE_PATH}: unsupported evidence schema `{}`",
             evidence.schema

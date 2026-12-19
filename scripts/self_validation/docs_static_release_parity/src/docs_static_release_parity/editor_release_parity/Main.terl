@@ -23,6 +23,7 @@ import std.vm.Process.{exit_reason, fail}.
 struct Smoke {
     root: String,
     script: String,
+
     /**
      * Name identifying the editor smoke-check scenario.
      */

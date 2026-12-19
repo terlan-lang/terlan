@@ -256,7 +256,15 @@ pub specialized_rust_tests(paths: List[String]): List[String] ->
     }.
 
 pub prefixed_specialized_rust_tests(paths: List[String]): List[String] ->
-    prefix_specialized_rust_tests(specialized_rust_tests(paths)).
+    let owners = specialized_rust_tests(paths);
+    let live_test = "crates/terlan/src/commands/db/live_test.rs";
+    let touches_adapter =
+        affected(paths, "tests/fixtures/db_adapter/", "")
+            or affected(paths, "scripts/with_postgres_tools.sh", "");
+    if {
+        touches_adapter and not affected(owners, live_test, "") -> prefix_specialized_rust_tests([live_test | owners]);
+        _ -> prefix_specialized_rust_tests(owners)
+    }.
 
 prefix_specialized_rust_tests(values: List[String]): List[String] ->
     case values {

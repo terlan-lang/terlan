@@ -10,6 +10,7 @@ use crate::terlan_quality::QualityResult;
 
 const REPORT_PATH: &str = "target/quality/vm-db-migration-report.json";
 const LIVE_EVIDENCE_PATH: &str = "target/quality/vm-db-migration-live-evidence.json";
+const ADAPTER_SOURCE: &str = "tests/fixtures/db_adapter/src/live_adapter/Commands.terl";
 const FIXTURE_ROOT: &str = "crates/terlan/src/commands/db/testdata";
 const MIGRATION_FIXTURES: &[(&str, &str)] = &[
     ("20260619123000_create_live_users.sql", "committed"),
@@ -42,7 +43,7 @@ const SOURCE_CONTRACTS: &[(&str, &[&str])] = &[
             "run_schema_snapshot_lifecycle",
             "prove_failed_migration_is_atomic",
             "initialize_adapter",
-            "POSTGRES_COMMAND_PACKAGE_REV",
+            "TEST_ADAPTER",
         ],
     ),
     (
@@ -153,7 +154,7 @@ struct MigrationFixtureEvidence {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 struct LiveDatabaseEvidence {
     schema: String,
-    package_command_revision: String,
+    adapter_source_sha256: String,
     package_adapter_required: bool,
     migration_snapshot_id: String,
     schema_fingerprint: String,
@@ -201,7 +202,14 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
         &mut contract_hasher,
         &mut diagnostics,
     )?;
-    let live_evidence = load_live_database_evidence(root)?;
+    let adapter = read(root, ADAPTER_SOURCE)?;
+    record_input(
+        ADAPTER_SOURCE,
+        &adapter,
+        &mut input_digests,
+        &mut contract_hasher,
+    );
+    let live_evidence = load_live_database_evidence(root, &input_digests[ADAPTER_SOURCE])?;
     diagnostics.extend(validate_make_ownership(root)?);
     if !diagnostics.is_empty() {
         return Err(render_failure(&diagnostics));
@@ -242,7 +250,7 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
         "generated_at": null,
         "artifact_evidence": {
             "contract_fingerprint_sha256": contract_fingerprint,
-            "package_command_revision": live_evidence.package_command_revision,
+            "adapter_source_sha256": live_evidence.adapter_source_sha256,
             "package_adapter_required": live_evidence.package_adapter_required,
             "migration_evidence": migration_evidence,
             "schema_fingerprint": live_evidence.schema_fingerprint,
@@ -314,25 +322,21 @@ pub fn run_vm_db_migration_command(root: &Path) -> QualityResult<VmDbMigrationCo
     })
 }
 
-fn load_live_database_evidence(root: &Path) -> QualityResult<LiveDatabaseEvidence> {
+fn load_live_database_evidence(
+    root: &Path,
+    adapter_digest: &str,
+) -> QualityResult<LiveDatabaseEvidence> {
     let text = read(root, LIVE_EVIDENCE_PATH)?;
     let evidence = serde_json::from_str::<LiveDatabaseEvidence>(&text).map_err(|error| {
         format!("{LIVE_EVIDENCE_PATH}: malformed live database evidence: {error}")
     })?;
     let mut diagnostics = Vec::new();
-    if evidence.schema != "terlan.vm-db-migration-live-evidence.v2" {
+    if evidence.schema != "terlan.vm-db-migration-live-evidence.v3" {
         diagnostics.push("unsupported live evidence schema".to_string());
     }
-    if !evidence.package_adapter_required
-        || evidence.package_command_revision.len() != 40
-        || !evidence
-            .package_command_revision
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        diagnostics.push(
-            "live migration evidence must identify the required pinned package adapter".to_string(),
-        );
+    if !evidence.package_adapter_required || evidence.adapter_source_sha256 != adapter_digest {
+        diagnostics
+            .push("live migration evidence must match the required local adapter".to_string());
     }
     if evidence.migration_snapshot_id != evidence.replay_migration_snapshot_id {
         diagnostics.push("migration snapshot replay did not reproduce its identity".to_string());

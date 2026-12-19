@@ -300,26 +300,34 @@ if [[ "$owns_contracts" == true ]] && preflight_has grammar; then
     "$terlc" run scripts/ci/scripts/SyncSyntaxContractArtifacts.terls -- --check
 fi
 
-terlan_paths=()
-while IFS= read -r path; do
-  case "$path" in
-    compiler/self_host/*)
-      # Self-host development is validated by its explicit parallel targets,
-      # never by production commit or release admission.
-      ;;
-    tests/fixtures/*|docs/grammar/fixtures/*|tests/test_model/negative/*)
-      # Parser/phase and Rust fixture owners check these exact inputs, including
-      # malformed syntax. Keep style selection aligned with ci.TerlanStyle.
-      ;;
-    scripts/git_hooks/scripts/Plan.terls)
-      # This bootstrap planner is executed before this point and deliberately
-      # stays parseable by both the previous and candidate compiler syntax.
-      ;;
-    *.terl|*.terli|*.terls)
-      if [[ -f "$path" ]]; then terlan_paths+=("$path"); fi
-      ;;
-  esac
-done < "$cumulative_changes"
+# Hosted validation may start at the last green main revision, much earlier
+# than the local receipt. Formatting depends on the candidate compiler, so
+# both environments check the same tracked sources even for Rust-only edits.
+if [[ "$owns_contracts" == true ]]; then
+  style_inventory=$(mktemp "$CARGO_TARGET_DIR/.terlan-style.XXXXXXXX")
+  git ls-files -z -- '*.terl' '*.terli' '*.terls' > "$style_inventory"
+  terlan_paths=()
+  while IFS= read -r -d '' path; do
+    case "$path" in
+      compiler/self_host/*)
+        # Self-host development is validated by its explicit parallel targets,
+        # never by production commit or release admission.
+        ;;
+      tests/fixtures/*|docs/grammar/fixtures/*|tests/test_model/negative/*)
+        # Parser/phase and Rust fixture owners check these exact inputs, including
+        # malformed syntax. Keep style selection aligned with ci.TerlanStyle.
+        ;;
+      scripts/git_hooks/scripts/Plan.terls)
+        # This bootstrap planner is executed before this point and deliberately
+        # stays parseable by both the previous and candidate compiler syntax.
+        ;;
+      *.terl|*.terli|*.terls)
+        if [[ -f "$path" ]]; then terlan_paths+=("$path"); fi
+        ;;
+    esac
+  done < "$style_inventory"
+  unlink "$style_inventory"
+fi
 if [[ "$owns_contracts" == true ]] && (( ${#terlan_paths[@]} > 0 )); then
   echo 'pre-commit: cumulative Terlan readability canonicalization'
   "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
@@ -611,8 +619,12 @@ run_specialized_rust_test_owners() {
       if [[ "$profile" == union ]]; then
         run_compiler_heavy_rust_tests "$filter" || return $?
       elif [[ "$profile" == postgres ]]; then
-        # PostgreSQL owners mix protocol checks with isolated Docker tests.
-        bash scripts/run_exact_cargo_test.sh --locked -p terlan \
+        # The CLI migration test launches a compiler, VM, worker and planner.
+        local runner=(bash scripts/run_exact_cargo_test.sh)
+        if [[ "$filter" == commands::db::live_test::* ]]; then
+          runner=(bash scripts/with_postgres_tools.sh "${runner[@]}")
+        fi
+        "${runner[@]}" --locked -p terlan \
           "${target[@]}" "$filter" -- --include-ignored || return $?
       else
         bash scripts/run_exact_cargo_test.sh --locked -p terlan \
@@ -1104,6 +1116,14 @@ fi
 # Generated Rust reports and source-structure policy fail before any broad
 # Terlan compilation. Directly affected compiler and source ownership follows.
 if [[ "$hosted_terlan_scope" == contracts ]]; then exit 0; fi
+# Postgres transactions require the release driver and a live server.
+# Keep this package and its integration fixture under one coverage owner.
+if grep -Eq '^(std/db/Postgres(Test)?\.terl|tests/fixtures/postgres_worker/.*|scripts/(check_postgres_source_worker|with_postgres_tools)\.sh)$' "$changes"; then
+  case "$hosted_terlan_scope" in
+    complete|packages) bash scripts/with_postgres_tools.sh bash scripts/check_postgres_source_worker.sh ;;
+  esac
+  printf '%s\n' std/db/Postgres.terl std/db/PostgresTest.terl >> "$prechecked_terlan"
+fi
 if [[ "$hosted_terlan_scope" != policy ]] && lane_has terlan; then
   echo 'pre-commit: early terlan ownership and coverage'
   # Terlan tests may cross a capability boundary even when no Rust test lane

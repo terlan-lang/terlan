@@ -40,7 +40,7 @@ impl TestRepo {
         self.write(
             "target/quality/vm-db-migration-live-evidence.json",
             &serde_json::json!({
-                "schema": "terlan.vm-db-migration-live-evidence.v2",
+                "schema": "terlan.vm-db-migration-live-evidence.v3",
                 "package_verifier_abi": "sql_analyze",
                 "package_verifier_fingerprint": digest,
                 "migration_snapshot_id": digest,
