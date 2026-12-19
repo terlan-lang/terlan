@@ -256,7 +256,7 @@ fn rewrite_expr(
                         let mut body = witness.clone();
                         body.name = local.clone();
                         // The clone is executable code, not another impl.
-                        body.clear_method_dispatch();
+                        body.clear_receiver_dispatch();
                         generated.push(body);
                         local
                     };
@@ -444,11 +444,17 @@ fn rewrite_expr(
             }
             // The body depends on the instantiated signature and all type witnesses.
             // Different literals accepted by the same parameter share its body.
+            let default = templates.default_dispatch(template, cache.implementation.as_ref());
             let key = (
                 template.name.clone(),
                 parameters
                     .iter()
                     .map(|ty| specialization_contract(ty.clone(), templates))
+                    .chain(
+                        default
+                            .as_ref()
+                            .map(|(_, owner)| format!("implementation:{owner}")),
+                    )
                     .chain(template.generic_params.iter().map(|name| {
                         let ty = substitute(
                             &CoreType::Named(name.clone()),
@@ -472,7 +478,7 @@ fn rewrite_expr(
             let mut specialized = template.clone();
             specialized.name = name.clone();
             specialized.public = false;
-            specialized.clear_method_dispatch();
+            specialized.clear_receiver_dispatch();
             specialized.generic_params.clear();
             specialized.generic_bounds.clear();
             for (parameter, ty) in specialized.params.iter_mut().zip(parameters) {
@@ -489,7 +495,12 @@ fn rewrite_expr(
             specialized.return_type = result.contract_text();
             specialized.core_return_type = Some(result);
             substitute_function_types(&mut specialized, &template.generic_params, &substitution);
-            templates.bind_trait_instances(&mut specialized, template, &substitution);
+            templates.bind_trait_instances(
+                &mut specialized,
+                template,
+                &substitution,
+                default.as_ref(),
+            );
             generated.push(specialized);
             *function = name;
             type_args.clear();

@@ -205,6 +205,16 @@ fn invalid_contracts_stop_before_vm_execution() {
 
     for (body, expected, actual) in [
         (
+            "pub trait First[Item] extends Second[Item] { (value: Item) foo(): Int. }.\npub trait Second[Payload] extends First[Payload] { (value: Payload) bar(): Int. }.",
+            "cyclic inheritance",
+            "First",
+        ),
+        (
+            "pub trait Check[A] { (value: A) agrees(other: A): Bool. }.\npub trait Test[B] extends Check[B] { (value: B) valid(): Bool. }.\npub struct Reading { n: Int }.\npub impl Test for Reading { (value: Reading) agrees(other: String): Bool -> true. (value: Reading) valid(): Bool -> true. }.",
+            "method `agrees` parameter 2",
+            "Reading",
+        ),
+        (
             "pub trait Compare[T] { (value: T) before(other: T): Bool. }.\ninvalid[A: Compare, B: Compare](a: A, b: B): Bool -> a.before(b).",
             "Compare",
             "before",

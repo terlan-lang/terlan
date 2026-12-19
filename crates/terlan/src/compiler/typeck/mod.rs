@@ -695,6 +695,7 @@ mod core_expr_proof;
 pub(crate) mod core_interface;
 pub(crate) mod core_intrinsic_lowering;
 mod core_lowering;
+pub(crate) use core_lowering::trait_defaults::default_provider_symbol;
 mod core_pattern_lowering;
 mod core_proof;
 mod interface_contract;

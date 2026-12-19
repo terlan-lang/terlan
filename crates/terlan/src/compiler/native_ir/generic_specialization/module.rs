@@ -21,6 +21,7 @@ pub(super) fn specialize_core(
         .map(|function| function.name.as_str());
     let mut cache = Specializations::resume(history, earlier);
     let trace = crate::compiler_timings::native_enabled();
+    let declarations = core.functions.len();
     let mut cursor = 0usize;
     while cursor < core.functions.len() {
         if function_is_generic(&core.functions[cursor]) {
@@ -29,11 +30,20 @@ pub(super) fn specialize_core(
         }
         let started = Instant::now();
         cache.caller.clone_from(&core.functions[cursor].name);
+        cache
+            .implementation
+            .clone_from(&core.functions[cursor].trait_method);
         let specialization_count = cache.len();
         let mut generated = Vec::new();
         let key = pass
             .as_ref()
             .and_then(|pass| pass.input_key(&core.module, cursor, &core.functions[cursor]));
+        // A worklist copy carries its declaration witness until its own
+        // rewrite (including cache replay). It must never enter the next
+        // callable catalog as another implementation.
+        if cursor >= declarations {
+            core.functions[cursor].trait_method = None;
+        }
         if let (Some(pass), Some(key)) = (pass.as_deref_mut(), key.as_ref()) {
             if let Some(generated) = pass.restore(
                 key,
@@ -153,6 +163,7 @@ pub(super) struct Specializations {
     previous: usize,
     pub(super) reads: Option<BTreeMap<Key, String>>,
     caller: String,
+    pub(super) implementation: Option<crate::terlan_typeck::CoreTraitMethodIdentity>,
     history: GenericHistory,
 }
 

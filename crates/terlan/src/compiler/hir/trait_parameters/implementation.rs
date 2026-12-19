@@ -71,6 +71,48 @@ fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, Own
             }
         }
     }
+    // A child can consist entirely of inherited receivers. Project parent
+    // positions through the written arguments, never through binder spelling.
+    loop {
+        let before = owners.len();
+        for interface in interfaces.values() {
+            for (name, signature) in &interface.traits {
+                if signature.super_traits.is_empty()
+                    || signature.methods.values().any(|m| m.has_receiver)
+                {
+                    continue;
+                }
+                let key = public_type_path(&interface.module, name);
+                if owners.contains_key(&key) {
+                    continue;
+                }
+                let Some(receivers) = signature
+                    .super_traits
+                    .iter()
+                    .map(|reference| {
+                        let (head, args) = trait_application(reference)?;
+                        let parent = owners
+                            .get(head)
+                            .or_else(|| owners.get(&format!("{}.{head}", interface.module)))?;
+                        args.get(parent.index).copied()
+                    })
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    continue;
+                };
+                if let Some(owner) = Owner::from_receivers(
+                    &signature.type_params,
+                    receivers.into_iter().map(|ty| (ty, &[][..])),
+                ) {
+                    owners.insert(key, owner);
+                    owners.insert(format!("{}.{name}", interface.module), owner);
+                }
+            }
+        }
+        if before == owners.len() {
+            break;
+        }
+    }
     owners
 }
 
@@ -179,15 +221,22 @@ fn normalize_bounds(
     }
 }
 
-pub(super) fn declared_owner(payload: &SyntaxDeclarationPayload) -> Option<Owner> {
+pub(super) fn declared_owner(
+    payload: &SyntaxDeclarationPayload,
+    inherited: &inheritance::Inherited,
+) -> Option<Owner> {
     let SyntaxDeclarationPayload::Trait {
-        params, methods, ..
+        name,
+        params,
+        methods,
+        ..
     } = payload
     else {
         return None;
     };
     let receivers = methods
         .iter()
+        .chain(inherited.get(name).into_iter().flatten())
         .filter(|method| method.has_receiver)
         .map(|method| {
             (
@@ -236,6 +285,7 @@ impl<'a> OwnerScope<'a> {
 fn visible_owners<'a>(
     module: &SyntaxModuleOutput,
     catalog: &'a HashMap<String, Owner>,
+    inherited: &inheritance::Inherited,
 ) -> OwnerScope<'a> {
     let mut owners = OwnerScope::new(catalog);
     if module.declarations.iter().any(|decl| matches!(
@@ -255,7 +305,7 @@ fn visible_owners<'a>(
     for decl in &module.declarations {
         if let SyntaxDeclarationPayload::Trait { name, .. } = &decl.payload {
             owners.local.remove(name);
-            if let Some(owner) = declared_owner(&decl.payload) {
+            if let Some(owner) = declared_owner(&decl.payload, inherited) {
                 owners.local.insert(name.clone(), owner);
             }
         }
@@ -270,6 +320,7 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
 ) -> Vec<(usize, Diagnostic)> {
     let mut catalog = HashMap::new();
     for module in sources.clone() {
+        let inherited = &inheritance::collect(module, None);
         for decl in &module.declarations {
             if let SyntaxDeclarationPayload::Trait {
                 name,
@@ -277,7 +328,7 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
                 ..
             } = &decl.payload
             {
-                if let Some(owner) = declared_owner(&decl.payload) {
+                if let Some(owner) = declared_owner(&decl.payload, inherited) {
                     catalog.insert(public_type_path(&module.module_name, name), owner);
                     catalog.insert(format!("{}.{name}", module.module_name), owner);
                 }
@@ -286,7 +337,7 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
     }
     let mut errors = Vec::new();
     for (index, module) in sources.enumerate() {
-        let owners = visible_owners(module, &catalog);
+        let owners = visible_owners(module, &catalog, &inheritance::collect(module, None));
         let mut diagnostics = Vec::new();
         for decl in &module.declarations {
             match &decl.payload {
@@ -334,6 +385,7 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
 pub(super) fn normalize_declarations(
     module: &mut SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
+    inherited: &inheritance::Inherited,
     mut diagnostics: Option<&mut Vec<Diagnostic>>,
 ) {
     if !module.declarations.iter().any(|decl| match &decl.payload {
@@ -348,7 +400,7 @@ pub(super) fn normalize_declarations(
         return;
     }
     let declarations = catalog(interfaces);
-    let owners = visible_owners(module, &declarations);
+    let owners = visible_owners(module, &declarations, inherited);
     for decl in &mut module.declarations {
         let mut resolve_bounds = |bounds: &mut [String], span: Span| {
             normalize_bounds(

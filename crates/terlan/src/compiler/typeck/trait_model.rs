@@ -297,7 +297,40 @@ pub(super) fn collect_trait_methods_with_inheritance(
         if let Some(parent_methods) =
             collect_trait_methods_with_inheritance(signatures, &super_trait.name, cache, visiting)
         {
-            methods.extend(parent_methods);
+            // Imported parents retain their own binders in their interfaces.
+            // Rebase each edge before merging or caching the child's surface.
+            let parent = &signatures[&super_trait.name];
+            for (name, mut method) in parent_methods {
+                if signature.methods.contains_key(&name) {
+                    continue;
+                }
+                let mut bindings = parent
+                    .type_params
+                    .iter()
+                    .zip(&super_trait.type_args)
+                    .map(|(param, arg)| (normalize_type_param_name(param), arg.clone()))
+                    .collect();
+                crate::terlan_hir::avoid_trait_capture(
+                    &signature.type_params,
+                    &mut method.generic_params,
+                    &mut bindings,
+                );
+                let bind = |text: &str| {
+                    crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                        text,
+                        &bindings,
+                        &method.generic_params,
+                    )
+                };
+                for param in &mut method.params {
+                    param.ty = bind(&param.ty);
+                }
+                method.return_type = bind(&method.return_type);
+                for bound in &mut method.generic_bounds {
+                    *bound = bind(bound);
+                }
+                methods.insert(name, method);
+            }
         }
     }
 

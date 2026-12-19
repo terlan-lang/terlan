@@ -6,6 +6,24 @@ use crate::terlan_typeck::{
 };
 
 impl CallableTemplates {
+    /// The provider owns the code, while the implementing trait owns dispatch
+    /// inside its default. Keep that witness in the specialization identity.
+    pub(in crate::compiler::native_ir::generic_specialization) fn default_dispatch(
+        &self,
+        provider: &CoreFunction,
+        implementation: Option<&crate::terlan_typeck::CoreTraitMethodIdentity>,
+    ) -> Option<(String, String)> {
+        let implementation = implementation?;
+        let CoreType::Apply { constructor, .. } = provider.generic_bounds.last()? else {
+            return None;
+        };
+        let name = constructor.rsplit('.').next()?;
+        let symbol = crate::terlan_typeck::default_provider_symbol(name, &implementation.method);
+        let module = provider.name.strip_suffix(&symbol)?.strip_suffix('.')?;
+        let owner = crate::terlan_hir::public_type_path(module, name);
+        Some((owner, implementation.dispatch_owner()))
+    }
+
     /// Once the caller is specialized its bounds can distinguish methods
     /// with identical receiver and argument types. Retain the checked trait
     /// identity so ordinary visibility and method specialization still apply.
@@ -14,6 +32,7 @@ impl CallableTemplates {
         function: &mut CoreFunction,
         template: &CoreFunction,
         values: &HashMap<String, CoreType>,
+        default: Option<&(String, String)>,
     ) {
         if template.generic_bounds.is_empty() {
             return;
@@ -28,6 +47,10 @@ impl CallableTemplates {
             let Some(owner) = bound_trait_dispatch_name(owner) else {
                 return;
             };
+            if let Some((_, target)) = default.filter(|(parent, _)| parent == owner) {
+                *function = format!("{}.{method}", bound_trait_dispatch_owner(target));
+                return;
+            }
             let short = owner.rsplit('.').next().unwrap_or(owner);
             let mut bounds = template.generic_bounds.iter().filter(|ty| {
                 matches!(ty, CoreType::Apply { constructor, .. }

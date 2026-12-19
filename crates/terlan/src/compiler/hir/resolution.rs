@@ -57,7 +57,7 @@ pub fn resolve_syntax_module_output_with_interfaces(
         interfaces.insert(name.clone(), interface.clone());
     }
     super::trait_parameters::normalize_trait_parameter_interfaces(&mut interfaces);
-    let normalized = super::trait_parameters::normalize_trait_parameters_for_resolution(
+    let (normalized, _) = super::trait_parameters::normalize_trait_parameters_for_resolution(
         module,
         &interfaces,
         Some(&mut diagnostics),

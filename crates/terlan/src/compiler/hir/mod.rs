@@ -19,8 +19,8 @@ mod resolution;
 mod shapes;
 mod trait_parameters;
 pub(crate) use trait_parameters::{
-    dependency_receiver_diagnostics, first_order_trait, normalize_trait_parameters,
-    trait_application,
+    avoid_trait_capture, dependency_receiver_diagnostics, first_order_trait,
+    normalize_trait_parameters, trait_application,
 };
 #[cfg(test)]
 #[path = "shapes_test.rs"]

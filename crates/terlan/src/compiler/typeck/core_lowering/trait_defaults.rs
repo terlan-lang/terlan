@@ -16,7 +16,7 @@ use crate::terlan_syntax::{
 };
 use std::collections::HashMap;
 
-fn symbol(owner: &str, method: &str) -> String {
+pub(crate) fn default_provider_symbol(owner: &str, method: &str) -> String {
     format!("$trait_default${owner}${method}")
 }
 
@@ -78,7 +78,7 @@ pub(in crate::compiler::typeck) fn providers(module: &mut SyntaxModuleOutput) {
                     docs: Vec::new(),
                     annotations: Vec::new(),
                     payload: SyntaxDeclarationPayload::Function {
-                        name: symbol(name, &method.name),
+                        name: default_provider_symbol(name, &method.name),
                         generic_params,
                         generic_bounds,
                         params: method.params.clone(),
@@ -105,7 +105,12 @@ pub(super) fn materialize(module: &mut SyntaxModuleOutput, resolved: &ResolvedMo
         } = &mut declaration.payload
         {
             if generic_params.is_empty() {
-                inherit(trait_ref, methods, resolved);
+                inherit(
+                    trait_ref,
+                    methods,
+                    resolved,
+                    &mut std::collections::HashSet::new(),
+                );
             }
         }
     }
@@ -115,6 +120,7 @@ fn inherit(
     reference: &SyntaxTypeOutput,
     methods: &mut Vec<SyntaxImplMethodOutput>,
     resolved: &ResolvedModule,
+    visited: &mut std::collections::HashSet<String>,
 ) {
     let Some((head, args)) = trait_application(&reference.text) else {
         return;
@@ -136,20 +142,9 @@ fn inherit(
     if signature.type_params.len() != args.len() || !first_order_trait(&signature.type_params) {
         return;
     }
-    let mut inherited = signature
-        .methods
-        .iter()
-        .filter(|(name, method)| {
-            method.has_default
-                && method.has_receiver
-                && !method.params.iter().any(|p| p.is_mutable)
-                && !methods.iter().any(|item| item.name == **name)
-        })
-        .collect::<Vec<_>>();
-    if inherited.is_empty() {
+    if !visited.insert(public_type_path(module, name)) {
         return;
     }
-    inherited.sort_by_key(|(name, _)| *name);
     let mut bindings = provider
         .public_types
         .iter()
@@ -162,6 +157,39 @@ fn inherit(
             .cloned()
             .zip(args.iter().map(|arg| arg.to_string())),
     );
+    // An inherited default stays in the scope that defines its body.
+    // Supply the concrete parent arguments and prefer every nearer override.
+    for parent in signature.super_traits.iter().rev() {
+        let mut next = reference.clone();
+        let mut names = bindings.clone();
+        names.extend(
+            provider
+                .traits
+                .keys()
+                .map(|name| (name.clone(), format!("{module}.{name}"))),
+        );
+        next.text = qualify_syntax_type_text_with_binders(parent, &names, &[]);
+        let mut inherited = Vec::new();
+        inherit(&next, &mut inherited, resolved, visited);
+        for method in inherited {
+            if !signature.methods.contains_key(&method.name)
+                && !methods.iter().any(|own| own.name == method.name)
+            {
+                methods.push(method);
+            }
+        }
+    }
+    let mut inherited = signature
+        .methods
+        .iter()
+        .filter(|(name, method)| {
+            method.has_default
+                && method.has_receiver
+                && !method.params.iter().any(|p| p.is_mutable)
+                && !methods.iter().any(|item| item.name == **name)
+        })
+        .collect::<Vec<_>>();
+    inherited.sort_by_key(|(name, _)| *name);
     let span = reference.span;
     let ty = |text| SyntaxTypeOutput {
         text,
@@ -177,7 +205,7 @@ fn inherit(
         call.remote = Some(module.to_owned());
         call.children.push(expression(
             SyntaxExprKind::Var,
-            Some(symbol(name, method_name)),
+            Some(default_provider_symbol(name, method_name)),
         ));
         call.type_args = args
             .iter()

@@ -606,6 +606,7 @@ pub(super) fn check_interface_annotations(
                     .map_or(trait_ref.text.as_str(), |(name, _)| name);
                 for method in methods {
                     let mut method_generics = generics.clone();
+                    method_generics.extend(method.generic_params.iter().cloned());
                     if let Some(signature) =
                         implementation_trait_method(root, &method.name, &own, resolved)
                     {

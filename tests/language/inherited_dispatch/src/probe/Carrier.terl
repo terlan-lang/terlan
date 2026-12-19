@@ -1,0 +1,39 @@
+module probe.Carrier.
+
+import probe.Direction.{Ascending}.
+import probe.Order.{Compare}.
+
+pub struct Reading {
+    number: Int,
+}.
+
+pub impl Ascending for Reading {
+    (value: Reading) before(other: Reading): Bool ->
+        value.number < other.number.
+}.
+
+pub impl Compare for Reading {
+    (value: Reading) before(other: Reading): Bool ->
+        value.number > other.number.
+}.
+
+pub reading(n: Int): Reading ->
+    Reading {number: n}.
+
+pub struct Sample[Item] {
+    number: Int,
+    item: Item,
+}.
+
+pub impl Ascending for Sample[Item] {
+    (value: Sample[Item]) before(other: Sample[Item]): Bool ->
+        value.number < other.number.
+}.
+
+pub impl Compare for Sample[Item] {
+    (value: Sample[Item]) before(other: Sample[Item]): Bool ->
+        value.number > other.number.
+}.
+
+pub sample[Item](n: Int, item: Item): Sample[Item] ->
+    Sample {number: n, item: item}.

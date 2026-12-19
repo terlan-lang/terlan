@@ -1,0 +1,51 @@
+module types.InheritedOwnerTest.
+
+pub trait Measure[Input] {
+    (value: Input) score(): Int.
+    (value: Input) twice(): Int ->
+        value.score() * 2.
+    (value: Input) keep[T](item: T): T ->
+        item.
+}.
+
+pub trait Annotated[T] extends Measure[T] {
+}.
+
+pub trait Instrument[Reading] extends Annotated[Reading] {
+    (value: Reading) adjusted(): Int ->
+        value.twice() + 1.
+}.
+
+pub struct Gauge {
+    reading: Int,
+}.
+
+pub impl Instrument for Gauge {
+    (value: Gauge) score(): Int ->
+        value.reading.
+}.
+
+pub struct Override {
+    reading: Int,
+}.
+
+pub impl Annotated for Override {
+    (value: Override) score(): Int ->
+        value.reading.
+    (value: Override) twice(): Int ->
+        value.score() * 3.
+}.
+
+read[Item: Instrument](value: Item): Bool ->
+    value.adjusted() == 43 and value.keep("ok") == "ok" and value.keep(7) == 7.
+
+overridden[Item: Annotated](value: Item): Int ->
+    value.twice().
+
+@test
+pub inherited_default_keeps_method_parameters_independent(): Bool ->
+    read(Gauge {reading: 21}).
+
+@test
+pub override_wins_over_the_inherited_default(): Bool ->
+    overridden(Override {reading: 14}) == 42.

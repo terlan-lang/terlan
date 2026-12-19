@@ -30,6 +30,25 @@ pub(super) fn check_trait_impl_methods(
             &method.name,
             trait_inheritance_cache,
         );
+        // A body checked in an implementation can call the inherited
+        // methods of that very instance. Keep the instance local to this
+        // clause, so unrelated receivers cannot select it by method name.
+        let mut bounds = method.generic_bounds.clone();
+        let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
+        if method.has_receiver
+            && ctx
+                .expr_ctx
+                .trait_signatures
+                .get(head)
+                .is_some_and(|signature| {
+                    !signature.super_traits.is_empty()
+                        && crate::terlan_hir::first_order_trait(&signature.type_params)
+                })
+        {
+            bounds.push(trait_ref.text.clone());
+        }
+        let mut parameters = generic_params.to_vec();
+        parameters.extend(method.generic_params.iter().cloned());
         let Some((scheme, binders)) = function_decl_with_binders(
             &method
                 .params
@@ -37,8 +56,8 @@ pub(super) fn check_trait_impl_methods(
                 .map(|param| param.annotation.text.clone())
                 .collect::<Vec<_>>(),
             &method.return_type.text,
-            generic_params,
-            &method.generic_bounds,
+            &parameters,
+            &bounds,
             TypeResolutionEnvironment {
                 alias_names: ctx.alias_names,
                 imported_type_names: ctx.imported_type_names,
@@ -57,7 +76,7 @@ pub(super) fn check_trait_impl_methods(
         check_callable_alias_implications(
             &method.params,
             &method.return_type,
-            generic_params,
+            &parameters,
             &scheme.bounds,
             ctx.alias_names,
             ctx.expr_ctx,

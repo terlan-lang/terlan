@@ -1,0 +1,12 @@
+module probe.Order.
+
+pub trait Compare[Input] {
+    (value: Input) before(other: Input): Bool.
+    (value: Input) after_value(other: Input): Bool ->
+        other.before(value).
+    (value: Input) keep[T](item: T): T ->
+        item.
+}.
+
+pub reverse[Value: Compare](left: Value, right: Value): Bool ->
+    left.after_value(right).

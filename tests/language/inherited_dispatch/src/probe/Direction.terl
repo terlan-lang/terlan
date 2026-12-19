@@ -1,0 +1,9 @@
+module probe.Direction.
+
+import probe.Order.{Compare}.
+
+pub trait Ascending[T] extends Compare[T] {
+}.
+
+pub forward[Value: Ascending](left: Value, right: Value): Bool ->
+    left.before(right) and right.after_value(left) and left.keep(7) == 7.

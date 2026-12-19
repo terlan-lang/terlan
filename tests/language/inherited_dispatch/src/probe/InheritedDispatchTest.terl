@@ -1,0 +1,17 @@
+module probe.InheritedDispatchTest.
+
+import probe.Carrier.{reading, sample}.
+import probe.Direction.{forward}.
+import probe.Order.{reverse}.
+
+@test
+pub default_uses_the_selected_implementation(): Bool ->
+    let low = reading(2);
+    let high = reading(8);
+    forward(low, high) and reverse(low, high) and not forward(high, low) and not reverse(high, low).
+
+@test
+pub applied_targets_keep_their_own_default_dispatch(): Bool ->
+    let low = sample(2, "left");
+    let high = sample(8, "right");
+    forward(low, high) and reverse(low, high) and forward(sample(1, 0), sample(3, 5)).

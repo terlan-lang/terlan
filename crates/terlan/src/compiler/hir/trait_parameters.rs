@@ -4,8 +4,10 @@ use super::*;
 
 mod defaults;
 mod implementation;
+mod inheritance;
 pub(crate) use implementation::dependency_receiver_diagnostics;
 use implementation::Owner;
+pub(crate) use inheritance::avoid_capture as avoid_trait_capture;
 #[cfg(test)]
 mod implementation_test;
 
@@ -209,8 +211,9 @@ pub(crate) fn normalize_trait_parameters(
     module: &SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> SyntaxModuleOutput {
-    let mut normalized = normalize_trait_parameters_for_resolution(module, interfaces, None);
-    defaults::materialize(&mut normalized);
+    let (mut normalized, inherited) =
+        normalize_trait_parameters_for_resolution(module, interfaces, None);
+    defaults::materialize(&mut normalized, &inherited);
     normalized
 }
 
@@ -219,26 +222,27 @@ pub(crate) fn normalize_trait_parameters(
 pub(super) fn normalize_trait_parameters_for_resolution(
     module: &SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
-    diagnostics: Option<&mut Vec<Diagnostic>>,
-) -> SyntaxModuleOutput {
+    mut diagnostics: Option<&mut Vec<Diagnostic>>,
+) -> (SyntaxModuleOutput, inheritance::Inherited) {
+    let inherited = inheritance::collect(module, diagnostics.as_deref_mut());
+    let mut normalized = module.clone();
     let mut traits = catalog(interfaces);
     for (local, canonical) in collect_syntax_callable_type_refs(module) {
         if let Some(trait_name) = traits.get(&canonical).cloned() {
             traits.insert(local, trait_name);
         }
     }
-    for declaration in &module.declarations {
+    for declaration in &normalized.declarations {
         if let SyntaxDeclarationPayload::Trait { name, params, .. } = &declaration.payload {
             traits.remove(name);
             if let Some(owner) = witness(params, || {
-                implementation::declared_owner(&declaration.payload)
+                implementation::declared_owner(&declaration.payload, &inherited)
             }) {
                 traits.insert(name.clone(), owner);
             }
         }
     }
-    let mut normalized = module.clone();
-    implementation::normalize_declarations(&mut normalized, interfaces, diagnostics);
+    implementation::normalize_declarations(&mut normalized, interfaces, &inherited, diagnostics);
     for declaration in &mut normalized.declarations {
         match &mut declaration.payload {
             SyntaxDeclarationPayload::Constructor {
@@ -310,7 +314,7 @@ pub(super) fn normalize_trait_parameters_for_resolution(
             _ => {}
         }
     }
-    normalized
+    (normalized, inherited)
 }
 
 /// Elaborates imported signatures using the complete interface trait catalog.

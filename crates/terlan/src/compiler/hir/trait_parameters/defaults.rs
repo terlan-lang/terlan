@@ -8,7 +8,7 @@ use crate::terlan_syntax::{
 
 /// Expand before checking and lowering so both passes see the same implementation.
 /// An interface describes a default but does not carry its defining module's body.
-pub(super) fn materialize(module: &mut SyntaxModuleOutput) {
+pub(super) fn materialize(module: &mut SyntaxModuleOutput, inherited: &inheritance::Inherited) {
     let mut defaults = HashMap::new();
     for declaration in &module.declarations {
         if let SyntaxDeclarationPayload::Trait {
@@ -18,7 +18,10 @@ pub(super) fn materialize(module: &mut SyntaxModuleOutput) {
             ..
         } = &declaration.payload
         {
-            for method in methods {
+            for method in methods
+                .iter()
+                .chain(inherited.get(name).into_iter().flatten())
+            {
                 if method.has_receiver && method.default_body.is_some() {
                     defaults
                         .entry(name.clone())
@@ -72,19 +75,11 @@ fn instantiate(
     method: &SyntaxTraitMethodOutput,
     bindings: &HashMap<String, String>,
 ) -> SyntaxImplMethodOutput {
-    let substitute =
-        |text: &str| qualify_syntax_type_text_with_binders(text, bindings, &method.generic_params);
-    let mut body = method.default_body.clone().expect("selected default body");
-    substitute_body(&mut body, &substitute);
-    let mut params = method.params.clone();
-    for param in &mut params {
-        param.annotation.text = substitute(&param.annotation.text);
-        if let Some(default) = &mut param.default {
-            substitute_body(default, &substitute);
-        }
-    }
-    let mut return_type = method.return_type.clone();
-    return_type.text = substitute(&return_type.text);
+    let mut method = method.clone();
+    specialize(&mut method, bindings);
+    let params = method.params;
+    let return_type = method.return_type;
+    let body = method.default_body.expect("selected default body");
     let patterns = params
         .iter()
         .map(|param| {
@@ -110,11 +105,7 @@ fn instantiate(
         generic_params: method.generic_params.clone(),
         params,
         return_type,
-        generic_bounds: method
-            .generic_bounds
-            .iter()
-            .map(|bound| substitute(bound))
-            .collect(),
+        generic_bounds: method.generic_bounds,
         clauses: vec![SyntaxFunctionClauseOutput {
             patterns,
             guard: None,
@@ -123,6 +114,25 @@ fn instantiate(
             span: method.span,
         }],
         span: method.span,
+    }
+}
+
+/// Keep the signature, explicit call arguments and typed closures in one scope.
+pub(super) fn specialize(method: &mut SyntaxTraitMethodOutput, bindings: &HashMap<String, String>) {
+    let substitute =
+        |text: &str| qualify_syntax_type_text_with_binders(text, bindings, &method.generic_params);
+    if let Some(body) = &mut method.default_body {
+        substitute_body(body, &substitute);
+    }
+    for param in &mut method.params {
+        param.annotation.text = substitute(&param.annotation.text);
+        if let Some(default) = &mut param.default {
+            substitute_body(default, &substitute);
+        }
+    }
+    method.return_type.text = substitute(&method.return_type.text);
+    for bound in &mut method.generic_bounds {
+        *bound = substitute(bound);
     }
 }
 
