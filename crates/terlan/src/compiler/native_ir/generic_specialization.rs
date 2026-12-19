@@ -8,6 +8,7 @@ use crate::terlan_typeck::{
 
 const MAX_GENERIC_SPECIALIZATIONS: usize = 128;
 
+pub(super) mod binding_chains;
 mod constructor_projection;
 mod record_forwarding;
 pub(super) use constructor_projection::{

@@ -16,7 +16,7 @@ use crate::terlan_typeck::{
 const MAX_SCALAR_CASE_CLAUSES: usize = 256;
 
 /// Maximum nested scalar case expressions admitted in one body.
-const MAX_SCALAR_CASE_DEPTH: usize = 64;
+pub(super) const MAX_SCALAR_CASE_DEPTH: usize = 64;
 
 /// Match predicate and lexical bindings produced from one scalar pattern.
 struct ScalarPatternPlan {

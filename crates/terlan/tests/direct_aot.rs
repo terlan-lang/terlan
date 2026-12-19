@@ -13,6 +13,8 @@ mod program;
 mod condition;
 #[path = "direct_aot/condition_expr.rs"]
 mod condition_expr;
+#[path = "direct_aot/grouped_bindings.rs"]
+mod grouped_bindings;
 #[path = "direct_aot/multi_stage_call.rs"]
 mod multi_stage_call;
 #[path = "direct_aot/non_tail_call.rs"]

@@ -13,6 +13,7 @@ mod expected_constructors;
 pub(super) use expected_constructors::{
     annotate_expected_structural_constructors, annotate_function_result_constructors,
 };
+mod cases;
 mod comprehension;
 mod record;
 mod task_intrinsics;
@@ -768,35 +769,7 @@ pub(super) fn specialize_expr(
             }
             specialize_expr(body, &variables, functions, module)
         }
-        CoreExpr::Case { scrutinee, clauses } => {
-            let scrutinee_type = specialize_expr(scrutinee, variables, functions, module);
-            if let Some(ty) = scrutinee_type.as_ref() {
-                if matches!(
-                    scrutinee.as_ref(),
-                    CoreExpr::Call { .. } | CoreExpr::Tuple(_)
-                ) {
-                    let call =
-                        std::mem::replace(scrutinee.as_mut(), CoreExpr::Atom("Unit".to_string()));
-                    **scrutinee = CoreExpr::Cast {
-                        expr: Box::new(call),
-                        target_type: ty.clone(),
-                    };
-                }
-            }
-            let mut result = (!clauses.is_empty()).then_some(CoreType::Never);
-            for clause in clauses {
-                let mut variables = variables.clone();
-                if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-                    bind_pattern(&clause.pattern, scrutinee_type, &mut variables);
-                }
-                if let Some(guard) = clause.guard.as_mut() {
-                    specialize_expr(guard, &variables, functions, module);
-                }
-                let branch = specialize_expr(&mut clause.body, &variables, functions, module);
-                merge_witness(&mut result, branch);
-            }
-            result
-        }
+        CoreExpr::Case { .. } => cases::specialize(expr, variables, functions, module),
         CoreExpr::If { clauses } => {
             let mut result = (!clauses.is_empty()).then_some(CoreType::Never);
             for clause in clauses {

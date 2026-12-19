@@ -313,3 +313,135 @@ fn mailbox_rejects_each_mismatched_message_type_at_its_send_site() {
         );
     }
 }
+
+#[test]
+fn long_grouped_bindings_preserve_captures_and_first_failure() {
+    let mut source = String::from(
+        r#"module probe.BoundaryTest.
+import std.core.Result.{Result, Ok, Err}.
+
+pub struct Token { offset: Int, label: String }.
+
+step(value: Int, stop: Int): Result[Int, Int] ->
+    if { value >= stop -> Err(value); _ -> Ok(value + 1) }.
+
+evaluate(stop: Int, token: Token): Int ->
+    let base = token.offset;
+    when {
+        Ok(n1) <- step(base, stop)"#,
+    );
+    for index in 2..=134 {
+        write!(
+            source,
+            ";\n        Ok(n{index}) <- step(n{}, stop)",
+            index - 1
+        )
+        .unwrap();
+    }
+    source.push_str(
+        r#"
+    } else {
+        Err(at) -> 0 - at
+    };
+    if { token.label == "kept" -> n134 + n1 + base; _ -> 0 }.
+
+@test
+pub ordered(): Bool ->
+    let token = Token { offset: 2, label: "kept" };
+    evaluate(500, token) == 141
+        and evaluate(2, token) == -2
+        and evaluate(65, token) == -65
+        and evaluate(66, token) == -66
+        and evaluate(130, token) == -130
+        and evaluate(135, token) == -135.
+"#,
+    );
+    execute(source);
+}
+
+/// The continuation returns Int even though its enclosing function returns Bool.
+/// Its seed belongs to a case pattern outside the argument expression.
+#[test]
+fn nested_binding_continuations_keep_the_expression_result() {
+    let mut source = String::from(
+        r#"module probe.BoundaryTest.
+
+import std.core.Option.{Some}.
+
+equal(value: Int, expected: Int): Bool -> value == expected.
+
+run(enabled: Bool): Bool ->
+    if {
+        enabled -> case Some(9) {
+            Some(seed) -> equal(when {
+                Some(x1) <- Some(seed)"#,
+    );
+    for index in 2..=134 {
+        write!(
+            source,
+            ";\n                Some(x{index}) <- Some(x{} + 1)",
+            index - 1
+        )
+        .unwrap();
+    }
+    source.push_str(
+        r#"
+            } else {
+                _ -> -5
+            };
+            x134, 142);
+            _ -> false
+        };
+        _ -> false
+    }.
+
+@test
+pub nested(): Bool -> run(true).
+"#,
+    );
+    execute(source);
+}
+
+/// Generic parameters with descriptive names cannot be recovered from their
+/// spelling after outlining. Instantiate the same success path twice.
+#[test]
+fn binding_continuations_preserve_generic_contracts() {
+    let mut source = String::from(
+        r#"module probe.BoundaryTest.
+
+import std.core.Option.{Option, Some, None}.
+
+keep[Payload](value: Payload, stop: Int): Option[Payload] ->
+    when {
+        Some(n1) <- advance(0, stop)"#,
+    );
+    for index in 2..=134 {
+        write!(
+            source,
+            ";\n        Some(n{index}) <- advance(n{}, stop)",
+            index - 1
+        )
+        .unwrap();
+    }
+    source.push_str(
+        r#"
+    } else {
+        _ -> None
+    };
+    if { n134 == 134 -> Some(value); _ -> None }.
+
+advance(n: Int, stop: Int): Option[Int] ->
+    if { n == stop -> None; _ -> Some(n + 1) }.
+
+@test
+pub keep_text(): Bool -> keep("marker", -1) == Some("marker").
+
+@test
+pub keep_number(): Bool -> keep(4, -1) == Some(4).
+
+@test
+pub stop(): Bool -> keep(4, 130) == None.
+"#,
+    );
+    execute(source);
+}
