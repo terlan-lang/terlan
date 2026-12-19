@@ -827,7 +827,16 @@ fn intrinsic_boundary(id: &CoreIntrinsicId) -> Option<CoreProductivityBoundary> 
         CoreIntrinsicId::VmProcessAcquireResource(_)
         | CoreIntrinsicId::NativeOperation { .. }
         | CoreIntrinsicId::Primitive(
-            CorePrimitiveIntrinsic::VmPortOpen
+            CorePrimitiveIntrinsic::VmTcpListen
+            | CorePrimitiveIntrinsic::VmTcpListenWithBacklog
+            | CorePrimitiveIntrinsic::VmTcpAccept
+            | CorePrimitiveIntrinsic::VmTcpConnect
+            | CorePrimitiveIntrinsic::VmTcpSend
+            | CorePrimitiveIntrinsic::VmTcpReceive
+            | CorePrimitiveIntrinsic::VmTcpClose
+            | CorePrimitiveIntrinsic::VmTcpCloseListener
+            | CorePrimitiveIntrinsic::VmTcpLocalPort
+            | CorePrimitiveIntrinsic::VmPortOpen
             | CorePrimitiveIntrinsic::VmPortClose
             | CorePrimitiveIntrinsic::VmPortRead
             | CorePrimitiveIntrinsic::VmPortWrite,

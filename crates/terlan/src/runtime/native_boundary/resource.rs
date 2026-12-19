@@ -32,6 +32,10 @@ pub enum ResourceKind {
     ProcessStream,
     /// A process controlled through std.vm.Port.
     ProcessPort,
+    /// Actor-owned TCP listener.
+    TcpListener,
+    /// Actor-owned TCP stream.
+    TcpSocket,
 }
 
 /// Adapter-owned opaque resource value.
@@ -55,6 +59,10 @@ pub enum ResourceValue {
     ProcessStream(super::dispatch::ProcessStream),
     /// An actor-owned process group.
     ProcessPort(super::dispatch::ProcessPort),
+    /// Actor-owned TCP handles are opaque and share a single descriptor.
+    TcpListener(Socket<mio::net::TcpListener>),
+    /// Connected stream tied to the opening actor.
+    TcpSocket(Socket<mio::net::TcpStream>),
 }
 
 impl ResourceValue {
@@ -79,6 +87,8 @@ impl ResourceValue {
             Self::NativeVector(_) => ResourceKind::NativeVector,
             Self::ProcessStream(_) => ResourceKind::ProcessStream,
             Self::ProcessPort(_) => ResourceKind::ProcessPort,
+            Self::TcpListener(_) => ResourceKind::TcpListener,
+            Self::TcpSocket(_) => ResourceKind::TcpSocket,
         }
     }
 }
@@ -307,3 +317,19 @@ fn kind_error(
 #[cfg(test)]
 #[path = "resource_test.rs"]
 mod resource_test;
+
+/// Resource snapshots share the original descriptor. They never reopen a socket.
+#[derive(Debug)]
+pub struct Socket<T>(pub(crate) std::sync::Arc<std::sync::Mutex<T>>);
+
+impl<T> Clone for Socket<T> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<T> PartialEq for Socket<T> {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}

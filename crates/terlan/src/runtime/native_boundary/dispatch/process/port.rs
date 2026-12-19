@@ -54,21 +54,7 @@ impl std::fmt::Debug for ProcessPort {
     }
 }
 
-fn failure(code: &str, message: String) -> Bridge {
-    Bridge::Record {
-        name: "Err".into(),
-        fields: vec![(
-            "reason".into(),
-            Bridge::Record {
-                name: "Error".into(),
-                fields: vec![
-                    ("code".into(), Bridge::Atom(code.into())),
-                    ("message".into(), Bridge::Text(message)),
-                ],
-            },
-        )],
-    }
-}
+use super::super::io::failure;
 
 fn command(fields: &[(String, NativeBoundaryValue)]) -> Result<Command, (String, String)> {
     let executable = text_field(fields, "executable")?;

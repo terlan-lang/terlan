@@ -9,10 +9,10 @@ use crate::runtime::vm::pure_native::{
 use std::sync::Arc;
 use std::task::{Wake, Waker};
 
-mod ports;
-pub(super) use ports::Ports;
+mod actor_io;
+pub(super) use actor_io::PendingIo;
 
-/// A worker can wake the owner both before and after the first pipe wait.
+/// A worker can wake the owner both before and after the first I/O wait.
 struct OwnerWake {
     thread: std::thread::Thread,
     notify: std::sync::OnceLock<mio::Waker>,
@@ -224,7 +224,7 @@ fn execute_root(
                 }
             }
         }
-        let port_progress = match Ports::advance(shard, helpers, owner, &mut execution, &waker) {
+        let io_progress = match PendingIo::advance(shard, helpers, owner, &mut execution, &waker) {
             Ok(progress) => progress,
             Err(error) => return cancel_with_error(shard, owner, error),
         };
@@ -240,16 +240,17 @@ fn execute_root(
             }
         }
         let Some(current) = execution.take() else {
-            if !resident_progress && !storage_progress && !postgres_progress && !port_progress {
+            if !resident_progress && !storage_progress && !postgres_progress && !io_progress {
                 let limit = helpers
                     .storage_workers
                     .idle_duration()
                     .min(helpers.postgres_workers.idle_duration());
-                if let Err(error) =
-                    helpers
-                        .ports
-                        .park(&helpers.direct_std_resources, limit, &mut reactor, &wake)
-                {
+                if let Err(error) = helpers.pending_io.park(
+                    &helpers.direct_std_resources,
+                    limit,
+                    &mut reactor,
+                    &wake,
+                ) {
                     return cancel_with_error(shard, owner, error);
                 }
             }
@@ -267,8 +268,12 @@ fn execute_root(
                     Ok(wait) => wait,
                     Err(error) => return cancel_with_error(shard, owner, error),
                 };
-                if ports::handles(&wait) {
-                    if let Err(error) = helpers.ports.submit(owner, *suspension, wait) {
+                if let Some(operation) = actor_io::operation(&suspension) {
+                    if let Err(error) =
+                        helpers
+                            .pending_io
+                            .submit(operation, owner, *suspension, wait)
+                    {
                         return cancel_with_error(shard, owner, error);
                     }
                     continue;
@@ -360,7 +365,7 @@ fn execute_root(
             }
             PureNativeExecution::Suspended(suspension)
                 if suspension.operation() == TvmTransitionOperation::Receive
-                    && helpers.ports.has_pending() =>
+                    && helpers.pending_io.has_pending() =>
             {
                 mailbox = Some(*suspension);
                 continue;
@@ -400,10 +405,10 @@ fn service_resident_capability(
         }
         return Ok(true);
     }
-    if ports::handles(&wait) {
+    if let Some(operation) = actor_io::operation(&suspension) {
         helpers
-            .ports
-            .submit(owner, suspension, wait)
+            .pending_io
+            .submit(operation, owner, suspension, wait)
             .map_err(|error| fail_resident_capability(shard, helpers, owner, error))?;
         return Ok(true);
     }

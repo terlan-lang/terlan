@@ -1,0 +1,86 @@
+module std.vm.TcpTest.
+
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Tcp.{InvalidTcpAddress, InvalidTcpBacklog, InvalidTcpReadSize, TcpEndOfStream, TcpIoFailed, TcpTimeout, accept, close, close_listener, connect, listen, listen_with_backlog, local_port, receive, send}.
+import std.vm.{Bytes, Timeout}.
+
+/**
+ * Port zero avoids collisions with concurrent test processes.
+ */
+@test
+pub loopback_preserves_bytes_and_half_read_boundaries(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(listener) <- listen_with_backlog("127.0.0.1:0", 8);
+        Ok(port) <- listener.local_port();
+        Ok(client) <- connect("127.0.0.1", port, limit);
+        Ok(server) <- listener.accept(limit)
+    } else {
+        _ -> false
+    };
+    _ <- listener.close_listener();
+    let sent = client.send(Bytes.from_list([0, 255]));
+    let first = server.receive(1, limit);
+    let second = server.receive(1, limit);
+    let replied = server.send(Bytes.from_list([128]));
+    let reply = client.receive(1, limit);
+    _ <- server.close();
+    let eof = client.receive(1, limit);
+    _ <- client.close();
+    sent == Ok(Unit)
+        and replied == Ok(Unit)
+        and first == Ok(Bytes.from_list([0]))
+        and second == Ok(Bytes.from_list([255]))
+        and reply == Ok(Bytes.from_list([128]))
+        and (case eof {
+            Err(reason) -> reason.code == TcpEndOfStream;
+            _ -> false
+        }).
+
+/**
+ * A timeout must not consume a later connection or byte.
+ */
+@test
+pub timeouts_preserve_the_listener_and_socket(): Bool ->
+    when {
+        Some(short) <- Timeout.milliseconds(5);
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(listener) <- listen("127.0.0.1:0");
+        Ok(port) <- listener.local_port();
+        Err(occupied) <- listen("127.0.0.1:" + port.to_string());
+        Err(waiting) <- listener.accept(short);
+        Ok(client) <- connect("localhost", port, limit);
+        Ok(server) <- listener.accept(limit);
+        Err(invalid) <- server.receive(0, limit);
+        Err(empty) <- server.receive(1, short);
+        Ok(_) <- client.send(Bytes.from_list([7]));
+        Ok(reply) <- server.receive(1, limit)
+    } else {
+        _ -> false
+    };
+    _ <- server.close();
+    _ <- client.close();
+    _ <- listener.close_listener();
+    occupied.code == TcpIoFailed
+        and waiting.code == TcpTimeout
+        and empty.code == TcpTimeout
+        and invalid.code == InvalidTcpReadSize
+        and reply == Bytes.from_list([7]).
+
+/**
+ * Argument errors cross the same boundary as successful handles.
+ */
+@test
+pub invalid_tcp_parameters_use_the_typed_error_channel(): Bool ->
+    when {
+        Some(limit) <- Timeout.milliseconds(5);
+        Err(address) <- listen("invalid");
+        Err(backlog) <- listen_with_backlog("127.0.0.1:0", 0);
+        Err(port) <- connect("127.0.0.1", 65_536, limit)
+    } else {
+        _ -> false
+    };
+    address.code == InvalidTcpAddress
+        and backlog.code == InvalidTcpBacklog
+        and port.code == InvalidTcpAddress.

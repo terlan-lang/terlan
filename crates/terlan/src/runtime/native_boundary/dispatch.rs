@@ -18,6 +18,7 @@ mod filesystem;
 mod git;
 #[path = "dispatch/hash.rs"]
 mod hash;
+mod io;
 #[path = "dispatch/json.rs"]
 mod json_dispatch;
 mod manifest;
@@ -26,11 +27,15 @@ mod panic_boundary;
 mod platform_dispatch;
 mod process;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+mod tcp;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use manifest::validate_native_boundary_dispatch;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use process::port::io::Progress as PortProgress;
 pub use process::port::ProcessPort;
 pub use process::stream::ProcessStream;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) use tcp::Progress as TcpProgress;
 
 /// Operations using the VM process capability and its worker admission policy.
 pub(crate) fn is_process_operation(operation: &str) -> bool {

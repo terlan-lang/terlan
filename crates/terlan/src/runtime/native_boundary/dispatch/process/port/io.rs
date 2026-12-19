@@ -38,36 +38,7 @@ fn invalid() -> DispatchError {
     DispatchError::new("port.arguments", "Invalid port I/O arguments", 0)
 }
 
-fn success(value: Bridge) -> Bridge {
-    Bridge::Record {
-        name: "Ok".into(),
-        fields: vec![("value".into(), value)],
-    }
-}
-
-fn timeout(value: &Bridge) -> Result<Option<Duration>, DispatchError> {
-    let Bridge::Record { fields, .. } = value else {
-        return Err(invalid());
-    };
-    let [(key, option)] = fields.as_slice() else {
-        return Err(invalid());
-    };
-    if key.trim_start_matches('#') != "milliseconds" {
-        return Err(invalid());
-    }
-    match option {
-        Bridge::Record { name, fields } if name == "None" && fields.is_empty() => Ok(None),
-        Bridge::Record { name, fields } if name == "Some" => {
-            let [(_, Bridge::Int(ms))] = fields.as_slice() else {
-                return Err(invalid());
-            };
-            Ok(Some(Duration::from_millis(
-                (*ms).try_into().map_err(|_| invalid())?,
-            )))
-        }
-        _ => Err(invalid()),
-    }
-}
+use super::super::super::io::{success, timeout};
 
 impl Progress {
     /// The registry borrows a descriptor while its owner and generation are live.

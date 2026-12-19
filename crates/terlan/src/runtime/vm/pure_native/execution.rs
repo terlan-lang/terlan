@@ -224,17 +224,18 @@ impl PureNativeBoundary {
                 .zip(&arguments[4..])
                 .map(|(arg, word)| {
                     let ty = match arg {
-                        Argument::Managed(name) => {
+                        Argument::Managed(name) | Argument::Handle(name) => {
                             managed_capability_type(name).map_err(|e| e.to_string())?
                         }
                         Argument::Int => TvmBoundaryType::Int,
                         Argument::Bytes => TvmBoundaryType::Bytes,
+                        Argument::Text => TvmBoundaryType::String,
                     };
                     backend.decode_transition_value(context, &ty, *word)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok(PureNativeCapabilityRequest {
-                capability: "process".into(),
+                capability: operation.capability().into(),
                 operation: operation.name().into(),
                 arguments: Vec::new(),
                 package_arguments: Some(values),

@@ -113,6 +113,12 @@ pub(super) fn core_primitive_intrinsic_resolves_vm_library_primitives() {
             3,
             CorePrimitiveIntrinsic::VmTcpConnect,
         ),
+        (
+            "std.vm.Tcp",
+            "local_port",
+            1,
+            CorePrimitiveIntrinsic::VmTcpLocalPort,
+        ),
         ("std.vm.Tcp", "send", 2, CorePrimitiveIntrinsic::VmTcpSend),
         (
             "std.vm.Tcp",
@@ -237,6 +243,7 @@ pub(super) fn vm_library_primitive_registry_keys_are_stable() {
             CorePrimitiveIntrinsic::VmBytesReadIntLe,
             "vm.bytes.read_int_le",
         ),
+        (CorePrimitiveIntrinsic::VmTcpLocalPort, "vm.tcp.local_port"),
         (CorePrimitiveIntrinsic::VmTcpListen, "vm.tcp.listen"),
         (
             CorePrimitiveIntrinsic::VmTcpListenWithBacklog,

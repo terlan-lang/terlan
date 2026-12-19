@@ -217,3 +217,32 @@ fn process_capability_frames_must_match_their_entire_signature() {
         assert!(validate_capability_arguments(&words).is_err());
     }
 }
+
+#[test]
+fn tcp_frames_use_the_network_capability_and_exact_arity() {
+    use crate::runtime::native_image::control::process::Operation;
+    for (operation, arity) in [
+        (Operation::TcpListen, 1),
+        (Operation::TcpListenWithBacklog, 2),
+        (Operation::TcpConnect, 3),
+        (Operation::TcpAccept, 2),
+        (Operation::TcpLocalPort, 1),
+        (Operation::TcpSend, 2),
+        (Operation::TcpReceive, 3),
+        (Operation::TcpClose, 1),
+        (Operation::TcpCloseListener, 1),
+    ] {
+        let decoded = Operation::parked(operation as i64).unwrap();
+        assert_eq!(decoded as i64, operation as i64);
+        assert_eq!(decoded.capability(), "network");
+        let mut words = vec![0; 4 + arity];
+        words[0] = operation as i64;
+        assert!(validate_capability_arguments(&words).is_ok());
+        assert!(validate_capability_arguments(&words[0..words.len() - 1]).is_err());
+        words.push(0);
+        assert!(validate_capability_arguments(&words).is_err());
+    }
+    for tag in [7, 71, Operation::Open as i64, Operation::Close as i64] {
+        assert!(Operation::parked(tag).is_none());
+    }
+}

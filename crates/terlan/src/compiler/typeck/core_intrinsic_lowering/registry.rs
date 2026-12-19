@@ -689,6 +689,7 @@ fn core_vm_bitstring_primitive_intrinsic(
 ///   daemon tests can depend on typed sockets instead of backend modules.
 fn core_vm_tcp_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrimitiveIntrinsic> {
     match (function, arity) {
+        ("local_port", 1) => Some(CorePrimitiveIntrinsic::VmTcpLocalPort),
         ("listen", 1) => Some(CorePrimitiveIntrinsic::VmTcpListen),
         ("listen_with_backlog", 2) => Some(CorePrimitiveIntrinsic::VmTcpListenWithBacklog),
         ("accept", 2) => Some(CorePrimitiveIntrinsic::VmTcpAccept),

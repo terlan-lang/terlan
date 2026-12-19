@@ -391,6 +391,17 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         }
         P::VmProcessSendAtom => LoweringCoverage::native("Intrinsic.vm.process.send_atom"),
         P::VmProcessReceiveAtom => LoweringCoverage::native("Intrinsic.vm.process.receive_atom"),
+        P::VmTcpListen => LoweringCoverage::native("Intrinsic.vm.tcp.listen"),
+        P::VmTcpListenWithBacklog => {
+            LoweringCoverage::native("Intrinsic.vm.tcp.listen_with_backlog")
+        }
+        P::VmTcpAccept => LoweringCoverage::native("Intrinsic.vm.tcp.accept"),
+        P::VmTcpConnect => LoweringCoverage::native("Intrinsic.vm.tcp.connect"),
+        P::VmTcpSend => LoweringCoverage::native("Intrinsic.vm.tcp.send"),
+        P::VmTcpReceive => LoweringCoverage::native("Intrinsic.vm.tcp.receive"),
+        P::VmTcpClose => LoweringCoverage::native("Intrinsic.vm.tcp.close"),
+        P::VmTcpCloseListener => LoweringCoverage::native("Intrinsic.vm.tcp.close_listener"),
+        P::VmTcpLocalPort => LoweringCoverage::native("Intrinsic.vm.tcp.local_port"),
         P::VmPortOpen => LoweringCoverage::native("Intrinsic.vm.port.open"),
         P::VmPortWrite => LoweringCoverage::native("Intrinsic.vm.port.write"),
         P::VmPortRead => LoweringCoverage::native("Intrinsic.vm.port.read"),
@@ -541,15 +552,7 @@ fn primitive_intrinsic_coverage(intrinsic: &CorePrimitiveIntrinsic) -> LoweringC
         | P::MapClear
         | P::TaskDone
         | P::TaskFailed
-        | P::TaskResult
-        | P::VmTcpListen
-        | P::VmTcpListenWithBacklog
-        | P::VmTcpAccept
-        | P::VmTcpConnect
-        | P::VmTcpSend
-        | P::VmTcpReceive
-        | P::VmTcpClose
-        | P::VmTcpCloseListener => {
+        | P::TaskResult => {
             LoweringCoverage::rejected("Intrinsic.primitive", "native_ir.unsupported_intrinsic")
         }
     }

@@ -11,6 +11,36 @@ import std.core.{Error, Result, Unit}.
 import std.vm.{Bytes, Timeout}.
 
 /**
+ * The socket address or port is invalid.
+ */
+pub type InvalidTcpAddress.
+
+/**
+ * The requested backlog is outside the supported range.
+ */
+pub type InvalidTcpBacklog.
+
+/**
+ * A read must request at least one byte.
+ */
+pub type InvalidTcpReadSize.
+
+/**
+ * No connection or data arrived before the deadline.
+ */
+pub type TcpTimeout.
+
+/**
+ * The peer closed its output stream.
+ */
+pub type TcpEndOfStream.
+
+/**
+ * A socket operation failed.
+ */
+pub type TcpIoFailed.
+
+/**
  * TcpSocket represents a connected TCP socket owned by the selected VM runtime.
  *
  * Input: no runtime input.
@@ -57,6 +87,14 @@ pub listen(address: String): Result[TcpListener, Error].
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
 pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error].
+
+/**
+ * Returns the bound port, including the port assigned by the operating system
+ * when the listener was opened on port zero.
+ */
+@target.vm {process_mailbox: true}
+@compiler.intrinsic
+pub (listener: TcpListener) local_port(): Result[Int, Error].
 
 /**
  * Accepts a connected socket from a listener.

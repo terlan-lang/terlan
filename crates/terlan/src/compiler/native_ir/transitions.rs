@@ -156,6 +156,33 @@ pub(super) fn process_transition(
                 None,
             ))
         }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpListen) => {
+            process_call(call, Process::TcpListen)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpListenWithBacklog) => {
+            process_call(call, Process::TcpListenWithBacklog)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpAccept) => {
+            process_call(call, Process::TcpAccept)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpConnect) => {
+            process_call(call, Process::TcpConnect)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpSend) => {
+            process_call(call, Process::TcpSend)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpReceive) => {
+            process_call(call, Process::TcpReceive)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpClose) => {
+            process_call(call, Process::TcpClose)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpCloseListener) => {
+            process_call(call, Process::TcpCloseListener)
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmTcpLocalPort) => {
+            process_call(call, Process::TcpLocalPort)
+        }
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmPortOpen) => {
             process_call(call, Process::Open)
         }

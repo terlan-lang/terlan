@@ -98,7 +98,8 @@ pub(super) fn primitive_effect(op: &CorePrimitiveIntrinsic) -> PrimitiveEffect {
         | VmProcessSleep
         | VmProcessFail
         | VmProcessSchedule => PrimitiveEffect::VmExecution,
-        VmTcpListen
+        VmTcpLocalPort
+        | VmTcpListen
         | VmTcpListenWithBacklog
         | VmTcpAccept
         | VmTcpConnect

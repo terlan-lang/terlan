@@ -109,7 +109,7 @@ pub(crate) struct VmPackageNativeHelpers {
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     storage_workers: storage_transport::VmStorageWorkers,
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-    ports: execution::Ports,
+    pending_io: execution::PendingIo,
     postgres: postgres::Adapter,
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     postgres_workers: postgres_transport::Workers<postgres_transport::Continuation>,
@@ -288,7 +288,7 @@ impl VmPackageNativeHelpers {
         #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
         {
             self.storage_workers.cancel_owner(owner_process_id);
-            self.ports.close(owner_process_id);
+            self.pending_io.close(owner_process_id);
             self.postgres_workers.close_owner(owner_process_id);
         }
         self.postgres.close_owner(owner_process_id);

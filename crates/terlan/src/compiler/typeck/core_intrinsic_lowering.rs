@@ -747,6 +747,10 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
                 ],
             }
         }
+        CorePrimitiveIntrinsic::VmTcpLocalPort => CoreType::Apply {
+            constructor: "Result".to_string(),
+            args: vec![CoreType::Int, CoreType::Named("Error".to_string())],
+        },
         CorePrimitiveIntrinsic::VmTcpAccept | CorePrimitiveIntrinsic::VmTcpConnect => {
             CoreType::Apply {
                 constructor: "Result".to_string(),

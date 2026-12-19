@@ -1,0 +1,96 @@
+module tests.language.VmTcpProgressTest.
+
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Process.{Process}.
+import std.vm.Tcp.{TcpEndOfStream, TcpIoFailed, accept, close, close_listener, connect, listen, local_port, receive, send}.
+import std.vm.{Bytes, Message, Process, Timeout}.
+
+/**
+ * Only the port number crosses the mailbox. Both sockets on this side
+ * of the exchange belong to the child.
+ */
+pub spawn_855(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(listener) <- listen("127.0.0.1:0");
+        Ok(port) <- listener.local_port()
+    } else {
+        _ -> parent.send(Message.wrap[Int](0))
+    };
+    _ <- parent.send(Message.wrap[Int](port));
+    when {
+        Ok(peer) <- listener.accept(limit);
+        Ok(data) <- peer.receive(1, limit);
+        Ok(_) <- peer.send(data)
+    } else {
+        _ -> listener.close_listener()
+    };
+    _ <- peer.receive(1, Timeout.forever());
+    _ <- peer.close();
+    listener.close_listener().
+
+/**
+ * The parent must run during accept and the child must run during receive.
+ * Cancelling the stalled child closes the accepted stream.
+ */
+@test
+pub actor_progress_and_cleanup_survive_blocked_tcp_calls(): Bool ->
+    let child = Process.entry[Process[Int]](855).spawn();
+    _ <- child.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    let port = Process.receive[Int]().unwrap();
+    when {
+        Some(limit) <- Timeout.milliseconds(2_000);
+        Ok(client) <- connect("127.0.0.1", port, limit);
+        Ok(_) <- client.send(Bytes.from_list([93]));
+        Ok(reply) <- client.receive(1, limit)
+    } else {
+        _ -> false
+    };
+    _ <- Process.yield_now();
+    _ <- child.cancel();
+    let closed = client.receive(1, limit);
+    _ <- client.close();
+    reply == Bytes.from_list([93])
+        and (case closed {
+            Err(reason) -> reason.code == TcpEndOfStream;
+            _ -> false
+        }).
+
+/**
+ * The listener stays open while the actor waits on its mailbox.
+ */
+pub spawn_856(): Unit ->
+    let parent = Process.receive[Process[Int]]().unwrap();
+    when {
+        Ok(listener) <- listen("127.0.0.1:0");
+        Ok(port) <- listener.local_port()
+    } else {
+        _ -> parent.send(Message.wrap[Int](0))
+    };
+    _ <- parent.send(Message.wrap[Int](port));
+    _ <- Process.receive[Process[Int]]();
+    listener.close_listener().
+
+@test
+pub cancellation_releases_a_listener_without_pending_io(): Bool ->
+    let child = Process.entry[Process[Int]](856).spawn();
+    _ <- child.send(Message.wrap[Process[Int]](Process.current[Int]()));
+    let port = Process.receive[Int]().unwrap();
+    let address = "127.0.0.1:" + port.to_string();
+    let occupied =
+        case listen(address) {
+            Err(reason) -> reason.code == TcpIoFailed;
+            Ok(duplicate) ->
+                _ <- duplicate.close_listener();
+                false
+        };
+    _ <- child.cancel();
+    _ <- Process.yield_now();
+    case listen(address) {
+        Err(_) -> false;
+        Ok(replacement) ->
+            _ <- replacement.close_listener();
+            occupied and port > 0
+    }.
