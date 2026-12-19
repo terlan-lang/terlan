@@ -257,6 +257,6 @@ fn is_list_type(ty: &CoreType) -> bool {
         || matches!(
             ty,
             CoreType::Apply { constructor, args }
-                if constructor.rsplit('.').next() == Some("List") && args.len() == 1
+                if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1
         )
 }

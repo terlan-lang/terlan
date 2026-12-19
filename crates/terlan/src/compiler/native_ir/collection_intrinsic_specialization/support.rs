@@ -408,7 +408,7 @@ pub(in crate::compiler::native_ir) fn list_element(ty: &CoreType) -> Option<&Cor
     match ty {
         CoreType::List(element) => Some(element),
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if standard_abi::list(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }
@@ -569,15 +569,13 @@ pub(super) fn specialize_declared_effect_result(
 }
 
 pub(super) fn is_bytes(ty: &CoreType) -> bool {
-    matches!(ty, CoreType::Named(name) if super::super::standard_abi::bytes(name))
+    matches!(ty, CoreType::Named(name) if standard_abi::bytes(name))
 }
 
 pub(super) fn is_bitstring(ty: &CoreType) -> bool {
     match ty {
         CoreType::Binary => true,
-        CoreType::Named(name) => {
-            matches!(name.rsplit('.').next(), Some("Binary" | "BitString"))
-        }
+        CoreType::Named(name) => standard_abi::binary(name),
         _ => false,
     }
 }

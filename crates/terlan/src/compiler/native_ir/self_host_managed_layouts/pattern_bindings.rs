@@ -62,7 +62,7 @@ pub(super) fn binding_type_at_pattern_with_catalogs(
         return binding_type_at_pattern_with_catalogs(
             child,
             child_type,
-            &abi_type_source(child_type),
+            &abi_type_source(child_type)?,
             rest,
             catalogs,
         );
@@ -75,7 +75,7 @@ pub(super) fn binding_type_at_pattern_with_catalogs(
         return binding_type_at_pattern_with_catalogs(
             child,
             element,
-            &abi_type_source(element),
+            &abi_type_source(element)?,
             rest,
             catalogs,
         );
@@ -95,7 +95,7 @@ pub(super) fn binding_type_at_pattern_with_catalogs(
         return binding_type_at_pattern_with_catalogs(
             child,
             child_type,
-            &abi_type_source(child_type),
+            &abi_type_source(child_type)?,
             rest,
             catalogs,
         );
@@ -116,7 +116,7 @@ pub(super) fn binding_type_at_pattern_with_catalogs(
             return binding_type_at_pattern_with_catalogs(
                 child,
                 value_type,
-                &abi_type_source(value_type),
+                &abi_type_source(value_type)?,
                 rest,
                 catalogs,
             );
@@ -330,7 +330,7 @@ pub(super) fn project_pattern_binding_path_with_catalogs(
         return project_pattern_binding_path_with_catalogs(
             child,
             child_type,
-            &abi_type_source(child_type),
+            &abi_type_source(child_type)?,
             projected,
             rest,
             catalogs,
@@ -349,7 +349,7 @@ pub(super) fn project_pattern_binding_path_with_catalogs(
         return project_pattern_binding_path_with_catalogs(
             child,
             element,
-            &abi_type_source(element),
+            &abi_type_source(element)?,
             projected,
             rest,
             catalogs,
@@ -371,7 +371,7 @@ pub(super) fn project_pattern_binding_path_with_catalogs(
         return project_pattern_binding_path_with_catalogs(
             child,
             child_type,
-            &abi_type_source(child_type),
+            &abi_type_source(child_type)?,
             projected,
             rest,
             catalogs,
@@ -420,7 +420,7 @@ pub(super) fn project_pattern_binding_path_with_catalogs(
             return project_pattern_binding_path_with_catalogs(
                 child,
                 value_type,
-                &abi_type_source(value_type),
+                &abi_type_source(value_type)?,
                 projected,
                 rest,
                 catalogs,

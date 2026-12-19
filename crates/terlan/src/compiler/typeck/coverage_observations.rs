@@ -25,7 +25,7 @@ pub(super) fn analyze_case(
     aliases: &HashMap<String, TypeAlias>,
 ) -> Analysis {
     let mut result = analyze_patterns(expected, patterns, aliases, true);
-    let expanded = expand_interface_global_aliases(expected, aliases);
+    let expanded = expand_resolved_aliases(expected, aliases);
     let collection = portable_map_elements(&expanded).is_some();
     if collection
         || matches!(
@@ -201,7 +201,7 @@ fn analyze_patterns(
     aliases: &HashMap<String, TypeAlias>,
     check_tagged_products: bool,
 ) -> Analysis {
-    let expanded = expand_interface_global_aliases(expected, aliases);
+    let expanded = expand_resolved_aliases(expected, aliases);
     let mut remaining = as_exhaustive_union_variants(&expanded);
     let mut result = Analysis {
         exhaustive: None,

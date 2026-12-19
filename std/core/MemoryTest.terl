@@ -1,0 +1,66 @@
+module std.core.MemoryTest.
+
+import std.core.Memory.
+import std.core.Memory.{Inline, Managed}.
+import std.test.Test.{assert_equal}.
+
+pub struct Pair {
+    first: String,
+    second: String,
+}.
+
+@test
+pub int_layout_and_size_agree(): Bool ->
+    let layout = Memory.layout_of[Int]();
+    layout.storage == Inline
+        and layout.size > 0
+        and layout.alignment > 0
+        and assert_equal(layout.size, Memory.shallow_size[Int](42))
+        and assert_equal(layout.size, Memory.retained_size[Int](42)).
+
+@test
+pub scalar_size_without_type_arguments(): Bool ->
+    assert_equal(8, Memory.shallow_size(42)) and assert_equal(8, Memory.retained_size(42)).
+
+@test
+pub managed_string_has_payload(): Bool ->
+    let layout = Memory.layout_of[String]();
+    let text = "abcdefghijk";
+    let size = Memory.shallow_size[String](text);
+    layout.storage == Managed and size >= 11 and Memory.retained_size[String](text) >= size.
+
+retained[T](value: T): Int ->
+    Memory.retained_size(value).
+
+@test
+pub generic_calls_preserve_the_measured_type(): Bool ->
+    let value = "measured through a generic";
+    assert_equal(Memory.retained_size[String](value), retained(value))
+        and assert_equal(8, retained(17)).
+
+@test
+pub retained_size_counts_a_shared_child_once(): Bool ->
+    let child = "shared text retained once";
+    let parent = Pair {first: child, second: child};
+    let own = Memory.shallow_size(parent);
+    let nested = Memory.retained_size(child);
+    own > 0 and nested > 0 and assert_equal(own + nested, Memory.retained_size(parent)).
+
+apply_size(value: Int, measure: (Int) -> Int): Int ->
+    measure(value).
+
+@test
+pub generic_function_value_uses_the_callback_parameter_type(): Bool ->
+    assert_equal(8, apply_size(17, Memory.shallow_size))
+        and assert_equal(8, apply_size(17, Memory.retained_size)).
+
+same_sizes[T](value: T): Bool ->
+    Memory.shallow_size[T](value) == Memory.shallow_size(value)
+        and Memory.retained_size[T](value) == Memory.retained_size(value).
+
+@test
+pub generic_sizes_agree_for_inline_and_nested_managed_arguments(): Bool ->
+    let values = ["one", "two"];
+    same_sizes(42)
+        and same_sizes(values)
+        and Memory.retained_size(values) > Memory.shallow_size(values).

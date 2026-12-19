@@ -43,7 +43,7 @@ pub(in crate::compiler::typeck) fn resolve_coverage_pattern(
                 args,
             };
             if let Type::Named { module, name, .. } =
-                super::super::expand_interface_global_aliases(&nominal, ctx.aliases)
+                super::super::expand_resolved_aliases(&nominal, ctx.aliases)
             {
                 pattern.text =
                     Some(module.map_or(name.clone(), |module| format!("{module}.{name}")));

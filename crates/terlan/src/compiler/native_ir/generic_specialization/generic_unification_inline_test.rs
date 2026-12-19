@@ -264,11 +264,11 @@ fn repeated_generic_witness_refines_an_empty_list() {
     let empty = CoreType::List(Box::new(CoreType::Never));
     let integers = CoreType::List(Box::new(CoreType::Int));
     let nominal_empty = CoreType::Apply {
-        constructor: "std.core.List.List".to_string(),
+        constructor: "std.collections.List.List".to_string(),
         args: vec![CoreType::Never],
     };
     let nominal_integers = CoreType::Apply {
-        constructor: "std.core.List.List".to_string(),
+        constructor: "std.collections.List.List".to_string(),
         args: vec![CoreType::Int],
     };
 
@@ -287,6 +287,14 @@ fn repeated_generic_witness_refines_an_empty_list() {
     unify(&parameter, &integers, &parameters, &mut substitution).unwrap();
     unify(&parameter, &nominal_empty, &parameters, &mut substitution).unwrap();
     assert_eq!(substitution["T"], integers);
+
+    let custom = CoreType::Apply {
+        constructor: "customer.List".into(),
+        args: vec![CoreType::Int],
+    };
+    substitution.clear();
+    unify(&parameter, &empty, &parameters, &mut substitution).unwrap();
+    assert!(unify(&parameter, &custom, &parameters, &mut substitution).is_err());
 }
 
 #[test]

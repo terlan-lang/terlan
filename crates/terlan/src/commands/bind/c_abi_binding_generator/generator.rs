@@ -762,10 +762,12 @@ pub(in crate::commands::bind) fn generate_c_abi_bindings(
             chunk,
         )?;
     }
-    write_file(
-        &out_dir.join(consumer_test_path(&manifest.package.namespace)),
-        &render_consumer_test(&manifest)?,
-    )?;
+    if let Some(consumer) = render_consumer_test(&manifest)? {
+        write_file(
+            &out_dir.join(consumer_test_path(&manifest.package.namespace)),
+            &consumer,
+        )?;
+    }
     let normalized_manifest = serde_json::to_string_pretty(&manifest)
         .map_err(|error| format!("failed to normalize C ABI binding manifest: {error}"))?;
     write_file(

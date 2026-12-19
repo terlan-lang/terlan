@@ -96,16 +96,16 @@ fn qualify_pattern_type(
         [candidate] => Ok(candidate.clone()),
         [] => Err(format!(
             "error[self_host.native.pattern_binding]: nominal type `{}` has no canonical owner compatible with its resolved type",
-            abi_type_source(ty)
+            abi_type_source(ty)?
         )
         .into()),
         _ => Err(format!(
             "error[self_host.native.pattern_binding]: nominal type `{}` has ambiguous canonical owners: {}",
-            abi_type_source(ty),
+            abi_type_source(ty)?,
             candidates
                 .iter()
                 .map(abi_type_source)
-                .collect::<Vec<_>>()
+                .collect::<Result<Vec<_>, _>>()?
                 .join(", ")
         )
         .into()),
@@ -120,7 +120,7 @@ fn qualify_pattern_source(
 ) -> Result<AbiType, NativeIrError> {
     let mut compatible = Vec::new();
     for candidate in pattern_type_candidates(ty, catalogs)? {
-        let source_name = abi_type_source(&candidate);
+        let source_name = abi_type_source(&candidate)?;
         let mut prepare = instruction.clone();
         prepare.opcode = "prepare-pattern".into();
         prepare.result = None;
@@ -282,7 +282,7 @@ pub(in crate::compiler::native_ir) fn pattern_environment_expr_with_catalogs(
             super::super::self_host_pattern_ir::decode_binding_pattern(instruction)?;
         let source =
             qualify_pattern_source(&parse_type(source_name)?, catalogs, instruction, semantic)?;
-        let resolved_source_name = abi_type_source(&source);
+        let resolved_source_name = abi_type_source(&source)?;
         let source_type = native_type_of(&source)?.ok_or_else(|| {
             "error[self_host.native.pattern_binding]: binding source type is unsupported"
                 .to_string()

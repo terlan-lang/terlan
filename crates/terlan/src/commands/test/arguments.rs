@@ -37,6 +37,7 @@ impl TestArgs {
         TestImageOptions {
             incremental,
             declaration_coverage: self.coverage,
+            instrument_assertions: !self.benchmark,
         }
     }
 }

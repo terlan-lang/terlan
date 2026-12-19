@@ -98,9 +98,7 @@ pub(in crate::compiler::native_ir) fn native_type(
 
 pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeIrError> {
     if ty.constructor == "$Function" {
-        let Some((result, parameters)) = ty.arguments.split_last() else {
-            return Err("function type has no result contract".into());
-        };
+        let (parameters, result) = function_signature(ty)?;
         let parameters = parameters
             .iter()
             .map(native_type_of)
@@ -131,7 +129,7 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
                 .map_err(|error| error.to_string())?,
         )));
     }
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    let short = standard_abi::primitive_name(&ty.constructor);
     if ty.arguments.is_empty() {
         return Ok(match short {
             "Unit" => Some(NativeType::Unit),
@@ -316,7 +314,7 @@ pub(in crate::compiler::native_ir) fn qualify_known_nominals(
 ) -> Result<String, NativeIrError> {
     let mut ty = parse_type(type_name)?;
     qualify_known_nominals_at(&mut ty, canonical);
-    Ok(abi_type_source(&ty))
+    abi_type_source(&ty)
 }
 
 fn substitute_abi_type(
@@ -342,10 +340,10 @@ pub(in crate::compiler::native_ir) fn substitute_type(
     type_name: &str,
     substitutions: &BTreeMap<String, String>,
 ) -> Result<String, NativeIrError> {
-    Ok(abi_type_source(&substitute_abi_type(
+    abi_type_source(&substitute_abi_type(
         &parse_type(type_name)?,
         substitutions,
-    )?))
+    )?)
 }
 
 fn unify_abi_type(
@@ -355,7 +353,7 @@ fn unify_abi_type(
     substitutions: &mut BTreeMap<String, String>,
 ) -> Result<(), NativeIrError> {
     if template.arguments.is_empty() && parameters.contains(&template.constructor) {
-        let actual = abi_type_source(actual);
+        let actual = abi_type_source(actual)?;
         if let Some(previous) = substitutions.insert(template.constructor.clone(), actual.clone()) {
             if previous != actual {
                 return Err(format!(
@@ -372,8 +370,8 @@ fn unify_abi_type(
     {
         return Err(format!(
             "generic template `{}` does not unify with `{}`",
-            abi_type_source(template),
-            abi_type_source(actual)
+            abi_type_source(template)?,
+            abi_type_source(actual)?
         )
         .into());
     }
@@ -433,45 +431,37 @@ pub(super) fn parse_type(source: &str) -> Result<AbiType, NativeIrError> {
     parse_type_at(source.trim(), 0)
 }
 
-pub(super) fn abi_type_source(value: &AbiType) -> String {
-    if value.constructor == "$Function" {
-        let Some((result, parameters)) = value.arguments.split_last() else {
-            return "() -> Dynamic".into();
-        };
-        return format!(
-            "({}) -> {}",
-            parameters
-                .iter()
-                .map(abi_type_source)
-                .collect::<Vec<_>>()
-                .join(", "),
-            abi_type_source(result),
-        );
-    }
-    if value.constructor == "$Tuple" {
-        return format!(
-            "({})",
-            value
-                .arguments
-                .iter()
-                .map(abi_type_source)
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
-    }
-    if value.arguments.is_empty() {
-        return value.constructor.clone();
-    }
-    format!(
-        "{}[{}]",
-        value.constructor,
-        value
-            .arguments
+/// The final child is the result even for a nullary function. Neither the
+/// native descriptor nor a reconstructed annotation can invent a result.
+fn function_signature(ty: &AbiType) -> Result<(&[AbiType], &AbiType), NativeIrError> {
+    let (result, parameters) = ty
+        .arguments
+        .split_last()
+        .ok_or_else(|| NativeIrError::from("function type has no result contract"))?;
+    Ok((parameters, result))
+}
+
+pub(super) fn abi_type_source(value: &AbiType) -> Result<String, NativeIrError> {
+    fn arguments(values: &[AbiType]) -> Result<String, NativeIrError> {
+        Ok(values
             .iter()
             .map(abi_type_source)
-            .collect::<Vec<_>>()
-            .join(", ")
-    )
+            .collect::<Result<Vec<_>, _>>()?
+            .join(", "))
+    }
+    match value.constructor.as_str() {
+        "$Function" => {
+            let (parameters, result) = function_signature(value)?;
+            Ok(format!(
+                "({}) -> {}",
+                arguments(parameters)?,
+                abi_type_source(result)?
+            ))
+        }
+        "$Tuple" => Ok(format!("({})", arguments(&value.arguments)?)),
+        _ if value.arguments.is_empty() => Ok(value.constructor.clone()),
+        name => Ok(format!("{name}[{}]", arguments(&value.arguments)?)),
+    }
 }
 
 pub(super) fn parse_type_at(source: &str, depth: usize) -> Result<AbiType, NativeIrError> {
@@ -609,7 +599,7 @@ pub(super) fn managed_field_type_of(
     ty: &AbiType,
     module_name: &str,
 ) -> Result<ManagedFieldType, NativeIrError> {
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    let short = standard_abi::primitive_name(&ty.constructor);
     if ty.arguments.is_empty() {
         return Ok(match short {
             "Unit" => ManagedFieldType::Unit,
@@ -651,7 +641,7 @@ pub(super) fn type_contract(ty: &AbiType, module_name: &str) -> Result<String, N
         ));
     }
     if ty.arguments.is_empty() {
-        return match ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor) {
+        return match standard_abi::primitive_name(&ty.constructor) {
             primitive @ ("Unit" | "Bool" | "Int" | "Float" | "Atom" | "String" | "Binary"
             | "BitString" | "Bytes" | "Never") => Ok(primitive.into()),
             _ => nominal_contract(&ty.constructor, module_name),
@@ -692,22 +682,22 @@ pub(super) fn inventory_collections(
     for argument in &ty.arguments {
         inventory_collections(argument, module_name, layouts)?;
     }
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
-    let descriptor = match (short, ty.arguments.as_slice()) {
-        ("List", [element]) => Some(ManagedCollectionDescriptor::list(
+    let name = &ty.constructor;
+    let descriptor = match ty.arguments.as_slice() {
+        [element] if standard_abi::list(name) => Some(ManagedCollectionDescriptor::list(
             &type_contract(ty, module_name)?,
             managed_field_type_of(element, module_name)?,
         )),
-        ("Map", [key, value]) => Some(ManagedCollectionDescriptor::map(
+        [key, value] if standard_abi::map(name) => Some(ManagedCollectionDescriptor::map(
             &type_contract(ty, module_name)?,
             managed_field_type_of(key, module_name)?,
             managed_field_type_of(value, module_name)?,
         )),
-        ("Set", [element]) => Some(ManagedCollectionDescriptor::set(
+        [element] if standard_abi::set(name) => Some(ManagedCollectionDescriptor::set(
             &type_contract(ty, module_name)?,
             managed_field_type_of(element, module_name)?,
         )),
-        ("List" | "Map" | "Set", _) => {
+        _ if standard_abi::list(name) || standard_abi::map(name) || standard_abi::set(name) => {
             return Err((format!(
                 "error[self_host.native.collection_arity]: invalid collection type {:?}",
                 ty.constructor

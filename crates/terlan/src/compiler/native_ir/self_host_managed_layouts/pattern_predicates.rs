@@ -143,7 +143,7 @@ pub(super) fn pattern_predicate_with_catalogs(
                 child,
                 child_value,
                 child_type,
-                &abi_type_source(child_type),
+                &abi_type_source(child_type)?,
                 catalogs,
             )?,
         );
@@ -187,7 +187,7 @@ pub(super) fn keyed_pattern_predicate(
             &field.children[0],
             projected,
             value_type,
-            &abi_type_source(value_type),
+            &abi_type_source(value_type)?,
             catalogs,
         )?;
         predicate = bool_and(predicate, bool_and(present, child));
@@ -284,14 +284,14 @@ pub(super) fn list_pattern_predicate(
             &pattern.children[0],
             first(value.clone()),
             element,
-            &abi_type_source(element),
+            &abi_type_source(element)?,
             catalogs,
         )?;
         let tail = pattern_predicate_with_catalogs(
             &pattern.children[1],
             rest(value),
             source,
-            &abi_type_source(source),
+            &abi_type_source(source)?,
             catalogs,
         )?;
         return Ok(bool_and(nonempty, bool_and(head, tail)));
@@ -307,7 +307,7 @@ pub(super) fn list_pattern_predicate(
                 child,
                 first(current.clone()),
                 element,
-                &abi_type_source(element),
+                &abi_type_source(element)?,
                 catalogs,
             )?,
         );

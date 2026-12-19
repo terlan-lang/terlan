@@ -38,7 +38,9 @@ pub(super) fn core_intrinsic_call_expr_from_syntax(expr: &SyntaxExprOutput) -> O
 /// unproven instead of being inferred pure from those placeholders.
 pub(crate) fn core_intrinsic_is_pure(module: &str, function: &str, arity: usize) -> bool {
     match (module, function, arity) {
-        ("std.vm.Message", "wrap" | "unwrap", 1)
+        ("std.core.Memory", "layout_of", 0)
+        | ("std.core.Memory", "shallow_size" | "retained_size", 1)
+        | ("std.vm.Message", "wrap" | "unwrap", 1)
         | ("std.vm.Process", "entry" | "timer" | "resource_kind" | "exit_reason", 1)
         | ("std.vm.Process", "priority" | "normal" | "background", 0) => true,
         _ => core_primitive_intrinsic(module, function, arity)
@@ -213,6 +215,17 @@ fn core_typed_memory_intrinsic_expr_from_parts(
         return None;
     }
     let value_type = core_type_from_text(&type_args[0].text)?;
+    core_typed_memory_intrinsic(function, value_type, args, span)
+}
+
+/// Both explicit type applications and inferred instantiations need the
+/// concrete representation of the measured argument.
+pub(crate) fn core_typed_memory_intrinsic(
+    function: &str,
+    value_type: CoreType,
+    args: Vec<CoreExpr>,
+    span: Span,
+) -> Option<CoreExpr> {
     let (id, return_type) = match (function, args.len()) {
         ("layout_of", 0) => (
             CoreIntrinsicId::MemoryLayoutOf(value_type),

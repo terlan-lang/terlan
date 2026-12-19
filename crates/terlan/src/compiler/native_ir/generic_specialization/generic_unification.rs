@@ -251,12 +251,12 @@ pub(in crate::compiler::native_ir) fn unify(
             unify(left, right, generic_params, substitution)
         }
         (CoreType::Apply { constructor, args }, CoreType::List(element))
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
             unify(&args[0], element, generic_params, substitution)
         }
         (CoreType::List(element), CoreType::Apply { constructor, args })
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
             unify(element, &args[0], generic_params, substitution)
         }
@@ -482,7 +482,7 @@ fn list_argument(ty: &CoreType) -> Option<&CoreType> {
     match ty {
         CoreType::List(element) => Some(element),
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
             args.first()
         }

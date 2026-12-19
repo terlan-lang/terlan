@@ -1,0 +1,18 @@
+module dispatch.Witness.
+
+import dispatch.Claim.{Claim}.
+
+/**
+ * Records the originating claim with its original payload type.
+ */
+pub struct Witness[T] {
+    claim: Claim[T],
+}.
+
+/**
+ * Wraps a claim whose module also imports this constructor.
+ */
+pub constructor Witness[T] {
+    (claim: Claim[T]): Witness[T] ->
+        Witness {claim: claim}
+}.

@@ -1,3 +1,0 @@
-module terlan_libpq.NativeBoundaryTest.
-
-import terlan_libpq.Driver.

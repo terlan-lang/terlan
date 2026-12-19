@@ -1,0 +1,16 @@
+module dispatch.Claim.
+
+import dispatch.Witness.{Witness}.
+
+/**
+ * Carries a typed amount back through the witness provider.
+ */
+pub struct Claim[T] {
+    amount: T,
+}.
+
+/**
+ * Passes the local type to an imported generic constructor.
+ */
+pub (claim: Claim[T]) witness(): Witness[T] ->
+    Witness(claim).

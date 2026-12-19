@@ -9,6 +9,65 @@ pub(super) fn bytes(name: &str) -> bool {
     )
 }
 
+/// A user-defined record can share the last segment of any standard name.
+pub(super) fn binary(name: &str) -> bool {
+    matches!(
+        name,
+        "Binary"
+            | "BitString"
+            | "std.binary.Binary"
+            | "std.vm.BitString"
+            | "std.vm.BitString.BitString"
+    )
+}
+
+pub(super) fn process_scalar(name: &str) -> bool {
+    matches!(
+        name,
+        "Timer"
+            | "ExitReason"
+            | "SchedulingClass"
+            | "std.vm.Process.Timer"
+            | "std.vm.Process.ExitReason"
+            | "std.vm.Process.SchedulingClass"
+    )
+}
+
+pub(super) fn list(name: &str) -> bool {
+    matches!(
+        name,
+        "List" | "std.collections.List" | "std.collections.List.List"
+    )
+}
+
+pub(super) fn set(name: &str) -> bool {
+    matches!(
+        name,
+        "Set" | "std.collections.Set" | "std.collections.Set.Set"
+    )
+}
+
+/// Reduce only known standard spellings when interpreting a self-host ABI type.
+/// A qualified application name stays qualified even when its suffix is built in.
+pub(super) fn primitive_name(name: &str) -> &str {
+    if bytes(name) {
+        return "Bytes";
+    }
+    if binary(name) {
+        return if name.ends_with("BitString") {
+            "BitString"
+        } else {
+            "Binary"
+        };
+    }
+    match name.strip_prefix("std.core.") {
+        Some(primitive @ ("Unit" | "Bool" | "Int" | "Float" | "Atom" | "String" | "Never")) => {
+            primitive
+        }
+        _ => name,
+    }
+}
+
 pub(super) fn process_handle(name: &str) -> bool {
     matches!(
         name,

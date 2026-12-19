@@ -281,14 +281,14 @@ fn rewrite_expr(
             }
             let contextual_parameters = callable_templates(templates, module, function, args.len())
                 .and_then(common_concrete_parameter_types);
-            if let Some(parameter_types) = contextual_parameters {
+            if let Some(parameter_types) = &contextual_parameters {
                 for (argument, expected) in args.iter_mut().zip(parameter_types) {
                     if matches!(expected, CoreType::List(_)) {
                         if let Some(actual) = infer_type(argument, variables, templates, module) {
-                            super::empty_list_values::coerce(argument, &actual, &expected);
+                            super::empty_list_values::coerce(argument, &actual, expected);
                         }
                     }
-                    apply_call_argument_type(argument, &expected, |arg| {
+                    apply_call_argument_type(argument, expected, |arg| {
                         infer_type(arg, variables, templates, module)
                     });
                 }
@@ -329,31 +329,20 @@ fn rewrite_expr(
                 }
             }
             for (index, arg) in args.iter_mut().enumerate() {
-                if let (
-                    CoreExpr::Var(function),
-                    Some(CoreType::Arrow {
-                        params: parameter_types,
-                        ..
-                    }),
-                ) = (
-                    &*arg,
-                    argument_types.as_ref().and_then(|types| types.get(index)),
-                ) {
-                    if !variables.contains_key(function) {
-                        let function = function.clone();
-                        let parameters = (0..parameter_types.len())
-                            .map(|parameter| format!("$native_named_callback_{index}_{parameter}"))
-                            .collect::<Vec<_>>();
-                        *arg = CoreExpr::Lam {
-                            parameter_types: parameter_types.iter().cloned().map(Some).collect(),
-                            params: parameters.iter().cloned().map(CorePattern::Var).collect(),
-                            body: Box::new(CoreExpr::Call {
-                                type_args: Vec::new(),
-                                function,
-                                args: parameters.into_iter().map(CoreExpr::Var).collect(),
-                            }),
-                        };
-                    }
+                let expected = argument_types
+                    .as_ref()
+                    .or(contextual_parameters.as_ref())
+                    .and_then(|types| types.get(index));
+                if let Some(CoreType::Arrow { params, .. }) = expected {
+                    contextual_arguments::resolve_named_callback(
+                        arg,
+                        index,
+                        params,
+                        variables,
+                        templates,
+                        module,
+                        template.is_some(),
+                    );
                 }
                 if let (
                     CoreExpr::Lam { params, body, .. },
@@ -361,10 +350,8 @@ fn rewrite_expr(
                         params: parameter_types,
                         ..
                     }),
-                ) = (
-                    &mut *arg,
-                    argument_types.as_ref().and_then(|types| types.get(index)),
-                ) {
+                ) = (&mut *arg, expected)
+                {
                     let mut locals = variables.clone();
                     for (pattern, ty) in params.iter().zip(parameter_types) {
                         bind_pattern_types_with_templates(
@@ -450,8 +437,7 @@ fn rewrite_expr(
                 });
                 parameters.push(expected);
             }
-            if let Some(intrinsic) = specialized_vm_process_intrinsic(template, args, &substitution)
-            {
+            if let Some(intrinsic) = specialized_typed_intrinsic(template, args, &substitution) {
                 *expr = intrinsic;
                 return Ok(());
             }
@@ -777,15 +763,18 @@ fn rewrite_expr(
     Ok(())
 }
 
-/// Converts a receiver-resolved generic VM operation into its typed
-/// intrinsic before the source `native` placeholder can be specialized.
-fn specialized_vm_process_intrinsic(
+/// Use the same typed operation as an explicit call once inference has
+/// supplied its type arguments, before generating a function body.
+fn specialized_typed_intrinsic(
     template: &CoreFunction,
     args: &[CoreExpr],
     substitution: &HashMap<String, CoreType>,
 ) -> Option<CoreExpr> {
     let (module, function) = template.name.rsplit_once('.')?;
-    if !matches!(module, "std.vm.Process" | "std.vm.Message") {
+    if !matches!(
+        module,
+        "std.vm.Process" | "std.vm.Message" | "std.core.Memory"
+    ) {
         return None;
     }
     let parameter = template.generic_params.first()?;
@@ -796,6 +785,14 @@ fn specialized_vm_process_intrinsic(
     );
     if contains_generic_parameter(&value_type, &template.generic_params) {
         return None;
+    }
+    if module == "std.core.Memory" {
+        return crate::terlan_typeck::core_intrinsic_lowering::core_typed_memory_intrinsic(
+            function,
+            value_type,
+            args.to_vec(),
+            crate::terlan_syntax::span::Span::new(0, 0),
+        );
     }
     // Message wrappers erase after type checking, including when receiver
     // resolution supplies the payload type instead of explicit syntax.

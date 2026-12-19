@@ -1,0 +1,17 @@
+module std.core.MemoryImportsTest.
+
+import std.core.Memory.{layout_of as layout, retained_size, shallow_size as measure}.
+import std.test.Test.{assert_equal}.
+
+@test
+pub imported_layout_preserves_explicit_type(): Bool ->
+    assert_equal(8, layout[Int]().size) and assert_equal(1, layout[Bool]().size).
+
+@test
+pub aliased_import_preserves_inferred_and_explicit_sizes(): Bool ->
+    let value = "measured through an alias";
+    assert_equal(measure[String](value), measure(value)) and measure(value) >= 25.
+
+@test
+pub selected_import_preserves_the_measured_type(): Bool ->
+    assert_equal(8, retained_size(4)) and assert_equal(1, retained_size(true)).

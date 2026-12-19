@@ -380,3 +380,75 @@ fn v2_list_pattern_defers_aggregate_binding_projection() {
             .expect("binding expression");
     assert!(matches!(binding_type, NativeType::ManagedRef(_)));
 }
+
+#[test]
+fn application_types_named_like_standard_values_keep_their_abi_identity() {
+    for name in [
+        "BitString",
+        "Bytes",
+        "String",
+        "Int",
+        "Binary",
+        "Timer",
+        "Dynamic",
+    ] {
+        let identity = format!("sample.geometry.{name}");
+        let ty = parse_type(&identity).unwrap();
+        let contract = format!("Named({identity})");
+        let id = SemanticTypeId::from_canonical(&contract).unwrap();
+        assert_eq!(
+            native_type_of(&ty).unwrap(),
+            Some(NativeType::ManagedRef(id))
+        );
+        assert_eq!(
+            managed_field_type_of(&ty, "").unwrap(),
+            ManagedFieldType::Reference(id)
+        );
+        assert_eq!(type_contract(&ty, "").unwrap(), contract);
+    }
+    for name in [
+        "std.vm.BitString",
+        "std.vm.BitString.BitString",
+        "std.binary.Binary",
+    ] {
+        assert_eq!(native_type(name).unwrap(), Some(NativeType::BinaryRef));
+    }
+    assert_eq!(
+        native_type("std.vm.Bytes.Bytes").unwrap(),
+        Some(NativeType::BytesRef)
+    );
+}
+
+#[test]
+fn collection_layout_inventory_respects_the_declaring_module() {
+    for (name, args) in [("List", "Int"), ("Set", "Int"), ("Map", "Int, String")] {
+        let user = format!("sample.geometry.{name}[{args}]");
+        let mut layouts = BTreeMap::new();
+        inventory_collections(&parse_type(&user).unwrap(), "", &mut layouts).unwrap();
+        assert!(layouts.is_empty());
+        let standard = format!("std.collections.{name}.{name}[{args}]");
+        inventory_collections(&parse_type(&standard).unwrap(), "", &mut layouts).unwrap();
+        assert_eq!(layouts.len(), 1);
+    }
+    assert!(collection_expr("put-list", "sample.geometry.List[Int]", vec![]).is_err());
+}
+
+#[test]
+fn missing_function_results_cannot_turn_into_dynamic_signatures() {
+    for source in ["() ->", "List[() ->]", "(Int) -> () ->"] {
+        assert!(parse_type(source).is_err(), "{source}");
+    }
+    let missing = AbiType {
+        constructor: "$Function".into(),
+        arguments: vec![],
+    };
+    assert!(native_type_of(&missing).is_err());
+    let nested = AbiType {
+        constructor: "List".into(),
+        arguments: vec![missing],
+    };
+    assert!(abi_type_source(&nested).is_err());
+    for valid in ["() -> Dynamic", "List[(Int) -> () -> sample.Point]"] {
+        assert_eq!(abi_type_source(&parse_type(valid).unwrap()).unwrap(), valid);
+    }
+}

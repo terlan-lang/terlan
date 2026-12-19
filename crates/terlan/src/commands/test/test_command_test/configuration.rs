@@ -790,6 +790,15 @@ fn collect_test_files_finds_only_test_sources() {
 #[test]
 fn test_source_path_requires_test_suffix() {
     assert!(is_test_source_path("std/core/BoolTest.terl"));
+    assert!(is_test_source_path("tests/app/Test.terl"));
+    assert!(is_test_source_path("std/test/AssertionsTest.terl"));
+    let library = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/test/Test.terl");
+    assert!(!is_test_source_path(&library.to_string_lossy()));
+    let dir = tempfile::tempdir().unwrap();
+    let user_test = dir.path().join("std/test/Test.terl");
+    std::fs::create_dir_all(user_test.parent().unwrap()).unwrap();
+    std::fs::write(&user_test, "module app.std.test.Test.").unwrap();
+    assert!(is_test_source_path(&user_test.to_string_lossy()));
     assert!(is_test_source_path("std/core/bool_test.terl"));
     assert!(!is_test_source_path("std/core/bool_tests.terl"));
     assert!(!is_test_source_path("std/core/Bool.terl"));

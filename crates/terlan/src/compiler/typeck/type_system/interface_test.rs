@@ -325,3 +325,37 @@ fn malformed_union_variant_rejects_complete_alias() {
 
     assert!(!interface_type_aliases(&interface).contains_key("Outcome"));
 }
+
+#[test]
+fn provider_body_and_caller_argument_keep_distinct_payload_owners() {
+    let payload = Type::Named {
+        module: None,
+        name: "Payload".into(),
+        args: vec![],
+    };
+    let alias = |params, body| TypeAlias {
+        params,
+        body,
+        param_variance: vec![],
+        bounds: vec![],
+        constructor_param_names: vec![],
+        is_opaque: false,
+    };
+    let aliases = HashMap::from([
+        (
+            "provider.Pair".into(),
+            alias(vec![0], Type::Tuple(vec![payload.clone(), Type::Var(0)])),
+        ),
+        ("provider.Payload".into(), alias(vec![], Type::Bool)),
+    ]);
+    let pair = |arg| Type::Named {
+        module: Some("provider".into()),
+        name: "Pair".into(),
+        args: vec![arg],
+    };
+    let inner = Type::Tuple(vec![Type::Bool, payload.clone()]);
+    assert_eq!(
+        expand_resolved_aliases(&pair(pair(payload)), &aliases),
+        Type::Tuple(vec![Type::Bool, inner])
+    );
+}

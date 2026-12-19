@@ -56,11 +56,7 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
                 .map(NativeType::ManagedRef)
         }
         Some(CoreType::Named(name)) if standard_abi::bytes(name) => Some(NativeType::BytesRef),
-        Some(CoreType::Named(name))
-            if matches!(name.rsplit('.').next(), Some("Binary" | "BitString")) =>
-        {
-            Some(NativeType::BinaryRef)
-        }
+        Some(CoreType::Named(name)) if standard_abi::binary(name) => Some(NativeType::BinaryRef),
         Some(CoreType::Apply { constructor, args })
             if standard_abi::process_handle(constructor) && args.len() == 1 =>
         {
@@ -77,14 +73,7 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
             let physical = CoreType::List(Box::new(args[0].clone()));
             managed_reference_type(&physical)
         }
-        Some(CoreType::Named(name))
-            if matches!(
-                name.rsplit('.').next(),
-                Some("Timer" | "ExitReason" | "SchedulingClass")
-            ) =>
-        {
-            Some(NativeType::Int)
-        }
+        Some(CoreType::Named(name)) if standard_abi::process_scalar(name) => Some(NativeType::Int),
         Some(core @ CoreType::Named(_)) => managed_reference_type(core),
         Some(
             core @ (CoreType::Tuple(_)
@@ -116,9 +105,7 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
         None if text == "Atom" => Some(NativeType::Atom),
         None if text == "String" => Some(NativeType::StringRef),
         None if standard_abi::bytes(text) => Some(NativeType::BytesRef),
-        None if matches!(text, "Binary" | "BitString" | "std.binary.Binary") => {
-            Some(NativeType::BinaryRef)
-        }
+        None if standard_abi::binary(text) => Some(NativeType::BinaryRef),
         _ => None,
     }
 }
@@ -372,7 +359,7 @@ fn list_type_element(core: &CoreType) -> Option<&CoreType> {
     match core {
         CoreType::List(element) => Some(element),
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if standard_abi::list(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }

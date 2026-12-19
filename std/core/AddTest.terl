@@ -1,0 +1,19 @@
+module std.core.AddTest.
+
+import std.core.Add.{Add}.
+import std.test.Test.{assert_equal}.
+
+@test
+pub integer_receiver_adds_signed_values(): Bool ->
+    let number = -4;
+    assert_equal(3, number.add(7)).
+
+@test
+pub float_receiver_preserves_fractional_values(): Bool ->
+    let real = 1.5;
+    assert_equal(1.75, real.add(0.25)).
+
+@test
+pub string_receiver_preserves_operand_order(): Bool ->
+    let text = "left";
+    assert_equal("leftright", text.add("right")).

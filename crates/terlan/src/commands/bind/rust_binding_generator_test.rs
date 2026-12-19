@@ -62,8 +62,18 @@ fn rustdoc_inventory_generates_types_functions_methods_and_rejections() {
     assert!(source.contains("pub (receiver: Encoding) get_ids(): List[Int]."));
     assert!(source.contains("@compiler.native {demo_crate.demo_crate.Tokenizer.from_file}"));
     assert!(!source.contains("@compiler.native {rust."));
-    crate::terlan_syntax::parse_module_as_syntax_output(&source)
+    let module = crate::terlan_syntax::parse_module_as_syntax_output(&source)
         .expect("generated Rust binding source must parse as Terlan");
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&module);
+    let resolved_module =
+        crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&module, &interfaces)
+            .module;
+    let diagnostics =
+        crate::terlan_typeck::type_check_syntax_module_output(&module, &resolved_module);
+    assert!(
+        diagnostics.is_empty(),
+        "generated bindings: {diagnostics:?}"
+    );
     let manifest =
         fs::read_to_string(out.join("bindings/rust-api.json")).expect("read generated inventory");
     assert!(manifest.contains("terlan.rust-bindings.v1"));

@@ -120,7 +120,7 @@ pub(super) fn repair_declared_call_type(
     else {
         return Ok(false);
     };
-    if identity.0.rsplit('.').next() == Some("Bytes") && identity.1 == "from_list" {
+    if crate::compiler::native_ir::standard_abi::bytes(&identity.0) && identity.1 == "from_list" {
         return Ok(false);
     }
     let identity = if identity.0.is_empty() {

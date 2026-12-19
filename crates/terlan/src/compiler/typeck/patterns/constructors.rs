@@ -6,7 +6,7 @@ use super::{
     pretty_type, unify, ConstructorScheme, ExprInferContext, HashMap, SyntaxPatternKind,
     SyntaxPatternOutput, Type, TypeAlias, TypeVarId,
 };
-use crate::terlan_typeck::type_system::expand_interface_global_aliases;
+use crate::terlan_typeck::type_system::expand_resolved_aliases;
 
 /// Checks a constructor pattern against a structural constructor shape.
 ///
@@ -159,6 +159,7 @@ pub(super) fn check_syntax_constructor_pattern(
                 .max(local_floor)
                 .max(ctx.fresh_type_var_floor)
                 .max(ctx.next_inference_var.get()),
+            ctx,
         );
         ctx.reserve_fresh_types(
             instantiated
@@ -188,7 +189,7 @@ pub(super) fn check_syntax_constructor_pattern(
         }
 
         let expanded_expected = expand_type_aliases(expected, aliases);
-        let expanded_expected = expand_interface_global_aliases(&expanded_expected, aliases);
+        let expanded_expected = expand_resolved_aliases(&expanded_expected, aliases);
         if let Err(message) = unify_constructor_pattern_return(
             &expanded_expected,
             &instantiated.ret,

@@ -508,7 +508,7 @@ fn check_syntax_constructor_clauses(
             .max(parameters.len());
         constructor_expr_ctx.current_bounds = &scheme.bounds;
         let mut local_errors = Vec::new();
-        let expected_return = expand_interface_global_aliases(&scheme.ret, aliases);
+        let expected_return = expand_resolved_aliases(&scheme.ret, aliases);
         let results = checked_receiver_calls::result_scope();
         let inferred = infer_syntax_expr_in_context(
             &clause.body,
@@ -523,7 +523,7 @@ fn check_syntax_constructor_clauses(
             diagnostics.push(expression_error_to_diagnostic(error, span));
         }
 
-        let inferred_expanded = expand_interface_global_aliases(&inferred, aliases);
+        let inferred_expanded = expand_resolved_aliases(&inferred, aliases);
         if let Err(message) = unify_return_type(&expected_return, &inferred_expanded, &mut subst) {
             diagnostics.push(Diagnostic {
                 span,
@@ -688,8 +688,8 @@ fn check_syntax_default_expr_against_type(
         diagnostics.push(expression_error_to_diagnostic(error, span));
     }
 
-    let expected_expanded = expand_interface_global_aliases(expected_type, aliases);
-    let inferred_expanded = expand_interface_global_aliases(&inferred, aliases);
+    let expected_expanded = expand_resolved_aliases(expected_type, aliases);
+    let inferred_expanded = expand_resolved_aliases(&inferred, aliases);
     if let Err(message) = unify(&expected_expanded, &inferred_expanded, &mut subst) {
         diagnostics.push(Diagnostic {
             span,

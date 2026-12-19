@@ -43,9 +43,18 @@ fn residual_preserves_all_non_list_variants() {
     };
     coverage.record(&nonempty, false);
     let list = CoreType::Apply {
-        constructor: "std.core.List".into(),
+        constructor: "std.collections.List".into(),
         args: vec![CoreType::Int],
     };
+    let custom = CoreType::Apply {
+        constructor: "customer.List".into(),
+        args: vec![CoreType::Int],
+    };
+    let mixed = CoreType::Union(vec![custom.clone(), list.clone()]);
+    assert_eq!(
+        coverage.residual(&CorePattern::Wildcard, Some(&mixed)),
+        Some(custom)
+    );
     let union = CoreType::Union(vec![CoreType::Int, list.clone(), CoreType::Bool]);
     assert_eq!(
         coverage.residual(&CorePattern::Wildcard, Some(&union)),

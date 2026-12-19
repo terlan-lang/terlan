@@ -194,3 +194,55 @@ pub(super) fn apply_call_argument_type(
     }
     apply_contextual_argument_type(argument, expected);
 }
+
+/// Supply the checked parameter types before a generic function reference
+/// becomes a direct call. Static callable lowering runs after specialization
+/// and cannot reconstruct those type arguments from an erased reference.
+pub(super) fn resolve_named_callback(
+    arg: &mut CoreExpr,
+    index: usize,
+    parameter_types: &[CoreType],
+    variables: &std::collections::HashMap<String, CoreType>,
+    templates: &super::CallableTemplates,
+    module: &str,
+    generic_caller: bool,
+) {
+    let function = match arg {
+        CoreExpr::Var(name)
+            if !variables.contains_key(name)
+                && (generic_caller
+                    || super::generic_template(templates, module, name, parameter_types.len())
+                        .is_some()) =>
+        {
+            name.clone()
+        }
+        CoreExpr::RemoteFunRef {
+            module: provider,
+            function,
+            arity,
+        } if *arity == parameter_types.len() => {
+            let name = format!("{provider}.{function}");
+            if super::generic_template(templates, module, &name, *arity).is_none() {
+                return;
+            }
+            name
+        }
+        _ => return,
+    };
+    let parameters = (0..parameter_types.len())
+        .map(|parameter| format!("$native_named_callback_{index}_{parameter}"))
+        .collect::<Vec<_>>();
+    *arg = CoreExpr::Lam {
+        parameter_types: parameter_types.iter().cloned().map(Some).collect(),
+        params: parameters
+            .iter()
+            .cloned()
+            .map(super::CorePattern::Var)
+            .collect(),
+        body: Box::new(CoreExpr::Call {
+            type_args: Vec::new(),
+            function,
+            args: parameters.into_iter().map(CoreExpr::Var).collect(),
+        }),
+    };
+}

@@ -42,7 +42,7 @@ impl ListCoverage {
             .filter(|variant| {
                 !matches!(variant, CoreType::List(_))
                     && !matches!(variant, CoreType::Apply { constructor, args }
-                    if constructor.rsplit('.').next() == Some("List") && args.len() == 1)
+                    if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1)
             })
             .cloned()
             .collect::<Vec<_>>();

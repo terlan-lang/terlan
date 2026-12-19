@@ -32,7 +32,7 @@ pub(super) use builtins::{
     widen_list_literal_element_type, widen_type_var_binding,
 };
 pub(super) use interface::{
-    expand_interface_global_aliases, interface_default_constructor_name,
+    expand_interface_global_aliases, expand_resolved_aliases, interface_default_constructor_name,
     interface_qualified_type_names, interface_type_aliases, interface_type_names,
     parse_interface_constructor_schemes, parse_interface_signature, parse_symbol_scheme,
     qualify_in_scope, qualify_type_names, unique_global_alias_short_names,

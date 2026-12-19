@@ -709,7 +709,7 @@ fn render_terlan_source(
     inventory: &RustApiInventory,
 ) -> String {
     let mut source = format!(
-        "module {module_name}.\n\nimport std.core.List.\nimport std.core.Option.\nimport std.core.Result.\n\n/** Native failure reported by the generated Rust adapter. */\npub opaque type NativeError.\n"
+        "module {module_name}.\n\nimport std.collections.List.\nimport std.core.Option.\nimport std.core.Result.\n\n/** Native failure reported by the generated Rust adapter. */\npub opaque type NativeError.\n"
     );
     for type_name in &inventory.types {
         source.push_str(&format!(

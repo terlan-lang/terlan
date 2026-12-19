@@ -200,7 +200,7 @@ pub(super) fn run_js_test_files(
 /// Executes a discovered directory as one shared native suite per project.
 ///
 /// Each project source closure and each test module is compiled once, and all
-/// selected test exports are linked into one cached native image. This avoids
+/// selected exports are linked into bounded native images. This avoids
 /// the former `test files × project modules` serial compilation cost while
 /// preserving per-module discovery, execution reports, and coverage evidence.
 pub(super) fn run_terlan_vm_test_files(
@@ -264,6 +264,10 @@ struct RunnableTestModule {
     tests: Vec<DiscoveredTest>,
     result_fingerprint: Option<String>,
 }
+
+mod images;
+#[cfg(test)]
+pub(super) const TEST_IMAGE_TARGET_ROOTS: usize = images::TARGET_ROOTS;
 
 fn module_test_batches(batch: &[(usize, usize)]) -> Vec<(usize, Vec<usize>)> {
     let mut modules = BTreeMap::<usize, Vec<usize>>::new();
@@ -668,17 +672,13 @@ fn run_terlan_vm_test_file_group(
                 .map(move |(test_index, _)| (module_index, test_index))
         })
         .collect::<Vec<_>>();
-    // Explicit multi-file commands are already partitioned to one source file
-    // per invocation above. Keep declarations from that file together so
-    // overlapping compiler paths produce one native image rather than one
-    // duplicate image per declaration.
-    let test_batches = vec![test_cases];
+    let mut pending = images::TestImages::new(&test_cases);
     let output_style = TestOutputStyle::from_diagnostic_format(state.diagnostic_format);
     let mut failed = false;
     // A failed image build skips every module in its batch. Only completed
     // execution reports can contribute to a reusable module result.
     let mut passed_tests = vec![0; runnable_modules.len()];
-    for (batch_index, batch) in test_batches.into_iter().enumerate() {
+    while let Some(batch) = pending.next() {
         let test_roots = batch
             .iter()
             .map(|(module_index, test_index)| {
@@ -687,27 +687,20 @@ fn run_terlan_vm_test_file_group(
                 (module.module_name.clone(), test.name.clone(), 0)
             })
             .collect::<Vec<_>>();
-        let mut image_cores = application_cores.clone();
-        let image_stem = format!("{module_stem}_{batch_index}");
+        let image_stem = format!("{module_stem}_{}_{}", batch[0].0, batch[0].1);
         let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
-            if !args.benchmark {
-                crate::compiler::native_ir::instrument_test_assertions(
-                    &mut image_cores,
-                    &test_roots,
-                )
-                .map_err(|error| error.to_string())?;
-            }
             compile_test_native_image_owned(
                 &test_aot_workspace,
                 &native_cache_root,
                 &image_stem,
-                image_cores,
-                &test_roots,
+                application_cores.clone(),
+                test_roots,
                 &debug_inputs,
                 args.image_options(true),
             )
         }) {
             Ok(image) => image,
+            Err(error) if pending.retry_smaller(batch, error.code()) => continue,
             Err(message) => {
                 eprintln!("{message}");
                 failed = true;
@@ -718,12 +711,12 @@ fn run_terlan_vm_test_file_group(
             println!(
                 "compiled {} tests from {} modules; execution skipped",
                 batch.len(),
-                module_test_batches(&batch).len()
+                module_test_batches(batch).len()
             );
             continue;
         }
         let mut covered_callables = BTreeSet::new();
-        for (module_index, test_indices) in module_test_batches(&batch) {
+        for (module_index, test_indices) in module_test_batches(batch) {
             let module = &runnable_modules[module_index];
             let selected_tests = test_indices
                 .into_iter()

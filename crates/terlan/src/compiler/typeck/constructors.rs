@@ -5,12 +5,12 @@ use crate::terlan_syntax::{
 };
 
 use crate::terlan_typeck::{
-    apply_subst, call_has_named_args, complete_defaulted_call_arg_types,
-    expand_interface_global_aliases, expand_type_aliases, infer_syntax_expr,
-    instantiate_constructor_scheme, instantiate_type, interface_type_aliases, is_constructor_name,
-    next_constructor_type_var, parse_interface_constructor_schemes, reorder_named_call_arg_types,
-    substitute_type_vars, supplied_named_parameter_slots, syntax_callee_name, unify,
-    validate_named_call_args, ConstructorScheme, ExprInferContext, Type, TypeAlias, TypeVarId,
+    apply_subst, call_has_named_args, complete_defaulted_call_arg_types, expand_resolved_aliases,
+    expand_type_aliases, infer_syntax_expr, instantiate_constructor_scheme, instantiate_type,
+    interface_type_aliases, is_constructor_name, next_constructor_type_var,
+    parse_interface_constructor_schemes, reorder_named_call_arg_types, substitute_type_vars,
+    supplied_named_parameter_slots, syntax_callee_name, unify, validate_named_call_args,
+    ConstructorScheme, ExprInferContext, Type, TypeAlias, TypeVarId,
 };
 
 /// Infers a constructor call from explicit constructors or alias constructors.
@@ -108,7 +108,7 @@ pub(super) fn infer_constructor_schemes(
         let first_var = next_constructor_type_var(args, subst)
             .max(ctx.fresh_type_var_floor)
             .max(ctx.next_inference_var.get());
-        let instantiated = instantiate_constructor_scheme(scheme, first_var);
+        let instantiated = instantiate_constructor_scheme(scheme, first_var, ctx);
         ctx.reserve_fresh_types(
             instantiated
                 .fixed_params
@@ -379,8 +379,8 @@ fn unify_constructor_argument(
             if super::is_subtype_with_aliases(&actual, &expected, aliases) {
                 return Ok(());
             }
-            let expected = expand_interface_global_aliases(&expected, aliases);
-            let actual = expand_interface_global_aliases(&actual, aliases);
+            let expected = expand_resolved_aliases(&expected, aliases);
+            let actual = expand_resolved_aliases(&actual, aliases);
             unify(&expected, &actual, subst).map_err(|_| original)
         }
     }

@@ -187,7 +187,7 @@ pub(super) fn check_syntax_callable_clauses(
             );
         }
 
-        let expected_return = expand_interface_global_aliases(&instantiated.ret, aliases);
+        let expected_return = expand_resolved_aliases(&instantiated.ret, aliases);
         let inferred = if bounds_error {
             Type::Dynamic
         } else {
@@ -205,7 +205,7 @@ pub(super) fn check_syntax_callable_clauses(
             diagnostics.push(expression_error_to_diagnostic(error, span));
         }
 
-        let inferred_expanded = expand_interface_global_aliases(&inferred, aliases);
+        let inferred_expanded = expand_resolved_aliases(&inferred, aliases);
 
         // The result may solve inference variables, but cannot impose a new
         // equality or a concrete type on independent declaration parameters.
@@ -236,7 +236,7 @@ pub(super) fn check_syntax_callable_clauses(
             // (for example Option) after the signature has already expanded it.
             let normalize = |ty: &Type| {
                 let qualified = type_system::qualify_type_names(ty, expr_ctx.imported_type_names);
-                expand_interface_global_aliases(&qualified, aliases)
+                expand_resolved_aliases(&qualified, aliases)
             };
             if (revealed_expected != expected_return || revealed_inferred != inferred_expanded)
                 && unify_return_type(

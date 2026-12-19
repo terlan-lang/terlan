@@ -1,0 +1,76 @@
+module tests.language.VmNominalIdentityTest.
+
+import std.core.Option.{Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.vm.Message.
+import std.vm.Process.{Process, current, entry, receive, send, spawn, yield_now}.
+
+pub struct BitString {
+    number: Int,
+}.
+
+pub struct Bytes {
+    number: Int,
+}.
+
+pub struct Timer {
+    number: Int,
+}.
+
+pub struct SchedulingClass {
+    number: Int,
+}.
+
+pub struct ExitReason {
+    number: Int,
+}.
+
+choose[T](values: List[T], fallback: T): T ->
+    case values {
+        [] -> fallback;
+        [first | _] -> first
+    }.
+
+read(input: List[BitString], missing: BitString): Int ->
+    choose(input, missing).number.
+
+@test
+pub nested_records_preserve_their_owner_through_specialization(): Bool ->
+    let bits = BitString {number: 42};
+    let bytes = Bytes {number: 43};
+    let timer = Timer {number: 44};
+    let scheduling = SchedulingClass {number: 45};
+    let reason = ExitReason {number: 46};
+    read([bits], BitString {number: 0}) == 42
+        and choose([bytes], Bytes {number: 0}).number == 43
+        and choose([timer], Timer {number: 0}).number == 44
+        and choose([scheduling], SchedulingClass {number: 0}).number == 45
+        and choose([reason], ExitReason {number: 0}).number == 46.
+
+type Reply = Result[Option[List[BitString]], ExitReason].
+
+type Request = {reply: Process[Reply], values: List[BitString], failure: ExitReason}.
+
+pub spawn_857(): Unit ->
+    let task = receive[Request]().unwrap();
+    _ <- task.reply.send(Message.wrap[Reply](Err(task.failure)));
+    _ <- yield_now();
+    task.reply.send(Message.wrap[Reply](Ok(Some(task.values)))).
+
+@test
+pub application_identities_survive_managed_mailbox_round_trips(): Bool ->
+    let worker = entry[Request](857).spawn();
+    let task =
+        {
+            reply: current[Reply](),
+            values: [BitString {number: 47}],
+            failure: ExitReason {number: 48},
+        };
+    _ <- worker.send(Message.wrap[Request](task));
+    when {
+        Err(reason) <- receive[Reply]().unwrap();
+        Ok(Some(values)) <- receive[Reply]().unwrap()
+    } else {
+        _ -> false
+    };
+    reason.number == 48 and read(values, BitString {number: 0}) == 47.

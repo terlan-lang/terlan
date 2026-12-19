@@ -85,3 +85,120 @@ pub boolean_predicates_keep_their_meaning(): Bool -> not check_equal(1, 2) and (
     assert!(message("first_assertion_fails").contains("expected: 99"));
     assert!(message("inequality_fails").contains("a value different from 2"));
 }
+
+/// Test discovery must retain the adapter when the last expression succeeds.
+/// Running a passing control first also rules out a compile error masquerading
+/// as a successful negative test.
+#[test]
+fn discovered_suites_preserve_earlier_assertions_in_every_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let tests = root.join("tests");
+    fs::create_dir_all(tests.join("app")).unwrap();
+    fs::create_dir_all(root.join("src/app")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname=\"app\"\nversion=\"0.0.1\"\n[build]\nsource_roots=[\"src\"]\n",
+    )
+    .unwrap();
+    let source = root.join("src/app/Values.terl");
+    fs::write(
+        &source,
+        "module app.Values.\npub first(): Int -> 1.\npub second(): Int -> 2.\n",
+    )
+    .unwrap();
+    let first = tests.join("app/FirstTest.terl");
+    let second = tests.join("app/SecondTest.terl");
+    let mut cases = String::from("module app.FirstTest.\nimport app.Values.\n");
+    for i in 0..super::suite::TEST_IMAGE_TARGET_ROOTS {
+        cases.push_str(&format!(
+            "@test\npub first_{i}(): Bool -> Values.first() == 1.\n"
+        ));
+    }
+    fs::write(&first, cases).unwrap();
+    let run = |expected: usize, coverage: bool| {
+        fs::write(&second, format!("module app.SecondTest.\nimport app.Values.\nimport std.test.Test.{{assert_equal}}.\n@test\npub second(): Bool -> assert_equal({expected}, Values.second()); true.\n")).unwrap();
+        let mut args = vec![tests.display().to_string()];
+        if coverage {
+            args.extend([
+                "--coverage-source".into(),
+                source.display().to_string(),
+                "--coverage-threshold".into(),
+                "100".into(),
+            ]);
+        }
+        super::run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState {
+                out_dir: root.join("out"),
+                cache_dir: Some(root.join("cache")),
+                ..CliState::default()
+            },
+        )
+    };
+    for coverage in [false, true] {
+        assert_eq!(run(2, coverage), ExitCode::SUCCESS);
+        assert_eq!(run(99, coverage), ExitCode::from(1));
+    }
+}
+
+/// Folding a scalar's known byte count must not suppress a failing operand.
+#[test]
+fn memory_queries_evaluate_fallible_arguments_even_for_inline_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = root.join("MeasureTest.terl");
+    fs::write(
+        &source,
+        r#"module tests.MeasureTest.
+import std.core.Memory.
+
+divide(n: Int): Int -> 3 / n.
+
+@test
+pub explicit(): Bool -> Memory.shallow_size[Int](divide(0)) == 8.
+
+@test
+pub inferred(): Bool -> Memory.retained_size(divide(0)) == 8.
+"#,
+    )
+    .unwrap();
+    for coverage in [false, true] {
+        let report = root.join(format!("results-{coverage}.json"));
+        let mut args = vec![
+            source.display().to_string(),
+            "--emit-test-result-manifest".into(),
+            report.display().to_string(),
+        ];
+        if coverage {
+            args.push("--coverage".into());
+        }
+        let status = super::run(
+            CliCommand {
+                verb: Some("test".into()),
+                args,
+            },
+            CliState {
+                out_dir: root.join("out"),
+                cache_dir: Some(root.join("cache")),
+                ..CliState::default()
+            },
+        );
+        assert_eq!(status, ExitCode::from(1));
+        let results: serde_json::Value =
+            serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
+        assert_eq!(results["failed"], 2);
+        for case in results["tests"].as_array().unwrap() {
+            assert!(
+                case["message"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("error[division_by_zero]"),
+                "{case}"
+            );
+        }
+    }
+}

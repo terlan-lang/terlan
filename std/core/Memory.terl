@@ -64,8 +64,8 @@ pub struct Layout {
  * Transformation: lowers to a compiler-owned target-layout constant after
  * generic specialization.
  */
-pub layout_of[T](): Layout ->
-    Layout(size = 0, alignment = 1, storage = Opaque).
+@compiler.intrinsic
+pub layout_of[T](): Layout.
 
 /**
  * Returns bytes owned directly by one value.
@@ -76,7 +76,8 @@ pub layout_of[T](): Layout ->
  * Transformation: folds scalar values to their target layout size and asks the
  * owning actor heap to measure managed values without traversing children.
  */
-pub shallow_size[T](value: T): Int -> 0.
+@compiler.intrinsic
+pub shallow_size[T](value: T): Int.
 
 /**
  * Returns distinct bytes transitively retained by one value.
@@ -87,4 +88,5 @@ pub shallow_size[T](value: T): Int -> 0.
  * Transformation: folds scalar values to their target layout size and performs
  * cycle-safe, deduplicated traversal for managed values.
  */
-pub retained_size[T](value: T): Int -> 0.
+@compiler.intrinsic
+pub retained_size[T](value: T): Int.

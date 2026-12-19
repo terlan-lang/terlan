@@ -41,9 +41,6 @@ pub(super) fn infer_syntax_remote_call(
         errors.push(message);
         return Type::Dynamic;
     }
-    if resolved_module_name == "std.core.Memory" && function_name == "layout_of" {
-        return infer_memory_layout_of(arg_types, type_args, ctx, errors);
-    }
 
     if resolved_module_name == "Html" && function_name == "raw" {
         if arg_types.len() != 1 {
@@ -508,7 +505,7 @@ pub(super) fn contextualize_imported_call_literals(
 /// The inspected type cannot be inferred from value parameters or the
 /// non-generic `Layout` return type, so this intrinsic validates and consumes
 /// its explicit type argument before ordinary interface-function inference.
-fn infer_memory_layout_of(
+pub(super) fn infer_memory_layout_of(
     arg_types: &[Type],
     type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext<'_>,

@@ -266,7 +266,7 @@ pub(super) fn lower_cast(
     if matches!(
         expr,
         CoreExpr::ConstructorCall { constructor, .. }
-            if matches!(constructor.rsplit('.').next(), Some("List" | "Map"))
+            if (crate::compiler::native_ir::standard_abi::list(constructor) || crate::compiler::native_ir::standard_abi::map(constructor))
     ) {
         return super::super::collection_values::lower_typed_value(
             expr,

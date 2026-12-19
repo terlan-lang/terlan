@@ -1,0 +1,9 @@
+module dispatch.WitnessTest.
+
+import dispatch.Claim.{Claim, witness}.
+
+@test
+pub generic_constructor_sees_the_owning_type(): Bool ->
+    let claim = Claim {amount: 17};
+    let result = claim.witness();
+    result.claim.amount == 17.

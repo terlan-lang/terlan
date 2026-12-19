@@ -878,7 +878,7 @@ fn list_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {
         CoreType::List(element) => Some(element),
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+            if crate::compiler::native_ir::standard_abi::list(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }
@@ -889,7 +889,7 @@ fn list_element(ty: &CoreType) -> Option<&CoreType> {
 fn set_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {
         CoreType::Apply { constructor, args }
-            if constructor.rsplit('.').next() == Some("Set") && args.len() == 1 =>
+            if crate::compiler::native_ir::standard_abi::set(constructor) && args.len() == 1 =>
         {
             Some(&args[0])
         }

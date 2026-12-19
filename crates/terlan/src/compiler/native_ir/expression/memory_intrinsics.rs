@@ -77,9 +77,6 @@ pub(super) fn lower_memory_intrinsic(
             );
         };
         let representation = representation_layout(value_type)?;
-        if !representation.storage.is_managed() {
-            return Ok(NativeExpr::Int(representation.size));
-        }
         let value = lower_expr_with_constructors(
             value,
             params,
@@ -88,6 +85,23 @@ pub(super) fn lower_memory_intrinsic(
             function_types,
             constructors,
         )?;
+        if !representation.storage.is_managed() {
+            // The size is constant, but the measured expression can fail or
+            // perform effects. Preserve ordinary call-by-value evaluation.
+            let size = NativeExpr::Int(representation.size);
+            return Ok(match value {
+                NativeExpr::Param(_)
+                | NativeExpr::Int(_)
+                | NativeExpr::Float(_)
+                | NativeExpr::Bool(_)
+                | NativeExpr::AtomLiteral(_)
+                | NativeExpr::Unit => size,
+                _ => NativeExpr::Let {
+                    bindings: vec![value],
+                    body: Box::new(size),
+                },
+            });
+        }
         Ok(NativeExpr::ManagedOperation {
             encoded: Arc::from(operation),
             args: vec![value],

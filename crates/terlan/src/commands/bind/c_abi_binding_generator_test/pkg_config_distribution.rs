@@ -105,7 +105,10 @@ pub(super) fn checked_libpq_package_matches_deterministic_regeneration() {
             .expect("run rustfmt over regenerated libpq Rust source");
         assert!(status.success(), "rustfmt failed for {relative}");
     }
-    let checked_files = generated_files(&checked);
+    // A prior consumer run can populate the checked package's compiler
+    // cache. A fresh generator must still produce only package files.
+    let mut checked_files = generated_files(&checked);
+    checked_files.retain(|path| !path.starts_with(".terlan"));
     assert_eq!(checked_files, generated_files(&regenerated));
     for relative in checked_files {
         assert_eq!(

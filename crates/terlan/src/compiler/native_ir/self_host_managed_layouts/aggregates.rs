@@ -185,8 +185,7 @@ pub(in crate::compiler::native_ir) fn collection_expr(
         return Ok(None);
     }
     let ty = parse_type(type_name)?;
-    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
-    if short != "List" || ty.arguments.len() != 1 {
+    if !super::pattern_shapes::is_list_type(&ty) {
         return Err((format!(
             "error[self_host.native.list_type]: {opcode} result must be a concrete List[T], found {type_name:?}"
         )).into());

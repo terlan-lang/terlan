@@ -341,7 +341,29 @@ pub(crate) fn expand_interface_global_aliases(
     ty: &Type,
     global_aliases: &HashMap<String, TypeAlias>,
 ) -> Type {
+    expand_scoped_aliases(ty, global_aliases, AliasSource::Interface)
+}
+
+/// In a checked source type, a short name belongs to its lexical scope.
+/// A dependency that exports a same-named type cannot claim a local record
+/// simply because its interface is the only one with that suffix.
+pub(crate) fn expand_resolved_aliases(ty: &Type, aliases: &HashMap<String, TypeAlias>) -> Type {
+    expand_scoped_aliases(ty, aliases, AliasSource::Resolved)
+}
+
+#[derive(Clone, Copy)]
+enum AliasSource {
+    Interface,
+    Resolved,
+}
+
+fn expand_scoped_aliases(
+    ty: &Type,
+    global_aliases: &HashMap<String, TypeAlias>,
+    source: AliasSource,
+) -> Type {
     let scope = GlobalAliasScope {
+        source,
         aliases: global_aliases,
         local: HashMap::new(),
     };
@@ -350,6 +372,7 @@ pub(crate) fn expand_interface_global_aliases(
 
 /// Provider-local names overlay borrowed dependency aliases without copying bodies.
 struct GlobalAliasScope<'a> {
+    source: AliasSource,
     aliases: &'a HashMap<String, TypeAlias>,
     local: HashMap<String, (&'a String, &'a TypeAlias)>,
 }
@@ -380,6 +403,24 @@ impl<'a> GlobalAliasScope<'a> {
     }
 }
 
+/// Resolve the provider body in its own scope before substituting arguments
+/// already resolved by the caller. A provider with a local Payload must not
+/// capture the caller's Payload in Wrapper[Payload].
+fn instantiate_global_alias(
+    qualified_name: &str,
+    alias: &TypeAlias,
+    arguments: Vec<Type>,
+    scope: &GlobalAliasScope<'_>,
+    active_aliases: &mut HashSet<String>,
+) -> Type {
+    let provider = module_scoped_global_aliases(qualified_name, scope);
+    active_aliases.insert(qualified_name.to_owned());
+    let body = expand_interface_global_aliases_inner(&alias.body, &provider, active_aliases);
+    active_aliases.remove(qualified_name);
+    let mapping = alias.params.iter().copied().zip(arguments).collect();
+    substitute_type_vars(&body, &mapping)
+}
+
 /// Expands global aliases while preserving references that close a recursive cycle.
 fn expand_interface_global_aliases_inner(
     ty: &Type,
@@ -397,9 +438,13 @@ fn expand_interface_global_aliases_inner(
             name,
             args,
         } => {
-            if let Some((qualified_name, alias)) = global_aliases
-                .local_key_value(name)
-                .or_else(|| unique_global_alias(name, global_aliases))
+            if let Some((qualified_name, alias)) =
+                global_aliases
+                    .local_key_value(name)
+                    .or_else(|| match global_aliases.source {
+                        AliasSource::Interface => unique_global_alias(name, global_aliases),
+                        AliasSource::Resolved => None,
+                    })
             {
                 if active_aliases.contains(qualified_name) || alias.params.len() != args.len() {
                     return Type::Named {
@@ -419,22 +464,13 @@ fn expand_interface_global_aliases_inner(
                         args,
                     };
                 }
-                let mapping = alias
-                    .params
-                    .iter()
-                    .cloned()
-                    .zip(args)
-                    .collect::<HashMap<_, _>>();
-                let scoped_aliases = module_scoped_global_aliases(qualified_name, global_aliases);
-                let substituted_body = substitute_type_vars(&alias.body, &mapping);
-                active_aliases.insert(qualified_name.to_string());
-                let expanded = expand_interface_global_aliases_inner(
-                    &substituted_body,
-                    &scoped_aliases,
+                return instantiate_global_alias(
+                    qualified_name,
+                    alias,
+                    args,
+                    global_aliases,
                     active_aliases,
                 );
-                active_aliases.remove(qualified_name);
-                return expanded;
             }
             if global_aliases.get(name).is_some() {
                 return super::substitution::expand_type_aliases_with_lookup(ty, &|key| {
@@ -474,25 +510,15 @@ fn expand_interface_global_aliases_inner(
                     args: expand_args(args, active_aliases),
                 };
             }
-            if alias.params.len() != args.len() || !active_aliases.insert(alias_name.clone()) {
+            if alias.params.len() != args.len() || active_aliases.contains(alias_name) {
                 return Type::Named {
                     module: Some(module.clone()),
                     name: name.clone(),
                     args: expand_args(args, active_aliases),
                 };
             }
-            let scoped_aliases = module_scoped_global_aliases(alias_name, global_aliases);
-            let mapping = alias
-                .params
-                .iter()
-                .cloned()
-                .zip(args.iter().cloned())
-                .collect();
-            let body = substitute_type_vars(&alias.body, &mapping);
-            let expanded =
-                expand_interface_global_aliases_inner(&body, &scoped_aliases, active_aliases);
-            active_aliases.remove(alias_name);
-            expanded
+            let args = expand_args(args, active_aliases);
+            instantiate_global_alias(alias_name, alias, args, global_aliases, active_aliases)
         }
         Type::Apply { constructor, args } => Type::Apply {
             constructor: *constructor,
@@ -632,6 +658,7 @@ fn module_scoped_global_aliases<'a>(
     global_aliases: &'a GlobalAliasScope<'_>,
 ) -> GlobalAliasScope<'a> {
     let mut scoped = GlobalAliasScope {
+        source: global_aliases.source,
         aliases: global_aliases.aliases,
         local: global_aliases.local.clone(),
     };

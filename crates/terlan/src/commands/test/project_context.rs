@@ -409,30 +409,25 @@ pub(super) fn collect_test_files(dir: &Path, files: &mut Vec<PathBuf>) -> Result
     Ok(())
 }
 
-/// Returns whether a source path is accepted by the test-file layout.
-///
-/// Inputs:
-/// - `path`: user-provided source path passed to `terlc test`.
-///
-/// Output:
-/// - `true` when the file stem ends in `Test` or `_test` and the extension is
-///   `.terl`.
-///
-/// Transformation:
-/// - Reads only the final path component and accepts both the canonical Terlan
-///   test-module suffix and the legacy underscore suffix used by pre-0.0.7
-///   app tests.
+/// Recognize both test suffixes while keeping the assertion library itself
+/// out of discovery. Standalone Test.terl files remain valid in projects.
 pub(super) fn is_test_source_path(path: &str) -> bool {
-    Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            Path::new(name)
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .is_some_and(|stem| stem.ends_with("Test") || stem.ends_with("_test"))
-                && name.ends_with(".terl")
+    let path = Path::new(path);
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if name == "Test.terl"
+        && path.canonicalize().is_ok_and(|file| {
+            file.ends_with("std/test/Test.terl")
+                && file
+                    .ancestors()
+                    .nth(2)
+                    .is_some_and(|root| root.join("manifest.toml").is_file())
         })
+    {
+        return false;
+    }
+    name.ends_with("Test.terl") || name.ends_with("_test.terl")
 }
 
 /// Builds target-profile options for test compilation paths.

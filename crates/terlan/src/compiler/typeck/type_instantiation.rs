@@ -147,6 +147,7 @@ fn remap_function_scheme(
 pub(super) fn instantiate_constructor_scheme(
     scheme: &ConstructorScheme,
     first_var: TypeVarId,
+    ctx: &super::ExprInferContext<'_>,
 ) -> ConstructorScheme {
     // An input callback may mention the last parameter first. Reserve the
     // declared slots before walking parameters, just as for functions.
@@ -166,32 +167,33 @@ pub(super) fn instantiate_constructor_scheme(
         }
     };
 
+    // A provider can refer back to the caller's own nominal types.
+    // Normalize its public paths in the caller's scope for construction
+    // and destructuring, including nested arguments and generic bounds.
+    let mut instantiate = |ty: &Type| {
+        let fresh = remap_type(ty, &mut remap);
+        super::type_system::qualify_in_scope(
+            &fresh,
+            ctx.imported_type_names,
+            Some(ctx.current_module),
+        )
+    };
+
     ConstructorScheme {
         bounds: scheme
             .bounds
             .iter()
             .map(|bound| FunctionBound {
                 trait_name: bound.trait_name.clone(),
-                trait_args: bound
-                    .trait_args
-                    .iter()
-                    .map(|arg| remap_type(arg, &mut remap))
-                    .collect(),
+                trait_args: bound.trait_args.iter().map(&mut instantiate).collect(),
             })
             .collect(),
         generic_params: scheme.generic_params.clone(),
         param_names: scheme.param_names.clone(),
-        fixed_params: scheme
-            .fixed_params
-            .iter()
-            .map(|param| remap_type(param, &mut remap))
-            .collect(),
+        fixed_params: scheme.fixed_params.iter().map(&mut instantiate).collect(),
         min_arity: scheme.min_arity,
-        vararg: scheme
-            .vararg
-            .as_ref()
-            .map(|param| remap_type(param, &mut remap)),
-        ret: remap_type(&scheme.ret, &mut remap),
+        vararg: scheme.vararg.as_ref().map(&mut instantiate),
+        ret: instantiate(&scheme.ret),
         coverage_template: scheme.coverage_template.clone(),
     }
 }

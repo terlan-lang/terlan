@@ -1,16 +1,17 @@
 use super::*;
 
-pub(super) fn render_consumer_test(manifest: &CAbiBindingManifest) -> Result<String, String> {
+pub(super) fn render_consumer_test(
+    manifest: &CAbiBindingManifest,
+) -> Result<Option<String>, String> {
     let module = &manifest.modules[0];
     if module
         .functions
         .iter()
         .all(|function| function.generated_smoke == CGeneratedSmokePolicy::PackageOwned)
     {
-        return Ok(format!(
-            "module {}.NativeBoundaryTest.\n\nimport {}.\n",
-            manifest.package.namespace, module.module
-        ));
+        // A package-owned live check has no standalone smoke test. An
+        // import-only *Test.terl is an invalid test discovered by the CLI.
+        return Ok(None);
     }
     let constructor = role_function(manifest, CAbiFunctionRole::Constructor)?;
     let reader = role_function(manifest, CAbiFunctionRole::ImmutableMethod)?;
@@ -183,10 +184,10 @@ pub(super) fn render_consumer_test(manifest: &CAbiBindingManifest) -> Result<Str
         dispose.name,
         assertions.join(" and ")
     ));
-    Ok(format!(
+    Ok(Some(format!(
         "module {}.NativeBoundaryTest.\n\nimport {}.{{{imports}}}.\nimport std.collections.List.\n\n@test\npub generated_c_abi_native_boundary_executes(): Bool ->\n{body}",
         manifest.package.namespace, module.module
-    ))
+    )))
 }
 
 pub(super) fn render_skipped_symbols(

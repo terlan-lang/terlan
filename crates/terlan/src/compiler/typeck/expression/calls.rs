@@ -572,6 +572,11 @@ fn infer_syntax_call_with_arg_types(
     }
 
     if let Some((module, operation)) = host_call_target(expr, function_name, ctx) {
+        // A layout's type appears only in its explicit argument. Resolve
+        // selected imports and qualified names before ordinary inference.
+        if (module, operation) == ("std.core.Memory", "layout_of") {
+            return remote::infer_memory_layout_of(arg_types, &expr.type_args, ctx, errors);
+        }
         if let Some(result) =
             infer_direct_indexed_call(expr, module, operation, arg_types, ctx, subst)
         {

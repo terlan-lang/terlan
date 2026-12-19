@@ -497,7 +497,8 @@ pub(super) fn imported_call(
 ) -> NativeIrResult<NativeExpr> {
     match instruction.operands.as_slice() {
         [module_name, callee, arguments @ ..] => {
-            if module_name.rsplit('.').next() == Some("Bytes") && callee == "from_list" {
+            if crate::compiler::native_ir::standard_abi::bytes(module_name) && callee == "from_list"
+            {
                 return bytes_from_list_call(instruction, arguments, result_type, values);
             }
             if crate::compiler::native_ir::standard_abi::map(module_name) && callee == "to_map" {
@@ -505,7 +506,7 @@ pub(super) fn imported_call(
             }
             if callee == "new"
                 && arguments.is_empty()
-                && (module_name.rsplit('.').next() == Some("List")
+                && (crate::compiler::native_ir::standard_abi::list(module_name)
                     || crate::compiler::native_ir::standard_abi::map(module_name))
             {
                 let (expression, constructor_type) = empty_collection_call(instruction, values)?;
@@ -646,7 +647,9 @@ fn map_from_entry_list_call(
             format!("Map.to_map argument `{source}` is not a List type"),
         )
     })?;
-    if source[..opening].trim().rsplit('.').next() != Some("List") || !source.ends_with(']') {
+    if !crate::compiler::native_ir::standard_abi::list(source[..opening].trim())
+        || !source.ends_with(']')
+    {
         return Err(adapter_error(
             "map_from_entries",
             format!("Map.to_map argument `{source}` is not a List type"),

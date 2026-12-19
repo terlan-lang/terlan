@@ -130,7 +130,7 @@ pub(super) fn validate_pattern_shape_with_catalogs(
             validate_pattern_shape_with_catalogs(
                 child,
                 child_source,
-                &abi_type_source(child_source),
+                &abi_type_source(child_source)?,
                 catalogs,
             )?;
         }
@@ -189,7 +189,7 @@ pub(super) fn validate_pattern_shape_with_catalogs(
         validate_pattern_shape_with_catalogs(
             child,
             child_type,
-            &abi_type_source(child_type),
+            &abi_type_source(child_type)?,
             catalogs,
         )?;
         if !structurally_supported(child) {
@@ -225,7 +225,7 @@ pub(super) fn structurally_supported(
 
 pub(super) fn is_list_type(source: &AbiType) -> bool {
     source.arguments.len() == 1
-        && (source.constructor == "List" || source.constructor.ends_with(".List"))
+        && crate::compiler::native_ir::standard_abi::list(&source.constructor)
 }
 
 pub(super) fn is_map_type(source: &AbiType) -> bool {
@@ -424,7 +424,7 @@ pub(super) fn validate_keyed_pattern_shape(
         validate_pattern_shape_with_catalogs(
             &field.children[0],
             value,
-            &abi_type_source(value),
+            &abi_type_source(value)?,
             catalogs,
         )?;
     }
