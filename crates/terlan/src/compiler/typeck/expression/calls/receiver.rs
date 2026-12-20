@@ -8,7 +8,7 @@ pub(super) use defaults::{
     receiver_method_candidates_accepting_call, validate_required_defaulted_receiver_call_args,
 };
 mod keyed;
-use bound_dispatch::infer_current_bound_receiver_call;
+use bound_dispatch::{infer_current_bound_receiver_call, visible_receiver_trait_names};
 pub(crate) use keyed::qualified_constrained_methods;
 use keyed::{
     checked_key_callback_arguments, contextualize_string_literals,
@@ -571,46 +571,6 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
     )
 }
 
-fn visible_receiver_trait_names<'a>(method: &str, ctx: &'a ExprInferContext<'_>) -> Vec<&'a str> {
-    let mut names = ctx
-        .trait_signatures
-        .iter()
-        .filter_map(|(trait_name, signature)| {
-            let canonical_is_imported_under_alias = trait_name.contains('.')
-                && ctx.imported_traits.values().any(|imported| {
-                    crate::terlan_hir::public_type_path(
-                        &imported.source_module,
-                        &imported.source_name,
-                    ) == *trait_name
-                });
-            (!canonical_is_imported_under_alias
-                && (signature
-                    .methods
-                    .get(method)
-                    .is_some_and(|signature| signature.has_receiver)
-                    || ctx
-                        .current_bounds
-                        .iter()
-                        .any(|bound| bound.trait_name == *trait_name)
-                        && collect_trait_methods_with_inheritance(
-                            ctx.trait_signatures,
-                            trait_name,
-                            &mut HashMap::new(),
-                            &mut HashSet::new(),
-                        )
-                        .is_some_and(|methods| {
-                            methods
-                                .get(method)
-                                .is_some_and(|method| method.has_receiver)
-                        })))
-            .then_some(trait_name.as_str())
-        })
-        .collect::<Vec<_>>();
-    names.sort_unstable();
-    names.dedup();
-    names
-}
-
 /// Resolves a receiver-call shape against visible trait method candidates.
 ///
 /// Inputs:
@@ -712,7 +672,7 @@ fn infer_trait_receiver_method_call(
             let mut trial_subst = subst.clone();
             let ty = match impl_candidate.infer_call(
                 trait_name,
-                Some(method),
+                Some((method, expr.map_or(&[][..], |call| &call.type_args))),
                 &dispatch_arg_types,
                 ctx,
                 &mut trial_subst,
@@ -766,6 +726,7 @@ fn infer_trait_receiver_method_call(
                     if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
                     {
                         let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
+                            has_receiver: true,
                             trait_name: selected.dispatch_trait_name.clone(),
                             type_args: dispatch_args,
                             method: method.to_string(),

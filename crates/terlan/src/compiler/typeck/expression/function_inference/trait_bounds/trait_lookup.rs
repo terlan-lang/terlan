@@ -182,6 +182,7 @@ pub(in crate::compiler::typeck) fn infer_bound_method(
                 ctx,
                 &mut trial_subst,
                 variables.collect(),
+                method_sig.has_receiver,
             )
             .ok()?;
         }

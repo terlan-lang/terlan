@@ -91,6 +91,40 @@ impl<P> From<String> for CallFailure<P> {
     }
 }
 
+/// Only method syntax can omit variables fixed by its receiver. Reuse
+/// ordinary call inference when no explicit arguments need projection.
+pub(super) fn infer_receiver_call(
+    scheme: &FunctionScheme,
+    function_name: Option<&str>,
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<Type, CallFailure<usize>> {
+    if type_args.is_empty() {
+        return infer_function_call(scheme, function_name, args, type_args, ctx, subst);
+    }
+    let first = call_type_var_floor(args, type_args, ctx, subst);
+    let instantiated = ctx.instantiate_function(scheme, first);
+    explicit_type_args::bind_explicit_variables(
+        &instantiated,
+        function_name,
+        type_args,
+        ctx,
+        subst,
+        explicit_type_args::ordered_function_scheme_type_vars(&instantiated),
+        true,
+    )?;
+    infer_instantiated_function_with_bounds_from(
+        &instantiated,
+        function_name,
+        args,
+        ctx,
+        subst,
+        Some(first),
+    )
+}
+
 pub(super) fn infer_function_call(
     scheme: &FunctionScheme,
     function_name: Option<&str>,

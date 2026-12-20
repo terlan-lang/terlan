@@ -66,7 +66,7 @@ pub serve[T](value: T): Unit ->
  * Waits for a correlated task value and preserves replies for other requests.
  */
 @target.vm {process_mailbox: true}
-pub (task: Task[T]) result[T](request_id: Int): T ->
+pub (task: Task[T]) result(request_id: Int): T ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
         {TaskTag, process, witness} ->
@@ -79,7 +79,7 @@ pub (task: Task[T]) result[T](request_id: Int): T ->
  * Requests cooperative task shutdown without host-runtime task machinery.
  */
 @target.vm {process_mailbox: true}
-pub (task: Task[T]) cancel[T](): Unit ->
+pub (task: Task[T]) cancel(): Unit ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
         {TaskTag, process, witness} ->
@@ -92,7 +92,7 @@ pub (task: Task[T]) cancel[T](): Unit ->
  * Thin policy wrapper for VM-owned failure monitoring.
  */
 @target.vm {process_mailbox: true}
-pub (task: Task[T]) monitor[T](): Unit ->
+pub (task: Task[T]) monitor(): Unit ->
     case task {
         {TaskTag, process, _witness} ->
             let _monitor = process.monitor();
@@ -103,7 +103,7 @@ pub (task: Task[T]) monitor[T](): Unit ->
  * Thin policy wrapper for VM-owned symmetric links.
  */
 @target.vm {process_mailbox: true}
-pub (task: Task[T]) relate_peer[T](): Unit ->
+pub (task: Task[T]) relate_peer(): Unit ->
     case task {
         {TaskTag, process, _witness} -> process.link()
     }.

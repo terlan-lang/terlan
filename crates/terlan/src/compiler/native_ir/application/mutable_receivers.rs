@@ -90,10 +90,18 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
         for function in &mut core.functions {
             let variables = std::cell::OnceCell::new();
             for clause in &mut function.clauses {
-                for expression in clause
+                // A command implementation returns the next receiver internally,
+                // including when it delegates its final update to another method.
+                let body_use = if function.receiver_command {
+                    ResultUse::WriteBack
+                } else {
+                    ResultUse::Value
+                };
+                for (expression, usage) in clause
                     .guard
                     .iter_mut()
-                    .chain(std::iter::once(&mut clause.body))
+                    .map(|guard| (guard, ResultUse::Value))
+                    .chain(std::iter::once((&mut clause.body, body_use)))
                 {
                     let Some(expr) = &mut expression.core_expr else {
                         continue;
@@ -112,7 +120,7 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
                             })
                             .collect::<HashMap<_, _>>()
                     });
-                    resolve_expr(expr, &module, variables, &results, &targets, &types)?;
+                    resolve_result(expr, &module, variables, &results, &targets, &types, usage)?;
                 }
             }
         }
@@ -251,6 +259,9 @@ fn resolve_result(
     types: &NominalTypes,
     result_use: ResultUse,
 ) -> super::super::NativeIrResult<()> {
+    let tail = |expr: &mut CoreExpr, locals: &HashMap<String, CoreType>| {
+        resolve_result(expr, module, locals, functions, targets, types, result_use)
+    };
     match expr {
         CoreExpr::MutableReceiverCall {
             receiver,
@@ -505,6 +516,7 @@ fn resolve_result(
             let mut rewritten = Vec::with_capacity(bindings.len());
             for mut binding in std::mem::take(bindings) {
                 let receiver = binding_receiver(&binding, &locals, module, targets, types);
+                let usage = ResultUse::binding(&binding, &locals, receiver.is_some());
                 resolve_result(
                     &mut binding.value,
                     module,
@@ -512,11 +524,7 @@ fn resolve_result(
                     functions,
                     targets,
                     types,
-                    if receiver.is_some() {
-                        ResultUse::WriteBack
-                    } else {
-                        ResultUse::Value
-                    },
+                    usage,
                 )?;
                 if let Some((name, command)) = receiver {
                     let receiver_continuation = matches!(
@@ -557,7 +565,7 @@ fn resolve_result(
                 rewritten.push(binding);
             }
             *bindings = rewritten;
-            resolve_expr(body, module, &locals, functions, targets, types)?;
+            tail(body, &locals)?;
         }
         CoreExpr::Call {
             function,
@@ -573,6 +581,7 @@ fn resolve_result(
                 || local_callback(variables, function, args.len())
                 || functions.contains_key(&(function.clone(), args.len()))
             {
+                result_use.project_qualified(expr, targets);
                 return Ok(());
             }
             let Some(receiver_type) = args.first().and_then(|receiver| {
@@ -599,6 +608,7 @@ fn resolve_result(
             for argument in args.iter_mut() {
                 resolve_expr(argument, module, variables, functions, targets, types)?;
             }
+            result_use.project_qualified(expr, targets);
         }
         CoreExpr::FunctionCall { callee, args } => {
             resolve_expr(callee, module, variables, functions, targets, types)?;
@@ -659,10 +669,10 @@ fn resolve_result(
         }
         CoreExpr::FieldAccess { base, .. }
         | CoreExpr::RecordAccess { base, .. }
-        | CoreExpr::UnaryOp { operand: base, .. }
-        | CoreExpr::Cast { expr: base, .. } => {
+        | CoreExpr::UnaryOp { operand: base, .. } => {
             resolve_expr(base, module, variables, functions, targets, types)?;
         }
+        CoreExpr::Cast { expr: base, .. } => tail(base, variables)?,
         CoreExpr::Lam {
             params,
             parameter_types,
@@ -685,14 +695,7 @@ fn resolve_result(
                     targets,
                     types,
                 )?;
-                resolve_expr(
-                    &mut clause.body,
-                    module,
-                    variables,
-                    functions,
-                    targets,
-                    types,
-                )?;
+                tail(&mut clause.body, variables)?;
             }
         }
         CoreExpr::Case { scrutinee, clauses } => {
@@ -712,7 +715,7 @@ fn resolve_result(
                 if let Some(guard) = &mut clause.guard {
                     resolve_expr(guard, module, &locals, functions, targets, types)?;
                 }
-                resolve_expr(&mut clause.body, module, &locals, functions, targets, types)?;
+                tail(&mut clause.body, &locals)?;
             }
         }
         CoreExpr::Try {
@@ -721,19 +724,16 @@ fn resolve_result(
             catch_clauses,
             after_clause,
         } => {
-            resolve_expr(body, module, variables, functions, targets, types)?;
+            if of_clauses.is_empty() {
+                tail(body, variables)?;
+            } else {
+                resolve_expr(body, module, variables, functions, targets, types)?;
+            }
             for clause in of_clauses.iter_mut().chain(catch_clauses) {
                 if let Some(guard) = &mut clause.guard {
                     resolve_expr(guard, module, variables, functions, targets, types)?;
                 }
-                resolve_expr(
-                    &mut clause.body,
-                    module,
-                    variables,
-                    functions,
-                    targets,
-                    types,
-                )?;
+                tail(&mut clause.body, variables)?;
             }
             if let Some(after) = after_clause {
                 resolve_expr(
@@ -744,14 +744,7 @@ fn resolve_result(
                     targets,
                     types,
                 )?;
-                resolve_expr(
-                    &mut after.body,
-                    module,
-                    variables,
-                    functions,
-                    targets,
-                    types,
-                )?;
+                tail(&mut after.body, variables)?;
             }
         }
         CoreExpr::ConstructorChain { args, record, .. } => {

@@ -59,7 +59,7 @@ pub (iterator: Iterator[T]) next(): Option[Step[T]].
  * import std.core.Option.{None, Option, Some}.
  * import std.core.Unit.{Unit}.
  *
- * pub (iterator: Iterator[T]) each[T](cb: (T) -> Unit): Unit ->
+ * pub (iterator: Iterator[T]) each(cb: (T) -> Unit): Unit ->
  *    case iterator.next() {
  *        None ->
  *            Unit;
@@ -70,7 +70,7 @@ pub (iterator: Iterator[T]) next(): Option[Step[T]].
  *    }.
  * ```
  */
-pub (iterator: Iterator[T]) each[T](cb: (T) -> Unit): Unit ->
+pub (iterator: Iterator[T]) each(cb: (T) -> Unit): Unit ->
     case next(iterator) {
         None -> Unit;
         Some({value: value, next: rest}) ->

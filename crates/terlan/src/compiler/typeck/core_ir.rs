@@ -234,10 +234,29 @@ pub struct CoreFunction {
 /// Canonical trait identity retained independently of generated function names.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CoreTraitMethodIdentity {
+    /// An associated function has no receiver, even when its first argument
+    /// happens to have the implementation type.
+    #[serde(default)]
+    pub has_receiver: bool,
     pub trait_name: String,
     /// Checked implementation arguments, distinct from method-generic arguments.
     pub type_args: Vec<CoreType>,
     pub method: String,
+}
+
+/// A receiver call may supply all arguments in declaration order or only
+/// the independent ones. Never infer an arbitrary prefix of method binders.
+pub(crate) fn explicit_method_slots<T>(
+    parameters: &[T],
+    supplied: usize,
+    in_receiver: impl Fn(&T) -> bool,
+) -> Vec<usize> {
+    let full = supplied == parameters.len();
+    parameters
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, param)| (full || !in_receiver(param)).then_some(slot))
+        .collect()
 }
 
 impl CoreFunction {

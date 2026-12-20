@@ -80,7 +80,7 @@ pub serve[T](witness: T): Unit ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) get[T](request_id: Int): T ->
+pub (agent: Agent[T]) get(request_id: Int): T ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, placeholder} ->
@@ -90,7 +90,7 @@ pub (agent: Agent[T]) get[T](request_id: Int): T ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) request_get[T](request_id: Int, reply_to: std.vm.Process[AgentReply[T]]): Unit ->
+pub (agent: Agent[T]) request_get(request_id: Int, reply_to: std.vm.Process[AgentReply[T]]): Unit ->
     case agent {
         {AgentTag, process, placeholder} ->
             let command = AgentCommand(AgentGet, request_id, reply_to, placeholder);
@@ -98,7 +98,7 @@ pub (agent: Agent[T]) request_get[T](request_id: Int, reply_to: std.vm.Process[A
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) update[T](value: T): Unit ->
+pub (agent: Agent[T]) update(value: T): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
@@ -107,7 +107,7 @@ pub (agent: Agent[T]) update[T](value: T): Unit ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) cast[T](value: T): Unit ->
+pub (agent: Agent[T]) cast(value: T): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
@@ -116,7 +116,7 @@ pub (agent: Agent[T]) cast[T](value: T): Unit ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) get_and_update[T](request_id: Int, value: T): T ->
+pub (agent: Agent[T]) get_and_update(request_id: Int, value: T): T ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
@@ -126,7 +126,7 @@ pub (agent: Agent[T]) get_and_update[T](request_id: Int, value: T): T ->
     }.
 
 @target.vm {process_mailbox: true}
-pub (agent: Agent[T]) stop[T](request_id: Int): Unit ->
+pub (agent: Agent[T]) stop(request_id: Int): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, placeholder} ->

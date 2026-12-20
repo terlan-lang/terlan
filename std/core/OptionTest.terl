@@ -155,3 +155,12 @@ pub compare_delegates_present_value_ordering(): Bool ->
 @test
 pub receiver_compare_delegates_present_value_ordering(): Bool ->
     assert_equal(Lt, Some(1).compare(Some(2), compare_int)).
+
+@test
+pub explicit_output_keeps_the_receiver_input_type(): Bool ->
+    let value = Some(42);
+    value.map[Bool](is_answer) == Some(true)
+        and Option.map[Int, Bool](value, is_answer) == Some(true).
+
+is_answer(value: Int): Bool ->
+    value == 42.

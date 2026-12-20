@@ -730,7 +730,7 @@ pub(super) fn infer_receiver_method_candidate(
             .iter()
             .map(|arg| qualify_imported_named_heads(arg, ctx)),
     );
-    infer_function_call(
+    function_inference::infer_receiver_call(
         &combined_scheme,
         function_name,
         &combined_args,

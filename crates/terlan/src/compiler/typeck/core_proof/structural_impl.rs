@@ -120,11 +120,14 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
                 core_function_clause_summary(clause, receiver_methods, &function_value_locals)
             })
             .collect();
+        let (mutable, command, internal_return) =
+            super::concrete_impl::implementation_receiver(method);
         functions.push(CoreFunction {
             receiver_method: false,
-            receiver_mutable: false,
-            receiver_command: false,
+            receiver_mutable: mutable,
+            receiver_command: command,
             trait_method: Some(crate::terlan_typeck::CoreTraitMethodIdentity {
+                has_receiver: method.has_receiver,
                 trait_name: canonical_trait,
                 type_args,
                 method: method_name.clone(),
@@ -151,8 +154,8 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
                     core_ty: core_type_from_text(&param.annotation.text),
                 })
                 .collect(),
-            return_type: method.return_type.text.clone(),
-            core_return_type: core_type_from_text(&method.return_type.text),
+            return_type: internal_return.to_owned(),
+            core_return_type: core_type_from_text(internal_return),
             clauses,
         });
         dispatch.insert(key, function_name);

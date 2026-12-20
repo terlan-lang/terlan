@@ -1,5 +1,7 @@
 module types.DeclaredOwnerTest.
 
+import std.core.Unit.
+
 pub trait Carry[T] {
     (owner: T) carry[Item](item: Item): Item.
 }.
@@ -42,3 +44,48 @@ through[Output, Owner: Read[Output]](value: Owner): Output ->
 pub applied_owner_preserves_the_independent_output(): Bool ->
     let value = Box {item: Gauge {reading: 42}};
     through(value).reading == 42 and value.read().reading == 42.
+
+pub (box: Box[Item]) transform[Output](convert: (Item) -> Output): Box[Output] ->
+    Box {item: convert(box.item)}.
+
+label(value: Int): String ->
+    if {
+        value == 42 -> "ok";
+        _ -> "bad"
+    }.
+
+@test
+pub explicit_method_arguments_skip_the_receiver(): Bool ->
+    let value = Box {item: 42};
+    value.transform[String](label).item == "ok"
+        and value.transform(label) == value.transform[String, Int](label).
+
+pub trait Adjust[Owner] {
+    (mut owner: Owner) adjust(amount: Int): Unit.
+}.
+
+pub (mut gauge: Gauge) add_reading(amount: Int): Unit ->
+    Gauge {reading: gauge.reading + amount}.
+
+pub impl Adjust for Gauge {
+    (mut gauge: Gauge) adjust(amount: Int): Unit ->
+        let change = amount + 1;
+        if {
+            amount > 0 -> gauge.add_reading(change);
+            _ -> gauge.add_reading(0)
+        }.
+}.
+
+@test
+pub forwarded_command_returns_unit_and_updates_only_the_owner(): Bool ->
+    let value = Gauge {reading: 40};
+    let prior = value;
+    let result = value.adjust(1);
+    result == Unit and value.reading == 42 and prior.reading == 40.
+
+forward_command(value: Gauge): Unit ->
+    value.adjust(1).
+
+@test
+pub forwarded_command_in_return_position(): Bool ->
+    forward_command(Gauge {reading: 1}) == Unit.

@@ -806,7 +806,7 @@ impl ResolvedTraitMethod {
     pub(in super::super) fn infer_call(
         &self,
         trait_name: &str,
-        function_name: Option<&str>,
+        method: Option<(&str, &[SyntaxTypeOutput])>,
         args: &[Type],
         ctx: &ExprInferContext<'_>,
         subst: &mut HashMap<TypeVarId, Type>,
@@ -834,8 +834,16 @@ impl ResolvedTraitMethod {
                 })
                 .collect(),
         };
-        let result = infer_function_with_bounds(&qualified, function_name, args, ctx, subst)
-            .map_err(|_| CandidateFailure::Mismatch)?;
+        let function_name = method.map(|(name, _)| name);
+        let result = function_inference::infer_receiver_call(
+            &qualified,
+            function_name,
+            args,
+            method.map_or(&[], |(_, types)| types),
+            ctx,
+            subst,
+        )
+        .map_err(|_| CandidateFailure::Mismatch)?;
         if self.has_receiver && self.impl_type_args.len() == 1 {
             if let Some(first) = args.first() {
                 let owner = expand_type_aliases(&apply_subst(first, subst), ctx.aliases);

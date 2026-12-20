@@ -697,3 +697,25 @@ pub remote(): String -> Codecs.version().
         provider);
     assert!(!diagnostics.is_empty());
 }
+
+#[test]
+fn explicit_method_arguments_keep_receiver_and_callback_constraints() {
+    let provider = r#"module probe.Box.
+pub struct Box[A] {item: A}.
+pub (box: Box[A]) transform[B](f: (A) -> B): Box[B] -> Box {item: f(box.item)}.
+"#;
+    let source = r#"module probe.Use.
+import probe.Box.
+convert(value: Int): String -> "ok".
+pub check(box: Box[Int]): Box[String] -> box.transform[String](convert).
+"#;
+    let diagnostics = check_syntax_output_with_interface(source, provider);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    for incompatible in [
+        source.replace("transform[String]", "transform[Bool]"),
+        source.replace("value: Int", "value: Bool"),
+        source.replace("transform[String]", "transform[String, Int, Bool]"),
+    ] {
+        assert!(!check_syntax_output_with_interface(&incompatible, provider).is_empty());
+    }
+}

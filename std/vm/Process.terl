@@ -159,7 +159,7 @@ pub current[T](): Process[T].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (entry: Entry[T]) spawn[T](): Process[T].
+pub (entry: Entry[T]) spawn(): Process[T].
 
 /**
  * Starts local work outside the originating request lifetime.
@@ -170,7 +170,7 @@ pub (entry: Entry[T]) spawn[T](): Process[T].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (entry: Entry[T]) spawn_detached[T](): Process[T].
+pub (entry: Entry[T]) spawn_detached(): Process[T].
 
 /**
  * Sends one typed message to a process descriptor.
@@ -397,7 +397,7 @@ pub (timer: Timer) sleep(): Unit.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (peer: Process[T]) link[T](): Unit.
+pub (peer: Process[T]) link(): Unit.
 
 /**
  * Removes the current process's symmetric link to one peer.
@@ -409,7 +409,7 @@ pub (peer: Process[T]) link[T](): Unit.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (peer: Process[T]) unlink[T](): Bool.
+pub (peer: Process[T]) unlink(): Bool.
 
 /**
  * Monitors one live VM process from the current process.
@@ -421,7 +421,7 @@ pub (peer: Process[T]) unlink[T](): Bool.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (peer: Process[T]) monitor[T](): Monitor[T].
+pub (peer: Process[T]) monitor(): Monitor[T].
 
 /**
  * Removes one monitor owned by the current process.
@@ -433,7 +433,7 @@ pub (peer: Process[T]) monitor[T](): Monitor[T].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (monitor: Monitor[T]) demonitor[T](): Bool.
+pub (monitor: Monitor[T]) demonitor(): Bool.
 
 /**
  * Builds a typed application resource kind.
@@ -456,7 +456,7 @@ pub resource_kind[K](tag: Int): ResourceKind[K].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (kind: ResourceKind[K]) acquire[K](): Resource[K].
+pub (kind: ResourceKind[K]) acquire(): Resource[K].
 
 /**
  * Releases one resource owned by the current process.
@@ -468,7 +468,7 @@ pub (kind: ResourceKind[K]) acquire[K](): Resource[K].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (resource: Resource[K]) release[K](): Bool.
+pub (resource: Resource[K]) release(): Bool.
 
 /**
  * Requests cancellation of a local VM process. A handle with no remaining
@@ -482,7 +482,7 @@ pub (resource: Resource[K]) release[K](): Bool.
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (target: Process[T]) cancel[T](): Unit.
+pub (target: Process[T]) cancel(): Unit.
 
 /**
  * Builds one abnormal process exit reason.

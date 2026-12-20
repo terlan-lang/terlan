@@ -91,7 +91,7 @@ pub serve[Value](initial: Value): Unit ->
  * Performs a correlated synchronous request while preserving replies for other requests.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) call[Value](request_id: Int, request: Value): Value ->
+pub (server: ServerRef[Value]) call(request_id: Int, request: Value): Value ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, witness} ->
@@ -104,7 +104,7 @@ pub (server: ServerRef[Value]) call[Value](request_id: Int, request: Value): Val
  * Queues an asynchronous state-changing event.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) cast[Value](event: Value): Unit ->
+pub (server: ServerRef[Value]) cast(event: Value): Unit ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, _witness} ->
@@ -116,7 +116,7 @@ pub (server: ServerRef[Value]) cast[Value](event: Value): Unit ->
  * Stops the loop and returns the value produced by its terminate callback.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) stop[Value](request_id: Int): Value ->
+pub (server: ServerRef[Value]) stop(request_id: Int): Value ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, witness} ->
@@ -136,7 +136,7 @@ pub timeout(ticks: Int): Unit ->
  * Thin policy wrapper for VM-owned symmetric links.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) relate_peer[Value](): Unit ->
+pub (server: ServerRef[Value]) relate_peer(): Unit ->
     case server {
         {GenServerTag, process, _witness} -> process.link()
     }.
@@ -145,7 +145,7 @@ pub (server: ServerRef[Value]) relate_peer[Value](): Unit ->
  * Establishes a VM-owned failure monitor; DOWN delivery remains VM policy.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) monitor[Value](): Unit ->
+pub (server: ServerRef[Value]) monitor(): Unit ->
     case server {
         {GenServerTag, process, _witness} ->
             let _monitor = process.monitor();
@@ -156,7 +156,7 @@ pub (server: ServerRef[Value]) monitor[Value](): Unit ->
  * Thin policy wrapper for VM-owned cancellation.
  */
 @target.vm {process_mailbox: true}
-pub (server: ServerRef[Value]) cancel[Value](): Unit ->
+pub (server: ServerRef[Value]) cancel(): Unit ->
     case server {
         {GenServerTag, process, _witness} -> process.cancel()
     }.

@@ -42,4 +42,4 @@ pub wrap[T](value: T): Message[T].
  */
 @target.vm {process_mailbox: true}
 @compiler.intrinsic
-pub (message: Message[T]) unwrap[T](): T.
+pub (message: Message[T]) unwrap(): T.

@@ -73,3 +73,46 @@ pub(super) fn can_explain_failure(
         .and_then(|signature| signature.methods.get(method))
         .is_none_or(|signature| signature.params.len() == arity)
 }
+
+pub(super) fn visible_receiver_trait_names<'a>(
+    method: &str,
+    ctx: &'a ExprInferContext<'_>,
+) -> Vec<&'a str> {
+    let mut names = ctx
+        .trait_signatures
+        .iter()
+        .filter_map(|(trait_name, signature)| {
+            let canonical_is_imported_under_alias = trait_name.contains('.')
+                && ctx.imported_traits.values().any(|imported| {
+                    crate::terlan_hir::public_type_path(
+                        &imported.source_module,
+                        &imported.source_name,
+                    ) == *trait_name
+                });
+            (!canonical_is_imported_under_alias
+                && (signature
+                    .methods
+                    .get(method)
+                    .is_some_and(|signature| signature.has_receiver)
+                    || ctx
+                        .current_bounds
+                        .iter()
+                        .any(|bound| bound.trait_name == *trait_name)
+                        && collect_trait_methods_with_inheritance(
+                            ctx.trait_signatures,
+                            trait_name,
+                            &mut HashMap::new(),
+                            &mut HashSet::new(),
+                        )
+                        .is_some_and(|methods| {
+                            methods
+                                .get(method)
+                                .is_some_and(|method| method.has_receiver)
+                        })))
+            .then_some(trait_name.as_str())
+        })
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    names.dedup();
+    names
+}

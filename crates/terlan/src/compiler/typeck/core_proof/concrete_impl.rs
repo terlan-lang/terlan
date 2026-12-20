@@ -9,6 +9,24 @@ use super::*;
 #[path = "concrete_impl_test.rs"]
 mod tests;
 
+/// Keep the internal write-back result and the source-level Unit result
+/// together for concrete and structural implementations.
+pub(super) fn implementation_receiver(
+    method: &crate::terlan_syntax::SyntaxImplMethodOutput,
+) -> (bool, bool, &str) {
+    use crate::terlan_typeck::declarations::{
+        is_unit_type_text, mutable_receiver_internal_return_type,
+    };
+    let Some(receiver) = method.params.first().filter(|_| method.has_receiver) else {
+        return (false, false, &method.return_type.text);
+    };
+    (
+        receiver.is_mutable,
+        receiver.is_mutable && is_unit_type_text(&method.return_type.text),
+        mutable_receiver_internal_return_type(receiver, &method.return_type),
+    )
+}
+
 /// Materializes checked, non-generic impl declarations as ordinary typed functions,
 /// retaining generic parameters and bounds declared by individual methods.
 /// The trait identity is metadata, never inferred from the generated symbol.
@@ -69,20 +87,12 @@ pub(crate) fn core_syntax_concrete_impl_functions(
             };
             let locals = function_value_parameter_names(&method.params);
             let identity = CoreTraitMethodIdentity {
+                has_receiver: method.has_receiver,
                 trait_name: trait_name.clone(),
                 type_args: type_args.clone(),
                 method: method.name.clone(),
             };
-            let internal_return =
-                method
-                    .params
-                    .first()
-                    .map_or(method.return_type.text.as_str(), |receiver| {
-                        crate::terlan_typeck::declarations::mutable_receiver_internal_return_type(
-                            receiver,
-                            &method.return_type,
-                        )
-                    });
+            let (mutable, command, internal_return) = implementation_receiver(method);
             functions.push(CoreFunction {
                 name: format!("__terlan_concrete_impl_{index}_{}", method.name),
                 source: Some(crate::terlan_typeck::CoreFunctionSource {
@@ -93,8 +103,8 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                     declaration_span: Some(method.span.into()),
                 }),
                 receiver_method: false,
-                receiver_mutable: false,
-                receiver_command: false,
+                receiver_mutable: mutable,
+                receiver_command: command,
                 trait_method: Some(identity),
                 arity: method.params.len(),
                 public: *is_public,
@@ -221,6 +231,7 @@ fn rewrite_trait_summary(
                 return;
             };
             let identity = CoreTraitMethodIdentity {
+                has_receiver: false,
                 trait_name: trait_name.clone(),
                 type_args: instance_args,
                 method: function.clone(),

@@ -35,6 +35,7 @@ pub(crate) fn bind_explicit_call_type_args(
         ctx,
         subst,
         ordered_function_scheme_type_vars(scheme),
+        false,
     )
 }
 
@@ -47,18 +48,30 @@ pub(super) fn bind_explicit_variables(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
     generic_vars: Vec<TypeVarId>,
+    receiver: bool,
 ) -> Result<(), String> {
-    if generic_vars.len() != type_args.len() {
+    let mut inherited = Vec::new();
+    if receiver && type_args.len() < generic_vars.len() {
+        if let Some(owner) = scheme.params.first() {
+            collect_type_vars_in_order(owner, &mut inherited);
+        }
+    }
+    let slots =
+        crate::terlan_typeck::explicit_method_slots(&generic_vars, type_args.len(), |var| {
+            inherited.contains(var)
+        });
+    if slots.len() != type_args.len() {
         let name = function_name.unwrap_or("function");
         return Err(format!(
             "wrong type-argument arity for {}: expected {} type args, found {}",
             name,
-            generic_vars.len(),
+            slots.len(),
             type_args.len()
         ));
     }
 
-    for (index, (var, type_arg)) in generic_vars.into_iter().zip(type_args.iter()).enumerate() {
+    for (index, type_arg) in slots.into_iter().zip(type_args) {
+        let var = generic_vars[index];
         let supplied = parse_explicit_call_type_arg(type_arg, ctx)?;
         if let Some(generic_param) = scheme.generic_params.get(index) {
             validate_explicit_hkt_type_arg_variance(generic_param, &supplied, type_arg, ctx)?;
@@ -347,7 +360,7 @@ fn is_bare_generic_alias_constructor(ty: &Type, aliases: &HashMap<String, TypeAl
 /// - Collects every observed variable, then restores the contiguous declared
 ///   generic prefix reserved by scheme instantiation. Structural expansion of
 ///   a result or bound therefore cannot reorder explicit type arguments.
-fn ordered_function_scheme_type_vars(scheme: &FunctionScheme) -> Vec<TypeVarId> {
+pub(super) fn ordered_function_scheme_type_vars(scheme: &FunctionScheme) -> Vec<TypeVarId> {
     let mut observed = Vec::new();
     for param in &scheme.params {
         collect_type_vars_in_order(param, &mut observed);

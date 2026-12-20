@@ -799,47 +799,9 @@ pub(super) fn infer_generic_argument_types(
         .ok_or_else(|| "error[native_ir.generic_argument]: incomplete inference".to_string())
 }
 
-/// Binds declaration-order type arguments before contextual argument inference.
-pub(super) fn explicit_type_bindings(
-    template: &CoreFunction,
-    type_args: &[CoreType],
-) -> super::super::NativeIrResult<HashMap<String, CoreType>> {
-    if type_args.is_empty() {
-        return Ok(HashMap::new());
-    }
-    // Source constructor adapters already checked the declared owner arity.
-    // Their generated functions append clause-local witnesses for inference.
-    let constructor_witnesses = type_args.len() < template.generic_params.len()
-        && template
-            .name
-            .rsplit('.')
-            .next()
-            .is_some_and(|name| name.starts_with("$constructor_call_"))
-        && template.generic_params[type_args.len()..]
-            .iter()
-            .all(|param| {
-                template.generic_bounds.iter().any(|bound| {
-                    matches!(bound,
-                CoreType::Apply { args, .. }
-                if matches!(args.first(), Some(CoreType::Named(name)) if name == param))
-                })
-            });
-    if type_args.len() != template.generic_params.len() && !constructor_witnesses {
-        return Err(format!(
-            "error[native_ir.generic_arity]: `{}` expects {} type arguments, found {}",
-            template.name,
-            template.generic_params.len(),
-            type_args.len(),
-        )
-        .into());
-    }
-    Ok(template
-        .generic_params
-        .iter()
-        .cloned()
-        .zip(type_args.iter().cloned())
-        .collect())
-}
+#[path = "inference/explicit.rs"]
+mod explicit;
+pub(super) use explicit::explicit_type_bindings;
 
 pub(super) fn common_concrete_return_type<'a>(
     candidates: impl IntoIterator<Item = &'a CoreFunction>,

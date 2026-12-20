@@ -106,10 +106,19 @@ pub(super) fn collect_targets(cores: &[CoreModule], types: &NominalTypes) -> Rec
                 .and_then(|registry| {
                     registry.receiver_method_alias(&core.module, method, function.arity)
                 });
-            for name in std::iter::once(method).chain(alias) {
-                let candidates = targets
-                    .entry((name.to_owned(), function.arity))
-                    .or_default();
+            // The checker qualifies trait calls by the applied trait. After
+            // linking, the very same call names the concrete implementation.
+            // Keep both identities so write-back survives either pass order.
+            let mut names = vec![method.to_owned()];
+            if let Some(alias) = alias {
+                names.push(alias.to_owned());
+            }
+            if let Some(identity) = function.trait_method.as_ref().filter(|_| target.mutable) {
+                names.push(format!("{}.{}", identity.dispatch_owner(), identity.method));
+                names.push(function.name.clone());
+            }
+            for name in names {
+                let candidates = targets.entry((name, function.arity)).or_default();
                 if !candidates.contains(&target) {
                     candidates.push(target.clone());
                 }

@@ -9,6 +9,58 @@ pub(super) enum ResultUse {
 }
 
 impl ResultUse {
+    /// Repeated resolution sees the cast inserted for a previous write-back.
+    /// Preserve its owner result only when the same local receives the call.
+    pub(super) fn binding(
+        binding: &crate::terlan_typeck::CoreLetBinding,
+        locals: &HashMap<String, CoreType>,
+        write_back: bool,
+    ) -> Self {
+        if write_back {
+            return Self::WriteBack;
+        }
+        if let (CorePattern::Var(name), CoreExpr::Cast { expr, target_type }) =
+            (&binding.pattern, &binding.value)
+        {
+            if let CoreExpr::RemoteCall { args, .. } | CoreExpr::Call { args, .. } = expr.as_ref() {
+                if matches!(args.first(), Some(CoreExpr::Var(owner)) if owner == name)
+                    && locals.get(name) == Some(target_type)
+                {
+                    return Self::WriteBack;
+                }
+            }
+        }
+        Self::Value
+    }
+
+    /// Checked trait calls arrive with a dispatch identity instead of a
+    /// receiver expression. Only entries indexed by that complete identity
+    /// can distinguish these commands from unrelated module functions.
+    pub(super) fn project_qualified(self, expr: &mut CoreExpr, targets: &ReceiverTargets) {
+        if matches!(self, Self::WriteBack) {
+            return;
+        }
+        let key = match expr {
+            CoreExpr::Call { function, args, .. } if function.contains('.') => {
+                (function.clone(), args.len())
+            }
+            CoreExpr::RemoteCall {
+                module,
+                function,
+                args,
+                ..
+            } => (format!("{module}.{function}"), args.len()),
+            _ => return,
+        };
+        let command = targets.get(&key).is_some_and(|group| {
+            !group.is_empty()
+                && group
+                    .iter()
+                    .all(|target| target.trait_fallback && target.command)
+        });
+        self.project(expr, command);
+    }
+
     /// Keep a call in the execution order even when its updated owner has
     /// no continuation, such as a function returning the command directly.
     pub(super) fn project(self, call: &mut CoreExpr, command: bool) {
@@ -64,10 +116,22 @@ pub(super) fn binding_receiver(
         return None;
     };
     let receiver_type = locals.get(name)?;
-    if let Some(target) = receiver_target(function, arity, receiver_type, module, targets) {
-        if owner != "__receiver__" && owner != target.module {
-            return None;
-        }
+    let selected = if owner == "__receiver__" {
+        receiver_target(function, arity, receiver_type, module, targets)
+    } else {
+        receiver_target(
+            &format!("{owner}.{function}"),
+            arity,
+            receiver_type,
+            module,
+            targets,
+        )
+        .or_else(|| {
+            receiver_target(function, arity, receiver_type, module, targets)
+                .filter(|target| target.module == owner)
+        })
+    };
+    if let Some(target) = selected {
         let statement =
             matches!(&binding.pattern, CorePattern::Var(name) if name.starts_with("$seq"));
         return (target.mutable && (statement || target.command))

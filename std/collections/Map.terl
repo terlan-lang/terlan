@@ -97,7 +97,7 @@ pub (map: Map[K, V]) contains_key(key: K): Bool.
  */
 @pure
 @compiler.intrinsic
-pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]}.
+pub (map: Map[K, V]) take(key: K): {Option[V], Map[K, V]}.
 
 /**
  * Creates an iterator over key-value entries.
