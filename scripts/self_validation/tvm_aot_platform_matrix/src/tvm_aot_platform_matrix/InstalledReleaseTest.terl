@@ -1,0 +1,77 @@
+module tvm_aot_platform_matrix.InstalledReleaseTest.
+
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.{String, Unit}.
+import std.io.{Directory, File}.
+import std.system.Platform.
+import tvm_aot_platform_matrix.{InstalledRelease, ReleasePlatform}.
+
+expose_std(root: String, linked: Bool): Bool ->
+    let target = root + "/generation/std";
+    let public = root + "/share/terlan/std";
+    if {
+        linked -> Directory.create_all(target) == Ok(Unit)
+            and Directory.create_symbolic_link(target, public) == Ok(Unit);
+        _ -> Directory.create_all(public) == Ok(Unit)
+    }.
+
+detect_change(root: String, platform: ReleasePlatform, baseline: String, path: String): Bool ->
+    when {
+        Ok(Unit) <- File.write_text(path, "changed");
+        Some(changed) <- InstalledRelease.snapshot(root, platform);
+        Ok(Unit) <- File.write_text(path, "original")
+    } else {
+        _ -> false
+    };
+    changed != baseline and InstalledRelease.snapshot(root, platform) == Some(baseline).
+
+inspect(root: String, platform: ReleasePlatform, linked: Bool): Bool ->
+    let bin = root + "/bin/";
+    let share = root + "/share/terlan";
+    let source = share + "/std/Example.terl";
+    let metadata = share + "/terlan-release.json";
+    when {
+        Ok(Unit) <- Directory.create_all(bin);
+        Ok(Unit) <- File.write_text(bin + platform.compiler, "original");
+        Ok(Unit) <- File.write_text(bin + platform.vm, "original");
+        Ok(Unit) <- File.write_text(bin + platform.native_worker, "original");
+        Ok(Unit) <- File.write_text(bin + platform.lsp, "original");
+        Ok(Unit) <- Directory.create_all(share);
+        None <- InstalledRelease.snapshot(root, platform);
+        true <- expose_std(root, linked);
+        Ok(Unit) <- File.write_text(source, "original");
+        Ok(Unit) <- File.write_text(metadata, "original");
+        Some(baseline) <- InstalledRelease.snapshot(root, platform)
+    } else {
+        _ -> false
+    };
+    detect_change(root, platform, baseline, source)
+        and detect_change(root, platform, baseline, metadata)
+        and detect_change(root, platform, baseline, bin + platform.compiler)
+        and detect_change(root, platform, baseline, bin + platform.vm)
+        and detect_change(root, platform, baseline, bin + platform.native_worker)
+        and detect_change(root, platform, baseline, bin + platform.lsp)
+        and File.delete(metadata) == Ok(Unit)
+        and File.write_text(share + "/terlan-other.json", "original") == Ok(Unit)
+        and InstalledRelease.snapshot(root, platform) != Some(baseline)
+        and File.delete(bin + platform.vm) == Ok(Unit)
+        and InstalledRelease.snapshot(root, platform) == None.
+
+verify(os: String, linked: Bool): Bool ->
+    when {
+        Some(platform) <- ReleasePlatform.resolve(os, "x86_64");
+        Ok(root) <- Directory.create_temporary("terlan-release-snapshot.")
+    } else {
+        _ -> false
+    };
+    let valid = inspect(root, platform, linked);
+    Directory.remove_all(root) == Ok(Unit) and valid.
+
+@test
+pub detects_changes_through_published_share_links(): Bool ->
+    verify("linux", Platform.current().operating_system != "windows").
+
+@test
+pub detects_changes_in_windows_layout(): Bool ->
+    verify("windows", false).

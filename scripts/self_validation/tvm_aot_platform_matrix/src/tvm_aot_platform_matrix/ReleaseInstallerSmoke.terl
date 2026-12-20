@@ -15,7 +15,7 @@ import std.io.File.{CopyPlan}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
-import tvm_aot_platform_matrix.{ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
+import tvm_aot_platform_matrix.{InstalledRelease, ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
 failure(code: String, message: String): Bool ->
     let _printed = eprintln(String.concat(["error[release_installer_smoke.", code, "]: ", message]));
@@ -219,24 +219,8 @@ write_checksum(path: String, artifact_name: String): Bool ->
     };
     true.
 
-installed_binary_hash(temporary: String): String ->
-    let compiler = ReleasePayload.child(temporary, "install/bin/terlc");
-    case Hash.sha256_file(compiler) {
-        Ok(binary) -> binary;
-        Err(_reason) -> ""
-    }.
-
-installed_share_hash(temporary: String): String ->
-    let share = ReleasePayload.child(temporary, "install/share/terlan");
-    case Hash.sha256_tree(share) {
-        Ok(tree) -> tree;
-        Err(_reason) -> ""
-    }.
-
-installation_unchanged(temporary: String, binary: String, share: String): Bool ->
-    let current_binary = installed_binary_hash(temporary);
-    let current_share = installed_share_hash(temporary);
-    binary != "" and share != "" and current_binary == binary and current_share == share.
+installation_unchanged(temporary: String, platform: ReleasePlatform, baseline: String): Bool ->
+    InstalledRelease.snapshot(ReleasePayload.child(temporary, "install"), platform) == Some(baseline).
 
 bad_upgrade_archive(temporary: String, platform: ReleasePlatform, version: String): Bool ->
     let name = platform.artifact;
@@ -459,7 +443,7 @@ run_initial_staged_install(
                         ReleasePayload.child(temporary, "install/bin"),
                         platform,
                         version,
-                    ) -> snapshot_staged_binary(
+                    ) -> snapshot_installation(
                     root,
                     temporary,
                     installer,
@@ -476,7 +460,7 @@ run_initial_staged_install(
         None -> cleanup(temporary, false)
     }.
 
-snapshot_staged_binary(
+snapshot_installation(
     root: String,
     temporary: String,
     installer: String,
@@ -485,45 +469,23 @@ snapshot_staged_binary(
     seal: String,
     artifact_hash: String,
 ): Bool ->
-    let binary = installed_binary_hash(temporary);
-    if {
-        binary == "" -> cleanup(temporary, failure("install", "installed compiler cannot be hashed"));
-        _ -> snapshot_staged_share(
-            root,
-            temporary,
-            installer,
-            platform,
-            version,
-            seal,
-            artifact_hash,
-            binary,
-        )
-    }.
-
-snapshot_staged_share(
-    root: String,
-    temporary: String,
-    installer: String,
-    platform: ReleasePlatform,
-    version: String,
-    seal: String,
-    artifact_hash: String,
-    binary: String,
-): Bool ->
-    let share = installed_share_hash(temporary);
-    if {
-        share == "" -> cleanup(temporary, failure("install", "installed share tree cannot be hashed"));
-        _ -> prepare_staged_rollback(
-            root,
-            temporary,
-            installer,
-            platform,
-            version,
-            seal,
-            artifact_hash,
-            binary,
-            share,
-        )
+    case InstalledRelease.snapshot(ReleasePayload.child(temporary, "install"), platform) {
+        Some(baseline) ->
+            prepare_staged_rollback(
+                root,
+                temporary,
+                installer,
+                platform,
+                version,
+                seal,
+                artifact_hash,
+                baseline,
+            );
+        None ->
+            cleanup(
+                temporary,
+                failure("install", "cannot snapshot all installed tools and shared resources"),
+            )
     }.
 
 prepare_staged_rollback(
@@ -534,8 +496,7 @@ prepare_staged_rollback(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     if {
         bad_upgrade_archive(temporary, platform, version) -> run_staged_rollback(
@@ -546,8 +507,7 @@ prepare_staged_rollback(
             version,
             seal,
             artifact_hash,
-            binary,
-            share,
+            baseline,
         );
         _ -> cleanup(temporary, failure("rollback", "cannot create the failing upgrade artifact"))
     }.
@@ -560,13 +520,12 @@ run_staged_rollback(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case raw_installer(root, installer, temporary, platform, version) {
         Some(output) ->
             if {
-                output.status != 0 and installation_unchanged(temporary, binary, share) -> remove_staged_checksum(
+                output.status != 0 and installation_unchanged(temporary, platform, baseline) -> remove_staged_checksum(
                     root,
                     temporary,
                     installer,
@@ -574,8 +533,7 @@ run_staged_rollback(
                     version,
                     seal,
                     artifact_hash,
-                    binary,
-                    share,
+                    baseline,
                 );
                 _ -> cleanup(
                     temporary,
@@ -599,8 +557,7 @@ remove_staged_checksum(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case File.delete(mirror_checksum(temporary, platform, version)) {
         Ok(Unit) ->
@@ -612,8 +569,7 @@ remove_staged_checksum(
                 version,
                 seal,
                 artifact_hash,
-                binary,
-                share,
+                baseline,
             );
         Err(_reason) ->
             cleanup(temporary, failure("partial_mirror", "cannot remove staged checksum"))
@@ -627,13 +583,12 @@ run_partial_mirror(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case raw_installer(root, installer, temporary, platform, version) {
         Some(output) ->
             if {
-                output.status != 0 and installation_unchanged(temporary, binary, share) -> write_bad_staged_checksum(
+                output.status != 0 and installation_unchanged(temporary, platform, baseline) -> write_bad_staged_checksum(
                     root,
                     temporary,
                     installer,
@@ -641,8 +596,7 @@ run_partial_mirror(
                     version,
                     seal,
                     artifact_hash,
-                    binary,
-                    share,
+                    baseline,
                 );
                 _ -> cleanup(
                     temporary,
@@ -663,8 +617,7 @@ write_bad_staged_checksum(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case File.write_text(
         mirror_checksum(temporary, platform, version),
@@ -685,8 +638,7 @@ write_bad_staged_checksum(
                 version,
                 seal,
                 artifact_hash,
-                binary,
-                share,
+                baseline,
             );
         Err(_reason) -> cleanup(temporary, failure("checksum", "cannot stage mismatched checksum"))
     }.
@@ -699,21 +651,19 @@ run_checksum_mismatch(
     version: String,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case raw_installer(root, installer, temporary, platform, version) {
         Some(output) ->
             if {
-                output.status != 0 and installation_unchanged(temporary, binary, share) -> run_version_mismatch(
+                output.status != 0 and installation_unchanged(temporary, platform, baseline) -> run_version_mismatch(
                     root,
                     temporary,
                     installer,
                     platform,
                     seal,
                     artifact_hash,
-                    binary,
-                    share,
+                    baseline,
                 );
                 _ -> cleanup(
                     temporary,
@@ -733,13 +683,12 @@ run_version_mismatch(
     platform: ReleasePlatform,
     seal: String,
     artifact_hash: String,
-    binary: String,
-    share: String,
+    baseline: String,
 ): Bool ->
     case raw_installer(root, installer, temporary, platform, "9.9.9") {
         Some(output) ->
             if {
-                output.status != 0 and installation_unchanged(temporary, binary, share) -> finish_staged_verification(root, temporary, seal, artifact_hash);
+                output.status != 0 and installation_unchanged(temporary, platform, baseline) -> finish_staged_verification(root, temporary, seal, artifact_hash);
                 _ -> cleanup(
                     temporary,
                     failure("version", "version mismatch was accepted or changed the installation"),

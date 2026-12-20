@@ -978,7 +978,9 @@ run_release_contract_lane() {
   make --no-print-directory vm-release-install-validation-check \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     "TERLAN_QUALITY=$quality_path"
-  "$terlc" test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
+  "$terlc" test \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl \
+    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/InstalledReleaseTest.terl
 }
 
 run_template_contract_lane() {

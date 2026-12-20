@@ -1,0 +1,72 @@
+/**
+ * Identifies the public tools and shared resources of one installed release.
+ */
+module tvm_aot_platform_matrix.InstalledRelease.
+
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Option, String}.
+import std.crypto.Hash.
+import std.crypto.Hash.LabeledFile.
+import std.io.{Directory, Path}.
+import tvm_aot_platform_matrix.ReleasePlatform.
+
+tool(bin: String, name: String): LabeledFile ->
+    LabeledFile(path = bin + "/" + name, label = name).
+
+/**
+ * The Unix publisher links each top-level share entry to a generation.
+ * Tree hashing follows its root but skips links encountered below it.
+ * Resolve each public entry independently and frame its name and kind.
+ */
+share_entry(path: String): Option[String] ->
+    when {
+        Ok(parsed) <- Path.from_string(path);
+        Some(name) <- parsed.file_name()
+    } else {
+        _ -> None
+    };
+    case Hash.sha256_tree(path) {
+        Ok(tree) -> Some(Hash.sha256_framed([name, "tree", tree]));
+        Err(_) ->
+            case Hash.sha256_file(path) {
+                Ok(file) -> Some(Hash.sha256_framed([name, "file", file]));
+                Err(_) -> None
+            }
+    }.
+
+share_digest(entries: List[String], digests: List[String]): Option[String] ->
+    case entries {
+        [] ->
+            case digests {
+                [] -> None;
+                _ -> Some(Hash.sha256_framed(digests))
+            };
+        [path | rest] ->
+            case share_entry(path) {
+                Some(digest) -> share_digest(rest, [digest | digests]);
+                None -> None
+            }
+    }.
+
+/**
+ * Snapshot every installed executable and the sorted public share entries.
+ * A missing tool, empty installation or unreadable entry invalidates the probe.
+ */
+pub snapshot(root: String, platform: ReleasePlatform): Option[String] ->
+    let bin = root + "/bin";
+    let tools =
+        [
+            tool(bin, platform.compiler),
+            tool(bin, platform.vm),
+            tool(bin, platform.native_worker),
+            tool(bin, platform.lsp),
+        ];
+    when {
+        Ok(binaries) <- Hash.sha256_labeled_file_digests(tools);
+        Ok(entries) <- Directory.entries(root + "/share/terlan");
+        Some(share) <- share_digest(entries, [])
+    } else {
+        _ -> None
+    };
+    Some(Hash.sha256_framed([binaries, share])).

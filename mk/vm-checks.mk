@@ -588,7 +588,9 @@ tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/SelfTest.terl
 	TERLAN_RELEASE_TEST_COMPILER="$(abspath $(TERLAN_BOOTSTRAP_COMPILER))" $(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleasePackageTest.terl
 	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/LinuxCompatibilityTest.terl
-	$(TERLAN_BOOTSTRAP_COMPILER) test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
+	$(TERLAN_BOOTSTRAP_COMPILER) test \
+		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl \
+		scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/InstalledReleaseTest.terl
 
 
 # Runs the platform release matrix for the current target
