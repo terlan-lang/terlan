@@ -1,0 +1,19 @@
+module std.vm.PersistentActor.PersistentActorRejectsDeniedStateTest.
+
+import std.vm.PersistentActor.{ActorId, Persistable, SchemaId, SnapshotPlan, snapshot}.
+
+pub struct EphemeralState {
+    value: Int,
+}.
+
+pub impl not Persistable[EphemeralState].
+
+pub struct Envelope[T] {
+    items: List[T],
+}.
+
+plan(actor: ActorId, schema: SchemaId, state: Envelope[EphemeralState]): SnapshotPlan ->
+    actor.snapshot(schema, 1, state).
+
+@test
+pub nested_state_denial_is_checked_before_execution(): Bool -> true.

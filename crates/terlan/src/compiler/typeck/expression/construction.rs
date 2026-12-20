@@ -151,14 +151,9 @@ fn check_record_construct_field_value(
         field_name,
     } = identity;
     let expected_expanded = expand_type_aliases(expected, ctx.aliases);
-    let actual = infer_imported_module_member_function_value_with_expected(
-        value,
-        &expected_expanded,
-        ctx,
-        subst,
-        errors,
-    )
-    .unwrap_or_else(|| infer_syntax_expr(value, locals, ctx, subst, errors));
+    let actual =
+        infer_contextual_function_value(value, &expected_expanded, locals, ctx, subst, errors)
+            .unwrap_or_else(|| infer_syntax_expr(value, locals, ctx, subst, errors));
     let actual_expanded = expand_type_aliases(&actual, ctx.aliases);
     if let Err(message) = unify(&expected_expanded, &actual_expanded, subst) {
         errors.push(format!(
@@ -559,26 +554,16 @@ fn infer_imported_module_member_function_value(
         ));
         return Some(Type::Dynamic);
     };
-    if scheme
-        .bounds
-        .iter()
-        .any(|bound| requires_js_specialization(&bound.trait_name, ctx))
-    {
-        errors.push(format!(
-            "module-member function value `{module_alias}.{member}` requires a checked callable specialization"
-        ));
-        return Some(Type::Dynamic);
-    }
-    let instantiated = ctx.instantiate_function(&scheme, 0);
-    Some(Type::Function {
-        params: instantiated.params,
-        ret: Box::new(instantiated.ret),
-    })
+    Some(values::unconstrained_context(
+        &format!("{module_alias}.{member}"),
+        &scheme,
+        ctx,
+        errors,
+    ))
 }
 
-/// Defer only overloaded module functions. Other field accesses still
-/// participate in receiver selection and generic inference immediately.
-pub(super) fn overloaded_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferContext) -> bool {
+/// Constrained references also need the types of their sibling arguments.
+pub(super) fn contextual_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferContext) -> bool {
     if expr.kind != SyntaxExprKind::FieldAccess || expr.children.len() != 1 {
         return false;
     }
@@ -588,7 +573,14 @@ pub(super) fn overloaded_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferC
     else {
         return false;
     };
-    unique_public_member_signatures(interface, expr.text.as_deref().unwrap_or_default()).len() > 1
+    let signatures =
+        unique_public_member_signatures(interface, expr.text.as_deref().unwrap_or_default());
+    match signatures.as_slice() {
+        [] => false,
+        [signature] => parse_interface_signature(signature, interface, ctx.aliases)
+            .is_some_and(|scheme| !scheme.bounds.is_empty()),
+        _ => true,
+    }
 }
 
 /// Infers `Module.function` against an expected function value type.
@@ -611,9 +603,10 @@ pub(super) fn overloaded_module_member(expr: &SyntaxExprOutput, ctx: &ExprInferC
 /// - Resolves the module alias, parses public member signatures, instantiates
 ///   each candidate, and uses ordinary type unification to select the candidate
 ///   that matches the contextual function type.
-pub(super) fn infer_imported_module_member_function_value_with_expected(
+pub(super) fn infer_contextual_function_value(
     expr: &SyntaxExprOutput,
     expected: &Type,
+    locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
@@ -625,6 +618,21 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
     else {
         return None;
     };
+    if let Some(scheme) = values::constrained_reference(expr, locals, ctx) {
+        return match values::contextual_candidate(
+            &scheme,
+            expr.text.as_deref()?,
+            expected,
+            ctx,
+            subst,
+        ) {
+            Ok(ty) => ty,
+            Err(message) => {
+                errors.push(message);
+                Some(Type::Dynamic)
+            }
+        };
+    }
     if !matches!(expr.kind, SyntaxExprKind::FieldAccess) || expr.children.len() != 1 {
         return None;
     }
@@ -649,6 +657,7 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
         return Some(Type::Dynamic);
     }
 
+    let mut bound_failure = None;
     let mut selected = Vec::new();
     for signature in signatures {
         let Some(scheme) = parse_interface_signature(signature, interface, ctx.aliases) else {
@@ -660,38 +669,13 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
             ));
             return Some(Type::Dynamic);
         };
-        let instantiated = ctx.instantiate_function(&scheme, 0);
-        let candidate = Type::Function {
-            params: instantiated.params.clone(),
-            ret: Box::new(instantiated.ret.clone()),
-        };
-        let mut trial_subst = subst.clone();
-        let matches_expected = unify(&candidate, expected, &mut trial_subst).is_ok() || {
-            let mut expanded_subst = subst.clone();
-            let candidate_expanded = expand_type_aliases(&candidate, ctx.aliases);
-            let expected_expanded = expand_type_aliases(expected, ctx.aliases);
-            unify(&candidate_expanded, &expected_expanded, &mut expanded_subst)
-                .map(|_| {
-                    trial_subst = expanded_subst;
-                })
-                .is_ok()
-        };
-        let callable_bound = scheme
-            .bounds
-            .iter()
-            .any(|bound| requires_js_specialization(&bound.trait_name, ctx));
-        if matches_expected
-            && (!callable_bound
-                || check_function_call_bounds(
-                    &instantiated,
-                    Some(member),
-                    expected_params,
-                    ctx,
-                    &trial_subst,
-                )
-                .is_ok())
-        {
-            selected.push((candidate, trial_subst));
+        let mut trial = subst.clone();
+        match values::contextual_candidate(&scheme, member, expected, ctx, &mut trial) {
+            Ok(Some(candidate)) => selected.push((candidate, trial)),
+            Ok(None) => {}
+            Err(message) => {
+                bound_failure.get_or_insert(message);
+            }
         }
     }
 
@@ -706,6 +690,10 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
             Some(candidate)
         }
         0 => {
+            if let Some(message) = bound_failure {
+                errors.push(message);
+                return Some(Type::Dynamic);
+            }
             errors.push(format!(
                 "module-member function value `{}.{}` does not match expected {}",
                 module_alias,
@@ -760,7 +748,7 @@ fn syntax_field_access_receiver_name(expr: &SyntaxExprOutput) -> Option<&str> {
 /// - Mirrors imported call precedence by preferring overload metadata over the
 ///   compatibility function map, while leaving ambiguity resolution to the
 ///   caller.
-fn unique_public_member_signatures<'a>(
+pub(super) fn unique_public_member_signatures<'a>(
     interface: &'a ModuleInterface,
     member: &str,
 ) -> Vec<&'a FunctionSignature> {

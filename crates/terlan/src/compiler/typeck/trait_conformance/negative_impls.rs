@@ -174,55 +174,51 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
             generic_params,
         );
         if let Some(target_type) = parse_negative_trait_bound_type(&target_text, alias_names) {
-            insert_negative_trait_bound_fact(&mut facts, target.name, target_type);
+            let name =
+                trait_provider_path(&target.name, &module.module_name, &resolved.imported_traits);
+            insert_negative_trait_bound_fact(&mut facts, name, target_type);
         }
     }
 
-    for imported in resolved.imported_traits.values() {
-        for interface in resolved.interface_map.values() {
-            for conformance in &interface.trait_conformances {
-                if !conformance.public || !conformance.is_negative {
-                    continue;
-                }
-                let Some(target) = parse_trait_instance_from_text(&conformance.trait_ref) else {
-                    continue;
-                };
-                if !conformance_trait_matches_import(&target.name, imported) {
-                    continue;
-                }
-                let target_text = qualify_interface_trait_type_text(
-                    &conformance.for_type,
-                    &conformance.generic_params,
-                    interface,
-                    &resolved.interface_map,
-                )
-                .unwrap_or_else(|| conformance.for_type.clone());
-                if let Some(target_type) =
-                    parse_negative_trait_bound_type(&target_text, alias_names)
-                {
-                    insert_negative_trait_bound_fact(
-                        &mut facts,
-                        imported.local_name.clone(),
-                        target_type,
-                    );
-                }
+    // A caller can import a constrained function and its argument without
+    // importing the trait itself. Public denials travel with the interface.
+    for interface in resolved.interface_map.values() {
+        for conformance in &interface.trait_conformances {
+            if !conformance.public || !conformance.is_negative {
+                continue;
+            }
+            let Some(target) = parse_trait_instance_from_text(&conformance.trait_ref) else {
+                continue;
+            };
+            let target_text = qualify_interface_trait_type_text(
+                &conformance.for_type,
+                &conformance.generic_params,
+                interface,
+                &resolved.interface_map,
+            )
+            .unwrap_or_else(|| conformance.for_type.clone());
+            if let Some(ty) = parse_negative_trait_bound_type(&target_text, alias_names) {
+                let name = conformance_trait_path(&target.name, interface);
+                insert_negative_trait_bound_fact(&mut facts, name, ty);
             }
         }
     }
 
-    // Imported call signatures name the provider's trait, while source impls
-    // name the consumer's import. Index both spellings from resolver evidence.
+    // Expose the complete provider set under every local spelling only
+    // after collecting all denials. Import order must not affect evidence.
+    for declaration in &module.declarations {
+        if let SyntaxDeclarationPayload::Trait { name, .. } = &declaration.payload {
+            let path = crate::terlan_hir::public_type_path(&module.module_name, name);
+            if let Some(denials) = facts.get(&path).cloned() {
+                facts.insert(name.clone(), denials);
+            }
+        }
+    }
     for imported in resolved.imported_traits.values() {
-        let Some(visible_facts) = facts.get(&imported.local_name).cloned() else {
-            continue;
-        };
-        let canonical =
+        let path =
             crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name);
-        let candidates = facts.entry(canonical).or_default();
-        for fact in visible_facts {
-            if !candidates.contains(&fact) {
-                candidates.push(fact);
-            }
+        if let Some(denials) = facts.get(&path).cloned() {
+            facts.insert(imported.local_name.clone(), denials);
         }
     }
 
@@ -285,7 +281,9 @@ fn imported_trait_impl_key(
     resolved: &ResolvedModule,
 ) -> Option<String> {
     let mut target = parse_trait_instance_from_text(&conformance.trait_ref)?;
-    if !conformance_trait_matches_import(&target.name, imported) {
+    if conformance_trait_path(&target.name, interface)
+        != crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+    {
         return None;
     }
     target.name = imported.local_name.clone();
@@ -308,15 +306,14 @@ fn imported_trait_impl_key(
     syntax_trait_impl_key(&target, &for_type)
 }
 
-/// Matches provider-qualified or local trait names to one imported trait.
-fn conformance_trait_matches_import(trait_name: &str, imported: &ImportedItem) -> bool {
-    trait_name == imported.source_name
-        || (trait_name == imported.source_module
-            && imported.source_module.rsplit('.').next() == Some(imported.source_name.as_str()))
-        || trait_name
-            .strip_prefix(&imported.source_module)
-            .and_then(|suffix| suffix.strip_prefix('.'))
-            == Some(imported.source_name.as_str())
+/// Imported traits are already qualified in checked interfaces. A local
+/// declaration belongs to the provider, even if a sibling uses the same name.
+fn conformance_trait_path(name: &str, interface: &ModuleInterface) -> String {
+    if name.contains('.') {
+        name.to_owned()
+    } else {
+        crate::terlan_hir::public_type_path(&interface.module, name)
+    }
 }
 
 /// Resolves a negative impl target and rejects unresolved nested names.
@@ -487,7 +484,15 @@ fn syntax_impl_method_signature(
     imported_type_refs: &HashMap<String, String>,
     generic_params: &[String],
 ) -> ParsedMethodSignature {
+    let binders = generic_params
+        .iter()
+        .chain(&method.generic_params)
+        .cloned()
+        .collect::<Vec<_>>();
+    let generic_params = &binders;
     ParsedMethodSignature {
+        generic_params: method.generic_params.clone(),
+        generic_bounds: method.generic_bounds.clone(),
         name: method.name.clone(),
         has_receiver: method.has_receiver,
         params: method

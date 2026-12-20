@@ -51,6 +51,7 @@ pub(super) struct ReceiverMethodDispatchSignature {
 ///   method checks before dispatch candidates are generated.
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodSignature {
+    pub(super) generic_bounds: Vec<String>,
     pub(super) generic_params: Vec<String>,
     pub(super) params: Vec<String>,
     pub(super) param_mutability: Vec<bool>,
@@ -80,6 +81,7 @@ pub(super) fn collect_syntax_receiver_method_signatures(
             receiver,
             name,
             generic_params,
+            generic_bounds,
             params,
             return_type,
             ..
@@ -94,6 +96,7 @@ pub(super) fn collect_syntax_receiver_method_signatures(
                 name.clone(),
             ),
             ReceiverMethodSignature {
+                generic_bounds: generic_bounds.clone(),
                 generic_params: generic_params.clone(),
                 params: params
                     .iter()

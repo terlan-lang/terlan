@@ -166,6 +166,7 @@ pub(super) fn infer_syntax_receiver_method_call(
     let has_overloads = candidates
         .iter()
         .any(|candidate| candidate.overload.is_some());
+    let mut missing_bound = None;
     let mut bound_error = None;
     let mut argument_error = None;
     let mut argument_bound_error = None;
@@ -388,6 +389,8 @@ pub(super) fn infer_syntax_receiver_method_call(
                     || (message.contains("trait bound") && message.contains("explicitly denied"))
                 {
                     bound_error.get_or_insert(message);
+                } else if message.contains("expected trait bound") {
+                    missing_bound.get_or_insert(message);
                 }
                 continue;
             }
@@ -455,9 +458,13 @@ pub(super) fn infer_syntax_receiver_method_call(
         .join(", ");
     let actual = pretty_type(receiver_type);
     let arity = arg_types.len();
-    let message = format!(
+    let mut message = format!(
         "no receiver method `{method}` / {arity} for {actual}; candidates: {candidate_types}"
     );
+    if let Some(reason) = missing_bound {
+        message.push_str("; ");
+        message.push_str(&reason);
+    }
     errors.push(spanned_expression_error(expr.span.into(), message));
     Some(Type::Dynamic)
 }
@@ -638,6 +645,7 @@ fn infer_trait_receiver_method_call(
         .map(|arg| qualify_imported_named_heads(arg, ctx))
         .collect::<Vec<_>>();
 
+    let mut evidence_failures = Vec::new();
     let mut success = None;
     let mut matches = 0usize;
     let mut visible_trait_names = visible_receiver_trait_names(method, ctx);
@@ -702,15 +710,25 @@ fn infer_trait_receiver_method_call(
                 continue;
             }
             let mut trial_subst = subst.clone();
-            if let Ok(ty) =
-                impl_candidate.infer_call(Some(method), &dispatch_arg_types, ctx, &mut trial_subst)
-            {
-                matches += 1;
-                if success.is_none() {
-                    success = Some((ty, trial_subst, impl_candidate));
-                } else {
-                    break;
+            let ty = match impl_candidate.infer_call(
+                trait_name,
+                Some(method),
+                &dispatch_arg_types,
+                ctx,
+                &mut trial_subst,
+            ) {
+                Ok(ty) => ty,
+                Err(remote::CandidateFailure::Mismatch) => continue,
+                Err(remote::CandidateFailure::Evidence(message)) => {
+                    evidence_failures.push(message);
+                    continue;
                 }
+            };
+            matches += 1;
+            if success.is_none() {
+                success = Some((ty, trial_subst, impl_candidate));
+            } else {
+                break;
             }
         }
         if matches > 1 {
@@ -781,6 +799,13 @@ fn infer_trait_receiver_method_call(
             arg_types.len(),
             pretty_type(receiver_type)
         ));
+        return Some(Type::Dynamic);
+    }
+
+    if !evidence_failures.is_empty() {
+        evidence_failures.sort();
+        evidence_failures.dedup();
+        errors.extend(evidence_failures);
         return Some(Type::Dynamic);
     }
 

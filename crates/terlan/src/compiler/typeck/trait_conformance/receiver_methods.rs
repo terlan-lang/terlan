@@ -59,6 +59,7 @@ pub(super) fn receiver_owner_type_name_from_text(text: &str) -> Option<String> {
 ///   parameters with conformance type arguments, and compares that receiver
 ///   plus the remaining ordinary arguments with the concrete method shape.
 pub(super) struct DeclaredMethodConformance<'a> {
+    pub(super) resolved: &'a ResolvedModule,
     pub(super) type_name: &'a str,
     pub(super) type_params: &'a [String],
     pub(super) implemented_trait: &'a ParsedTraitInstance,
@@ -75,6 +76,7 @@ pub(super) fn check_declared_implements_method(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let DeclaredMethodConformance {
+        resolved,
         type_name,
         type_params,
         implemented_trait,
@@ -85,43 +87,6 @@ pub(super) fn check_declared_implements_method(
         imported_type_refs,
         fallback_span,
     } = conformance;
-    let qualification_binders = type_params
-        .iter()
-        .chain(expected_method.generic_params.iter())
-        .cloned()
-        .collect::<Vec<_>>();
-    let canonical_type_name = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-        type_name,
-        imported_type_refs,
-        &qualification_binders,
-    );
-    let specialized_params = expected_method
-        .params
-        .iter()
-        .map(|param| {
-            let specialized = specialize_trait_type_text(
-                &param.ty,
-                &trait_signature.type_params,
-                &implemented_trait.type_args,
-            );
-            crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                &specialized,
-                imported_type_refs,
-                &qualification_binders,
-            )
-        })
-        .collect::<Vec<_>>();
-    let specialized_return = specialize_trait_type_text(
-        &expected_method.return_type,
-        &trait_signature.type_params,
-        &implemented_trait.type_args,
-    );
-    let specialized_return = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-        &specialized_return,
-        imported_type_refs,
-        &qualification_binders,
-    );
-
     if !expected_method.has_receiver {
         if !expected_method.has_default {
             diagnostics.push(Diagnostic {
@@ -135,6 +100,45 @@ pub(super) fn check_declared_implements_method(
         }
         return;
     }
+
+    let method_params = receiver_method.map(|method| {
+        method
+            .generic_params
+            .iter()
+            .filter(|param| !type_params.contains(param))
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+    let scope = MethodScope {
+        resolved,
+        owner_params: type_params,
+        method_params: method_params
+            .as_deref()
+            .unwrap_or(&expected_method.generic_params),
+        bounds: receiver_method.map_or(&[], |m| m.generic_bounds.as_slice()),
+        refs: imported_type_refs,
+    };
+    let contract = match scope.resolve(trait_signature, implemented_trait, expected_method) {
+        Ok(contract) => contract,
+        Err(reason) => {
+            diagnostics.push(Diagnostic {
+                span: receiver_method.map_or(fallback_span, |m| m.span),
+                message: format!(
+                    "receiver method `{method_name}` in trait `{}` {reason}",
+                    implemented_trait.name
+                ),
+                severity: DiagSeverity::Error,
+            });
+            return;
+        }
+    };
+    let canonical_type_name = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        type_name,
+        imported_type_refs,
+        type_params,
+    );
+    let specialized_params = contract.params;
+    let specialized_return = contract.result;
 
     if specialized_params.is_empty() {
         diagnostics.push(Diagnostic {
@@ -153,8 +157,12 @@ pub(super) fn check_declared_implements_method(
         diagnostics.push(Diagnostic {
             span: fallback_span,
             message: format!(
-                "trait method `{}` in `{}` expects receiver {}, but `{}` implements it",
-                method_name, implemented_trait.name, expected_receiver, type_name
+                "trait method `{}` in `{}` expects receiver {}, but `{}` implements it{}",
+                method_name,
+                implemented_trait.name,
+                expected_receiver,
+                type_name,
+                original_contract(&expected_method.params[0].ty, expected_receiver)
             ),
             severity: DiagSeverity::Error,
         });
@@ -175,16 +183,16 @@ pub(super) fn check_declared_implements_method(
         return;
     };
 
-    if expected_method
-        .params
-        .first()
-        .is_some_and(|param| param.is_mutable)
-        && !receiver_method.receiver_mutable
-    {
+    if expected_method.params[0].is_mutable != receiver_method.receiver_mutable {
+        let requirement = if expected_method.params[0].is_mutable {
+            "a mutable"
+        } else {
+            "an immutable"
+        };
         diagnostics.push(Diagnostic {
             span: receiver_method.span,
             message: format!(
-                "receiver method `{}` for `{}` must use a mutable receiver",
+                "receiver method `{}` for `{}` must use {requirement} receiver",
                 method_name, type_name
             ),
             severity: DiagSeverity::Error,
@@ -212,20 +220,18 @@ pub(super) fn check_declared_implements_method(
         .zip(receiver_method.params.iter())
         .enumerate()
     {
-        if expected_method
-            .params
-            .get(idx + 1)
-            .is_some_and(|param| param.is_mutable)
-            && !receiver_method
+        if let Some(requirement) = mutability_mismatch(
+            expected_method.params[idx + 1].is_mutable,
+            receiver_method
                 .param_mutability
                 .get(idx)
                 .copied()
-                .unwrap_or(false)
-        {
+                .unwrap_or(false),
+        ) {
             diagnostics.push(Diagnostic {
                 span: receiver_method.span,
                 message: format!(
-                    "receiver method `{}` parameter {} for `{}` must be mutable",
+                    "receiver method `{}` parameter {} for `{}` {requirement}",
                     method_name,
                     idx + 1,
                     type_name
@@ -237,12 +243,13 @@ pub(super) fn check_declared_implements_method(
             diagnostics.push(Diagnostic {
                 span: receiver_method.span,
                 message: format!(
-                    "receiver method `{}` parameter {} for `{}` expects {}, found {}",
+                    "receiver method `{}` parameter {} for `{}` expects {}, found {}{}",
                     method_name,
                     idx + 1,
                     type_name,
                     expected,
-                    found
+                    found,
+                    original_contract(&expected_method.params[idx + 1].ty, expected)
                 ),
                 severity: DiagSeverity::Error,
             });
@@ -253,8 +260,12 @@ pub(super) fn check_declared_implements_method(
         diagnostics.push(Diagnostic {
             span: receiver_method.span,
             message: format!(
-                "receiver method `{}` return type for `{}` expects {}, found {}",
-                method_name, type_name, specialized_return, receiver_method.return_type
+                "receiver method `{}` return type for `{}` expects {}, found {}{}",
+                method_name,
+                type_name,
+                specialized_return,
+                receiver_method.return_type,
+                original_contract(&expected_method.return_type, &specialized_return)
             ),
             severity: DiagSeverity::Error,
         });

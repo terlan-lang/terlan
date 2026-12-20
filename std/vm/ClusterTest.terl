@@ -340,7 +340,7 @@ pub aggregate_payloads_use_the_same_checked_transport(): Bool ->
         and first.frame.message_id() == 1
         and second.frame.message_id() == 2.
 
-pub portable_payload_is_accepted[Payload](payload: Payload): Bool ->
+pub portable_payload_is_accepted[Payload: SendAcrossNode](payload: Payload): Bool ->
     let local = local_profile();
     let remote = remote_profile();
     let outbound = Cluster.open(local, remote, 1_024);

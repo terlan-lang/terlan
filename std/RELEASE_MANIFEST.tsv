@@ -43,6 +43,7 @@ module	std.vm.Cluster	std/vm/Cluster.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm
 module	std.vm.DistributedState	std/vm/DistributedState.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedState.html
 module	std.vm.DistributedStorage	std/vm/DistributedStorage.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.DistributedStorage.html
 module	std.vm.Fault	std/vm/Fault.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Fault.html
+module	std.vm.PersistentActor	std/vm/PersistentActor.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.PersistentActor.html
 module	std.vm.Process	std/vm/Process.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Process.html
 module	std.vm.Scheduler	std/vm/Scheduler.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Scheduler.html
 module	std.vm.Task	std/vm/Task.terl	tests/std/RELEASE_API_TESTS.tsv	std.vm.Task.html

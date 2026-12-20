@@ -42,9 +42,6 @@ keep_present(value: String): Option[String] ->
 
 missing_int(): Int -> 7.
 
-unreachable_int(): Int ->
-    1 / 0.
-
 @pure
 pub pure_receiver_map(value: Option[String]): Option[String] ->
     value.map(append_marker).
@@ -133,7 +130,11 @@ pub with_default_else_calls_fallback_for_none(): Bool ->
 
 @test
 pub receiver_with_default_else_skips_fallback_for_some(): Bool ->
-    assert_equal(9, Some(9).with_default_else(unreachable_int)).
+    assert_equal(9, Some(9).with_default_else(() -> 1 / 0)).
+
+@test
+pub receiver_with_default_else_accepts_named_fallback(): Bool ->
+    assert_equal(9, Some(9).with_default_else(missing_int)).
 
 @test
 pub compare_accepts_two_missing_values(): Bool ->

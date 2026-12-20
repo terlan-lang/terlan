@@ -203,7 +203,7 @@ fn infer_index_get_trait_call(
 
             let mut trial_subst = subst.clone();
             if let Ok(return_type) =
-                impl_candidate.infer_call(None, &arg_types, ctx, &mut trial_subst)
+                impl_candidate.infer_call(trait_name, None, &arg_types, ctx, &mut trial_subst)
             {
                 matches += 1;
                 if selected.is_none() {
@@ -305,7 +305,7 @@ fn infer_index_set_trait_call(
 
             let mut trial_subst = subst.clone();
             if let Ok(return_type) =
-                impl_candidate.infer_call(None, &arg_types, ctx, &mut trial_subst)
+                impl_candidate.infer_call(trait_name, None, &arg_types, ctx, &mut trial_subst)
             {
                 matches += 1;
                 if selected.is_none() {

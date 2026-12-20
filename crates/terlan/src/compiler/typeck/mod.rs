@@ -586,6 +586,7 @@ fn type_check_prepared_syntax_module_output(
     ));
     trait_decl_diagnostics.extend(check_syntax_declared_implements(
         module,
+        resolved,
         &trait_signatures,
         &imported_names,
     ));

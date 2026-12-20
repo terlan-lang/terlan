@@ -24,6 +24,30 @@ pub(crate) fn trait_bound_is_explicitly_denied(
     })
 }
 
+/// A blanket impl proves a generic call only if no visible denial can
+/// match an instantiation of its owner. Check the reverse direction here
+/// so the open owner can specialize while the denied target stays fixed.
+pub(super) fn needs_explicit_evidence(
+    name: &str,
+    owner: &Type,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    let Some(denials) = ctx.negative_trait_impl_type_args.get(name) else {
+        return false;
+    };
+    !trait_bound_type_is_concrete(owner)
+        && denials.iter().any(|args| {
+            let [denied] = args.as_slice() else {
+                return false;
+            };
+            types_unify_with_renaming(
+                &[expand_type_aliases(denied, ctx.aliases)],
+                std::slice::from_ref(owner),
+            )
+            .is_ok()
+        })
+}
+
 /// Returns whether a bound argument is resolved enough for denial matching.
 fn trait_bound_type_is_concrete(ty: &Type) -> bool {
     match ty {
@@ -354,13 +378,14 @@ fn append_interface_conformances(
 
 /// Active bounds belong to the caller. Only independent provider schemes
 /// may rename their variables before matching.
-fn current_bounds_satisfy_trait_bound(
+pub(super) fn current_bounds_satisfy_trait_bound(
     trait_name: &str,
     bound_args: &[Type],
     ctx: &ExprInferContext<'_>,
 ) -> bool {
     ctx.current_bounds.iter().any(|bound| {
-        if !trait_names_match(trait_name, &bound.trait_name)
+        let provider = |name| trait_provider_path(name, ctx.current_module, ctx.imported_traits);
+        if (trait_name != bound.trait_name && provider(trait_name) != provider(&bound.trait_name))
             || bound.trait_args.len() != bound_args.len()
         {
             return false;

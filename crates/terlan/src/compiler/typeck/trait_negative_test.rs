@@ -315,7 +315,7 @@ import std.vm.Cluster.\n\
 import std.vm.Cluster.{SendAcrossNode, SendResult, Session}.\n\
 pub struct LocalOnlyPayload { value: Int }.\n\
 pub impl not SendAcrossNode[LocalOnlyPayload].\n\
-pub deliver(session: Session, payload: LocalOnlyPayload): Frame ->\n\
+pub deliver(session: Session, payload: LocalOnlyPayload): SendResult ->\n\
     session.send(\"message\", payload).\n",
         "std/vm/Cluster.terl",
     );

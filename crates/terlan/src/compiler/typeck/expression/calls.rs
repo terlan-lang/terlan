@@ -103,7 +103,8 @@ pub(super) fn infer_syntax_call_expr(
 ) -> Type {
     let contextual = |arg: &SyntaxExprOutput| {
         callback_arguments::needs_context(arg)
-            || super::construction::overloaded_module_member(arg, ctx)
+            || super::construction::contextual_module_member(arg, ctx)
+            || values::constrained_reference(arg, locals, ctx).is_some()
     };
     let needs_context = expr.children.iter().skip(1).any(contextual);
     let infer_receiver = |subst: &mut HashMap<TypeVarId, Type>, errors: &mut Vec<String>| {
@@ -140,7 +141,8 @@ pub(super) fn infer_syntax_call_expr(
                 .and_then(|all| all.get(index))
                 .map(|ty| apply_subst(ty, &evidence));
             if callback_arguments::needs_context(arg)
-                || super::construction::overloaded_module_member(arg, ctx)
+                || super::construction::contextual_module_member(arg, ctx)
+                || values::constrained_reference(arg, locals, ctx).is_some()
             {
                 let before = errors.len();
                 let actual = infer_syntax_expr_in_context(
@@ -215,7 +217,8 @@ fn infer_syntax_call_arg_types(
         .enumerate()
         .map(|(index, arg)| {
             if callback_arguments::needs_context(arg)
-                || super::construction::overloaded_module_member(arg, ctx)
+                || super::construction::contextual_module_member(arg, ctx)
+                || values::constrained_reference(arg, locals, ctx).is_some()
             {
                 return Type::Dynamic;
             }
@@ -333,9 +336,7 @@ pub(super) fn infer_contextual_leaf(
                 expr, &fields, locals, ctx, subst, errors,
             ))
         }
-        _ => infer_imported_module_member_function_value_with_expected(
-            expr, expected, ctx, subst, errors,
-        ),
+        _ => infer_contextual_function_value(expr, expected, locals, ctx, subst, errors),
     }
 }
 

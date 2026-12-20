@@ -24,42 +24,12 @@ pub(super) fn collect_conformances(
     let aliases = conformance_aliases(cores);
     let mut catalog = HashMap::<String, Vec<GenericConformance>>::new();
     for core in cores {
-        let local_types = core
-            .types
-            .iter()
-            .map(|declaration| declaration.name.as_str())
-            .collect::<HashSet<_>>();
-        let local_traits = core
-            .trait_types
-            .iter()
-            .map(|declaration| declaration.trait_name.as_str())
-            .collect::<HashSet<_>>();
+        let scope = super::super::conformance::Scope::new(core);
         for conformance in &core.trait_conformances {
-            let Some(mut instance) =
-                crate::terlan_typeck::core_type_from_text(&conformance.trait_ref)
-            else {
+            let Some(declared) = scope.instance(conformance) else {
                 continue;
             };
-            // Implementation binders stay lexical even when another linked
-            // module exports an alias with the same leaf name. Block expansion
-            // through nested aliases too, after their parameters are replaced.
             let mut blocked: HashSet<_> = conformance.generic_params.iter().cloned().collect();
-            instance.visit_names_mut(&mut |name| {
-                if !name.contains('.')
-                    && !blocked.contains(name)
-                    && local_types.contains(name.as_str())
-                {
-                    *name = format!("{}.{}", core.module, name);
-                }
-            });
-            // Keep equally named traits from different providers in distinct
-            // catalogs. Local conformance text retains its source spelling.
-            if let CoreType::Apply { constructor, .. } = &mut instance {
-                if local_traits.contains(constructor.as_str()) {
-                    *constructor = crate::terlan_hir::public_type_path(&core.module, constructor);
-                }
-            }
-            let declared = instance;
             let instance = expand_conformance_aliases(&declared, &aliases, &mut blocked);
             let CoreType::Apply { constructor, .. } = &instance else {
                 continue;

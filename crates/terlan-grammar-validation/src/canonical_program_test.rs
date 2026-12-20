@@ -284,6 +284,34 @@ fn booleans_and_function_type_parameters_use_shared_source_projection() {
 }
 
 #[test]
+fn implementation_target_and_explicit_receiver_keep_separate_spans() {
+    for (contract, target) in [
+        ("Validate", "Interval"),
+        ("Convert[String]", "Box[Item]"),
+        ("Stream[State, Input, Output, Failure]", "Model"),
+    ] {
+        let source = format!(
+            "module sample.Main. pub impl {contract} for {target} {{ (value: {target}) check(): Bool -> true. }}."
+        );
+        let tree = SyntaxSpecParser::new()
+            .parse(source_tokens(&source).unwrap())
+            .unwrap();
+        let implementation = find(&tree, Rule::TraitImplDecl).unwrap();
+        let reference = find(implementation, Rule::TraitImplRef).unwrap();
+        let receiver = find(implementation, Rule::ReceiverType).unwrap();
+        assert_eq!(&source[reference.start..reference.end], contract);
+        assert_eq!(&source[receiver.start..receiver.end], target);
+        let owner = implementation
+            .children
+            .iter()
+            .find(|node| node.kind == NodeKind::Rule(Rule::TypeExpr))
+            .expect("implementation target");
+        assert_eq!(&source[owner.start..owner.end], target);
+        assert!(reference.end <= owner.start && owner.end <= receiver.start);
+    }
+}
+
+#[test]
 fn trait_members_and_implementations_match_production_declaration_forms() {
     for source in [
         "module sample.Main. trait Sample[T] { const SIZE: Int. (value: T) get(): T. }.",

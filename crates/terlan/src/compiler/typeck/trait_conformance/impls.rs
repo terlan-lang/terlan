@@ -1,6 +1,8 @@
 use super::*;
 
 pub(super) struct TraitImplSignatureContext<'a> {
+    pub(super) resolved: &'a ResolvedModule,
+    pub(super) names: &'a HashSet<String>,
     pub(super) trait_map: &'a HashMap<String, ParsedTraitSignature>,
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) aliases: &'a HashMap<String, TypeAlias>,
@@ -31,6 +33,8 @@ pub(super) fn check_parsed_trait_impl_signature(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let TraitImplSignatureContext {
+        resolved,
+        names,
         trait_map,
         alias_names,
         aliases,
@@ -128,38 +132,62 @@ pub(super) fn check_parsed_trait_impl_signature(
             continue;
         }
 
-        let qualification_binders = impl_decl
+        let implicit = interface_contract::implicit_method_parameters(
+            &expected.generic_params,
+            &method.generic_params,
+            &impl_decl.generic_params,
+            method
+                .params
+                .iter()
+                .chain(std::iter::once(&method.return_type))
+                .map(String::as_str),
+            names,
+        );
+        // Native functions take explicitly written binders first. For the
+        // contract comparison put the implicit slots back in declaration order.
+        let mut written = method.generic_params.iter();
+        let method_params = expected
             .generic_params
             .iter()
-            .chain(expected.generic_params.iter())
+            .filter_map(|slot| {
+                if implicit.contains(slot) {
+                    Some(slot)
+                } else {
+                    written.next()
+                }
+            })
             .cloned()
             .collect::<Vec<_>>();
-
-        let specialized_params = expected
-            .params
-            .iter()
-            .map(|param| {
-                let specialized = specialize_trait_type_text(
-                    &param.ty,
-                    &trait_signature.type_params,
-                    &impl_decl.target.type_args,
-                );
-                crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                    &specialized,
-                    type_refs,
-                    &qualification_binders,
-                )
-            })
-            .collect::<Vec<_>>();
-        let specialized_return = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-            &specialize_trait_type_text(
-                &expected.return_type,
-                &trait_signature.type_params,
-                &impl_decl.target.type_args,
-            ),
-            type_refs,
-            &qualification_binders,
-        );
+        let method_params = if implicit.is_empty()
+            || implicit.len() + method.generic_params.len() != expected.generic_params.len()
+        {
+            &method.generic_params
+        } else {
+            &method_params
+        };
+        let scope = MethodScope {
+            resolved,
+            owner_params: &impl_decl.generic_params,
+            method_params,
+            bounds: &method.generic_bounds,
+            refs: type_refs,
+        };
+        let contract = match scope.resolve(trait_signature, &impl_decl.target, expected) {
+            Ok(contract) => contract,
+            Err(reason) => {
+                diagnostics.push(Diagnostic {
+                    span: method.span,
+                    message: format!(
+                        "method `{}` in trait `{}` {reason}",
+                        method.name, impl_decl.target.name
+                    ),
+                    severity: DiagSeverity::Error,
+                });
+                continue;
+            }
+        };
+        let specialized_params = contract.params;
+        let specialized_return = contract.result;
 
         if specialized_params.len() != method.params.len() {
             diagnostics.push(Diagnostic {
@@ -179,13 +207,14 @@ pub(super) fn check_parsed_trait_impl_signature(
         for (idx, (expected_type, found_type)) in
             specialized_params.iter().zip(&method.params).enumerate()
         {
-            if expected.params[idx].is_mutable
-                && !method.mutable_params.get(idx).copied().unwrap_or(false)
-            {
+            if let Some(requirement) = mutability_mismatch(
+                expected.params[idx].is_mutable,
+                method.mutable_params.get(idx).copied().unwrap_or(false),
+            ) {
                 diagnostics.push(Diagnostic {
                     span: method.span,
                     message: format!(
-                        "method `{}` parameter {} in trait `{}` must be mutable",
+                        "method `{}` parameter {} in trait `{}` {requirement}",
                         method.name,
                         idx + 1,
                         impl_decl.target.name
@@ -205,12 +234,13 @@ pub(super) fn check_parsed_trait_impl_signature(
                 diagnostics.push(Diagnostic {
                     span: method.span,
                     message: format!(
-                        "method `{}` parameter {} in trait `{}` expects {}, found {}",
+                        "method `{}` parameter {} in trait `{}` expects {}, found {}{}",
                         method.name,
                         idx + 1,
                         impl_decl.target.name,
                         expected_type,
-                        found_type
+                        found_type,
+                        original_contract(&expected.params[idx].ty, expected_type)
                     ),
                     severity: DiagSeverity::Error,
                 });
@@ -229,8 +259,12 @@ pub(super) fn check_parsed_trait_impl_signature(
             diagnostics.push(Diagnostic {
                 span: method.span,
                 message: format!(
-                    "method `{}` return type in trait `{}` expects {}, found {}",
-                    method.name, impl_decl.target.name, specialized_return, method.return_type
+                    "method `{}` return type in trait `{}` expects {}, found {}{}",
+                    method.name,
+                    impl_decl.target.name,
+                    specialized_return,
+                    method.return_type,
+                    original_contract(&expected.return_type, &specialized_return)
                 ),
                 severity: DiagSeverity::Error,
             });

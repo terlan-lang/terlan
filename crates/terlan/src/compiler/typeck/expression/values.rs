@@ -30,8 +30,10 @@ pub(super) fn infer_syntax_var(
         .or_else(|| infer_singleton_alias_value(name, ctx))
         .or_else(|| infer_implicit_unit_value(name))
         .or_else(|| infer_implicit_type_value(name))
-        .or_else(|| infer_unique_imported_function_value(name, ctx, errors))
-        .or_else(|| infer_unique_local_function_value(name, ctx, errors))
+        .or_else(|| {
+            let scheme = named_function_scheme(name, ctx)?;
+            Some(unconstrained_context(name, &scheme, ctx, errors))
+        })
         .or_else(|| ctx.file_imports.get(name).map(|_| Type::Binary))
         .or_else(|| {
             ctx.markdown_imports.get(name).map(|_| Type::Named {
@@ -42,59 +44,53 @@ pub(super) fn infer_syntax_var(
         })
 }
 
-/// Infers a selected imported function name used as a first-class value.
-///
-/// Inputs:
-/// - `name`: source identifier from a variable expression.
-/// - `ctx`: expression inference context containing selected function imports
-///   and provider interfaces.
-///
-/// Output:
-/// - `Some(Type::Function)` when exactly one imported public function signature
-///   is visible under `name`.
-/// - `None` when the name is not a selected function import, the provider
-///   interface is unavailable, or overloads make the value ambiguous.
-///
-/// Transformation:
-/// - Mirrors local function-value inference for selected imports so imported
-///   callees typecheck as real function values instead of unresolved dynamics.
-fn infer_unique_imported_function_value(
+/// Keep the scheme, including the obligations on its parameters, until
+/// the caller supplies the callback domain and return type.
+fn named_function_scheme(name: &str, ctx: &ExprInferContext<'_>) -> Option<FunctionScheme> {
+    if let Some([target]) = ctx.function_imports.get(name).map(Vec::as_slice) {
+        let module = ctx
+            .module_aliases
+            .get(&target.module)
+            .unwrap_or(&target.module);
+        let interface = ctx.interface_map.get(module)?;
+        let signatures = construction::unique_public_member_signatures(interface, &target.function);
+        let [signature] = signatures.as_slice() else {
+            return None;
+        };
+        return parse_interface_signature(signature, interface, ctx.aliases);
+    }
+    let mut matches = ctx
+        .signatures
+        .iter()
+        .filter(|((candidate, _), _)| candidate == name)
+        .flat_map(|(_, schemes)| schemes);
+    let scheme = matches.next()?;
+    matches.next().is_none().then(|| scheme.clone())
+}
+
+pub(super) fn constrained_reference(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+) -> Option<FunctionScheme> {
+    if expr.kind != SyntaxExprKind::Var {
+        return None;
+    }
+    let name = expr.text.as_deref()?;
+    if locals.contains_key(name) || is_constructor_name(name) {
+        return None;
+    }
+    named_function_scheme(name, ctx).filter(|scheme| !scheme.bounds.is_empty())
+}
+
+/// Without an expected callable type the scheme must hold for every
+/// instantiation. Do not silently erase the bound from an alias or capture.
+pub(super) fn unconstrained_context(
     name: &str,
+    scheme: &FunctionScheme,
     ctx: &ExprInferContext<'_>,
     errors: &mut Vec<String>,
-) -> Option<Type> {
-    let targets = ctx.function_imports.get(name)?;
-    let [target] = targets.as_slice() else {
-        return None;
-    };
-    let resolved_module = ctx
-        .module_aliases
-        .get(&target.module)
-        .map(String::as_str)
-        .unwrap_or(target.module.as_str());
-    let interface = ctx.interface_map.get(resolved_module)?;
-    let mut signatures = interface
-        .function_overloads
-        .iter()
-        .filter(|((candidate, _arity), _signatures)| candidate == &target.function)
-        .flat_map(|(_key, signatures)| signatures.iter())
-        .filter(|signature| signature.public)
-        .collect::<Vec<_>>();
-    if signatures.is_empty() {
-        signatures = interface
-            .functions
-            .iter()
-            .filter(|((candidate, _arity), signature)| {
-                candidate == &target.function && signature.public
-            })
-            .map(|(_key, signature)| signature)
-            .collect();
-    }
-
-    let [signature] = signatures.as_slice() else {
-        return None;
-    };
-    let scheme = parse_interface_signature(signature, interface, ctx.aliases)?;
+) -> Type {
     if scheme
         .bounds
         .iter()
@@ -103,13 +99,52 @@ fn infer_unique_imported_function_value(
         errors.push(format!(
             "function value `{name}` requires a checked callable specialization"
         ));
-        return Some(Type::Dynamic);
+        return Type::Dynamic;
     }
-    let instantiated = ctx.instantiate_function(&scheme, 0);
-    Some(Type::Function {
-        params: instantiated.params,
-        ret: Box::new(instantiated.ret),
-    })
+    let fresh = ctx.instantiate_function(scheme, 0);
+    if let Err(message) = check_function_bounds(&fresh, Some(name), ctx, &HashMap::new()) {
+        errors.push(message);
+        return Type::Dynamic;
+    }
+    Type::Function {
+        params: fresh.params,
+        ret: Box::new(fresh.ret),
+    }
+}
+
+/// Resolve each overload independently. Commit substitutions only after
+/// the callback type and all constraints on its arguments have matched.
+pub(super) fn contextual_candidate(
+    scheme: &FunctionScheme,
+    name: &str,
+    expected: &Type,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<Option<Type>, String> {
+    let (Type::Function { params, .. } | Type::Callable { params, .. }) = expected else {
+        return Ok(None);
+    };
+    let fresh = ctx.instantiate_function(scheme, 0);
+    let candidate = Type::Function {
+        params: fresh.params.clone(),
+        ret: Box::new(fresh.ret.clone()),
+    };
+    let mut trial = subst.clone();
+    if unify(&candidate, expected, &mut trial).is_err() {
+        trial = subst.clone();
+        let actual = expand_type_aliases(&candidate, ctx.aliases);
+        let expected = expand_type_aliases(expected, ctx.aliases);
+        if unify(&actual, &expected, &mut trial).is_err() {
+            return Ok(None);
+        }
+    }
+    check_function_call_bounds(&fresh, Some(name), params, ctx, &trial).map_err(|failure| {
+        match failure {
+            CallFailure::Call(message) | CallFailure::Argument(_, message) => message,
+        }
+    })?;
+    *subst = trial;
+    Ok(Some(candidate))
 }
 
 /// Checks whether a name has constructor spelling.
@@ -190,51 +225,4 @@ fn singleton_alias_value_type(
         Type::LiteralAtom(atom) => Some(Type::LiteralAtom(atom)),
         _ => None,
     }
-}
-
-/// Infers a bare local function name used as a first-class value.
-///
-/// Inputs:
-/// - `name`: source identifier from a variable expression.
-/// - `ctx`: expression inference context containing local function schemes.
-///
-/// Output:
-/// - `Some(Type::Function)` when exactly one local function with `name` is in
-///   scope; otherwise `None`.
-///
-/// Transformation:
-/// - Converts a unique local function signature into a function-value type so
-///   higher-order calls can constrain callback parameters without treating the
-///   identifier as an arbitrary dynamic value.
-fn infer_unique_local_function_value(
-    name: &str,
-    ctx: &ExprInferContext<'_>,
-    errors: &mut Vec<String>,
-) -> Option<Type> {
-    let mut matches = ctx
-        .signatures
-        .iter()
-        .filter(|((candidate, _arity), _schemes)| candidate == name)
-        .flat_map(|(_key, schemes)| schemes.iter())
-        .map(|scheme| ctx.instantiate_function(scheme, 0));
-
-    let first = matches.next()?;
-    if matches.next().is_some() {
-        return None;
-    }
-    if first
-        .bounds
-        .iter()
-        .any(|bound| requires_js_specialization(&bound.trait_name, ctx))
-    {
-        errors.push(format!(
-            "function value `{name}` requires a checked callable specialization"
-        ));
-        return Some(Type::Dynamic);
-    }
-
-    Some(Type::Function {
-        params: first.params,
-        ret: Box::new(first.ret),
-    })
 }

@@ -22,7 +22,7 @@ use calls::{
 };
 use casts::infer_syntax_cast_expr;
 use construction::{
-    infer_generic_struct_construction, infer_imported_module_member_function_value_with_expected,
+    infer_contextual_function_value, infer_generic_struct_construction,
     infer_syntax_constructor_chain, infer_syntax_field_access, infer_syntax_record_construct,
     infer_syntax_template_instantiation, public_record_field,
 };

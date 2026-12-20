@@ -7,6 +7,8 @@ use receiver_methods::{
 use super::*;
 
 mod impls;
+mod method_contract;
+use method_contract::{mutability_mismatch, original_contract, MethodScope};
 mod negative_impls;
 mod syntax;
 
@@ -241,6 +243,7 @@ pub(super) fn check_syntax_struct_includes(
 ///   satisfied when no receiver method is present.
 pub(super) fn check_syntax_declared_implements(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     trait_map: &HashMap<String, ParsedTraitSignature>,
     imported_type_names: &HashMap<String, QualifiedTypeName>,
 ) -> Vec<Diagnostic> {
@@ -348,6 +351,7 @@ pub(super) fn check_syntax_declared_implements(
             for (method_name, expected_method) in methods {
                 check_declared_implements_method(
                     DeclaredMethodConformance {
+                        resolved,
                         type_name: &implemented_type,
                         type_params,
                         implemented_trait: &implemented_trait,
@@ -521,8 +525,10 @@ pub(super) fn check_syntax_trait_impl_signatures(
         local_types.insert(name, identity);
     }
 
+    let mut names = None;
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {
+            for_type,
             trait_ref,
             is_negative: false,
             ..
@@ -536,7 +542,8 @@ pub(super) fn check_syntax_trait_impl_signatures(
         if rejected_trait_reference(resolved, trait_ref) {
             continue;
         }
-        let Some(impl_decl) = syntax_trait_impl_to_parsed(declaration, &imported_type_refs) else {
+        let Some(mut impl_decl) = syntax_trait_impl_to_parsed(declaration, &imported_type_refs)
+        else {
             diagnostics.push(Diagnostic {
                 span: declaration.span.into(),
                 message: "unable to parse trait impl declaration".to_string(),
@@ -545,10 +552,24 @@ pub(super) fn check_syntax_trait_impl_signatures(
             continue;
         };
 
+        let names =
+            names.get_or_insert_with(|| interface_contract::signature_type_names(module, resolved));
+        // Both the target and independent trait arguments may bind variables.
+        for head in [for_type, trait_ref] {
+            impl_decl
+                .generic_params
+                .extend(interface_contract::receiver_parameters(
+                    &head.text,
+                    names,
+                    &impl_decl.generic_params,
+                ));
+        }
         check_parsed_trait_impl_signature(
             &impl_decl,
             declaration.span.into(),
             TraitImplSignatureContext {
+                resolved,
+                names,
                 trait_map,
                 alias_names,
                 aliases,

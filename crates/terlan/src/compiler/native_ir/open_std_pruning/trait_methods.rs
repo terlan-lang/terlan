@@ -1,7 +1,6 @@
 //! Trait-instance graph nodes retain implementations until typed selection.
 
 use super::*;
-use crate::terlan_typeck::CoreType;
 
 fn identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, FunctionKey)> {
     let mut identities = cores
@@ -52,35 +51,13 @@ fn identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, FunctionKey)> {
 fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, FunctionKey)> {
     let mut identities = Vec::new();
     for core in cores {
-        let local_types = core
-            .types
-            .iter()
-            .map(|declaration| declaration.name.as_str())
-            .collect::<HashSet<_>>();
+        let scope = super::super::conformance::Scope::new(core);
         for conformance in &core.trait_conformances {
-            let Some(mut trait_type) =
-                crate::terlan_typeck::core_type_from_text(&conformance.trait_ref)
-            else {
+            let Some((identity, owner_type)) = scope.method_owner(conformance) else {
                 continue;
             };
-            let Some(mut owner_type) =
-                crate::terlan_typeck::core_type_from_text(&conformance.for_type)
-            else {
-                continue;
-            };
-            qualify_type(&mut trait_type, core, &local_types);
-            qualify_type(&mut owner_type, core, &local_types);
-            let (trait_name, type_args) = match trait_type {
-                CoreType::Apply { constructor, args } => (constructor, args),
-                CoreType::Named(name) => (name, Vec::new()),
-                _ => continue,
-            };
-            let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
-                trait_name: trait_name.clone(),
-                type_args,
-                method: String::new(),
-            }
-            .dispatch_owner();
+            let dispatch_owner = identity.dispatch_owner();
+            let trait_name = identity.trait_name;
             let bound_dispatch_owner =
                 crate::terlan_typeck::bound_trait_dispatch_owner(&trait_name);
             for function in &core.functions {
@@ -90,7 +67,7 @@ fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, Funct
                     .and_then(|parameter| parameter.core_ty.as_ref())
                     .cloned()
                     .map(|mut ty| {
-                        qualify_type(&mut ty, core, &local_types);
+                        scope.qualify(&mut ty, &function.generic_params);
                         ty
                     });
                 if !function.receiver_method
@@ -102,7 +79,11 @@ fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, Funct
                 let implementation = (core.module.clone(), function.name.clone(), function.arity);
                 for owner in [&trait_name, &dispatch_owner, &bound_dispatch_owner] {
                     identities.push((
-                        (owner.clone(), function.name.clone(), function.arity),
+                        (
+                            owner.clone(),
+                            super::super::conformance::declaration_site_method_name(&function.name),
+                            function.arity,
+                        ),
                         implementation.clone(),
                     ));
                 }
@@ -110,14 +91,6 @@ fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, Funct
         }
     }
     identities
-}
-
-fn qualify_type(ty: &mut CoreType, core: &CoreModule, local_types: &HashSet<&str>) {
-    ty.visit_names_mut(&mut |name| {
-        if !name.contains('.') && local_types.contains(name.as_str()) {
-            *name = format!("{}.{}", core.module, name);
-        }
-    });
 }
 
 /// Includes dispatch nodes in exact qualified call resolution.

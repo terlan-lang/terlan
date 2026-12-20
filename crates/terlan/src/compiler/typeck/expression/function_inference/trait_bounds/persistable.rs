@@ -147,6 +147,14 @@ pub(super) fn check(
                 pending.push((**element).clone())
             }
             Type::Map(fields) => pending.extend(fields.iter().map(|f| f.value.clone())),
+            Type::Var(_)
+                if !current_bounds_satisfy_trait_bound(name, std::slice::from_ref(&ty), ctx) =>
+            {
+                return Err(reject(format!(
+                    "missing Persistable evidence for {}",
+                    pretty_type(&ty)
+                )));
+            }
             Type::Term | Type::Dynamic | Type::Existential { .. } => {
                 return Err(reject(format!(
                     "{} hides the stored value type",

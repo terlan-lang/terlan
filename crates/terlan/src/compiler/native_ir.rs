@@ -42,6 +42,7 @@ mod aggregate_types;
 #[cfg(test)]
 mod aot3_conformance_test;
 mod application;
+mod conformance;
 pub(crate) use application::{FunctionReuse, LoweringProofs};
 mod application_admission;
 #[cfg(test)]

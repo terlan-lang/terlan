@@ -1,0 +1,48 @@
+module types.ForwardedEvidenceTest.
+
+import std.vm.PersistentActor.{ActorId, Persistable as Durable, SchemaId, SnapshotPlan, actor_id, schema_id, snapshot}.
+
+pub trait Portable[T] {
+    (value: T) measure(): Int.
+}.
+
+pub impl Portable for T {
+    (value: T) measure(): Int -> 42.
+}.
+
+pub struct LocalOnly {
+    value: Int,
+}.
+
+pub impl not Portable[LocalOnly].
+
+measure_value[T: Portable](value: T): Int ->
+    value.measure().
+
+forward[T: Portable](value: T): Int ->
+    measure_value(value).
+
+@test
+pub forwarding_preserves_an_explicit_bound(): Bool ->
+    forward(7) == 42 and forward("yes") == 42.
+
+pub struct Envelope[T] {
+    items: List[T],
+}.
+
+plan[T: Durable](actor: ActorId, schema: SchemaId, state: Envelope[T]): SnapshotPlan ->
+    actor.snapshot(schema, 1, state).
+
+@test
+pub nested_state_uses_the_callers_persistence_evidence(): Bool ->
+    let actor = actor_id("Account", "a1");
+    let schema = schema_id("Account", 1);
+    let state = Envelope {items: [1, 2, 3]};
+    plan(actor, schema, state) == actor.snapshot(schema, 1, state).
+
+apply[T](value: T, callback: (T) -> Int): Int ->
+    callback(value).
+
+@test
+pub callback_checks_the_supplied_type(): Bool ->
+    apply(42, measure_value) == 42.

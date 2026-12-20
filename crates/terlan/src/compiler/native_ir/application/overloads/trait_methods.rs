@@ -98,31 +98,10 @@ fn collect_declaration_site_methods(
     core: &CoreModule,
     groups: &mut HashMap<OverloadKey, Vec<OverloadCandidate>>,
 ) {
+    let scope = crate::compiler::native_ir::conformance::Scope::new(core);
     for conformance in &core.trait_conformances {
-        let Some(trait_type) = crate::terlan_typeck::core_type_from_text(&conformance.trait_ref)
-        else {
+        let Some((identity, owner_type)) = scope.method_owner(conformance) else {
             continue;
-        };
-        let (mut trait_name, mut type_args) = match trait_type {
-            CoreType::Apply { constructor, args } => (constructor, args),
-            CoreType::Named(name) => (name, Vec::new()),
-            _ => continue,
-        };
-        if !trait_name.contains('.') {
-            trait_name = format!("{}.{}", core.module, trait_name);
-        }
-        type_args
-            .iter_mut()
-            .for_each(|ty| qualify_conformance_type(ty, core));
-        let Some(mut owner_type) = crate::terlan_typeck::core_type_from_text(&conformance.for_type)
-        else {
-            continue;
-        };
-        qualify_conformance_type(&mut owner_type, core);
-        let identity = crate::terlan_typeck::CoreTraitMethodIdentity {
-            trait_name,
-            type_args,
-            method: String::new(),
         };
         // Serialized interfaces render declaration-site conformances as empty
         // `pub impl` blocks, so reparsing classifies them as ExplicitImpl.
@@ -188,7 +167,9 @@ fn collect_declaration_site_methods(
                 generic_params:
                     crate::compiler::native_ir::generic_specialization::generic_parameters(function),
             };
-            let method_name = declaration_site_method_name(&function.name);
+            let method_name = crate::compiler::native_ir::conformance::declaration_site_method_name(
+                &function.name,
+            );
             if !identity.type_args.is_empty() {
                 groups
                     .entry((dispatch_owner.clone(), method_name.clone(), function.arity))
@@ -209,33 +190,4 @@ fn collect_declaration_site_methods(
                 .push(candidate);
         }
     }
-}
-
-fn declaration_site_method_name(internal_name: &str) -> String {
-    let Some((source_name, overload_index)) = internal_name.rsplit_once("__terlan_overload_")
-    else {
-        return internal_name.to_string();
-    };
-    if overload_index
-        .chars()
-        .all(|character| character.is_ascii_digit())
-    {
-        source_name.to_string()
-    } else {
-        internal_name.to_string()
-    }
-}
-
-/// Qualifies provider-local nominal names retained in conformance text.
-fn qualify_conformance_type(ty: &mut CoreType, core: &CoreModule) {
-    let local_types = core
-        .types
-        .iter()
-        .map(|declaration| declaration.name.as_str())
-        .collect::<HashSet<_>>();
-    ty.visit_names_mut(&mut |name| {
-        if !name.contains('.') && local_types.contains(name.as_str()) {
-            *name = format!("{}.{}", core.module, name);
-        }
-    });
 }

@@ -203,7 +203,61 @@ fn invalid_contracts_stop_before_vm_execution() {
     use crate::terlan_syntax::parse_module_as_syntax_output;
     use crate::terlan_typeck::{type_check_syntax_module_output, DiagSeverity};
 
+    let blanket = "pub trait Portable[T] { (value: T) measure(): Int. }.\npub impl Portable for T { (value: T) measure(): Int -> 42. }.\npub struct LocalOnly { value: Int }.\n";
+    let direct = format!("{blanket}pub impl not Portable[LocalOnly].\ninvalid(value: LocalOnly): Int -> value.measure().");
+    let forwarded = format!("{blanket}pub impl not Portable[LocalOnly].\nuse_value[T: Portable](value: T): Int -> value.measure().\ninvalid[T](value: T): Int -> use_value(value).");
+    let callback = format!("{blanket}pub impl not Portable[LocalOnly].\nuse_value[T: Portable](value: T): Int -> value.measure().\napply[T](value: T, f: (T) -> Int): Int -> f(value).\ninvalid(value: LocalOnly): Int -> apply(value, use_value).");
+    let nested = format!("{blanket}pub struct Box[T] {{ item: T }}.\npub impl not Portable[Box[LocalOnly]].\ninvalid[T](value: T): Int -> (Box {{item: value}}).measure().");
+    let carry = "pub trait Carry[T] { (value: T) carry[Item](item: Item): Item. }.\n";
+    let explicit = |method: &str| {
+        format!(
+            "{carry}pub struct Reading {{ n: Int }}.\npub impl Carry for Reading {{ {method} }}."
+        )
+    };
+    let declared = |method: &str| {
+        format!("{carry}pub struct Reading implements Carry[Reading] {{ n: Int }}.\npub {method}")
+    };
+    let extra = "(value: Reading) carry[Item, More](item: Item): Item -> item.";
+    let stronger = "(value: Reading) carry[Element: Carry](item: Element): Element -> item.";
+    let mutable = "(value: Reading) carry[Item](mut item: Item): Item -> item.";
     for (body, expected, actual) in [
+        (direct.as_str(), "explicitly denied", "Portable[LocalOnly]"),
+        (&explicit(extra), "carry", "expects 1 method type parameter"),
+        (&declared(extra), "carry", "expects 1 method type parameter"),
+        (&explicit(stronger), "additional bound", "Carry"),
+        (&declared(stronger), "additional bound", "Carry"),
+        (&explicit(mutable), "carry", "must be immutable"),
+        (&declared(mutable), "carry", "must be immutable"),
+        (&explicit("(mut value: Reading) carry[Item](item: Item): Item -> item."), "parameter 1", "must be immutable"),
+        (&explicit("(value: String) carry[Item](item: Item): Item -> item."), "Reading", "declared as `T`"),
+        (
+            "pub trait Hold[T] { (value: T) hold[Item](item: Item): Item. }.\npub struct Box[Element] { data: Element }.\npub impl Hold for Box[Element] { (value: Box[Element]) hold[Element](item: Element): Element -> item. }.",
+            "shadows an implementation parameter",
+            "Element",
+        ),
+        (callback.as_str(), "explicitly denied", "Portable[LocalOnly]"),
+        (forwarded.as_str(), "expected trait bound", "Portable["),
+        (nested.as_str(), "expected trait bound", "Portable[Box["),
+        (
+            "import std.vm.Process.{ActorMessage, Process as Handle}.\nimport std.vm.{Message, Process}.\npub struct LocalOnly { value: Int }.\npub impl not ActorMessage[LocalOnly].\ninvalid[T](p: Handle[T], value: T): Unit -> Process.send[T](p, Message.wrap[T](value)).",
+            "expected trait bound",
+            "ActorMessage[",
+        ),
+        (
+            "import std.vm.Cluster.{Session, SendAcrossNode, SendResult, send}.\npub struct LocalOnly { value: Int }.\npub impl not SendAcrossNode[LocalOnly].\ninvalid[T](session: Session, value: T): SendResult -> session.send(\"test\", value).",
+            "expected trait bound",
+            "SendAcrossNode[",
+        ),
+        (
+            "import std.vm.PersistentActor.{ActorId, SchemaId, SnapshotPlan, snapshot}.\ninvalid[T](actor: ActorId, schema: SchemaId, value: T): SnapshotPlan -> actor.snapshot(schema, 1, value).",
+            "non_persistable_state",
+            "missing Persistable evidence",
+        ),
+        (
+            "import std.vm.PersistentActor.{ActorId, SchemaId, SnapshotPlan, snapshot}.\npub struct Envelope[T] { items: List[T] }.\ninvalid[T](actor: ActorId, schema: SchemaId, value: Envelope[T]): SnapshotPlan -> actor.snapshot(schema, 1, value).",
+            "non_persistable_state",
+            "missing Persistable evidence",
+        ),
         (
             "pub trait First[Item] extends Second[Item] { (value: Item) foo(): Int. }.\npub trait Second[Payload] extends First[Payload] { (value: Payload) bar(): Int. }.",
             "cyclic inheritance",

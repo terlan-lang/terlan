@@ -1,0 +1,25 @@
+module types.DeclaredOwnerTest.
+
+pub trait Carry[T] {
+    (owner: T) carry[Item](item: Item): Item.
+}.
+
+pub struct Gauge implements Carry[Gauge] {
+    reading: Int,
+}.
+
+pub (owner: Gauge) carry[Value](item: Value): Value ->
+    item.
+
+apply[Owner: Carry, Value](owner: Owner, item: Value): Value ->
+    owner.carry(item).
+
+forward[Owner: Carry, Value](owner: Owner, item: Value): Value ->
+    apply(owner, item).
+
+@test
+pub declared_methods_are_reachable_through_a_bound_alone(): Bool ->
+    let owner = Gauge {reading: 42};
+    forward(owner, "ok") == "ok"
+        and forward(owner, [42, 43]) == [42, 43]
+        and forward(owner, owner) == owner.

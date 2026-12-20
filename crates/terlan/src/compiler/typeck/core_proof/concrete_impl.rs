@@ -1,7 +1,7 @@
 //! Preserve concrete trait bodies and canonical call identities for static selection.
 
 use super::super::interface_contract::{
-    implementation_trait_method, receiver_parameters, signature_type_names,
+    implementation_trait_method, implicit_method_parameters, signature_type_names,
 };
 use super::*;
 
@@ -50,22 +50,17 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                     .filter(|signature| !signature.generic_params.is_empty())
             {
                 let names = names.get_or_insert_with(|| signature_type_names(module, resolved));
-                let free = method
-                    .params
-                    .iter()
-                    .map(|param| &param.annotation)
-                    .chain(std::iter::once(&method.return_type))
-                    .flat_map(|annotation| {
-                        receiver_parameters(&annotation.text, names, &method.generic_params)
-                    })
-                    .collect::<HashSet<_>>();
-                parameters.extend(
-                    signature
-                        .generic_params
+                parameters.extend(implicit_method_parameters(
+                    &signature.generic_params,
+                    &method.generic_params,
+                    generic_params,
+                    method
+                        .params
                         .iter()
-                        .filter(|name| free.contains(&normalize_type_param_name(name)))
-                        .cloned(),
-                );
+                        .map(|p| p.annotation.text.as_str())
+                        .chain(std::iter::once(method.return_type.text.as_str())),
+                    names,
+                ));
             }
             let Some(generic_bounds) =
                 core_generic_bounds_from_texts(&method.generic_bounds, &parameters)

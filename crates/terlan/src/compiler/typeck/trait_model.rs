@@ -144,6 +144,8 @@ pub(super) struct ParsedTraitImpl {
 ///   matching without retaining the method body.
 #[derive(Debug, Clone)]
 pub(super) struct ParsedMethodSignature {
+    pub(super) generic_params: Vec<String>,
+    pub(super) generic_bounds: Vec<String>,
     pub(super) name: String,
     pub(super) has_receiver: bool,
     pub(super) params: Vec<String>,

@@ -15,7 +15,9 @@ pub(crate) use trait_bounds::{
     refine_call_local_trait_bounds, structural_implication_field_type,
     trait_has_bound_implementation, TraitLookupCache,
 };
-pub(super) use trait_bounds::{infer_bound_method, TraitMethodLookupKey, TraitMethodLookupResult};
+pub(super) use trait_bounds::{
+    check_owner_evidence, infer_bound_method, TraitMethodLookupKey, TraitMethodLookupResult,
+};
 
 /// Infers a function call while checking generic trait bounds.
 ///

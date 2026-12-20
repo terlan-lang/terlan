@@ -144,8 +144,13 @@ pub(super) fn infer_syntax_remote_call(
                         continue;
                     }
                     let mut trial_subst = subst.clone();
-                    let infer_result =
-                        impl_candidate.infer_call(None, &dispatch_arg_types, ctx, &mut trial_subst);
+                    let infer_result = impl_candidate.infer_call(
+                        resolved_module_name,
+                        None,
+                        &dispatch_arg_types,
+                        ctx,
+                        &mut trial_subst,
+                    );
                     if infer_result.is_ok() {
                         matches += 1;
                         if matching.is_none() {
@@ -180,6 +185,7 @@ pub(super) fn infer_syntax_remote_call(
                 let mut success = None::<(Type, HashMap<TypeVarId, Type>)>;
                 if let Some(impl_candidate) = impls.get(index) {
                     if let Ok(ty) = impl_candidate.infer_call(
+                        resolved_module_name,
                         None,
                         &dispatch_arg_types,
                         ctx,
@@ -782,17 +788,24 @@ pub(crate) fn qualify_imported_named_heads(ty: &Type, ctx: &ExprInferContext<'_>
     qualify_in_scope(ty, ctx.imported_type_names, Some(ctx.current_module))
 }
 
+/// Only report a failed obligation if no applicable overload remains.
+pub(in super::super) enum CandidateFailure {
+    Mismatch,
+    Evidence(String),
+}
+
 impl ResolvedTraitMethod {
     /// Use the same nominal identities for receiver, qualified and indexed
     /// calls. Interface text uses a short public path for a module's primary
     /// type, including when nested in a return value or generic bound.
     pub(in super::super) fn infer_call(
         &self,
+        trait_name: &str,
         function_name: Option<&str>,
         args: &[Type],
         ctx: &ExprInferContext<'_>,
         subst: &mut HashMap<TypeVarId, Type>,
-    ) -> Result<Type, String> {
+    ) -> Result<Type, CandidateFailure> {
         let scheme = &self.scheme;
         let qualified = FunctionScheme {
             skip_inference: scheme.skip_inference.clone(),
@@ -816,6 +829,20 @@ impl ResolvedTraitMethod {
                 })
                 .collect(),
         };
-        infer_function_with_bounds(&qualified, function_name, args, ctx, subst)
+        let result = infer_function_with_bounds(&qualified, function_name, args, ctx, subst)
+            .map_err(|_| CandidateFailure::Mismatch)?;
+        if self.has_receiver && self.impl_type_args.len() == 1 {
+            if let Some(first) = args.first() {
+                let owner = expand_type_aliases(&apply_subst(first, subst), ctx.aliases);
+                function_inference::check_owner_evidence(
+                    trait_name,
+                    &owner,
+                    function_name.unwrap_or("expression"),
+                    ctx,
+                )
+                .map_err(CandidateFailure::Evidence)?;
+            }
+        }
+        Ok(result)
     }
 }

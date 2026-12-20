@@ -446,8 +446,7 @@ pub stop(): Bool -> keep(4, 130) == None.
     execute(source);
 }
 
-#[test]
-fn renamed_traits_select_their_own_provider_and_complete_instance() {
+fn probe_project() -> (tempfile::TempDir, impl Fn(&str, &str) -> PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("src/probe");
     fs::create_dir_all(&source).unwrap();
@@ -456,13 +455,95 @@ fn renamed_traits_select_their_own_provider_and_complete_instance() {
         "[package]\nname = \"probe\"\nversion = \"0.0.1\"\n[build]\nsource_roots = [\"src\"]\n",
     )
     .unwrap();
-    let write = |name: &str, body: &str| {
+    let write = move |name: &str, body: &str| {
         let path = source.join(format!("{name}.terl"));
         let module = format!("module probe.{name}.\n{body}\n");
         let formatted = crate::terlan_syntax::format_validated_source_module(&module).unwrap();
         fs::write(&path, formatted).unwrap();
         path
     };
+    (dir, write)
+}
+
+#[test]
+fn public_denial_follows_a_function_even_without_a_trait_import() {
+    let (dir, write) = probe_project();
+    for provider in ["First", "Second"] {
+        write(
+            provider,
+            r#"
+pub trait Transfer[T] { (value: T) measure(): Int. }.
+pub impl Transfer for T { (value: T) measure(): Int -> 42. }.
+pub call[T: Transfer](value: T): Int -> value.measure().
+"#,
+        );
+    }
+    write(
+        "Local",
+        r#"
+import probe.First.{Transfer}.
+pub struct Denied { value: Int }.
+pub impl not Transfer[Denied].
+pub local(): Denied -> Denied {value: 42}.
+"#,
+    );
+    // Keep the receiver and function names identical while alternating the
+    // provider. Only the first provider has a negative implementation.
+    for (provider, expected) in [("First", ExitCode::from(1)), ("Second", ExitCode::SUCCESS)] {
+        let cases = [
+            (
+                format!("import probe.{provider}.{{call}}."),
+                "call(local())".to_owned(),
+            ),
+            (
+                format!("import probe.{provider}.{{call, Transfer as Link}}."),
+                "call(local())".to_owned(),
+            ),
+            (
+                format!("import probe.{provider}.{{call}}."),
+                "apply(local(), call)".to_owned(),
+            ),
+            (
+                format!("import probe.{provider}."),
+                format!("apply(local(), {provider}.call)"),
+            ),
+        ];
+        for (import, invocation) in cases {
+            let path = write(
+                "BoundaryTest",
+                &format!(
+                    r#"
+{import}
+import probe.Local.{{local}}.
+apply[T](value: T, f: (T) -> Int): Int -> f(value).
+@test
+pub transfer(): Bool -> {invocation} == 42.
+"#
+                ),
+            );
+            let status = crate::commands::test::run(
+                CliCommand {
+                    verb: Some("test".into()),
+                    args: vec![
+                        path.display().to_string(),
+                        "--target".into(),
+                        "terlan-vm".into(),
+                    ],
+                },
+                CliState {
+                    out_dir: dir.path().join("out"),
+                    cache_dir: Some(dir.path().join("cache")),
+                    ..CliState::default()
+                },
+            );
+            assert_eq!(status, expected, "{import} {invocation}");
+        }
+    }
+}
+
+#[test]
+fn renamed_traits_select_their_own_provider_and_complete_instance() {
+    let (_dir, write) = probe_project();
     write(
         "Definitions",
         r#"
@@ -509,4 +590,81 @@ pub select_provider(): Bool ->
 "#,
     );
     crate::commands::test::language_feature_full_coverage_test::check_type_suite(&test);
+}
+
+#[test]
+fn imported_method_bounds_compare_providers_across_parameter_syntax() {
+    let (dir, write) = probe_project();
+    for provider in ["First", "Second"] {
+        write(
+            provider,
+            "pub trait Filter[F] { (value: F) apply(): Int. }.",
+        );
+    }
+    write(
+        "Routes",
+        r#"
+import probe.First.{Filter}.
+pub trait Routes[Owner] {
+    (owner: Owner) attach(filter: Filter): Owner.
+}.
+"#,
+    );
+    for provider in ["First", "Second"] {
+        for (binding, local, parameter) in [
+            ("Filter", "Filter", "attach(filter: Filter)"),
+            ("Filter as Hook", "Hook", "attach(filter: Hook)"),
+            ("Filter as Hook", "Hook", "attach[Item: Hook](filter: Item)"),
+        ] {
+            // The negative program leaves the method unused so an unrelated
+            // call-site error cannot stand in for declaration checking.
+            let consumer = if provider == "First" {
+                format!(
+                    r#"
+pub struct User {{ value: Int }}.
+pub impl {local} for User {{ (value: User) apply(): Int -> value.value. }}.
+@test
+pub execute(): Bool -> (App {{applied: 0}}).attach(User {{value: 42}}).applied == 42.
+"#
+                )
+            } else {
+                "@test\npub execute(): Bool -> true.".to_owned()
+            };
+            let path = write(
+                "FilterTest",
+                &format!(
+                    r#"
+import probe.{provider}.{{{binding}}}.
+import probe.Routes.{{Routes}}.
+pub struct App {{ applied: Int }}.
+pub impl Routes for App {{
+    (owner: App) {parameter}: App -> App {{applied: filter.apply()}}.
+}}.
+{consumer}
+"#
+                ),
+            );
+            let status = crate::commands::test::run(
+                CliCommand {
+                    verb: Some("test".into()),
+                    args: vec![
+                        path.display().to_string(),
+                        "--target".into(),
+                        "terlan-vm".into(),
+                    ],
+                },
+                CliState {
+                    out_dir: dir.path().join("out"),
+                    cache_dir: Some(dir.path().join("cache")),
+                    ..CliState::default()
+                },
+            );
+            let expected = if provider == "First" {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            };
+            assert_eq!(status, expected, "{provider} {parameter}");
+        }
+    }
 }

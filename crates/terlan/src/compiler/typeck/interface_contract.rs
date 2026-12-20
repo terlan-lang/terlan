@@ -422,6 +422,29 @@ pub(super) fn receiver_parameters(
     inherited.into_iter().map(|(name, _)| name).collect()
 }
 
+/// Recover omitted method binders in contract order, including callback
+/// results absent from the receiver. An owner binder is never a method binder.
+pub(super) fn implicit_method_parameters<'a>(
+    contract: &[String],
+    written: &[String],
+    owner: &[String],
+    annotations: impl Iterator<Item = &'a str>,
+    names: &HashSet<String>,
+) -> Vec<String> {
+    if contract.len() <= written.len() {
+        return Vec::new();
+    }
+    let bound = written.iter().chain(owner).cloned().collect::<Vec<_>>();
+    let free = annotations
+        .flat_map(|text| receiver_parameters(text, names, &bound))
+        .collect::<HashSet<_>>();
+    contract
+        .iter()
+        .filter(|name| free.contains(&normalize_type_param_name(name)))
+        .cloned()
+        .collect()
+}
+
 /// Rejects unknown names and arities in declared signatures rather
 /// than interpreting a misspelled declared type as an inferred variable.
 pub(super) fn check_interface_annotations(
