@@ -75,7 +75,7 @@ pub value(): Unit ->\n\
 ///
 /// Inputs:
 /// - A syntax-output module declaring `IndexSet[C, I, T]`.
-/// - One struct declaring `implements IndexSet[IndexedBox, Int, Int]`.
+/// - One struct declaring `implements IndexSet[Int, Int]`.
 /// - One mutable receiver method satisfying the trait contract.
 /// - A function body assigning through bracket syntax.
 ///
@@ -95,10 +95,10 @@ fn syntax_output_infers_index_assignment_through_index_set_trait() {
 module syntax_index_set_trait.\n\
 \n\
 pub trait IndexSet[C, I, T] {\n\
-    set_at(mut collection: C, index: I, value: T): Unit.\n\
+    (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
-pub struct IndexedBox implements IndexSet[IndexedBox, Int, Int] {\n\
+pub struct IndexedBox implements IndexSet[Int, Int] {\n\
     value: Int\n\
 }.\n\
 \n\
@@ -158,7 +158,7 @@ pub trait IndexGet[C, I, T] {\n\
 }.\n\
 \n\
 pub trait IndexSet[C, I, T] {\n\
-    set_at(mut collection: C, index: I, value: T): Unit.\n\
+    (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
 pub impl IndexGet[ElementList, Int, String] for ElementList {\n\

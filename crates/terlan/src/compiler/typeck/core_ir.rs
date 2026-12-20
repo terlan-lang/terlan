@@ -679,6 +679,8 @@ pub enum CoreTraitConformanceSource {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CoreTraitConformance {
     pub trait_ref: String,
+    /// Declared receiver slot. Independent arguments may precede the owner.
+    pub receiver_position: Option<usize>,
     /// Explicit and inherited binders of the complete implementation head.
     #[serde(default)]
     pub generic_params: Vec<String>,

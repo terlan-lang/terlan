@@ -177,6 +177,7 @@ pub(crate) fn core_syntax_trait_conformances(
     use super::super::interface_contract::{receiver_parameters, signature_type_names};
 
     let mut names = None;
+    let mut positions = None;
     let mut conformances = resolved
         .interface
         .trait_conformances
@@ -184,6 +185,19 @@ pub(crate) fn core_syntax_trait_conformances(
         .filter(|conformance| !conformance.is_negative)
         .map(|conformance| CoreTraitConformance {
             trait_ref: normalize_trait_type_text(&conformance.trait_ref),
+            receiver_position: {
+                let name = conformance
+                    .trait_ref
+                    .split('[')
+                    .next()
+                    .unwrap_or_default()
+                    .trim();
+                let provider = super::concrete_impl::canonical_trait_name(name, resolved);
+                positions
+                    .get_or_insert_with(|| crate::terlan_hir::receiver_positions(resolved))
+                    .get(&provider)
+                    .copied()
+            },
             generic_params: {
                 // A concrete owner can implement a trait over a generic input.
                 // Keep those binders before aliases lose their source spelling.

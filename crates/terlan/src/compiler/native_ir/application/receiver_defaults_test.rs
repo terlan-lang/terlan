@@ -121,7 +121,7 @@ import app.Pair.{Pair}.
 import app.Builder.{Builder}.
 import app.Pair.{Pair}.
 import std.core.Option.{Option}.
-pub struct Model implements Builder[Model, Int, Bool] {}.
+pub struct Model implements Builder[Int, Bool] {}.
 pub constructor Model { (): Model -> Model {} }.
 pub (model: Model) build(): Option[Pair[Int, Bool]] -> Some(Pair(42, true)).
 "#,

@@ -46,16 +46,6 @@ impl CallableTemplates {
                 }
             };
             let required = known(substitution);
-            // The first argument is the implementation owner. Until it is
-            // known, a concrete impl may look unique solely because generic
-            // providers cannot yet instantiate their own parameters.
-            if let CoreType::Apply { args, .. } = &required {
-                if args.first().is_some_and(|owner| {
-                    contains_generic_parameter(owner, &template.generic_params)
-                }) {
-                    continue;
-                }
-            }
             let Some(candidates) = self
                 .conformances
                 .get(constructor)
@@ -65,6 +55,17 @@ impl CallableTemplates {
             };
             let mut refinements = Vec::new();
             for (candidate_index, candidate) in candidates.iter().enumerate() {
+                // Only a known receiver may select a provider. Output-only
+                // arguments may be unresolved on either side of the owner.
+                if let (Some(position), CoreType::Apply { args, .. }) =
+                    (candidate.receiver_position, &required)
+                {
+                    if args.get(position).is_none_or(|owner| {
+                        contains_generic_parameter(owner, &template.generic_params)
+                    }) {
+                        continue;
+                    }
+                }
                 let instantiated = if candidate.generic_params.is_empty() {
                     candidate.instance.clone()
                 } else {

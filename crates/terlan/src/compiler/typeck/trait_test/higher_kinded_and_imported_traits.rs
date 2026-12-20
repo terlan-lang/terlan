@@ -219,7 +219,7 @@ pub trait Show[A] {
     (value: A) show(): Binary.
 }.
 
-pub struct User implements Show[User] {
+pub struct User implements Show {
     id: Int
 }.
 
@@ -574,7 +574,7 @@ fn declared_method_binder_shadows_imported_type() {
     let diagnostics = check_syntax_output_with_interface(
         r#"module collision.MethodConsumer.
 import collision.MethodProvider.{Convert, State}.
-pub struct Holder implements Convert[Holder] {}.
+pub struct Holder implements Convert {}.
 pub (holder: Holder) convert[State](state: State): State -> state.
 "#,
         r#"module collision.MethodProvider.

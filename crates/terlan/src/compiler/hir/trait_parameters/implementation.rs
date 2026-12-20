@@ -2,176 +2,8 @@
 
 use super::*;
 
-/// A trait parameter is the owner only when all declared receivers identify
-/// the same parameter. An associated function contributes no evidence.
-#[derive(Clone, Copy)]
-pub(super) struct Owner {
-    pub(super) index: usize,
-    pub(super) arity: usize,
-}
-
-impl Owner {
-    fn from_receivers<'a>(
-        params: &[String],
-        receivers: impl Iterator<Item = (&'a str, &'a [String])>,
-    ) -> Option<Self> {
-        let mut index = None;
-        for (name, generics) in receivers {
-            let (head, arguments) =
-                trait_application(name.trim()).unwrap_or((name.trim(), Vec::new()));
-            if generics
-                .iter()
-                .any(|param| param.split('[').next().is_some_and(|id| id.trim() == head))
-            {
-                return None;
-            }
-            // C[T] identifies C[_], while List[T] cannot identify a parameter T.
-            let position = params.iter().position(|param| {
-                if arguments.is_empty() {
-                    return param == head;
-                }
-                trait_application(param)
-                    .is_some_and(|(id, slots)| id == head && slots.len() == arguments.len())
-            })?;
-            if index.is_some_and(|other| other != position) {
-                return None;
-            }
-            index = Some(position);
-        }
-        Some(Self {
-            index: index?,
-            arity: params.len(),
-        })
-    }
-
-    pub(super) fn from_interface(signature: &TraitSignature) -> Option<Self> {
-        Self::from_receivers(
-            &signature.type_params,
-            signature
-                .methods
-                .values()
-                .filter(|method| method.has_receiver)
-                .map(|method| {
-                    (
-                        method.params.first().map_or("", |p| p.annotation.as_str()),
-                        method.generic_params.as_slice(),
-                    )
-                }),
-        )
-    }
-}
-
-fn catalog(interfaces: &HashMap<String, ModuleInterface>) -> HashMap<String, Owner> {
-    let mut owners = HashMap::new();
-    for interface in interfaces.values() {
-        for (name, signature) in &interface.traits {
-            if let Some(owner) = Owner::from_interface(signature) {
-                owners.insert(public_type_path(&interface.module, name), owner);
-                owners.insert(format!("{}.{}", interface.module, name), owner);
-            }
-        }
-    }
-    // A child can consist entirely of inherited receivers. Project parent
-    // positions through the written arguments, never through binder spelling.
-    loop {
-        let before = owners.len();
-        for interface in interfaces.values() {
-            for (name, signature) in &interface.traits {
-                if signature.super_traits.is_empty()
-                    || signature.methods.values().any(|m| m.has_receiver)
-                {
-                    continue;
-                }
-                let key = public_type_path(&interface.module, name);
-                if owners.contains_key(&key) {
-                    continue;
-                }
-                let Some(receivers) = signature
-                    .super_traits
-                    .iter()
-                    .map(|reference| {
-                        let (head, args) = trait_application(reference)?;
-                        let parent = owners
-                            .get(head)
-                            .or_else(|| owners.get(&format!("{}.{head}", interface.module)))?;
-                        args.get(parent.index).copied()
-                    })
-                    .collect::<Option<Vec<_>>>()
-                else {
-                    continue;
-                };
-                if let Some(owner) = Owner::from_receivers(
-                    &signature.type_params,
-                    receivers.into_iter().map(|ty| (ty, &[][..])),
-                ) {
-                    owners.insert(key, owner);
-                    owners.insert(format!("{}.{name}", interface.module), owner);
-                }
-            }
-        }
-        if before == owners.len() {
-            break;
-        }
-    }
-    owners
-}
-
-/// Internal references include every trait argument. Inserting only when
-/// exactly one is absent keeps repeated resolution of an interface idempotent.
-fn complete(
-    reference: &mut String,
-    target: &str,
-    owners: &OwnerScope<'_>,
-    source: Option<(&mut Vec<Diagnostic>, Span, &[String])>,
-) {
-    let text = reference.trim();
-    let (name, mut args) = trait_application(text).unwrap_or((text, Vec::new()));
-    let Some(owner) = owners.get(name) else {
-        return;
-    };
-    if let Some((diagnostics, span, binders)) = source {
-        if args.len() == owner.arity {
-            let supplied = args.remove(owner.index);
-            // A structural implication is the only declaration of the evidence
-            // required by the body. It may constrain the target, never replace it.
-            if binders.iter().any(|binder| {
-                binder
-                    .split_once("=>")
-                    .is_some_and(|(subject, _)| subject.trim() == supplied)
-            }) {
-                if supplied != target {
-                    diagnostics.push(Diagnostic {
-                        span,
-                        message: format!("trait `{name}` constrains receiver `{supplied}`, but its implementation target is `{target}`"),
-                    });
-                }
-                return;
-            }
-            let replacement = if args.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{name}[{}]", args.join(", "))
-            };
-            diagnostics.push(Diagnostic {
-                span,
-                message: format!("trait `{name}` takes its receiver type from `for {target}`. Remove the explicit receiver argument `{supplied}` and use `{replacement} for {target}`"),
-            });
-            return;
-        }
-        if args.len() + 1 != owner.arity {
-            diagnostics.push(Diagnostic {
-                span,
-                message: format!("trait `{name}` expects {} explicit type argument(s), found {}. The receiver comes from `for {target}`", owner.arity - 1, args.len()),
-            });
-            return;
-        }
-    }
-    if args.len() + 1 != owner.arity {
-        return;
-    }
-    args.insert(owner.index, target);
-    *reference = format!("{name}[{}]", args.join(", "));
-}
+mod header;
+use header::{complete, resolve_header, Header};
 
 /// In a named bound the subject plays the same role as the implementation
 /// target. A colon inside an argument of a direct trait application is data.
@@ -288,9 +120,14 @@ fn visible_owners<'a>(
     inherited: &inheritance::Inherited,
 ) -> OwnerScope<'a> {
     let mut owners = OwnerScope::new(catalog);
-    if module.declarations.iter().any(|decl| matches!(
-        &decl.payload, SyntaxDeclarationPayload::TraitImpl { trait_ref, .. } if trait_ref.text.contains('.')
-    )) {
+    if module.declarations.iter().any(|decl| match &decl.payload {
+        SyntaxDeclarationPayload::TraitImpl { trait_ref, .. } => trait_ref.text.contains('.'),
+        SyntaxDeclarationPayload::Type { implements, .. }
+        | SyntaxDeclarationPayload::Struct { implements, .. } => implements
+            .iter()
+            .any(|reference| reference.text.contains('.')),
+        _ => false,
+    }) {
         super::super::imported_type_refs::for_each_module_alias(module, |prefix, canonical| {
             owners.module_aliases.insert(prefix.to_owned(), canonical);
         });
@@ -349,14 +186,38 @@ pub(crate) fn dependency_receiver_diagnostics<'a>(
                     is_negative: false,
                     ..
                 } => {
-                    let mut reference = trait_ref.text.clone();
-                    owners.qualify_head(&mut reference);
-                    complete(
-                        &mut reference,
+                    resolve_header(
+                        &mut trait_ref.clone(),
                         &for_type.text,
+                        Header::For(generic_params),
                         &owners,
-                        Some((&mut diagnostics, trait_ref.span.into(), generic_params)),
+                        Some(&mut diagnostics),
                     );
+                }
+                SyntaxDeclarationPayload::Type {
+                    name,
+                    params,
+                    implements,
+                    is_public: true,
+                    ..
+                }
+                | SyntaxDeclarationPayload::Struct {
+                    name,
+                    generic_params: params,
+                    implements,
+                    is_public: true,
+                    ..
+                } if !implements.is_empty() => {
+                    let target = declared_generic_type_text(name, params);
+                    for reference in implements {
+                        resolve_header(
+                            &mut reference.clone(),
+                            &target,
+                            Header::Implements,
+                            &owners,
+                            Some(&mut diagnostics),
+                        );
+                    }
                 }
                 SyntaxDeclarationPayload::Function {
                     generic_bounds,
@@ -390,6 +251,8 @@ pub(super) fn normalize_declarations(
 ) {
     if !module.declarations.iter().any(|decl| match &decl.payload {
         SyntaxDeclarationPayload::TraitImpl { .. } => true,
+        SyntaxDeclarationPayload::Type { implements, .. }
+        | SyntaxDeclarationPayload::Struct { implements, .. } => !implements.is_empty(),
         SyntaxDeclarationPayload::Function { generic_bounds, .. }
         | SyntaxDeclarationPayload::Method { generic_bounds, .. } => !generic_bounds.is_empty(),
         SyntaxDeclarationPayload::Trait { methods, .. } => methods
@@ -399,7 +262,7 @@ pub(super) fn normalize_declarations(
     }) {
         return;
     }
-    let declarations = catalog(interfaces);
+    let declarations = super::owner::catalog(interfaces.values());
     let owners = visible_owners(module, &declarations, inherited);
     for decl in &mut module.declarations {
         let mut resolve_bounds = |bounds: &mut [String], span: Span| {
@@ -419,6 +282,29 @@ pub(super) fn normalize_declarations(
                     resolve_bounds(&mut method.generic_bounds, method.span.into());
                 }
             }
+            SyntaxDeclarationPayload::Type {
+                name,
+                params,
+                implements,
+                ..
+            }
+            | SyntaxDeclarationPayload::Struct {
+                name,
+                generic_params: params,
+                implements,
+                ..
+            } if !implements.is_empty() => {
+                let target = declared_generic_type_text(name, params);
+                for reference in implements {
+                    resolve_header(
+                        reference,
+                        &target,
+                        Header::Implements,
+                        &owners,
+                        diagnostics.as_deref_mut(),
+                    );
+                }
+            }
             SyntaxDeclarationPayload::TraitImpl { methods, .. } => {
                 for method in methods {
                     resolve_bounds(&mut method.generic_bounds, method.span.into());
@@ -434,14 +320,17 @@ pub(super) fn normalize_declarations(
             ..
         } = &mut decl.payload
         {
-            owners.qualify_head(&mut trait_ref.text);
             if *is_negative {
-                continue;
+                owners.qualify_head(&mut trait_ref.text);
+            } else {
+                resolve_header(
+                    trait_ref,
+                    &for_type.text,
+                    Header::For(generic_params),
+                    &owners,
+                    diagnostics.as_deref_mut(),
+                );
             }
-            let source = diagnostics
-                .as_deref_mut()
-                .map(|sink| (sink, trait_ref.span.into(), generic_params.as_slice()));
-            complete(&mut trait_ref.text, &for_type.text, &owners, source);
         }
     }
 }
@@ -449,7 +338,7 @@ pub(super) fn normalize_declarations(
 /// An implementation can be read from a provider before its trait is loaded.
 /// Reconstruct the full application once both interfaces are available.
 pub(super) fn normalize_interfaces(interfaces: &mut HashMap<String, ModuleInterface>) {
-    let owners = catalog(interfaces);
+    let owners = super::owner::catalog(interfaces.values());
     for interface in interfaces.values_mut() {
         let mut visible = OwnerScope::new(&owners);
         for (name, signature) in &interface.traits {

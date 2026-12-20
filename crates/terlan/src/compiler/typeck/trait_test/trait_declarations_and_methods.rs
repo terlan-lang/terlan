@@ -153,7 +153,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\
@@ -186,7 +186,7 @@ pub struct Error {\n\
 pub (error: Error) display(): String ->\n\
     error.message.\n\
 \n\
-pub struct FileError includes Error implements Display[FileError] {\n\
+pub struct FileError includes Error implements Display {\n\
     path: String\n\
 }.\n\
 \n\
@@ -211,7 +211,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 ",
@@ -235,7 +235,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String -> \"<value>\".\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 ",
@@ -258,7 +258,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\
@@ -285,7 +285,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\
@@ -315,7 +315,7 @@ pub trait Validate[T] {
     (value: T) validate(): Bool.
 }.
 
-pub struct Generic[T] implements Validate[Generic[T]] {
+pub struct Generic[T] implements Validate {
     value: T
 }.
 
@@ -351,7 +351,7 @@ pub trait IndexSet[C, I, T] {\n\
     (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
-pub struct Bag implements IndexSet[Bag, Int, Int] {\n\
+pub struct Bag implements IndexSet[Int, Int] {\n\
     value: Int\n\
 }.\n\
 \n\
@@ -390,7 +390,7 @@ pub trait IndexSet[C, I, T] {\n\
     (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
-pub struct Bag implements IndexSet[Bag, Int, Int] {\n\
+pub struct Bag implements IndexSet[Int, Int] {\n\
     value: Int\n\
 }.\n\
 \n\
@@ -556,7 +556,7 @@ pub trait Lifecycle[T] {\n\
 module imported_trait_default_method.\n\
 import lifecycle.{Lifecycle}.\n\
 \n\
-pub struct Worker implements Lifecycle[Worker] {\n\
+pub struct Worker implements Lifecycle {\n\
     value: Int\n\
 }.\n\
 \n\
@@ -589,7 +589,7 @@ pub trait Second[T] {\n\
     let value = "\
 module multi.Value.\n\
 import multi.Contract.{First, Second}.\n\
-pub struct Value implements First[Value], Second[Value] {\n\
+pub struct Value implements First, Second {\n\
     number: Int\n\
 }.\n\
 pub constructor Value {\n\
@@ -646,7 +646,7 @@ module generic.Model.
 import generic.Streaming.{Streaming}.
 import generic.Outcome.{Outcome}.
 import generic.Transition.{Transition}.
-pub struct Model implements Streaming[Model, State, Input, Observation, Failure] {}.
+pub struct Model implements Streaming[State, Input, Observation, Failure] {}.
 pub struct State { value: Int }.
 pub struct Input { value: Int }.
 pub struct Observation { value: Int }.
@@ -746,7 +746,7 @@ module message.Consumer.
 import message.Handler.{Handler}.
 import message.Envelope.{Envelope}.
 import message.Handler.{Handler}.
-pub struct Inbox implements Handler[Inbox, Envelope, Int, Bool] {}.
+pub struct Inbox implements Handler[Envelope, Int, Bool] {}.
 pub (inbox: Inbox) handle(message: Envelope): Int -> message.value.
 handle_with[Owner: Handler[Message, Output, Failure], Message, Output, Failure](
     owner: Owner,
@@ -868,7 +868,7 @@ pub trait Show[T] {\n\
     (value: T) to_string(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\

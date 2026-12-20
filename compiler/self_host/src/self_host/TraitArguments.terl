@@ -1,0 +1,88 @@
+/**
+ * Resolve an implementation's receiver from the trait's declared methods.
+ */
+module self_host.TraitArguments.
+
+import self_host.{Delimited, TraitImplSyntax}.
+import std.collections.List.
+import std.core.String.
+
+@pure
+trimmed(values: List[String]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [value.trim() | trimmed(rest)]
+    }.
+
+@pure
+written(reference: String): List[String] ->
+    let open = Delimited.top_level_byte(reference, 91);
+    if {
+        open < 0 or not reference.ends_with("]") -> List[String]();
+        _ -> trimmed(
+            Delimited.split_top_level(
+                reference.utf8_slice(open + 1, reference.byte_size() - open - 2),
+                44,
+            ),
+        )
+    }.
+
+@pure
+receiver_name(annotation: String): String ->
+    case annotation.split("[") {
+        [] -> "";
+        [name | _rest] -> name.trim()
+    }.
+
+@pure
+agreed_receiver(values: List[String], owner: String): String ->
+    case values {
+        [] -> owner;
+        [value | rest] ->
+            if {
+                receiver_name(value) == owner -> agreed_receiver(rest, owner);
+                _ -> ""
+            }
+    }.
+
+@pure
+position(parameters: List[String], owner: String, index: Int): Int ->
+    case parameters {
+        [] -> -1;
+        [parameter | rest] ->
+            if {
+                parameter == owner -> index;
+                _ -> position(rest, owner, index + 1)
+            }
+    }.
+
+@pure
+insert(arguments: List[String], index: Int, target: String): List[String] ->
+    if {
+        index == 0 -> [target | arguments];
+        _ -> case arguments {
+            [] -> List[String]();
+            [argument | rest] -> [argument | insert(rest, index - 1, target)]
+        }
+    }.
+
+@pure
+pub resolve(
+    implementation: TraitImplSyntax,
+    parameters: List[String],
+    receivers: List[String],
+): List[String] ->
+    let target = implementation.target_type.syntax.text;
+    let arguments = written(implementation.trait_type.syntax.text);
+    let owner =
+        case receivers {
+            [] -> "";
+            [first | rest] -> agreed_receiver(rest, receiver_name(first))
+        };
+    let index = position(parameters, owner, 0);
+    if {
+        implementation.is_negative -> [target];
+        index < 0 -> arguments;
+        arguments.length() + 1 != parameters.length() -> List[String]();
+        _ -> insert(arguments, index, target)
+    }.

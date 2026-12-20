@@ -4,7 +4,7 @@ pub trait Carry[T] {
     (owner: T) carry[Item](item: Item): Item.
 }.
 
-pub struct Gauge implements Carry[Gauge] {
+pub struct Gauge implements Carry {
     reading: Int,
 }.
 
@@ -23,3 +23,22 @@ pub declared_methods_are_reachable_through_a_bound_alone(): Bool ->
     forward(owner, "ok") == "ok"
         and forward(owner, [42, 43]) == [42, 43]
         and forward(owner, owner) == owner.
+
+pub trait Read[Output, Owner] {
+    (value: Owner) read(): Output.
+}.
+
+pub struct Box[Item] implements Read[Item] {
+    item: Item,
+}.
+
+pub (value: Box[Item]) read(): Item ->
+    value.item.
+
+through[Output, Owner: Read[Output]](value: Owner): Output ->
+    value.read().
+
+@test
+pub applied_owner_preserves_the_independent_output(): Bool ->
+    let value = Box {item: Gauge {reading: 42}};
+    through(value).reading == 42 and value.read().reading == 42.

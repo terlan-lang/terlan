@@ -16,6 +16,40 @@ function cargo(cwd, args) {
   return cp.execFileSync('cargo', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 function output() { return cp.execFileSync(executable, [], { encoding: 'utf8' }).trim(); }
+
+// A generated include is both a build output and a compiler input. A newer
+// mtime than the consuming fingerprint forces Cargo to rebuild on exact hits.
+function verifyExactRestore() {
+  const probe = path.join(root, 'generated');
+  fs.mkdirSync(path.join(probe, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(probe, 'Cargo.toml'),
+    '[package]\nname="generated-probe"\nversion="0.0.0"\nedition="2021"\n[workspace]\n');
+  const input = path.join(probe, 'input.txt');
+  fs.writeFileSync(input, 'before');
+  fs.writeFileSync(path.join(probe, 'build.rs'), `
+    fn main() {
+        println!("cargo:rerun-if-changed=input.txt");
+        let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        std::fs::copy("input.txt", out.join("generated.txt")).unwrap();
+    }
+  `);
+  fs.writeFileSync(path.join(probe, 'src/main.rs'),
+    'fn main() { print!("{}", include_str!(concat!(env!("OUT_DIR"), "/generated.txt"))); }\n');
+  function build(expected, fresh) {
+    const artifacts = cargo(probe, ['build', '--offline', '--message-format=json'])
+      .trim().split('\n').map(line => JSON.parse(line))
+      .filter(message => message.reason === 'compiler-artifact' && message.executable);
+    assert.equal(artifacts.length, 1);
+    assert.equal(artifacts[0].fresh, fresh, 'Cargo freshness after restoring generated sources');
+    assert.equal(cp.execFileSync(artifacts[0].executable, [], { encoding: 'utf8' }), expected);
+  }
+  build('before', false);
+  cp.execFileSync('bash', [path.join(__dirname, 'refresh_compiled_cache.sh')], { cwd: root });
+  build('before', true);
+  fs.writeFileSync(input, 'after');
+  build('after', false);
+}
+
 try {
   for (const [directory, value] of [[first, 'first'], [second, 'second']]) {
     fs.mkdirSync(path.join(directory, 'src'), { recursive: true });
@@ -81,6 +115,7 @@ try {
     () => prepareWorkspaceCache(metadata, target, first),
     /invalid workspace source-root marker/,
   );
+  verifyExactRestore();
   console.log(`Shared Cargo target regression passed (unprotected second checkout returned ${unprotected}).`);
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

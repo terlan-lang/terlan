@@ -595,7 +595,7 @@ fn unresolved_remote_call_message(
 /// Output:
 /// - `true` when the candidate has no owner type information, when its
 ///   specialized first parameter unifies with the call's first argument type,
-///   or when its first impl type argument unifies with that argument type.
+///   or when its implementation owner unifies with that argument type.
 /// - `false` when a different concrete conformance owns the method.
 ///
 /// Transformation:
@@ -614,9 +614,7 @@ pub(crate) fn trait_method_candidate_matches_call(
     // Candidate schemes and caller locals have independent variable namespaces.
     // Freshen the owner with the method before testing either shape against the caller.
     let mut scheme = candidate.scheme.clone();
-    scheme
-        .params
-        .extend(candidate.impl_type_args.first().cloned());
+    scheme.params.extend(candidate.owner_type().cloned());
     let floor = next_function_type_var(arg_types, subst)
         .max(ctx.fresh_type_var_floor)
         .max(ctx.next_inference_var.get());
@@ -647,8 +645,7 @@ pub(crate) fn trait_method_candidate_matches_call(
     }
 
     let Some(owner_type) = candidate
-        .impl_type_args
-        .first()
+        .owner_type()
         .and_then(|_| instantiated.params.last())
     else {
         return true;
@@ -717,7 +714,7 @@ fn split_explicit_trait_call_target(
 /// - `ctx` and `subst`: active type aliases and substitutions.
 ///
 /// Output:
-/// - `true` when the candidate's first implementation type matches `expected`.
+/// - `true` when the candidate's implementation owner matches `expected`.
 ///
 /// Transformation:
 /// - Applies current substitutions, tries direct unification, and then retries
@@ -729,7 +726,7 @@ fn trait_candidate_matches_explicit_type_arg(
     ctx: &ExprInferContext<'_>,
     subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
-    let Some(owner_type) = candidate.impl_type_args.first() else {
+    let Some(owner_type) = candidate.owner_type() else {
         return false;
     };
     let owner = apply_subst(owner_type, subst);
@@ -795,6 +792,14 @@ pub(in super::super) enum CandidateFailure {
 }
 
 impl ResolvedTraitMethod {
+    fn owner_type(&self) -> Option<&Type> {
+        match self.receiver_position {
+            Some(position) => self.impl_type_args.get(position),
+            None if !self.has_receiver => self.impl_type_args.first(),
+            None => self.scheme.params.first(),
+        }
+    }
+
     /// Use the same nominal identities for receiver, qualified and indexed
     /// calls. Interface text uses a short public path for a module's primary
     /// type, including when nested in a return value or generic bound.

@@ -5,7 +5,7 @@ pub trait Show[T] {\n\
     (value: T) show(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\
@@ -34,7 +34,7 @@ pub trait Show[T] {\n\
     (value: T) show(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\
@@ -215,7 +215,7 @@ pub trait Replace[T] {\n\
     @pure\n\
     (value: T) replace(items: List[Int]): Unit.\n\
 }.\n\n\
-pub struct Box implements Replace[Box] {\n\
+pub struct Box implements Replace {\n\
     value: Int\n\
 }.\n\n\
 pub (box: Box) replace(items: List[Int]): Unit ->\n\

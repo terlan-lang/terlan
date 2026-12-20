@@ -473,7 +473,7 @@ pub trait Provider[Source, Value, Reason] {
     (source: Source) failure_code(): Reason.
 }.
 pub type TestReason: Int = UNAVAILABLE = 7.
-pub struct NumberProvider implements Provider[NumberProvider, Int, TestReason] {}.
+pub struct NumberProvider implements Provider[Int, TestReason] {}.
 pub constructor NumberProvider { (): NumberProvider -> NumberProvider {} }.
 pub (source: NumberProvider) failure_code(): TestReason -> TestReason.UNAVAILABLE.
 run[Source: Provider[Value, Reason], Value, Reason](source: Source, fallback: Value, reason: Reason): Result[Value, Failure[Reason]] ->

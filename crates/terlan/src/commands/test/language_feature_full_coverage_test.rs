@@ -215,7 +215,7 @@ fn invalid_contracts_stop_before_vm_execution() {
         )
     };
     let declared = |method: &str| {
-        format!("{carry}pub struct Reading implements Carry[Reading] {{ n: Int }}.\npub {method}")
+        format!("{carry}pub struct Reading implements Carry {{ n: Int }}.\npub {method}")
     };
     let extra = "(value: Reading) carry[Item, More](item: Item): Item -> item.";
     let stronger = "(value: Reading) carry[Element: Carry](item: Element): Element -> item.";

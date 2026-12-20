@@ -9,7 +9,7 @@ import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiag
 import self_host.Syntax.{ConstantDeclaration, MethodDeclaration, TraitDeclaration, TraitImplDeclaration}.
 import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TypedModuleSyntax.{TraitImplPayload, TraitPayload}.
-import self_host.{Delimited, FunctionSyntax, ParameterSyntax, ProjectedImportedTypeCatalog}.
+import self_host.{FunctionSyntax, ParameterSyntax, ProjectedImportedTypeCatalog, TraitArguments}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
@@ -39,24 +39,15 @@ base_name(value: String): String ->
     }.
 
 @pure
-without_closing_bracket(value: String): String ->
-    if {
-        String.ends_with(value, "]") -> String.utf8_slice(value, 0, value.byte_size() - 1);
-        _ -> value
-    }.
-
-@pure
-trimmed(values: List[String]): List[String] ->
-    case values {
+receiver_types(members: List[ExportedSymbol]): List[String] ->
+    case members {
         [] -> List[String]();
-        [value | rest] -> [String.trim(value) | trimmed(rest)]
-    }.
-
-@pure
-type_arguments(value: String): List[String] ->
-    case String.split(value, "[") {
-        [_name, tail] -> trimmed(Delimited.split_top_level(without_closing_bracket(tail), 44));
-        _ -> List[String]()
+        [member | rest] ->
+            case member.parameter_types {
+                [Some(receiver) | _arguments] where member.class == MethodDeclaration ->
+                    [receiver | receiver_types(rest)];
+                _ -> receiver_types(rest)
+            }
     }.
 
 @pure
@@ -474,11 +465,6 @@ implementation_diagnostics(
     visible: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     let requested = base_name(implementation.trait_type.syntax.text);
-    let arguments =
-        if {
-            implementation.is_negative -> [implementation.target_type.syntax.text];
-            _ -> type_arguments(implementation.trait_type.syntax.text)
-        };
     if {
         local_trait(requested, source.declarations) -> List[ProjectedExpressionTypeDiagnostic]();
         _ -> case contracts(requested, interfaces, visible) {
@@ -497,6 +483,12 @@ implementation_diagnostics(
                     ),
                 ];
             [contract] ->
+                let arguments =
+                    TraitArguments.resolve(
+                        implementation,
+                        contract.type_parameters,
+                        receiver_types(contract.members),
+                    );
                 if {
                     contract.type_parameters.length() == arguments.length() -> contract_diagnostics(contract, implementation, arguments);
                     _ -> [

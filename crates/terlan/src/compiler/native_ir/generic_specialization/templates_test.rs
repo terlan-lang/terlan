@@ -309,6 +309,7 @@ pub forward[P, A, F](reader: P, input: A): F -> reader.read(input).
         args: vec![CoreType::Int],
     };
     let provider = |failure: CoreType| nominal_parameters::GenericConformance {
+        receiver_position: Some(0),
         declared: source(vec![reader.clone(), option.clone(), failure.clone()]),
         generic_params: vec![],
         instance: source(vec![reader.clone(), option.clone(), failure]),

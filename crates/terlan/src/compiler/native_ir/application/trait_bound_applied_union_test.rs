@@ -50,7 +50,7 @@ import applied_union.Message.{Message}.
 import applied_union.MessageHandler.{MessageHandler}.
 import std.core.Result.{Result}.
 pub type Failure: Int = Invalid = 1.
-pub struct Handler implements MessageHandler[Handler, Message[String], Int, Failure] {
+pub struct Handler implements MessageHandler[Message[String], Int, Failure] {
     count: Int,
 }.
 pub constructor Handler { (count: Int): Handler -> Handler {count: count} }.
@@ -136,10 +136,10 @@ import chained_handler.Message.{Message}.
 import chained_handler.MessageHandler.{MessageHandler}.
 import chained_handler.Transition.{Transition}.
 import std.core.Result.{Result}.
-pub struct First implements MessageHandler[First, Message[String], Transition[First, Int], Int] {
+pub struct First implements MessageHandler[Message[String], Transition[First, Int], Int] {
     value: Int,
 }.
-pub struct Second implements MessageHandler[Second, Message[String], Transition[Second, Int], Int] {
+pub struct Second implements MessageHandler[Message[String], Transition[Second, Int], Int] {
     value: Int,
 }.
 pub constructor First { (value: Int): First -> First {value: value} }.

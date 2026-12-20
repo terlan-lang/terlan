@@ -224,23 +224,7 @@ runs:
     - name: Refresh exact compiled artifact timestamps
       if: inputs.cache-build == 'true' && (steps.compiled-rust-cache.outputs.cache-hit == 'true' || steps.compiled-rust-restore.outputs.cache-hit == 'true')
       shell: bash
-      run: |
-        for path in \
-          target/debug/.fingerprint target/debug/build target/debug/deps \
-          target/release/.fingerprint target/release/build target/release/deps \
-          target/*/release/.fingerprint target/*/release/build target/*/release/deps; do
-          if [[ -e "$path" ]]; then
-            find "$path" -type f -exec touch {} +
-          fi
-        done
-        for executable in \
-          target/debug/terlc target/debug/terlan-vm \
-          target/debug/terlan-native-worker target/debug/terlan-test-orchestrator \
-          target/validation-tools/terlan-test-orchestrator; do
-          if [[ -e "$executable" ]]; then
-            touch "$executable"
-          fi
-        done
+      run: bash scripts/git_hooks/refresh_compiled_cache.sh
 
     - name: Install exact Rust toolchain
       shell: bash

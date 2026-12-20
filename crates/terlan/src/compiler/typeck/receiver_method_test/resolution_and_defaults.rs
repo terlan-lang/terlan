@@ -174,7 +174,7 @@ pub (context: Context[Bool]) payload(): Bool.
 /// Inputs:
 /// - A source module containing the release-shaped `Iterator[T]` and
 ///   `Iterable[C, T]` contracts.
-/// - A struct declaring `implements Iterable[IntCollection, Int]`.
+/// - A struct declaring `implements Iterable[Int]`.
 /// - A matching receiver method `iterator(): Iterator[Int]`.
 ///
 /// Output:
@@ -194,7 +194,7 @@ pub trait Iterable[C, T] {\n\
     (collection: C) iterator(): Iterator[T].\n\
 }.\n\
 \n\
-pub struct IntCollection implements Iterable[IntCollection, Int] {\n\
+pub struct IntCollection implements Iterable[Int] {\n\
     size: Int\n\
 }.\n\
 \n\
@@ -217,7 +217,7 @@ pub (collection: IntCollection) iterator(): Iterator[Int] ->\n\
 /// Inputs:
 /// - A source module containing the release-shaped `Iterable[C, T]`
 ///   contract.
-/// - A struct declaring `implements Iterable[IntCollection, Int]` without an
+/// - A struct declaring `implements Iterable[Int]` without an
 ///   `iterator` receiver method.
 ///
 /// Output:
@@ -239,7 +239,7 @@ pub trait Iterable[C, T] {\n\
     (collection: C) iterator(): Iterator[T].\n\
 }.\n\
 \n\
-pub struct IntCollection implements Iterable[IntCollection, Int] {\n\
+pub struct IntCollection implements Iterable[Int] {\n\
     size: Int\n\
 }.\n\
 ",

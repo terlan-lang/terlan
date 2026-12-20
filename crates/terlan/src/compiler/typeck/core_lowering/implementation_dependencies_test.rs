@@ -214,7 +214,7 @@ fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
             concat!(
                 "module library.Reachable. ",
                 "import library.Api.{Validate}. ",
-                "pub struct Reachable implements Validate[Reachable] { value: Int }. ",
+                "pub struct Reachable implements Validate { value: Int }. ",
                 "pub (value: Reachable) validate(): Bool -> value.value > 0. ",
                 "pub check(value: Reachable): Bool -> value.validate().",
             ),
@@ -223,7 +223,7 @@ fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
                 concat!(
                     "module library.Unused. ",
                     "import library.Api.{Validate}. ",
-                    "pub struct Unused implements Validate[Unused] { value: Int }. ",
+                    "pub struct Unused implements Validate { value: Int }. ",
                     "pub (value: Unused) validate(): Bool -> value.value > 0.",
                 ),
             ],
@@ -246,13 +246,13 @@ fn imported_type_exposes_its_receiver_without_retaining_other_providers() {
                 concat!(
                     "module library.Visible. ",
                     "import library.Api.{Validate}. ",
-                    "pub struct Value implements Validate[Value] { number: Int }. ",
+                    "pub struct Value implements Validate { number: Int }. ",
                     "pub (value: Value) validate(): Bool -> value.number > 0.",
                 ),
                 concat!(
                     "module library.Unused. ",
                     "import library.Api.{Validate}. ",
-                    "pub struct Other implements Validate[Other] { number: Int }. ",
+                    "pub struct Other implements Validate { number: Int }. ",
                     "pub (value: Other) validate(): Bool -> value.number > 0.",
                 ),
             ],

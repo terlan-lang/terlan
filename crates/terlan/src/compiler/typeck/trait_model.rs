@@ -57,6 +57,7 @@ pub(super) struct ParsedTraitSignature {
 pub(super) struct ResolvedTraitMethod {
     pub(super) scheme: FunctionScheme,
     pub(super) impl_type_args: Vec<Type>,
+    pub(super) receiver_position: Option<usize>,
     /// Binder names belong to this impl declaration, independently of call-site IDs.
     pub(super) impl_binders: std::sync::Arc<HashMap<usize, String>>,
     pub(super) has_receiver: bool,
@@ -677,6 +678,18 @@ fn collect_trait_method_candidates(
     )
     .unwrap_or_default();
 
+    let receiver_position = crate::terlan_hir::receiver_position(
+        &trait_signature.type_params,
+        inherited_methods
+            .values()
+            .filter(|method| method.has_receiver)
+            .map(|method| {
+                (
+                    method.params.first().map_or("", |param| param.ty.as_str()),
+                    method.generic_params.as_slice(),
+                )
+            }),
+    );
     for (method_name, method_sig) in &inherited_methods {
         let Some((mut specialized, _)) = specialize_trait_method(
             trait_signature,
@@ -700,6 +713,7 @@ fn collect_trait_method_candidates(
             .push(ResolvedTraitMethod {
                 scheme: specialized,
                 impl_type_args: impl_type_args.clone(),
+                receiver_position,
                 impl_binders: impl_binders.clone(),
                 has_receiver: method_sig.has_receiver,
                 dispatch_trait_name: provider.trait_name.to_string(),

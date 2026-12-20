@@ -276,6 +276,9 @@ pub(super) fn check_syntax_declared_implements(
 
         let mut seen = HashSet::new();
         for trait_ref in implements {
+            if rejected_trait_reference(resolved, trait_ref) {
+                continue;
+            }
             let Some(mut implemented_trait) = parse_trait_instance_from_text(&trait_ref.text)
             else {
                 diagnostics.push(Diagnostic {

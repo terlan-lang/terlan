@@ -86,7 +86,7 @@ pub valid_inherited_trait_impl(): Bool ->
             "struct Box[A] { value: A }.\n",
             "trait Parent[F[_]] { (value: F[A]) inherited[A](): F[A]. }.\n",
             "trait Child[F[_]] extends Parent[F] { (value: F[A]) own[A](): F[A]. }.\n",
-            "impl Child[Box] for Box { ",
+            "impl Child for Box { ",
             "(value: Box[A]) inherited[A](): Box[A] -> value. ",
             "(value: Box[A]) own[A](): Box[A] -> value. ",
             "}.\n",
@@ -103,7 +103,7 @@ pub valid_higher_kinded_trait_impl(): Bool ->
             "module demo.Semantic.\n",
             "struct Box[A] { value: A }.\n",
             "trait Convert[R, F[_]] { (value: R) into(): F[Bool]. }.\n",
-            "impl Convert[Box[Bool], Box] for Box[Bool] { ",
+            "impl Convert[Box] for Box[Bool] { ",
             "(value: Box[Bool]) into(): Box[Bool] -> value. ",
             "}.\n",
         ],
@@ -119,7 +119,7 @@ pub valid_direct_imported_higher_kinded_trait_impl(): Bool ->
             "module demo.Semantic.\n",
             "import std.core.Effect.\n",
             "trait Convert[R, F[_]] { (value: R) into(): F[Bool]. }.\n",
-            "impl Convert[Effect[Bool], std.core.Effect] for Effect[Bool] { ",
+            "impl Convert[std.core.Effect] for Effect[Bool] { ",
             "(value: Effect[Bool]) into(): Effect[Bool] -> value. ",
             "}.\n",
         ],
@@ -135,7 +135,7 @@ pub valid_selected_imported_trait_impl(): Bool ->
             "module demo.Semantic.\n",
             "import std.collections.{List}.\n",
             "trait Identity[C] { (value: C) identity(): C. }.\n",
-            "impl Identity[std.collections.List[T]] for std.collections.List[T] { ",
+            "impl Identity for std.collections.List[T] { ",
             "(value: List[T]) identity(): List[T] -> value. ",
             "}.\n",
         ],
@@ -151,7 +151,7 @@ pub qualified_local_trait_return_matches_local_implementation_return(): Bool ->
             "opaque type Set[T].\n",
             "opaque type List[T].\n",
             "trait ToSet[Source, T] { (values: Source) to_set(): demo.LocalQualified.Set[T]. }.\n",
-            "impl ToSet[List[T], T] for List[T] { ",
+            "impl ToSet[T] for List[T] { ",
             "(values: List[T]) to_set(): Set[T] -> native. ",
             "}.\n",
         ],
@@ -167,7 +167,7 @@ pub terminal_module_type_name_is_not_duplicated_in_trait_conformance(): Bool ->
             "opaque type Set[T].\n",
             "opaque type List[T].\n",
             "trait ToSet[Source, T] { (values: Source) to_set(): demo.Set[T]. }.\n",
-            "impl ToSet[List[T], T] for List[T] { ",
+            "impl ToSet[T] for List[T] { ",
             "(values: List[T]) to_set(): Set[T] -> native. ",
             "}.\n",
         ],
@@ -184,7 +184,7 @@ pub missing_inherited_trait_method(): Bool ->
             "struct Box[A] { value: A }.\n",
             "trait Parent[F[_]] { (value: F[A]) inherited[A](): F[A]. }.\n",
             "trait Child[F[_]] extends Parent[F] { (value: F[A]) own[A](): F[A]. }.\n",
-            "impl Child[Box] for Box { (value: Box[A]) own(): Box[A] -> value. }.\n",
+            "impl Child for Box { (value: Box[A]) own(): Box[A] -> value. }.\n",
         ],
     ),
 ).valid.
@@ -291,4 +291,16 @@ pub missing_trait_constant(): Bool ->
             "impl Zero[Int] for Box { }.\n",
         ],
     ),
+).valid.
+
+@test
+pub receiver_after_independent_argument(): Bool ->
+    CompilerPipeline.analyze(
+    "module demo.Read. struct Value { id: Int }. trait Read[Output, Owner] { (value: Owner) read(): Output. }. impl Read[Int] for Value { (value: Value) read(): Int -> value.id. }.",
+).valid.
+
+@test
+pub repeated_local_receiver_fails(): Bool ->
+    not CompilerPipeline.analyze(
+    "module demo.Read. struct Value { id: Int }. trait Read[Output, Owner] { (value: Owner) read(): Output. }. impl Read[Int, Value] for Value { (value: Value) read(): Int -> value.id. }.",
 ).valid.

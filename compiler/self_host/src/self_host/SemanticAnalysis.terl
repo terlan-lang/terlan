@@ -10,7 +10,7 @@ import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TraitSyntax.{TraitConstantSyntax, TraitMethodSyntax, TraitSyntax}.
 import self_host.TypeSyntax.{TypeParse}.
 import self_host.TypedModuleSyntax.{ImportPayload, TraitImplPayload, TraitPayload, TypedDeclaration, TypedModule}.
-import self_host.{CallableArity, Delimited, ExportReferenceLowering, FunctionSyntax, ParameterSyntax}.
+import self_host.{CallableArity, ExportReferenceLowering, FunctionSyntax, ParameterSyntax, TraitArguments}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
@@ -673,10 +673,19 @@ parameters_match_at(request: ParameterMatchRequest): Bool ->
                         );
                     let provided_type = parameter_annotation(right);
                     left.is_mutable == right.is_mutable
-                        and types_match(required_type, provided_type, request.context.module_name, request.context.all)
+                        and types_match(
+                            required_type,
+                            provided_type,
+                            request.context.module_name,
+                            request.context.all,
+                        )
                         and parameters_match_at(
-    ParameterMatchRequest {required: left_rest, provided: right_rest, context: request.context},
-)
+                            ParameterMatchRequest {
+                                required: left_rest,
+                                provided: right_rest,
+                                context: request.context,
+                            },
+                        )
             }
     }.
 
@@ -716,10 +725,19 @@ constraints_match_at(request: ConstraintMatchRequest): Bool ->
                             request.context.type_parameters,
                             request.context.type_arguments,
                         );
-                    types_match(required_type, right.syntax.text, request.context.module_name, request.context.all)
+                    types_match(
+                        required_type,
+                        right.syntax.text,
+                        request.context.module_name,
+                        request.context.all,
+                    )
                         and constraints_match_at(
-    ConstraintMatchRequest {required: left_rest, provided: right_rest, context: request.context},
-)
+                            ConstraintMatchRequest {
+                                required: left_rest,
+                                provided: right_rest,
+                                context: request.context,
+                            },
+                        )
             }
     }.
 
@@ -1272,13 +1290,31 @@ trait_constants_closure(
     }.
 
 @pure
+trait_receivers(methods: List[TraitMethodSyntax]): List[String] ->
+    case methods {
+        [] -> List[String]();
+        [method | rest] ->
+            case method.parameters {
+                [] -> trait_receivers(rest);
+                [receiver | _arguments] ->
+                    [receiver.annotation.syntax.text | trait_receivers(rest)]
+            }
+    }.
+
+@pure
 trait_conformance_message(
     contract: TraitSyntax,
     implementation: TraitImplSyntax,
     module_name: String,
     all: List[TypedDeclaration],
 ): String ->
-    let arguments = trait_type_arguments(implementation.trait_type.syntax.text);
+    let requirements = trait_methods_closure(contract, all, List[String]());
+    let arguments =
+        TraitArguments.resolve(
+            implementation,
+            contract.type_parameters,
+            trait_receivers(requirements),
+        );
     let constants =
         constants_conformance_message(
             trait_constants_closure(contract, all, List[String]()),
@@ -1291,7 +1327,7 @@ trait_conformance_message(
         constants != "" -> constants;
         _ -> let methods =
             methods_conformance_message(
-                trait_methods_closure(contract, all, List[String]()),
+                requirements,
                 implementation.methods,
                 contract.type_parameters,
                 arguments,
@@ -1303,23 +1339,6 @@ trait_conformance_message(
             List.is_empty(contract.parents) -> String.concat([methods, "; trait `", contract.name, "` has no declared parents"]);
             _ -> String.concat([methods, "; declared parents: ", String.join(contract.parents, ", ")])
         }
-    }.
-
-@pure
-trimmed_type_arguments(values: List[String]): List[String] ->
-    case values {
-        [] -> List[String]();
-        [value | rest] -> [String.trim(value) | trimmed_type_arguments(rest)]
-    }.
-
-@pure
-trait_type_arguments(value: String): List[String] ->
-    let open = Delimited.top_level_byte(value, 91);
-    if {
-        open < 0 or not String.ends_with(value, "]") -> List[String]();
-        _ -> trimmed_type_arguments(
-            Delimited.split_top_level(value.utf8_slice(open + 1, value.byte_size() - open - 2), 44),
-        )
     }.
 
 @pure

@@ -55,7 +55,7 @@ matching_imported_impl_passes(): Bool ->
             "module test.NamedUser.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named[User] for User { (value: User) name(): String -> value.name. }.\n",
+            "impl Named for User { (value: User) name(): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.
@@ -68,7 +68,7 @@ missing_imported_method_fails(): Bool ->
             "module test.MissingNamedUser.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named[User] for User { }.\n",
+            "impl Named for User { }.\n",
         ],
     ),
 ).expression_typecheck.valid.
@@ -81,20 +81,20 @@ wrong_imported_signature_fails(): Bool ->
             "module test.WrongNamedUser.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named[User] for User { (value: User) name(extra: Int): String -> value.name. }.\n",
+            "impl Named for User { (value: User) name(extra: Int): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.
 
 @test
-wrong_imported_trait_arity_fails(): Bool ->
+repeated_imported_receiver_fails(): Bool ->
     not analyze(
     String.concat(
         [
             "module test.WrongTraitArity.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named for User { (value: User) name(): String -> value.name. }.\n",
+            "impl Named[User] for User { (value: User) name(): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.
@@ -150,5 +150,5 @@ pub self_test(): Bool ->
     matching_imported_impl_passes()
         and missing_imported_method_fails()
         and wrong_imported_signature_fails()
-        and wrong_imported_trait_arity_fails()
+        and repeated_imported_receiver_fails()
         and qualified_imported_trait_constant_is_checked().

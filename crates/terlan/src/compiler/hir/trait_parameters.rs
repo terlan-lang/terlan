@@ -6,8 +6,13 @@ mod defaults;
 mod implementation;
 mod inheritance;
 pub(crate) use implementation::dependency_receiver_diagnostics;
-use implementation::Owner;
+mod owner;
 pub(crate) use inheritance::avoid_capture as avoid_trait_capture;
+pub(super) use owner::declared_generic_type_text;
+use owner::Owner;
+pub(crate) use owner::{receiver_position, receiver_positions};
+#[cfg(test)]
+mod declaration_owner_test;
 #[cfg(test)]
 mod implementation_test;
 

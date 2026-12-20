@@ -44,7 +44,7 @@ pub struct ImportedObservation {
     value: Int,
 }.
 
-pub struct ImportedModel implements Processor[ImportedModel, ImportedState, ImportedInput, ImportedObservation, MixedFailure] {
+pub struct ImportedModel implements Processor[ImportedState, ImportedInput, ImportedObservation, MixedFailure] {
 }.
 
 pub constructor ImportedModel {
@@ -72,7 +72,7 @@ pub constructor DetailedFailure {
         {DetailedFailureTag, code}
 }.
 
-pub struct ImportedAdapter implements Adapter[ImportedAdapter, Int, ImportedFailure] {
+pub struct ImportedAdapter implements Adapter[Int, ImportedFailure] {
 }.
 
 pub constructor ImportedAdapter {

@@ -310,7 +310,7 @@ pub (timestamp: Timestamp) value(): Int -> timestamp.value.
 module receiver_result.Observation.
 import receiver_result.Contract.{ObservationContract}.
 import receiver_result.Timestamp.{Timestamp}.
-pub struct Observation implements ObservationContract[Observation] {
+pub struct Observation implements ObservationContract {
     observed_at: Timestamp,
 }.
 pub constructor Observation {

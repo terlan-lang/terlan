@@ -793,10 +793,10 @@ module profile_test_iterable_list_comprehension_expr_core_v0.\n\n\
 pub type Iterator[T] = List[T].\n\
 \n\
 pub trait Iterable[C, T] {\n\
-iterator(collection: C): Iterator[T].\n\
+(collection: C) iterator(): Iterator[T].\n\
 }.\n\
 \n\
-pub struct IntCollection implements Iterable[IntCollection, Int] {\n\
+pub struct IntCollection implements Iterable[Int] {\n\
 values: List[Int]\n\
 }.\n\n\
 pub values(items: IntCollection): List[Int] ->\n     [value | value <- items, value > 0].\n",

@@ -105,7 +105,7 @@ pub trait Iterable[C, T] {
     (collection: C) iterator(): Iterator[T].
 }.
 
-pub struct IntCollection implements Iterable[IntCollection, Int] {
+pub struct IntCollection implements Iterable[Int] {
     values: List[Int]
 }.
 

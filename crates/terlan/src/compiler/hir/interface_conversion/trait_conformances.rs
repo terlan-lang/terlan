@@ -1,6 +1,7 @@
 //! Interface metadata for source trait conformances.
 
 use super::super::imported_type_refs::collect_syntax_imported_type_refs;
+use super::super::trait_parameters::declared_generic_type_text;
 use super::*;
 
 /// Collects public and private trait conformance facts from syntax output.
@@ -104,29 +105,6 @@ pub(super) fn collect_syntax_trait_conformances(
     conformances.sort();
     conformances.dedup();
     conformances
-}
-
-fn declared_generic_type_text(name: &str, params: &[String]) -> String {
-    if params.is_empty() {
-        return name.to_string();
-    }
-    let params = params
-        .iter()
-        .map(|param| {
-            param
-                .trim()
-                .trim_start_matches(['-', '+'])
-                .split_once("=>")
-                .map(|(subject, _)| subject.trim())
-                .unwrap_or_else(|| param.trim().trim_start_matches(['-', '+']))
-                .split('[')
-                .next()
-                .unwrap_or_default()
-                .trim()
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("{name}[{params}]")
 }
 
 fn declaration_site_impl_params(params: &[String]) -> Vec<String> {

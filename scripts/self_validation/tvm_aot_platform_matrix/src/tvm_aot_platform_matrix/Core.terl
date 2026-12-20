@@ -1006,7 +1006,7 @@ pub compiled_cache_text_valid(action: String): Bool ->
                 "Refresh exact compiled artifact timestamps",
                 "steps.compiled-rust-cache.outputs.cache-hit == 'true'",
                 "steps.compiled-rust-restore.outputs.cache-hit == 'true'",
-                "find \"$path\" -type f -exec touch {} +",
+                "run: bash scripts/git_hooks/refresh_compiled_cache.sh",
             ],
         )
         and not action.contains("save-always:")

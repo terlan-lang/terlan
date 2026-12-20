@@ -78,3 +78,22 @@ fn path_dependency_specializes_imported_trait_failure_constructor() {
         assert_eq!(test(root.path()), ExitCode::SUCCESS);
     }
 }
+
+#[test]
+fn path_dependency_rechecks_declared_owners_after_a_warm_import() {
+    let root = project("generic-failure");
+    let provider = root.path().join("provider/src/fixture/Provider.terl");
+    let original = fs::read_to_string(&provider).expect("provider source");
+    assert_eq!(test(root.path()), ExitCode::SUCCESS);
+    for owner in ["ImportedAdapter", "ImportedModel"] {
+        let invalid = original.replace(
+            "implements Adapter[Int,",
+            &format!("implements Adapter[{owner}, Int,"),
+        );
+        assert_ne!(original, invalid);
+        fs::write(&provider, invalid).expect("repeat or contradict the declared owner");
+        assert_eq!(test(root.path()), ExitCode::from(1));
+    }
+    fs::write(&provider, original).expect("restore the provider");
+    assert_eq!(test(root.path()), ExitCode::SUCCESS);
+}

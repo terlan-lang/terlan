@@ -163,7 +163,7 @@ pub trait Equal[T] {
 }.
 
 pub trait Show[T] {
-    show(value: T): String.
+    (value: T) show(): String.
 }.
 
 pub head[A: Equal + Show](value: A): A ->
@@ -205,7 +205,7 @@ fn interface_core_lowering_rejects_partial_generic_bounds() {
 module core_invalid_bound.
 
 pub trait Show[T] {
-    show(value: T): String.
+    (value: T) show(): String.
 }.
 
 pub identity[A: Show[A]](value: A): A ->
@@ -370,10 +370,10 @@ pub(super) fn syntax_output_lowering_to_core_preserves_trait_conformance_facts()
         "\
 module core_trait_conformance.\n\
 pub trait Show[T] {\n\
-    show(value: T): String.\n\
+    (value: T) show(): String.\n\
 }.\n\
 \n\
-pub struct User implements Show[User] {\n\
+pub struct User implements Show {\n\
     name: String\n\
 }.\n\
 \n\

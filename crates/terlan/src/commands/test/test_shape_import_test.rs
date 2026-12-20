@@ -329,7 +329,7 @@ import app.Values.{Message, Output}.
 import app.Handler.{Handler}.
 import app.Values.{Message, Output}.
 import std.core.Result.{Result}.
-pub struct Implementation implements Handler[Implementation, Message, Output, Int] {}.
+pub struct Implementation implements Handler[Message, Output, Int] {}.
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
     Ok(Output(message.value())).

@@ -682,9 +682,9 @@ fn nominal_field_receiver_selects_its_concrete_trait_implementation() {
     super::super::super::source_constructor_test::check_sources(&[r#"
 module field_receiver.Validate.
 pub trait Validate[T] { (value: T) validate(): Bool. }.
-pub struct Leaf implements Validate[Leaf] { value: Int }.
+pub struct Leaf implements Validate { value: Int }.
 pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
-pub struct Container implements Validate[Container] { leaf: Leaf }.
+pub struct Container implements Validate { leaf: Leaf }.
 pub (container: Container) validate(): Bool -> container.leaf.validate().
 pub check(): Bool -> Container {leaf: Leaf {value: 1}}.validate().
 "#]);
@@ -696,10 +696,10 @@ fn applied_field_receiver_selects_its_concrete_trait_implementation() {
     super::super::super::source_constructor_test::check_sources(&[r#"
 module field_receiver.GenericValidate.
 pub trait Validate[T] { (value: T) validate(): Bool. }.
-pub struct Leaf implements Validate[Leaf] { value: Int }.
+pub struct Leaf implements Validate { value: Int }.
 pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
 pub struct Wrapper[T] { value: T }.
-pub struct Container implements Validate[Container] { leaf: Wrapper[Leaf] }.
+pub struct Container implements Validate { leaf: Wrapper[Leaf] }.
 pub (container: Container) validate(): Bool -> container.leaf.value.validate().
 pub check(): Bool -> Container {leaf: Wrapper {value: Leaf {value: 1}}}.validate().
 "#]);
@@ -976,7 +976,7 @@ pub trait Second[T] { (value: T) second(increment: Int): Int. }.
         r#"
 module multi.Value.
 import multi.Contract.{First, Second}.
-pub struct Value implements First[Value], Second[Value] { number: Int }.
+pub struct Value implements First, Second { number: Int }.
 pub constructor Value { (number: Int): Value -> Value {number: number} }.
 pub (value: Value) first(): Int -> value.number.
 pub (value: Value) second(increment: Int): Int -> value.number + increment.
@@ -1005,7 +1005,7 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
         r#"
 module generic_owner.Value.
 import generic_owner.Contract.{Validate}.
-pub struct Generic[T] implements Validate[Generic[T]] { value: T }.
+pub struct Generic[T] implements Validate { value: T }.
 pub constructor Generic[T] { (value: T): Generic[T] -> Generic {value: value} }.
 pub (value: Generic[T]) validate(): Bool -> true.
 "#,
@@ -1045,7 +1045,7 @@ module bound.Model.
 import std.core.Option.{Some}.
 import bound.Producer.{Producer}.
 import std.core.Option.{Option}.
-pub struct Model implements Producer[Model, State] {}.
+pub struct Model implements Producer[State] {}.
 pub struct State { value: Int }.
 pub constructor Model { (): Model -> Model {} }.
 pub (model: Model) initial(): Option[State] -> Some(State {value: 42}).
@@ -1067,7 +1067,7 @@ import handler.Values.{Message, Output}.
 import handler.Contract.{Handler}.
 import handler.Values.{Message, Output}.
 import std.core.Result.{Result}.
-pub struct Implementation implements Handler[Implementation, Message, Output, Int] {}.
+pub struct Implementation implements Handler[Message, Output, Int] {}.
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
     Ok(Output(message.value())).
@@ -1164,11 +1164,11 @@ import std.core.Result.{Ok}.
 import composed.Contract.{Decide, Stream}.
 import composed.Values.{Transition}.
 import std.core.Result.{Result}.
-pub struct Model implements Stream[Model, ModelState, Input, Observation, Int] {}.
+pub struct Model implements Stream[ModelState, Input, Observation, Int] {}.
 pub struct ModelState { value: Int }.
 pub struct Input { value: Int }.
 pub struct Observation { value: Int }.
-pub struct Policy implements Decide[Policy, Control, Observation, Int] {}.
+pub struct Policy implements Decide[Control, Observation, Int] {}.
 pub struct Control { value: Int }.
 pub constructor Model { (): Model -> Model {} }.
 pub constructor ModelState { (value: Int): ModelState -> ModelState {value: value} }.
@@ -1196,11 +1196,11 @@ import std.core.Result.{Ok}.
 import composed.Contract.{Decide, Stream}.
 import composed.Values.{Transition}.
 import std.core.Result.{Result}.
-pub struct OtherModel implements Stream[OtherModel, OtherState, OtherInput, OtherObservation, Int] {}.
+pub struct OtherModel implements Stream[OtherState, OtherInput, OtherObservation, Int] {}.
 pub struct OtherState { value: Int }.
 pub struct OtherInput { value: Int }.
 pub struct OtherObservation { value: Int }.
-pub struct OtherPolicy implements Decide[OtherPolicy, OtherControl, OtherObservation, Int] {}.
+pub struct OtherPolicy implements Decide[OtherControl, OtherObservation, Int] {}.
 pub struct OtherControl { value: Int }.
 pub (model: OtherModel) observe(
     state: OtherState,
@@ -1253,7 +1253,7 @@ import std.core.Result.{Ok}.
 import generic_result.Contract.{Lookup}.
 import std.core.Result.{Result}.
 pub type Failure: Int = REJECTED = 0.
-pub struct Provider[Value] implements Lookup[Provider[Value], Value, Failure] {
+pub struct Provider[Value] implements Lookup[Value, Failure] {
     stored: Value,
 }.
 pub constructor Provider[Value] {

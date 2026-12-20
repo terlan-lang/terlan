@@ -60,7 +60,7 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
 module receiver_provider.Left.
 import receiver_provider.Contract.{Validate}.
 import receiver_provider.Right.{Right}.
-pub struct Left implements Validate[Left] { value: Int }.
+pub struct Left implements Validate { value: Int }.
 pub constructor Left { (value: Int): Left -> Left {value: value} }.
 pub (left: Left) validate(): Bool -> left.value == 1.
 pub (left: Left) compare(right: Right): Bool ->
@@ -72,7 +72,7 @@ pub (left: Left) compare(right: Right): Bool ->
         r#"
 module receiver_provider.Right.
 import receiver_provider.Contract.{Validate}.
-pub struct Right implements Validate[Right] { value: Int }.
+pub struct Right implements Validate { value: Int }.
 pub constructor Right { (value: Int): Right -> Right {value: value} }.
 pub (right: Right) validate(): Bool -> right.value == 2.
 "#,
@@ -177,14 +177,14 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
         r#"
 module closed_union.Command.
 import closed_union.Contract.{Validate}.
-pub struct Command implements Validate[Command] { value: Int }.
+pub struct Command implements Validate { value: Int }.
 pub constructor Command { (value: Int): Command -> Command {value: value} }.
 pub (command: Command) validate(): Bool -> command.value > 0.
 "#,
         r#"
 module closed_union.Proof.
 import closed_union.Contract.{Validate}.
-pub struct Proof implements Validate[Proof] { value: Int }.
+pub struct Proof implements Validate { value: Int }.
 pub constructor Proof { (value: Int): Proof -> Proof {value: value} }.
 pub (proof: Proof) validate(): Bool -> proof.value > 0.
 "#,
@@ -196,7 +196,7 @@ import closed_union.Proof.{Proof}.
 pub type DispatchTag = Atom["dispatch"].
 pub type RecordRejectionTag = Atom["record_rejection"].
 pub type PermitRetryTag = Atom["permit_retry"].
-pub type Action implements Validate[Action] =
+pub type Action implements Validate =
       {DispatchTag, Command, Int}
     | RecordRejectionTag
     | {PermitRetryTag, Proof, Int}.
@@ -243,7 +243,7 @@ import imported_list_option.Timestamp.{Timestamp}.
 import imported_list_option.Contract.{Validate}.
 import imported_list_option.Instrument.{Instrument}.
 import imported_list_option.Timestamp.{Timestamp}.
-pub struct Bar implements Validate[Bar] {
+pub struct Bar implements Validate {
     instrument: Instrument,
     sequence: Int,
     timestamp: Timestamp,
@@ -257,7 +257,7 @@ pub (bar: Bar) validate(): Bool -> bar.sequence >= 0.
         r#"
 module imported_list_option.Instrument.
 import imported_list_option.Contract.{Validate}.
-pub struct Instrument implements Validate[Instrument] { value: Int }.
+pub struct Instrument implements Validate { value: Int }.
 pub constructor Instrument { (value: Int): Instrument -> Instrument {value: value} }.
 pub (instrument: Instrument) validate(): Bool -> instrument.value >= 0.
 "#,

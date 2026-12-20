@@ -26,7 +26,7 @@ module fixture.Provider.
 
 import fixture.Contract.{Score}.
 
-pub struct Value implements Score[Value] {
+pub struct Value implements Score {
     amount: Int,
 }.
 
@@ -93,7 +93,7 @@ pub trait Score[T] {
     (value: T) score(): Int.
 }.
 
-pub struct Value implements Score[Value] {
+pub struct Value implements Score {
     amount: Int,
 }.
 
@@ -166,7 +166,7 @@ import fixture.Lookup.{Lookup}.
 
 pub type LookupFailure: Int = REJECTED = 0.
 
-pub struct Provider[Value] implements Lookup[Provider[Value], Value, LookupFailure] {
+pub struct Provider[Value] implements Lookup[Value, LookupFailure] {
     stored: Value,
 }.
 
