@@ -588,16 +588,11 @@ record_scenarios(root: String): List[Scenario] ->
     ].
 
 process_command(root: String, scenario: Scenario): std.system.Process.Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command("cargo"), scenario.arguments),
-                root,
-            ),
-            900_000,
-        ),
-        8_388_608,
-    ).
+    Process.command("cargo")
+        .with_arguments(scenario.arguments)
+        .with_working_directory(root)
+        .with_timeout_ms(900_000)
+        .with_output_limit_bytes(8_388_608).
 
 copy_artifact(
     root: String,
@@ -663,7 +658,7 @@ complete_process(
 
 run_untouched(root: String, artifact_directory: String, scenario: Scenario): Measurement ->
     let started = Clock.monotonic_time_ns();
-    let completed = Process.run(process_command(root, scenario));
+    let completed = process_command(root, scenario).run();
     complete_process(root, artifact_directory, scenario, started, completed).
 
 run_touched(root: String, artifact_directory: String, scenario: Scenario): Measurement ->
@@ -679,7 +674,7 @@ run_touched(root: String, artifact_directory: String, scenario: Scenario): Measu
                 Err(reason) -> measurement_failure(reason.message);
                 Ok(_touched) ->
                     let started = Clock.monotonic_time_ns();
-                    let completed = Process.run(process_command(root, scenario));
+                    let completed = process_command(root, scenario).run();
                     case File.set_timestamps(path, original.accessed_unix_ns, original.modified_unix_ns) {
                         Err(reason) ->
                             measurement_failure(
@@ -720,7 +715,7 @@ run_rows(
     }.
 
 run_prewarm(root: String, scenario: Scenario): String ->
-    case Process.run(process_command(root, scenario)) {
+    case process_command(root, scenario).run() {
         Err(reason) -> reason.message;
         Ok(output) ->
             if {
@@ -811,18 +806,12 @@ timing_rows_json(rows: List[TimingRow], output: Json): Json ->
     }.
 
 process_text(root: String, program: String, arguments: List[String]): String ->
-    case Process.run(
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command(program), arguments),
-                    root,
-                ),
-                30_000,
-            ),
-            1_048_576,
-        ),
-    ) {
+    case Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(root)
+        .with_timeout_ms(30_000)
+        .with_output_limit_bytes(1_048_576)
+        .run() {
         Err(_reason) -> "";
         Ok(output) ->
             if {

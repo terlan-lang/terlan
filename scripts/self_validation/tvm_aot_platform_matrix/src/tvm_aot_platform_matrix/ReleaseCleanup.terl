@@ -30,7 +30,7 @@ wait(): Bool ->
                 );
             _ -> Process.command("sleep").with_arguments(["0.5"])
         };
-    case Process.run(command.with_timeout_ms(10_000).with_output_limit_bytes(4_096)) {
+    case command.with_timeout_ms(10_000).with_output_limit_bytes(4_096).run() {
         Ok(output) -> output.status == 0;
         Err(_error) -> false
     }.

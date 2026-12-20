@@ -252,17 +252,16 @@ dry_run_cases(root: String, items: List[InstallerCase]): Bool ->
     case items {
         [] -> true;
         [item | rest] ->
-            case Process.run(
-                installer_command(
-                    root,
-                    installer_environment(
-                        item,
-                        "/tmp/terlan-bin",
-                        "https://example.invalid/releases",
-                        true,
-                    ),
+            case installer_command(
+                root,
+                installer_environment(
+                    item,
+                    "/tmp/terlan-bin",
+                    "https://example.invalid/releases",
+                    true,
                 ),
-            ) {
+            )
+                .run() {
                 Ok(output) ->
                     if {
                         output.status != 0 -> fail(String.append(item.artifact, " dry run failed"));
@@ -586,7 +585,7 @@ run_local_install(
 ): Bool ->
     let install = child(workspace, "install/bin");
     let base = String.append("file://", child(workspace, "releases"));
-    case Process.run(installer_command(root, installer_environment(item, install, base, false))) {
+    case installer_command(root, installer_environment(item, install, base, false)).run() {
         Ok(output) -> inspect_local_install(root, workspace, item, install, remaining, output);
         Err(reason) -> cleanup(workspace, fail(reason.message))
     }.
@@ -661,7 +660,7 @@ run_initial_rollback_install(
 ): Bool ->
     let install = child(workspace, "install/bin");
     let base = String.append("file://", child(workspace, "releases"));
-    case Process.run(installer_command(root, installer_environment(item, install, base, false))) {
+    case installer_command(root, installer_environment(item, install, base, false)).run() {
         Ok(output) ->
             if {
                 output.status != 0 -> cleanup(workspace, fail("initial rollback fixture install failed"));
@@ -898,7 +897,7 @@ run_bad_rollback_install(
     baseline: String,
 ): Bool ->
     let base = String.append("file://", child(workspace, "releases"));
-    case Process.run(installer_command(root, installer_environment(item, install, base, false))) {
+    case installer_command(root, installer_environment(item, install, base, false)).run() {
         Ok(output) -> inspect_rollback(workspace, install, baseline, output);
         Err(_reason) -> cleanup(workspace, false)
     }.

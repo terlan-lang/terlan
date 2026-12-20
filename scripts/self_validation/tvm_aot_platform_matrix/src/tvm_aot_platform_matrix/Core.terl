@@ -372,16 +372,11 @@ configured(
     program: String,
     arguments: List[String],
 ): std.system.Process.Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(program), arguments),
-                root,
-            ),
-            900_000,
-        ),
-        8_388_608,
-    ).
+    Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(root)
+        .with_timeout_ms(900_000)
+        .with_output_limit_bytes(8_388_608).
 
 run_command(
     root: String,
@@ -390,7 +385,7 @@ run_command(
     arguments: List[String],
 ): Option[Output] ->
     let _started = println(String.append("[aot-platform] starting ", stage));
-    case Process.run(configured(root, stage, program, arguments)) {
+    case configured(root, stage, program, arguments).run() {
         Err(error) -> output_failure("process", error.message);
         Ok(output) ->
             if {

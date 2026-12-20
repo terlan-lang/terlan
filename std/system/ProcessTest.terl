@@ -36,11 +36,9 @@ pub runtime_resource_limits_match_enforced_contract(): Bool ->
 @test
 pub captures_stdout_and_nonzero_status(): Bool ->
     let request =
-        Process.with_arguments(
-            Process.command("/bin/sh"),
-            ["-c", "printf hello; printf problem >&2; exit 7"],
-        );
-    case Process.run(request) {
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf hello; printf problem >&2; exit 7"]);
+    case request.run() {
         Ok(output) ->
             output.status == 7 and output.stdout == "hello" and output.stderr == "problem";
         _ -> false
@@ -49,22 +47,18 @@ pub captures_stdout_and_nonzero_status(): Bool ->
 @test
 pub environment_overlay_reaches_child(): Bool ->
     let request =
-        Process.with_environment(
-            Process.with_arguments(
-                Process.command("/bin/sh"),
-                ["-c", "printf %s \"$TERLAN_PROCESS_TEST\""],
-            ),
-            [Process.environment_entry("TERLAN_PROCESS_TEST", "visible")],
-        );
-    case Process.run(request) {
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf %s \"$TERLAN_PROCESS_TEST\""])
+            .with_environment([Process.environment_entry("TERLAN_PROCESS_TEST", "visible")]);
+    case request.run() {
         Ok(output) -> output.status == 0 and output.stdout == "visible";
         _ -> false
     }.
 
 @test
 pub removed_environment_is_absent_from_child(): Bool ->
-    let request = Process.without_environment(Process.command("/usr/bin/env"), ["PATH"]);
-    case Process.run(request) {
+    let request = Process.command("/usr/bin/env").without_environment(["PATH"]);
+    case request.run() {
         Ok(output) ->
             output.status == 0
                 and not output.stdout.starts_with("PATH=")
@@ -75,17 +69,13 @@ pub removed_environment_is_absent_from_child(): Bool ->
 @test
 pub explicit_overlay_wins_over_inherited_removal(): Bool ->
     let request =
-        Process.without_environment(
-            Process.with_environment(
-                Process.with_arguments(
-                    Process.command("/bin/sh"),
-                    ["-c", "printf %s \"$TERLAN_PROCESS_PRECEDENCE_TEST\""],
-                ),
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf %s \"$TERLAN_PROCESS_PRECEDENCE_TEST\""])
+            .with_environment(
                 [Process.environment_entry("TERLAN_PROCESS_PRECEDENCE_TEST", "overlay")],
-            ),
-            ["TERLAN_PROCESS_PRECEDENCE_TEST"],
-        );
-    case Process.run(request) {
+            )
+            .without_environment(["TERLAN_PROCESS_PRECEDENCE_TEST"]);
+    case request.run() {
         Ok(output) -> output.status == 0 and output.stdout == "overlay";
         _ -> false
     }.
@@ -93,11 +83,10 @@ pub explicit_overlay_wins_over_inherited_removal(): Bool ->
 @test
 pub publication_budget_accepts_a_completed_child(): Bool ->
     let request =
-        Process.with_timeout_ms(
-            Process.with_arguments(Process.command("/bin/sh"), ["-c", "printf prepared"]),
-            18_000_000,
-        );
-    case Process.run(request) {
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf prepared"])
+            .with_timeout_ms(18_000_000);
+    case request.run() {
         Ok(output) -> output.status == 0 and output.stdout == "prepared";
         _ -> false
     }.
@@ -105,23 +94,17 @@ pub publication_budget_accepts_a_completed_child(): Bool ->
 @test
 pub excessive_timeout_is_rejected_before_spawn(): Bool ->
     let request =
-        Process.with_timeout_ms(
-            Process.command("/terlan-process-test/nonexistent-program"),
-            Process.limits().maximum_timeout_ms + 1,
-        );
-    case Process.run(request) {
+        Process.command("/terlan-process-test/nonexistent-program")
+            .with_timeout_ms(Process.limits().maximum_timeout_ms + 1);
+    case request.run() {
         Err(reason) -> reason.code == InvalidRequest;
         _ -> false
     }.
 
 @test
 pub timeout_terminates_child(): Bool ->
-    let request =
-        Process.with_timeout_ms(
-            Process.with_arguments(Process.command("/bin/sh"), ["-c", "sleep 1"]),
-            10,
-        );
-    case Process.run(request) {
+    let request = Process.command("/bin/sh").with_arguments(["-c", "sleep 1"]).with_timeout_ms(10);
+    case request.run() {
         Err(reason) -> reason.code == TimedOut;
         _ -> false
     }.
@@ -129,21 +112,20 @@ pub timeout_terminates_child(): Bool ->
 @test
 pub output_limit_terminates_child(): Bool ->
     let request =
-        Process.with_output_limit_bytes(
-            Process.with_arguments(Process.command("/bin/sh"), ["-c", "printf 123456789"]),
-            4,
-        );
-    case Process.run(request) {
+        Process.command("/bin/sh")
+            .with_arguments(["-c", "printf 123456789"])
+            .with_output_limit_bytes(4);
+    case request.run() {
         Err(reason) -> reason.code == OutputLimitExceeded;
         _ -> false
     }.
 
 @test
 pub bounded_batch_preserves_input_order(): Bool ->
-    let slow = Process.with_arguments(Process.command("/bin/sh"), ["-c", "sleep 0.05; printf slow"]);
-    let fast = Process.with_arguments(Process.command("/bin/sh"), ["-c", "printf fast"]);
+    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 0.05; printf slow"]);
+    let fast = Process.command("/bin/sh").with_arguments(["-c", "printf fast"]);
     when {
-        Ok(batch) <- Process.run_many(Process.batch(List(slow, fast), 2));
+        Ok(batch) <- Process.batch(List(slow, fast), 2).run_many();
         [first, second] <- batch.completions;
         {Some(first_output), Some(second_output), None, None} <- {first.output, second.output, first.error, second.error}
     } else {
@@ -153,7 +135,7 @@ pub bounded_batch_preserves_input_order(): Bool ->
 
 @test
 pub bounded_batch_rejects_zero_concurrency(): Bool ->
-    case Process.run_many(Process.batch(List[Command](), 0)) {
+    case Process.batch(List[Command](), 0).run_many() {
         Err(reason) -> reason.code == InvalidRequest;
         _ -> false
     }.
@@ -162,7 +144,7 @@ pub bounded_batch_rejects_zero_concurrency(): Bool ->
 pub bounded_batch_preserves_typed_command_failures(): Bool ->
     let missing = Process.command("/terlan-process-test/nonexistent-program");
     when {
-        Ok(batch) <- Process.run_many(Process.batch([missing], 1));
+        Ok(batch) <- Process.batch([missing], 1).run_many();
         [completion] <- batch.completions;
         {None, Some(reason)} <- {completion.output, completion.error}
     } else {
@@ -174,10 +156,10 @@ pub bounded_batch_preserves_typed_command_failures(): Bool ->
 
 @test
 pub fail_fast_batch_cancels_siblings_after_nonzero_status(): Bool ->
-    let failing = Process.with_arguments(Process.command("/bin/sh"), ["-c", "exit 7"]);
-    let slow = Process.with_arguments(Process.command("/bin/sh"), ["-c", "sleep 4"]);
+    let failing = Process.command("/bin/sh").with_arguments(["-c", "exit 7"]);
+    let slow = Process.command("/bin/sh").with_arguments(["-c", "sleep 4"]);
     when {
-        Ok(batch) <- Process.run_many(Process.batch_fail_fast(List(failing, slow), 2));
+        Ok(batch) <- Process.batch_fail_fast(List(failing, slow), 2).run_many();
         [failure, sibling] <- batch.completions;
         {Some(failure_output), None, None, Some(sibling_error)} <- {failure.output, failure.error, sibling.output, sibling.error}
     } else {
@@ -188,15 +170,15 @@ pub fail_fast_batch_cancels_siblings_after_nonzero_status(): Bool ->
 @test
 pub length_framed_session_sequences_handshake_phases(): Bool ->
     let script = "IFS= read -r first; printf 'Content-Length: %s\\r\\n\\r\\n%s' \"\${#first}\" \"$first\"; IFS= read -r second; printf 'Content-Length: %s\\r\\n\\r\\n%s' \"\${#second}\" \"$second\"; exit 7";
-    let command = Process.with_arguments(Process.command("/bin/sh"), ["-c", script]);
+    let command = Process.command("/bin/sh").with_arguments(["-c", script]);
     let request =
-        Process.length_framed(
-            command,
-            [Process.exchange("first\n", 1), Process.exchange("second\n", 1)],
-            "Content-Length",
-        );
+        command
+            .length_framed(
+                [Process.exchange("first\n", 1), Process.exchange("second\n", 1)],
+                "Content-Length",
+            );
     when {
-        Ok(output) <- Process.run_length_framed(request);
+        Ok(output) <- request.run_length_framed();
         [first, second] <- output.frames
     } else {
         _ -> false
@@ -205,13 +187,9 @@ pub length_framed_session_sequences_handshake_phases(): Bool ->
 
 @test
 pub length_framed_session_rejects_missing_length_header(): Bool ->
-    let command =
-        Process.with_arguments(
-            Process.command("/bin/sh"),
-            ["-c", "printf 'Wrong-Length: 2\\r\\n\\r\\nok'"],
-        );
-    let request = Process.length_framed(command, [Process.exchange("request\n", 1)], "Content-Length");
-    case Process.run_length_framed(request) {
+    let command = Process.command("/bin/sh").with_arguments(["-c", "printf 'Wrong-Length: 2\\r\\n\\r\\nok'"]);
+    let request = command.length_framed([Process.exchange("request\n", 1)], "Content-Length");
+    case request.run_length_framed() {
         Err(reason) -> reason.code == InvalidFrame;
         _ -> false
     }.

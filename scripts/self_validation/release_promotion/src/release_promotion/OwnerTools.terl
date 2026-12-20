@@ -44,14 +44,13 @@ pub run(
     args: List[String],
     env: List[EnvironmentEntry],
 ): Result[String, String] ->
-    case Process.run(
-        Process.command("/usr/bin/env")
-            .with_arguments(["-i" | PreparationOwner.environment_arguments(env, [program | args])])
-            .with_working_directory(root)
-            .with_stdin("")
-            .with_timeout_ms(30_000)
-            .with_output_limit_bytes(8_388_608),
-    ) {
+    case Process.command("/usr/bin/env")
+        .with_arguments(["-i" | PreparationOwner.environment_arguments(env, [program | args])])
+        .with_working_directory(root)
+        .with_stdin("")
+        .with_timeout_ms(30_000)
+        .with_output_limit_bytes(8_388_608)
+        .run() {
         Err(reason) -> Err(reason.message);
         Ok(output) ->
             if {

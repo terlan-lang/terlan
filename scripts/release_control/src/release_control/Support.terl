@@ -13,14 +13,11 @@ import std.system.Process.
  */
 pub run(program: String, arguments: List[String], timeout: Int): Result[String, String] ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_arguments(Process.command(program), arguments),
-                timeout,
-            ),
-            8_388_608,
-        );
-    case Process.run(command) {
+        Process.command(program)
+            .with_arguments(arguments)
+            .with_timeout_ms(timeout)
+            .with_output_limit_bytes(8_388_608);
+    case command.run() {
         Err(reason) -> Err(reason.message);
         Ok(output) ->
             if {

@@ -27,15 +27,10 @@ child(parent: String, path: String): String ->
 
 contract_source(repository: String, compiler_path: String, temporary: String): Option[String] ->
     let output = child(temporary, "syntax-contract.json");
-    case Process.run(
-        Process.with_working_directory(
-            Process.with_arguments(
-                Process.command(compiler_path),
-                ["syntax-contract", "--out", output],
-            ),
-            repository,
-        ),
-    ) {
+    case Process.command(compiler_path)
+        .with_arguments(["syntax-contract", "--out", output])
+        .with_working_directory(repository)
+        .run() {
         Ok(result) ->
             if {
                 result.status != 0 -> None;

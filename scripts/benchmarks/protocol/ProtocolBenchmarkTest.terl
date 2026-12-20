@@ -657,25 +657,20 @@ pub raw_benchmark_arguments(): List[String] ->
 
 run_raw_benchmark(manifest: Json): Bool ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_environment(
-                    Process.with_working_directory(
-                        Process.with_arguments(Process.command("cargo"), raw_benchmark_arguments()),
-                        ".",
+        Process.command("cargo")
+            .with_arguments(raw_benchmark_arguments())
+            .with_working_directory(".")
+            .with_environment(
+                [
+                    Process.environment_entry(
+                        "TERLAN_BENCH_BINARY_PROTOCOL_OUTPUT",
+                        raw_report_path(),
                     ),
-                    [
-                        Process.environment_entry(
-                            "TERLAN_BENCH_BINARY_PROTOCOL_OUTPUT",
-                            raw_report_path(),
-                        ),
-                    ],
-                ),
-                900_000,
-            ),
-            8_388_608,
-        );
-    case Process.run(command) {
+                ],
+            )
+            .with_timeout_ms(900_000)
+            .with_output_limit_bytes(8_388_608);
+    case command.run() {
         Err(reason) ->
             let reason_text = reason.message;
             let diagnostic = String.append("[protocol-benchmark] error: benchmark command failed: ", reason_text);
@@ -700,20 +695,12 @@ run_raw_benchmark(manifest: Json): Bool ->
 
 git_commit(): String ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_working_directory(
-                    Process.with_arguments(
-                        Process.command("git"),
-                        ["rev-parse", "--short=12", "HEAD"],
-                    ),
-                    ".",
-                ),
-                10_000,
-            ),
-            65_536,
-        );
-    case Process.run(command) {
+        Process.command("git")
+            .with_arguments(["rev-parse", "--short=12", "HEAD"])
+            .with_working_directory(".")
+            .with_timeout_ms(10_000)
+            .with_output_limit_bytes(65_536);
+    case command.run() {
         Ok(output) where output.status == 0 -> String.trim(output.stdout);
         _ -> "unknown"
     }.

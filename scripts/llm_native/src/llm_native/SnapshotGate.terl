@@ -36,6 +36,7 @@ pub expected_names(suite: String): List[String] ->
                 "invalid_program_keeps_diagnostics_without_core",
                 "duplicate_or_missing_units_cannot_satisfy_source_set_inventory",
                 "rejected_unit_cannot_be_reported_as_a_checked_source_set",
+                "live_file_and_source_set_agree_on_checked_core",
             ];
         "SnapshotTest" ->
             [
@@ -113,15 +114,13 @@ capture(
     arguments: List[String],
     bootstrap: String,
 ): Result[Process.Output, Bool] ->
-    let command = Process.with_arguments(Process.command(program), arguments);
+    let command = Process.command(program).with_arguments(arguments);
     let configured =
-        Process.with_environment(
-            command,
-            [Process.environment_entry("TERLAN_SEMANTIC_TEST_COMPILER", bootstrap)],
-        );
-    case Process.run(
-        Process.with_output_limit_bytes(Process.with_timeout_ms(configured, 180_000), 2_097_152),
-    ) {
+        command
+            .with_environment(
+                [Process.environment_entry("TERLAN_SEMANTIC_TEST_COMPILER", bootstrap)],
+            );
+    case configured.with_timeout_ms(180_000).with_output_limit_bytes(2_097_152).run() {
         Ok(output) -> Ok(output);
         _ -> Err(false)
     }.

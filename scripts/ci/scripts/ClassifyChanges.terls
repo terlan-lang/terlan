@@ -10,13 +10,7 @@ import std.system.{Arguments, Process}.
 
 changed_paths(base: String, head: String): Option[List[String]] ->
     when {
-        Ok(output) <-
-            Process.run(
-                Process.with_arguments(
-                    Process.command("git"),
-                    ["diff", "--name-only", base, head, "--"],
-                ),
-            );
+        Ok(output) <- Process.command("git").with_arguments(["diff", "--name-only", base, head, "--"]).run();
         true <- output.status == 0
     } else {
         _ -> None

@@ -68,7 +68,7 @@ run_command(root: String, program: String, arguments: List[String]): Option[Outp
             .with_working_directory(root)
             .with_timeout_ms(300_000)
             .with_output_limit_bytes(8_388_608);
-    case Process.run(command) {
+    case command.run() {
         Err(error) -> output_failure("process", error.message);
         Ok(output) ->
             if {

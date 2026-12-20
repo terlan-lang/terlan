@@ -92,19 +92,14 @@ bounded_command(
     program: String,
     arguments: List[String],
 ): std.system.Process.Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(program), arguments),
-                root,
-            ),
-            120_000,
-        ),
-        16_777_216,
-    ).
+    Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(root)
+        .with_timeout_ms(120_000)
+        .with_output_limit_bytes(16_777_216).
 
 run_text(root: String, program: String, arguments: List[String]): Option[String] ->
-    case Process.run(bounded_command(root, program, arguments)) {
+    case bounded_command(root, program, arguments).run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);

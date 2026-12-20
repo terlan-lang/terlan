@@ -471,12 +471,18 @@ pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<Core
     } else if let Some(id) = primitive {
         core_primitive_expr(id, args, expr.span.into())
     } else {
-        CoreExpr::RemoteCall {
+        super::core_intrinsic_lowering::core_runtime_intrinsic_or_args(
+            &checked.module,
+            &checked.function,
+            args,
+            expr.span.into(),
+        )
+        .unwrap_or_else(|args| CoreExpr::RemoteCall {
             type_args: checked.type_arguments,
             module: checked.module,
             function: checked.function,
             args,
-        }
+        })
     };
     Some(if bindings.is_empty() {
         call
@@ -529,19 +535,12 @@ fn core_syntax_receiver_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option
         return None;
     }
     let receiver = callee.children.first()?;
-    let mut lowered_args = Vec::with_capacity(args.len() + 1);
-    lowered_args.push(core_expr_from_syntax(receiver)?);
-    lowered_args.extend(
-        args.iter()
-            .map(core_expr_from_syntax)
-            .collect::<Option<Vec<_>>>()?,
-    );
+    let lowered_args = std::iter::once(receiver)
+        .chain(args)
+        .map(core_expr_from_syntax)
+        .collect::<Option<Vec<_>>>()?;
     Some(CoreExpr::RemoteCall {
-        type_args: expr
-            .type_args
-            .iter()
-            .map(|ty| core_type_from_text(&ty.text))
-            .collect::<Option<Vec<_>>>()?,
+        type_args: calls::core_call_type_arguments(expr)?,
         module: "__receiver__".to_string(),
         function: method.to_string(),
         args: lowered_args,

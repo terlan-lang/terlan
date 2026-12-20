@@ -690,7 +690,7 @@ execute(root: String, owner: Owner, inputs: Json, fingerprint: String): Decision
             .with_stdin("")
             .with_timeout_ms(owner.timeout_ms)
             .with_output_limit_bytes(8_388_608);
-    let result = Process.run(command);
+    let result = command.run();
     let activity = OwnerNative.read_snapshot(staged_activity(root, owner));
     let finished = finish(root, owner, inputs, fingerprint, result, activity);
     if {

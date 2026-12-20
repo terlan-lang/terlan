@@ -136,16 +136,11 @@ ordered_fragments(lines: List[String], fragments: List[String]): Bool ->
     }.
 
 bounded(repository: String, program: String, arguments: List[String], timeout_ms: Int): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(program), arguments),
-                repository,
-            ),
-            timeout_ms,
-        ),
-        8_388_608,
-    ).
+    Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(repository)
+        .with_timeout_ms(timeout_ms)
+        .with_output_limit_bytes(8_388_608).
 
 run_output(
     repository: String,
@@ -153,7 +148,7 @@ run_output(
     arguments: List[String],
     timeout_ms: Int,
 ): Option[Output] ->
-    case Process.run(bounded(repository, program, arguments, timeout_ms)) {
+    case bounded(repository, program, arguments, timeout_ms).run() {
         Ok(output) -> Some(output);
         Err(reason) ->
             let _reported = failure("process", reason.message);
@@ -423,23 +418,22 @@ readme_hello_world(repository: String): Bool ->
     let home = child(temporary, "home");
     let prepared = prepare_readme_fixture(temporary, source_dir, home, source);
     let command =
-        Process.with_environment(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(compiler(repository)), ["run"]),
-                temporary,
-            ),
-            [
-                Process.environment_entry("HOME", home),
-                Process.environment_entry("XDG_CACHE_HOME", child(temporary, "xdg-cache")),
-                Process.environment_entry("XDG_CONFIG_HOME", child(temporary, "xdg-config")),
-                Process.environment_entry("XDG_DATA_HOME", child(temporary, "xdg-data")),
-            ],
-        );
+        Process.command(compiler(repository))
+            .with_arguments(["run"])
+            .with_working_directory(temporary)
+            .with_environment(
+                [
+                    Process.environment_entry("HOME", home),
+                    Process.environment_entry("XDG_CACHE_HOME", child(temporary, "xdg-cache")),
+                    Process.environment_entry("XDG_CONFIG_HOME", child(temporary, "xdg-config")),
+                    Process.environment_entry("XDG_DATA_HOME", child(temporary, "xdg-data")),
+                ],
+            );
     let result =
         if {
             source == "" or expected == "" -> failure("readme.block", "README example or output block is missing");
             not prepared -> failure("readme.fixture", "cannot construct README example fixture");
-            _ -> case Process.run(Process.with_timeout_ms(command, 120_000)) {
+            _ -> case command.with_timeout_ms(120_000).run() {
                 Err(reason) -> failure("readme.process", reason.message);
                 Ok(output) ->
                     if {

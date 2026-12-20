@@ -281,15 +281,15 @@ run_command(
     arguments: List[String],
     environment: List[EnvironmentEntry],
 ): Option[Output] ->
-    let base = Process.with_arguments(Process.command("cargo"), arguments);
-    let working = Process.with_working_directory(base, repository);
+    let base = Process.command("cargo").with_arguments(arguments);
+    let working = base.with_working_directory(repository);
     let limits = Process.limits();
     let timeout = limits.maximum_timeout_ms;
     let output_limit = limits.maximum_output_bytes;
-    let bounded = Process.with_timeout_ms(working, timeout);
-    let captured = Process.with_output_limit_bytes(bounded, output_limit);
-    let configured = Process.with_environment(captured, environment);
-    case Process.run(configured) {
+    let bounded = working.with_timeout_ms(timeout);
+    let captured = bounded.with_output_limit_bytes(output_limit);
+    let configured = captured.with_environment(environment);
+    case configured.run() {
         Ok(output) -> Some(output);
         Err(_reason) -> None
     }.
@@ -645,9 +645,9 @@ enabled_features(): Json ->
     value.
 
 command_stdout(repository: String, program: String, arguments: List[String]): String ->
-    let configured = Process.with_arguments(Process.command(program), arguments);
-    let working = Process.with_working_directory(configured, repository);
-    case Process.run(working) {
+    let configured = Process.command(program).with_arguments(arguments);
+    let working = configured.with_working_directory(repository);
+    case working.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> String.trim(output.stdout);

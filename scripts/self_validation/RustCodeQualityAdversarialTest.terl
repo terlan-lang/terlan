@@ -25,10 +25,9 @@ formatting_fixture(root: String): Bool ->
     case write_text(source, "fn main(){println!(\"unformatted\");}\n") {
         Ok(Unit) ->
             command_rejects(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command("rustfmt"), ["--check", source]),
-                    root,
-                ),
+                Process.command("rustfmt")
+                    .with_arguments(["--check", source])
+                    .with_working_directory(root),
                 "diff in",
             );
         _ -> false
@@ -39,12 +38,10 @@ locked_check_fixture(root: String): Bool ->
     let target = child(root, "locked-target");
     if {
         not write_binary_crate(crate, "fn main() {}\n") -> false;
-        _ -> case Process.run(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command("cargo"), ["generate-lockfile", "--offline"]),
-                crate,
-            ),
-        ) {
+        _ -> case Process.command("cargo")
+            .with_arguments(["generate-lockfile", "--offline"])
+            .with_working_directory(crate)
+            .run() {
             Ok(generated) ->
                 if {
                     generated.status != 0 -> false;
@@ -73,16 +70,12 @@ locked_dependency_fixture(crate: String, target: String): Bool ->
             case {manifest, library, dependency_row} {
                 {Ok(Unit), Ok(Unit), Ok(Unit)} ->
                     let request =
-                        Process.with_environment(
-                            Process.with_working_directory(
-                                Process.with_arguments(
-                                    Process.command("cargo"),
-                                    ["check", "--locked", "--offline"],
-                                ),
-                                crate,
-                            ),
-                            [Process.environment_entry("CARGO_TARGET_DIR", target)],
-                        );
+                        Process.command("cargo")
+                            .with_arguments(["check", "--locked", "--offline"])
+                            .with_working_directory(crate)
+                            .with_environment(
+                                [Process.environment_entry("CARGO_TARGET_DIR", target)],
+                            );
                     command_rejects(request, "lock file");
                 _ -> false
             };
@@ -95,16 +88,10 @@ clippy_fixture(root: String): Bool ->
     if {
         not write_binary_crate(crate, "fn main() { let _same = 1 == 1; }\n") -> false;
         _ -> let request =
-            Process.with_environment(
-                Process.with_working_directory(
-                    Process.with_arguments(
-                        Process.command("cargo"),
-                        ["clippy", "--offline", "--", "-D", "warnings"],
-                    ),
-                    crate,
-                ),
-                [Process.environment_entry("CARGO_TARGET_DIR", target)],
-            );
+            Process.command("cargo")
+                .with_arguments(["clippy", "--offline", "--", "-D", "warnings"])
+                .with_working_directory(crate)
+                .with_environment([Process.environment_entry("CARGO_TARGET_DIR", target)]);
         command_rejects(request, "equal expressions")
     }.
 
@@ -124,7 +111,7 @@ write_binary_crate(root: String, body: String): Bool ->
     true.
 
 command_rejects(request: std.system.Process.Command, expected: String): Bool ->
-    case Process.run(request) {
+    case request.run() {
         Ok(output) ->
             let combined = String.lowercase(String.append(output.stdout, output.stderr));
             output.status != 0 and String.contains(combined, expected);

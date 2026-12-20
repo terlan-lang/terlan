@@ -119,17 +119,16 @@ prepare(root: String, mode: String): Bool ->
         true <- write_json(child(root, "remote.json"), remote);
         true <- write_json(child(root, "complete.json"), complete);
         Ok(output) <-
-            Process.run(
-                Process.command("chmod")
-                    .with_arguments(
-                        [
-                            "+x",
-                            child(root, "bin/git"),
-                            child(root, "bin/gh"),
-                            child(root, "target/debug/terlan-vm"),
-                        ],
-                    ),
-            )
+            Process.command("chmod")
+                .with_arguments(
+                    [
+                        "+x",
+                        child(root, "bin/git"),
+                        child(root, "bin/gh"),
+                        child(root, "target/debug/terlan-vm"),
+                    ],
+                )
+                .run()
     } else {
         _ -> false
     };
@@ -142,27 +141,26 @@ invoke(root: String, mode: String, status: Int, calls: String): Bool ->
     when {
         Some(path) <- Environment.get("PATH");
         Ok(output) <-
-            Process.run(
-                Process.command("bash")
-                    .with_arguments([child(root, "scripts/publish_release_from_dist.sh"), "0.0.8"])
-                    .with_environment(
-                        [
-                            Process.environment_entry(
-                                "PATH",
-                                String.concat([child(root, "bin"), ":", path]),
-                            ),
-                            Process.environment_entry("PUBLICATION_FIXTURE", root),
-                            Process.environment_entry("PUBLICATION_MODE", mode),
-                            Process.environment_entry(
-                                "TERLAN_PUBLICATION_PLAN",
-                                if {
-                                    mode == "sealed" -> child(root, "plan.json");
-                                    _ -> ""
-                                },
-                            ),
-                        ],
-                    ),
-            );
+            Process.command("bash")
+                .with_arguments([child(root, "scripts/publish_release_from_dist.sh"), "0.0.8"])
+                .with_environment(
+                    [
+                        Process.environment_entry(
+                            "PATH",
+                            String.concat([child(root, "bin"), ":", path]),
+                        ),
+                        Process.environment_entry("PUBLICATION_FIXTURE", root),
+                        Process.environment_entry("PUBLICATION_MODE", mode),
+                        Process.environment_entry(
+                            "TERLAN_PUBLICATION_PLAN",
+                            if {
+                                mode == "sealed" -> child(root, "plan.json");
+                                _ -> ""
+                            },
+                        ),
+                    ],
+                )
+                .run();
         Ok(actual) <- File.read_text(child(root, "calls"))
     } else {
         _ -> false
@@ -343,24 +341,23 @@ exercise_cache(root: String, corrupt: Bool): Bool ->
             );
         Some(path) <- Environment.get("PATH");
         Ok(output) <-
-            Process.run(
-                Process.command("bash")
-                    .with_arguments(
-                        [
-                            child(root, "scripts/download_validated_release_artifacts.sh"),
-                            revision,
-                            "--restore",
-                        ],
-                    )
-                    .with_environment(
-                        [
-                            Process.environment_entry(
-                                "PATH",
-                                String.concat([child(root, "bin"), ":", path]),
-                            ),
-                        ],
-                    ),
-            );
+            Process.command("bash")
+                .with_arguments(
+                    [
+                        child(root, "scripts/download_validated_release_artifacts.sh"),
+                        revision,
+                        "--restore",
+                    ],
+                )
+                .with_environment(
+                    [
+                        Process.environment_entry(
+                            "PATH",
+                            String.concat([child(root, "bin"), ":", path]),
+                        ),
+                    ],
+                )
+                .run();
         Ok(restored) <- File.read_text(child(root, "dist/terlc-linux-x86_64.tar.gz"));
         Ok(files) <- Directory.files_recursive_excluding(child(root, "target/publication-inputs"), [])
     } else {

@@ -16,7 +16,7 @@ lines(text: String): List[String] ->
     }.
 
 run_paths(arguments: List[String]): Option[List[String]] ->
-    case Process.run(Process.with_arguments(Process.command("git"), arguments)) {
+    case Process.command("git").with_arguments(arguments).run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(lines(output.stdout));
@@ -53,19 +53,13 @@ check(paths: List[String]): Bool ->
             let _printed = println("Rust formatting skipped: no Rust formatting inputs changed");
             true;
         _ ->
-            case Process.run(
-                Process.with_output_limit_bytes(
-                    Process.with_timeout_ms(
-                        Process.with_arguments(
-                            Process.command("rustfmt"),
-                            ["--edition", "2021", "--check", "--config-path", "rustfmt.toml"]
-                                .concat(paths),
-                        ),
-                        FormattingTools.timeout_ms(),
-                    ),
-                    FormattingTools.output_limit_bytes(),
-                ),
-            ) {
+            case Process.command("rustfmt")
+                .with_arguments(
+                    ["--edition", "2021", "--check", "--config-path", "rustfmt.toml"].concat(paths),
+                )
+                .with_timeout_ms(FormattingTools.timeout_ms())
+                .with_output_limit_bytes(FormattingTools.output_limit_bytes())
+                .run() {
                 Ok(output) ->
                     if {
                         output.status == 0 -> true;

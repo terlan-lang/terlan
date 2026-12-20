@@ -109,16 +109,11 @@ contains_api(rows: List[ApiRow], expected: String): Bool ->
     }.
 
 bounded_test(repository: String, arguments: List[String]): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(compiler(repository)), arguments),
-                repository,
-            ),
-            120_000,
-        ),
-        4_194_304,
-    ).
+    Process.command(compiler(repository))
+        .with_arguments(arguments)
+        .with_working_directory(repository)
+        .with_timeout_ms(120_000)
+        .with_output_limit_bytes(4_194_304).
 
 combined(output: Output): String ->
     String.concat([output.stdout, "\n", output.stderr]).
@@ -151,7 +146,7 @@ validate_negative_rows(
                     String.append("no positive release API row for: ", row.api_id),
                 );
                 _ -> let _printed = println(String.append("[stdlib-negative-api-test] ", row.path));
-                case Process.run(bounded_test(repository, ["test", row.path])) {
+                case bounded_test(repository, ["test", row.path]).run() {
                     Err(reason) -> failure("negative.process", reason.message);
                     Ok(output) ->
                         let text = combined(output);
@@ -235,15 +230,14 @@ run_release_files(repository: String, paths: List[String]): Bool ->
                         _ -> ["test", path]
                     };
                 let _printed = println(String.append("[stdlib-release-test] ", path));
-                case Process.run(
-                    bounded_test(
-                        repository,
-                        List.concat(
-                            arguments,
-                            ["--emit-test-result-manifest", release_result_path(repository, path)],
-                        ),
+                case bounded_test(
+                    repository,
+                    List.concat(
+                        arguments,
+                        ["--emit-test-result-manifest", release_result_path(repository, path)],
                     ),
-                ) {
+                )
+                    .run() {
                     Err(reason) -> failure("release.process", reason.message);
                     Ok(output) ->
                         if {

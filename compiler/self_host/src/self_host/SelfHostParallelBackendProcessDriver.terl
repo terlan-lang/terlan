@@ -166,12 +166,11 @@ run_batches(
         [] -> true;
         _ ->
             let limits = Process.limits();
-            case Process.run_many(
-                Process.batch(
-                    commands(worker_program, interface_manifest, batches, limits.maximum_timeout_ms),
-                    worker_limit,
-                ),
-            ) {
+            case Process.batch(
+                commands(worker_program, interface_manifest, batches, limits.maximum_timeout_ms),
+                worker_limit,
+            )
+                .run_many() {
                 Err(reason) -> report_process_error(reason);
                 Ok(output) -> completions_succeeded(batches, output.completions)
             }

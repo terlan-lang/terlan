@@ -1,4 +1,6 @@
-/** Seed-stage coordinator; Cargo is invoked only for trusted ABI validation and hashing. */
+/**
+ * Seed-stage coordinator; Cargo is invoked only for trusted ABI validation and hashing.
+ */
 module self_host.SelfHostSeedStage.
 
 import self_host.{ProjectedPackageWriter, ProjectedStageEvidence, SelfHostSourceClosure}.
@@ -16,22 +18,36 @@ completion_ok(completion: std.system.Process.Output): Bool ->
     }.
 
 run_validator(output: String): Bool ->
-    let command = Process.with_arguments(Process.command("cargo"), [
-        "run", "--quiet", "-p", "terlan", "--bin", "terlan-self-host-parity", "--",
-        "artifact-set", "self_host",
-        String.append(output, "/evidence/tokens.bundle"),
-        String.append(output, "/evidence/syntax.bundle"),
-        String.append(output, "/evidence/semantics.bundle"),
-        String.append(output, "/package/modules"),
-        String.append(output, "/bootstrap-artifact.json"),
-    ]);
-    case Process.run(command) {
-        Err(reason) -> let _reported = eprintln(reason.message);
-        false;
+    let command =
+        Process.command("cargo")
+            .with_arguments(
+                [
+                    "run",
+                    "--quiet",
+                    "-p",
+                    "terlan",
+                    "--bin",
+                    "terlan-self-host-parity",
+                    "--",
+                    "artifact-set",
+                    "self_host",
+                    String.append(output, "/evidence/tokens.bundle"),
+                    String.append(output, "/evidence/syntax.bundle"),
+                    String.append(output, "/evidence/semantics.bundle"),
+                    String.append(output, "/package/modules"),
+                    String.append(output, "/bootstrap-artifact.json"),
+                ],
+            );
+    case command.run() {
+        Err(reason) ->
+            let _reported = eprintln(reason.message);
+            false;
         Ok(completion) -> completion_ok(completion)
     }.
 
-/** Produces the trusted seed package and all fixed-point evidence. */
+/**
+ * Produces the trusted seed package and all fixed-point evidence.
+ */
 pub run(output: String): Bool ->
     let _created = Directory.create_all(output);
     let package = String.append(output, "/package");

@@ -111,16 +111,11 @@ command(
             strict -> ["syntax-contract", "--validate", path];
             _ -> ["syntax-contract", "--validate", path, "--no-strict"]
         };
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command(compiler_path), arguments),
-                repository,
-            ),
-            30_000,
-        ),
-        1_048_576,
-    ).
+    Process.command(compiler_path)
+        .with_arguments(arguments)
+        .with_working_directory(repository)
+        .with_timeout_ms(30_000)
+        .with_output_limit_bytes(1_048_576).
 
 json_member(value: Json, field: String): Option[Json] ->
     case value.get(field) {
@@ -286,7 +281,7 @@ validation_output(
     path: String,
     strict: Bool,
 ): Option[Output] ->
-    case Process.run(command(repository, compiler_path, path, strict)) {
+    case command(repository, compiler_path, path, strict).run() {
         Ok(output) -> Some(output);
         Err(reason) ->
             let _printed = eprintln(String.append("EBNF validator failed to start: ", reason.message));

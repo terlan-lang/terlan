@@ -103,46 +103,45 @@ scenario(
         _ -> false
     };
     let command =
-        Process.with_environment(
-            Process.with_working_directory(
-                Process.with_timeout_ms(
-                    Process.with_arguments(
-                        Process.command(vm),
-                        [
-                            "run",
-                            image,
-                            "--script-eval",
-                            "--",
-                            if {
-                                String.starts_with(mode, "submit-") -> "submit";
-                                String.starts_with(mode, "tag-") -> "publish-tag";
-                                _ -> "publish"
-                            },
-                            "0.0.9",
-                            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                        ],
-                    ),
-                    60_000,
-                ),
-                root,
-            ),
-            [
-                Process.environment_entry(
-                    "PATH",
-                    String.concat([path(root, "bin"), ":", previous_path]),
-                ),
-                Process.environment_entry("TERLAN_RELEASE_FIXTURE_MODE", mode),
-                Process.environment_entry("GITHUB_SHA", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-                Process.environment_entry(
-                    "TERLAN_RELEASE_WAIT_SECONDS",
+        Process.command(vm)
+            .with_arguments(
+                [
+                    "run",
+                    image,
+                    "--script-eval",
+                    "--",
                     if {
-                        mode == "timeout" -> "1";
-                        _ -> "60"
+                        String.starts_with(mode, "submit-") -> "submit";
+                        String.starts_with(mode, "tag-") -> "publish-tag";
+                        _ -> "publish"
                     },
-                ),
-            ],
-        );
-    case Process.run(command) {
+                    "0.0.9",
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                ],
+            )
+            .with_timeout_ms(60_000)
+            .with_working_directory(root)
+            .with_environment(
+                [
+                    Process.environment_entry(
+                        "PATH",
+                        String.concat([path(root, "bin"), ":", previous_path]),
+                    ),
+                    Process.environment_entry("TERLAN_RELEASE_FIXTURE_MODE", mode),
+                    Process.environment_entry(
+                        "GITHUB_SHA",
+                        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    ),
+                    Process.environment_entry(
+                        "TERLAN_RELEASE_WAIT_SECONDS",
+                        if {
+                            mode == "timeout" -> "1";
+                            _ -> "60"
+                        },
+                    ),
+                ],
+            );
+    case command.run() {
         Err(reason) ->
             let _shown = eprintln(reason.message);
             false;

@@ -131,11 +131,9 @@ pub run_process(
     output_limit: Int,
 ): Option[Output] ->
     let request =
-        Process.with_stdin(
-            process_command(program, arguments, cwd, environment, timeout_ms, output_limit),
-            stdin,
-        );
-    case Process.run(request) {
+        process_command(program, arguments, cwd, environment, timeout_ms, output_limit)
+            .with_stdin(stdin);
+    case request.run() {
         Ok(output) -> Some(output);
         Err(_reason) -> None
     }.
@@ -151,19 +149,12 @@ pub process_command(
     timeout_ms: Int,
     output_limit: Int,
 ): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_environment(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command(program), arguments),
-                    cwd,
-                ),
-                environment,
-            ),
-            timeout_ms,
-        ),
-        output_limit,
-    ).
+    Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(cwd)
+        .with_environment(environment)
+        .with_timeout_ms(timeout_ms)
+        .with_output_limit_bytes(output_limit).
 
 pub successful_output(
     program: String,

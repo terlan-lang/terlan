@@ -515,17 +515,11 @@ pub generate_report(package_dir: String, compiler: String, output: String): Bool
 
 build_and_validate(package_dir: String, compiler: String, temporary: String): Option[String] ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_arguments(
-                    Process.command(compiler),
-                    ["build", package_dir, "--out-dir", temporary],
-                ),
-                120_000,
-            ),
-            4_194_304,
-        );
-    case Process.run(command) {
+        Process.command(compiler)
+            .with_arguments(["build", package_dir, "--out-dir", temporary])
+            .with_timeout_ms(120_000)
+            .with_output_limit_bytes(4_194_304);
+    case command.run() {
         Ok(completed) ->
             if {
                 completed.status != 0 -> invalid_result();

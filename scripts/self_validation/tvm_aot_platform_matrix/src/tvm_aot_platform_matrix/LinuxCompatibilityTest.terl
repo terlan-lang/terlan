@@ -20,3 +20,11 @@ pub every_required_glibc_symbol_must_fit_the_release_baseline(): Bool ->
         and not LinuxCompatibility.symbols_supported(old + "Name: GLIBC_2.39  Flags: none", "2.35")
         and not LinuxCompatibility.symbols_supported(old + "Name: GLIBC_PRIVATE  Flags: none", "2.35")
         and not LinuxCompatibility.symbols_supported("No version information found", "2.35").
+
+@test
+pub release_checks_apply_the_target_abi_and_reject_unreadable_inputs(): Bool ->
+    let missing = ["missing-release-tool/terlc"];
+    LinuxCompatibility.minimum("x86_64") == "2.35"
+        and LinuxCompatibility.minimum("aarch64") == "2.39"
+        and LinuxCompatibility.check(missing, "macos", "aarch64")
+        and not LinuxCompatibility.check(missing, "linux", "x86_64").

@@ -58,19 +58,12 @@ configured(
     arguments: List[String],
     environment: List[EnvironmentEntry],
 ): std.system.Process.Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_environment(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command(program), arguments),
-                    root,
-                ),
-                environment,
-            ),
-            600_000,
-        ),
-        16_777_216,
-    ).
+    Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(root)
+        .with_environment(environment)
+        .with_timeout_ms(600_000)
+        .with_output_limit_bytes(16_777_216).
 
 run_command(
     root: String,
@@ -78,7 +71,7 @@ run_command(
     arguments: List[String],
     environment: List[EnvironmentEntry],
 ): Option[Output] ->
-    case Process.run(configured(root, program, arguments, environment)) {
+    case configured(root, program, arguments, environment).run() {
         Err(reason) ->
             let _failed = failure(reason.message);
             None;

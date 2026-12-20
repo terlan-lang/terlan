@@ -30,6 +30,8 @@ mod literal_diagnostics;
 mod managed_continuation_aot;
 #[path = "provider_closure.rs"]
 mod provider_closure;
+#[path = "receiver_capabilities.rs"]
+mod receiver_capabilities;
 #[path = "tvm_transition_rejection.rs"]
 mod tvm_transition_rejection;
 #[path = "vm_command_limits.rs"]

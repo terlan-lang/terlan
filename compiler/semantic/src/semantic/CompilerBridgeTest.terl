@@ -4,9 +4,12 @@
 module semantic.CompilerBridgeTest.
 
 import semantic.CompilerBridge.
+import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.io.{Directory, File}.
+import std.system.Environment.
 
 @test
 pub malformed_and_unversioned_artifacts_are_rejected(): Bool ->
@@ -117,4 +120,51 @@ pub rejected_unit_cannot_be_reported_as_a_checked_source_set(): Bool ->
     case CompilerBridge.admit_sources(bundle(rows, "checked"), sources, 0) {
         Err(reason) -> reason.code == "semantic.bridge.status";
         _ -> false
+    }.
+
+compiler(): String ->
+    case Environment.get("TERLAN_SEMANTIC_TEST_COMPILER") {
+        Some(value) -> value;
+        _ ->
+            case Environment.get("TERLC") {
+                Some(value) -> value;
+                _ -> Environment.current_directory() + "/target/debug/terlc"
+            }
+    }.
+
+export_matches(root: String, tool: String): Bool ->
+    let name = "sample.terl";
+    let path = root + "/" + name;
+    let source = "module sample.\n\npub answer(): Int -> 42.\n";
+    let inputs =
+        Json.array()
+            .push(
+                Json.object()
+                    .put("path", Json.string(name))
+                    .put("digest", Json.string(Hash.sha256(source))),
+            );
+    when {
+        Ok(_) <- File.write_text(path, source);
+        Ok(single) <- CompilerBridge.export_file(tool, path);
+        Ok(group) <- CompilerBridge.export_sources(tool, root, inputs);
+        Ok(units) <- group.get("units");
+        Ok(unit) <- units.at(0);
+        Ok(exported) <- unit.get("export");
+        Ok(core) <- single.get("core");
+        Ok(bundled) <- exported.get("core")
+    } else {
+        _ -> false
+    };
+    not core.is_null() and Json.to_string(core) == Json.to_string(bundled).
+
+@test
+pub live_file_and_source_set_agree_on_checked_core(): Bool ->
+    case Directory.create_temporary("terlan-bridge-") {
+        Err(_) -> false;
+        Ok(root) ->
+            let valid = export_matches(root, compiler());
+            case Directory.remove_all(root) {
+                Ok(_) -> valid;
+                Err(_) -> false
+            }
     }.

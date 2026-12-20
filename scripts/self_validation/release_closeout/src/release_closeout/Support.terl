@@ -205,7 +205,7 @@ pub run(
             .with_timeout_ms(300_000)
             .with_output_limit_bytes(16_777_216);
     let started = Clock.monotonic_time_ns();
-    case Process.run(command) {
+    case command.run() {
         Ok(output) ->
             CommandResult(
                 label = label,

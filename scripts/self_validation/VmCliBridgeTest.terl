@@ -29,17 +29,12 @@ repository_root(): String ->
 
 run_output(program: String, arguments: List[String], root: String): Option[String] ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command(program), arguments),
-                    root,
-                ),
-                60_000,
-            ),
-            1_048_576,
-        );
-    case Process.run(command) {
+        Process.command(program)
+            .with_arguments(arguments)
+            .with_working_directory(root)
+            .with_timeout_ms(60_000)
+            .with_output_limit_bytes(1_048_576);
+    case command.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(String.trim(output.stdout));

@@ -44,9 +44,7 @@ run_bounded(
             output_bytes < limits.maximum_output_bytes -> output_bytes;
             _ -> limits.maximum_output_bytes
         };
-    case Process.run(
-        Process.with_output_limit_bytes(Process.with_timeout_ms(command, timeout), output_limit),
-    ) {
+    case command.with_timeout_ms(timeout).with_output_limit_bytes(output_limit).run() {
         Ok(output) -> Ok(output);
         Err(reason) ->
             let code =
@@ -147,11 +145,7 @@ pub export_file(compiler: String, path: String): Result[Json, Failure] ->
                 ),
             )
     };
-    let command =
-        Process.with_arguments(
-            Process.command(compiler),
-            ["emit-core", path, "--diagnostic-format", "json"],
-        );
+    let command = Process.command(compiler).with_arguments(["emit-core", path, "--diagnostic-format", "json"]);
     when {
         Ok(output) <- run_bounded(command, 30_000, 8_388_608)
     } else {
@@ -343,11 +337,7 @@ pub export_sources(compiler: String, root: String, sources: Json): Result[Json, 
                 ),
             )
     };
-    let command =
-        Process.with_arguments(
-            Process.command(compiler),
-            ["emit-core", root, "--diagnostic-format", "json"],
-        );
+    let command = Process.command(compiler).with_arguments(["emit-core", root, "--diagnostic-format", "json"]);
     when {
         Ok(output) <- run_bounded(command, 420_000, 16_777_216)
     } else {

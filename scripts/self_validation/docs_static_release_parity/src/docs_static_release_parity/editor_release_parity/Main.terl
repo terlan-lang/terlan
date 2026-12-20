@@ -107,16 +107,11 @@ smokes(): List[Smoke] ->
     ].
 
 smoke_command(installed: String, smoke: Smoke): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command("node"), [smoke.script]),
-                Support.child(installed, smoke.root),
-            ),
-            60_000,
-        ),
-        8_388_608,
-    ).
+    Process.command("node")
+        .with_arguments([smoke.script])
+        .with_working_directory(Support.child(installed, smoke.root))
+        .with_timeout_ms(60_000)
+        .with_output_limit_bytes(8_388_608).
 
 smoke_commands(installed: String, pending: List[Smoke]): List[Command] ->
     case pending {
@@ -141,7 +136,7 @@ smoke_completions_hold(completions: List[BatchCompletion]): Bool ->
     }.
 
 run_smokes(installed: String, pending: List[Smoke]): Option[List[String]] ->
-    case Process.run_many(Process.batch(smoke_commands(installed, pending), 4)) {
+    case Process.batch(smoke_commands(installed, pending), 4).run_many() {
         Err(_reason) -> None;
         Ok(batch) ->
             if {

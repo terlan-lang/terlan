@@ -33,11 +33,9 @@ pub contracts_are_fresh(): Bool ->
 
 fixture_holds(generated: String, source: String, artifact: String): Bool ->
     let request =
-        Process.with_arguments(
-            Process.command("target/debug/terlc"),
-            ["interface", source, "--out-dir", generated],
-        );
-    case Process.run(request) {
+        Process.command("target/debug/terlc")
+            .with_arguments(["interface", source, "--out-dir", generated]);
+    case request.run() {
         Ok(output) -> output.status == 0 and artifact_matches(generated, artifact);
         _ -> false
     }.

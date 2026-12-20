@@ -225,27 +225,15 @@ pub report_holds(report: Json): Bool ->
 
 run_package_check(staged: String, compiler: String): Bool ->
     let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.without_environment(
-                    Process.with_working_directory(
-                        Process.with_arguments(
-                            Process.command("make"),
-                            [
-                                "--no-print-directory",
-                                "package-check",
-                                String.append("TERLC=", compiler),
-                            ],
-                        ),
-                        staged,
-                    ),
-                    ["RUSTFLAGS"],
-                ),
-                3_600_000,
-            ),
-            16_777_216,
-        );
-    case Process.run(command) {
+        Process.command("make")
+            .with_arguments(
+                ["--no-print-directory", "package-check", String.append("TERLC=", compiler)],
+            )
+            .with_working_directory(staged)
+            .without_environment(["RUSTFLAGS"])
+            .with_timeout_ms(3_600_000)
+            .with_output_limit_bytes(16_777_216);
+    case command.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> true;

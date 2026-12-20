@@ -253,7 +253,7 @@ run_batch_waves(
         _ ->
             let wave = take_batches(batches, worker_limit);
             let remaining = drop_batches(batches, worker_limit);
-            case Process.run_many(Process.batch(commands(worker_program, wave, 900_000), worker_limit)) {
+            case Process.batch(commands(worker_program, wave, 900_000), worker_limit).run_many() {
                 Err(reason) -> report_process_error(reason);
                 Ok(output) ->
                     if {

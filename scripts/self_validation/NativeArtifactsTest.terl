@@ -225,29 +225,21 @@ process_failure_text(output: std.system.Process.Output): String ->
     String.trim_end(String.append(output.stdout, output.stderr)).
 
 emit_command(compiler: String, root: String, source: String, output: String): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_environment(
-                Process.with_working_directory(
-                    Process.with_arguments(
-                        Process.command(compiler),
-                        [
-                            "--native-policy",
-                            "native_boundary_optional",
-                            "emit-native-metadata",
-                            source,
-                            "--out-dir",
-                            output,
-                        ],
-                    ),
-                    root,
-                ),
-                [Process.environment_entry("CARGO_TERM_COLOR", "never")],
-            ),
-            600_000,
-        ),
-        16_777_216,
-    ).
+    Process.command(compiler)
+        .with_arguments(
+            [
+                "--native-policy",
+                "native_boundary_optional",
+                "emit-native-metadata",
+                source,
+                "--out-dir",
+                output,
+            ],
+        )
+        .with_working_directory(root)
+        .with_environment([Process.environment_entry("CARGO_TERM_COLOR", "never")])
+        .with_timeout_ms(600_000)
+        .with_output_limit_bytes(16_777_216).
 
 rustc_command(
     rustc: String,
@@ -256,19 +248,11 @@ rustc_command(
     output: String,
     crate_name: String,
 ): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(
-                    Process.command(rustc),
-                    ["--crate-type", "lib", "--crate-name", crate_name, "-o", output, artifact],
-                ),
-                root,
-            ),
-            600_000,
-        ),
-        16_777_216,
-    ).
+    Process.command(rustc)
+        .with_arguments(["--crate-type", "lib", "--crate-name", crate_name, "-o", output, artifact])
+        .with_working_directory(root)
+        .with_timeout_ms(600_000)
+        .with_output_limit_bytes(16_777_216).
 
 pub validate(root: String, compiler: String, rustc: String): Bool ->
     let manifest = child(root, manifest_relative());
@@ -362,7 +346,7 @@ emit_source(
     output: String,
     diagnostics: List[String],
 ): Bool ->
-    case Process.run(emit_command(compiler, root, source.source, output)) {
+    case emit_command(compiler, root, source.source, output).run() {
         Err(reason) ->
             next_source(
                 root,
@@ -664,7 +648,7 @@ compile_artifact(
         _ -> let name = last_component(artifact);
         let crate_name = rust_crate_name(name);
         let rust_output = child(output, String.append(crate_name, ".rlib"));
-        case Process.run(rustc_command(rustc, root, artifact, rust_output, crate_name)) {
+        case rustc_command(rustc, root, artifact, rust_output, crate_name).run() {
             Err(reason) ->
                 continue_artifacts(
                     root,

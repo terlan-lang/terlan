@@ -211,19 +211,12 @@ reverse_strings_at(values: List[String], reversed: List[String]): List[String] -
     }.
 
 process_command(compiler: String, root: String, arguments: List[String]): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_environment(
-                Process.with_working_directory(
-                    Process.with_arguments(Process.command(compiler), arguments),
-                    root,
-                ),
-                [Process.environment_entry("CARGO_TERM_COLOR", "never")],
-            ),
-            600_000,
-        ),
-        16_777_216,
-    ).
+    Process.command(compiler)
+        .with_arguments(arguments)
+        .with_working_directory(root)
+        .with_environment([Process.environment_entry("CARGO_TERM_COLOR", "never")])
+        .with_timeout_ms(600_000)
+        .with_output_limit_bytes(16_777_216).
 
 print_output_failure(label: String, output: std.system.Process.Output): Bool ->
     let message =
@@ -452,7 +445,7 @@ emit_interfaces(
             interface_commands(compiler, root, output, standard, [], 0),
             interface_commands(compiler, root, output, properties, [], 0),
         );
-    case Process.run_many(Process.batch(commands, jobs)) {
+    case Process.batch(commands, jobs).run_many() {
         Ok(batch) ->
             if {
                 completions_hold(batch.completions) -> emit_native_interfaces(root, output, compiler, jobs, inventory);
@@ -534,7 +527,7 @@ emit_native_interfaces(
         [] -> finish_interfaces(output, source_count);
         _ ->
             let request = Process.batch(commands, jobs);
-            case Process.run_many(request) {
+            case request.run_many() {
                 Ok(batch) -> finish_native_batch(output, source_count, batch);
                 Err(reason) -> print_process_error("NativeBoundary metadata batch failed", reason)
             }

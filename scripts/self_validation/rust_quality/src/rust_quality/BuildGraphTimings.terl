@@ -142,23 +142,18 @@ stable_command(scenario: Scenario): String ->
     command_text(without_target(scenario.arguments, List[String]()), scenario.target).
 
 process_command(root: String, scenario: Scenario): Command ->
-    Process.with_output_limit_bytes(
-        Process.with_timeout_ms(
-            Process.with_working_directory(
-                Process.with_arguments(Process.command("cargo"), scenario.arguments),
-                root,
-            ),
-            900_000,
-        ),
-        8_388_608,
-    ).
+    Process.command("cargo")
+        .with_arguments(scenario.arguments)
+        .with_working_directory(root)
+        .with_timeout_ms(900_000)
+        .with_output_limit_bytes(8_388_608).
 
 restore_failure(path: String, reason: String): Measurement ->
     failure(String.concat(["cannot restore timestamps for ", path, ": ", reason])).
 
 execute_and_restore(root: String, scenario: Scenario, accessed: Int, modified: Int): Measurement ->
     let started = Clock.monotonic_time_ns();
-    let completed = Process.run(process_command(root, scenario));
+    let completed = process_command(root, scenario).run();
     let elapsed = (Clock.monotonic_time_ns() - started) / 1_000_000;
     let edited = child(root, scenario.edited);
     case File.set_timestamps(edited, accessed, modified) {

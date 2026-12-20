@@ -237,21 +237,13 @@ command_succeeds_with_environment(
     directory: String,
     environment: List[EnvironmentEntry],
 ): Bool ->
-    case Process.run(
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_environment(
-                    Process.with_working_directory(
-                        Process.with_arguments(Process.command(program), arguments),
-                        directory,
-                    ),
-                    environment,
-                ),
-                120_000,
-            ),
-            4_194_304,
-        ),
-    ) {
+    case Process.command(program)
+        .with_arguments(arguments)
+        .with_working_directory(directory)
+        .with_environment(environment)
+        .with_timeout_ms(120_000)
+        .with_output_limit_bytes(4_194_304)
+        .run() {
         Ok(output) -> output.status == 0;
         Err(_reason) -> false
     }.
@@ -293,23 +285,13 @@ cpp_include_environment(repository: String): IncludeEnvironment ->
         Some(value) -> IncludeEnvironment(valid = value != "", entries = List[EnvironmentEntry]());
         None ->
             let request =
-                Process.with_output_limit_bytes(
-                    Process.with_timeout_ms(
-                        Process.with_stdin(
-                            Process.with_working_directory(
-                                Process.with_arguments(
-                                    Process.command("g++"),
-                                    ["-E", "-x", "c++", "-v", "-"],
-                                ),
-                                repository,
-                            ),
-                            "",
-                        ),
-                        30_000,
-                    ),
-                    1_048_576,
-                );
-            case Process.run(request) {
+                Process.command("g++")
+                    .with_arguments(["-E", "-x", "c++", "-v", "-"])
+                    .with_working_directory(repository)
+                    .with_stdin("")
+                    .with_timeout_ms(30_000)
+                    .with_output_limit_bytes(1_048_576);
+            case request.run() {
                 Ok(output) ->
                     let paths = include_paths(String.split(output.stderr, "\n"), false, List[String]());
                     IncludeEnvironment(

@@ -54,20 +54,20 @@ capture(
     arguments: List[String],
 ): Option[Completion] ->
     let log = String.concat([session.directory, "/", name, ".activity.jsonl"]);
-    let command = Process.with_arguments(Process.command(program), arguments);
+    let command = Process.command(program).with_arguments(arguments);
     let configured =
-        Process.with_environment(
-            command,
-            [
-                Process.environment_entry("TERLAN_BUILD_ACTIVITY_LOG", log),
-                Process.environment_entry("TERLAN_BUILD_JOBS", "8"),
-            ],
-        );
-    let bounded = Process.with_timeout_ms(configured, 1_200_000);
-    let limited = Process.with_output_limit_bytes(bounded, 8_388_608);
+        command
+            .with_environment(
+                [
+                    Process.environment_entry("TERLAN_BUILD_ACTIVITY_LOG", log),
+                    Process.environment_entry("TERLAN_BUILD_JOBS", "8"),
+                ],
+            );
+    let bounded = configured.with_timeout_ms(1_200_000);
+    let limited = bounded.with_output_limit_bytes(8_388_608);
     let started_unix = unix_time_ns();
     let started = monotonic_time_ns();
-    let result = Process.run(limited);
+    let result = limited.run();
     let elapsed = monotonic_time_ns() - started;
     let row = Json.object();
     let _name = row.put("name", Json.string(name));

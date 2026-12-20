@@ -161,11 +161,44 @@ pub missing_or_malformed_peer_report_cannot_pass(): Bool ->
     } else {
         _ -> false
     };
-    let missing = not Gate.schema_completion(directory, "expected", ["one"]);
+    let missing_peer_inputs = not Gate.schema_case(directory, directory);
+    let missing = not Gate.contract_completion(directory, "expected", ["one"], ["wire"]);
     let written = File.write_text(String.append(directory, "/contract-evidence.json"), "truncated{") == Ok(Unit);
-    let malformed = not Gate.schema_completion(directory, "expected", ["one"]);
+    let malformed = not Gate.contract_completion(directory, "expected", ["one"], ["wire"]);
+    let report =
+        peer("[{\"case_id\":\"one\",\"status\":\"passed\"}]", "expected")
+            .put("wire_case_count", Json.int(1))
+            .put("wire_cases", json("[{\"case_id\":\"wire\",\"status\":\"passed\"}]"));
+    let accepted =
+        File.write_text(directory + "/contract-evidence.json", Json.to_string(report)) == Ok(Unit)
+            and Gate.contract_completion(directory, "expected", ["one"], ["wire"])
+            and not Gate.contract_completion(directory, "stale", ["one"], ["wire"])
+            and not Gate.contract_completion(directory, "expected", ["one"], ["other"]);
     let cleaned = Directory.remove_all(directory) == Ok(Unit);
-    missing and written and malformed and cleaned.
+    missing_peer_inputs and missing and written and malformed and accepted and cleaned.
+
+incomplete_harness(root: String): Bool ->
+    let directory = root + "/scripts/llm_native/src/llm_native";
+    let source = "module llm_native.GateTest.\n\n@test\npub only_one(): Bool -> true.\n";
+    when {
+        Ok(Unit) <- Directory.create_all(directory);
+        Ok(Unit) <- File.write_text(directory + "/GateTest.terl", source);
+        false <- Gate.harness_case(compiler(), root, root);
+        Ok(report) <- File.read_text(root + "/harness-test-results.json")
+    } else {
+        _ -> false
+    };
+    Evidence.test_report(json(report), ["only_one"]).
+
+@test
+pub incomplete_child_suite_cannot_satisfy_harness(): Bool ->
+    when {
+        Ok(root) <- Directory.create_temporary("terlan-incomplete-suite-")
+    } else {
+        _ -> false
+    };
+    let rejected = incomplete_harness(root);
+    Directory.remove_all(root) == Ok(Unit) and rejected.
 
 @test
 pub subprocess_timeout_and_output_limit_fail(): Bool ->

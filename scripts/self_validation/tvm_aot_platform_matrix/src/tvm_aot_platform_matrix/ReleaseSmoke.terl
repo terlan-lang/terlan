@@ -162,7 +162,7 @@ pub run_output(working_directory: String, program: String, arguments: List[Strin
             .with_working_directory(working_directory)
             .with_timeout_ms(300_000)
             .with_output_limit_bytes(8_388_608);
-    case Process.run(command) {
+    case command.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);

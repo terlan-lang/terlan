@@ -50,16 +50,10 @@ pub capture_configured(
     environment: List[Process.EnvironmentEntry],
     output_limit: Int,
 ): Json ->
-    let command = Process.with_arguments(Process.command(compiler), arguments);
-    let configured = Process.with_environment(command, environment);
+    let command = Process.command(compiler).with_arguments(arguments);
+    let configured = command.with_environment(environment);
     let started = Clock.monotonic_time_ns();
-    let completed =
-        Process.run(
-            Process.with_output_limit_bytes(
-                Process.with_timeout_ms(configured, timeout_ms),
-                output_limit,
-            ),
-        );
+    let completed = configured.with_timeout_ms(timeout_ms).with_output_limit_bytes(output_limit).run();
     let row =
         Json.object()
             .put("case_id", Json.string(name))

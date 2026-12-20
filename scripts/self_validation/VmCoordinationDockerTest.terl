@@ -246,9 +246,7 @@ docker_daemon_available(): Bool ->
     command_succeeds("docker", ["info", "--format", "{{.ServerVersion}}"]).
 
 command_succeeds(program: String, arguments: List[String]): Bool ->
-    case Process.run(
-        Process.with_timeout_ms(Process.with_arguments(Process.command(program), arguments), 30_000),
-    ) {
+    case Process.command(program).with_arguments(arguments).with_timeout_ms(30_000).run() {
         Ok(output) -> output.status == 0;
         _ -> false
     }.

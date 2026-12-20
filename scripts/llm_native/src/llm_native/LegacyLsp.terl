@@ -108,13 +108,9 @@ pub run(binary: String, directory: String): Json ->
             Process.exchange(operations, 3),
             Process.exchange(notification("exit", Json.null()), 0),
         ];
-    let command =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(Process.command(binary), 30_000),
-            2_097_152,
-        );
+    let command = Process.command(binary).with_timeout_ms(30_000).with_output_limit_bytes(2_097_152);
     let started = Clock.monotonic_time_ns();
-    let execution = Process.run_length_framed(Process.length_framed(command, exchanges, "Content-Length"));
+    let execution = command.length_framed(exchanges, "Content-Length").run_length_framed();
     let _elapsed = result.put("wall_time_ns", Json.int(Clock.monotonic_time_ns() - started));
     let _binary = result.put("binary_digest", Json.string(binary_digest));
     let _source = result.put("source_digest", Json.string(Hash.sha256(source)));

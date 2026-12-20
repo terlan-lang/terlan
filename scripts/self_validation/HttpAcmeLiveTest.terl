@@ -142,20 +142,12 @@ run_live_in(root: String, work: String, domain: String, email: String, timeout_m
         not valid_port(port) -> false;
         not write_package(work, domain, email) -> false;
         _ -> let command =
-            Process.with_output_limit_bytes(
-                Process.with_timeout_ms(
-                    Process.with_working_directory(
-                        Process.with_arguments(
-                            Process.command(compiler),
-                            ["serve", web, "--host", host, "--port", port],
-                        ),
-                        work,
-                    ),
-                    timeout_ms,
-                ),
-                1_048_576,
-            );
-        case Process.run(command) {
+            Process.command(compiler)
+                .with_arguments(["serve", web, "--host", host, "--port", port])
+                .with_working_directory(work)
+                .with_timeout_ms(timeout_ms)
+                .with_output_limit_bytes(1_048_576);
+        case command.run() {
             Ok(_) -> inspect_cache(work, cache);
             Err(_) -> inspect_cache(work, cache)
         }

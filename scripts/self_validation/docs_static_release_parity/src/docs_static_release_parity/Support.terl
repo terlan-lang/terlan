@@ -529,20 +529,13 @@ pub command_output(
     installed: String,
 ): Option[String] ->
     let request =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_environment(
-                    Process.with_working_directory(
-                        Process.with_arguments(Process.command(compiler), arguments),
-                        cwd,
-                    ),
-                    [Process.environment_entry("PATH", process_path(installed))],
-                ),
-                60_000,
-            ),
-            8_388_608,
-        );
-    case Process.run(request) {
+        Process.command(compiler)
+            .with_arguments(arguments)
+            .with_working_directory(cwd)
+            .with_environment([Process.environment_entry("PATH", process_path(installed))])
+            .with_timeout_ms(60_000)
+            .with_output_limit_bytes(8_388_608);
+    case request.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);

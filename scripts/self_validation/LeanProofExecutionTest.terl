@@ -65,7 +65,7 @@ proof_output_holds(output: Output): Bool ->
 proof_holds(root: String, proof_path: String): Bool ->
     if {
         not proof_path_is_safe(proof_path) -> false;
-        _ -> case Process.run(proof_command(root, proof_path)) {
+        _ -> case proof_command(root, proof_path).run() {
             Ok(output) -> proof_output_holds(output);
             Err(reason) ->
                 report_failure(

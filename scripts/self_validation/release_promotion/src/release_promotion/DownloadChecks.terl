@@ -118,32 +118,30 @@ prepare(root: String): Bool ->
                 "#!/usr/bin/env bash\nset -eu\nif [ \"$1\" = -xzf ]; then echo extract >> \"$DOWNLOAD_FIXTURE/calls\"; fi\nexec /usr/bin/tar \"$@\"\n",
             );
         Ok(chmod) <-
-            Process.run(
-                Process.command("chmod")
-                    .with_arguments(
-                        [
-                            "+x",
-                            child(root, "bin/git"),
-                            child(root, "bin/gh"),
-                            child(root, "bin/make"),
-                            child(root, "bin/tar"),
-                            child(root, "target/validation-tools/terlan-test-orchestrator"),
-                        ],
-                    ),
-            );
+            Process.command("chmod")
+                .with_arguments(
+                    [
+                        "+x",
+                        child(root, "bin/git"),
+                        child(root, "bin/gh"),
+                        child(root, "bin/make"),
+                        child(root, "bin/tar"),
+                        child(root, "target/validation-tools/terlan-test-orchestrator"),
+                    ],
+                )
+                .run();
         Ok(tar) <-
-            Process.run(
-                Process.command("/usr/bin/tar")
-                    .with_arguments(
-                        [
-                            "-czf",
-                            child(root, "archives/terlc-linux-x86_64.tar.gz"),
-                            "-C",
-                            child(root, "payload"),
-                            ".",
-                        ],
-                    ),
-            );
+            Process.command("/usr/bin/tar")
+                .with_arguments(
+                    [
+                        "-czf",
+                        child(root, "archives/terlc-linux-x86_64.tar.gz"),
+                        "-C",
+                        child(root, "payload"),
+                        ".",
+                    ],
+                )
+                .run();
         Ok(digest) <- Hash.sha256_file(child(root, "archives/terlc-linux-x86_64.tar.gz"));
         Ok(_checksum) <-
             File.write_text(
@@ -170,19 +168,18 @@ run(root: String, mode: String, expected_status: Int, expected_calls: String): B
         Ok(_reset) <- File.write_text(child(root, "calls"), "");
         Some(path) <- Environment.get("PATH");
         Ok(output) <-
-            Process.run(
-                command
-                    .with_environment(
-                        [
-                            Process.environment_entry(
-                                "PATH",
-                                String.concat([child(root, "bin"), ":", path]),
-                            ),
-                            Process.environment_entry("DOWNLOAD_FIXTURE", root),
-                            Process.environment_entry("DOWNLOAD_MODE", mode),
-                        ],
-                    ),
-            );
+            command
+                .with_environment(
+                    [
+                        Process.environment_entry(
+                            "PATH",
+                            String.concat([child(root, "bin"), ":", path]),
+                        ),
+                        Process.environment_entry("DOWNLOAD_FIXTURE", root),
+                        Process.environment_entry("DOWNLOAD_MODE", mode),
+                    ],
+                )
+                .run();
         Ok(calls) <- File.read_text(child(root, "calls"))
     } else {
         _ -> false

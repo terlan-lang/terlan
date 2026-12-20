@@ -16,7 +16,7 @@ lines(text: String): List[String] ->
     }.
 
 git_paths(arguments: List[String]): Option[List[String]] ->
-    case Process.run(Process.with_arguments(Process.command("git"), arguments)) {
+    case Process.command("git").with_arguments(arguments).run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(lines(output.stdout));
@@ -55,30 +55,20 @@ check_commands(
             let _lint =
                 commands
                     .push(
-                        Process.with_output_limit_bytes(
-                            Process.with_timeout_ms(
-                                Process.with_arguments(
-                                    Process.command(compiler),
-                                    ["lint", "--only", "TL0009", "--only", "TL0010"].concat(batch),
-                                ),
-                                FormattingTools.timeout_ms(),
-                            ),
-                            FormattingTools.output_limit_bytes(),
-                        ),
+                        Process.command(compiler)
+                            .with_arguments(
+                                ["lint", "--only", "TL0009", "--only", "TL0010"].concat(batch),
+                            )
+                            .with_timeout_ms(FormattingTools.timeout_ms())
+                            .with_output_limit_bytes(FormattingTools.output_limit_bytes()),
                     );
             let _format =
                 commands
                     .push(
-                        Process.with_output_limit_bytes(
-                            Process.with_timeout_ms(
-                                Process.with_arguments(
-                                    Process.command(compiler),
-                                    ["fmt", "--check"].concat(batch),
-                                ),
-                                FormattingTools.timeout_ms(),
-                            ),
-                            FormattingTools.output_limit_bytes(),
-                        ),
+                        Process.command(compiler)
+                            .with_arguments(["fmt", "--check"].concat(batch))
+                            .with_timeout_ms(FormattingTools.timeout_ms())
+                            .with_output_limit_bytes(FormattingTools.output_limit_bytes()),
                     );
             check_commands(compiler, remaining, commands)
     }.
@@ -109,7 +99,7 @@ completions_valid(completions: List[BatchCompletion]): Bool ->
 
 check_batches(compiler: String, paths: List[String]): Bool ->
     let commands = check_commands(compiler, paths, []);
-    case Process.run_many(Process.batch(commands, 8)) {
+    case Process.batch(commands, 8).run_many() {
         Ok(output) -> completions_valid(output.completions);
         Err(reason) ->
             let _printed = eprintln(reason.message);

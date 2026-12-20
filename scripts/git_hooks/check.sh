@@ -978,9 +978,16 @@ run_release_contract_lane() {
   make --no-print-directory vm-release-install-validation-check \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     "TERLAN_QUALITY=$quality_path"
+  local matrix=scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix
   "$terlc" test \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl \
-    scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/InstalledReleaseTest.terl
+    "$matrix/ReleaseCleanupTest.terl" \
+    "$matrix/InstalledReleaseTest.terl" \
+    "$matrix/LinuxCompatibilityTest.terl" \
+    --coverage \
+    --coverage-source "$matrix/ReleaseCleanup.terl" \
+    --coverage-source "$matrix/InstalledRelease.terl" \
+    --coverage-source "$matrix/LinuxCompatibility.terl" \
+    --coverage-threshold 100
 }
 
 run_template_contract_lane() {

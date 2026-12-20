@@ -34,7 +34,7 @@ run_installer(
             .with_environment(environment)
             .with_timeout_ms(300_000)
             .with_output_limit_bytes(8_388_608);
-    case Process.run(command) {
+    case command.run() {
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
@@ -199,7 +199,7 @@ raw_installer(
             )
             .with_timeout_ms(300_000)
             .with_output_limit_bytes(8_388_608);
-    case Process.run(command) {
+    case command.run() {
         Ok(output) -> Some(output);
         Err(error) ->
             let _failed = failure("process", error.message);

@@ -335,15 +335,12 @@ append_fields(left: List[CheckedField], right: List[CheckedField]): List[Checked
 
 compiler_field(root: String, compiler: String, version: String): CheckedField ->
     let request =
-        Process.with_output_limit_bytes(
-            Process.with_timeout_ms(
-                Process.with_arguments(Process.command(compiler), ["--version"]),
-                10_000,
-            ),
-            65_536,
-        );
+        Process.command(compiler)
+            .with_arguments(["--version"])
+            .with_timeout_ms(10_000)
+            .with_output_limit_bytes(65_536);
     let observed =
-        case Process.run(request) {
+        case request.run() {
             Ok(output) ->
                 if {
                     output.status == 0 -> String.trim(output.stdout);

@@ -483,6 +483,17 @@ fn intrinsic_or_args(
         return Ok(core_primitive_expr(intrinsic, args, span));
     }
 
+    core_runtime_intrinsic_or_args(module, function, args, span)
+}
+
+/// Qualified calls and checked receivers share the same capability, result
+/// type and effects. A receiver's primitive dispatch is already decided.
+pub(super) fn core_runtime_intrinsic_or_args(
+    module: &str,
+    function: &str,
+    args: Vec<CoreExpr>,
+    span: Span,
+) -> Result<CoreExpr, Vec<CoreExpr>> {
     let Some(capability) = core_runtime_capability(module, function, args.len()) else {
         return Err(args);
     };

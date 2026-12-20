@@ -62,17 +62,16 @@ pub isolated_owner_preserves_cargo_resource_controls(): Bool ->
             "set -eu; while [ \"$#\" -gt 0 ]; do key=$1; expected=$2; shift 2; actual=$(printenv \"$key\") || exit 1; test \"$actual\" = \"$expected\" || exit 1; done",
             "owner-resource-controls",
         ];
-    case Process.run(
-        Process.command("/usr/bin/env")
-            .with_arguments(
-                ["-i" | PreparationOwner.environment_arguments(
+    case Process.command("/usr/bin/env")
+        .with_arguments(
+            ["-i" | PreparationOwner.environment_arguments(
     entries,
     List.concat(command, expected_arguments(controls())),
 )],
-            )
-            .with_timeout_ms(30_000)
-            .with_output_limit_bytes(4_096),
-    ) {
+        )
+        .with_timeout_ms(30_000)
+        .with_output_limit_bytes(4_096)
+        .run() {
         Err(_) -> false;
         Ok(output) -> output.status == 0
     }.
