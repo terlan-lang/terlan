@@ -588,6 +588,9 @@ pub(in crate::commands::build) fn copy_bundled_vm_runtime(
 
 /// Resolves the VM runtime paired with this compiler.
 pub(in crate::commands::build) fn terlan_vm_runner_source_path() -> Result<PathBuf, String> {
+    if let Some(runner) = crate::command_tools::package_runner() {
+        return runner.map_err(|error| error.to_string());
+    }
     paired_vm_runtime_path("TERLAN_VM_RUNNER", terlan_vm_runner_name())
 }
 

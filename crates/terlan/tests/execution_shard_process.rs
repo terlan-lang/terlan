@@ -340,3 +340,108 @@ fn response_markers_in_an_image_path_preserve_the_original_diagnostic() {
     assert!(!diagnostic.contains("lifecycle_phase="), "{diagnostic}");
     assert!(result.stdout.is_empty());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn native_test_keeps_its_generation_across_toolchain_publication() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    fn script(path: &Path, body: &str) {
+        fs::write(path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    for explicit in [false, true] {
+        let compiler = Path::new(env!("CARGO_BIN_EXE_terlc"));
+        let dir = tempfile::tempdir_in(compiler.parent().unwrap()).unwrap();
+        let root = dir.path();
+        let bin = root.join("bin");
+        fs::create_dir(&bin).unwrap();
+        fs::hard_link(compiler, bin.join("terlc")).unwrap();
+        script(
+            &bin.join("terlan-vm"),
+            r#"
+"$(dirname "$0")/terlan-native-worker"
+exec "$REAL_VM" "$@""#,
+        );
+        script(
+            &bin.join("terlan-native-worker"),
+            r#"echo original >> "$ROOT/workers""#,
+        );
+        // Link is a deterministic barrier between tool selection and shard launch.
+        // Remove all the old names before the first image becomes executable.
+        script(
+            &bin.join("linker"),
+            r#"
+echo "$0" >> "$ROOT/links"
+if mkdir "$ROOT/switched" 2>/dev/null; then
+    for name in terlc terlan-vm terlan-native-worker linker; do
+        mv "$ROOT/next-$name" "$ROOT/bin/$name"
+    done
+fi
+exec ld "$@""#,
+        );
+        for name in ["terlc", "terlan-vm", "terlan-native-worker", "linker"] {
+            script(&root.join(format!("next-{name}")), "exit 96");
+        }
+        fs::write(
+            root.join("RotationTest.terl"),
+            r#"module probe.RotationTest.
+@test
+pub runs_after_publication(): Bool -> [41, 42].length() == 2.
+"#,
+        )
+        .unwrap();
+        let mut command = Command::new(bin.join("terlc"));
+        command
+            .current_dir(root)
+            .env("ROOT", root)
+            .env("REAL_VM", env!("CARGO_BIN_EXE_terlan-vm"))
+            .env("TERLAN_CACHE_DIR", root.join("cache"))
+            .env("TERLAN_TEST_FORCE_RERUN", "1")
+            .env("TERLAN_NATIVE_LINKER", bin.join("linker"))
+            .env_remove("TERLAN_VM_RUNNER")
+            .env_remove("TERLAN_NATIVE_WORKER");
+        if explicit {
+            command
+                .env("TERLAN_VM_RUNNER", bin.join("terlan-vm"))
+                .env("TERLAN_NATIVE_WORKER", bin.join("terlan-native-worker"));
+        }
+        let result = command
+            .args([
+                "test",
+                "RotationTest.terl",
+                "--coverage",
+                "--coverage-threshold",
+                "100",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "explicit={explicit}\n{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(fs::read_to_string(root.join("workers"))
+            .unwrap()
+            .contains("original"));
+        let links = fs::read_to_string(root.join("links")).unwrap();
+        for link in links.lines() {
+            assert!(
+                !Path::new(link).exists(),
+                "linker generation leaked: {link}"
+            );
+        }
+        assert_eq!(
+            Command::new(bin.join("terlc"))
+                .arg("version")
+                .status()
+                .unwrap()
+                .code(),
+            Some(96)
+        );
+    }
+}

@@ -635,20 +635,15 @@ fn find_native_image_for_source(out_dir: &Path, source_path: &Path) -> Result<Pa
 
 /// Resolves the `terlan-vm` runner beside the current executable.
 fn terlan_vm_runner_path() -> Result<PathBuf, String> {
+    if let Some(runner) = crate::command_tools::runner() {
+        return runner.map_err(|error| error.to_string());
+    }
     if let Some(path) = std::env::var_os("TERLAN_VM_RUNNER") {
         return Ok(PathBuf::from(path));
     }
     let current =
         std::env::current_exe().map_err(|err| format!("failed to resolve current terlc: {err}"))?;
-    let runner_name = if cfg!(windows) {
-        "terlan-vm.exe"
-    } else {
-        "terlan-vm"
-    };
-    Ok(current.parent().map_or_else(
-        || PathBuf::from(runner_name),
-        |parent| parent.join(runner_name),
-    ))
+    Ok(current.with_file_name(format!("terlan-vm{}", std::env::consts::EXE_SUFFIX)))
 }
 
 /// Loads the package executable path from build metadata.

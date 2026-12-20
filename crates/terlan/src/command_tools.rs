@@ -1,0 +1,203 @@
+//! Capture native command inputs once. Publishing a new toolchain by rename
+//! must only affect commands admitted after publication.
+
+use std::env;
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock, Weak};
+use tempfile::TempDir;
+
+static ACTIVE: OnceLock<Weak<Generation>> = OnceLock::new();
+
+/// Only the CLI owns a generation. Library clients and standalone VMs keep
+/// their own discovery rules. A weak reference lets the command reclaim all
+/// private names after the last shard has exited.
+pub(crate) struct Generation {
+    runner: Program,
+    package_runner: Option<Program>,
+    worker: Program,
+    linker: OnceLock<Result<(Program, bool), String>>,
+}
+
+struct Program {
+    executable: Tool,
+    sibling: Option<Tool>,
+    directory: OnceLock<io::Result<TempDir>>,
+}
+
+struct Tool {
+    path: PathBuf,
+    file: io::Result<File>,
+}
+
+impl Tool {
+    fn open(path: PathBuf) -> Self {
+        let path = path.canonicalize().unwrap_or(path);
+        let file = if path.is_file() {
+            File::open(&path)
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "expected a regular file",
+            ))
+        };
+        Self { path, file }
+    }
+
+    fn publish(&self, destination: &Path) -> io::Result<()> {
+        let mut file = self.file.as_ref().map_err(|error| {
+            io::Error::new(error.kind(), format!("{}: {error}", self.path.display()))
+        })?;
+        let original = file.metadata()?;
+        // Cargo publishes by replacing names. Keep a private link only if
+        // it names the admitted inode. Cross-device and replaced inputs
+        // are copied from the original open handle, never from a fresh lookup.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if fs::hard_link(&self.path, destination).is_ok() {
+                let linked = destination.symlink_metadata()?;
+                if linked.dev() == original.dev() && linked.ino() == original.ino() {
+                    return Ok(());
+                }
+                fs::remove_file(destination)?;
+            }
+        }
+        let mut output = File::create_new(destination)?;
+        if io::copy(&mut file, &mut output)? != original.len() {
+            return Err(io::Error::other("tool changed during publication"));
+        }
+        output.set_permissions(original.permissions())
+    }
+}
+
+/// Preserve the existing search bounds. Packaging also checks the parent
+/// of the bin directory, serve checks at most three ancestor directories.
+fn companion(compiler: &Path, name: &str, levels: usize) -> PathBuf {
+    let name = binary(name);
+    compiler
+        .ancestors()
+        .skip(1)
+        .take(levels)
+        .map(|dir| dir.join(&name))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| compiler.with_file_name(name))
+}
+
+fn binary(name: &str) -> String {
+    format!("{name}{}", env::consts::EXE_SUFFIX)
+}
+
+impl Program {
+    fn open(path: PathBuf) -> Self {
+        Self {
+            executable: Tool::open(path),
+            sibling: None,
+            directory: OnceLock::new(),
+        }
+    }
+
+    fn path(&self) -> io::Result<PathBuf> {
+        let name = self
+            .executable
+            .path
+            .file_name()
+            .ok_or_else(|| io::Error::other("missing tool name"))?;
+        let directory = self
+            .directory
+            .get_or_init(|| {
+                let directory = tempfile::Builder::new()
+                    .prefix("terlan-command-")
+                    .tempdir()?;
+                self.executable.publish(&directory.path().join(name))?;
+                if let Some(worker) = &self.sibling {
+                    worker.publish(&directory.path().join(binary("terlan-native-worker")))?;
+                }
+                Ok(directory)
+            })
+            .as_ref()
+            .map_err(|error| io::Error::new(error.kind(), error.to_string()))?;
+        Ok(directory.path().join(name))
+    }
+}
+
+fn open_linker() -> Result<(Program, bool), String> {
+    crate::commands::build::vm_artifact::native_image::linker::selected_linker()
+        .map(|(path, bundled)| (Program::open(path), bundled))
+}
+
+pub(crate) fn capture() -> io::Result<Arc<Generation>> {
+    let compiler = env::current_exe()?;
+    let mut runner = Program::open(
+        env::var_os("TERLAN_VM_RUNNER")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| compiler.with_file_name(binary("terlan-vm"))),
+    );
+    // The VM only grants authority to its own sibling. A configured serve
+    // worker must never take that sibling's place.
+    let sibling = runner
+        .executable
+        .path
+        .with_file_name(binary("terlan-native-worker"));
+    if sibling.is_file() {
+        runner.sibling = Some(Tool::open(sibling));
+    }
+    let package_runner =
+        if env::var_os("TERLAN_VM_RUNNER").is_none() && runner.executable.file.is_err() {
+            Some(Program::open(companion(&compiler, "terlan-vm", 2)))
+        } else {
+            None
+        };
+    let worker = Program::open(
+        env::var_os("TERLAN_NATIVE_WORKER")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| companion(&compiler, "terlan-native-worker", 3)),
+    );
+    // Discovering the bundled Windows linker runs rustc. Do not start a
+    // subprocess for commands which never link an image.
+    let linker = OnceLock::new();
+    if !cfg!(windows) || env::var_os("TERLAN_NATIVE_LINKER").is_some() {
+        let _ = linker.get_or_init(open_linker);
+    }
+    let generation = Arc::new(Generation {
+        runner,
+        package_runner,
+        worker,
+        linker,
+    });
+    ACTIVE
+        .set(Arc::downgrade(&generation))
+        .map_err(|_| io::Error::other("toolchain already captured"))?;
+    Ok(generation)
+}
+
+pub(crate) fn runner() -> Option<io::Result<PathBuf>> {
+    Some(ACTIVE.get()?.upgrade()?.runner.path())
+}
+
+pub(crate) fn package_runner() -> Option<io::Result<PathBuf>> {
+    let generation = ACTIVE.get()?.upgrade()?;
+    Some(
+        generation
+            .package_runner
+            .as_ref()
+            .unwrap_or(&generation.runner)
+            .path(),
+    )
+}
+
+pub(crate) fn worker() -> Option<io::Result<PathBuf>> {
+    Some(ACTIVE.get()?.upgrade()?.worker.path())
+}
+
+pub(crate) fn linker() -> Option<Result<(PathBuf, bool), String>> {
+    let generation = ACTIVE.get()?.upgrade()?;
+    Some(match generation.linker.get_or_init(open_linker) {
+        Ok((linker, bundled)) => linker
+            .path()
+            .map(|path| (path, *bundled))
+            .map_err(|error| format!("error[tvm.cache.linker_identity]: {error}")),
+        Err(error) => Err(error.clone()),
+    })
+}

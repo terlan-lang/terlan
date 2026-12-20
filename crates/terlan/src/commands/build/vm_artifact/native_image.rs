@@ -1,7 +1,7 @@
 //! Compiler-owned native image construction independent from JSON artifacts.
 
 #[path = "native_image/linker.rs"]
-mod linker;
+pub(crate) mod linker;
 use linker::*;
 #[path = "native_image/ir_reuse.rs"]
 mod ir_reuse;

@@ -498,6 +498,10 @@ pub(in crate::commands::serve::handler_cache) fn capability_worker_policy(
 /// Resolves the configured worker, the running application’s pinned worker, or an installed sibling.
 pub(in crate::commands::serve::handler_cache) fn capability_worker_path() -> std::io::Result<PathBuf>
 {
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    if let Some(worker) = crate::command_tools::worker() {
+        return worker;
+    }
     if let Some(path) = std::env::var_os("TERLAN_NATIVE_WORKER") {
         let path = PathBuf::from(path);
         if path.is_file() {

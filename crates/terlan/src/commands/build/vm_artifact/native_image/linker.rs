@@ -86,6 +86,22 @@ pub(super) fn link_native_image(
     Ok(())
 }
 
+pub(crate) fn selected_linker() -> Result<(PathBuf, bool), String> {
+    let (program, bundled_windows_linker) =
+        if let Some(linker) = std::env::var_os("TERLAN_NATIVE_LINKER") {
+            (linker, false)
+        } else {
+            default_native_linker().map_err(build_error_message)?
+        };
+    let resolved = resolve_linker_program(&program).ok_or_else(|| {
+        format!(
+            "error[tvm.cache.linker_identity]: cannot resolve native linker `{}`",
+            Path::new(&program).display()
+        )
+    })?;
+    Ok((resolved, bundled_windows_linker))
+}
+
 /// Resolves and fingerprints the exact linker admitted by this compiler process.
 ///
 /// A linker override is a code-generation input: accepting an image produced by
@@ -94,19 +110,8 @@ pub(super) fn link_native_image(
 pub(super) fn native_linker_policy() -> Result<&'static NativeLinkerPolicy, BuildOneError> {
     NATIVE_LINKER_POLICY
         .get_or_init(|| {
-            let (program, bundled_windows_linker) =
-                if let Some(linker) = std::env::var_os("TERLAN_NATIVE_LINKER") {
-                    (linker, false)
-                } else {
-                    let (linker, bundled) = default_native_linker().map_err(build_error_message)?;
-                    (linker, bundled)
-                };
-            let resolved = resolve_linker_program(&program).ok_or_else(|| {
-                format!(
-                    "error[tvm.cache.linker_identity]: cannot resolve native linker `{}`",
-                    Path::new(&program).display()
-                )
-            })?;
+            let (resolved, bundled_windows_linker) =
+                crate::command_tools::linker().unwrap_or_else(selected_linker)?;
             let bytes = fs::read(&resolved).map_err(|error| {
                 format!(
                     "error[tvm.cache.linker_identity]: cannot read native linker `{}`: {error}",

@@ -168,6 +168,8 @@ use validation::target_profile::TargetProfile;
 mod cli_dispatch;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod cli_usage;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+mod command_tools;
 mod commands;
 #[cfg(any(
     test,
@@ -374,7 +376,7 @@ fn print_usage() {
 /// - Drops the executable path and delegates all CLI behavior to `run_cli`.
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub fn run_cli_from_env() -> ExitCode {
-    let args = std::env::args().skip(1).collect();
+    let args: Vec<_> = std::env::args().skip(1).collect();
     let serve_runtime_only = std::env::var_os("TERLAN_SERVE_RUNTIME_ONLY").is_some();
     if serve_runtime_only {
         if let Err(message) = runtime::vm::persistent_shard_control::mark_current_process_owner() {
@@ -382,6 +384,17 @@ pub fn run_cli_from_env() -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    let _tools = if serve_runtime_only || is_help_request(&args) || is_version_request(&args) {
+        None
+    } else {
+        match command_tools::capture() {
+            Ok(tools) => Some(tools),
+            Err(error) => {
+                eprintln!("error[toolchain.capture]: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    };
     let command_stack_bytes = if serve_runtime_only {
         2 * 1024 * 1024
     } else {

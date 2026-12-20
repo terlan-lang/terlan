@@ -532,11 +532,17 @@ fn terminate_with_memory_fault() -> ! {
 }
 
 fn execution_shard_executable() -> VmRuntimeResult<PathBuf> {
-    if let Some(configured) = std::env::var_os("TERLAN_VM_RUNNER") {
-        let configured = PathBuf::from(configured);
-        if !configured.is_absolute() {
-            return Err("error[execution_shard.launch]: TERLAN_VM_RUNNER must be absolute".into());
-        }
+    let configured = std::env::var_os("TERLAN_VM_RUNNER").map(PathBuf::from);
+    if configured.as_ref().is_some_and(|path| !path.is_absolute()) {
+        return Err("error[execution_shard.launch]: TERLAN_VM_RUNNER must be absolute".into());
+    }
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    if let Some(runner) = crate::command_tools::runner() {
+        return runner.map_err(|error| {
+            VmRuntimeError::sourced("execution_shard.launch", "pinned runner", error)
+        });
+    }
+    if let Some(configured) = configured {
         return Ok(configured);
     }
     let current = std::env::current_exe().map_err(|error| {
