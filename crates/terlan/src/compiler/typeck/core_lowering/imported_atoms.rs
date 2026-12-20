@@ -10,13 +10,8 @@ mod tests;
 pub(super) fn canonicalize(
     module: &mut SyntaxModuleOutput,
     resolved: &ResolvedModule,
-    imported_aliases: &HashMap<String, TypeAlias>,
+    aliases: &HashMap<String, TypeAlias>,
 ) {
-    let mut aliases = imported_aliases.clone();
-    aliases.extend(collect_qualified_syntax_type_aliases(
-        module,
-        &imported_type_names(resolved),
-    ));
     let mut atoms = resolved
         .imported_types
         .iter()
@@ -25,7 +20,7 @@ pub(super) fn canonicalize(
             if alias.is_opaque || !alias.params.is_empty() {
                 return None;
             }
-            let Type::LiteralAtom(mut atom) = expand_type_aliases(&alias.body, &aliases) else {
+            let Type::LiteralAtom(mut atom) = expand_type_aliases(&alias.body, aliases) else {
                 return None;
             };
             if imported.source_name == "Unit" && atom == "unit" {
@@ -34,7 +29,7 @@ pub(super) fn canonicalize(
             Some((local.clone(), atom))
         })
         .collect::<HashMap<_, _>>();
-    for (local, alias) in &aliases {
+    for (local, alias) in aliases {
         if local.contains('.')
             || alias.is_opaque
             || !alias.params.is_empty()
@@ -42,7 +37,7 @@ pub(super) fn canonicalize(
         {
             continue;
         }
-        if let Type::LiteralAtom(atom) = expand_type_aliases(&alias.body, &aliases) {
+        if let Type::LiteralAtom(atom) = expand_type_aliases(&alias.body, aliases) {
             atoms.insert(
                 local.clone(),
                 if atom == "unit" { "Unit".into() } else { atom },

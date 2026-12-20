@@ -862,9 +862,11 @@ fn infer(
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
-        CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Atom(_) => Some(CoreType::Atom),
-        CoreExpr::Var(name) => variables.get(name).cloned(),
+        CoreExpr::Atom(value) => Some(CoreType::builtin_atom(value).unwrap_or(CoreType::Atom)),
+        CoreExpr::Var(name) => variables
+            .get(name)
+            .cloned()
+            .or_else(|| CoreType::implicit_value(name)),
         CoreExpr::Intrinsic(call) => Some(call.return_type.clone()),
         CoreExpr::Call { function, args, .. } => {
             signature(signatures, module, function, args.len()).map(|signature| signature.1.clone())

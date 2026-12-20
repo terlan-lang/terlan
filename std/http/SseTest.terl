@@ -23,15 +23,12 @@ pub queued_response(): Response ->
 pub bounded_endpoint(): Endpoint ->
     Sse.endpoint_with_keep_alive(16, 4_096, 15_000).
 
-idle(): Unit ->
-    Unit.
-
-consume(_value: String): Unit ->
-    Unit.
-
 @test
 pub sse_callbacks_are_retained_without_mutating_the_original(): Bool ->
     let original = bounded_endpoint();
+    // Registration must not invoke a callback.
+    let consume = ((_value: String) -> (1 / 0; Unit));
+    let idle = (() -> (1 / 0; Unit));
     let configured = original.callbacks(idle, consume, idle, idle, consume);
     let repeated = configured.callbacks(idle, consume, idle, idle, consume);
     original == bounded_endpoint()
@@ -43,6 +40,8 @@ pub sse_callbacks_are_retained_without_mutating_the_original(): Bool ->
 @test
 pub sse_producer_construction_is_lazy_and_preserves_policy(): Bool ->
     let original = bounded_endpoint();
+    let consume = ((_value: String) -> (1 / 0; Unit));
+    let idle = (() -> (1 / 0; Unit));
     let configured = original.producer(() -> Some(Sse.data("payload").with_name("bad\nname")));
     let repeated = configured.producer(() -> None);
     let callbacks = configured.callbacks(idle, consume, idle, idle, consume);
@@ -70,7 +69,7 @@ pub sse_event_metadata_builders_record_typed_descriptor(): Bool ->
 @test
 pub sse_endpoint_records_stream_limits(): Bool ->
     let defaults = Sse.endpoint();
-    let bounded = bounded_endpoint();
+    let bounded = accepts_endpoint(bounded_endpoint());
     defaults.max_pending_events == 128
         and defaults.max_event_bytes == 65_536
         and defaults.keep_alive_ms == None
@@ -102,7 +101,7 @@ pub sse_descriptors_do_not_silently_normalize_unvalidated_input(): Bool ->
 
 @test
 pub sse_response_encodes_in_order_with_source_owned_stream_defaults(): Bool ->
-    Sse.response([Sse.data("first\r\nsecond"), event_with_metadata()], 201) == Response.stream(
+    Sse.response([Sse.data("first\r\nsecond"), accepts_event(event_with_metadata())], 201) == Response.stream(
         ["data: first\ndata: second\n\n", "id: 42\nevent: counter\nretry: 1500\ndata: tick\n\n"],
         201,
         "text/event-stream; charset=utf-8",
@@ -112,7 +111,8 @@ pub sse_response_encodes_in_order_with_source_owned_stream_defaults(): Bool ->
 
 @test
 pub sse_empty_response_retains_default_status_and_empty_stream(): Bool ->
-    Sse.response([]) == Response.stream([], 200, "text/event-stream; charset=utf-8", 16_384, 128).
+    Sse.response([]) == Response.stream([], 200, "text/event-stream; charset=utf-8", 16_384, 128)
+        and accepts_response(queued_response()) == Response.stream(["data: ready\n\n"], 200, "text/event-stream; charset=utf-8", 16_384, 128).
 
 @test
 pub sse_newline_policy_preserves_logical_lines_and_event_values(): Bool ->

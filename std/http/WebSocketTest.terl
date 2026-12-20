@@ -24,19 +24,14 @@ pub close_frame(): Frame ->
 pub bounded_endpoint(): Endpoint ->
     WebSocket.endpoint(16, 4_096).
 
-idle(): Unit ->
-    Unit.
-
-consume(_value: String): Unit ->
-    Unit.
-
-echo(value: String): String ->
-    value.
-
 @test
 pub websocket_callbacks_and_pairing_are_retained_without_overwrite(): Bool ->
     let original = bounded_endpoint();
+    // Registration must not invoke a callback.
+    let consume = ((_value: String) -> (1 / 0; Unit));
+    let idle = (() -> (1 / 0; Unit));
     let callbacks = original.callbacks(idle, consume, idle, idle, consume);
+    let echo = ((value: String) -> value);
     let paired = original.paired_callbacks("wait", "one", "two", "left", echo, consume);
     let conflicting = callbacks.paired_callbacks("wait", "one", "two", "left", echo, consume);
     original == bounded_endpoint()
@@ -49,7 +44,7 @@ pub websocket_callbacks_and_pairing_are_retained_without_overwrite(): Bool ->
 
 @test
 pub websocket_text_records_typed_descriptor(): Bool ->
-    case text_frame() {
+    case accepts_frame(text_frame()) {
         TextFrame(value) -> value == "hello";
         _ -> false
     }.
@@ -75,7 +70,7 @@ pub websocket_control_records_ping_and_pong_descriptors(): Bool ->
 @test
 pub websocket_endpoint_records_channel_limits(): Bool ->
     let defaults = WebSocket.endpoint();
-    let bounded = bounded_endpoint();
+    let bounded = accepts_endpoint(bounded_endpoint());
     defaults.max_pending_frames == 128
         and defaults.max_frame_bytes == 65_536
         and bounded.max_pending_frames == 16
@@ -110,6 +105,7 @@ pub broadcast_records_topic_and_limits(): Bool ->
 @test
 pub paired_endpoints_keep_their_own_state_policies(): Bool ->
     let original = bounded_endpoint();
+    let consume = ((_value: String) -> (1 / 0; Unit));
     let inbound = ((state: String, _role: Int, frame: String, _first: String, _second: String) -> {state, frame, ""});
     let paired = original.stateful_paired_callbacks("wait", "one", "two", "left", inbound, consume);
     let restored =

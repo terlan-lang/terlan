@@ -1,0 +1,30 @@
+module types.SingletonReceiverTest.
+
+pub type On.
+
+pub type Off.
+
+pub type Mode = On | Off.
+
+pub type Enabled = On.
+
+pub trait Invert[Switch] {
+    (value: Switch) invert(): Mode.
+}.
+
+pub impl Invert for On {
+    (value: On) invert(): Mode ->
+        Off.
+}.
+
+pub (value: Mode) accepts(n: Int): Bool ->
+    value == On and n > 0.
+
+@test
+pub singleton_receiver_matches_its_bound_value(): Bool ->
+    let active = On;
+    On.invert() == Off and On.invert() == active.invert().
+
+@test
+pub union_methods_distinguish_named_singletons_and_aliases(): Bool ->
+    On.accepts(7) and not Off.accepts(7) and Enabled.accepts(1).

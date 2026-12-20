@@ -774,3 +774,33 @@ pub(super) fn collect_syntax_type_aliases(
 
     aliases
 }
+
+/// Keep the same alias identities for receiver resolution and ordinary value
+/// expressions. Collect them once in each pass, before rewriting calls.
+pub(super) struct ModuleTypeAliases {
+    pub(super) imported_names: HashMap<String, QualifiedTypeName>,
+    pub(super) imported_aliases: HashMap<String, TypeAlias>,
+    pub(super) local_aliases: HashMap<String, TypeAlias>,
+    pub(super) aliases: HashMap<String, TypeAlias>,
+}
+
+impl ModuleTypeAliases {
+    pub(super) fn resolve(
+        module: &mut SyntaxModuleOutput,
+        resolved: &ResolvedModule,
+        imports: &TypeCheckImportMaps,
+    ) -> Self {
+        let imported_names = imported_type_names_for_module(module, resolved);
+        let imported_aliases = imported_type_aliases(resolved);
+        let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
+        let mut aliases = imported_aliases.clone();
+        aliases.extend(local_aliases.clone());
+        super::singleton_receivers::resolve(module, resolved, &aliases, &imports.module_aliases);
+        Self {
+            imported_names,
+            imported_aliases,
+            local_aliases,
+            aliases,
+        }
+    }
+}

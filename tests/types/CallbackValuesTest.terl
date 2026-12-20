@@ -1,0 +1,21 @@
+module types.CallbackValuesTest.
+
+pub struct Hooks[T] {
+    first: () -> T,
+    second: () -> T,
+}.
+
+register[T](first: () -> T, second: () -> T): Hooks[T] ->
+    Hooks {first: first, second: second}.
+
+@test
+pub stored_callbacks_preserve_prelude_values(): Bool ->
+    let idle = (() -> Unit);
+    let enabled = (() -> true);
+    let disabled = (() -> false);
+    let actions = register(idle, idle);
+    let flags = register(enabled, disabled);
+    (actions.first)() == Unit
+        and (actions.second)() == Unit
+        and (flags.first)()
+        and not (flags.second)().

@@ -43,15 +43,7 @@ pub(super) fn infer_expression_type(
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
-        CoreExpr::Atom(value) | CoreExpr::Var(value) if value == "Unit" => {
-            Some(CoreType::Named("Unit".to_string()))
-        }
-        CoreExpr::Atom(value) | CoreExpr::Var(value)
-            if matches!(value.as_str(), "true" | "false") =>
-        {
-            Some(CoreType::Bool)
-        }
-        CoreExpr::Atom(_) => Some(CoreType::Atom),
+        CoreExpr::Atom(value) => Some(CoreType::builtin_atom(value).unwrap_or(CoreType::Atom)),
         CoreExpr::Var(name) => variables
             .get(name)
             .cloned()

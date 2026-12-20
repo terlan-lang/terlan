@@ -517,14 +517,8 @@ pub(crate) fn type_check_with_sql_verifier(
     timings.mark("macro-copy");
     let (mut prepared, mut diagnostics) =
         prepare_syntax_constants_with_interfaces(module, &resolved.interface_map);
-    let imported_aliases = imported_type_aliases(resolved);
     let import_maps = collect_syntax_import_maps(&prepared, &resolved.interface_map);
-    singleton_receivers::resolve(
-        &mut prepared,
-        resolved,
-        &imported_aliases,
-        &import_maps.module_aliases,
-    );
+    let type_aliases = ModuleTypeAliases::resolve(&mut prepared, resolved, &import_maps);
     timings.mark("constant-preparation");
     let bindings = analyze_syntax_bindings(&binding_module);
     let mut binding_diagnostics = bindings.diagnostics();
@@ -537,7 +531,7 @@ pub(crate) fn type_check_with_sql_verifier(
         &prepared,
         &bindings.evidence,
         resolved,
-        imported_aliases,
+        type_aliases,
         import_maps,
         database_schema,
         sql_verifier,
@@ -560,16 +554,18 @@ fn type_check_prepared_syntax_module_output(
     module: &SyntaxModuleOutput,
     bindings: &CoreBindingIdentityEvidence,
     resolved: &ResolvedModule,
-    imported_aliases: HashMap<String, TypeAlias>,
+    type_aliases: ModuleTypeAliases,
     import_maps: TypeCheckImportMaps,
     database_schema: Option<&crate::database_schema::DatabaseSchemaSnapshot>,
     sql_verifier: Option<&dyn sql_forms::SqlVerifier>,
 ) -> Vec<Diagnostic> {
     let mut timings = phase_timings::TypeCheckTimings::new();
-    let imported_names = imported_type_names_for_module(module, resolved);
-    let local_aliases = collect_qualified_syntax_type_aliases(module, &imported_names);
-    let mut aliases = imported_aliases.clone();
-    aliases.extend(local_aliases.clone());
+    let ModuleTypeAliases {
+        imported_names,
+        imported_aliases,
+        local_aliases,
+        aliases,
+    } = type_aliases;
     let local_type_names = collect_syntax_type_names(module);
     let mut alias_names = local_type_names.clone();
     alias_names.extend(imported_aliases.keys().cloned());

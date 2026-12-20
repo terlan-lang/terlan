@@ -51,16 +51,26 @@ pub enum CoreType {
 }
 
 impl CoreType {
-    /// Resolve prelude values only after the lexical environment has been checked.
-    pub(crate) fn implicit_value(name: &str) -> Option<Self> {
+    /// Only reserved runtime values have non-atom types. Type witnesses
+    /// are resolved in variable position and never reinterpret literal atoms.
+    pub(crate) fn builtin_atom(name: &str) -> Option<Self> {
         match name {
             "true" | "false" => Some(Self::Bool),
             "Unit" => Some(Self::Named("Unit".into())),
-            _ if crate::terlan_typeck::is_implicit_type_value_name(name) => {
-                Some(Self::Named("Type".into()))
-            }
             _ => None,
         }
+    }
+
+    pub(crate) fn atom_value(name: &str) -> Self {
+        Self::builtin_atom(name).unwrap_or_else(|| Self::AtomLiteral(name.into()))
+    }
+
+    /// Resolve prelude values only after the lexical environment has been checked.
+    pub(crate) fn implicit_value(name: &str) -> Option<Self> {
+        Self::builtin_atom(name).or_else(|| {
+            crate::terlan_typeck::is_implicit_type_value_name(name)
+                .then(|| Self::Named("Type".into()))
+        })
     }
 
     pub(crate) fn js_string_literal(&self) -> Option<&str> {

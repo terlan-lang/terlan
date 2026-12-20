@@ -1039,10 +1039,15 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
     )
     .expect("prefer declared mutable receiver");
 
+    let CoreExpr::Let { bindings, body } = expression else {
+        panic!("a command in value position must return Unit");
+    };
+    assert_eq!(bindings.len(), 1);
     assert!(matches!(
-        expression,
+        &bindings[0].value,
         CoreExpr::Call { function, .. } if function == "std.collections.Set.add"
     ));
+    assert!(matches!(body.as_ref(), CoreExpr::Atom(name) if name == "Unit"));
 }
 
 #[test]

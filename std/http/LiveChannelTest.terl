@@ -33,7 +33,7 @@ pub application_router(): Router ->
 
 @test
 pub live_channel_sse_handler_records_queued_events(): Bool ->
-    counter_events_response() == Response.stream(
+    counter_events(request_fixture("")) == Response.stream(
         [
             "id: 1\nevent: counter\nretry: 1500\ndata: counter:1\n\n",
             "id: 2\nevent: counter\ndata: counter:2\n\n",

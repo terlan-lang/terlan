@@ -52,8 +52,7 @@ fn core_expr_type_impl(
         CoreExpr::Int(_) => Some(CoreType::Int),
         CoreExpr::Float(_) => Some(CoreType::Float),
         CoreExpr::Binary(_) => Some(CoreType::String),
-        CoreExpr::Atom(value) if matches!(value.as_str(), "true" | "false") => Some(CoreType::Bool),
-        CoreExpr::Atom(value) => Some(CoreType::AtomLiteral(value.clone())),
+        CoreExpr::Atom(value) => Some(CoreType::atom_value(value)),
         CoreExpr::Var(name) => types
             .get(name)
             .cloned()

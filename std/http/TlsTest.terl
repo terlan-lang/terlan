@@ -56,11 +56,11 @@ pub internal_helper_typechecks(): Config ->
 pub auto_config_has_defaults(value: Config): Bool ->
     case value {
         {mode: mode, domains: domains, email: Some(email), primary_provider: Some(primary), fallback_provider: Some(fallback), cert: None, key: None, passphrase_env: None, ca: None, server_name: None, trust_local: trust_local} ->
-            mode == Auto
-                and domains == ["example.com"]
+            accepts_mode(mode) == Auto
+                and accepts_domains(domains) == ["example.com"]
                 and email == "admin@example.com"
-                and primary == LetsEncrypt
-                and fallback == ZeroSsl
+                and accepts_provider(primary) == LetsEncrypt
+                and accepts_optional_provider(Some(fallback)) == Some(ZeroSsl)
                 and trust_local == false;
         _ -> false
     }.
@@ -88,7 +88,7 @@ pub internal_config_has_local_trust(value: Config): Bool ->
 
 @test
 pub tls_auto_config_records_acme_defaults(): Bool ->
-    assert(auto_config_has_defaults(auto(["example.com"], "admin@example.com"))).
+    assert(auto_config_has_defaults(accepts_config(auto_helper_typechecks(["example.com"])))).
 
 @test
 pub tls_manual_and_internal_configs_record_mode_specific_fields(): Bool ->

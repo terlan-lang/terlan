@@ -133,3 +133,24 @@ pub route_factories_and_shutdown_preserve_registration_order(): Bool ->
 pub group_fallback_applies_to_every_http_method(): Bool ->
     let router = Router().group("/items", (group: Router) -> group.fallback(not_found));
     router.routes() == [RouteInfo(method = method, path = "/items/*") | method <- ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]].
+
+@test
+pub router_handlers_accept_the_registered_request_and_event_types(): Bool ->
+    let request = request_fixture("");
+    let response = run_response_pipeline([add_response_context], request, home(request));
+    response == Response.text("home")
+        and not_found(request) == Response.text("not found", status = 404)
+        and render_error(HttpError(Atom["request"], "invalid", 400)) == Response.text("error")
+        and lifecycle_policy({Atom["worker_start"], 7}) == Atom["lifecycle_allow"].
+
+@test
+pub channel_factories_select_the_declared_handler(): Bool ->
+    let request = request_fixture("");
+    Feed.endpoint(request) == Sse.endpoint() and Socket.endpoint(request) == WebSocket.endpoint().
+
+@test
+pub late_middleware_handles_requests_that_reach_it(): Bool ->
+    case run_request_pipeline([require_user, should_not_run], request_fixture("")) {
+        {Atom["respond"], response} -> response == Response.text("late");
+        _ -> false
+    }.

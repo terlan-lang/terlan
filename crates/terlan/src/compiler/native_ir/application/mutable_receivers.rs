@@ -219,65 +219,9 @@ fn local_callback(locals: &HashMap<String, CoreType>, name: &str, arity: usize) 
     matches!(locals.get(name), Some(CoreType::Arrow { params, .. }) if params.len() == arity)
 }
 
-fn binding_receiver(
-    binding: &crate::terlan_typeck::CoreLetBinding,
-    locals: &HashMap<String, CoreType>,
-    module: &str,
-    targets: &ReceiverTargets,
-    types: &NominalTypes,
-) -> Option<(String, bool)> {
-    // Sequence temporaries cannot collide with source identifiers.
-    let (owner, function, receiver, arity) = match &binding.value {
-        CoreExpr::RemoteCall {
-            module: owner,
-            function,
-            args,
-            ..
-        } => (owner.as_str(), function.as_str(), args.first()?, args.len()),
-        CoreExpr::Call { function, args, .. } => {
-            if local_callback(locals, function, args.len()) {
-                return None;
-            }
-            let (owner, function) = function.rsplit_once('.').unwrap_or((module, function));
-            (owner, function, args.first()?, args.len())
-        }
-        CoreExpr::MutableReceiverCall {
-            receiver,
-            method,
-            args,
-            ..
-        } => (
-            "__receiver__",
-            method.as_str(),
-            receiver.as_ref(),
-            args.len() + 1,
-        ),
-        _ => return None,
-    };
-    let CoreExpr::Var(name) = receiver else {
-        return None;
-    };
-    let receiver_type = locals.get(name)?;
-    if let Some(target) = receiver_target(function, arity, receiver_type, module, targets) {
-        if owner != "__receiver__" && owner != target.module {
-            return None;
-        }
-        let statement =
-            matches!(&binding.pattern, CorePattern::Var(name) if name.starts_with("$seq"));
-        return (target.mutable && (statement || target.command))
-            .then(|| (name.clone(), target.command));
-    }
-    if owner != "__receiver__" {
-        return None;
-    }
-    super::super::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic(
-        &target_selection::collection_command_type(receiver_type.clone(), function, arity, types),
-        function,
-        arity,
-    )
-    .filter(|(intrinsic, _)| intrinsic.requires_receiver_writeback())
-    .map(|_| (name.clone(), true))
-}
+#[path = "mutable_receivers/command.rs"]
+mod command;
+use command::{binding_receiver, ResultUse};
 
 fn resolve_expr(
     expr: &mut CoreExpr,
@@ -286,6 +230,26 @@ fn resolve_expr(
     functions: &FunctionResults<'_>,
     targets: &HashMap<(String, usize), Vec<ReceiverTarget>>,
     types: &NominalTypes,
+) -> super::super::NativeIrResult<()> {
+    resolve_result(
+        expr,
+        module,
+        variables,
+        functions,
+        targets,
+        types,
+        ResultUse::Value,
+    )
+}
+
+fn resolve_result(
+    expr: &mut CoreExpr,
+    module: &str,
+    variables: &HashMap<String, CoreType>,
+    functions: &FunctionResults<'_>,
+    targets: &HashMap<(String, usize), Vec<ReceiverTarget>>,
+    types: &NominalTypes,
+    result_use: ResultUse,
 ) -> super::super::NativeIrResult<()> {
     match expr {
         CoreExpr::MutableReceiverCall {
@@ -390,6 +354,7 @@ fn resolve_expr(
                     function: callable_identity(target, module),
                     args: call_args,
                 };
+                result_use.project(expr, target.command);
                 return Ok(());
             }
             if let Some((intrinsic, return_type)) = super::super::collection_intrinsic_specialization::receiver_intrinsics::typed_receiver_intrinsic(
@@ -401,6 +366,7 @@ fn resolve_expr(
                     std::mem::replace(receiver.as_mut(), CoreExpr::Atom("Unit".to_string()));
                 let mut call_args = vec![receiver];
                 call_args.append(args);
+                let command = intrinsic.requires_receiver_writeback();
                 *expr = CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {
                     effects: crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic_effects(&intrinsic),
                     id: crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic),
@@ -408,6 +374,7 @@ fn resolve_expr(
                     return_type,
                     span: crate::terlan_syntax::span::Span::new(0, 0),
                 });
+                result_use.project(expr, command);
                 return Ok(());
             }
         }
@@ -511,6 +478,7 @@ fn resolve_expr(
                     function: callable_identity(target, module),
                     args: std::mem::take(args),
                 };
+                result_use.project(expr, target.command);
                 return Ok(());
             }
             if let Some((intrinsic, return_type)) = receiver_type.as_ref().and_then(|receiver| {
@@ -520,6 +488,7 @@ fn resolve_expr(
                     args.len(),
                 )
             }) {
+                let command = intrinsic.requires_receiver_writeback();
                 *expr = CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {
                     effects: crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic_effects(&intrinsic),
                     id: crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic),
@@ -527,6 +496,7 @@ fn resolve_expr(
                     return_type,
                     span: crate::terlan_syntax::span::Span::new(0, 0),
                 });
+                result_use.project(expr, command);
                 return Ok(());
             }
         }
@@ -535,13 +505,18 @@ fn resolve_expr(
             let mut rewritten = Vec::with_capacity(bindings.len());
             for mut binding in std::mem::take(bindings) {
                 let receiver = binding_receiver(&binding, &locals, module, targets, types);
-                resolve_expr(
+                resolve_result(
                     &mut binding.value,
                     module,
                     &locals,
                     functions,
                     targets,
                     types,
+                    if receiver.is_some() {
+                        ResultUse::WriteBack
+                    } else {
+                        ResultUse::Value
+                    },
                 )?;
                 if let Some((name, command)) = receiver {
                     let receiver_continuation = matches!(

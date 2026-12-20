@@ -100,13 +100,11 @@ pub fn lower_syntax_module_output_to_core(
     constructor_functions::materialize(&mut prepared_module, &mut core.constructors);
     let mut import_maps =
         super::collect_syntax_import_maps(&prepared_module, &resolved.interface_map);
-    let imported_aliases = imported_type_aliases(resolved);
-    super::singleton_receivers::resolve(
-        &mut prepared_module,
-        resolved,
-        &imported_aliases,
-        &import_maps.module_aliases,
-    );
+    let ModuleTypeAliases {
+        imported_aliases,
+        aliases,
+        ..
+    } = ModuleTypeAliases::resolve(&mut prepared_module, resolved, &import_maps);
     // A default type import names the provider's parent in source (for example
     // `std.http.{Request}`), while its constructor belongs to std.http.Request.
     // Use the resolver's identity before named/default argument expansion;
@@ -218,7 +216,7 @@ pub fn lower_syntax_module_output_to_core(
     let binding_identities = analyze_syntax_bindings(&prepared_module).evidence;
     // Atom lowering adds local aliases on a private copy. Receiver dispatch and
     // nominal qualification must see only the imports of this resolved module.
-    imported_atoms::canonicalize(&mut prepared_module, resolved, &imported_aliases);
+    imported_atoms::canonicalize(&mut prepared_module, resolved, &aliases);
     let module = &prepared_module;
     core.functions = core_syntax_functions(module, resolved);
     for (arity, source) in receiver_sources {

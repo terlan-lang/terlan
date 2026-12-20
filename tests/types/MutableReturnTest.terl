@@ -1,0 +1,48 @@
+module types.MutableReturnTest.
+
+pub struct Gauge {
+    reading: Int,
+}.
+
+pub (mut gauge: Gauge) update(value: Int): Unit ->
+    Gauge {reading: value}.
+
+through(gauge: Gauge): Unit ->
+    gauge.update(7).
+
+explicit(gauge: Gauge): Unit ->
+    gauge.update(7);
+    Unit.
+
+@test
+pub direct_call_returns_unit_and_updates_owner(): Bool ->
+    let gauge = Gauge {reading: 1};
+    let returned = gauge.update(7);
+    returned == Unit and gauge.reading == 7.
+
+@test
+pub tail_call_returns_unit(): Bool ->
+    let gauge = Gauge {reading: 1};
+    through(gauge) == Unit and gauge.reading == 1.
+
+@test
+pub explicit_unit_is_returned(): Bool ->
+    let gauge = Gauge {reading: 1};
+    explicit(gauge) == Unit and gauge.reading == 1.
+
+branch(gauge: Gauge, run: Bool): Unit ->
+    if {
+        run -> gauge.update(7);
+        _ -> Unit
+    }.
+
+identity(value: Unit): Unit ->
+    value.
+
+@test
+pub nested_commands_keep_their_public_result(): Bool ->
+    let gauge = Gauge {reading: 1};
+    branch(gauge, true) == Unit
+        and branch(gauge, false) == Unit
+        and identity(gauge.update(7)) == Unit
+        and identity(Gauge {reading: 2}.update(3)) == Unit.
