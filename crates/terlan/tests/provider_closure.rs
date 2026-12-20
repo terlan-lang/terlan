@@ -92,6 +92,11 @@ pub impl Advance[T, Int, T, String] for Peer{i}[T] {{
             ),
         );
     }
+    let unused = "contracts/src/contract/Unreferenced.terl";
+    write(
+        unused,
+        "module contract.Unreferenced. pub answer(): Int -> 42.",
+    );
     let run = || {
         Command::new(env!("CARGO_BIN_EXE_terlc"))
             .current_dir(root.path().join("client"))
@@ -107,6 +112,24 @@ pub impl Advance[T, Int, T, String] for Peer{i}[T] {{
         String::from_utf8_lossy(&good.stdout)
             .contains("applied_provider_dispatches_through_bounds ... ok"),
         "{good:?}"
+    );
+
+    // A warm directory run must also reject a body-only change to a
+    // dependency that no test imports. Its public interface is unchanged.
+    write(
+        unused,
+        r#"module contract.Unreferenced. pub answer(): Int -> "wrong"."#,
+    );
+    let invalid = run();
+    let report = String::from_utf8_lossy(&invalid.stderr);
+    assert_eq!(invalid.status.code(), Some(1), "{report}");
+    assert!(
+        report.contains("Unreferenced.terl") && report.contains("type mismatch"),
+        "{report}"
+    );
+    write(
+        unused,
+        "module contract.Unreferenced. pub answer(): Int -> 42.",
     );
 
     // Full coverage must still check a new dependency module even though

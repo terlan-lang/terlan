@@ -38,16 +38,19 @@
     },
     {
       "domain": "commands",
-      "reference_sites": 20,
+      "reference_sites": 74,
       "source_domains": [
         "compiler",
+        "formal_pipeline",
+        "lsp",
         "root:cli_usage",
+        "root:command_tools",
         "root:self_host_native_backend"
       ]
     },
     {
       "domain": "compiler",
-      "reference_sites": 38,
+      "reference_sites": 37,
       "source_domains": [
         "commands",
         "root:self_host_native_backend"
@@ -55,9 +58,10 @@
     },
     {
       "domain": "formal_pipeline",
-      "reference_sites": 100,
+      "reference_sites": 136,
       "source_domains": [
         "commands",
+        "compiler",
         "lsp",
         "runtime"
       ]
@@ -114,6 +118,11 @@
     },
     {
       "domain": "root:cli_usage",
+      "reference_sites": 0,
+      "source_domains": []
+    },
+    {
+      "domain": "root:command_tools",
       "reference_sites": 0,
       "source_domains": []
     },
@@ -194,7 +203,7 @@
     },
     {
       "domain": "runtime",
-      "reference_sites": 82,
+      "reference_sites": 110,
       "source_domains": [
         "commands",
         "compiler",
@@ -217,38 +226,54 @@
       "source_domains": []
     },
     {
+      "domain": "service_foundation",
+      "reference_sites": 42,
+      "source_domains": [
+        "commands",
+        "runtime"
+      ]
+    },
+    {
       "domain": "support",
-      "reference_sites": 191,
+      "reference_sites": 192,
       "source_domains": [
         "commands",
         "compiler",
         "formal_pipeline",
-        "formal_pipeline_test",
         "root:formal_pipeline",
         "runtime"
       ]
     },
     {
       "domain": "validation",
-      "reference_sites": 22,
+      "reference_sites": 28,
       "source_domains": [
-        "commands"
+        "commands",
+        "compiler"
       ]
     },
     {
       "domain": "vm",
-      "reference_sites": 0,
-      "source_domains": []
+      "reference_sites": 4,
+      "source_domains": [
+        "commands"
+      ]
     }
   ],
   "domain_change_blast_radius": [
     {
-      "dependent_count": 4,
+      "dependent_count": 10,
       "dependent_domains": [
         "commands",
         "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
         "root:cli_usage",
-        "root:self_host_native_backend"
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
       ],
       "domain": "backends"
     },
@@ -268,31 +293,44 @@
       "domain": "build_support"
     },
     {
-      "dependent_count": 3,
+      "dependent_count": 9,
       "dependent_domains": [
         "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
         "root:cli_usage",
-        "root:self_host_native_backend"
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
       ],
       "domain": "commands"
     },
     {
-      "dependent_count": 3,
+      "dependent_count": 9,
       "dependent_domains": [
         "commands",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
         "root:cli_usage",
-        "root:self_host_native_backend"
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
       ],
       "domain": "compiler"
     },
     {
-      "dependent_count": 8,
+      "dependent_count": 9,
       "dependent_domains": [
         "commands",
         "compiler",
         "lsp",
         "native_worker",
         "root:cli_usage",
+        "root:command_tools",
         "root:self_host_native_backend",
         "runtime",
         "vm"
@@ -315,19 +353,30 @@
       "domain": "lsp"
     },
     {
-      "dependent_count": 1,
+      "dependent_count": 9,
       "dependent_domains": [
+        "commands",
+        "compiler",
+        "formal_pipeline",
+        "lsp",
+        "root:cli_usage",
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
         "vm"
       ],
       "domain": "native_worker"
     },
     {
-      "dependent_count": 7,
+      "dependent_count": 10,
       "dependent_domains": [
         "commands",
         "compiler",
+        "formal_pipeline",
+        "lsp",
         "native_worker",
         "root:cli_usage",
+        "root:command_tools",
         "root:self_host_native_backend",
         "runtime",
         "vm"
@@ -358,6 +407,11 @@
       "dependent_count": 0,
       "dependent_domains": [],
       "domain": "root:cli_usage"
+    },
+    {
+      "dependent_count": 0,
+      "dependent_domains": [],
+      "domain": "root:command_tools"
     },
     {
       "dependent_count": 0,
@@ -435,24 +489,33 @@
       "domain": "root:template_inputs"
     },
     {
-      "dependent_count": 6,
+      "dependent_count": 9,
       "dependent_domains": [
         "commands",
         "compiler",
+        "formal_pipeline",
+        "lsp",
         "native_worker",
         "root:cli_usage",
+        "root:command_tools",
         "root:self_host_native_backend",
         "vm"
       ],
       "domain": "runtime"
     },
     {
-      "dependent_count": 4,
+      "dependent_count": 10,
       "dependent_domains": [
         "commands",
         "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
         "root:cli_usage",
-        "root:self_host_native_backend"
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
       ],
       "domain": "self_host_ir"
     },
@@ -462,15 +525,31 @@
       "domain": "serve_runtime"
     },
     {
+      "dependent_count": 10,
+      "dependent_domains": [
+        "commands",
+        "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
+        "root:cli_usage",
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
+      ],
+      "domain": "service_foundation"
+    },
+    {
       "dependent_count": 11,
       "dependent_domains": [
         "commands",
         "compiler",
         "formal_pipeline",
-        "formal_pipeline_test",
         "lsp",
         "native_worker",
         "root:cli_usage",
+        "root:command_tools",
         "root:formal_pipeline",
         "root:self_host_native_backend",
         "runtime",
@@ -479,18 +558,34 @@
       "domain": "support"
     },
     {
-      "dependent_count": 4,
+      "dependent_count": 10,
       "dependent_domains": [
         "commands",
         "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
         "root:cli_usage",
-        "root:self_host_native_backend"
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime",
+        "vm"
       ],
       "domain": "validation"
     },
     {
-      "dependent_count": 0,
-      "dependent_domains": [],
+      "dependent_count": 9,
+      "dependent_domains": [
+        "commands",
+        "compiler",
+        "formal_pipeline",
+        "lsp",
+        "native_worker",
+        "root:cli_usage",
+        "root:command_tools",
+        "root:self_host_native_backend",
+        "runtime"
+      ],
       "domain": "vm"
     }
   ],
@@ -499,6 +594,12 @@
       [
         "commands",
         "compiler",
+        "commands"
+      ],
+      [
+        "commands",
+        "compiler",
+        "formal_pipeline",
         "commands"
       ]
     ],
@@ -544,14 +645,7 @@
   "integration_test_policy": {
     "maximum_targets": 13,
     "targets": [
-      "abi1_evidence_producers",
-      "direct_aot",
-      "direct_aot_cache",
-      "direct_aot_local_shard",
-      "direct_aot_package",
-      "managed_continuation_aot",
-      "tvm_transition_rejection",
-      "vm_supervision_runtime"
+      "integration"
     ]
   },
   "production_cross_domain_edges": [
@@ -562,12 +656,12 @@
     },
     {
       "from": "commands",
-      "reference_sites": 29,
+      "reference_sites": 26,
       "to": "compiler"
     },
     {
       "from": "commands",
-      "reference_sites": 98,
+      "reference_sites": 127,
       "to": "formal_pipeline"
     },
     {
@@ -577,7 +671,7 @@
     },
     {
       "from": "commands",
-      "reference_sites": 53,
+      "reference_sites": 77,
       "to": "runtime"
     },
     {
@@ -587,22 +681,37 @@
     },
     {
       "from": "commands",
-      "reference_sites": 115,
+      "reference_sites": 32,
+      "to": "service_foundation"
+    },
+    {
+      "from": "commands",
+      "reference_sites": 116,
       "to": "support"
     },
     {
       "from": "commands",
-      "reference_sites": 22,
+      "reference_sites": 26,
       "to": "validation"
     },
     {
+      "from": "commands",
+      "reference_sites": 4,
+      "to": "vm"
+    },
+    {
       "from": "compiler",
-      "reference_sites": 16,
+      "reference_sites": 17,
       "to": "commands"
     },
     {
       "from": "compiler",
-      "reference_sites": 24,
+      "reference_sites": 7,
+      "to": "formal_pipeline"
+    },
+    {
+      "from": "compiler",
+      "reference_sites": 22,
       "to": "runtime"
     },
     {
@@ -612,8 +721,18 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 59,
+      "reference_sites": 61,
       "to": "support"
+    },
+    {
+      "from": "compiler",
+      "reference_sites": 2,
+      "to": "validation"
+    },
+    {
+      "from": "formal_pipeline",
+      "reference_sites": 2,
+      "to": "commands"
     },
     {
       "from": "formal_pipeline",
@@ -621,9 +740,9 @@
       "to": "support"
     },
     {
-      "from": "formal_pipeline_test",
-      "reference_sites": 1,
-      "to": "support"
+      "from": "lsp",
+      "reference_sites": 50,
+      "to": "commands"
     },
     {
       "from": "lsp",
@@ -641,8 +760,13 @@
       "to": "commands"
     },
     {
+      "from": "root:command_tools",
+      "reference_sites": 1,
+      "to": "commands"
+    },
+    {
       "from": "root:formal_pipeline",
-      "reference_sites": 12,
+      "reference_sites": 11,
       "to": "support"
     },
     {
@@ -652,7 +776,7 @@
     },
     {
       "from": "root:self_host_native_backend",
-      "reference_sites": 9,
+      "reference_sites": 11,
       "to": "compiler"
     },
     {
@@ -672,6 +796,11 @@
     },
     {
       "from": "runtime",
+      "reference_sites": 10,
+      "to": "service_foundation"
+    },
+    {
+      "from": "runtime",
       "reference_sites": 3,
       "to": "support"
     },
@@ -682,7 +811,7 @@
     },
     {
       "from": "vm",
-      "reference_sites": 1,
+      "reference_sites": 7,
       "to": "runtime"
     }
   ],
@@ -694,68 +823,68 @@
     },
     {
       "name": "benchmark",
-      "physical_lines": 11357,
-      "rust_files": 33
+      "physical_lines": 10895,
+      "rust_files": 34
     },
     {
       "name": "bin",
-      "physical_lines": 1631,
+      "physical_lines": 1629,
       "rust_files": 14
     },
     {
       "name": "build_support",
-      "physical_lines": 22,
-      "rust_files": 2
+      "physical_lines": 49,
+      "rust_files": 3
     },
     {
       "name": "commands",
-      "physical_lines": 176816,
-      "rust_files": 488
+      "physical_lines": 175333,
+      "rust_files": 501
     },
     {
       "name": "compiler",
-      "physical_lines": 211414,
-      "rust_files": 574
+      "physical_lines": 224988,
+      "rust_files": 644
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 1296,
-      "rust_files": 9
+      "physical_lines": 2274,
+      "rust_files": 13
     },
     {
       "name": "formal_pipeline_test",
-      "physical_lines": 2223,
-      "rust_files": 5
+      "physical_lines": 1397,
+      "rust_files": 4
     },
     {
       "name": "html",
-      "physical_lines": 5751,
+      "physical_lines": 5853,
       "rust_files": 14
     },
     {
       "name": "lsp",
-      "physical_lines": 16374,
+      "physical_lines": 16364,
       "rust_files": 28
     },
     {
       "name": "native_worker",
-      "physical_lines": 2091,
-      "rust_files": 9
+      "physical_lines": 2335,
+      "rust_files": 10
     },
     {
       "name": "package_registry",
-      "physical_lines": 1834,
+      "physical_lines": 1851,
       "rust_files": 7
     },
     {
       "name": "quality",
-      "physical_lines": 49161,
-      "rust_files": 146
+      "physical_lines": 43426,
+      "rust_files": 131
     },
     {
       "name": "root:",
-      "physical_lines": 114865,
-      "rust_files": 578
+      "physical_lines": 143714,
+      "rust_files": 703
     },
     {
       "name": "root:accelerator_contract",
@@ -764,17 +893,22 @@
     },
     {
       "name": "root:cli_dispatch",
-      "physical_lines": 118,
+      "physical_lines": 123,
       "rust_files": 1
     },
     {
       "name": "root:cli_usage",
-      "physical_lines": 214,
+      "physical_lines": 204,
+      "rust_files": 1
+    },
+    {
+      "name": "root:command_tools",
+      "physical_lines": 246,
       "rust_files": 1
     },
     {
       "name": "root:compiler_timings",
-      "physical_lines": 64,
+      "physical_lines": 268,
       "rust_files": 1
     },
     {
@@ -784,17 +918,17 @@
     },
     {
       "name": "root:database_schema",
-      "physical_lines": 287,
+      "physical_lines": 57,
       "rust_files": 1
     },
     {
       "name": "root:formal_pipeline",
-      "physical_lines": 876,
+      "physical_lines": 903,
       "rust_files": 1
     },
     {
       "name": "root:lib",
-      "physical_lines": 846,
+      "physical_lines": 871,
       "rust_files": 1
     },
     {
@@ -819,7 +953,7 @@
     },
     {
       "name": "root:self_host_native_backend",
-      "physical_lines": 409,
+      "physical_lines": 436,
       "rust_files": 1
     },
     {
@@ -834,7 +968,7 @@
     },
     {
       "name": "root:service_foundation",
-      "physical_lines": 88,
+      "physical_lines": 139,
       "rust_files": 1
     },
     {
@@ -844,13 +978,13 @@
     },
     {
       "name": "root:template_inputs",
-      "physical_lines": 304,
+      "physical_lines": 342,
       "rust_files": 1
     },
     {
       "name": "runtime",
-      "physical_lines": 145480,
-      "rust_files": 490
+      "physical_lines": 151737,
+      "rust_files": 522
     },
     {
       "name": "self_host_ir",
@@ -863,19 +997,24 @@
       "rust_files": 2
     },
     {
+      "name": "service_foundation",
+      "physical_lines": 75,
+      "rust_files": 1
+    },
+    {
       "name": "support",
-      "physical_lines": 3553,
-      "rust_files": 8
+      "physical_lines": 3549,
+      "rust_files": 10
     },
     {
       "name": "validation",
-      "physical_lines": 9030,
-      "rust_files": 24
+      "physical_lines": 9248,
+      "rust_files": 25
     },
     {
       "name": "vm",
-      "physical_lines": 2723,
-      "rust_files": 13
+      "physical_lines": 4828,
+      "rust_files": 17
     }
   ],
   "resolved_dependency_duplicates": [
@@ -954,7 +1093,7 @@
       "versions": [
         "0.2.17",
         "0.3.4",
-        "0.4.3"
+        "0.4.4"
       ]
     },
     {
@@ -998,9 +1137,29 @@
     {
       "name": "object",
       "versions": [
-        "0.37.3",
         "0.39.1",
         "0.41.0"
+      ]
+    },
+    {
+      "name": "phf",
+      "versions": [
+        "0.13.1",
+        "0.14.0"
+      ]
+    },
+    {
+      "name": "phf_codegen",
+      "versions": [
+        "0.13.1",
+        "0.14.0"
+      ]
+    },
+    {
+      "name": "phf_generator",
+      "versions": [
+        "0.13.1",
+        "0.14.0"
       ]
     },
     {
@@ -1014,7 +1173,7 @@
       "name": "r-efi",
       "versions": [
         "5.3.0",
-        "6.0.0"
+        "7.2.0"
       ]
     },
     {
@@ -1061,6 +1220,13 @@
       ]
     },
     {
+      "name": "wasmparser",
+      "versions": [
+        "0.228.0",
+        "0.264.0"
+      ]
+    },
+    {
       "name": "windows-sys",
       "versions": [
         "0.52.0",
@@ -1087,7 +1253,7 @@
     },
     {
       "from": "commands",
-      "reference_sites": 23,
+      "reference_sites": 21,
       "to": "formal_pipeline"
     },
     {
@@ -1097,17 +1263,22 @@
     },
     {
       "from": "commands",
-      "reference_sites": 54,
+      "reference_sites": 57,
       "to": "runtime"
     },
     {
       "from": "commands",
-      "reference_sites": 23,
+      "reference_sites": 5,
+      "to": "service_foundation"
+    },
+    {
+      "from": "commands",
+      "reference_sites": 31,
       "to": "support"
     },
     {
       "from": "commands",
-      "reference_sites": 36,
+      "reference_sites": 34,
       "to": "validation"
     },
     {
@@ -1117,23 +1288,33 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 13,
+      "reference_sites": 14,
       "to": "runtime"
     },
     {
       "from": "compiler",
-      "reference_sites": 2,
+      "reference_sites": 4,
       "to": "self_host_ir"
     },
     {
       "from": "compiler",
-      "reference_sites": 2,
+      "reference_sites": 1,
       "to": "support"
     },
     {
       "from": "compiler",
-      "reference_sites": 2,
+      "reference_sites": 4,
       "to": "validation"
+    },
+    {
+      "from": "formal_pipeline",
+      "reference_sites": 3,
+      "to": "commands"
+    },
+    {
+      "from": "lsp",
+      "reference_sites": 4,
+      "to": "commands"
     },
     {
       "from": "quality",
@@ -1142,12 +1323,22 @@
     },
     {
       "from": "runtime",
+      "reference_sites": 2,
+      "to": "service_foundation"
+    },
+    {
+      "from": "runtime",
       "reference_sites": 30,
       "to": "support"
     },
     {
+      "from": "tests",
+      "reference_sites": 37,
+      "to": "commands"
+    },
+    {
       "from": "vm",
-      "reference_sites": 1,
+      "reference_sites": 2,
       "to": "runtime"
     }
   ],
@@ -1159,28 +1350,28 @@
     },
     {
       "name": "benchmark",
-      "physical_lines": 702,
+      "physical_lines": 582,
       "rust_files": 8
     },
     {
       "name": "build_support",
-      "physical_lines": 29,
-      "rust_files": 1
+      "physical_lines": 71,
+      "rust_files": 2
     },
     {
       "name": "commands",
-      "physical_lines": 65775,
-      "rust_files": 250
+      "physical_lines": 68511,
+      "rust_files": 262
     },
     {
       "name": "compiler",
-      "physical_lines": 61007,
-      "rust_files": 268
+      "physical_lines": 68717,
+      "rust_files": 269
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 296,
-      "rust_files": 2
+      "physical_lines": 1025,
+      "rust_files": 6
     },
     {
       "name": "html",
@@ -1194,22 +1385,22 @@
     },
     {
       "name": "native_worker",
-      "physical_lines": 1665,
-      "rust_files": 7
+      "physical_lines": 1874,
+      "rust_files": 8
     },
     {
       "name": "package_registry",
-      "physical_lines": 157,
+      "physical_lines": 172,
       "rust_files": 3
     },
     {
       "name": "quality",
-      "physical_lines": 27573,
-      "rust_files": 124
+      "physical_lines": 24448,
+      "rust_files": 110
     },
     {
       "name": "root:compiler_timings_test",
-      "physical_lines": 23,
+      "physical_lines": 107,
       "rust_files": 1
     },
     {
@@ -1219,7 +1410,7 @@
     },
     {
       "name": "root:formal_pipeline_test",
-      "physical_lines": 16,
+      "physical_lines": 14,
       "rust_files": 1
     },
     {
@@ -1244,7 +1435,7 @@
     },
     {
       "name": "root:service_foundation_test",
-      "physical_lines": 23,
+      "physical_lines": 117,
       "rust_files": 1
     },
     {
@@ -1254,8 +1445,8 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 85238,
-      "rust_files": 377
+      "physical_lines": 87105,
+      "rust_files": 369
     },
     {
       "name": "support",
@@ -1264,18 +1455,18 @@
     },
     {
       "name": "tests",
-      "physical_lines": 10474,
+      "physical_lines": 10681,
       "rust_files": 25
     },
     {
       "name": "validation",
-      "physical_lines": 7266,
+      "physical_lines": 7195,
       "rust_files": 20
     },
     {
       "name": "vm",
-      "physical_lines": 1618,
-      "rust_files": 8
+      "physical_lines": 2022,
+      "rust_files": 9
     }
   ],
   "workspace_cycles": [],
@@ -1305,14 +1496,6 @@
     },
     {
       "dependencies": [
-        {
-          "default_features": false,
-          "external": true,
-          "features": [],
-          "kind": "build",
-          "name": "lalrpop",
-          "optional": false
-        },
         {
           "default_features": true,
           "external": true,
@@ -1366,19 +1549,17 @@
         {
           "default_features": true,
           "external": true,
-          "features": [
-            "process"
-          ],
+          "features": [],
           "kind": "dev",
-          "name": "rustix",
+          "name": "tar",
           "optional": false
         },
         {
           "default_features": true,
-          "external": true,
+          "external": false,
           "features": [],
           "kind": "dev",
-          "name": "tar",
+          "name": "terlan-grammar-validation",
           "optional": false
         },
         {
@@ -1409,14 +1590,6 @@
           "features": [],
           "kind": "dev",
           "name": "tungstenite",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": true,
-          "features": [],
-          "kind": "dev",
-          "name": "zstd",
           "optional": false
         },
         {
@@ -1585,14 +1758,6 @@
           "optional": true
         },
         {
-          "default_features": false,
-          "external": true,
-          "features": [],
-          "kind": "normal",
-          "name": "lalrpop-util",
-          "optional": false
-        },
-        {
           "default_features": true,
           "external": true,
           "features": [],
@@ -1613,6 +1778,7 @@
           "external": true,
           "features": [
             "net",
+            "os-ext",
             "os-poll"
           ],
           "kind": "normal",
@@ -1637,14 +1803,6 @@
           ],
           "kind": "normal",
           "name": "object",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": true,
-          "features": [],
-          "kind": "normal",
-          "name": "openapiv3",
           "optional": false
         },
         {
@@ -1778,7 +1936,8 @@
           "default_features": true,
           "external": true,
           "features": [
-            "derive"
+            "derive",
+            "rc"
           ],
           "kind": "normal",
           "name": "serde",
@@ -1823,6 +1982,14 @@
           "external": true,
           "features": [],
           "kind": "normal",
+          "name": "signal-hook",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
           "name": "smallvec",
           "optional": false
         },
@@ -1842,14 +2009,6 @@
           "features": [],
           "kind": "normal",
           "name": "spdx",
-          "optional": false
-        },
-        {
-          "default_features": true,
-          "external": true,
-          "features": [],
-          "kind": "normal",
-          "name": "sqlparser",
           "optional": false
         },
         {
@@ -1897,7 +2056,23 @@
           "external": false,
           "features": [],
           "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
           "name": "terlan-http-native",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-lexer",
           "optional": false
         },
         {
@@ -1907,6 +2082,14 @@
           "kind": "normal",
           "name": "terlan-libpq",
           "optional": true
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-migrations",
+          "optional": false
         },
         {
           "default_features": true,
@@ -1935,6 +2118,14 @@
         {
           "default_features": true,
           "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-project-manifest",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
           "features": [
             "poll-io"
           ],
@@ -1955,6 +2146,22 @@
           "external": false,
           "features": [],
           "kind": "normal",
+          "name": "terlan-source-cache",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-source-parser",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
           "name": "terlan-std-native",
           "optional": false
         },
@@ -1964,6 +2171,22 @@
           "features": [],
           "kind": "normal",
           "name": "terlan-storage",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-syntax-lowering",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-syntax-types",
           "optional": false
         },
         {
@@ -2041,11 +2264,29 @@
           "optional": false
         },
         {
+          "default_features": false,
+          "external": true,
+          "features": [
+            "std"
+          ],
+          "kind": "normal",
+          "name": "wasmi",
+          "optional": false
+        },
+        {
           "default_features": true,
           "external": true,
           "features": [],
           "kind": "normal",
           "name": "wasmparser",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "zstd",
           "optional": false
         }
       ],
@@ -2152,6 +2393,16 @@
         {
           "default_features": true,
           "external": true,
+          "features": [
+            "zeroize"
+          ],
+          "kind": "normal",
+          "name": "argon2",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
           "features": [],
           "kind": "normal",
           "name": "base64",
@@ -2163,6 +2414,14 @@
           "features": [],
           "kind": "normal",
           "name": "getrandom",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "ring",
           "optional": false
         },
         {
@@ -2278,6 +2537,188 @@
         }
       ],
       "package": "terlan-foundations-adapter"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": false,
+          "external": true,
+          "features": [],
+          "kind": "build",
+          "name": "lalrpop",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "build",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "build",
+          "name": "terlan-parser-generator",
+          "optional": false
+        },
+        {
+          "default_features": false,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "lalrpop-util",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        }
+      ],
+      "package": "terlan-generated-parser"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "derive"
+          ],
+          "kind": "build",
+          "name": "serde",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "derive"
+          ],
+          "kind": "normal",
+          "name": "serde",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "serde_json",
+          "optional": false
+        }
+      ],
+      "package": "terlan-grammar"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": false,
+          "external": true,
+          "features": [],
+          "kind": "build",
+          "name": "lalrpop",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "build",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "build",
+          "name": "terlan-parser-generator",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "dev",
+          "name": "serde_json",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "dev",
+          "name": "terlan-syntax-lowering",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "dev",
+          "name": "terlan-syntax-types",
+          "optional": false
+        },
+        {
+          "default_features": false,
+          "external": true,
+          "features": [
+            "default",
+            "lexer"
+          ],
+          "kind": "normal",
+          "name": "lalrpop-util",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "regex",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-generated-parser",
+          "optional": true
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-lexer",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-source-parser",
+          "optional": true
+        }
+      ],
+      "package": "terlan-grammar-validation"
     },
     {
       "dependencies": [
@@ -2507,6 +2948,22 @@
         },
         {
           "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-service-foundation",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-service-native",
+          "optional": false
+        },
+        {
+          "default_features": true,
           "external": true,
           "features": [
             "formatting",
@@ -2537,6 +2994,35 @@
         }
       ],
       "package": "terlan-http-native"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "regex",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-syntax-types",
+          "optional": false
+        }
+      ],
+      "package": "terlan-lexer"
     },
     {
       "dependencies": [
@@ -2582,6 +3068,56 @@
         }
       ],
       "package": "terlan-libpq"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "derive"
+          ],
+          "kind": "normal",
+          "name": "serde",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "serde_json",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "sha2",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-runtime-abi",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "formatting",
+            "parsing"
+          ],
+          "kind": "normal",
+          "name": "time",
+          "optional": false
+        }
+      ],
+      "package": "terlan-migrations"
     },
     {
       "dependencies": [],
@@ -2654,6 +3190,37 @@
     {
       "dependencies": [
         {
+          "default_features": false,
+          "external": true,
+          "features": [
+            "default"
+          ],
+          "kind": "dev",
+          "name": "lalrpop",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "serde_json",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        }
+      ],
+      "package": "terlan-parser-generator"
+    },
+    {
+      "dependencies": [
+        {
           "default_features": true,
           "external": true,
           "features": [],
@@ -2691,6 +3258,19 @@
         }
       ],
       "package": "terlan-process-owner"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-http-native",
+          "optional": false
+        }
+      ],
+      "package": "terlan-project-manifest"
     },
     {
       "dependencies": [
@@ -2787,6 +3367,130 @@
           "external": false,
           "features": [],
           "kind": "normal",
+          "name": "terlan-runtime-abi",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-service-foundation",
+          "optional": false
+        }
+      ],
+      "package": "terlan-service-native"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "dev",
+          "name": "tempfile",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "bundled",
+            "limits"
+          ],
+          "kind": "normal",
+          "name": "rusqlite",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "derive"
+          ],
+          "kind": "normal",
+          "name": "serde",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "serde_json",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "sha2",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "zstd",
+          "optional": false
+        }
+      ],
+      "package": "terlan-source-cache"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": false,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "lalrpop-util",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-generated-parser",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-lexer",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-syntax-types",
+          "optional": false
+        }
+      ],
+      "package": "terlan-source-parser"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
           "name": "terlan-crypto-native",
           "optional": false
         },
@@ -2828,6 +3532,14 @@
           "features": [],
           "kind": "normal",
           "name": "terlan-runtime-abi",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-service-native",
           "optional": false
         },
         {
@@ -2880,6 +3592,50 @@
         }
       ],
       "package": "terlan-storage"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-syntax-types",
+          "optional": false
+        }
+      ],
+      "package": "terlan-syntax-lowering"
+    },
+    {
+      "dependencies": [
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "derive"
+          ],
+          "kind": "normal",
+          "name": "serde",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-grammar",
+          "optional": false
+        }
+      ],
+      "package": "terlan-syntax-types"
     },
     {
       "dependencies": [
@@ -2949,6 +3705,17 @@
           "features": [],
           "kind": "normal",
           "name": "signal-hook",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [
+            "full",
+            "visit"
+          ],
+          "kind": "normal",
+          "name": "syn",
           "optional": false
         },
         {
@@ -3023,6 +3790,14 @@
           "optional": false
         },
         {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-storage",
+          "optional": false
+        },
+        {
           "default_features": false,
           "external": true,
           "features": [
@@ -3050,15 +3825,24 @@
         "terl-docs",
         "terlan-archive",
         "terlan-data-native",
+        "terlan-grammar",
+        "terlan-grammar-validation",
         "terlan-http-native",
+        "terlan-lexer",
         "terlan-libpq",
+        "terlan-migrations",
         "terlan-native-planning",
         "terlan-net-native",
         "terlan-process-owner",
+        "terlan-project-manifest",
         "terlan-runtime-abi",
         "terlan-service-foundation",
+        "terlan-source-cache",
+        "terlan-source-parser",
         "terlan-std-native",
         "terlan-storage",
+        "terlan-syntax-lowering",
+        "terlan-syntax-types",
         "terlan-type-fuzz"
       ],
       "name": "terlan",
@@ -3117,19 +3901,83 @@
     },
     {
       "direct_dependencies": [
+        "terlan-grammar",
+        "terlan-parser-generator"
+      ],
+      "name": "terlan-generated-parser",
+      "reverse_dependents": [
+        "terlan-grammar-validation",
+        "terlan-source-parser"
+      ]
+    },
+    {
+      "direct_dependencies": [],
+      "name": "terlan-grammar",
+      "reverse_dependents": [
+        "terlan",
+        "terlan-generated-parser",
+        "terlan-grammar-validation",
+        "terlan-lexer",
+        "terlan-parser-generator",
+        "terlan-source-parser",
+        "terlan-syntax-lowering",
+        "terlan-syntax-types"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-generated-parser",
+        "terlan-grammar",
+        "terlan-lexer",
+        "terlan-parser-generator",
+        "terlan-source-parser",
+        "terlan-syntax-lowering",
+        "terlan-syntax-types"
+      ],
+      "name": "terlan-grammar-validation",
+      "reverse_dependents": [
+        "terlan"
+      ]
+    },
+    {
+      "direct_dependencies": [
         "terlan-data-native",
         "terlan-net-native",
-        "terlan-runtime-abi"
+        "terlan-runtime-abi",
+        "terlan-service-foundation",
+        "terlan-service-native"
       ],
       "name": "terlan-http-native",
       "reverse_dependents": [
         "terlan",
+        "terlan-project-manifest",
         "terlan-std-native"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-grammar",
+        "terlan-syntax-types"
+      ],
+      "name": "terlan-lexer",
+      "reverse_dependents": [
+        "terlan",
+        "terlan-grammar-validation",
+        "terlan-source-parser"
       ]
     },
     {
       "direct_dependencies": [],
       "name": "terlan-libpq",
+      "reverse_dependents": [
+        "terlan"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-runtime-abi"
+      ],
+      "name": "terlan-migrations",
       "reverse_dependents": [
         "terlan"
       ]
@@ -3153,6 +4001,16 @@
       ]
     },
     {
+      "direct_dependencies": [
+        "terlan-grammar"
+      ],
+      "name": "terlan-parser-generator",
+      "reverse_dependents": [
+        "terlan-generated-parser",
+        "terlan-grammar-validation"
+      ]
+    },
+    {
       "direct_dependencies": [],
       "name": "terlan-process-owner",
       "reverse_dependents": [
@@ -3160,6 +4018,15 @@
         "terlan-build-cache",
         "terlan-test-orchestrator",
         "terlan-type-fuzz"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-http-native"
+      ],
+      "name": "terlan-project-manifest",
+      "reverse_dependents": [
+        "terlan"
       ]
     },
     {
@@ -3171,7 +4038,9 @@
         "terlan-data-native",
         "terlan-encoding-native",
         "terlan-http-native",
+        "terlan-migrations",
         "terlan-net-native",
+        "terlan-service-native",
         "terlan-std-native",
         "terlan-time-native"
       ]
@@ -3186,7 +4055,40 @@
       "name": "terlan-service-foundation",
       "reverse_dependents": [
         "terlan",
-        "terlan-foundations-adapter"
+        "terlan-foundations-adapter",
+        "terlan-http-native",
+        "terlan-service-native"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-runtime-abi",
+        "terlan-service-foundation"
+      ],
+      "name": "terlan-service-native",
+      "reverse_dependents": [
+        "terlan-http-native",
+        "terlan-std-native"
+      ]
+    },
+    {
+      "direct_dependencies": [],
+      "name": "terlan-source-cache",
+      "reverse_dependents": [
+        "terlan"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-generated-parser",
+        "terlan-grammar",
+        "terlan-lexer",
+        "terlan-syntax-types"
+      ],
+      "name": "terlan-source-parser",
+      "reverse_dependents": [
+        "terlan",
+        "terlan-grammar-validation"
       ]
     },
     {
@@ -3197,6 +4099,7 @@
         "terlan-http-native",
         "terlan-net-native",
         "terlan-runtime-abi",
+        "terlan-service-native",
         "terlan-time-native"
       ],
       "name": "terlan-std-native",
@@ -3208,7 +4111,32 @@
       "direct_dependencies": [],
       "name": "terlan-storage",
       "reverse_dependents": [
-        "terlan"
+        "terlan",
+        "terlan-type-fuzz"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-grammar",
+        "terlan-syntax-types"
+      ],
+      "name": "terlan-syntax-lowering",
+      "reverse_dependents": [
+        "terlan",
+        "terlan-grammar-validation"
+      ]
+    },
+    {
+      "direct_dependencies": [
+        "terlan-grammar"
+      ],
+      "name": "terlan-syntax-types",
+      "reverse_dependents": [
+        "terlan",
+        "terlan-grammar-validation",
+        "terlan-lexer",
+        "terlan-source-parser",
+        "terlan-syntax-lowering"
       ]
     },
     {
@@ -3231,7 +4159,8 @@
     },
     {
       "direct_dependencies": [
-        "terlan-process-owner"
+        "terlan-process-owner",
+        "terlan-storage"
       ],
       "name": "terlan-type-fuzz",
       "reverse_dependents": [

@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use super::structured_case::rebind_pattern as bind;
 use super::{
     constructors::ApplicationLayouts, expression, structured_case, NativeConstructorLayouts,
-    NativeFunctionCoreTypes,
+    NativeFunctionCoreTypes, VariableTypes,
 };
 use crate::runtime::native_image::managed::SemanticTypeId;
 use crate::terlan_typeck::{
@@ -15,7 +15,6 @@ use crate::terlan_typeck::{
     CoreType, CoreTypeDecl, CoreVisibility,
 };
 
-type Variables = HashMap<String, CoreType>;
 const FIELDS: [&str; 2] = ["$high", "$low"];
 
 /// A referenced declaration contributes its checked signature directly.
@@ -234,11 +233,11 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    fn ty(&self, expr: &CoreExpr, vars: &Variables) -> Option<CoreType> {
+    fn ty(&self, expr: &CoreExpr, vars: &VariableTypes) -> Option<CoreType> {
         structured_case::core_expr_type_with_constructors(expr, vars, self.results, self.layouts)
     }
 
-    fn rewrite(&mut self, expr: &mut CoreExpr, vars: &Variables) -> Result<(), String> {
+    fn rewrite(&mut self, expr: &mut CoreExpr, vars: &VariableTypes) -> Result<(), String> {
         match expr {
             CoreExpr::Let { bindings, body } => {
                 let mut scope = vars.clone();
@@ -394,7 +393,7 @@ pub(in crate::compiler::native_ir) fn lower(
         };
         for f in &mut core.functions {
             for clause in &mut f.clauses {
-                let mut vars = Variables::new();
+                let mut vars = VariableTypes::new();
                 for (i, param) in f.params.iter().enumerate() {
                     if let Some(ty) = &param.core_ty {
                         vars.insert(param.name.clone(), ty.clone());

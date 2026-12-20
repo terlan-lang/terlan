@@ -79,13 +79,13 @@ fn member<'a>(module: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("missing {name}: {module}"))
 }
 
-#[path = "typescript_graph_test/part_1_test.rs"]
-mod part_1;
-#[path = "typescript_graph_test/part_2_test.rs"]
-mod part_2;
-#[path = "typescript_graph_test/part_3_test.rs"]
-mod part_3;
-#[path = "typescript_graph_test/part_4_test.rs"]
-mod part_4;
-#[path = "typescript_graph_test/part_5_test.rs"]
-mod part_5;
+#[path = "typescript_graph_test/callable_unions_test.rs"]
+mod callable_unions;
+#[path = "typescript_graph_test/conditional_inference_test.rs"]
+mod conditional_inference;
+#[path = "typescript_graph_test/declaration_projections_test.rs"]
+mod declaration_projections;
+#[path = "typescript_graph_test/record_constraints_test.rs"]
+mod record_constraints;
+#[path = "typescript_graph_test/record_unions_test.rs"]
+mod record_unions;

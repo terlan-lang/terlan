@@ -2,8 +2,14 @@
 name = "terlan-grammar-validation"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
 license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [features]
 canonical-program = ["dep:terlan-generated-parser", "dep:terlan-source-parser"]
@@ -12,14 +18,14 @@ canonical-program = ["dep:terlan-generated-parser", "dep:terlan-source-parser"]
 terlan-source-parser = { workspace = true, optional = true }
 terlan-generated-parser = { workspace = true, optional = true }
 terlan-lexer.workspace = true
-regex = "1"
+regex.workspace = true
 terlan-grammar.workspace = true
-lalrpop-util = { version = "=0.23.2", features = ["lexer"] }
+lalrpop-util = { workspace = true, features = ["default", "lexer"] }
 
 [build-dependencies]
 terlan-grammar.workspace = true
 terlan-parser-generator.workspace = true
-lalrpop = { version = "=0.23.2", default-features = false }
+lalrpop.workspace = true
 
 [dev-dependencies]
 terlan-syntax-lowering.workspace = true

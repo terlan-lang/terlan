@@ -368,6 +368,117 @@
         "lib",
         "model"
       ]
+    },
+    {
+      "name": "terlan-generated-parser",
+      "responsibility": "Compile the generated parser and expose its action table.",
+      "top_level_feature_modules": [
+        "action_table",
+        "lib"
+      ]
+    },
+    {
+      "name": "terlan-grammar",
+      "responsibility": "Parse the canonical EBNF and define the syntax contract.",
+      "top_level_feature_modules": [
+        "ebnf",
+        "rule",
+        "syntax_contract",
+        "tree"
+      ]
+    },
+    {
+      "name": "terlan-grammar-validation",
+      "responsibility": "Check the generated parser against the independent EBNF recognizer.",
+      "top_level_feature_modules": [
+        "ebnf_recognizer",
+        "ebnf_string_recognizer"
+      ]
+    },
+    {
+      "name": "terlan-lexer",
+      "responsibility": "Tokenize Terlan source and project tokens into parser input.",
+      "top_level_feature_modules": [
+        "ebnf_projection",
+        "lalrpop_projection",
+        "lexer",
+        "token_projection"
+      ]
+    },
+    {
+      "name": "terlan-migrations",
+      "responsibility": "Create and apply database migrations and manage schema snapshots.",
+      "top_level_feature_modules": [
+        "create",
+        "migration",
+        "schema",
+        "snapshot",
+        "status"
+      ]
+    },
+    {
+      "name": "terlan-parser-generator",
+      "responsibility": "Translate grammar rules into LALRPOP parser definitions at build time.",
+      "top_level_feature_modules": [
+        "inline",
+        "lexical",
+        "terlan"
+      ]
+    },
+    {
+      "name": "terlan-project-manifest",
+      "responsibility": "Parse project manifests and validate dependencies and build targets.",
+      "top_level_feature_modules": [
+        "dependencies",
+        "parser",
+        "targets",
+        "validation"
+      ]
+    },
+    {
+      "name": "terlan-service-native",
+      "responsibility": "Decode native request context for the standard service library.",
+      "top_level_feature_modules": [
+        "context_input",
+        "lib"
+      ]
+    },
+    {
+      "name": "terlan-source-cache",
+      "responsibility": "Store and retrieve reusable source artifacts on disk.",
+      "top_level_feature_modules": [
+        "disk",
+        "lib"
+      ]
+    },
+    {
+      "name": "terlan-source-parser",
+      "responsibility": "Run the generated parser on source fragments and report syntax errors.",
+      "top_level_feature_modules": [
+        "diagnostics",
+        "fragments",
+        "lib"
+      ]
+    },
+    {
+      "name": "terlan-syntax-lowering",
+      "responsibility": "Lower parsed declarations, patterns and scripts into syntax types.",
+      "top_level_feature_modules": [
+        "declarations",
+        "patterns",
+        "scripts",
+        "types"
+      ]
+    },
+    {
+      "name": "terlan-syntax-types",
+      "responsibility": "Define token and syntax representations shared across parser stages.",
+      "top_level_feature_modules": [
+        "boundary_types",
+        "configuration",
+        "lalrpop_syntax",
+        "token"
+      ]
     }
   ],
   "product": {

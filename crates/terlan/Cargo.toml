@@ -180,7 +180,7 @@ percent-encoding.workspace = true
 quick-xml = "0.42.0"
 rcgen.workspace = true
 rand = "0.9.4"
-regex = "1"
+regex.workspace = true
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 semver = "1.0.28"
 serde = { workspace = true, features = ["rc"] }

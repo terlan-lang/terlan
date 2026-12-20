@@ -2,10 +2,14 @@
 
 use std::collections::HashMap;
 
+use super::VariableTypes;
+
 use crate::terlan_typeck::{
     CoreExpr, CoreFunction, CoreModule, CoreParam, CorePattern, CoreProofCoverage,
     CoreTupleTypeElem, CoreType,
 };
+
+mod bindings;
 
 type DeclaredTypes = HashMap<String, (Vec<String>, CoreType)>;
 type Signatures = HashMap<(String, usize), (Vec<CoreType>, CoreType)>;
@@ -18,7 +22,7 @@ mod tests;
 #[derive(Clone, Copy)]
 struct ClosureLiftEnvironment<'a> {
     signatures: &'a Signatures,
-    local_arities: &'a HashMap<String, Option<usize>>,
+    arities: &'a HashMap<String, Option<usize>>,
     types: &'a DeclaredTypes,
     module: &'a str,
     owner: &'a CoreFunction,
@@ -38,23 +42,24 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
             })
         })
         .collect::<HashMap<_, _>>();
-    let signatures = cores
-        .iter()
-        .flat_map(|core| {
-            core.functions.iter().filter_map(move |function| {
-                let params = function
-                    .params
-                    .iter()
-                    .map(|param| param.core_ty.clone())
-                    .collect::<Option<Vec<_>>>()?;
-                let result = function.core_return_type.clone()?;
-                Some((
-                    (format!("{}.{}", core.module, function.name), function.arity),
-                    (params, result),
-                ))
-            })
-        })
-        .collect::<Signatures>();
+    let mut signatures = Signatures::new();
+    let mut arities = HashMap::new();
+    for core in cores.iter() {
+        for function in &core.functions {
+            let name = format!("{}.{}", core.module, function.name);
+            arities
+                .entry(name.clone())
+                .and_modify(|arity| *arity = None)
+                .or_insert(Some(function.arity));
+            if let Some(CoreType::Arrow {
+                params,
+                return_type,
+            }) = super::generic_specialization::concrete_callable_signature(function)
+            {
+                signatures.insert((name, function.arity), (params, *return_type));
+            }
+        }
+    }
     for core in cores.iter() {
         for function in &core.functions {
             if function.name.starts_with("$aot_comprehension_")
@@ -75,13 +80,6 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
 
     for core in cores {
         let module = core.module.clone();
-        let mut local_arities = HashMap::new();
-        for function in &core.functions {
-            local_arities
-                .entry(function.name.clone())
-                .and_modify(|arity| *arity = None)
-                .or_insert(Some(function.arity));
-        }
         let mut cursor = 0;
         let mut ordinal = 0_u64;
         while cursor < core.functions.len() {
@@ -150,7 +148,7 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                             &lambda_variables,
                             ClosureLiftEnvironment {
                                 signatures: &signatures,
-                                local_arities: &local_arities,
+                                arities: &arities,
                                 types: &types,
                                 module: &module,
                                 owner: &owner,
@@ -165,7 +163,7 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
                             &variables,
                             ClosureLiftEnvironment {
                                 signatures: &signatures,
-                                local_arities: &local_arities,
+                                arities: &arities,
                                 types: &types,
                                 module: &module,
                                 owner: &owner,
@@ -185,17 +183,17 @@ pub(super) fn lift_nested_closure_arguments(cores: &mut [CoreModule]) -> Result<
 fn rewrite(
     expr: &mut CoreExpr,
     expected: Option<&CoreType>,
-    variables: &HashMap<String, CoreType>,
+    variables: &VariableTypes,
     environment: ClosureLiftEnvironment<'_>,
     generated: &mut Vec<CoreFunction>,
     ordinal: &mut u64,
 ) -> Result<(), String> {
     let ClosureLiftEnvironment {
         signatures,
-        local_arities,
         types,
         module,
         owner,
+        ..
     } = environment;
     if let CoreExpr::Call { function, args, .. } = expr {
         if matches!(variables.get(function), Some(CoreType::Arrow { .. })) {
@@ -272,78 +270,8 @@ fn rewrite(
             }
         }
         CoreExpr::Let { bindings, body } => {
-            let mut variables = variables.clone();
-            // Calls name their callee separately; a variable occurrence means
-            // a callable may be stored or passed onward. Conservatively retain
-            // an owned closure for those uses, while immediate calls can still
-            // use static beta reduction. This scan does not mutate the tree.
-            let mut value_uses = std::collections::HashSet::new();
-            let mut aliases = Vec::new();
-            for binding in bindings.iter_mut() {
-                if let (CorePattern::Var(name), CoreExpr::Var(source)) =
-                    (&binding.pattern, &binding.value)
-                {
-                    aliases.push((name.clone(), source.clone()));
-                } else {
-                    stored_callable_uses(&mut binding.value, &mut value_uses);
-                }
-            }
-            let terminal_alias = matches!((bindings.last(), body.as_ref()),
-                (Some(binding), CoreExpr::Var(name)) if matches!(&binding.pattern, CorePattern::Var(bound) if bound == name));
-            if !terminal_alias {
-                stored_callable_uses(body, &mut value_uses);
-            }
-            for (name, source) in aliases.into_iter().rev() {
-                if value_uses.contains(&name) {
-                    value_uses.insert(source);
-                }
-            }
-            for binding in bindings {
-                // Keep a callee-only alias on the static path. Resolve a
-                // unique local declaration, never a lexical binding or an
-                // overload selected by guessing its arity.
-                if let (CorePattern::Var(alias), CoreExpr::Var(source)) =
-                    (&binding.pattern, &binding.value)
-                {
-                    if !value_uses.contains(alias) && !variables.contains_key(source) {
-                        if let Some(Some(arity)) = local_arities.get(source) {
-                            binding.value = CoreExpr::RemoteFunRef {
-                                module: module.to_string(),
-                                function: source.clone(),
-                                arity: *arity,
-                            };
-                        }
-                    }
-                }
-                let binding_type = infer_projected(&binding.value, &variables, environment);
-                // A lambda used only as a callee stays eligible for static
-                // beta reduction; stored or passed values need an owned factory.
-                let expected_binding = if matches!(binding.value, CoreExpr::Lam { .. })
-                    && matches!(&binding.pattern, CorePattern::Var(name) if !value_uses.contains(name))
-                {
-                    None
-                } else {
-                    binding_type.as_ref()
-                };
-                rewrite(
-                    &mut binding.value,
-                    expected_binding,
-                    &variables,
-                    environment,
-                    generated,
-                    ordinal,
-                )?;
-                let ty = binding_type
-                    .or_else(|| infer_projected(&binding.value, &variables, environment));
-                for name in
-                    super::expression::free_variable_analysis::pattern_bound_names(&binding.pattern)
-                {
-                    variables.remove(&name);
-                }
-                if let Some(ty) = ty {
-                    bind_pattern_variables(&binding.pattern, &ty, &mut variables);
-                }
-            }
+            let variables =
+                bindings::lift(bindings, body, variables, environment, generated, ordinal)?;
             rewrite(body, expected, &variables, environment, generated, ordinal)?;
         }
         CoreExpr::Lam {
@@ -677,7 +605,7 @@ fn constructor_record(
 /// Recovers callback signatures from concrete generic record projections.
 fn infer_projected(
     expr: &CoreExpr,
-    variables: &HashMap<String, CoreType>,
+    variables: &VariableTypes,
     environment: ClosureLiftEnvironment<'_>,
 ) -> Option<CoreType> {
     infer(
@@ -690,10 +618,10 @@ fn infer_projected(
 }
 
 fn branch_scope(
-    variables: &HashMap<String, CoreType>,
+    variables: &VariableTypes,
     pattern: &CorePattern,
     scrutinee: Option<&CoreType>,
-) -> HashMap<String, CoreType> {
+) -> VariableTypes {
     let mut scope = variables.clone();
     for name in super::expression::free_variable_analysis::pattern_bound_names(pattern) {
         scope.remove(&name);
@@ -704,7 +632,7 @@ fn branch_scope(
     scope
 }
 
-fn named_function_reference(expr: &CoreExpr, variables: &HashMap<String, CoreType>) -> bool {
+fn named_function_reference(expr: &CoreExpr, variables: &VariableTypes) -> bool {
     match expr {
         CoreExpr::Var(name) => !variables.contains_key(name),
         CoreExpr::RemoteFunRef { .. } => true,
@@ -712,28 +640,7 @@ fn named_function_reference(expr: &CoreExpr, variables: &HashMap<String, CoreTyp
     }
 }
 
-/// Records value uses while leaving direct calls eligible for static lowering.
-fn stored_callable_uses(expr: &mut CoreExpr, names: &mut std::collections::HashSet<String>) {
-    match expr {
-        CoreExpr::Var(name) => {
-            names.insert(name.clone());
-        }
-        CoreExpr::FunctionCall { callee, args } if matches!(callee.as_ref(), CoreExpr::Var(_)) => {
-            for arg in args {
-                stored_callable_uses(arg, names);
-            }
-        }
-        _ => crate::terlan_typeck::visit_core_expr_children_mut(expr, &mut |child| {
-            stored_callable_uses(child, names);
-        }),
-    }
-}
-
-fn bind_pattern_variables(
-    pattern: &CorePattern,
-    ty: &CoreType,
-    variables: &mut HashMap<String, CoreType>,
-) {
+fn bind_pattern_variables(pattern: &CorePattern, ty: &CoreType, variables: &mut VariableTypes) {
     super::generic_specialization::bind_pattern_types(pattern, ty, variables);
 }
 
@@ -741,7 +648,7 @@ fn closure_factory(
     owner: &CoreFunction,
     name: String,
     captures: &[String],
-    variables: &HashMap<String, CoreType>,
+    variables: &VariableTypes,
     return_type: &CoreType,
     lambda: CoreExpr,
 ) -> Result<CoreFunction, String> {
@@ -814,7 +721,7 @@ fn signature<'a>(
 /// destructure a projected generic field before a lambda captures its result.
 fn infer(
     expr: &CoreExpr,
-    variables: &HashMap<String, CoreType>,
+    variables: &VariableTypes,
     signatures: &Signatures,
     declarations: &DeclaredTypes,
     module: &str,

@@ -6,8 +6,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use crate::commands::build::vm_artifact::parallel_compile::{
-    bounded_worker_limit, run_indexed_bounded_with_state, run_indexed_with_worker_states,
-    ParallelTaskError,
+    bounded_worker_limit, run_indexed_with_worker_states, ParallelTaskError,
 };
 use crate::terlan_typeck::{CoreImportKind, CoreModule};
 use crate::CliState;
@@ -118,6 +117,7 @@ pub(super) fn compile_project_source_core_modules(
     context: &TestProjectContext,
     state: &CliState,
     active_tests: &[PathBuf],
+    summaries: crate::formal_pipeline::LinkInterfaces,
 ) -> Result<Vec<TestCompiledModule>, ExitCode> {
     let mut compiled_paths = BTreeSet::new();
     for active_test in active_tests {
@@ -150,36 +150,74 @@ pub(super) fn compile_project_source_core_modules(
             files_to_compile.push(file);
         }
     }
+    // Directory coverage still checks every implementation, even providers
+    // outside the import closure. Only the prepared inputs are shared.
+    let mut inputs = crate::formal_pipeline::FrontierInputs::default();
+    for file in &files_to_compile {
+        let source = crate::support::read_file(&file.to_string_lossy()).map_err(|message| {
+            eprintln!("{message}");
+            ExitCode::from(1)
+        })?;
+        inputs.capture(file, source);
+    }
+    let mut workers = summaries.into_workers(bounded_worker_limit());
+    let paths = files_to_compile
+        .iter()
+        .map(PathBuf::as_path)
+        .collect::<Vec<_>>();
+    compile_frontier("project-complete", &paths, inputs, state, &mut workers)
+}
+
+/// One snapshot per interface publication. Each worker checks every assigned
+/// body and the join rejects edits to the captured sources.
+fn compile_frontier(
+    phase: &str,
+    paths: &[&Path],
+    mut inputs: crate::formal_pipeline::FrontierInputs,
+    state: &CliState,
+    workers: &mut Vec<crate::formal_pipeline::LinkInterfaces>,
+) -> Result<Vec<TestCompiledModule>, ExitCode> {
     let started = Instant::now();
+    if let Some(cache_dir) = &state.cache_dir {
+        inputs.load_bundle(cache_dir);
+    }
+    let inputs = std::sync::Arc::new(inputs);
+    let worker_limit = workers.len();
     if state.timings {
         eprintln!(
-            "terlc timing: test.project-complete.start: modules={} workers={} {}",
-            files_to_compile.len(),
-            bounded_worker_limit(),
+            "terlc timing: test.{phase}.start: modules={} workers={} {}",
+            paths.len(),
+            worker_limit,
             crate::compiler_timings::memory_fields()
         );
     }
-    let result = run_indexed_bounded_with_state(
-        &files_to_compile,
-        bounded_worker_limit(),
-        |file, summaries| compile_project_source_core_module(file, state, summaries),
-    );
+    let result = run_indexed_with_worker_states(paths, worker_limit, workers, |file, summaries| {
+        summaries.with_frontier(&inputs, |summaries| {
+            compile_project_source_core_module(file, state, summaries)
+        })
+    });
     if state.timings {
         eprintln!(
-            "terlc timing: test.project-complete.finish: modules={} elapsed={}ms {}",
-            files_to_compile.len(),
+            "terlc timing: test.{phase}.finish: modules={} elapsed={}ms {}",
+            paths.len(),
             started.elapsed().as_millis(),
             crate::compiler_timings::memory_fields()
         );
+        inputs.report();
     }
-    match result {
-        Ok(modules) => Ok(modules),
-        Err(ParallelTaskError::Task(exit_code)) => Err(exit_code),
+    let modules = match result {
+        Ok(modules) => modules,
+        Err(ParallelTaskError::Task(exit_code)) => return Err(exit_code),
         Err(ParallelTaskError::WorkerPanicked) => {
-            eprintln!("complete test project compilation worker panicked");
-            Err(ExitCode::from(1))
+            eprintln!("test project compilation worker panicked");
+            return Err(ExitCode::from(1));
         }
-    }
+    };
+    inputs.validate().map_err(|message| {
+        eprintln!("{message}");
+        ExitCode::from(1)
+    })?;
+    Ok(modules)
 }
 
 /// Compiles only project modules reachable from focused test imports.
@@ -273,53 +311,12 @@ pub(super) fn compile_project_source_core_closure(
         if frontier.is_empty() {
             break;
         }
-        let inputs = std::sync::Arc::new(prepare_frontier_interfaces(
-            &frontier,
-            &source_index,
-            state,
-        )?);
-        let started = Instant::now();
-        if state.timings {
-            eprintln!(
-                "terlc timing: test.project-frontier.start: modules={} workers={} {}",
-                frontier.len(),
-                bounded_worker_limit(),
-                crate::compiler_timings::memory_fields()
-            );
-        }
-        let result = run_indexed_with_worker_states(
-            &frontier,
-            worker_limit,
-            &mut workers,
-            |source, summaries| {
-                summaries.with_frontier(&inputs, |summaries| {
-                    compile_project_source_core_module(&source.path, state, summaries)
-                })
-            },
-        );
-        if state.timings {
-            eprintln!(
-                "terlc timing: test.project-frontier.finish: modules={} elapsed={}ms {}",
-                frontier.len(),
-                started.elapsed().as_millis(),
-                crate::compiler_timings::memory_fields()
-            );
-        }
-        let compiled = match result {
-            Ok(compiled) => compiled,
-            Err(ParallelTaskError::Task(exit_code)) => return Err(exit_code),
-            Err(ParallelTaskError::WorkerPanicked) => {
-                eprintln!("focused test project compilation worker panicked");
-                return Err(ExitCode::from(1));
-            }
-        };
-        inputs.validate().map_err(|message| {
-            eprintln!("{message}");
-            ExitCode::from(1)
-        })?;
-        if state.timings {
-            inputs.report();
-        }
+        let inputs = prepare_frontier_interfaces(&frontier, &source_index, state)?;
+        let paths = frontier
+            .iter()
+            .map(|source| source.path.as_path())
+            .collect::<Vec<_>>();
+        let compiled = compile_frontier("project-frontier", &paths, inputs, state, &mut workers)?;
         for compiled in compiled {
             pending.extend(
                 compiled
@@ -365,7 +362,7 @@ fn prepare_frontier_interfaces(
     sources: &SourceModuleIndex,
     state: &CliState,
 ) -> Result<crate::formal_pipeline::FrontierInputs, ExitCode> {
-    let (selected, mut inputs) = focused_cache::reachable(
+    let (selected, inputs) = focused_cache::reachable(
         sources,
         frontier
             .iter()
@@ -388,9 +385,6 @@ fn prepare_frontier_interfaces(
             eprintln!("focused test frontier interface preparation failed: {message}");
             return Err(ExitCode::from(1));
         }
-    }
-    if let Some(cache_dir) = &state.cache_dir {
-        inputs.load_bundle(cache_dir);
     }
     Ok(inputs)
 }

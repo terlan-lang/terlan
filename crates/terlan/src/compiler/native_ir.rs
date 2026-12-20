@@ -3,6 +3,7 @@
 /// Canonical local function identity used by NativeIR analysis and specialization.
 type LocalFunctionIdentity = (String, usize);
 type QualifiedFunctionIdentity = (String, String, usize);
+type VariableTypes = std::collections::HashMap<String, crate::terlan_typeck::CoreType>;
 type NativeFunctionCoreTypes = std::collections::HashMap<
     LocalFunctionIdentity,
     std::sync::Arc<crate::terlan_typeck::CoreType>,

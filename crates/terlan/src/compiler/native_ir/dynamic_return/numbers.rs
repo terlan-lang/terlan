@@ -9,15 +9,14 @@ use crate::terlan_typeck::{
 };
 
 use super::super::structured_case::rebind_pattern as bind;
-use super::super::{expression, structured_case, NativeFunctionCoreTypes};
-
-type Variables = HashMap<String, CoreType>;
-type Key = (String, usize);
+use super::super::{
+    expression, structured_case, LocalFunctionIdentity, NativeFunctionCoreTypes, VariableTypes,
+};
 
 #[derive(Default)]
 struct Signatures {
     results: NativeFunctionCoreTypes,
-    inputs: HashMap<Key, Vec<usize>>,
+    inputs: HashMap<LocalFunctionIdentity, Vec<usize>>,
 }
 
 impl Signatures {
@@ -37,7 +36,7 @@ impl Signatures {
 
     // Carry the actual result of each child upwards. Re-inferring from the
     // generated tag tests would repeatedly walk nested arithmetic expressions.
-    fn rewrite(&self, value: &mut CoreExpr, vars: &Variables) -> Option<CoreType> {
+    fn rewrite(&self, value: &mut CoreExpr, vars: &VariableTypes) -> Option<CoreType> {
         match value {
             CoreExpr::Let { bindings, body } => {
                 let mut scope = vars.clone();

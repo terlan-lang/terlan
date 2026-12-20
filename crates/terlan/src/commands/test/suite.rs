@@ -583,7 +583,7 @@ fn run_terlan_vm_test_file_group(
         .collect::<Vec<_>>();
     let project_core_modules = match project_context.as_ref() {
         Some(context) if exhaustive_project => {
-            match compile_project_source_core_modules(context, &state, files) {
+            match compile_project_source_core_modules(context, &state, files, summaries) {
                 Ok(modules) => modules,
                 Err(exit_code) => return exit_code,
             }

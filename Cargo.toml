@@ -54,6 +54,9 @@ terlan-syntax-types = { path = "crates/terlan-syntax-types" }
 terlan-lexer = { path = "crates/terlan-lexer" }
 terlan-grammar = { path = "crates/terlan-grammar" }
 terlan-parser-generator = { path = "crates/terlan-parser-generator" }
+lalrpop = { version = "=0.23.2", default-features = false }
+lalrpop-util = { version = "=0.23.2", default-features = false }
+regex = "1"
 toml = { version = "=1.2.0", default-features = false, features = ["parse", "serde"] }
 instant-acme = "0.7"
 mio = "1.2.2"

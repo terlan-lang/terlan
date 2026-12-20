@@ -2,20 +2,18 @@
 use terlan_runtime_abi::{native_record_fields, FromNativeValue, NativeAdapterError, NativeValue};
 use terlan_service_foundation::{RequestContext, SourceIdentity, TraceContext};
 
-type Result<T> = std::result::Result<T, NativeAdapterError>;
-
 fn error(message: impl std::fmt::Display) -> NativeAdapterError {
     NativeAdapterError::new("service.context", message.to_string(), 0)
 }
 
-fn read<'a, T: FromNativeValue<'a>>(value: &'a NativeValue) -> Result<T> {
+fn read<'a, T: FromNativeValue<'a>>(value: &'a NativeValue) -> Result<T, NativeAdapterError> {
     T::from_native(value).map_err(error)
 }
 
 fn optional<T>(
     value: NativeValue,
-    decode: impl FnOnce(NativeValue) -> Result<T>,
-) -> Result<Option<T>> {
+    decode: impl FnOnce(NativeValue) -> Result<T, NativeAdapterError>,
+) -> Result<Option<T>, NativeAdapterError> {
     if matches!(&value, NativeValue::Record { name, fields } if name == "None" && fields.is_empty())
     {
         return Ok(None);
@@ -29,7 +27,7 @@ fn optional<T>(
 pub fn context_from_descriptor(
     value: NativeValue,
     service: &str,
-) -> Result<Option<RequestContext>> {
+) -> Result<Option<RequestContext>, NativeAdapterError> {
     optional(value, |value| {
         let [request_id, connection_id, route_id, handler_id, release_id, actor_id, source, trace, deadline] =
             native_record_fields!(

@@ -19,3 +19,40 @@ pub stored_callbacks_preserve_prelude_values(): Bool ->
         and (actions.second)() == Unit
         and (flags.first)()
         and not (flags.second)().
+
+struct Parcel[Item] {
+    item: Item,
+}.
+
+(value: Parcel[Item]) convert[Out](
+    transform: (Item) -> Out,
+    confirmed: Bool = false,
+    label: String = "default",
+): {Out, Bool, String} ->
+    {transform(value.item), confirmed, label}.
+
+describe(value: Int): String ->
+    if {
+        value == 42 -> "ok";
+        _ -> "bad"
+    }.
+
+@test
+pub reordered_receiver_keeps_callback_and_defaults(): Bool ->
+    let value = Parcel {item: 42};
+    value.convert[String](label = "named", transform = describe) == {"ok", false, "named"}
+        and value.convert(label = "last", confirmed = true, transform = describe) == {"ok", true, "last"}.
+
+@test
+pub named_callback_survives_local_aliases(): Bool ->
+    let value = Parcel {item: 42};
+    let first = describe;
+    let second = first;
+    value.convert[String](second) == {"ok", false, "default"}.
+
+apply_shadow(describe: (Int) -> String, value: Parcel[Int]): {String, Bool, String} ->
+    value.convert[String](label = "local", transform = describe).
+
+@test
+pub lexical_callback_takes_precedence(): Bool ->
+    apply_shadow((n: Int) -> "shadow", Parcel {item: 42}) == {"shadow", false, "local"}.
