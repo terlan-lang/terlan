@@ -27,9 +27,14 @@ pub(super) fn infer_syntax_local_call(
         ..
     } = arguments;
     if let Some(scheme) = builtin_call(function_name, arg_types.len()) {
-        if let Err(message) =
-            infer_function_with_bounds(&scheme, Some(function_name), arg_types, ctx, subst)
-        {
+        if let Err(message) = infer_function_with_explicit_type_args(
+            &scheme,
+            Some(function_name),
+            arg_types,
+            type_args,
+            ctx,
+            subst,
+        ) {
             errors.push(message);
         }
         return scheme.ret;

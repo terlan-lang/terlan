@@ -174,15 +174,11 @@ fn export_with_interfaces(
             .artifacts
             .as_ref()
             .map(|artifacts| {
-                crate::formal_pipeline::resolution_metadata::purity_contracts(
-                    &artifacts.core.interface,
-                )
+                crate::terlan_typeck::call_observations::purity_contracts(&artifacts.core.interface)
             })
             .or_else(|| {
                 result.checked_interface.as_ref().map(|artifacts| {
-                    crate::formal_pipeline::resolution_metadata::purity_contracts(
-                        &artifacts.interface,
-                    )
+                    crate::terlan_typeck::call_observations::purity_contracts(&artifacts.interface)
                 })
             })
     } else {

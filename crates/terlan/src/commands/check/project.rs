@@ -111,7 +111,7 @@ pub(super) fn run_with_roots(
             return ExitCode::from(1);
         }
     };
-    if !super::dependencies::valid_receivers(
+    if !super::dependencies::valid_dependencies(
         inputs.iter().map(|(_, _, syntax)| syntax),
         &dependencies,
         &state,
@@ -328,6 +328,10 @@ pub(super) fn run_selected(
         return ExitCode::from(1);
     }
     if !super::dependencies::valid_provider_headers(
+        inputs
+            .iter()
+            .filter(|(path, _, _)| selected.contains(path))
+            .map(|(_, _, syntax)| syntax),
         inputs
             .iter()
             .filter(|(path, _, _)| !selected.contains(path))

@@ -279,8 +279,7 @@ pub(super) fn infer_syntax_remote_call(
                     adapters,
                 );
                 call_observations::accepted(call_observations::interface_target(
-                    resolved_module_name,
-                    signature,
+                    interface, signature,
                 ));
                 return ty;
             }

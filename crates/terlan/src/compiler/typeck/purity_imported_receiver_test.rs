@@ -482,3 +482,42 @@ pub (box: Box) normalize(): Int.\n\
 
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
 }
+
+#[test]
+fn case_bound_receivers_use_their_own_purity_contract_in_each_branch() {
+    for clean in [
+        "@pure\npub (item: Clean) inspect(): Int.",
+        "pub (item: Clean) inspect(): Int -> 1.",
+    ] {
+        let unproven = "pub (item: Effectful) inspect(): Int.";
+        for (first, second) in [(clean, unproven), (unproven, clean)] {
+            let provider = format!(
+                "module provider.Items.\npub type Clean.\npub type Effectful.\n{first}\n{second}"
+            );
+            for owner in ["Clean", "Effectful"] {
+                let source = format!(
+                    r#"module purity.case_receivers.
+import provider.Items.
+import provider.Items.{{Clean, Effectful}}.
+@pure
+pub read(items: List[{owner}]): Int ->
+    case items {{
+        [] -> 0;
+        [item | _] -> item.inspect()
+    }}."#
+                );
+                let diagnostics = check_syntax_output_with_interface(&source, &provider);
+                if owner == "Clean" {
+                    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+                } else {
+                    assert!(
+                        diagnostics.iter().any(|d| d
+                            .message
+                            .contains("effectful imported receiver method call")),
+                        "{diagnostics:?}"
+                    );
+                }
+            }
+        }
+    }
+}

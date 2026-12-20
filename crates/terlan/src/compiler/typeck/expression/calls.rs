@@ -111,16 +111,18 @@ pub(super) fn infer_syntax_call_expr(
         let before = errors.len();
         let ty = syntax_call_receiver(expr)
             .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors));
-        // Dynamic is also the recovery type for a failed call. Dispatching
-        // on it would let an unrelated provider determine the next result.
-        let failed = errors.len() > before && matches!(ty, Some(Type::Dynamic));
-        (ty, failed)
+        (ty, errors.len() > before)
     };
     let contextual_receiver = needs_context.then(|| infer_receiver(subst, errors));
     let mut arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
-    let (receiver_type, failed) =
+    let (receiver_type, diagnosed) =
         contextual_receiver.unwrap_or_else(|| infer_receiver(subst, errors));
-    if failed {
+    // Recovery from a failed receiver must not select a second provider.
+    let receiver_type = receiver_type.map(|ty| match ty {
+        Type::Var(_) if matches!(apply_subst(&ty, subst), Type::Dynamic) => Type::Dynamic,
+        other => other,
+    });
+    if diagnosed && matches!(receiver_type, Some(Type::Dynamic)) {
         return Type::Dynamic;
     }
     if needs_context {
@@ -401,6 +403,20 @@ fn infer_syntax_call_with_arg_types(
                 .children
                 .first()
                 .expect("receiver calls have a field-access callee");
+            // Lowercase imported module names also parse as field accesses.
+            // A local binding shadows that module alias.
+            if matches!(receiver_type, Type::Dynamic)
+                && !construction::syntax_field_access_receiver_name(callee).is_some_and(|name| {
+                    !locals.contains_key(name) && ctx.module_aliases.contains_key(name)
+                })
+            {
+                let method = callee.text.as_deref().unwrap_or_default();
+                errors.push(spanned_expression_error(
+                    expr.span.into(),
+                    format!("cannot select receiver method `{method}`: found Dynamic, narrow the receiver first"),
+                ));
+                return Type::Dynamic;
+            }
             let site = Some(expr.span.into());
             let ty = infer_syntax_field_access(callee, locals, ctx, subst, errors, site);
             let callee_type = apply_subst(&ty, subst);
@@ -414,11 +430,8 @@ fn infer_syntax_call_with_arg_types(
                 ..
             } = callee_type
             {
-                if expr.arg_names.iter().any(Option::is_some) {
-                    errors.push("function-valued fields do not accept named arguments".to_string());
-                    return Type::Dynamic;
-                }
-                let result = function_value::check_call(params, ret, arg_types, ctx, subst, errors);
+                let result =
+                    function_value::check_call(expr, params, ret, arg_types, ctx, subst, errors);
                 super::super::checked_receiver_calls::record_callable_field(expr);
                 return result;
             }
@@ -437,13 +450,12 @@ fn infer_syntax_call_with_arg_types(
         return Type::Dynamic;
     };
 
-    if expr.remote.is_none() && function_name == "String" && arg_types.len() == 1 {
-        return Type::Binary;
-    }
     if expr.remote.is_none() {
-        if let Some(return_type) =
-            infer_primitive_from_string_constructor(function_name, arg_types, errors)
-        {
+        if let Some(return_type) = infer_primitive_constructor(function_name, arg_types, errors) {
+            if let Err(message) = check_type_argument_arity(function_name, 0, &expr.type_args) {
+                errors.push(message);
+                return Type::Dynamic;
+            }
             return return_type;
         }
     }
@@ -548,7 +560,7 @@ fn infer_syntax_call_with_arg_types(
         if let Some(Type::Function { params, ret } | Type::Callable { params, ret, .. }) =
             locals.get(function_name).map(|ty| apply_subst(ty, subst))
         {
-            return function_value::check_call(&params, &ret, arg_types, ctx, subst, errors);
+            return function_value::check_call(expr, &params, &ret, arg_types, ctx, subst, errors);
         }
 
         if is_constructor_name(function_name) {
@@ -663,21 +675,22 @@ fn host_call_target<'a>(
     Some((module, function))
 }
 
-/// Infers primitive constructors backed by `from_string`.
-fn infer_primitive_from_string_constructor(
+/// Infers primitive conversion constructors.
+fn infer_primitive_constructor(
     function_name: &str,
     arg_types: &[Type],
     errors: &mut Vec<String>,
 ) -> Option<Type> {
+    if arg_types.len() != 1 {
+        return None;
+    }
     let inner = match function_name {
+        "String" => return Some(Type::Binary),
         "Bool" => Type::Bool,
         "Int" => Type::Int,
         "Float" => Type::Float,
         _ => return None,
     };
-    if arg_types.len() != 1 {
-        return None;
-    }
     if !matches!(arg_types[0], Type::Binary | Type::Dynamic) {
         errors.push(format!(
             "{} constructor expects String, found {}",

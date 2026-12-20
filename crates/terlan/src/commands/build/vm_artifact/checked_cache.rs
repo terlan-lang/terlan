@@ -349,6 +349,7 @@ pub(super) fn publish_checked_implementation(
         return Ok(());
     };
 
+    let encode_start = state.timings.then(std::time::Instant::now);
     let source_sha256 = native_cache::sha256_hex(source.as_bytes());
     let source_path = Path::new(path);
     let (identity, _) = checked_cache_location(cache_dir, source_path, &source_sha256, state);
@@ -367,6 +368,7 @@ pub(super) fn publish_checked_implementation(
         // The source remains valid but must be checked again on the next build.
         return Ok(());
     };
+    let publish_start = state.timings.then(std::time::Instant::now);
     let cache = RetainedCache::open(
         &retention_root(cache_dir, source_path, &identity),
         CacheFamily::CheckedImplementations,
@@ -380,6 +382,15 @@ pub(super) fn publish_checked_implementation(
         &[(CHECKED_CACHE_FILE, bytes.as_slice())],
     );
     cache.publish(&identity, CHECKED_CACHE_FILE, &bytes, &manifest)?;
+    if let (Some(encode), Some(publish)) = (encode_start, publish_start) {
+        eprintln!(
+            "terlc timing: cache.checked: module={} encoded_bytes={} encode_us={} publish_us={}",
+            syntax_output.module_name,
+            bytes.len(),
+            publish.duration_since(encode).as_micros(),
+            publish.elapsed().as_micros(),
+        );
+    }
     Ok(())
 }
 
@@ -428,6 +439,7 @@ pub(super) fn publish_checked_dependency_manifest(
             None,
         ),
     };
+    let publish_start = state.timings.then(std::time::Instant::now);
     crate::commands::interface_cache::publish_checked_source(
         cache_dir,
         Path::new(path),
@@ -438,6 +450,13 @@ pub(super) fn publish_checked_dependency_manifest(
         },
     )
     .map_err(BuildOneError::Message)?;
+    if let Some(start) = publish_start {
+        eprintln!(
+            "terlc timing: cache.interface: module={} publish_us={}",
+            syntax_output.module_name,
+            start.elapsed().as_micros(),
+        );
+    }
     Ok(dependency_manifest)
 }
 

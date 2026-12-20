@@ -303,3 +303,30 @@ fn temp_repo(name: &str) -> PathBuf {
     fs::create_dir_all(&path).expect("create temp repo");
     path
 }
+
+#[test]
+fn generated_contracts_follow_parsed_generic_declarations() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = "std/js/MapTest.terl";
+    write_release_manifest(root, &["std.js.Map"]);
+    write(
+        root,
+        RELEASE_API_TESTS,
+        &format!("std.js.Map.generated_surface\t{path}\tget_typechecks\n"),
+    );
+    let source =
+        "module std.js.MapTest.\npub get_typechecks[K, V](\n    key: K, value: V\n): V -> value.\n";
+    write(root, path, source);
+    let summary = run_std_package_coverage_100(root).unwrap();
+    assert_eq!(summary.generated_contract_row_count, 1);
+    assert_eq!(summary.executable_test_row_count, 0);
+    for declaration in ["get_typechecks_other", "other"] {
+        let changed = source.replace("get_typechecks", declaration)
+            + "/*\npub get_typechecks(): Bool -> true.\n*/\n";
+        write(root, path, &changed);
+        assert!(run_std_package_coverage_100(root)
+            .unwrap_err()
+            .contains("missing contract function"));
+    }
+}

@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::terlan_quality::support::{has_annotated_public_function, has_public_function};
+use crate::terlan_quality::support::PublicFunctions;
 use crate::terlan_quality::{render_failure, QualityResult};
 
 const RELEASE_API_TESTS: &str = "tests/std/RELEASE_API_TESTS.tsv";
@@ -70,8 +70,9 @@ pub fn run_std_package_coverage_100(root: &Path) -> QualityResult<StdPackageCove
 
     let mut executable_test_row_count = 0;
     let mut generated_contract_row_count = 0;
+    let mut files = BTreeMap::new();
     for row in &rows {
-        match check_release_api_row(root, row) {
+        match check_release_api_row(root, row, &mut files) {
             Ok(ReleaseApiRowKind::ExecutableTest) => executable_test_row_count += 1,
             Ok(ReleaseApiRowKind::GeneratedContract) => generated_contract_row_count += 1,
             Err(diagnostic) => diagnostics.push(diagnostic),
@@ -187,6 +188,7 @@ fn parse_release_api_tests(text: &str) -> QualityResult<Vec<ReleaseApiTestRow>> 
 fn check_release_api_row(
     root: &Path,
     row: &ReleaseApiTestRow,
+    files: &mut BTreeMap<PathBuf, Result<PublicFunctions, String>>,
 ) -> Result<ReleaseApiRowKind, String> {
     if !is_adjacent_std_test_file(&row.test_file) {
         return Err(format!(
@@ -198,25 +200,32 @@ fn check_release_api_row(
         ));
     }
 
-    let full_path = root.join(&row.test_file);
-    let text = fs::read_to_string(&full_path).map_err(|err| {
-        format!(
-            "{}:{}: API `{}` references unreadable test file `{}`: {err}",
-            RELEASE_API_TESTS,
-            row.line_no,
-            row.api_id,
-            row.test_file.display()
-        )
-    })?;
+    let functions = files
+        .entry(row.test_file.clone())
+        .or_insert_with(|| {
+            let text = fs::read_to_string(root.join(&row.test_file))
+                .map_err(|error| format!("unreadable test file: {error}"))?;
+            PublicFunctions::parse(&text)
+        })
+        .as_ref()
+        .map_err(|error| {
+            format!(
+                "{}:{}: API `{}` in `{}`: {error}",
+                RELEASE_API_TESTS,
+                row.line_no,
+                row.api_id,
+                row.test_file.display()
+            )
+        })?;
 
     if is_generated_surface_api(&row.api_id) {
-        if has_annotated_public_function(&text, &row.test_function) {
+        if functions.annotated.contains(&row.test_function) {
             return Err(format!(
                 "{}:{}: generated API `{}` must use an unannotated contract, not `@test`",
                 RELEASE_API_TESTS, row.line_no, row.api_id
             ));
         }
-        if !has_public_function(&text, &row.test_function) {
+        if !functions.names.contains(&row.test_function) {
             return Err(format!(
                 "{}:{}: generated API `{}` is missing contract function `{}` in `{}`",
                 RELEASE_API_TESTS,
@@ -235,7 +244,7 @@ fn check_release_api_row(
             RELEASE_API_TESTS, row.line_no, row.api_id, row.test_function
         ));
     }
-    if !has_annotated_public_function(&text, &row.test_function) {
+    if !functions.tests.contains(&row.test_function) {
         return Err(format!(
             "{}:{}: API `{}` is missing @test function `{}` in `{}`",
             RELEASE_API_TESTS,

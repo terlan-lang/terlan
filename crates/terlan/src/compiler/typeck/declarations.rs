@@ -238,13 +238,18 @@ pub(super) fn check_syntax_module_functions(
                 let mut receiver_first_params = Vec::with_capacity(params.len() + 1);
                 receiver_first_params.push(receiver.as_ref().clone());
                 receiver_first_params.extend(params.iter().cloned());
+                let parameters = super::interface_contract::callable_parameters(
+                    Some(&receiver.annotation.text),
+                    alias_names,
+                    generic_params,
+                );
                 let Some((scheme, binders)) = function_decl_with_binders(
                     &receiver_first_params
                         .iter()
                         .map(|param| param.annotation.text.clone())
                         .collect::<Vec<_>>(),
                     mutable_receiver_internal_return_type(receiver, return_type),
-                    generic_params,
+                    &parameters,
                     generic_bounds,
                     TypeResolutionEnvironment {
                         alias_names,

@@ -20,6 +20,12 @@ pub(super) use keyed::{
     projected_key_candidates,
 };
 
+/// Dynamic is assignable to a parameter, but cannot select a concrete
+/// provider. Only a declaration explicitly accepting Dynamic can own the call.
+fn accepts_receiver(actual: &Type, declared: &Type) -> bool {
+    !matches!(actual, Type::Dynamic) || matches!(declared, Type::Dynamic)
+}
+
 /// Infers a local receiver-method call.
 ///
 /// Inputs:
@@ -143,7 +149,8 @@ pub(super) fn infer_syntax_receiver_method_call(
         return Some(ty);
     }
     let mut candidates =
-        receiver_method_candidates_accepting_call(ctx, method, arg_types.len()).unwrap_or_default();
+        receiver_method_candidates_accepting_call(ctx, method, arg_types.len(), receiver_type)
+            .unwrap_or_default();
     if candidates.len() > 1 {
         // A callable receiver can use its direct adapter even when it is also
         // an arm of a union that exposes a guarded call.
@@ -338,7 +345,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                         return Some(ty);
                     }
                 }
-                let call = checked_receiver_overload(
+                let call = defaults::checked_receiver_overload(
                     expr,
                     candidate,
                     function.unwrap_or(method),
@@ -357,6 +364,9 @@ pub(super) fn infer_syntax_receiver_method_call(
                     return Some(Type::Dynamic);
                 } else if has_overloads {
                     crate::terlan_typeck::checked_receiver_calls::record_overload(expr, None);
+                }
+                if let Some(origin) = &candidate.origin {
+                    origin.record(ctx, candidate.scheme.params.len() + 1);
                 }
                 crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
                     expr, adapters,
@@ -467,67 +477,6 @@ pub(super) fn infer_syntax_receiver_method_call(
     }
     errors.push(spanned_expression_error(expr.span.into(), message));
     Some(Type::Dynamic)
-}
-fn checked_receiver_overload(
-    expr: &SyntaxExprOutput,
-    candidate: &ReceiverMethodDispatchSignature,
-    function: &str,
-    args: &[Type],
-    ctx: &ExprInferContext,
-    subst: &HashMap<TypeVarId, Type>,
-) -> Option<(
-    crate::terlan_typeck::checked_receiver_calls::ReceiverCall,
-    Vec<usize>,
-)> {
-    let module = candidate
-        .imported_from
-        .as_deref()
-        .unwrap_or(ctx.current_module);
-    let type_arguments = expr
-        .type_args
-        .iter()
-        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
-        .collect::<Option<Vec<_>>>()?;
-    let arguments = checked_key_callback_arguments(expr, args, 0, ctx, subst);
-    let mut call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
-        module,
-        function,
-        None,
-        type_arguments,
-        arguments,
-    );
-    let mut order = Vec::new();
-    if expr.arg_names.iter().any(Option::is_some) {
-        // Keep source indices separate from declaration slots. A named
-        // argument may target a slot beyond the number of supplied values.
-        let mut slots = vec![None; candidate.param_names.len()];
-        for index in 0..args.len() {
-            let slot = match expr.arg_names.get(index).and_then(Option::as_ref) {
-                Some(name) => candidate
-                    .param_names
-                    .iter()
-                    .position(|param| param == name)?,
-                None => index,
-            };
-            if slots.get_mut(slot)?.replace(index + 1).is_some() {
-                return None;
-            }
-        }
-        order.push(0);
-        let last = slots.iter().rposition(Option::is_some)?;
-        for (slot, source) in slots.into_iter().take(last + 1).enumerate() {
-            match source {
-                Some(index) => order.push(index),
-                None => call
-                    .defaults
-                    .push((slot + 1, candidate.param_defaults.get(slot)?.clone()?)),
-            }
-        }
-    }
-    if !candidate.receiver_mutable {
-        call.retain_overloaded_receiver(ctx, args.len() + 1, &candidate.receiver_type);
-    }
-    Some((call, order))
 }
 
 /// Infers a receiver call through a visible trait implementation.
@@ -662,7 +611,13 @@ fn infer_trait_receiver_method_call(
             continue;
         }
         for impl_candidate in impls {
-            if !impl_candidate.has_receiver {
+            if !impl_candidate.has_receiver
+                || !impl_candidate
+                    .scheme
+                    .params
+                    .first()
+                    .is_some_and(|declared| accepts_receiver(&dispatch_arg_types[0], declared))
+            {
                 continue;
             }
             if !trait_method_candidate_matches_call(impl_candidate, &dispatch_arg_types, ctx, subst)
@@ -851,41 +806,44 @@ pub(super) fn infer_syntax_primitive_receiver_method_call(
     let effective_arg_types =
         reorder_named_call_arg_types(arg_types, &expr.arg_names, &param_names);
 
-    infer_function_with_bounds(&scheme, Some(method), &effective_arg_types, ctx, subst)
-        .map(|ty| {
-            let module = match receiver_type {
-                Type::Int | Type::LiteralInt(_) => "std.core.Int",
-                Type::Float => "std.core.Float",
-                Type::Binary => "std.core.String",
-                _ => return Some(ty),
-            };
-            crate::terlan_typeck::checked_receiver_calls::used_provider(module);
-            let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
-                module,
-                method,
-                None,
-                Vec::new(),
-                arg_types.iter().cloned().enumerate(),
-            );
-            let mut order = Vec::new();
-            if expr.arg_names.iter().any(Option::is_some) {
-                order.extend(0..=arg_types.len());
-                for (index, name) in expr.arg_names.iter().enumerate() {
-                    if let Some(name) = name {
-                        let slot = param_names.iter().position(|param| param == name)?;
-                        *order.get_mut(slot + 1)? = index + 1;
-                    }
+    infer_function_with_explicit_type_args(
+        &scheme,
+        Some(method),
+        &effective_arg_types,
+        &expr.type_args,
+        ctx,
+        subst,
+    )
+    .map(|ty| {
+        let module = match receiver_type {
+            Type::Int | Type::LiteralInt(_) => "std.core.Int",
+            Type::Float => "std.core.Float",
+            Type::Binary => "std.core.String",
+            _ => return Some(ty),
+        };
+        crate::terlan_typeck::checked_receiver_calls::used_provider(module);
+        let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+            module,
+            method,
+            None,
+            Vec::new(),
+            arg_types.iter().cloned().enumerate(),
+        );
+        let mut order = Vec::new();
+        if expr.arg_names.iter().any(Option::is_some) {
+            order.extend(0..=arg_types.len());
+            for (index, name) in expr.arg_names.iter().enumerate() {
+                if let Some(name) = name {
+                    let slot = param_names.iter().position(|param| param == name)?;
+                    *order.get_mut(slot + 1)? = index + 1;
                 }
             }
-            crate::terlan_typeck::checked_receiver_calls::record_resolved(
-                expr,
-                (call, order),
-                false,
-            );
-            Some(ty)
-        })
-        .unwrap_or_else(|message| {
-            errors.push(message);
-            Some(Type::Dynamic)
-        })
+        }
+        crate::terlan_typeck::checked_receiver_calls::record_resolved(expr, (call, order), false);
+        Some(ty)
+    })
+    .unwrap_or_else(|message| {
+        errors.push(message);
+        Some(Type::Dynamic)
+    })
 }

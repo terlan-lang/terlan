@@ -111,7 +111,7 @@ pub (list: List[T]) concat(other: List[T]): List[T].
  * This ordinary Terlan implementation is also the semantic target for list
  * comprehension desugaring; no backend-specific comprehension runtime exists.
  */
-pub (values: List[A]) flat_map[A, B](callback: (A) -> List[B]): List[B] ->
+pub (values: List[A]) flat_map[B](callback: (A) -> List[B]): List[B] ->
     case values {
         [] -> [];
         [value | rest] -> callback(value).concat(flat_map(rest, callback))

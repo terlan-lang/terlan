@@ -128,7 +128,7 @@ pub (value: Option[A]) is_none(): Bool ->
  *      None
  *    | Some[T].
  *
- * pub (value: Option[A]) map[A, B](f: (A) -> B): Option[B] ->
+ * pub (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
  *    case value {
  *        None ->
  *            None;
@@ -142,7 +142,7 @@ pub (value: Option[A]) is_none(): Bool ->
  * ```
  */
 @pure
-pub (value: Option[A]) map[A, B](f: (A) -> B): Option[B] ->
+pub (value: Option[A]) map[B](f: (A) -> B): Option[B] ->
     case value {
         None -> None;
         Some(x) -> Some(f(x))
@@ -166,7 +166,7 @@ pub (value: Option[A]) map[A, B](f: (A) -> B): Option[B] ->
  *      None
  *    | Some[T].
  *
- * pub (value: Option[A]) and_then[A, B](f: (A) -> Option[B]): Option[B] ->
+ * pub (value: Option[A]) and_then[B](f: (A) -> Option[B]): Option[B] ->
  *    case value {
  *        None ->
  *            None;
@@ -180,7 +180,7 @@ pub (value: Option[A]) map[A, B](f: (A) -> B): Option[B] ->
  * ```
  */
 @pure
-pub (value: Option[A]) and_then[A, B](f: (A) -> Option[B]): Option[B] ->
+pub (value: Option[A]) and_then[B](f: (A) -> Option[B]): Option[B] ->
     case value {
         None -> None;
         Some(x) -> f(x)

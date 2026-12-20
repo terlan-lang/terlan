@@ -5,8 +5,6 @@ mod signatures;
 mod support;
 mod union_alternatives;
 
-use std::collections::HashSet;
-
 use html::render_constructor_clause_signature;
 pub(crate) use html::render_syntax_module_docs_html;
 use method_rendering::render_syntax_method_decl_docs_markdown;
@@ -33,7 +31,7 @@ use serde_json::{json, Value};
 mod const_expr;
 use const_expr::render_const_expr_text;
 
-use crate::terlan_purity::{infer_pure_callables, CallableIdentity};
+use crate::terlan_purity::{infer_pure_callables, PureCallables};
 
 struct SyntaxTraitImplDocumentation<'a> {
     trait_ref: &'a SyntaxTypeOutput,
@@ -439,7 +437,7 @@ pub(crate) fn render_syntax_module_docs_json(module: &SyntaxModuleOutput) -> Str
 ///   and attached docs into stable JSON fields.
 fn render_syntax_declaration_doc_json(
     declaration: &SyntaxDeclarationOutput,
-    known_pure: &HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> Option<Value> {
     if let SyntaxDeclarationPayload::Raw { raw_kind, text } = &declaration.payload {
         let (name, is_public, signature) = render_raw_shape_signature(raw_kind, text)?;

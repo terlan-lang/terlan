@@ -1,5 +1,21 @@
-use super::purity::trait_method_requires_pure_body;
 use super::*;
+
+/// Resolve inherited methods once for body checking and purity enforcement.
+pub(super) fn implemented_method(
+    expr_ctx: &ExprInferContext,
+    trait_ref: &str,
+    method_name: &str,
+    inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
+) -> Option<TraitMethodSignature> {
+    let target = parse_trait_instance_from_text(trait_ref)?;
+    collect_trait_methods_with_inheritance(
+        expr_ctx.trait_signatures,
+        &target.name,
+        inheritance_cache,
+        &mut HashSet::new(),
+    )
+    .and_then(|methods| methods.get(method_name).cloned())
+}
 
 /// Shared type and effect environment for explicit impl method checking.
 pub(super) struct TraitImplCheckContext<'a> {
@@ -24,12 +40,13 @@ pub(super) fn check_trait_impl_methods(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for method in methods {
-        let requires_trait_purity = trait_method_requires_pure_body(
+        let contract = implemented_method(
             ctx.expr_ctx,
             &trait_ref.text,
             &method.name,
             trait_inheritance_cache,
         );
+        let requires_trait_purity = contract.as_ref().is_some_and(|method| method.pure);
         // A body checked in an implementation can call the inherited
         // methods of that very instance. Keep the instance local to this
         // clause, so unrelated receivers cannot select it by method name.
@@ -48,7 +65,17 @@ pub(super) fn check_trait_impl_methods(
             bounds.push(trait_ref.text.clone());
         }
         let mut parameters = generic_params.to_vec();
-        parameters.extend(method.generic_params.iter().cloned());
+        if let Some(signature) = contract {
+            parameters.extend(interface_contract::syntax_method_parameters(
+                &signature.generic_params,
+                signature.receiver_annotation(),
+                method,
+                generic_params,
+                ctx.alias_names,
+            ));
+        } else {
+            parameters.extend(method.generic_params.iter().cloned());
+        }
         let Some((scheme, binders)) = function_decl_with_binders(
             &method
                 .params

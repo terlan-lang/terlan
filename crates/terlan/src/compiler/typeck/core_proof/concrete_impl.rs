@@ -1,7 +1,7 @@
 //! Preserve concrete trait bodies and canonical call identities for static selection.
 
 use super::super::interface_contract::{
-    implementation_trait_method, implicit_method_parameters, signature_type_names,
+    implementation_trait_method, signature_type_names, syntax_method_parameters,
 };
 use super::*;
 
@@ -60,26 +60,27 @@ pub(crate) fn core_syntax_concrete_impl_functions(
         let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
         let trait_name = canonical_trait_name(head, resolved);
         for method in methods {
-            let mut parameters = method.generic_params.clone();
             // The implementation can omit binders supplied by the trait,
             // including callback outputs absent from the receiver itself.
-            if let Some(signature) =
+            let parameters = if let Some(signature) =
                 implementation_trait_method(head, &method.name, &resolved.interface, resolved)
                     .filter(|signature| !signature.generic_params.is_empty())
             {
                 let names = names.get_or_insert_with(|| signature_type_names(module, resolved));
-                parameters.extend(implicit_method_parameters(
+                syntax_method_parameters(
                     &signature.generic_params,
-                    &method.generic_params,
-                    generic_params,
-                    method
+                    signature
                         .params
-                        .iter()
-                        .map(|p| p.annotation.text.as_str())
-                        .chain(std::iter::once(method.return_type.text.as_str())),
+                        .first()
+                        .filter(|_| signature.has_receiver)
+                        .map(|p| p.annotation.as_str()),
+                    method,
+                    generic_params,
                     names,
-                ));
-            }
+                )
+            } else {
+                method.generic_params.clone()
+            };
             let Some(generic_bounds) =
                 core_generic_bounds_from_texts(&method.generic_bounds, &parameters)
             else {

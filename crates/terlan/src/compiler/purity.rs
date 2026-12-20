@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::terlan_syntax::{
     SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxExprKind, SyntaxExprOutput,
@@ -8,48 +8,64 @@ use crate::terlan_syntax::{
 /// Local callable identity represented as source name and effective arity.
 pub(crate) type CallableIdentity = (String, usize);
 
-/// Infer module purity from source bodies and compiler-owned operations.
-/// Explicit proofs are checked by typechecking. Other candidates must remain
-/// effect-free through their defaults, bodies and all reachable local calls.
-pub(crate) fn infer_pure_callables(module: &SyntaxModuleOutput) -> HashSet<CallableIdentity> {
-    let explicit = module
-        .declarations
-        .iter()
-        .filter(|declaration| declaration_has_pure_annotation(declaration))
-        .filter_map(syntax_declaration_callable_identity)
-        .collect::<HashSet<_>>();
-    let candidates = module
-        .declarations
-        .iter()
-        .filter(|declaration| !declaration_has_pure_annotation(declaration))
-        .filter(|declaration| callable_can_infer_purity(module, declaration))
-        .filter_map(syntax_declaration_callable_identity)
-        .collect::<HashSet<_>>();
-    let mut proven = explicit;
-    proven.extend(candidates.iter().cloned());
+/// Proofs are local to the declarations in one syntax module. A name and
+/// arity select an overload set, never an individual purity contract.
+pub(crate) struct PureCallables<'a> {
+    overloads: HashMap<CallableIdentity, Vec<&'a SyntaxDeclarationOutput>>,
+}
 
-    loop {
-        let rejected = module
-            .declarations
-            .iter()
-            .filter_map(|declaration| {
-                let identity = syntax_declaration_callable_identity(declaration)?;
-                if !candidates.contains(&identity)
-                    || !proven.contains(&identity)
-                    || callable_is_pure_under(declaration, &proven)
-                {
-                    return None;
-                }
-                Some(identity)
-            })
-            .collect::<Vec<_>>();
-        if rejected.is_empty() {
-            return proven;
-        }
-        for identity in rejected {
-            proven.remove(&identity);
+impl PureCallables<'_> {
+    pub(crate) fn contains(&self, declaration: &SyntaxDeclarationOutput) -> bool {
+        syntax_declaration_callable_identity(declaration)
+            .and_then(|key| self.overloads.get(&key))
+            .is_some_and(|group| group.iter().any(|d| std::ptr::eq(*d, declaration)))
+    }
+}
+
+/// Infer purity per declaration. Before type selection a direct call can
+/// rely on a name and arity only when every possible target is pure.
+pub(crate) fn infer_pure_callables(module: &SyntaxModuleOutput) -> PureCallables<'_> {
+    let mut groups = HashMap::<CallableIdentity, Vec<_>>::new();
+    for declaration in &module.declarations {
+        if let Some(key) = syntax_declaration_callable_identity(declaration) {
+            let explicit = declaration_has_pure_annotation(declaration);
+            let possible = explicit || callable_can_infer_purity(module, declaration);
+            groups
+                .entry(key)
+                .or_default()
+                .push((declaration, explicit, possible));
         }
     }
+    let mut proven = groups
+        .iter()
+        .filter(|(_, group)| group.iter().all(|(_, _, possible)| *possible))
+        .map(|(key, _)| key.clone())
+        .collect::<HashSet<_>>();
+    loop {
+        let mut changed = false;
+        for (key, group) in &mut groups {
+            for (declaration, explicit, possible) in group {
+                if *possible && !*explicit && !callable_is_pure_under(declaration, &proven) {
+                    *possible = false;
+                    changed |= proven.remove(key);
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let overloads = groups
+        .into_iter()
+        .map(|(key, group)| {
+            let pure = group
+                .into_iter()
+                .filter_map(|(decl, _, proved)| proved.then_some(decl))
+                .collect();
+            (key, pure)
+        })
+        .collect();
+    PureCallables { overloads }
 }
 
 /// Only a reviewed intrinsic can supply a proof without a source body.

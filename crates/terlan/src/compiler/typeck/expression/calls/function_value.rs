@@ -12,10 +12,6 @@ pub(crate) fn infer_syntax_function_value_call(
         errors.push("function-value invocation is missing a callee".to_string());
         return Type::Dynamic;
     };
-    if callee.kind == SyntaxExprKind::FieldAccess && expr.arg_names.iter().any(Option::is_some) {
-        errors.push("function-valued fields do not accept named arguments".to_string());
-        return Type::Dynamic;
-    }
 
     let callee_type = apply_subst(
         &infer_syntax_expr(callee, locals, ctx, subst, errors),
@@ -36,7 +32,7 @@ pub(crate) fn infer_syntax_function_value_call(
         .collect::<Vec<_>>();
     match callee_type {
         Type::Function { params, ret } | Type::Callable { params, ret, .. } => {
-            check_call(&params, &ret, &args, ctx, subst, errors)
+            check_call(expr, &params, &ret, &args, ctx, subst, errors)
         }
         Type::Dynamic => Type::Dynamic,
         other => {
@@ -52,6 +48,7 @@ pub(crate) fn infer_syntax_function_value_call(
 /// Local names, fields and computed function values obey the same argument
 /// relation as a declared function. In particular, widening is directional.
 pub(super) fn check_call(
+    expr: &SyntaxExprOutput,
     params: &[Type],
     ret: &Type,
     arguments: &[Type],
@@ -59,6 +56,19 @@ pub(super) fn check_call(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
+    let name = syntax_callee_name(expr).unwrap_or("function value");
+    if let Err(message) = check_type_argument_arity(name, 0, &expr.type_args) {
+        errors.push(message);
+        return Type::Dynamic;
+    }
+    if call_has_named_args(&expr.arg_names) {
+        let subject = match expr.children.first().map(|callee| &callee.kind) {
+            Some(SyntaxExprKind::FieldAccess) => "function-valued fields",
+            _ => "function values",
+        };
+        errors.push(format!("{subject} do not accept named arguments"));
+        return Type::Dynamic;
+    }
     if params.len() != arguments.len() {
         errors.push(format!(
             "function arity mismatch: expected {} args, found {}",

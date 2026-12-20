@@ -63,7 +63,7 @@ limits; this task does not claim M1, live MCP, or transaction completion.
 LNC-005 is the combined semantic-query acceptance selector. It runs current
 schema/MCP contract checks and the failure-injection harness, then the exact
 registered query inventories in tests/fixtures/llm_native/semantic/query-gate.json.
-This currently includes 60 authored cases across QueryTest, RelationsQueryTest,
+This currently includes 62 authored cases across QueryTest, RelationsQueryTest,
 BindingTypesTest, CallReferencesTest, GeneratedOriginsTest, QueryGateTest and the
 standard MCP ProtocolTest suite.
 Every authored manifest must contain precisely those tests and current hashes

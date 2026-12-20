@@ -1,8 +1,8 @@
 //! Shared dependency discovery over serialized syntax expressions and types.
 
 use super::{
-    syntax_module_import_identities, SyntaxDeclarationPayload, SyntaxExprOutput,
-    SyntaxFunctionClauseOutput, SyntaxImportKind, SyntaxModuleOutput, SyntaxParamOutput,
+    SyntaxDeclarationPayload, SyntaxExprOutput, SyntaxFunctionClauseOutput, SyntaxImportKind,
+    SyntaxModuleOutput, SyntaxParamOutput,
 };
 use std::collections::BTreeSet;
 
@@ -164,9 +164,7 @@ fn collect_expr_modules(expr: &SyntaxExprOutput, modules: &mut BTreeSet<String>)
 
 /// Source-declared dependency identities, including default imports and remote calls.
 pub(crate) fn syntax_dependency_modules(module: &SyntaxModuleOutput) -> BTreeSet<String> {
-    let mut required = syntax_module_import_identities(module)
-        .into_iter()
-        .collect::<BTreeSet<_>>();
+    let mut required = BTreeSet::new();
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Import {
             import_kind: SyntaxImportKind::Module,
@@ -177,6 +175,10 @@ pub(crate) fn syntax_dependency_modules(module: &SyntaxModuleOutput) -> BTreeSet
         else {
             continue;
         };
+        // The resolver checks both the child module and symbols exported
+        // by the parent. For import provider.Point the struct can belong to
+        // provider even when there is no provider.Point module.
+        required.insert(module_name.clone());
         required.extend(
             items
                 .iter()

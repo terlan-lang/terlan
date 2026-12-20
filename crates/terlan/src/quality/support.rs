@@ -60,39 +60,41 @@ pub(crate) fn parse_tsv_rows(
     Ok(rows)
 }
 
-/// Returns whether `@test` immediately annotates the named public function.
-pub(crate) fn has_annotated_public_function(text: &str, function_name: &str) -> bool {
-    let mut pending_test = false;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed == "@test" {
-            pending_test = true;
-            continue;
+/// Index declarations with the compiler grammar. A signature may span lines
+/// or bind type parameters, and comments cannot supply a missing contract.
+#[derive(Default)]
+pub(super) struct PublicFunctions {
+    pub names: BTreeSet<String>,
+    pub annotated: BTreeSet<String>,
+    pub tests: BTreeSet<String>,
+}
+
+impl PublicFunctions {
+    pub(super) fn parse(text: &str) -> QualityResult<Self> {
+        let module = parse_module_as_syntax_output(text)
+            .map_err(|error| format!("cannot parse test declarations: {error:?}"))?;
+        let mut functions = Self::default();
+        for declaration in module.declarations {
+            let SyntaxDeclarationPayload::Function {
+                name,
+                is_public: true,
+                params,
+                generic_params,
+                ..
+            } = declaration.payload
+            else {
+                continue;
+            };
+            if declaration.annotations.iter().any(|a| a.path == ["test"]) {
+                functions.annotated.insert(name.clone());
+                if params.is_empty() && generic_params.is_empty() {
+                    functions.tests.insert(name.clone());
+                }
+            }
+            functions.names.insert(name);
         }
-        if trimmed.is_empty() {
-            continue;
-        }
-        if pending_test && starts_public_function(trimmed, function_name) {
-            return true;
-        }
-        if pending_test {
-            pending_test = false;
-        }
+        Ok(functions)
     }
-    false
-}
-
-/// Returns whether source contains the named public function declaration.
-pub(crate) fn has_public_function(text: &str, function_name: &str) -> bool {
-    text.lines()
-        .map(str::trim)
-        .any(|line| starts_public_function(line, function_name))
-}
-
-fn starts_public_function(line: &str, function_name: &str) -> bool {
-    line.strip_prefix("pub ").is_some_and(|tail| {
-        tail.starts_with(function_name) && tail[function_name.len()..].starts_with('(')
-    })
 }
 
 /// Returns the recipe body of one Make target.

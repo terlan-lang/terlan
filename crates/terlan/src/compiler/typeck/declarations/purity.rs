@@ -433,26 +433,6 @@ fn signatures_have_unproven_purity(signatures: &[FunctionSignature]) -> bool {
     })
 }
 
-/// Reports whether the implemented trait method requires a proven-pure body.
-pub(super) fn trait_method_requires_pure_body(
-    expr_ctx: &ExprInferContext,
-    trait_ref: &str,
-    method_name: &str,
-    inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
-) -> bool {
-    let Some(target) = parse_trait_instance_from_text(trait_ref) else {
-        return false;
-    };
-    collect_trait_methods_with_inheritance(
-        expr_ctx.trait_signatures,
-        &target.name,
-        inheritance_cache,
-        &mut HashSet::new(),
-    )
-    .and_then(|methods| methods.get(method_name).cloned())
-    .is_some_and(|method| method.pure)
-}
-
 /// Reports whether any declared receiver trait requires this method to be pure.
 pub(super) fn receiver_method_requires_pure_body(
     module: &SyntaxModuleOutput,
@@ -471,12 +451,13 @@ pub(super) fn receiver_method_requires_pure_body(
         };
         type_name == receiver_name
             && implements.iter().any(|trait_ref| {
-                trait_method_requires_pure_body(
+                super::trait_impl::implemented_method(
                     expr_ctx,
                     &trait_ref.text,
                     method_name,
                     inheritance_cache,
                 )
+                .is_some_and(|method| method.pure)
             })
     })
 }

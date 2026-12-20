@@ -1107,7 +1107,7 @@ fn generic_receiver_keeps_renamed_binders_and_excludes_concrete_arguments() {
         .iter()
         .find(|function| function.name == "then")
         .unwrap();
-    assert_eq!(method.generic_params, ["Value", "Via"]);
+    assert_eq!(method.generic_params, ["Via", "Value"]);
 }
 
 #[test]

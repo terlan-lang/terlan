@@ -20,6 +20,8 @@ mod direct_aot_local_shard;
 mod direct_aot_package;
 #[path = "directory_reuse.rs"]
 mod directory_reuse;
+#[path = "enum_joins.rs"]
+mod enum_joins;
 #[path = "execution_shard_process.rs"]
 mod execution_shard_process;
 #[path = "js_receiver_alias.rs"]

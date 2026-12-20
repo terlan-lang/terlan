@@ -17,19 +17,33 @@ fn open_result(ty: &CoreType) -> bool {
 /// bounded monomorphizer instantiate it from checked calls. The result is
 /// recovered from the specialized body, never guessed from the first input.
 ///
-/// Only private, non-generic source functions have fully internal call sites
-/// and no explicit type-argument list to preserve. Foreign and exported
-/// signatures keep their ABI. Generated Dynamic witnesses are not binders.
+/// A public trait implementation exposes a dispatch identity, not a native
+/// entry point. Its checked owner stays Dynamic while the generated method
+/// gets a concrete storage type at each call. Ordinary exported signatures,
+/// foreign bindings and generated witnesses keep their declared ABI.
 pub(in crate::compiler::native_ir) fn specialize_open_inputs(cores: &mut [CoreModule]) {
     for function in cores.iter_mut().flat_map(|core| &mut core.functions) {
-        if function.public
-            || function.source.is_none()
+        if function.source.is_none()
             || function.native_operation.is_some()
             || !function.generic_params.is_empty()
             || function.clauses.is_empty()
-            || function.trait_method.is_some()
             || function.receiver_method
         {
+            continue;
+        }
+        if let Some(identity) = &function.trait_method {
+            if !identity.has_receiver
+                || !matches!(
+                    function
+                        .params
+                        .first()
+                        .and_then(|param| param.core_ty.as_ref()),
+                    Some(CoreType::Dynamic)
+                )
+            {
+                continue;
+            }
+        } else if function.public {
             continue;
         }
         for (index, parameter) in function.params.iter_mut().enumerate() {

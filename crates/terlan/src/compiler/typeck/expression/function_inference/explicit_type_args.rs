@@ -60,15 +60,7 @@ pub(super) fn bind_explicit_variables(
         crate::terlan_typeck::explicit_method_slots(&generic_vars, type_args.len(), |var| {
             inherited.contains(var)
         });
-    if slots.len() != type_args.len() {
-        let name = function_name.unwrap_or("function");
-        return Err(format!(
-            "wrong type-argument arity for {}: expected {} type args, found {}",
-            name,
-            slots.len(),
-            type_args.len()
-        ));
-    }
+    check_type_argument_arity(function_name.unwrap_or("function"), slots.len(), type_args)?;
 
     for (index, type_arg) in slots.into_iter().zip(type_args) {
         let var = generic_vars[index];

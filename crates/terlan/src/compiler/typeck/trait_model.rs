@@ -95,6 +95,15 @@ pub(super) struct TraitMethodSignature {
     pub(super) pure: bool,
 }
 
+impl TraitMethodSignature {
+    pub(super) fn receiver_annotation(&self) -> Option<&str> {
+        self.params
+            .first()
+            .filter(|_| self.has_receiver)
+            .map(|p| p.ty.as_str())
+    }
+}
+
 /// Trait method parameter requirement.
 ///
 /// Inputs:

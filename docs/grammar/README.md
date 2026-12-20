@@ -419,6 +419,15 @@ discoverable from the value itself. The same declaration remains callable in
 qualified receiver-first form for compatibility; do not maintain a duplicate
 free-function implementation.
 
+For a receiver such as `(value: Box[Item])`, write only the independent
+parameter in `transform[Output]`. Given a `Box[Int]` and a callback
+`label` of type `(Int) -> String`, prefer `value.transform(label)` or
+`value.transform[String](label)`. The full call is
+`value.transform[Int, String](label)`. In a full list, omitted receiver
+parameters come first in receiver order, followed by written parameters
+in declaration order. A method that explicitly declares `[Output, Item]`
+keeps that order. Keep any parameters that carry bounds.
+
 Keep an operation as a module function when there is no existing owning value:
 constructors, factories, constants, and target-directed parsing are the common
 cases. Keep genuinely cross-shape algorithms in traits or explicit modules,

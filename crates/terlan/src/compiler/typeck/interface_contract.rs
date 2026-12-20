@@ -1,385 +1,21 @@
-//! Validation of handwritten module signatures and implementation agreement.
+//! Type parameters and annotation checks shared by declarations and implementations.
 
 use super::*;
 use crate::terlan_hir::syntax_module_output_to_interface;
-#[cfg(any())]
-use crate::terlan_hir::FunctionSignature;
-
-/// Checks an implementation against an independent public interface. Additional
-/// implementation declarations remain local to its inferred interface; consumers
-/// must use the handwritten interface supplied by the compilation driver.
-#[cfg(any())]
-pub(crate) fn check_module_interface_contract(
-    module: &SyntaxModuleOutput,
-    expected: &ModuleInterface,
-    expected_resolved: &ResolvedModule,
-    resolved: &ResolvedModule,
-) -> Vec<Diagnostic> {
-    let expected = qualify_contract_interface(expected.clone(), expected_resolved);
-    let expected = &expected;
-    let actual_public_types = syntax_module_output_to_interface(module).public_types;
-    // Comparison needs the implementation's complete local alias environment,
-    // including private representation aliases. This temporary view is never
-    // published and cannot satisfy a public type obligation with a private type.
-    let mut comparison_module = module.clone();
-    for declaration in &mut comparison_module.declarations {
-        match &mut declaration.payload {
-            SyntaxDeclarationPayload::Type { is_public, .. }
-            | SyntaxDeclarationPayload::Struct { is_public, .. } => *is_public = true,
-            _ => {}
-        }
-    }
-    let actual = qualify_contract_interface(
-        syntax_module_output_to_interface(&comparison_module),
-        resolved,
-    );
-    let mut diagnostics = Vec::new();
-    let mut report = |message: String| {
-        diagnostics.push(Diagnostic {
-            span: module.span.into(),
-            message: format!("interface_contract: {message}"),
-            severity: DiagSeverity::Error,
-        });
-    };
-    if actual.module != expected.module {
-        report(format!(
-            "expected module `{}`, found `{}`",
-            expected.module, actual.module
-        ));
-        return diagnostics;
-    }
-    let aliases = imported_type_aliases(resolved);
-    let mut names = expected.public_types.iter().collect::<Vec<_>>();
-    names.sort();
-    for name in names {
-        if !actual_public_types.contains(name) {
-            report(format!("missing public type `{name}`"));
-            continue;
-        }
-        let expected_params = expected.type_params.get(name).cloned().unwrap_or_default();
-        let actual_params = actual.type_params.get(name).cloned().unwrap_or_default();
-        if generic_shape(&expected_params) != generic_shape(&actual_params) {
-            report(format!("type parameters differ for `{name}`"));
-        }
-        if expected.opaque_types.contains(name) {
-            if !actual.opaque_types.contains(name) {
-                report(format!("type `{name}` must remain opaque"));
-            }
-            continue;
-        }
-        if let Some(union) = expected.valued_unions.get(name) {
-            let matches = actual.valued_unions.get(name).is_some_and(|found| {
-                type_matches(
-                    &union.representation,
-                    &expected_params,
-                    expected,
-                    &found.representation,
-                    &actual_params,
-                    &actual,
-                    &aliases,
-                ) && union.arms.len() == found.arms.len()
-                    && union.arms.iter().zip(&found.arms).all(|(left, right)| {
-                        left.name == right.name && left.value_text == right.value_text
-                    })
-            });
-            if !matches {
-                report(format!(
-                    "valued union representation or members differ for `{name}`"
-                ));
-            }
-            continue;
-        }
-        if let Some(fields) = expected.struct_fields.get(name) {
-            let matches = actual.struct_fields.get(name).is_some_and(|found| {
-                fields.len() == found.len()
-                    && fields.iter().zip(found).all(|(left, right)| {
-                        left.name == right.name
-                            && left.is_private == right.is_private
-                            && type_matches(
-                                &left.annotation,
-                                &expected_params,
-                                expected,
-                                &right.annotation,
-                                &actual_params,
-                                &actual,
-                                &aliases,
-                            )
-                    })
-            });
-            if !matches {
-                report(format!("struct fields differ for `{name}`"));
-            }
-        } else if let Some(body) = expected.type_bodies.get(name) {
-            let matches = !actual.opaque_types.contains(name)
-                && actual.type_bodies.get(name).is_some_and(|found| {
-                    type_matches(
-                        &body.join(" | "),
-                        &expected_params,
-                        expected,
-                        &found.join(" | "),
-                        &actual_params,
-                        &actual,
-                        &aliases,
-                    )
-                });
-            if !matches {
-                report(format!(
-                    "representation differs for transparent type `{name}`"
-                ));
-            }
-        }
-    }
-    let mut functions = expected.function_overloads.iter().collect::<Vec<_>>();
-    functions.sort_by_key(|(key, _)| *key);
-    for ((name, arity), signatures) in functions {
-        let declared_count = signatures
-            .iter()
-            .filter(|signature| signature.public)
-            .count();
-        if actual
-            .function_overloads
-            .get(&(name.clone(), *arity))
-            .is_some_and(|found| found.len() > declared_count)
-        {
-            report(format!(
-                "additional overloads of `{name}/{arity}` are not declared in the interface"
-            ));
-        }
-        for signature in signatures.iter().filter(|signature| signature.public) {
-            let matches = actual
-                .function_overloads
-                .get(&(name.clone(), *arity))
-                .is_some_and(|candidates| {
-                    candidates.iter().any(|candidate| {
-                        candidate.public
-                            && function_matches(signature, expected, candidate, &actual, &aliases)
-                    })
-                });
-            if !matches {
-                report(format!(
-                    "missing or incompatible public signature `{name}/{arity}` (including purity, receiver, bounds, and defaults)"
-                ));
-            }
-        }
-    }
-    // The remaining signature forms carry compile-time values or structured
-    // declarations. Compare their canonical public representation, never bodies
-    // of ordinary functions or documentation. Restrict to declared items so an
-    // implementation may have additional helpers without exposing them.
-    let mut declared = expected.clone();
-    let mut provided = actual.clone();
-    for interface in [&mut declared, &mut provided] {
-        interface.public_types.clear();
-        interface.private_types.clear();
-        interface.functions.clear();
-        interface.function_overloads.clear();
-        for constructor in interface.constructors.values_mut().flatten() {
-            constructor.body.clear();
-        }
-    }
-    provided
-        .constants
-        .retain(|key, _| declared.constants.contains_key(key));
-    provided
-        .const_functions
-        .retain(|key, _| declared.const_functions.contains_key(key));
-    provided
-        .expression_macros
-        .retain(|key, _| declared.expression_macros.contains_key(key));
-    provided
-        .shapes
-        .retain(|key, _| declared.shapes.contains_key(key));
-    provided
-        .traits
-        .retain(|key, _| declared.traits.contains_key(key));
-    provided
-        .constructors
-        .retain(|key, _| declared.constructors.contains_key(key));
-    provided
-        .trait_conformances
-        .retain(|item| declared.trait_conformances.contains(item));
-    provided
-        .associated_constants
-        .retain(|key, _| declared.associated_constants.contains_key(key));
-    if declared.to_terlan_interface_type_text() != provided.to_terlan_interface_type_text() {
-        report(
-            "public constants, constructors, shapes, traits, or conformance declarations differ"
-                .to_string(),
-        );
-    }
-    diagnostics
-}
-
-/// Resolve dependency identities separately in the contract and implementation.
-/// Equal short names from different providers must never satisfy a signature.
-#[cfg(any())]
-fn qualify_contract_interface(
-    mut interface: ModuleInterface,
-    resolved: &ResolvedModule,
-) -> ModuleInterface {
-    let mut refs = resolved
-        .imported_types
-        .iter()
-        .chain(resolved.imported_traits.iter())
-        .map(|(name, imported)| {
-            (
-                name.clone(),
-                format!("{}.{}", imported.source_module, imported.source_name),
-            )
-        })
-        .collect::<HashMap<_, _>>();
-    for name in interface.traits.keys() {
-        refs.insert(name.clone(), format!("{}.{}", interface.module, name));
-    }
-    for signatures in interface.function_overloads.values_mut() {
-        for signature in signatures {
-            let binders = signature.generic_params.clone();
-            for param in &mut signature.params {
-                param.annotation = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                    &param.annotation,
-                    &refs,
-                    &binders,
-                );
-            }
-            signature.return_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                &signature.return_type,
-                &refs,
-                &binders,
-            );
-            for bound in &mut signature.generic_bounds {
-                *bound = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                    bound, &refs, &binders,
-                );
-            }
-            for param in &mut signature.generic_params {
-                *param = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                    param, &refs, &binders,
-                );
-            }
-        }
-    }
-    for (name, bodies) in &mut interface.type_bodies {
-        let binders = interface.type_params.get(name).cloned().unwrap_or_default();
-        for body in bodies {
-            *body = crate::terlan_hir::qualify_syntax_type_text_with_binders(body, &refs, &binders);
-        }
-    }
-    for (name, fields) in &mut interface.struct_fields {
-        let binders = interface.type_params.get(name).cloned().unwrap_or_default();
-        for field in fields {
-            field.annotation = crate::terlan_hir::qualify_syntax_type_text_with_binders(
-                &field.annotation,
-                &refs,
-                &binders,
-            );
-        }
-    }
-    interface
-}
-
-#[cfg(any())]
-fn function_matches(
-    expected: &FunctionSignature,
-    expected_interface: &ModuleInterface,
-    actual: &FunctionSignature,
-    actual_interface: &ModuleInterface,
-    aliases: &HashMap<String, TypeAlias>,
-) -> bool {
-    if expected.receiver_method != actual.receiver_method
-        || expected.receiver_mutable != actual.receiver_mutable
-        || (expected.pure && !actual.pure)
-        || generic_shape(&expected.generic_params) != generic_shape(&actual.generic_params)
-        || expected.params.len() != actual.params.len()
-        || !expected
-            .params
-            .iter()
-            .zip(&actual.params)
-            .all(|(left, right)| {
-                left.is_mutable == right.is_mutable && left.default_text == right.default_text
-            })
-    {
-        return false;
-    }
-    let Some(left) = parse_interface_signature(expected, expected_interface, aliases) else {
-        return false;
-    };
-    let Some(right) = parse_interface_signature(actual, actual_interface, aliases) else {
-        return false;
-    };
-    if left.params != right.params
-        || left.ret != right.ret
-        || left.bounds.len() != right.bounds.len()
-    {
-        return false;
-    }
-    let mut unmatched = right.bounds.iter().collect::<Vec<_>>();
-    for bound in &left.bounds {
-        let Some(index) = unmatched.iter().position(|candidate| {
-            bound.trait_name == candidate.trait_name && bound.trait_args == candidate.trait_args
-        }) else {
-            return false;
-        };
-        unmatched.remove(index);
-    }
-    true
-}
-
-#[cfg(any())]
-fn type_matches(
-    left: &str,
-    left_params: &[String],
-    left_interface: &ModuleInterface,
-    right: &str,
-    right_params: &[String],
-    right_interface: &ModuleInterface,
-    aliases: &HashMap<String, TypeAlias>,
-) -> bool {
-    let signature = |text: &str, params: &[String]| FunctionSignature {
-        name: "type_contract".to_string(),
-        generic_params: params.to_vec(),
-        params: Vec::new(),
-        return_type: text.to_string(),
-        generic_bounds: Vec::new(),
-        receiver_method: false,
-        receiver_mutable: false,
-        public: true,
-        pure: false,
-        docs: Vec::new(),
-    };
-    function_matches(
-        &signature(left, left_params),
-        left_interface,
-        &signature(right, right_params),
-        right_interface,
-        aliases,
-    )
-}
-
-#[cfg(any())]
-fn generic_shape(params: &[String]) -> Vec<String> {
-    let names = params
-        .iter()
-        .enumerate()
-        .map(|(index, param)| (normalize_type_param_name(param), format!("T{index}")))
-        .collect::<HashMap<_, _>>();
-    params
-        .iter()
-        .map(|param| {
-            crate::terlan_hir::qualify_syntax_type_text(param, &names)
-                .split_whitespace()
-                .collect::<String>()
-        })
-        .collect()
-}
 
 /// Names which denote visible types rather than receiver binders.
 pub(super) fn signature_type_names(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> HashSet<String> {
-    let mut names = collect_syntax_type_names(module);
+    let mut names = declared_type_names(module);
     names.extend(resolved.imported_types.keys().cloned());
     names.extend(resolved.imported_traits.keys().cloned());
+    names
+}
+
+fn declared_type_names(module: &SyntaxModuleOutput) -> HashSet<String> {
+    let mut names = collect_syntax_type_names(module);
     names.extend(
         module
             .declarations
@@ -400,8 +36,82 @@ pub(super) fn signature_type_names(
     names
 }
 
-/// Keep implicit receiver variables in source order after explicit method
-/// parameters. The spelling need not match the type declaration's slot.
+/// Elaborate method-local binders before inheritance, interface projection
+/// and checking. A trait parameter remains in its outer scope. Only an
+/// explicit receiver can introduce new parameters, never an ordinary input.
+pub(in crate::compiler) fn infer_trait_receiver_parameters(
+    module: &mut SyntaxModuleOutput,
+    imports: impl FnOnce() -> HashMap<String, String>,
+) {
+    if !module
+        .declarations
+        .iter()
+        .any(|decl| matches!(decl.payload, SyntaxDeclarationPayload::Trait { .. }))
+    {
+        return;
+    }
+    let mut names = declared_type_names(module);
+    names.extend(imports().into_keys());
+    for declaration in &mut module.declarations {
+        let SyntaxDeclarationPayload::Trait {
+            params, methods, ..
+        } = &mut declaration.payload
+        else {
+            continue;
+        };
+        for method in methods.iter_mut().filter(|method| method.has_receiver) {
+            let Some(receiver) = method.params.first() else {
+                continue;
+            };
+            let text = &receiver.annotation.text;
+            let Some((head, _)) = split_named_type(text) else {
+                continue;
+            };
+            if !names.contains(head) && !params.iter().any(|p| normalize_type_param_name(p) == head)
+            {
+                continue;
+            }
+            let mut bound = params.clone();
+            bound.extend_from_slice(&method.generic_params);
+            let inherited = receiver_parameters(text, &names, &bound);
+            method.generic_params.splice(..0, inherited);
+        }
+    }
+}
+
+/// The full call signature starts with any omitted receiver parameters in
+/// source order. Resolve these before alias expansion can reorder their uses.
+/// Written parameters retain their order, including explicitly bounded ones.
+pub(super) fn callable_parameters(
+    receiver: Option<&str>,
+    names: &HashSet<String>,
+    written: &[String],
+) -> Vec<String> {
+    let Some(receiver) = receiver.filter(|text| text.contains('[')) else {
+        return written.to_vec();
+    };
+    let mut parameters = receiver_parameters(receiver, names, written);
+    parameters.extend_from_slice(written);
+    parameters
+}
+
+/// Imported checking, CoreIR and exported observations use the same order.
+pub(super) fn signature_parameters(
+    signature: &crate::terlan_hir::FunctionSignature,
+    names: &HashSet<String>,
+) -> Vec<String> {
+    callable_parameters(
+        signature
+            .params
+            .first()
+            .filter(|_| signature.receiver_method)
+            .map(|param| param.annotation.as_str()),
+        names,
+        &signature.generic_params,
+    )
+}
+
+/// Collect only names introduced by the annotation, in source order.
 pub(super) fn receiver_parameters(
     receiver: &str,
     names: &HashSet<String>,
@@ -422,27 +132,101 @@ pub(super) fn receiver_parameters(
     inherited.into_iter().map(|(name, _)| name).collect()
 }
 
-/// Recover omitted method binders in contract order, including callback
-/// results absent from the receiver. An owner binder is never a method binder.
-pub(super) fn implicit_method_parameters<'a>(
+/// Keep validation and native lowering in the same implementation scope.
+pub(super) fn syntax_method_parameters(
     contract: &[String],
+    receiver: Option<&str>,
+    method: &crate::terlan_syntax::SyntaxImplMethodOutput,
+    owner: &[String],
+    names: &HashSet<String>,
+) -> Vec<String> {
+    implementation_method_parameters(
+        contract,
+        receiver,
+        &method.generic_params,
+        owner,
+        method
+            .params
+            .iter()
+            .map(|p| p.annotation.text.as_str())
+            .chain(std::iter::once(method.return_type.text.as_str())),
+        names,
+    )
+}
+
+/// Match arguments inside an applied receiver by position. The heads can
+/// differ because the implementation specializes the trait constructor.
+/// Conformance still checks the entire specialized receiver afterwards.
+fn receiver_correspondence<'a>(
+    expected: &'a str,
+    actual: &'a str,
+    positions: &mut HashMap<&'a str, &'a str>,
+) {
+    use crate::terlan_hir::trait_application;
+    match (trait_application(expected), trait_application(actual)) {
+        (Some((_, left)), Some((_, right))) if left.len() == right.len() => {
+            for (formal, found) in left.into_iter().zip(right) {
+                receiver_correspondence(formal, found, positions);
+            }
+        }
+        (None, None) => {
+            positions.insert(expected, actual);
+        }
+        _ => {}
+    }
+}
+
+/// Recover only omitted binders in contract order. Receiver slots may
+/// introduce local names. Other omissions must use the contract's name.
+pub(super) fn implementation_method_parameters<'a>(
+    contract: &[String],
+    receiver: Option<&str>,
     written: &[String],
     owner: &[String],
     annotations: impl Iterator<Item = &'a str>,
     names: &HashSet<String>,
 ) -> Vec<String> {
     if contract.len() <= written.len() {
-        return Vec::new();
+        return written.to_vec();
     }
     let bound = written.iter().chain(owner).cloned().collect::<Vec<_>>();
-    let free = annotations
+    let mut annotations = annotations.peekable();
+    let mut positions = HashMap::new();
+    if let Some((expected, actual)) = receiver.zip(annotations.peek()) {
+        receiver_correspondence(expected, actual, &mut positions);
+    }
+    let mut free = annotations
         .flat_map(|text| receiver_parameters(text, names, &bound))
         .collect::<HashSet<_>>();
-    contract
-        .iter()
-        .filter(|name| free.contains(&normalize_type_param_name(name)))
-        .cloned()
-        .collect()
+    // Reserve each local name for exactly one receiver slot, even if it
+    // also happens to be the spelling of an earlier callback parameter.
+    let mut inferred = HashMap::new();
+    for name in contract {
+        let formal = normalize_type_param_name(name);
+        if let Some(&actual) = positions.get(formal.as_str()) {
+            if free.remove(actual) {
+                inferred.insert(formal, actual);
+            }
+        }
+    }
+    let mut explicit = written.iter();
+    let mut parameters = Vec::with_capacity(contract.len());
+    for name in contract {
+        let formal = normalize_type_param_name(name);
+        if let Some(&actual) = inferred.get(&formal) {
+            parameters.push(actual.to_owned());
+        } else if free.contains(&formal) {
+            parameters.push(name.clone());
+        } else if let Some(param) = explicit.next() {
+            parameters.push(param.clone());
+        } else {
+            return written.to_vec();
+        }
+    }
+    if explicit.next().is_some() {
+        return written.to_vec();
+    }
+    parameters
 }
 
 /// Rejects unknown names and arities in declared signatures rather
@@ -629,11 +413,22 @@ pub(super) fn check_interface_annotations(
                     .map_or(trait_ref.text.as_str(), |(name, _)| name);
                 for method in methods {
                     let mut method_generics = generics.clone();
-                    method_generics.extend(method.generic_params.iter().cloned());
                     if let Some(signature) =
                         implementation_trait_method(root, &method.name, &own, resolved)
                     {
-                        method_generics.extend(signature.generic_params.iter().cloned());
+                        method_generics.extend(syntax_method_parameters(
+                            &signature.generic_params,
+                            signature
+                                .params
+                                .first()
+                                .filter(|_| signature.has_receiver)
+                                .map(|p| p.annotation.as_str()),
+                            method,
+                            &generics,
+                            &names,
+                        ));
+                    } else {
+                        method_generics.extend(method.generic_params.iter().cloned());
                     }
                     let mut types = method
                         .params

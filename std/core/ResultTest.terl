@@ -119,3 +119,20 @@ pub receiver_and_then_chains_success(): Bool ->
 @test
 pub receiver_with_default_uses_default_for_error(): Bool ->
     assert_equal(42, error_result().with_default(42)).
+
+positive(value: Int): Bool ->
+    value > 0.
+
+describe(problem: Problem): String ->
+    case problem {
+        Problem -> "invalid"
+    }.
+
+@test
+pub receiver_arguments_precede_independent_outputs(): Bool ->
+    let success = ok_result();
+    let failure = error_result();
+    success.map[Bool](positive) == Ok(true)
+        and Result.map[Int, Problem, Bool](success, positive) == Ok(true)
+        and failure.map_error[String](describe) == Err("invalid")
+        and Result.map_error[Int, Problem, String](failure, describe) == Err("invalid").

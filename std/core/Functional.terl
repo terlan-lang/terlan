@@ -21,7 +21,7 @@ import std.core.Result.{Err, Ok, Result}.
  * present value according to the concrete implementation.
  */
 pub trait Functor[F[_]] {
-    (value: F[A]) map[A, B](f: (A) -> B): F[B].
+    (value: F[A]) map[B](f: (A) -> B): F[B].
 }.
 
 /**
@@ -32,7 +32,7 @@ pub trait Functor[F[_]] {
  * Transformation: applies functions already inside `F` to values inside `F`.
  */
 pub trait Apply[F[_]] extends Functor[F] {
-    (f: F[(A) -> B]) apply[A, B](value: F[A]): F[B].
+    (f: F[(A) -> B]) apply(value: F[A]): F[B].
 }.
 
 /**
@@ -44,7 +44,7 @@ pub trait Apply[F[_]] extends Functor[F] {
  * same context constructor.
  */
 pub trait Monad[F[_]] extends Apply[F] {
-    (value: F[A]) flat_map[A, B](f: (A) -> F[B]): F[B].
+    (value: F[A]) flat_map[B](f: (A) -> F[B]): F[B].
 }.
 
 /**
@@ -58,7 +58,7 @@ pub trait Monad[F[_]] extends Apply[F] {
  */
 pub trait ResultFunctor[F[_, _]] {
     (value: F[A, E]) map[A, B, E](f: (A) -> B): F[B, E].
-    (value: F[A, E]) map_error[A, E, G](f: (E) -> G): F[A, G].
+    (value: F[A, E]) map_error[G](f: (E) -> G): F[A, G].
 }.
 
 /**

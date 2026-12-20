@@ -1,0 +1,119 @@
+module tests.types.StructuralKeysTest.
+
+import std.collections.Map.{ToMap}.
+import std.collections.Set.{ToSet}.
+import std.collections.{List, Map, Set}.
+import std.core.Option.{Some}.
+import std.vm.Message.
+import std.vm.Process.{Process, current, entry, receive, send, spawn}.
+
+pub struct Key {
+    name: String,
+    version: Int,
+}.
+
+type Request = {reply: Process[Bool], values: Set[Key]}.
+
+pub struct Composite {
+    version: Int,
+    tags: Set[Int],
+    ratings: Map[Int, Int],
+    rows: List[Int],
+}.
+
+make_key(n: Int): Key ->
+    Key {name: "one", version: n}.
+
+distinct(rows: List[Key]): Bool ->
+    rows.to_set().size() == rows.length().
+
+@test
+pub versions(): Bool ->
+    distinct([make_key(1), make_key(2)]) and not distinct([make_key(1), make_key(2), make_key(1)]).
+
+@test
+pub set_snapshot(): Bool ->
+    let values = [make_key(1), make_key(2)].to_set();
+    let before = values;
+    values.add(make_key(1));
+    values.remove(make_key(2));
+    let retained = values.contains(make_key(1)) and not values.contains(make_key(2));
+    let shrank = values.size() == 1 and before.size() == 2;
+    retained and shrank.
+
+@test
+pub map_snapshot(): Bool ->
+    let values = [{make_key(1), 10}, {make_key(2), 20}, {make_key(1), 30}].to_map();
+    let before = values;
+    values.put(make_key(1), 40);
+    values.remove(make_key(2));
+    let replaced = values.get(make_key(1)) == Some(40) and before.get(make_key(1)) == Some(30);
+    let shrank = values.size() == 1 and not values.contains_key(make_key(2));
+    replaced and shrank.
+
+keys(n: Int, rows: List[Key]): List[Key] ->
+    if {
+        n == 0 -> rows;
+        _ -> keys(n - 1, [make_key(n) | rows])
+    }.
+
+@test
+pub indexed_lookup(): Bool ->
+    let rows = keys(160, [make_key(1)]);
+    let values = rows.to_set();
+    values.size() == 160 and values.contains(make_key(157)) and not values.contains(make_key(161)).
+
+pub spawn_9983(): Unit ->
+    let task = receive[Request]().unwrap();
+    let found = task.values.contains(make_key(137)) and not task.values.contains(make_key(405));
+    task.reply.send(Message.wrap[Bool](found)).
+
+@test
+pub independent_actor(): Bool ->
+    let task = {reply: current[Bool](), values: keys(404, [make_key(1)]).to_set()};
+    let worker = entry[Request](9_983).spawn();
+    worker.send(Message.wrap[Request](task));
+    receive[Bool]().unwrap().
+
+@test
+pub ordered_keys(): Bool ->
+    let values = [[1, 2], [2, 1], [1, 2]].to_set();
+    values.size() == 2 and values.contains([2, 1]).
+
+@test
+pub unordered_keys(): Bool ->
+    let values = [Set(1, 2), Set(2, 1), Set(1, 3)].to_set();
+    values.size() == 2 and values.contains(Set(3, 1)).
+
+@test
+pub mappings(): Bool ->
+    let left = Map({1, 2}, {2, 1});
+    let right = Map({2, 1}, {1, 2});
+    let different = Map({1, 1}, {2, 2});
+    [left, right, different].to_set().size() == 2.
+
+@test
+pub projections(): Bool ->
+    let values = Map({make_key(1), 10}, {make_key(2), 20});
+    when {
+        {Some(selected), rest} <- values.take(make_key(1))
+    } else {
+        _ -> false
+    };
+    let removed = values.contains_key(make_key(1)) and not rest.contains_key(make_key(1));
+    let remaining = rest.get(make_key(2));
+    selected == 10 and remaining == Some(20) and removed.
+
+composites(n: Int, rows: List[Composite]): List[Composite] ->
+    if {
+        n == 0 -> rows;
+        _ -> let item = Composite {version: n, tags: Set(1, 2), ratings: Map({1, 2}, {2, 1}), rows: [1, 2]};
+        composites(n - 1, [item | rows])
+    }.
+
+@test
+pub indexed_nested_collections(): Bool ->
+    let values = composites(130, []).to_set();
+    let equal = Composite {version: 91, tags: Set(2, 1), ratings: Map({2, 1}, {1, 2}), rows: [1, 2]};
+    let other = Composite {version: 91, tags: Set(2, 1), ratings: Map({2, 1}, {1, 2}), rows: [2, 1]};
+    values.contains(equal) and not values.contains(other).

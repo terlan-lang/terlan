@@ -79,7 +79,15 @@ parameters(
     }.
 
 same(left: Json, right: Json, key: String): Bool ->
-    case {left.get(key), right.get(key)} {
+    let declaration =
+        if {
+            key == "generic_params" -> case right.get("declared_generic_params") {
+                Ok(written) -> Ok(written);
+                _ -> right.get(key)
+            };
+            _ -> right.get(key)
+        };
+    case {left.get(key), declaration} {
         {Ok(a), Ok(b)} -> Json.to_string(a) == Json.to_string(b);
         _ -> false
     }.

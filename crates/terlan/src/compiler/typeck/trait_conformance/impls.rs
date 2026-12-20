@@ -132,8 +132,9 @@ pub(super) fn check_parsed_trait_impl_signature(
             continue;
         }
 
-        let implicit = interface_contract::implicit_method_parameters(
+        let method_params = interface_contract::implementation_method_parameters(
             &expected.generic_params,
+            expected.receiver_annotation(),
             &method.generic_params,
             &impl_decl.generic_params,
             method
@@ -143,32 +144,10 @@ pub(super) fn check_parsed_trait_impl_signature(
                 .map(String::as_str),
             names,
         );
-        // Native functions take explicitly written binders first. For the
-        // contract comparison put the implicit slots back in declaration order.
-        let mut written = method.generic_params.iter();
-        let method_params = expected
-            .generic_params
-            .iter()
-            .filter_map(|slot| {
-                if implicit.contains(slot) {
-                    Some(slot)
-                } else {
-                    written.next()
-                }
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        let method_params = if implicit.is_empty()
-            || implicit.len() + method.generic_params.len() != expected.generic_params.len()
-        {
-            &method.generic_params
-        } else {
-            &method_params
-        };
         let scope = MethodScope {
             resolved,
             owner_params: &impl_decl.generic_params,
-            method_params,
+            method_params: &method_params,
             bounds: &method.generic_bounds,
             refs: type_refs,
         };

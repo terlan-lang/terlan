@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::bind::native_metadata::{append_functions, Export};
 
 const INLINE_OWNED_FUNCTION_LIMIT: usize = 24;
 const GENERATED_ADAPTER_LINE_LIMIT: usize = 900;
@@ -23,35 +24,18 @@ pub(super) fn render_native_boundary_metadata(
         manifest.c_metadata.abi_version,
         adapter
     );
-    for module in &manifest.modules {
-        for function in &module.functions {
-            let overloaded = module
-                .functions
-                .iter()
-                .filter(|candidate| candidate.name == function.name)
-                .count()
-                > 1;
-            let public_key = if overloaded {
-                format!(
-                    "{}.{}/{}",
-                    module.module,
-                    function.name,
-                    function.args.len()
-                )
-            } else {
-                format!("{}.{}", module.module, function.name)
-            };
-            metadata.push_str(&format!(
-                "[functions.{:?}]\noperation = {:?}\narity = {}\nreturns = {:?}\nblocking = {:?}\nresource = {:?}\n\n",
-                public_key,
-                function.operation,
-                function.args.len(),
-                function.returns,
-                blocking_policy_name(&function.blocking),
-                resource_policy_name(&function.resource)
-            ));
-        }
-    }
+    let exports = manifest.modules.iter().flat_map(|module| {
+        module.functions.iter().map(move |function| Export {
+            module: &module.module,
+            name: &function.name,
+            operation: &function.operation,
+            arity: function.args.len(),
+            returns: &function.returns,
+            blocking: blocking_policy_name(&function.blocking),
+            resource: resource_policy_name(&function.resource),
+        })
+    });
+    append_functions(&mut metadata, exports)?;
     metadata.truncate(metadata.trim_end().len());
     metadata.push('\n');
     Ok(metadata)

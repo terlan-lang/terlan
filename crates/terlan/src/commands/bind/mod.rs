@@ -40,6 +40,7 @@ struct BindCArgs {
 mod c_abi_binding_generator;
 mod cpp_binding_generator;
 mod native_helper_transport;
+mod native_metadata;
 mod rust_binding_generator;
 mod ts_dom_manifest;
 mod ts_dom_module_mapping;

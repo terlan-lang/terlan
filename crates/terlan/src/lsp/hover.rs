@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
 use crate::terlan_hir::{FunctionSignature, ModuleInterface, ParamSignature};
-use crate::terlan_purity::{
-    infer_pure_callables, syntax_declaration_callable_identity, CallableIdentity,
-};
+use crate::terlan_purity::{infer_pure_callables, PureCallables};
 use crate::terlan_syntax::{
     SyntaxDeclarationOutput, SyntaxDeclarationPayload, SyntaxModuleOutput, SyntaxParamOutput,
     SyntaxTraitMethodOutput,
@@ -111,7 +109,7 @@ fn local_hover_markdown(module: &SyntaxModuleOutput, identifier: &str) -> Option
 fn declaration_hover_markdown(
     declaration: &SyntaxDeclarationOutput,
     identifier: &str,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> Option<String> {
     if let SyntaxDeclarationPayload::Raw { raw_kind, text } = &declaration.payload {
         let (name, signature) = raw_shape_hover_parts(raw_kind, text, identifier)?;
@@ -315,11 +313,9 @@ fn declaration_hover_markdown(
 ///   public docs into same-document hover signatures.
 fn declaration_purity_prefix(
     declaration: &SyntaxDeclarationOutput,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> &'static str {
-    if syntax_declaration_callable_identity(declaration)
-        .is_some_and(|identity| known_pure.contains(&identity))
-    {
+    if known_pure.contains(declaration) {
         "@pure\n"
     } else {
         ""

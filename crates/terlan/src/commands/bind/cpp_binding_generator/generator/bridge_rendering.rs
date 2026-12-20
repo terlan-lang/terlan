@@ -1,6 +1,7 @@
 mod external_sdk;
 
 use super::*;
+use crate::commands::bind::native_metadata::{append_functions, Export};
 
 /// Validates the complete adapter build plan before generation starts.
 pub(super) fn validate_build_plan(
@@ -549,23 +550,22 @@ pub(super) fn render_native_boundary_metadata(
         adapter,
         null_failure_transport
     );
-    for module in &manifest.modules {
-        for function in module
+    let exports = manifest.modules.iter().flat_map(|module| {
+        module
             .functions
             .iter()
             .filter(|function| function.terlan_body.is_none())
-        {
-            metadata.push_str(&format!(
-                "[functions.{:?}]\noperation = {:?}\narity = {}\nreturns = {:?}\nblocking = {:?}\nresource = {:?}\n\n",
-                format!("{}.{}", module.module, function.name),
-                function.operation,
-                function.args.len(),
-                function.returns,
-                blocking_policy_name(&function.blocking),
-                resource_policy_name(&function.resource)
-            ));
-        }
-    }
+            .map(move |function| Export {
+                module: &module.module,
+                name: &function.name,
+                operation: &function.operation,
+                arity: function.args.len(),
+                returns: &function.returns,
+                blocking: blocking_policy_name(&function.blocking),
+                resource: resource_policy_name(&function.resource),
+            })
+    });
+    append_functions(&mut metadata, exports)?;
     Ok(metadata)
 }
 

@@ -158,3 +158,197 @@ fn explicit_report_records_parse_failures_before_project_checking() {
     assert_eq!(phase("parse")["diagnostics"][0]["code"], "parse_error");
     assert_eq!(phase("core")["status"], "skipped");
 }
+
+#[test]
+fn nested_and_standalone_checks_require_the_same_transitive_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("app");
+    let staged = parent.join(".stage");
+    let standalone = dir.path().join("standalone");
+    let provider = "vendor/dep/src/dep/auth/Auth.terl";
+    let auth = "module dep.auth.Auth.\npub credential(input: String): String -> input.\n";
+    for root in [&parent, &staged, &standalone] {
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(
+            "terlan.toml",
+            r#"[package]
+name = "app"
+namespace = "app"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "terlan-vm"
+[dependencies]
+dep = { path = "vendor/dep" }
+"#,
+        );
+        write(
+            "vendor/dep/terlan.toml",
+            r#"[package]
+name = "dep"
+namespace = "dep"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+        );
+        write("src/app/Main.terl", "module app.Main.\nimport dep.console.Deployment.\npub use_input(input: String): String -> Deployment.read(input).\n");
+        write("vendor/dep/src/dep/console/Deployment.terl", "module dep.console.Deployment.\nimport dep.auth.Auth.\npub read(input: String): String -> Auth.credential(input).\n");
+        write(provider, auth);
+        if root != &parent {
+            fs::remove_file(root.join(provider)).unwrap();
+        }
+    }
+
+    let check = |root: &std::path::Path, missing: bool| {
+        for input in ["src/app/Main.terl", "."] {
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(root)
+                .args(["check", input, "--cache-dir", "cache"])
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.code(),
+                Some(i32::from(missing)),
+                "{root:?} {input}: {stderr}"
+            );
+            if missing {
+                assert!(
+                    stderr.contains("Deployment.terl:2:")
+                        && stderr.contains("cannot resolve module `dep.auth.Auth`"),
+                    "{root:?} {input}: {stderr}"
+                );
+            }
+        }
+    };
+    for root in [&staged, &standalone] {
+        check(root, true);
+        fs::write(root.join(provider), auth).unwrap();
+        check(root, false);
+        fs::remove_file(root.join(provider)).unwrap();
+        check(root, true);
+    }
+    check(&parent, false);
+}
+
+#[test]
+fn shared_cache_only_exposes_current_sources_and_reachable_providers() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    for package in ["alpha", "beta"] {
+        let project = dir.path().join(package);
+        let src = project.join("src").join(package);
+        fs::create_dir_all(&src).unwrap();
+        fs::write(
+            project.join("terlan.toml"),
+            format!(
+                r#"[package]
+name = "{package}"
+namespace = "{package}"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#
+            ),
+        )
+        .unwrap();
+        fs::write(
+            src.join("States.terl"),
+            format!(
+                r#"module {package}.States.
+pub type ReadyTag = Atom["ready"].
+pub ready(): ReadyTag -> Atom["ready"].
+"#
+            ),
+        )
+        .unwrap();
+    }
+    let invoke = |project: &str, args: &[&str], conflict: Option<&str>| {
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path().join(project))
+            .arg("--cache-dir")
+            .arg(&cache)
+            .args(args)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(conflict.is_some())),
+            "{project} {args:?}: {stderr}"
+        );
+        if let Some(owner) = conflict {
+            assert!(
+                stderr.contains("duplicate_atom_alias")
+                    && stderr.contains(owner)
+                    && stderr.contains("beta.States.ReadyTag"),
+                "{stderr}"
+            );
+        }
+    };
+    invoke("alpha", &["check", "src"], None);
+    invoke("beta", &["check", "src/beta/States.terl"], None);
+    invoke("beta", &["check", "src"], None);
+    invoke("alpha", &["check", "src"], None);
+    let beta = dir.path().join("beta");
+    fs::write(beta.join("Check.terls"),
+        "import beta.States.{ready}.\nimport std.core.Unit.\nassert(ready() == Atom[\"ready\"]);\nUnit.\n").unwrap();
+    invoke("beta", &["run", "Check.terls"], None);
+
+    let sibling = beta.join("src/beta/Other.terl");
+    fs::write(
+        &sibling,
+        r#"module beta.Other. pub type AlsoReady = Atom["ready"]."#,
+    )
+    .unwrap();
+    invoke("beta", &["check", "src"], Some("beta.Other.AlsoReady"));
+    fs::remove_file(sibling).unwrap();
+    invoke("beta", &["check", "src"], None);
+}
+
+#[test]
+fn parent_exports_keep_constructor_visibility_in_single_file_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("provider.terl"),
+        "module provider.\npub struct Point { x: Int }.\npub origin(): Point -> Point { x: 0 }.\n",
+    )
+    .unwrap();
+    for (import, expr, allowed) in [
+        ("provider.Point", "Point { x: 1 }", false),
+        ("provider.{Point}", "Point { x: 1 }", false),
+        ("provider.{Point as Position}", "Position { x: 1 }", false),
+        ("provider.{origin}", "origin()", true),
+        ("provider.Point", "Point { x: 1 }", false),
+    ] {
+        fs::write(
+            dir.path().join("client.terl"),
+            format!("module client.\nimport {import}.\npub value(): Dynamic -> {expr}.\n"),
+        )
+        .unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["check", "client.terl", "--cache-dir", "cache"])
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(
+            result.status.code(),
+            Some(i32::from(!allowed)),
+            "{import}: {error}"
+        );
+        if !allowed {
+            assert!(
+                error.contains("cannot raw-construct imported struct provider.Point"),
+                "{import}: {error}"
+            );
+        }
+    }
+}

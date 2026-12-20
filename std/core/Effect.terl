@@ -80,7 +80,7 @@ pub succeed[T](value: T): Effect[T] ->
  * only when the resulting description crosses `Effect.run`.
  */
 @pure
-pub (effect: Effect[A]) map[A, B](mapper: (A) -> B): Effect[B] ->
+pub (effect: Effect[A]) map[B](mapper: (A) -> B): Effect[B] ->
     Mapped(effect, mapper).
 
 /**
@@ -92,7 +92,7 @@ pub (effect: Effect[A]) map[A, B](mapper: (A) -> B): Effect[B] ->
  * continuation and its returned description execute only at `Effect.run`.
  */
 @pure
-pub (effect: Effect[A]) flat_map[A, B](next: (A) -> Effect[B]): Effect[B] ->
+pub (effect: Effect[A]) flat_map[B](next: (A) -> Effect[B]): Effect[B] ->
     FlatMap(effect, next).
 
 /**

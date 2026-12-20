@@ -1,3 +1,4 @@
+use super::call_observations::ReceiverOrigin;
 use std::collections::{HashMap, HashSet};
 
 mod import_aliases;
@@ -27,6 +28,7 @@ use super::{
 ///   `value.method(args...)` type inference.
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodDispatchSignature {
+    pub(super) origin: Option<std::sync::Arc<ReceiverOrigin>>,
     pub(super) imported_from: Option<String>,
     pub(super) source_name: Option<String>,
     pub(super) overload: Option<(usize, String)>,
@@ -248,9 +250,9 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
             interface
                 .function_overloads
                 .values()
-                .flatten()
-                .filter(|signature| signature.public)
-                .filter_map(move |signature| {
+                .flat_map(|group| group.iter().enumerate())
+                .filter(|(_, signature)| signature.public)
+                .filter_map(move |(position, signature)| {
                     let (name, overload) = if signature.receiver_method {
                         (signature.name.clone(), None)
                     } else {
@@ -287,6 +289,11 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                     Some((
                         (name, params.len()),
                         ReceiverMethodDispatchSignature {
+                            origin: ReceiverOrigin::capture(|| ReceiverOrigin::Imported {
+                                module: interface.module.clone(),
+                                key: (signature.name.clone(), signature.params.len()),
+                                overload: Some(position),
+                            }),
                             imported_from: Some(interface.module.clone()),
                             source_name: None,
                             overload,
@@ -445,7 +452,7 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
             continue;
         };
 
-        let Some(signature) = receiver_method_dispatch_signature(
+        let Some(mut signature) = receiver_method_dispatch_signature(
             receiver,
             params,
             return_type,
@@ -462,6 +469,10 @@ pub(super) fn collect_syntax_receiver_method_dispatch_signatures(
             continue;
         };
 
+        signature.origin = ReceiverOrigin::capture(|| ReceiverOrigin::Local {
+            name: name.clone(),
+            span: declaration.span.into(),
+        });
         methods
             .entry((name.clone(), params.len()))
             .or_default()
@@ -534,6 +545,11 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                     Some((
                         (signature.name.clone(), params.len()),
                         ReceiverMethodDispatchSignature {
+                            origin: ReceiverOrigin::capture(|| ReceiverOrigin::Imported {
+                                module: interface.module.clone(),
+                                key: (signature.name.clone(), signature.params.len()),
+                                overload: None,
+                            }),
                             imported_from: None,
                             source_name: None,
                             overload: None,
@@ -721,10 +737,15 @@ fn receiver_method_dispatch_signature(
         .chain(params)
         .map(|param| param.annotation.text.clone())
         .collect::<Vec<_>>();
+    let parameters = super::interface_contract::callable_parameters(
+        Some(&receiver.annotation.text),
+        environment.alias_names,
+        generic_params,
+    );
     let mut scheme = super::signature_loading::function_decl_to_scheme(
         &annotations,
         &return_type.text,
-        generic_params,
+        &parameters,
         generic_bounds,
         environment,
     )?;
@@ -738,6 +759,7 @@ fn receiver_method_dispatch_signature(
         .map(|param| param.default.clone().map(std::sync::Arc::new))
         .collect::<Vec<_>>();
     Some(ReceiverMethodDispatchSignature {
+        origin: None,
         imported_from: None,
         source_name: None,
         overload: None,

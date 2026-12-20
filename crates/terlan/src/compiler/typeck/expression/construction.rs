@@ -726,7 +726,7 @@ pub(super) fn infer_contextual_function_value(
 /// Transformation:
 /// - Accepts both `Var` and `Atom` syntax-output nodes because uppercase
 ///   module aliases are currently represented as name-like atom nodes.
-fn syntax_field_access_receiver_name(expr: &SyntaxExprOutput) -> Option<&str> {
+pub(super) fn syntax_field_access_receiver_name(expr: &SyntaxExprOutput) -> Option<&str> {
     let receiver = expr.children.first()?;
     match receiver.kind {
         SyntaxExprKind::Var | SyntaxExprKind::Atom => receiver.text.as_deref(),

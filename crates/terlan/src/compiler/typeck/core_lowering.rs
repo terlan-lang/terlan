@@ -808,8 +808,13 @@ fn core_syntax_functions(
                 is_public,
                 ..
             } => {
+                let generic_params = super::interface_contract::callable_parameters(
+                    Some(&receiver.annotation.text),
+                    &names,
+                    generic_params,
+                );
                 let generic_bounds =
-                    core_generic_bounds_from_texts(generic_bounds, generic_params)?;
+                    core_generic_bounds_from_texts(generic_bounds, &generic_params)?;
                 let internal_return = super::declarations::mutable_receiver_internal_return_type(
                     receiver,
                     return_type,
@@ -833,19 +838,7 @@ fn core_syntax_functions(
                     name: name.clone(),
                     arity: core_params.len(),
                     public: *is_public,
-                    generic_params: {
-                        let mut parameters = generic_params.clone();
-                        if super::split_named_type(&receiver.annotation.text)
-                            .is_some_and(|(_, args)| !args.is_empty())
-                        {
-                            parameters.extend(super::interface_contract::receiver_parameters(
-                                &receiver.annotation.text,
-                                &names,
-                                generic_params,
-                            ));
-                        }
-                        parameters
-                    },
+                    generic_params,
                     generic_bounds,
                     native_operation: None,
                     params: core_params,

@@ -356,6 +356,12 @@ pub(super) fn structured_cpp_metadata_generates_real_cxx_package() {
 
     let boundary_metadata =
         fs::read_to_string(out_dir.join("native/terlan-native.toml")).expect("metadata");
+    let metadata: serde_json::Value =
+        toml::from_str(&boundary_metadata).expect("native ABI tables");
+    assert_eq!(
+        metadata["functions"]["cpp_fixture.NativeBoundary.new"]["operation"],
+        "cpp_fixture.native_boundary.new"
+    );
     assert!(boundary_metadata.contains("target = \"x86_64-unknown-linux-gnu\""));
     assert!(boundary_metadata.contains("language_standard = \"c++14\""));
     assert!(boundary_metadata.contains("mapping_schema = \"terlan.cpp.mapping.v1\""));

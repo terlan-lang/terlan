@@ -229,8 +229,12 @@ pub(super) fn normalize_trait_parameters_for_resolution(
     interfaces: &HashMap<String, ModuleInterface>,
     mut diagnostics: Option<&mut Vec<Diagnostic>>,
 ) -> (SyntaxModuleOutput, inheritance::Inherited) {
-    let inherited = inheritance::collect(module, diagnostics.as_deref_mut());
     let mut normalized = module.clone();
+    crate::terlan_typeck::interface_contract::infer_trait_receiver_parameters(
+        &mut normalized,
+        || super::imported_type_refs::collect_syntax_imported_type_refs(module),
+    );
+    let inherited = inheritance::collect(&normalized, diagnostics.as_deref_mut());
     let mut traits = catalog(interfaces);
     for (local, canonical) in collect_syntax_callable_type_refs(module) {
         if let Some(trait_name) = traits.get(&canonical).cloned() {

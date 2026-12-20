@@ -21,12 +21,14 @@ pub(in super::super) fn receiver_method_candidates_accepting_call<'a>(
     ctx: &'a ExprInferContext<'_>,
     method: &str,
     supplied_arity: usize,
+    receiver: &Type,
 ) -> Option<Vec<&'a ReceiverMethodDispatchSignature>> {
     let candidates = ctx
         .receiver_methods
         .iter()
         .filter(|((candidate_method, _), _)| candidate_method == method)
         .flat_map(|(_, candidates)| candidates.iter())
+        .filter(|candidate| accepts_receiver(receiver, &candidate.receiver_type))
         .filter(|candidate| receiver_method_candidate_accepts_arity(candidate, supplied_arity))
         .collect::<Vec<_>>();
     (!candidates.is_empty()).then_some(candidates)
@@ -92,4 +94,67 @@ pub(in super::super) fn validate_required_defaulted_receiver_call_args(
     }
 
     errors.is_empty()
+}
+
+/// Record the selected declaration and its source-to-parameter ordering.
+pub(super) fn checked_receiver_overload(
+    expr: &SyntaxExprOutput,
+    candidate: &ReceiverMethodDispatchSignature,
+    function: &str,
+    args: &[Type],
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<(
+    crate::terlan_typeck::checked_receiver_calls::ReceiverCall,
+    Vec<usize>,
+)> {
+    let module = candidate
+        .imported_from
+        .as_deref()
+        .unwrap_or(ctx.current_module);
+    let type_arguments = expr
+        .type_args
+        .iter()
+        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+        .collect::<Option<Vec<_>>>()?;
+    let arguments = checked_key_callback_arguments(expr, args, 0, ctx, subst);
+    let mut call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+        module,
+        function,
+        None,
+        type_arguments,
+        arguments,
+    );
+    let mut order = Vec::new();
+    if expr.arg_names.iter().any(Option::is_some) {
+        // Keep source indices separate from declaration slots. A named
+        // argument may target a slot beyond the number of supplied values.
+        let mut slots = vec![None; candidate.param_names.len()];
+        for index in 0..args.len() {
+            let slot = match expr.arg_names.get(index).and_then(Option::as_ref) {
+                Some(name) => candidate
+                    .param_names
+                    .iter()
+                    .position(|param| param == name)?,
+                None => index,
+            };
+            if slots.get_mut(slot)?.replace(index + 1).is_some() {
+                return None;
+            }
+        }
+        order.push(0);
+        let last = slots.iter().rposition(Option::is_some)?;
+        for (slot, source) in slots.into_iter().take(last + 1).enumerate() {
+            match source {
+                Some(index) => order.push(index),
+                None => call
+                    .defaults
+                    .push((slot + 1, candidate.param_defaults.get(slot)?.clone()?)),
+            }
+        }
+    }
+    if !candidate.receiver_mutable {
+        call.retain_overloaded_receiver(ctx, args.len() + 1, &candidate.receiver_type);
+    }
+    Some((call, order))
 }

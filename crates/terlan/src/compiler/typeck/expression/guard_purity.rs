@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::terlan_purity::{local_syntax_call_identity, syntax_expression_defers_body};
 
+mod scopes;
+
 use super::calls::infer_receiver_method_candidate;
 use super::{
     apply_subst, check_syntax_pattern, expand_type_aliases, infer_syntax_expr,
@@ -83,7 +85,7 @@ fn collect_pure_calls(
     subst: &HashMap<TypeVarId, Type>,
     calls: &mut Vec<usize>,
 ) {
-    if collect_proven_pure_let_receiver_calls(expr, locals, ctx, subst, calls) {
+    if scopes::collect(expr, locals, ctx, subst, calls) {
         return;
     }
     collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
@@ -178,62 +180,6 @@ fn collect_pure_calls(
     }
 }
 
-/// Collects receiver purity evidence with the lexical bindings introduced by a let.
-///
-/// Purity runs before ordinary body checking, so it must reproduce the let
-/// environment instead of treating bound values as `Dynamic`. Otherwise an
-/// unrelated impure method with the same name can taint a concrete pure call.
-fn collect_proven_pure_let_receiver_calls(
-    expr: &SyntaxExprOutput,
-    locals: &HashMap<String, Type>,
-    ctx: &ExprInferContext<'_>,
-    subst: &HashMap<TypeVarId, Type>,
-    calls: &mut Vec<usize>,
-) -> bool {
-    if expr.kind != SyntaxExprKind::Let
-        || expr.patterns.is_empty()
-        || expr.children.len() != expr.patterns.len() + 1
-    {
-        return false;
-    }
-
-    let mut scoped = locals.clone();
-    let mut trial_subst = subst.clone();
-    for (index, (pattern, value)) in expr.patterns.iter().zip(expr.children.iter()).enumerate() {
-        collect_pure_calls(value, &scoped, ctx, &trial_subst, calls);
-        let mut errors = Vec::new();
-        let value_type = infer_syntax_expr(value, &scoped, ctx, &mut trial_subst, &mut errors);
-        let binding_type = apply_subst(&value_type, &trial_subst);
-        let _ = check_syntax_pattern(
-            pattern,
-            &binding_type,
-            ctx.aliases,
-            Some(ctx),
-            &mut scoped,
-            &mut trial_subst,
-        );
-        if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {
-            collect_pure_calls(guard, &scoped, ctx, &trial_subst, calls);
-            refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &mut trial_subst);
-        }
-    }
-
-    collect_pure_calls(
-        &expr.children[expr.patterns.len()],
-        &scoped,
-        ctx,
-        &trial_subst,
-        calls,
-    );
-    for clause in &expr.clauses {
-        if let Some(guard) = clause.guard.as_deref() {
-            collect_pure_calls(guard, locals, ctx, subst, calls);
-        }
-        collect_pure_calls(&clause.body, locals, ctx, subst, calls);
-    }
-    true
-}
-
 /// Records selected and module-qualified calls whose concrete callback
 /// arguments satisfy a conditional purity contract.
 fn collect_proven_pure_module_call(
@@ -243,16 +189,11 @@ fn collect_proven_pure_module_call(
     subst: &HashMap<TypeVarId, Type>,
     calls: &mut Vec<usize>,
 ) {
-    let signatures = if let Some((module_alias, function)) = module_member_call_identity(expr) {
+    let proven = if let Some((module_alias, function)) = module_member_call_identity(expr) {
         let Some(module) = ctx.module_aliases.get(module_alias) else {
             return;
         };
-        let Some(interface) = ctx.interface_map.get(module) else {
-            return;
-        };
-        interface
-            .function_overloads
-            .get(&(function.to_string(), expr.arity))
+        imported_call_is_pure(module, function, expr, locals, ctx, subst)
     } else if let Some((function, arity)) = local_syntax_call_identity(expr) {
         let identity = (function.to_string(), arity);
         if ctx
@@ -275,56 +216,82 @@ fn collect_proven_pure_module_call(
         let Some(targets) = ctx.function_imports.get(function) else {
             return;
         };
-        let mut imported = Vec::new();
-        for target in targets {
-            let module = ctx
-                .module_aliases
-                .get(&target.module)
-                .map(String::as_str)
-                .unwrap_or(target.module.as_str());
-            let Some(interface) = ctx.interface_map.get(module) else {
-                return;
-            };
-            let Some(found) = interface
-                .function_overloads
-                .get(&(target.function.clone(), arity))
-            else {
-                return;
-            };
-            imported.extend(found.iter());
-        }
-        if imported.is_empty()
-            || !imported
-                .iter()
-                .all(|signature| signature.public && signature.pure)
-        {
-            return;
-        }
-        if imported
-            .iter()
-            .all(|signature| signature_callbacks_are_pure(signature, expr, locals, ctx, subst))
-        {
-            calls.push(call_site_id(expr));
-        }
-        return;
+        !targets.is_empty()
+            && targets.iter().all(|target| {
+                let module = ctx
+                    .module_aliases
+                    .get(&target.module)
+                    .map(String::as_str)
+                    .unwrap_or(target.module.as_str());
+                imported_call_is_pure(module, &target.function, expr, locals, ctx, subst)
+            })
     } else {
         return;
     };
-
-    let Some(signatures) = signatures else {
-        return;
-    };
-    let public = signatures
-        .iter()
-        .filter(|signature| signature.public)
-        .collect::<Vec<_>>();
-    if !public.is_empty()
-        && public.iter().all(|signature| {
-            signature.pure && signature_callbacks_are_pure(signature, expr, locals, ctx, subst)
-        })
-    {
+    if proven {
         calls.push(call_site_id(expr));
     }
+}
+
+/// A mixed overload set needs the same selection as ordinary dispatch. A
+/// speculative match must never bind the caller's variables or prove purity
+/// from an unknown argument.
+fn imported_call_is_pure(
+    module: &str,
+    function: &str,
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> bool {
+    let Some(interface) = ctx.interface_map.get(module) else {
+        return false;
+    };
+    let Some(signatures) = interface
+        .function_overloads
+        .get(&(function.to_string(), expr.arity))
+    else {
+        return false;
+    };
+    let mut public = signatures.iter().filter(|signature| signature.public);
+    if !public.clone().any(|signature| signature.pure) {
+        return false;
+    }
+    if public.clone().all(|signature| signature.pure) {
+        return public
+            .all(|signature| signature_callbacks_are_pure(signature, expr, locals, ctx, subst));
+    }
+    let mut trial = subst.clone();
+    let mut errors = Vec::new();
+    let args = expr
+        .children
+        .iter()
+        .skip(1)
+        .map(|arg| {
+            let ty = infer_syntax_expr(arg, locals, ctx, &mut trial, &mut errors);
+            apply_subst(&ty, &trial)
+        })
+        .collect::<Vec<_>>();
+    if !errors.is_empty()
+        || args.len() != expr.arity
+        || args
+            .iter()
+            .any(|ty| matches!(ty, Type::Dynamic | Type::Placeholder))
+    {
+        return false;
+    }
+    let Ok(Some((_, signature))) = super::infer_interface_function_overload_with_selection(
+        interface,
+        function,
+        function,
+        &args,
+        &expr.type_args,
+        ctx,
+        &mut trial,
+    ) else {
+        return false;
+    };
+    signature.pure && signature_callbacks_are_pure(signature, expr, locals, ctx, &trial)
 }
 
 fn scheme_callbacks_are_pure(

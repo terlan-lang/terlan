@@ -9,6 +9,9 @@ pub(super) use std::path::{Path, PathBuf};
 pub(super) use std::process::{ExitCode, Stdio};
 
 #[cfg(test)]
+#[path = "c_abi_binding_generator_test/binding_identity.rs"]
+mod binding_identity;
+#[cfg(test)]
 #[path = "c_abi_binding_generator_test/fixtures_and_generation.rs"]
 mod fixtures_and_generation;
 use fixtures_and_generation::*;

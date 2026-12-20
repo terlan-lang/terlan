@@ -286,22 +286,27 @@ impl Directory<'_> {
         }
         let mut interfaces = HashMap::new();
         load_bundle(self.cache_dir, &mut interfaces, Some(inputs));
-        interface_loading::load_embedded_std_interfaces(&mut interfaces, self.cache);
         if let Some((file, _, _)) = self.local.first() {
             let required = self
                 .local
                 .iter()
                 .flat_map(|(_, _, module)| interface_loading::source_dependency_modules(module))
                 .collect();
-            interface_loading::load_reachable_interfaces(
+            let inherited = interface_loading::load_reachable_sources(
                 &file.to_string_lossy(),
                 required,
                 &mut interfaces,
                 self.cache,
                 None,
+                self.local
+                    .iter()
+                    .map(|(_, _, module)| module.module_name.clone())
+                    .collect(),
                 Some(inputs),
             );
+            interface_loading::expand_source_interface_includes(&inherited, &mut interfaces);
         }
+        interface_loading::load_embedded_std_interfaces(&mut interfaces, self.cache);
         SourceInterfaceGraph { interfaces }
     }
 
@@ -407,7 +412,7 @@ impl Directory<'_> {
             };
             cache
                 .get_or_try_insert_validated(
-                    b"\0directory-interfaces-v2",
+                    b"\0directory-interfaces-v3",
                     &scope.finish(),
                     accept,
                     produce,

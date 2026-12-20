@@ -44,7 +44,8 @@ pub(super) fn parameters(
         {
             return Some(parameters);
         }
-        let candidates = receiver_method_candidates_accepting_call(ctx, method, arguments.len())?;
+        let candidates =
+            receiver_method_candidates_accepting_call(ctx, method, arguments.len(), receiver)?;
         let mut matching = candidates.iter().filter_map(|candidate| {
             let scheme = receiver_call_scheme(candidate, ctx);
             let names = candidate

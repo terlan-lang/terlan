@@ -1127,3 +1127,40 @@ pub literal(value: Atom["sample.Box.Box"]): Atom["sample.Box.Box"].
         rendered
     );
 }
+
+#[test]
+fn trait_receiver_binders_survive_interface_roundtrip_without_capturing_types() {
+    let source = parse_module_as_syntax_output(
+        r#"
+module example.Keyed.
+import example.Keys.{Key}.
+pub struct Local { id: Int }.
+pub trait Transform[C[_, _], Context] {
+    (value: C[Key, Item]) convert[Out: Check[Out]](ctx: Context, f: (Item) -> Out): C[Key, Out].
+    (value: C[Local, Context]) concrete(): Int.
+    (value: C[Item, Error]) written[Item, Out, Error](f: (Item) -> Out): C[Out, Error].
+    (value: C[(Input) -> Output, Input]) apply(): Output.
+    associated(value: C[Key, Missing]): Int.
+}.
+"#,
+    )
+    .unwrap();
+    let interface = syntax_module_output_to_interface(&source);
+    let rendered = interface.to_terlan_interface_type_text();
+    let parsed = parse_interface_module_as_syntax_output(&rendered).unwrap();
+    let restored = syntax_module_output_to_interface(&parsed);
+    for contract in [
+        &interface.traits["Transform"],
+        &restored.traits["Transform"],
+    ] {
+        let methods = &contract.methods;
+        let convert = &methods["convert"];
+        assert_eq!(convert.generic_params, ["Item", "Out"]);
+        assert_eq!(convert.generic_bounds, ["Out: Check[Out]"]);
+        assert!(convert.params[0].annotation.contains("example.Keys.Key"));
+        assert!(methods["concrete"].generic_params.is_empty());
+        assert_eq!(methods["written"].generic_params, ["Item", "Out", "Error"]);
+        assert_eq!(methods["apply"].generic_params, ["Input", "Output"]);
+        assert!(methods["associated"].generic_params.is_empty());
+    }
+}

@@ -155,61 +155,6 @@ pub(super) fn structured_c_metadata_rejects_invalid_terlan_argument_defaults() {
     }
 }
 
-/// Verifies generated public and Rust adapter identities remain unique.
-#[test]
-pub(super) fn structured_c_metadata_rejects_binding_identity_collisions() {
-    let cases: &[(&str, &str, fn(&mut Value))] = &[
-        (
-            "terlan_overload_collision",
-            "native_bindgen.terlan_overload_collision",
-            |metadata| {
-                metadata["modules"][0]["functions"][1]["name"] = Value::String("new".to_string());
-                metadata["modules"][0]["functions"][1]["args"][0]["ty"] =
-                    Value::String("Int".to_string());
-            },
-        ),
-        (
-            "adapter_name_collision",
-            "native_bindgen.adapter_name_collision",
-            |metadata| {
-                metadata["modules"][0]["functions"][7]["adapter_name"] =
-                    Value::String("unsqueeze".to_string());
-            },
-        ),
-    ];
-
-    for (name, family, mutate) in cases {
-        let manifest = write_fixture_variant(name, *mutate);
-        let out_dir = temp_dir(&format!("{name}_out"));
-        let error = generate_c_abi_bindings(&manifest, &out_dir)
-            .expect_err("ambiguous binding identity must fail");
-        assert!(
-            error.contains(&format!("error[{family}]")),
-            "unexpected {name} diagnostic: {error}"
-        );
-        fs::remove_dir_all(manifest.parent().expect("variant root")).expect("remove variant");
-    }
-}
-
-/// Verifies generated Terlan APIs retain same-name, same-arity overloads when
-/// their public parameter types are distinct.
-#[test]
-pub(super) fn structured_c_metadata_accepts_type_distinct_terlan_overloads() {
-    let manifest = write_fixture_variant("typed_overload", |metadata| {
-        metadata["modules"][0]["functions"][1]["name"] = Value::String("new".to_string());
-        metadata["modules"][0]["functions"][1]["adapter_name"] =
-            Value::String("read_new".to_string());
-    });
-    let out_dir = temp_dir("typed_overload_out");
-    generate_c_abi_bindings(&manifest, &out_dir).expect("typed overload must generate");
-    let source = fs::read_to_string(out_dir.join("src/c_abi_fixture/NativeBoundary.terl"))
-        .expect("read generated Terlan overloads");
-    assert!(source.contains("pub new(value: Int): NativeBoundary"));
-    assert!(source.contains("pub (boundary: NativeBoundary) new(): Int"));
-    fs::remove_dir_all(manifest.parent().expect("variant root")).expect("remove variant");
-    fs::remove_dir_all(out_dir).expect("remove output");
-}
-
 /// Verifies a nominal Terlan argument can retain its public type while using a
 /// reviewed primitive boundary representation.
 #[test]

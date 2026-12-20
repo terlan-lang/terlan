@@ -174,7 +174,7 @@ fn infer_one_selected_imported_function_call(
     ) {
         Ok(Some((ty, signature, adapters))) => Ok((
             ty,
-            call_observations::interface_target(resolved_module, signature),
+            call_observations::interface_target(interface, signature),
             adapters,
         )),
         Ok(None) => Err(missing_imported_function_message(

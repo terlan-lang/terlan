@@ -138,3 +138,313 @@ pub (runner: Runner) run[Strategy: Handler[State, Failure], State: Clock, Failur
         run("check", path, false);
     }
 }
+
+// A value can carry the enclosing function's type variables without exposing
+// those variables as type arguments to its caller.
+#[test]
+fn explicit_arguments_need_a_generic_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("tests/probe")).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"probe\"\nnamespace = \"probe\"\nversion = \"0.1.0\"\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n",
+    )
+    .unwrap();
+    let file = "tests/probe/ArgumentTest.terl";
+    let source = r#"module probe.ArgumentTest.
+struct Holder {next: (Int) -> Int}.
+increment(number: Int): Int -> number + 1.
+apply[T](value: T, f: (T) -> T): T -> f(value).
+width(value: Dynamic): Int ->
+    case value {
+        text where is_type(text, String) -> text.length();
+        _ -> 0
+    }.
+@test
+pub keep_refined_parameters(): Bool ->
+    let holder = Holder {next: increment};
+    let label = "terlan";
+    let x = 42;
+    width(label) == 6 and width(x) == 0
+        and label.contains("erl")
+        and x.to_string() == "42"
+        and apply[Int](41, increment) == 42
+        and holder.next(41) == 42.
+"#;
+    let run = |command: &str, program: &str, expected: Option<&str>| {
+        fs::write(root.join(file), program).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args([command, file, "--cache-dir", "cache"])
+            .output()
+            .unwrap();
+        let report = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if let Some(message) = expected {
+            assert_eq!(output.status.code(), Some(1), "{program}\n{report}");
+            assert!(report.contains(message), "{program}\n{report}");
+            assert!(!report.contains("native_ir."), "{report}");
+        } else {
+            assert!(output.status.success(), "{report}");
+            assert!(
+                report.contains("test keep_refined_parameters ... ok"),
+                "{report}"
+            );
+        }
+    };
+    run("test", source, None);
+    for (before, after) in [
+        ("x.to_string()", "x.to_string[Bool]()"),
+        ("label.contains(", "label.contains[Int]("),
+        ("text.length()", "text.length[String]()"),
+        ("is_type(", "is_type[Bool]("),
+        ("x.to_string()", "String[Bool](x)"),
+        ("width(x) == 0", "Int[Bool](label) == Int(label)"),
+        ("f(value)", "f[T](value)"),
+        ("holder.next(41)", "holder.next[Int](41)"),
+    ] {
+        run(
+            "check",
+            &source.replace(before, after),
+            Some("wrong type-argument arity"),
+        );
+    }
+    run(
+        "check",
+        &source.replace("f(value)", "f(bogus = value)"),
+        Some("function values do not accept named arguments"),
+    );
+    run(
+        "test",
+        &source.replace("_ -> 0", "_ -> value.length()"),
+        Some("found Dynamic"),
+    );
+    let custom = source.replace(
+        "increment(number:",
+        "(holder: Holder) count(): Int -> 1.\nincrement(number:",
+    );
+    run(
+        "check",
+        &custom.replace("_ -> 0", "_ -> value.count()"),
+        Some("cannot select receiver method `count`"),
+    );
+    run("test", source, None);
+}
+
+#[test]
+fn explicit_dynamic_trait_keeps_its_owner_across_distinct_native_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let src = root.join("src/probe");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        root.join("terlan.toml"),
+        r#"[package]
+name = "probe"
+namespace = "probe"
+version = "0.1.0"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .unwrap();
+    let provider = r#"module probe.Describe.
+pub trait Describe[T] {
+    (value: T) describe(): Int.
+}.
+pub impl Describe for Dynamic {
+    (value: Dynamic) describe(): Int ->
+        case value {
+            text where is_type(text, String) -> text.length();
+            _ -> 42
+        }.
+}.
+"#;
+    let client = r#"module probe.DescribeTest.
+import probe.Describe.
+render(input: Dynamic): Int -> input.describe().
+@test
+pub keep_declared_owner(): Bool ->
+    render(1) == 42 and render("terlan") == 6.
+"#;
+    fs::write(src.join("DescribeTest.terl"), client).unwrap();
+    let run = |source: &str, expected: i32| {
+        fs::write(src.join("Describe.terl"), source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(root)
+            .args([
+                "test",
+                "src/probe/DescribeTest.terl",
+                "--cache-dir",
+                "cache",
+            ])
+            .output()
+            .unwrap();
+        let report = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(expected), "{report}");
+        if expected == 0 {
+            assert!(
+                report.contains("test keep_declared_owner ... ok"),
+                "{report}"
+            );
+        } else {
+            assert!(
+                report.contains("no impl for trait method") && !report.contains("native_ir."),
+                "{report}"
+            );
+        }
+    };
+    run(provider, 0);
+    run(&provider.replace("Dynamic", "String"), 1);
+    run(provider, 0);
+}
+
+#[test]
+fn renamed_receiver_variables_have_the_same_checked_and_lowered_contract() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fold.terl");
+    let source = r#"module fold.
+pub struct Bag[V] { item: V }.
+pub trait Reduce[C[_]] {
+    (values: C[Item]) reduce[Acc](f: (Item) -> Acc): Acc.
+}.
+pub impl Reduce for Bag {
+    (values: Bag[Element]) reduce[Output](f: (Element) -> Output): Output ->
+        f(values.item).
+}.
+"#;
+    let contract = |text: &str| {
+        fs::write(&file, text).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+            .current_dir(dir.path())
+            .args(["emit-core", "fold.terl", "--cache-dir", "cache"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let method = report["core"]["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["trait_method"]["method"] == "reduce")
+            .unwrap();
+        let requirement = report["requirement_observations"]["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == "reduce")
+            .unwrap();
+        let names = requirement["type_variables"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|variable| variable["name"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Element", "Output"]);
+        assert_eq!(method["generic_params"], serde_json::json!(names));
+        serde_json::json!([
+            report["interface_source"],
+            method["trait_method"],
+            method["params"],
+            requirement["parameter_types"],
+            requirement["return_type"],
+            requirement["bounds"]
+        ])
+    };
+    let written = source.replace("reduce[Output]", "reduce[Element, Output]");
+    assert_eq!(contract(&written), contract(source));
+}
+
+#[test]
+fn imported_receiver_purity_stays_with_its_overload() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src/provider");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        dir.path().join("terlan.toml"),
+        r#"[package]
+name = "provider"
+namespace = "provider"
+version = "0.0.1"
+[build]
+source_roots = ["src"]
+artifact = "library"
+"#,
+    )
+    .unwrap();
+    for (imports, method) in [
+        (
+            "",
+            "@compiler.native\npub (item: Effectful) inspect(): Int.",
+        ),
+        (
+            "import std.time.Clock.",
+            "pub (item: Effectful) inspect(): Int -> Clock.unix_time_ns().",
+        ),
+    ] {
+        fs::write(
+            src.join("Items.terl"),
+            format!(
+                r#"module provider.Items.
+{imports}
+pub struct Clean {{ value: Int }}.
+pub struct Effectful {{ value: Int }}.
+@pure
+pub (item: Clean) inspect(): Int -> item.value.
+{method}
+"#
+            ),
+        )
+        .unwrap();
+        for owner in ["Clean", "Effectful", "Clean"] {
+            fs::write(
+                src.join("Read.terl"),
+                format!(
+                    r#"module provider.Read.
+import provider.Items.
+import provider.Items.{{Clean, Effectful}}.
+import std.collections.List.
+@pure
+pub read(items: List[{owner}]): Int ->
+    case items {{
+        [] -> 0;
+        [item | _] -> item.inspect()
+    }}.
+"#
+                ),
+            )
+            .unwrap();
+            let output = Command::new(env!("CARGO_BIN_EXE_terlc"))
+                .current_dir(dir.path())
+                .args(["--cache-dir", "cache", "check", "src"])
+                .output()
+                .unwrap();
+            let diagnostics = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.success(),
+                owner == "Clean",
+                "{method}: {diagnostics}"
+            );
+            if owner == "Effectful" {
+                assert!(
+                    diagnostics.contains("effectful imported receiver method call"),
+                    "{method}: {diagnostics}"
+                );
+            }
+        }
+    }
+}

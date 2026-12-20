@@ -54,12 +54,16 @@ pub(crate) fn interface_default_constructor_name<'a>(
 /// - Converts textual interface types into internal type variables and checked
 ///   parameter/return types without applying trait bounds.
 pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionScheme> {
-    let mut vars = HashMap::new();
-    let mut next_var: TypeVarId = 0;
-    for param in &symbol.generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
+    let generic_params = crate::terlan_typeck::interface_contract::callable_parameters(
+        symbol
+            .params
+            .first()
+            .filter(|_| symbol.receiver_method)
+            .map(|param| param.annotation.as_str()),
+        &HashSet::new(),
+        &symbol.generic_params,
+    );
+    let (mut vars, mut next_var) = generic_type_variables(&generic_params);
     let params = symbol
         .params
         .iter()
@@ -78,7 +82,7 @@ pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionSch
         skip_inference: Vec::new(),
         params,
         ret,
-        generic_params: symbol.generic_params.clone(),
+        generic_params,
         bounds,
     })
 }
@@ -181,12 +185,11 @@ fn parse_interface_signature_in_context(
     signature: &FunctionSignature,
     context: &InterfaceSignatureContext<'_>,
 ) -> Option<FunctionScheme> {
-    let mut vars = HashMap::new();
-    let mut next_var: TypeVarId = 0;
-    for param in &signature.generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
+    let generic_params = crate::terlan_typeck::interface_contract::signature_parameters(
+        signature,
+        &context.local_type_names,
+    );
+    let (mut vars, mut next_var) = generic_type_variables(&generic_params);
     let local_type_names = &context.local_type_names;
     let alias_names = &context.alias_names;
     let qualified_names = &context.qualified_names;
@@ -252,7 +255,7 @@ fn parse_interface_signature_in_context(
         skip_inference: binding_inference_mask(context.module, signature),
         params,
         ret,
-        generic_params: signature.generic_params.clone(),
+        generic_params,
         bounds,
     })
 }

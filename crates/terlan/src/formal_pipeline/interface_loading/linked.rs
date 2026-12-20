@@ -212,6 +212,7 @@ pub(crate) struct LinkInterfaces {
     frontier: Option<Arc<FrontierInputs>>,
     inherited: Option<Arc<HashMap<String, Entry>>>,
     collecting_roots: bool,
+    local_modules: BTreeSet<String>,
     entries: HashMap<String, Entry>,
     capabilities: Option<BTreeSet<String>>,
     source_bytes: usize,
@@ -232,12 +233,26 @@ impl LinkInterfaces {
         }
     }
 
+    /// Directory checks publish all siblings before checking individual bodies.
+    /// Keep their declarations visible even when two siblings never import each other.
+    pub(crate) fn for_directory(modules: impl Iterator<Item = String>) -> Self {
+        Self {
+            local_modules: modules.collect(),
+            ..Self::project_roots()
+        }
+    }
+
+    pub(super) fn is_local(&self, module: &str) -> bool {
+        self.local_modules.contains(module)
+    }
+
     pub(crate) fn into_workers(self, count: usize) -> Vec<Self> {
         let inherited = Arc::new(self.entries);
         (0..count)
             .map(|_| Self {
                 inherited: Some(Arc::clone(&inherited)),
                 capabilities: self.capabilities.clone(),
+                local_modules: self.local_modules.clone(),
                 ..Self::default()
             })
             .collect()

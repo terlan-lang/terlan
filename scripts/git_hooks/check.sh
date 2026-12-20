@@ -1335,7 +1335,7 @@ if preflight_has release-manifest; then
   # This gate validates source contracts and JavaScript emission. The
   # already-selected compatible compiler is sufficient; rebuilding optimized
   # release tools here made validator-only commits pay the full LTO cost.
-  "$terlc" build tests/js/fixtures/JsConstructorTypesTest.terl --target js.browser \
+  "$terlc" build std/js/JsConstructorTypesTest.terl --target js.browser \
     --out-dir target/git-hooks-js-constructor-types
   TERLAN_RELEASE_MANIFEST_ROOT="$PWD" TERLAN_RELEASE_MANIFEST_TERLC="$terlc" \
     "$terlc" test scripts/self_validation/release_manifest

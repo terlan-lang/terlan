@@ -1,8 +1,8 @@
 //! Generated-code operations for concrete persistent collection values.
 
 use super::super::{
-    ActorHeap, ManagedFieldType, ManagedFieldValue, ManagedMap, ManagedMemoryError,
-    ManagedScalarKeySemantics, ManagedSet, ManagedStringKeySemantics, SemanticTypeId, TvmRef,
+    ActorHeap, ManagedFieldValue, ManagedMap, ManagedMemoryError, ManagedSet, ManagedValueKeys,
+    SemanticTypeId, TvmRef,
 };
 use super::{field_value, reference_word};
 use crate::runtime::native_image::managed::ManagedLayoutRegistry;
@@ -413,13 +413,11 @@ pub(super) fn execute_collection_operation(
                     ))
                 })
                 .collect::<Result<Vec<_>, ManagedMemoryError>>()?;
-            let map = if descriptor.key_type()
-                == ManagedFieldType::Reference(SemanticTypeId::from_canonical("std.core.String")?)
-            {
-                heap.map_from_entries(descriptor, &entries, &mut ManagedStringKeySemantics)?
-            } else {
-                heap.map_from_entries(descriptor, &entries, &mut ManagedScalarKeySemantics)?
-            };
+            let map = heap.map_from_entries(
+                descriptor,
+                &entries,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )?;
             Ok(map.cast::<ManagedMap>().encoded_abi_word())
         }
         LIST_IS_EMPTY => {
@@ -509,13 +507,12 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
-            let value = if descriptor.key_type()
-                == ManagedFieldType::Reference(SemanticTypeId::from_canonical("std.core.String")?)
-            {
-                heap.map_get(descriptor, map, key, &mut ManagedStringKeySemantics)?
-            } else {
-                heap.map_get(descriptor, map, key, &mut ManagedScalarKeySemantics)?
-            };
+            let value = heap.map_get(
+                descriptor,
+                map,
+                key,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )?;
             if operation == MAP_CONTAINS {
                 Ok(u64::from(value.is_some()))
             } else {
@@ -558,7 +555,12 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
-            let value = map_get(heap, descriptor, reference_word(*map)?.cast(), key)?;
+            let value = heap.map_get(
+                descriptor,
+                reference_word(*map)?.cast(),
+                key,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )?;
             allocate_option(heap, layouts, semantic(1), value)
         }
         MAP_PUT => {
@@ -571,7 +573,14 @@ pub(super) fn execute_collection_operation(
             let map = reference_word(*map)?.cast();
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             let value = field_value(heap, layouts, *value, descriptor.value_type())?;
-            map_put(heap, descriptor, map, key, value).map(TvmRef::encoded_abi_word)
+            heap.map_put(
+                descriptor,
+                map,
+                key,
+                value,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )
+            .map(TvmRef::encoded_abi_word)
         }
         MAP_REMOVE => {
             let [map, key] = words else {
@@ -582,7 +591,13 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
-            map_remove(heap, descriptor, map, key).map(TvmRef::encoded_abi_word)
+            heap.map_remove(
+                descriptor,
+                map,
+                key,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )
+            .map(TvmRef::encoded_abi_word)
         }
         MAP_CLEAR => {
             let [map] = words else {
@@ -603,7 +618,12 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
             let key = field_value(heap, layouts, *key, descriptor.key_type())?;
-            let (value, remainder) = map_take(heap, descriptor, map, key)?;
+            let (value, remainder) = heap.map_take(
+                descriptor,
+                map,
+                key,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )?;
             let option = allocate_option_ref(heap, layouts, semantic(1), value)?;
             let result = super::unique_layout(layouts, semantic(2), 2)?;
             heap.allocate_aggregate_ref(
@@ -662,7 +682,12 @@ pub(super) fn execute_collection_operation(
                     Ok((*key, *value))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            map_from_entries(heap, descriptor, &entries).map(TvmRef::encoded_abi_word)
+            heap.map_from_entries(
+                descriptor,
+                &entries,
+                &mut ManagedValueKeys::new(layouts, descriptor.key_type()),
+            )
+            .map(TvmRef::encoded_abi_word)
         }
         ITERATOR_NEXT => {
             let [iterator] = words else {
@@ -702,7 +727,12 @@ pub(super) fn execute_collection_operation(
                 .and_then(|collection| collection.list_descriptor())
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let elements = heap.list_elements(list, reference_word(*elements)?.cast())?;
-            set_from_elements(heap, descriptor, &elements).map(TvmRef::encoded_abi_word)
+            heap.set_from_elements(
+                descriptor,
+                &elements,
+                &mut ManagedValueKeys::new(layouts, descriptor.element_type()),
+            )
+            .map(TvmRef::encoded_abi_word)
         }
         SET_CONTAINS => {
             let [set, element] = words else {
@@ -713,7 +743,13 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let set = reference_word(*set)?.cast::<ManagedSet>();
             let element = field_value(heap, layouts, *element, descriptor.element_type())?;
-            set_contains(heap, descriptor, set, element).map(u64::from)
+            heap.set_contains(
+                descriptor,
+                set,
+                element,
+                &mut ManagedValueKeys::new(layouts, descriptor.element_type()),
+            )
+            .map(u64::from)
         }
         SET_EMPTY => {
             let [] = words else {
@@ -751,9 +787,19 @@ pub(super) fn execute_collection_operation(
             let set = reference_word(*set)?.cast::<ManagedSet>();
             let element = field_value(heap, layouts, *element, descriptor.element_type())?;
             let updated = if operation == SET_ADD {
-                set_add(heap, descriptor, set, element)?
+                heap.set_add(
+                    descriptor,
+                    set,
+                    element,
+                    &mut ManagedValueKeys::new(layouts, descriptor.element_type()),
+                )?
             } else {
-                set_remove(heap, descriptor, set, element)?
+                heap.set_remove(
+                    descriptor,
+                    set,
+                    element,
+                    &mut ManagedValueKeys::new(layouts, descriptor.element_type()),
+                )?
             };
             Ok(updated.encoded_abi_word())
         }
@@ -809,10 +855,3 @@ fn allocate_option_ref(
     let layout = super::option_layout(layouts, semantic, variant, fields.len())?;
     heap.allocate_aggregate_ref(layout, &fields)
 }
-
-#[path = "collections/keyed_values.rs"]
-mod keyed_values;
-use keyed_values::{
-    map_from_entries, map_get, map_put, map_remove, map_take, set_add, set_contains,
-    set_from_elements, set_remove,
-};

@@ -48,6 +48,12 @@ pub applied_owner_preserves_the_independent_output(): Bool ->
 pub (box: Box[Item]) transform[Output](convert: (Item) -> Output): Box[Output] ->
     Box {item: convert(box.item)}.
 
+/**
+ * A fully written signature can explicitly declare output before input.
+ */
+pub (box: Box[Item]) explicit_order[Output, Item](convert: (Item) -> Output): Box[Output] ->
+    Box {item: convert(box.item)}.
+
 label(value: Int): String ->
     if {
         value == 42 -> "ok";
@@ -58,7 +64,9 @@ label(value: Int): String ->
 pub explicit_method_arguments_skip_the_receiver(): Bool ->
     let value = Box {item: 42};
     value.transform[String](label).item == "ok"
-        and value.transform(label) == value.transform[String, Int](label).
+        and value.transform(label) == value.transform[Int, String](label)
+        and value.transform(label) == value.explicit_order[String, Int](label)
+        and value.explicit_order[String](label) == value.transform(label).
 
 pub trait Adjust[Owner] {
     (mut owner: Owner) adjust(amount: Int): Unit.
@@ -89,3 +97,71 @@ forward_command(value: Gauge): Unit ->
 @test
 pub forwarded_command_in_return_position(): Bool ->
     forward_command(Gauge {reading: 1}) == Unit.
+
+pub struct Key {
+    id: Int,
+}.
+
+pub struct Path[Root, Value] {
+    start: Root,
+    end: Value,
+}.
+
+pub (path: Path[Key, Via]) then[Value](f: (Via) -> Value): Value ->
+    f(path.end).
+
+@test
+pub concrete_start_never_occupies_a_type_argument(): Bool ->
+    let path = Path {start: Key {id: 1}, end: 42};
+    path.then(label) == "ok"
+        and path.then[String](label) == "ok"
+        and path.then[Int, String](label) == "ok".
+
+pub struct Bag[V] {
+    key: Key,
+    value: V,
+}.
+
+pub trait Fold[C[_]] {
+    (values: C[Item]) reduce[Acc](initial: Acc, combine: (Acc, Key, Item) -> Acc): Acc.
+}.
+
+pub impl Fold for Bag {
+    (values: Bag[Element]) reduce[Accumulator](
+        initial: Accumulator,
+        combine: (Accumulator, Key, Element) -> Accumulator,
+    ): Accumulator ->
+        combine(initial, values.key, values.value).
+}.
+
+combine(acc: String, key: Key, item: Int): String ->
+    if {
+        key.id + item == 42 -> acc;
+        _ -> "bad"
+    }.
+
+@test
+pub trait_method_uses_contract_order_through_native_specialization(): Bool ->
+    let bag = Bag {key: Key {id: 2}, value: 40};
+    bag.reduce("ok", combine) == "ok"
+        and bag.reduce[String]("ok", combine) == "ok"
+        and bag.reduce[Int, String]("ok", combine) == "ok".
+
+pub trait Join[C[_, _]] {
+    (values: C[Left, Right]) join[Output](f: (Left, Right) -> Output): Output.
+}.
+
+pub impl Join for Path {
+    (path: Path[Right, Left]) join[Target](f: (Right, Left) -> Target): Target ->
+        f(path.start, path.end).
+}.
+
+matches_pair(n: Int, s: String): Bool ->
+    n == 7 and s == "ok".
+
+@test
+pub receiver_positions_determine_the_meaning_of_local_names(): Bool ->
+    let path = Path {start: 7, end: "ok"};
+    path.join(matches_pair)
+        and path.join[Bool](matches_pair)
+        and path.join[Int, String, Bool](matches_pair).

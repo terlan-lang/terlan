@@ -8,8 +8,9 @@ import std.collections.List.
 import std.core.Option.Some.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
+import std.data.{Json, Toml}.
 import std.io.Console.{eprintln, println}.
-import std.io.Directory.
+import std.io.{Directory, File}.
 import std.system.{Arguments, Environment, Process}.
 
 failure(message: String): Bool ->
@@ -67,13 +68,95 @@ parse_files(compiler: String, root: String, files: List[String], count: Int): Bo
             }
     }.
 
+/**
+ * Verify the C and C++ manifests emitted by the candidate before accepting
+ * their generated source. Both adapters share the same public ABI.
+ */
+public_abi(adapter: Json): Bool ->
+    when {
+        Ok(version) <- adapter.get("adapter_abi_version");
+        Ok(1) <- version.as_int();
+        Ok(ownership) <- adapter.get("ownership");
+        Ok("opaque_handles") <- ownership.as_string();
+        Ok(context) <- adapter.get("execution_context");
+        Ok("explicit") <- context.as_string();
+        Ok(exceptions) <- adapter.get("exceptions_cross_boundary");
+        Ok(false) <- exceptions.as_bool();
+        Ok(frame) <- adapter.get("max_frame_bytes");
+        Ok(1_048_576) <- frame.as_int();
+        Ok(transfer) <- adapter.get("max_transfer_bytes");
+        Ok(16_777_216) <- transfer.as_int()
+    } else {
+        _ -> false
+    };
+    true.
+
+binding_abi(root: Json, name: String): Bool ->
+    when {
+        Ok(package) <- root.get("package");
+        Ok(namespace) <- package.get("namespace");
+        Ok(module_name) <- namespace.as_string();
+        Ok(adapter) <- package.get("adapter");
+        Ok(kind) <- adapter.as_string();
+        Ok(public) <- root.get("public_adapter");
+        Ok(functions) <- root.get("functions");
+        Ok(exports) <- functions.keys()
+    } else {
+        _ -> false
+    };
+    name == "terlan-".append(module_name)
+        and exports.length() > 0
+        and public_abi(public)
+        and (case {module_name, kind} {
+            {"ndarray", "c-abi"} ->
+                when {
+                    Ok(metadata) <- root.get("c_metadata");
+                    Ok(version) <- metadata.get("abi_version");
+                    Ok(1) <- version.as_int();
+                    Ok(pointers) <- public.get("raw_pointers_public");
+                    Ok(false) <- pointers.as_bool()
+                } else {
+                    _ -> false
+                };
+                true;
+            {"opencv", "cxx"} ->
+                when {
+                    Ok(metadata) <- root.get("cpp_metadata");
+                    Ok(target) <- metadata.get("target");
+                    Ok(triple) <- target.as_string();
+                    Ok(declared) <- public.get("target");
+                    Ok(expected) <- declared.as_string();
+                    Ok(pointers) <- public.get("raw_pointers");
+                    Ok(false) <- pointers.as_bool()
+                } else {
+                    _ -> false
+                };
+                triple != "" and triple == expected;
+            _ -> false
+        }).
+
+check_binding(directory: String, name: String): Bool ->
+    let path = directory.append("/generated/native/terlan-native.toml");
+    case File.read_text(path) {
+        Err(reason) -> failure(String.concat([path, " ", reason.message]));
+        Ok(source) ->
+            case Toml.parse(source) {
+                Err(reason) -> failure(String.concat([path, " ", reason.message]));
+                Ok(root) ->
+                    binding_abi(root, name)
+                        or failure("Incompatible generated adapter metadata at ".append(path))
+            }
+    }.
+
 check_sources(compiler: String, root: String, name: String): Bool ->
     let binding_compiler = "TERLC=".append(compiler);
     if {
         name == "terlan-opencv" -> execute(root, "make", [binding_compiler, "opencv-generate"])
-            and execute(root.append("/generated"), compiler, ["check", "src"]);
+            and execute(root.append("/generated"), compiler, ["check", "src"])
+            and check_binding(root, name);
         name == "terlan-ndarray" -> execute(root, compiler, ["check", "src"])
-            and execute(root, "make", [binding_compiler, "generate"]);
+            and execute(root, "make", [binding_compiler, "generate"])
+            and check_binding(root, name);
         _ -> execute(root, compiler, ["check", "src"])
     }.
 
@@ -89,24 +172,24 @@ check_package(compiler: String, workspace: String, name: String, revision: Strin
     }.
 
 check_packages(compiler: String, workspace: String): Bool ->
-    check_package(compiler, workspace, "terlan-ndarray", "da714c6ccf048ed83731ca283e194f71145347be")
+    check_package(compiler, workspace, "terlan-ndarray", "22e32e62fc8b4217f987717094e52a15e3acfc8f")
         and check_package(
             compiler,
             workspace,
             "terlan-opencv",
-            "d9ae8362c58cd77448abc0d0c30935413c5a04ef",
+            "9a3149c0d04f3c4269d2d8570d07763696f68aee",
         )
         and check_package(
             compiler,
             workspace,
             "terlan-polars",
-            "166cde6280d6cc3ccd7f6750a16daf0f10f86035",
+            "8debd19797ed05a398f9c1daaaa08ba496f1915b",
         )
         and check_package(
             compiler,
             workspace,
             "terlan-pytorch",
-            "ddcfb8cf0d607e994cd01237e1de2b6e4d3e3bdd",
+            "e2fb3f6cffc9c6ea2f539c2dc922d82bb52e77c4",
         ).
 
 run(compiler: String): Bool ->

@@ -53,7 +53,7 @@ pub(super) fn infer_syntax_let_else(
             errors,
         )
     }));
-    normalize_union(branches)
+    joins::join(expr, branches, ctx, errors)
 }
 
 fn reject_success_binding_references(

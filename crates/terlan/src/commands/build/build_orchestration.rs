@@ -656,11 +656,7 @@ pub(super) fn owning_project_dir_for_source_from(
     };
     absolute_source
         .parent()
-        .and_then(|parent| {
-            parent
-                .ancestors()
-                .find(|dir| project_manifest_path(dir).is_file())
-        })
+        .and_then(crate::commands::source_libraries::nearest_package_root)
         .map(Path::to_path_buf)
 }
 

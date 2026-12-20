@@ -91,6 +91,22 @@ impl<P> From<String> for CallFailure<P> {
     }
 }
 
+/// Check the type arguments written at the call site against the selected
+/// declaration slots. A function value has no binders of its own.
+pub(super) fn check_type_argument_arity(
+    name: &str,
+    expected: usize,
+    supplied: &[SyntaxTypeOutput],
+) -> Result<(), String> {
+    if supplied.len() == expected {
+        return Ok(());
+    }
+    Err(format!(
+        "wrong type-argument arity for {name}: expected {expected} type args, found {}",
+        supplied.len()
+    ))
+}
+
 /// Only method syntax can omit variables fixed by its receiver. Reuse
 /// ordinary call inference when no explicit arguments need projection.
 pub(super) fn infer_receiver_call(

@@ -35,50 +35,6 @@ pub(crate) fn emit_diagnostics(
         .collect()
 }
 
-/// Existing checked interface classification, not a new effect inference pass.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
-pub(crate) struct PurityContractMetadata {
-    module: String,
-    name: String,
-    arity: usize,
-    parameter_types: Vec<String>,
-    return_type: String,
-    generic_params: Vec<String>,
-    generic_bounds: Vec<String>,
-    receiver_method: bool,
-    receiver_mutable: bool,
-    public: bool,
-    compiler_proven_pure: bool,
-}
-
-pub(crate) fn purity_contracts(interface: &ModuleInterface) -> Vec<PurityContractMetadata> {
-    let mut rows = interface
-        .functions
-        .values()
-        .chain(interface.function_overloads.values().flatten())
-        .map(|signature| PurityContractMetadata {
-            module: interface.module.clone(),
-            name: signature.name.clone(),
-            arity: signature.params.len(),
-            parameter_types: signature
-                .params
-                .iter()
-                .map(|parameter| parameter.annotation.clone())
-                .collect(),
-            return_type: signature.return_type.clone(),
-            generic_params: signature.generic_params.clone(),
-            generic_bounds: signature.generic_bounds.clone(),
-            receiver_method: signature.receiver_method,
-            receiver_mutable: signature.receiver_mutable,
-            public: signature.public,
-            compiler_proven_pure: signature.pure,
-        })
-        .collect::<Vec<_>>();
-    rows.sort();
-    rows.dedup();
-    rows
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub(crate) struct ResolvedImportMetadata {
     pub(crate) kind: &'static str,

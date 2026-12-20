@@ -475,7 +475,7 @@ pub(in crate::compiler::typeck::expression::calls) fn infer_direct_indexed_call(
     ) {
         return None;
     }
-    call_observations::accepted(call_observations::interface_target(module, signature));
+    call_observations::accepted(call_observations::interface_target(interface, signature));
     *subst = trial;
     Some(result)
 }

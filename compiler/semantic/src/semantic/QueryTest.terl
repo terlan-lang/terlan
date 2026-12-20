@@ -711,6 +711,42 @@ pub effect_queries_match_overloads_by_exact_checked_signature(): Bool ->
     distinct and cleaned.
 
 @test
+pub effect_queries_resolve_inferred_receiver_parameters(): Bool ->
+    when {
+        Ok(context) <-
+            fixture(
+                "module sample.\npub struct Box[Item] { value: Item }.\n@pure\npub (box: Box[Item]) replace[Output](item: Output): Box[Output] -> Box {value: item}.\n@pure\npub (box: Box[Item]) explicit[Item, Output](item: Output): Box[Output] -> Box {value: item}.\n",
+            );
+        Ok(inferred) <- selected(context, "function", "replace", 0);
+        Ok(written) <- selected(context, "function", "explicit", 0);
+        Ok(left) <- run(context, inferred, "effects", 16_384, 10_000, Json.null());
+        Ok(right) <- run(context, written, "effects", 16_384, 10_000, Json.null())
+    } else {
+        _ -> false
+    };
+    let matched =
+        (when {
+            Ok(first) <- first_value(left);
+            Ok(second) <- first_value(right);
+            Ok(a) <- first.get("contract");
+            Ok(b) <- second.get("contract");
+            Ok(pure) <- a.get("compiler_proven_pure");
+            Ok(written_pure) <- b.get("compiler_proven_pure");
+            Ok(params) <- a.get("generic_params");
+            Ok(expected) <- b.get("generic_params");
+            Ok(declared) <- a.get("declared_generic_params")
+        } else {
+            _ -> false
+        };
+        pure.as_bool() == Ok(true)
+            and written_pure.as_bool() == Ok(true)
+            and params.to_string() == expected.to_string()
+            and params.to_string() == "[\"Item\",\"Output\"]"
+            and declared.to_string() == "[\"Output\"]");
+    let cleaned = clean(context);
+    matched and cleaned.
+
+@test
 pub effect_contract_scans_count_against_the_query_work_budget(): Bool ->
     when {
         Ok(context) <- fixture("module sample.\n@pure\npub identity(value: Int): Int -> value.\n");

@@ -171,6 +171,39 @@ pub local_overload_references_link_only_the_exact_selected_declaration(): Bool -
     valid and cleaned.
 
 @test
+pub inferred_receiver_references_identify_the_selected_provider(): Bool ->
+    when {
+        Ok(context) <-
+            fixture(
+                [
+                    Input(
+                        path = "fixture/Provider.terl",
+                        contents = "module fixture.Provider.\npub struct Box[Item] { value: Item }.\n@pure\npub (box: Box[Item]) replace[Output](item: Output): Box[Output] -> Box {value: item}.\n",
+                        document_version = 0,
+                    ),
+                    Input(
+                        path = "sample.terl",
+                        contents = "module sample.\nimport fixture.Provider.\nimport fixture.Provider.{Box}.\npub direct(box: Box[Int]): Box[String] -> Provider.replace(box, \"ok\").\npub implicit(box: Box[Int]): Box[String] -> box.replace(\"ok\").\n",
+                        document_version = 0,
+                    ),
+                ],
+            );
+        Ok(method) <- selected(context, "function", "replace", "fixture/Provider.terl", 0);
+        Ok(result) <- query(context, method, 65_536, 10_000, Json.null());
+        Ok(reference) <- value(result);
+        Ok(origin) <- reference.get("target_origin");
+        Ok(target) <- origin.get("entity")
+    } else {
+        _ -> false
+    };
+    let valid =
+        count(result) == 2
+            and text(reference, "source_path") == "sample.terl"
+            and text(target, "entity_id") == text(method, "entity_id");
+    let cleaned = clean(context);
+    valid and cleaned.
+
+@test
 pub imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys(): Bool ->
     when {
         Ok(context) <-

@@ -11,6 +11,9 @@ use crate::runtime::vm::pure_native::{PureNativeExecutionImage, PureNativeExecut
 
 use super::*;
 
+#[path = "direct_backend_test/structural_keys.rs"]
+mod structural_keys;
+
 #[test]
 fn completion_frame_trailers_decode_in_execution_order() {
     let words = vec![11, 101, 1, 21, 22, 202, 2];

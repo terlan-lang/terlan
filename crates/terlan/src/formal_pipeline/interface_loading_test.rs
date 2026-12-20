@@ -20,6 +20,13 @@ fn scoped_loading_follows_cached_constructor_providers_to_atom_dependencies() {
         interface.to_terlan_interface_text(),
     )
     .unwrap();
+    crate::commands::interface_cache::publish_fixture(
+        cache.join("unrelated.State.typi"),
+        interface
+            .to_terlan_interface_text()
+            .replace("fixture.State", "unrelated.State"),
+    )
+    .unwrap();
     let consumer = crate::terlan_syntax::parse_module_as_syntax_output(include_str!(
         "../../../../tests/fixtures/constructor-atom-alias/StateTest.terl"
     ))
@@ -31,6 +38,8 @@ fn scoped_loading_follows_cached_constructor_providers_to_atom_dependencies() {
         interfaces.contains_key("std.fixture.Tags"),
         "the constructor provider's canonical atom dependency was omitted"
     );
+    assert!(interfaces.contains_key("fixture.State"));
+    assert!(!interfaces.contains_key("unrelated.State"));
     assert!(!interfaces.contains_key("std.db.Postgres"));
     let resolved =
         crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&consumer, &interfaces)

@@ -1,7 +1,7 @@
 /**
  * Compile-time consumers for opaque JavaScript constructor binding types.
  */
-module tests.js.JsConstructorTypesTest.
+module std.js.JsConstructorTypesTest.
 
 import std.js.{MapConstructor, SetConstructor, WeakMapConstructor, WeakSetConstructor}.
 

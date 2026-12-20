@@ -4,7 +4,7 @@ use crate::terlan_syntax::{
     SyntaxTraitMethodOutput,
 };
 
-use crate::terlan_purity::{infer_pure_callables, CallableIdentity};
+use crate::terlan_purity::{infer_pure_callables, PureCallables};
 
 use super::support::{declaration_is_compiler_pure, sanitize_html_text};
 use super::{
@@ -57,7 +57,7 @@ pub(crate) fn render_syntax_module_docs_html(module: &SyntaxModuleOutput) -> Str
 ///   grouped only by their visible declaration text.
 fn render_syntax_module_html_toc(
     module: &SyntaxModuleOutput,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> String {
     let items = module
         .declarations
@@ -93,7 +93,7 @@ fn render_syntax_module_html_toc(
 ///   inside each category.
 fn render_syntax_module_html_sections(
     module: &SyntaxModuleOutput,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> String {
     let mut out = String::new();
     push_html_section(&mut out, module, "Constants", |decl| match &decl.payload {
@@ -220,7 +220,7 @@ struct PublicDocItem<'a> {
 ///   source-shaped signature, attached docs, and category-specific details.
 fn public_doc_item<'a>(
     declaration: &'a SyntaxDeclarationOutput,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> Option<PublicDocItem<'a>> {
     match &declaration.payload {
         SyntaxDeclarationPayload::Constant {
@@ -425,7 +425,7 @@ fn public_doc_item<'a>(
 /// - Converts normalized declaration metadata into stable, linkable HTML.
 fn render_declaration_html_card(
     declaration: &SyntaxDeclarationOutput,
-    known_pure: &std::collections::HashSet<CallableIdentity>,
+    known_pure: &PureCallables<'_>,
 ) -> Option<String> {
     let item = public_doc_item(declaration, known_pure)?;
     let anchor = doc_anchor_id(&item.kind, &item.name);

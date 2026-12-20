@@ -8,7 +8,7 @@ use smallvec::SmallVec;
 use crate::runtime::native_image::managed::{
     managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap,
     ManagedCollectionDescriptor, ManagedCollectionKind, ManagedFieldType, ManagedFieldValue,
-    ManagedKeySemantics, ManagedMemoryError, ManagedScalarKeySemantics, SemanticTypeId, TvmRef,
+    ManagedMemoryError, ManagedValueKeys, SemanticTypeId, TvmRef,
 };
 use crate::runtime::vm::bitstring::VmBitString;
 use crate::runtime::vm::ReplValue;
@@ -232,9 +232,8 @@ fn allocate_collection(
                     )?,
                 ));
             }
-            let mut semantics = PublicKeySemantics::new(layouts, map.key_type(), *budget);
+            let mut semantics = ManagedValueKeys::new(layouts, map.key_type()).with_budget(budget);
             let result = heap.map_from_entries(map, &allocated, &mut semantics);
-            *budget = semantics.remaining_budget();
             let reference = result
                 .map(TvmRef::erase)
                 .map_err(managed_allocation_error)?;
@@ -268,9 +267,9 @@ fn allocate_collection(
                     memo,
                 )?);
             }
-            let mut semantics = PublicKeySemantics::new(layouts, set.element_type(), *budget);
+            let mut semantics =
+                ManagedValueKeys::new(layouts, set.element_type()).with_budget(budget);
             let result = heap.set_from_elements(set, &allocated, &mut semantics);
-            *budget = semantics.remaining_budget();
             let reference = result
                 .map(TvmRef::erase)
                 .map_err(managed_allocation_error)?;
@@ -515,122 +514,6 @@ fn materialize_reference(
             .map_err(|error| format!("error[execution_shard.managed_binary]: {error}"));
     }
     materialize_managed(heap, layouts, semantic, reference, depth, budget, active)
-}
-
-/// Structural key operations for scalar and reference-valued public collections.
-struct PublicKeySemantics<'a> {
-    /// Immutable schemas used to recursively materialize reference keys.
-    layouts: &'a PublicManagedMetadata<'a>,
-    /// Exact checked key slot category.
-    field_type: ManagedFieldType,
-    /// Remaining work shared across all key hash and equality operations.
-    budget: usize,
-}
-
-impl<'a> PublicKeySemantics<'a> {
-    /// Binds key semantics to one checked map or set schema.
-    fn new(
-        layouts: &'a PublicManagedMetadata<'a>,
-        field_type: ManagedFieldType,
-        budget: usize,
-    ) -> Self {
-        Self {
-            layouts,
-            field_type,
-            budget,
-        }
-    }
-
-    /// Returns work not consumed by key hash and equality operations.
-    fn remaining_budget(&self) -> usize {
-        self.budget
-    }
-
-    /// Materializes one reference key for structural equality or hashing.
-    fn materialize_key(
-        &mut self,
-        heap: &ActorHeap,
-        value: ManagedFieldValue,
-    ) -> Result<ReplValue, ManagedMemoryError> {
-        let (ManagedFieldType::Reference(semantic), ManagedFieldValue::Reference(reference)) =
-            (self.field_type, value)
-        else {
-            return Err(ManagedMemoryError::InvalidAggregateField);
-        };
-        if self.budget == 0 {
-            return Err(ManagedMemoryError::CollectionBudgetExceeded);
-        }
-        self.budget -= 1;
-        materialize_reference(
-            heap,
-            self.layouts,
-            semantic,
-            reference,
-            0,
-            &mut self.budget,
-            &mut ActiveReferences::new(),
-        )
-        .map_err(|error| {
-            if error.contains("managed_budget") {
-                ManagedMemoryError::CollectionBudgetExceeded
-            } else {
-                ManagedMemoryError::InvalidAggregateField
-            }
-        })
-    }
-
-    /// Resolves one atom key through the image table for stable public semantics.
-    fn atom_key(&mut self, value: ManagedFieldValue) -> Result<ReplValue, ManagedMemoryError> {
-        let ManagedFieldValue::Atom(index) = value else {
-            return Err(ManagedMemoryError::InvalidAggregateField);
-        };
-        if self.budget == 0 {
-            return Err(ManagedMemoryError::CollectionBudgetExceeded);
-        }
-        self.budget -= 1;
-        self.layouts
-            .atom_identity(index)
-            .map(|identity| ReplValue::Atom(identity.to_owned()))
-    }
-}
-
-impl ManagedKeySemantics for PublicKeySemantics<'_> {
-    /// Compares scalar keys canonically and reference keys by complete public value.
-    fn equivalent(
-        &mut self,
-        heap: &ActorHeap,
-        left: ManagedFieldValue,
-        right: ManagedFieldValue,
-    ) -> Result<bool, ManagedMemoryError> {
-        if matches!(self.field_type, ManagedFieldType::Reference(_)) {
-            return Ok(self.materialize_key(heap, left)? == self.materialize_key(heap, right)?);
-        }
-        if self.field_type == ManagedFieldType::Atom {
-            return Ok(self.atom_key(left)? == self.atom_key(right)?);
-        }
-        ManagedScalarKeySemantics.equivalent(heap, left, right)
-    }
-
-    /// Hashes scalar keys canonically and reference keys through stable Terlan hashing.
-    fn hash(
-        &mut self,
-        heap: &ActorHeap,
-        value: ManagedFieldValue,
-    ) -> Result<u64, ManagedMemoryError> {
-        if matches!(self.field_type, ManagedFieldType::Reference(_)) {
-            return self
-                .materialize_key(heap, value)?
-                .stable_hash()
-                .map_err(|_| ManagedMemoryError::InvalidAggregateField);
-        }
-        if self.field_type == ManagedFieldType::Atom {
-            return self
-                .atom_key(value)?
-                .stable_hash()
-                .map_err(|_| ManagedMemoryError::InvalidAggregateField);
-        }
-        ManagedScalarKeySemantics.hash(heap, value)
-    }
 }
 
 /// Charges one node against bounded recursive public conversion.

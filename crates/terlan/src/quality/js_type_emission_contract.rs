@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::terlan_quality::support::{has_annotated_public_function, has_public_function};
+use crate::terlan_quality::support::PublicFunctions;
 use crate::terlan_quality::{render_failure, QualityResult};
 
 const TYPE_MAPPING_MANIFEST: &str = "std/js/manifests/std_js_type_mapping.json";
@@ -206,14 +206,21 @@ fn check_generated_bindings(root: &Path, bindings: &Value, diagnostics: &mut Vec
             row,
             diagnostics,
             |path, text, diagnostics| {
-                let contract = generated_contract_function(text);
+                let functions = match PublicFunctions::parse(text) {
+                    Ok(functions) => functions,
+                    Err(error) => {
+                        diagnostics.push(format!("{}: {error}", path.display()));
+                        return;
+                    }
+                };
+                let contract = generated_contract_function(&functions);
                 if contract.is_none() {
                     diagnostics.push(format!(
                         "{}: generated test is missing a generated surface contract function",
                         path.display()
                     ));
                 }
-                if contract.is_some_and(|name| has_annotated_public_function(text, name)) {
+                if contract.is_some_and(|name| functions.annotated.contains(name)) {
                     diagnostics.push(format!(
                         "{}: generated surface contract must not be annotated with `@test`",
                         path.display()
@@ -315,15 +322,14 @@ fn meaningful_contract_text(text: &str) -> bool {
         .any(|placeholder| lowered.contains(placeholder))
 }
 
-/// Returns whether a file contains an `@test`-annotated public function.
 /// Returns the generated contract function name used by one test artifact.
-fn generated_contract_function(text: &str) -> Option<&'static str> {
+fn generated_contract_function(functions: &PublicFunctions) -> Option<&'static str> {
     [
         "generated_surface_contract",
         "generated_binding_surface_contract",
     ]
     .into_iter()
-    .find(|name| has_public_function(text, name))
+    .find(|name| functions.names.contains(*name))
 }
 
 #[cfg(test)]

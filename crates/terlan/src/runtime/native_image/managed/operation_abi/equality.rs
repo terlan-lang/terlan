@@ -189,7 +189,7 @@ fn references_equal(
 }
 
 /// Validates that one reference belongs to the operation's semantic type.
-fn require_semantic(
+pub(super) fn require_semantic(
     heap: &ActorHeap,
     semantic: SemanticTypeId,
     reference: TvmRef<()>,
@@ -200,7 +200,7 @@ fn require_semantic(
 }
 
 /// Resolves one admitted aggregate layout by live object fingerprint.
-fn aggregate_layout(
+pub(super) fn aggregate_layout(
     heap: &ActorHeap,
     layouts: &ManagedLayoutRegistry,
     semantic: SemanticTypeId,

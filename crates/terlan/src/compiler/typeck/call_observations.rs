@@ -157,15 +157,30 @@ fn scheme_key(module: &str, name: &str, scheme: &FunctionScheme) -> String {
     ])
     .to_string()
 }
+fn source_target(module: &str, name: &str, span: Span, arity: usize) -> serde_json::Value {
+    serde_json::json!({
+        "identity_kind":"checked_source_declaration", "module":module, "name":name,
+        "arity":arity, "span_start":span.start, "span_end":span.end,
+    })
+}
+
 pub(super) fn register_local(module: &str, name: &str, span: Span, scheme: &FunctionScheme) {
     ACTIVE.with(|cell| {
         let mut active = cell.borrow_mut();
-        let Some(state) = active.as_mut() else { return; };
-        if state.index.declaration_count >= 4096 { state.output.truncated = true; return; }
+        let Some(state) = active.as_mut() else {
+            return;
+        };
+        if state.index.declaration_count >= 4096 {
+            state.output.truncated = true;
+            return;
+        }
         let key = scheme_key(module, name, scheme);
-        let origin = serde_json::json!({"identity_kind":"checked_source_declaration","module":module,"name":name,"arity":scheme.params.len(),"span_start":span.start,"span_end":span.end});
+        let origin = source_target(module, name, span, scheme.params.len());
         let origins = state.index.declarations.entry(key).or_default();
-        if !origins.contains(&origin) { origins.push(origin); state.index.declaration_count += 1; }
+        if !origins.contains(&origin) {
+            origins.push(origin);
+            state.index.declaration_count += 1;
+        }
     });
 }
 pub(super) fn local(module: &str, name: &str, scheme: &FunctionScheme) {
@@ -190,8 +205,112 @@ pub(super) fn local(module: &str, name: &str, scheme: &FunctionScheme) {
     });
 }
 
+/// Retain the selected declaration across aliases and included fields. Only
+/// export requests need this link. Other checks need no extra signature copies.
+#[derive(Debug)]
+pub(super) enum ReceiverOrigin {
+    Local {
+        name: String,
+        span: Span,
+    },
+    Imported {
+        module: String,
+        key: (String, usize),
+        overload: Option<usize>,
+    },
+}
+
+impl ReceiverOrigin {
+    pub(super) fn capture(origin: impl FnOnce() -> Self) -> Option<std::sync::Arc<Self>> {
+        ACTIVE.with(|cell| {
+            cell.borrow()
+                .is_some()
+                .then(|| std::sync::Arc::new(origin()))
+        })
+    }
+
+    pub(super) fn record(&self, ctx: &ExprInferContext, arity: usize) {
+        let target = match self {
+            Self::Local { name, span } => {
+                Some(source_target(ctx.current_module, name, *span, arity))
+            }
+            Self::Imported {
+                module,
+                key,
+                overload,
+            } => ctx.interface_map.get(module).and_then(|provider| {
+                let signature = match overload {
+                    Some(index) => provider.function_overloads.get(key)?.get(*index)?,
+                    None => provider.functions.get(key)?,
+                };
+                interface_target(provider, signature)
+            }),
+        };
+        accepted(target);
+    }
+}
+
+/// Existing checked interface classification, not a new effect inference pass.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub(crate) struct PurityContractMetadata {
+    module: String,
+    name: String,
+    arity: usize,
+    parameter_types: Vec<String>,
+    return_type: String,
+    generic_params: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declared_generic_params: Option<Vec<String>>,
+    generic_bounds: Vec<String>,
+    receiver_method: bool,
+    receiver_mutable: bool,
+    public: bool,
+    compiler_proven_pure: bool,
+}
+
+/// The same row identifies an imported call and its provider's purity fact.
+/// Keep source binders separately only when the receiver added parameters.
+fn checked_signature(
+    interface: &ModuleInterface,
+    signature: &crate::terlan_hir::FunctionSignature,
+    generic_params: Vec<String>,
+) -> PurityContractMetadata {
+    PurityContractMetadata {
+        module: interface.module.clone(),
+        name: signature.name.clone(),
+        arity: signature.params.len(),
+        parameter_types: signature
+            .params
+            .iter()
+            .map(|parameter| parameter.annotation.clone())
+            .collect(),
+        return_type: signature.return_type.clone(),
+        declared_generic_params: (generic_params != signature.generic_params)
+            .then(|| signature.generic_params.clone()),
+        generic_params,
+        generic_bounds: signature.generic_bounds.clone(),
+        receiver_method: signature.receiver_method,
+        receiver_mutable: signature.receiver_mutable,
+        public: signature.public,
+        compiler_proven_pure: signature.pure,
+    }
+}
+
+pub(crate) fn purity_contracts(interface: &ModuleInterface) -> Vec<PurityContractMetadata> {
+    let parameters = super::core_interface::interface_parameters(interface);
+    let mut rows = interface
+        .functions
+        .values()
+        .chain(interface.function_overloads.values().flatten())
+        .map(|signature| checked_signature(interface, signature, parameters(signature)))
+        .collect::<Vec<_>>();
+    rows.sort();
+    rows.dedup();
+    rows
+}
+
 pub(super) fn interface_target(
-    module: &str,
+    interface: &ModuleInterface,
     signature: &crate::terlan_hir::FunctionSignature,
 ) -> Option<serde_json::Value> {
     if !ACTIVE.with(|cell| {
@@ -202,16 +321,13 @@ pub(super) fn interface_target(
     }) {
         return None;
     }
-    Some(
-        serde_json::json!({"identity_kind":"checked_interface_signature","signature":{
-            "module":module,"name":signature.name,"arity":signature.params.len(),
-            "parameter_types":signature.params.iter().map(|p| &p.annotation).collect::<Vec<_>>(),
-            "return_type":signature.return_type,"generic_params":signature.generic_params,
-            "generic_bounds":signature.generic_bounds,"receiver_method":signature.receiver_method,
-            "receiver_mutable":signature.receiver_mutable,"public":signature.public,"compiler_proven_pure":signature.pure
-        }}),
-    )
+    let parameters = super::core_interface::interface_parameters(interface);
+    Some(serde_json::json!({
+        "identity_kind":"checked_interface_signature",
+        "signature":checked_signature(interface, signature, parameters(signature)),
+    }))
 }
+
 pub(super) fn accepted(target: Option<serde_json::Value>) {
     let Some(target) = target else {
         return;

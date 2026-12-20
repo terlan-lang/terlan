@@ -160,7 +160,8 @@ pub(super) fn primitive_receiver_method_scheme(
         };
     }
 
-    if !matches!(receiver_type, Type::Binary | Type::Dynamic) {
+    // An unknown receiver cannot select the String implementation.
+    if !matches!(receiver_type, Type::Binary) {
         return None;
     }
 

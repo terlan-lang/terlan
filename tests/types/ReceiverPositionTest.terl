@@ -1,5 +1,7 @@
 module tests.types.ReceiverPositionTest.
 
+import std.collections.List.
+
 pub struct Gauge {
     reading: Int,
 }.
@@ -38,3 +40,36 @@ pub receiver_follows_the_contract(): Bool ->
         and bounded("a", gauge) == 42
         and direct(true, gauge) == 43
         and bounded(true, gauge) == 43.
+
+pub struct Pair[First, Second] {
+    left: First,
+    right: Second,
+}.
+
+pub (pair: Pair[Input, Label]) transform[Output](convert: (Input, Label) -> Output): Output ->
+    convert(pair.left, pair.right).
+
+matches(number: Int, label: String): Bool ->
+    number == 42 and label == "reading".
+
+@test
+pub full_and_independent_method_arguments_agree(): Bool ->
+    let pair = Pair {left: 42, right: "reading"};
+    pair.transform(matches)
+        and pair.transform[Bool](matches)
+        and pair.transform[Int, String, Bool](matches).
+
+pub struct Group {
+    members: List[Int],
+}.
+
+@pure
+member_count(groups: List[Group]): Int ->
+    case groups {
+        [] -> 0;
+        [group | _] -> group.members.length()
+    }.
+
+@test
+pub pattern_bound_fields_preserve_pure_receiver_dispatch(): Bool ->
+    member_count([Group {members: [2, 3]}]) == 2 and member_count([]) == 0.

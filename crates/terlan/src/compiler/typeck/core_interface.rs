@@ -250,6 +250,24 @@ fn core_type_from_syntax_struct_fields(
         })
 }
 
+/// Reuse the provider's type names for every overload. The written
+/// declaration remains available for exact links to source syntax.
+pub(super) fn interface_parameters(
+    interface: &ModuleInterface,
+) -> impl Fn(&crate::terlan_hir::FunctionSignature) -> Vec<String> + '_ {
+    let names = std::cell::OnceCell::new();
+    move |signature| {
+        if signature.receiver_method {
+            super::interface_contract::signature_parameters(
+                signature,
+                names.get_or_init(|| interface_type_names(interface)),
+            )
+        } else {
+            signature.generic_params.clone()
+        }
+    }
+}
+
 /// Lowers interface function signatures into deterministic CoreIR functions.
 ///
 /// Inputs:
@@ -262,80 +280,53 @@ fn core_type_from_syntax_struct_fields(
 /// - Converts function signature metadata into typed Core parameter and return
 ///   summaries without lowering to any backend call form.
 pub(crate) fn lower_core_functions(interface: &ModuleInterface) -> Vec<CoreFunction> {
+    let parameters = interface_parameters(interface);
+    let lower = |(name, arity): &(String, usize),
+                 signature: &crate::terlan_hir::FunctionSignature| {
+        let generic_params = parameters(signature);
+        let generic_bounds =
+            core_generic_bounds_from_texts(&signature.generic_bounds, &generic_params)?;
+        Some(CoreFunction {
+            receiver_method: signature.receiver_method,
+            receiver_mutable: signature.receiver_mutable,
+            receiver_command: signature.receiver_mutable
+                && super::declarations::is_unit_type_text(&signature.return_type),
+            trait_method: None,
+            source: None,
+            name: name.clone(),
+            arity: *arity,
+            public: signature.public,
+            generic_params,
+            generic_bounds,
+            native_operation: None,
+            params: signature
+                .params
+                .iter()
+                .map(|param| CoreParam {
+                    name: param.name.clone(),
+                    ty: param.annotation.clone(),
+                    core_ty: core_type_from_text(&param.annotation),
+                })
+                .collect(),
+            return_type: signature.return_type.clone(),
+            core_return_type: core_type_from_text(&signature.return_type),
+            clauses: Vec::new(),
+        })
+    };
     let mut functions = interface
         .function_overloads
         .iter()
-        .flat_map(|((name, arity), signatures)| {
-            signatures.iter().filter_map(move |signature| {
-                let generic_bounds = core_generic_bounds_from_texts(
-                    &signature.generic_bounds,
-                    &signature.generic_params,
-                )?;
-                Some(CoreFunction {
-                    receiver_method: signature.receiver_method,
-                    receiver_mutable: signature.receiver_mutable,
-                    receiver_command: signature.receiver_mutable
-                        && super::declarations::is_unit_type_text(&signature.return_type),
-                    trait_method: None,
-                    source: None,
-                    name: name.clone(),
-                    arity: *arity,
-                    public: signature.public,
-                    generic_params: signature.generic_params.clone(),
-                    generic_bounds,
-                    native_operation: None,
-                    params: signature
-                        .params
-                        .iter()
-                        .map(|param| CoreParam {
-                            name: param.name.clone(),
-                            ty: param.annotation.clone(),
-                            core_ty: core_type_from_text(&param.annotation),
-                        })
-                        .collect(),
-                    return_type: signature.return_type.clone(),
-                    core_return_type: core_type_from_text(&signature.return_type),
-                    clauses: Vec::new(),
-                })
-            })
+        .flat_map(|(key, signatures)| {
+            signatures
+                .iter()
+                .filter_map(move |signature| lower(key, signature))
         })
         .collect::<Vec<_>>();
     if functions.is_empty() {
         functions = interface
             .functions
             .iter()
-            .filter_map(|((name, arity), signature)| {
-                let generic_bounds = core_generic_bounds_from_texts(
-                    &signature.generic_bounds,
-                    &signature.generic_params,
-                )?;
-                Some(CoreFunction {
-                    receiver_method: signature.receiver_method,
-                    receiver_mutable: signature.receiver_mutable,
-                    receiver_command: signature.receiver_mutable
-                        && super::declarations::is_unit_type_text(&signature.return_type),
-                    trait_method: None,
-                    source: None,
-                    name: name.clone(),
-                    arity: *arity,
-                    public: signature.public,
-                    generic_params: signature.generic_params.clone(),
-                    generic_bounds,
-                    native_operation: None,
-                    params: signature
-                        .params
-                        .iter()
-                        .map(|param| CoreParam {
-                            name: param.name.clone(),
-                            ty: param.annotation.clone(),
-                            core_ty: core_type_from_text(&param.annotation),
-                        })
-                        .collect(),
-                    return_type: signature.return_type.clone(),
-                    core_return_type: core_type_from_text(&signature.return_type),
-                    clauses: Vec::new(),
-                })
-            })
+            .filter_map(|(key, signature)| lower(key, signature))
             .collect();
     }
     functions.sort_by(|left, right| {

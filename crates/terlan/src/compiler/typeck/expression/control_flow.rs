@@ -5,6 +5,7 @@ use comprehension::{clause_references_later_binding, collect_comprehension_patte
 pub(super) use comprehension::{infer_syntax_let_expr, infer_syntax_list_comprehension};
 
 mod function;
+mod joins;
 mod let_else;
 mod valued_coverage;
 pub(super) use function::infer_syntax_fun_expr;
@@ -30,48 +31,27 @@ pub(super) fn infer_syntax_case_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let scrutinee_type = expr
-        .children
-        .first()
-        .map(|scrutinee| infer_syntax_expr(scrutinee, locals, ctx, subst, errors))
-        .unwrap_or(Type::Dynamic);
-    let match_type = widen_case_scrutinee_type_for_patterns(&scrutinee_type, expr, ctx, subst)
-        .unwrap_or_else(|| scrutinee_type.clone());
+    let Some(scrutinee) = expr.children.first() else {
+        errors.push("case expression requires a scrutinee".into());
+        return Type::Dynamic;
+    };
+    let scrutinee_type = infer_syntax_expr(scrutinee, locals, ctx, subst, errors);
+    let match_type = case_match_type(expr, scrutinee_type, ctx, subst);
     check_case_exhaustiveness(expr, &match_type, ctx, errors);
     let branches = expr
         .clauses
         .iter()
         .enumerate()
         .map(|(clause_index, clause)| {
-            let mut clause_locals = locals.clone();
-            let mut clause_subst = subst.clone();
-            if let Some(pattern) = clause.patterns.first() {
-                let clause_match_type = if matches!(
-                    pattern.kind,
-                    SyntaxPatternKind::Var | SyntaxPatternKind::Alias
-                ) {
-                    remaining_case_match_type(
-                        &expr.clauses[..clause_index],
-                        &match_type,
-                        ctx.aliases,
-                    )
-                } else {
-                    match_type.clone()
-                };
-                if let Err(message) = check_syntax_pattern(
-                    pattern,
-                    &clause_match_type,
-                    ctx.aliases,
-                    Some(ctx),
-                    &mut clause_locals,
-                    &mut clause_subst,
-                ) {
-                    errors.push(message);
-                }
+            let CaseScope {
+                locals: mut clause_locals,
+                subst: mut clause_subst,
+                pattern_error,
+            } = case_scope(expr, clause_index, &match_type, locals, ctx, subst);
+            if let Some(message) = pattern_error {
+                errors.push(message);
             }
-
             if let Some(guard) = clause.guard.as_ref() {
-                refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
                 super::check_clause_guard_purity(
                     guard,
                     "case guard",
@@ -108,7 +88,67 @@ pub(super) fn infer_syntax_case_expr(
         })
         .collect::<Vec<_>>();
 
-    normalize_union(branches)
+    joins::join(expr, branches, ctx, errors)
+}
+
+/// Ordinary inference and purity classification must bind the same pattern
+/// against the same remaining variants, including through nested case arms.
+pub(super) fn case_match_type(
+    expr: &SyntaxExprOutput,
+    scrutinee_type: Type,
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Type {
+    widen_case_scrutinee_type_for_patterns(&scrutinee_type, expr, ctx, subst)
+        .unwrap_or(scrutinee_type)
+}
+
+pub(super) struct CaseScope {
+    pub(super) locals: HashMap<String, Type>,
+    pub(super) subst: HashMap<TypeVarId, Type>,
+    pub(super) pattern_error: Option<String>,
+}
+
+pub(super) fn case_scope(
+    expr: &SyntaxExprOutput,
+    clause_index: usize,
+    match_type: &Type,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext,
+    subst: &HashMap<TypeVarId, Type>,
+) -> CaseScope {
+    let clause = &expr.clauses[clause_index];
+    let mut clause_locals = locals.clone();
+    let mut clause_subst = subst.clone();
+    let mut pattern_error = None;
+    if let Some(pattern) = clause.patterns.first() {
+        let clause_match_type = if matches!(
+            pattern.kind,
+            SyntaxPatternKind::Var | SyntaxPatternKind::Alias
+        ) {
+            remaining_case_match_type(&expr.clauses[..clause_index], match_type, ctx.aliases)
+        } else {
+            match_type.clone()
+        };
+        pattern_error = check_syntax_pattern(
+            pattern,
+            &clause_match_type,
+            ctx.aliases,
+            Some(ctx),
+            &mut clause_locals,
+            &mut clause_subst,
+        )
+        .err();
+    }
+
+    if let Some(guard) = clause.guard.as_ref() {
+        refine_by_syntax_guard(guard, &mut clause_locals, ctx.aliases, &mut clause_subst);
+    }
+    CaseScope {
+        locals: clause_locals,
+        subst: clause_subst,
+        pattern_error,
+    }
 }
 
 /// Removes a fully consumed recursive list variant from a catch-all binding.
@@ -706,7 +746,7 @@ pub(super) fn infer_syntax_try_expr(
         let _ = infer_syntax_expr(&after.body, locals, ctx, subst, errors);
     }
 
-    normalize_union(branches)
+    joins::join(expr, branches, ctx, errors)
 }
 
 /// Infers an if expression.
@@ -753,5 +793,5 @@ pub(super) fn infer_syntax_if_expr(
         })
         .collect::<Vec<_>>();
 
-    normalize_union(branches)
+    joins::join(expr, branches, ctx, errors)
 }

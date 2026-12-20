@@ -237,7 +237,7 @@ mod installer {
     use std::path::Path;
     use std::process::Command;
 
-    /// Runs only in a copied test executable, then replaces it with the installer.
+    /// Runs only through the temporary installation, then replaces it with the installer.
     #[test]
     fn installer_handoff_child() {
         let Some(root) = std::env::var_os("TERLAN_SELF_UPDATE_TEST_ROOT") else {
@@ -415,16 +415,20 @@ echo {after}
 
     #[test]
     fn updates_running_executable_and_rolls_back_validation_failure() {
+        // The installer makes its own copy of an existing standalone compiler.
+        // Link the running harness next to its original so the fixture consumes
+        // no second executable's worth of temporary space on a parallel shard.
+        let executable = std::env::current_exe().unwrap();
         for (fail_validation, corrupt_checksum) in [(false, false), (true, false), (false, true)] {
-            let root = tempfile::tempdir().unwrap();
+            let root = tempfile::tempdir_in(executable.parent().unwrap()).unwrap();
             let bin = root.path().join("prefix with spaces/bin");
             let share = bin.parent().unwrap().join("share/terlan");
             fs::create_dir_all(&bin).unwrap();
             fs::create_dir_all(&share).unwrap();
             fs::write(share.join("original"), "preserve me").unwrap();
-            fs::copy(std::env::current_exe().unwrap(), bin.join("terlc")).unwrap();
+            fs::hard_link(&executable, bin.join("terlc")).unwrap();
             write_executable(&bin.join("terlan-vm"), "#!/bin/sh\necho old-vm\n");
-            let before = fs::metadata(bin.join("terlc")).unwrap().len();
+            let before = fs::metadata(&executable).unwrap();
             let archive = fixture(root.path(), fail_validation);
             if corrupt_checksum {
                 fs::write(&archive, "corrupt archive").unwrap();
@@ -442,7 +446,11 @@ echo {after}
                 String::from_utf8_lossy(&output.stderr)
             );
             if fail_validation || corrupt_checksum {
-                assert_eq!(fs::metadata(bin.join("terlc")).unwrap().len(), before);
+                use std::os::unix::fs::MetadataExt;
+                let restored = fs::metadata(bin.join("terlc")).unwrap();
+                assert_eq!(restored.len(), before.len());
+                assert_eq!(restored.dev(), before.dev());
+                assert_eq!(restored.ino(), before.ino());
                 assert_eq!(
                     fs::read_to_string(share.join("original")).unwrap(),
                     "preserve me"

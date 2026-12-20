@@ -1247,7 +1247,7 @@ fi
 release_manifest_block=$(sed -n \
   '/^if preflight_has release-manifest; then/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq '"$terlc" build tests/js/fixtures/JsConstructorTypesTest.terl' \
+grep -Fq '"$terlc" build std/js/JsConstructorTypesTest.terl' \
   <<< "$release_manifest_block"
 if grep -Fq 'run_artifact_budget' <<< "$release_manifest_block"; then
   echo 'Release manifest rebuilt optimized compiler tools unnecessarily' >&2

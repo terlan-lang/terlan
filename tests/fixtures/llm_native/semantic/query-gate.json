@@ -63,6 +63,9 @@
           "name": "effect_queries_match_overloads_by_exact_checked_signature"
         },
         {
+          "name": "effect_queries_resolve_inferred_receiver_parameters"
+        },
+        {
           "name": "effect_contract_scans_count_against_the_query_work_budget"
         },
         {
@@ -148,6 +151,9 @@
       "tests": [
         {
           "name": "local_overload_references_link_only_the_exact_selected_declaration"
+        },
+        {
+          "name": "inferred_receiver_references_identify_the_selected_provider"
         },
         {
           "name": "imported_aliases_and_module_calls_retain_provider_and_overload_among_decoys"

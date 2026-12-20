@@ -339,7 +339,7 @@ pub(crate) fn run_check_dir(
             return ExitCode::from(1);
         }
     };
-    if !super::dependencies::valid_receivers(
+    if !super::dependencies::valid_dependencies(
         parsed_modules.iter().map(|(_, _, syntax)| syntax),
         &dependencies.sources,
         &state,
@@ -470,7 +470,11 @@ pub(crate) fn run_check_dir(
 
     // Reuse provider summaries for this scan only. Lookup still resolves
     // the path relative to each consumer and compares the source bytes.
-    let mut summaries = crate::formal_pipeline::LinkInterfaces::project_roots();
+    let mut summaries = crate::formal_pipeline::LinkInterfaces::for_directory(
+        parsed_modules
+            .iter()
+            .map(|(_, _, syntax)| syntax.module_name.clone()),
+    );
     let mut has_errors = false;
     for (file, source, syntax_output) in &parsed_modules {
         let module_name = &syntax_output.module_name;

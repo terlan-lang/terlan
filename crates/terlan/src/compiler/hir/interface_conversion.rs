@@ -203,8 +203,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     receiver_method: false,
                     receiver_mutable: false,
                     public: *is_public,
-                    pure: declaration_has_marker_annotation(declaration, &["pure"])
-                        || inferred_pure_callables.contains(&key),
+                    pure: inferred_pure_callables.contains(declaration),
                     docs: declaration.docs.clone(),
                 };
                 functions
@@ -251,8 +250,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     receiver_method: true,
                     receiver_mutable: receiver.is_mutable,
                     public: *is_public,
-                    pure: declaration_has_marker_annotation(declaration, &["pure"])
-                        || inferred_pure_callables.contains(&key),
+                    pure: inferred_pure_callables.contains(declaration),
                     docs: declaration.docs.clone(),
                 };
                 functions
@@ -845,9 +843,7 @@ fn qualify_generic_bound_texts(
 }
 
 mod symbols;
-pub(super) use symbols::{
-    add_syntax_function_symbol, declaration_has_marker_annotation, syntax_method_param_signatures,
-};
+pub(super) use symbols::{add_syntax_function_symbol, syntax_method_param_signatures};
 
 /// Resolves interface export summaries against local function definitions.
 ///

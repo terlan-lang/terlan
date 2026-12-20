@@ -89,7 +89,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         "bind" => println!(
             "terlc bind native --crate <crate>[@version] --out <dir>\nterlc bind js-dom --manifest <path> --out <dir>\nterlc bind typescript --input <file.d.ts> --namespace <module.prefix> --out <dir>\nterlc bind typescript --manifest <path> --out <dir>\nterlc bind cpp --manifest <path> --out <dir>\nterlc bind c --manifest <path> --out <dir>"
         ),
-        "check" => println!("terlc check <file.terl|file.terls|dir>... [--emit-phase-manifest <path>]"),
+        "check" => println!("terlc check <file.terl|file.terls|dir>... [--emit-phase-manifest <path>]\nProject file checks include reachable module bodies. Directory checks cover local bodies and reachable dependency imports and receiver headers."),
         "build" => println!(
             "terlc build [file.terl|dir] [--target terlan-vm|js|wasm.core] [--release] [--out-dir <dir>]\nterlc build --print-toolchain-identity"
         ),

@@ -18,6 +18,8 @@ mod bytes;
 mod collections;
 #[path = "operation_abi/equality.rs"]
 mod equality;
+mod keys;
+pub(crate) use keys::ManagedValueKeys;
 #[path = "operation_abi/erased.rs"]
 mod erased;
 pub use erased::{

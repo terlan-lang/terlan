@@ -2,7 +2,7 @@
 
 mod aggregate_abi;
 pub(crate) use aggregate_abi::decode_field_word;
-pub(crate) use operation_abi::field_word;
+pub(crate) use operation_abi::{field_word, ManagedValueKeys};
 mod aggregates;
 mod atoms;
 pub(crate) use operation_abi::immediate_variant;

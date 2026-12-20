@@ -190,6 +190,14 @@ pub(super) fn load_reachable_sources(
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
+    // A shared bundle is a lookup index. Only the current source inventory
+    // and its provider closure may participate in type and trait resolution.
+    interfaces.retain(|name, _| {
+        visited.contains(name)
+            || linked
+                .as_ref()
+                .is_some_and(|session| session.is_local(name))
+    });
     source_modules
 }
 
@@ -279,7 +287,7 @@ pub(crate) fn load_embedded_std_interfaces(
 
 /// Expands inherited public struct fields after every source interface in the
 /// reachable closure is available.
-fn expand_source_interface_includes(
+pub(super) fn expand_source_interface_includes(
     sources: &BTreeMap<String, SyntaxModuleOutput>,
     interfaces: &mut HashMap<String, ModuleInterface>,
 ) {

@@ -37,7 +37,7 @@ fn lower(source: &str) -> CoreModule {
 }
 
 #[test]
-fn concrete_trait_receiver_inherits_only_free_parameters_after_method_parameters() {
+fn concrete_trait_receiver_keeps_the_contract_order_for_inferred_parameters() {
     let core = lower(
         r#"
 module receiver_fold.
@@ -57,7 +57,7 @@ pub impl Fold for Bag {
         .iter()
         .find(|f| f.trait_method.is_some())
         .unwrap();
-    assert_eq!(method.generic_params, ["Acc", "Item"]);
+    assert_eq!(method.generic_params, ["Item", "Acc"]);
 }
 
 #[test]
@@ -66,9 +66,9 @@ fn inherited_method_parameters_include_implicit_callback_outputs() {
         r#"
 module receiver_map.
 pub trait Transform[C[_]] {
-    (values: C[Item]) map[Item, Output](f: (Item) -> Output): C[Output].
+    (values: C[Item]) map[Output](f: (Item) -> Output): C[Output].
 }.
-pub trait Derived[C[_]] extends Transform[C] { (values: C[Item]) size[Item](): Int. }.
+pub trait Derived[C[_]] extends Transform[C] { (values: C[Item]) size(): Int. }.
 pub impl Derived for List {
     (values: List[Item]) size(): Int -> 0.
     (values: List[Item]) map(f: (Item) -> Output): List[Output] -> [].

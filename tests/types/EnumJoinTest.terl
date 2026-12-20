@@ -1,0 +1,48 @@
+module tests.types.EnumJoinTest.
+
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+
+pub type Inner: Int = BAD = 1 | OTHER = 2.
+
+pub type Outer: Int = FAILED = 1 | REJECTED = 2.
+
+pub struct Item {
+    amount: Int,
+}.
+
+pub constructor Item {
+    (amount: Int): Result[Item, Inner] ->
+        if {
+            amount > 0 -> Ok(Item {amount: amount});
+            _ -> Err(Inner.BAD)
+        }
+}.
+
+read(value: Option[Int]): Result[Int, Outer] ->
+    let pending =
+        case value {
+            None -> Item(1);
+            Some(n) ->
+                when {
+                    true <- n >= 0
+                } else {
+                    _ -> Err(Inner.OTHER)
+                };
+                Item(n)
+        };
+    case pending {
+        Ok(item) -> Ok(item.amount);
+        Err(reason) ->
+            if {
+                reason == Inner.BAD -> Err(Outer.FAILED);
+                _ -> Err(Outer.REJECTED)
+            }
+    }.
+
+@test
+pub both_successes_and_both_failures(): Bool ->
+    read(None) == Ok(1)
+        and read(Some(7)) == Ok(7)
+        and read(Some(0)) == Err(Outer.FAILED)
+        and read(Some(-1)) == Err(Outer.REJECTED).

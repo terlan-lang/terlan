@@ -18,6 +18,8 @@ use super::{
 
 #[path = "maps/achamp.rs"]
 mod achamp;
+mod construction;
+use construction::allocate_map;
 
 const ROOT_MAGIC: u32 = 0x3150_414d;
 const ENTRY_MAGIC: u32 = 0x3152_544e;
@@ -269,8 +271,7 @@ impl ActorHeap {
         entries: &[(ManagedFieldValue, ManagedFieldValue)],
         semantics: &mut S,
     ) -> Result<TvmRef<ManagedMap>, ManagedMemoryError> {
-        let unique = unique_entries(self, descriptor, entries, semantics)?;
-        allocate_map(self, descriptor, &unique, semantics)
+        construction::from_entries(self, descriptor, entries, semantics)
     }
 
     /// Allocates the canonical empty representation for one map type.
@@ -528,30 +529,6 @@ impl ActorHeap {
     }
 }
 
-/// Validates and deduplicates construction entries before managed allocation.
-fn unique_entries<S: ManagedKeySemantics>(
-    heap: &ActorHeap,
-    descriptor: &ManagedMapDescriptor,
-    entries: &[(ManagedFieldValue, ManagedFieldValue)],
-    semantics: &mut S,
-) -> Result<
-    SmallVec<[(ManagedFieldValue, ManagedFieldValue); INLINE_MAP_ENTRIES]>,
-    ManagedMemoryError,
-> {
-    let mut unique: SmallVec<[(ManagedFieldValue, ManagedFieldValue); INLINE_MAP_ENTRIES]> =
-        SmallVec::with_capacity(entries.len());
-    for &(key, value) in entries {
-        validate_typed_value(heap, descriptor.key_type, key)?;
-        validate_typed_value(heap, descriptor.value_type, value)?;
-        if let Some(index) = find_key(heap, &unique, key, semantics)? {
-            unique[index].1 = value;
-        } else {
-            unique.push((key, value));
-        }
-    }
-    Ok(unique)
-}
-
 /// Locates a key without imposing pointer identity on managed values.
 fn find_key<S: ManagedKeySemantics>(
     heap: &ActorHeap,
@@ -565,32 +542,6 @@ fn find_key<S: ManagedKeySemantics>(
         }
     }
     Ok(None)
-}
-
-/// Selects and allocates the canonical root profile for one entry sequence.
-fn allocate_map<S: ManagedKeySemantics>(
-    heap: &mut ActorHeap,
-    descriptor: &ManagedMapDescriptor,
-    entries: &[(ManagedFieldValue, ManagedFieldValue)],
-    semantics: &mut S,
-) -> Result<TvmRef<ManagedMap>, ManagedMemoryError> {
-    if !should_use_indexed_map(entries.len()) {
-        return allocate_flat_map(heap, descriptor, entries);
-    }
-    let hashes = entries
-        .iter()
-        .map(|(key, _)| semantics.hash(heap, *key))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut indexed = Vec::with_capacity(entries.len());
-    let mut order_values = Vec::with_capacity(entries.len());
-    for (&(key, value), hash) in entries.iter().zip(hashes) {
-        let entry = allocate_entry(heap, descriptor, key, value)?;
-        indexed.push(achamp::IndexedEntry { hash, entry });
-        order_values.push(ManagedFieldValue::Reference(entry.erase()));
-    }
-    let trie = achamp::build(heap, descriptor, &indexed, 0)?;
-    let order = heap.list_from_elements(&descriptor.order, &order_values)?;
-    allocate_indexed_root(heap, descriptor, entries.len(), trie, order)
 }
 
 /// Allocates one packed empty or flat map root.

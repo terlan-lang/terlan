@@ -58,7 +58,7 @@
     },
     {
       "domain": "formal_pipeline",
-      "reference_sites": 136,
+      "reference_sites": 134,
       "source_domains": [
         "commands",
         "compiler",
@@ -235,7 +235,7 @@
     },
     {
       "domain": "support",
-      "reference_sites": 192,
+      "reference_sites": 194,
       "source_domains": [
         "commands",
         "compiler",
@@ -661,7 +661,7 @@
     },
     {
       "from": "commands",
-      "reference_sites": 127,
+      "reference_sites": 125,
       "to": "formal_pipeline"
     },
     {
@@ -686,7 +686,7 @@
     },
     {
       "from": "commands",
-      "reference_sites": 116,
+      "reference_sites": 118,
       "to": "support"
     },
     {
@@ -838,17 +838,17 @@
     },
     {
       "name": "commands",
-      "physical_lines": 175333,
-      "rust_files": 501
+      "physical_lines": 175500,
+      "rust_files": 503
     },
     {
       "name": "compiler",
-      "physical_lines": 224988,
-      "rust_files": 644
+      "physical_lines": 225207,
+      "rust_files": 646
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 2274,
+      "physical_lines": 2258,
       "rust_files": 13
     },
     {
@@ -863,7 +863,7 @@
     },
     {
       "name": "lsp",
-      "physical_lines": 16364,
+      "physical_lines": 16360,
       "rust_files": 28
     },
     {
@@ -878,13 +878,13 @@
     },
     {
       "name": "quality",
-      "physical_lines": 43426,
+      "physical_lines": 43443,
       "rust_files": 131
     },
     {
       "name": "root:",
-      "physical_lines": 143714,
-      "rust_files": 703
+      "physical_lines": 144292,
+      "rust_files": 704
     },
     {
       "name": "root:accelerator_contract",
@@ -983,8 +983,8 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 151737,
-      "rust_files": 522
+      "physical_lines": 151829,
+      "rust_files": 524
     },
     {
       "name": "self_host_ir",
@@ -1308,7 +1308,7 @@
     },
     {
       "from": "formal_pipeline",
-      "reference_sites": 3,
+      "reference_sites": 4,
       "to": "commands"
     },
     {
@@ -1360,17 +1360,17 @@
     },
     {
       "name": "commands",
-      "physical_lines": 68511,
+      "physical_lines": 68522,
       "rust_files": 262
     },
     {
       "name": "compiler",
-      "physical_lines": 68717,
+      "physical_lines": 68756,
       "rust_files": 269
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 1025,
+      "physical_lines": 1034,
       "rust_files": 6
     },
     {
@@ -1395,7 +1395,7 @@
     },
     {
       "name": "quality",
-      "physical_lines": 24448,
+      "physical_lines": 24475,
       "rust_files": 110
     },
     {
@@ -1445,7 +1445,7 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 87105,
+      "physical_lines": 87108,
       "rust_files": 369
     },
     {

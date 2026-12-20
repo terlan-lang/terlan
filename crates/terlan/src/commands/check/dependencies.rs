@@ -21,9 +21,7 @@ fn dependency_roots(checked_root: &Path) -> Result<Vec<PathBuf>, String> {
             checked_root.display()
         )
     })?;
-    let Some(project_dir) = checked_root
-        .ancestors()
-        .find(|parent| parent.join("terlan.toml").is_file())
+    let Some(project_dir) = crate::commands::source_libraries::nearest_package_root(&checked_root)
     else {
         return Ok(Vec::new());
     };
@@ -74,7 +72,7 @@ pub(super) fn source_interfaces(
 
 /// Check reachable dependency headers before accepting a cached client. An
 /// invalid provider and its corrected form can render the same interface.
-pub(super) fn valid_receivers<'a>(
+pub(super) fn valid_dependencies<'a>(
     roots: impl Iterator<Item = &'a SyntaxModuleOutput>,
     sources: &[(PathBuf, SyntaxModuleOutput)],
     state: &crate::CliState,
@@ -86,7 +84,10 @@ pub(super) fn valid_receivers<'a>(
         .iter()
         .map(|(_, module)| (module.module_name.as_str(), module))
         .collect::<std::collections::HashMap<_, _>>();
+    let roots = roots.collect::<Vec<_>>();
     let mut pending = roots
+        .iter()
+        .copied()
         .flat_map(crate::terlan_syntax::syntax_dependency_modules)
         .collect::<Vec<_>>();
     let mut seen = HashSet::new();
@@ -98,6 +99,7 @@ pub(super) fn valid_receivers<'a>(
         }
     }
     valid_provider_headers(
+        roots.into_iter(),
         sources
             .iter()
             .filter(|(_, module)| seen.contains(&module.module_name))
@@ -109,10 +111,20 @@ pub(super) fn valid_receivers<'a>(
 /// Selected checks already have the source closure. Reuse it instead of
 /// scanning the workspace again or checking unrelated module bodies.
 pub(super) fn valid_provider_headers<'a>(
+    roots: impl Iterator<Item = &'a SyntaxModuleOutput>,
     sources: impl Iterator<Item = (&'a Path, &'a SyntaxModuleOutput)>,
     state: &crate::CliState,
 ) -> bool {
     let reachable = sources.collect::<Vec<_>>();
+    let available = roots
+        .chain(reachable.iter().map(|(_, module)| *module))
+        .map(|module| module.module_name.as_str())
+        .collect::<HashSet<_>>();
+    for &(path, module) in &reachable {
+        if !valid_imports(path, module, &available, state) {
+            return false;
+        }
+    }
     let errors = crate::terlan_hir::dependency_receiver_diagnostics(
         reachable.iter().map(|(_, syntax)| *syntax),
     );
@@ -131,6 +143,68 @@ pub(super) fn valid_provider_headers<'a>(
         );
     }
     errors.is_empty()
+}
+
+/// Validate explicit package imports against this invocation's source closure.
+/// Candidate sets for remote calls also contain aliases and type names, so
+/// treating every candidate as a required module would reject valid sources.
+fn valid_imports(
+    path: &Path,
+    module: &SyntaxModuleOutput,
+    available: &HashSet<&str>,
+    state: &crate::CliState,
+) -> bool {
+    use crate::terlan_syntax::{SyntaxDeclarationPayload, SyntaxImportKind};
+    let provided = |name: &str| {
+        available.contains(name) || crate::support::js_binding_registry::source_path(name).is_some()
+    };
+    for declaration in &module.declarations {
+        let SyntaxDeclarationPayload::Import {
+            import_kind: SyntaxImportKind::Module,
+            module_name,
+            items,
+            is_selected,
+            ..
+        } = &declaration.payload
+        else {
+            continue;
+        };
+        // Std interfaces are loaded separately from the package graph.
+        if module_name == "std" || module_name.starts_with("std.") || provided(module_name) {
+            continue;
+        }
+        // A selected import can group several modules from one namespace.
+        let missing = items
+            .iter()
+            .map(|item| format!("{module_name}.{}", item.name))
+            .find(|candidate| !provided(candidate));
+        let Some(name) = missing else { continue };
+        let provider =
+            crate::terlan_syntax::syntax_module_import_identity(module_name, items, *is_selected);
+        let identity = if provider == *module_name
+            && module_name
+                .rsplit('.')
+                .next()
+                .is_some_and(|part| part.starts_with(char::is_lowercase))
+        {
+            name
+        } else {
+            provider
+        };
+        crate::support::emit_diagnostic(
+            "type_error",
+            &format!(
+                "cannot resolve module `{identity}` imported by `{}`",
+                module.module_name
+            ),
+            &path.to_string_lossy(),
+            declaration.span.start,
+            declaration.span.end,
+            state.diagnostic_format,
+        );
+        return false;
+    }
+    true
 }
 
 pub(super) struct Inventory {
