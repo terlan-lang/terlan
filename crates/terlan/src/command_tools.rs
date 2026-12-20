@@ -127,8 +127,51 @@ fn open_linker() -> Result<(Program, bool), String> {
         .map(|(path, bundled)| (Program::open(path), bundled))
 }
 
+/// The kernel has already followed the public selector by the time the
+/// compiler starts. Derive the installation from that executable, never
+/// by resolving "current" again.
+#[cfg(unix)]
+pub(crate) fn installation(compiler: &Path) -> Option<(&Path, &Path)> {
+    let generation = compiler.parent()?;
+    let store = generation.parent()?;
+    (store.file_name()? == ".terlan-generations"
+        && generation.file_name()?.to_str()?.starts_with("g.")
+        && generation.join("share-path").is_file())
+    .then_some((store.parent()?, generation))
+}
+
+/// Launchers commonly supply the same public paths explicitly. Rebind
+/// exactly those aliases before creating any threads so recursive compiler
+/// commands inherit the original generation too. Leave independent tools alone.
+#[cfg(unix)]
+fn pin_public_aliases(compiler: &Path) {
+    let Some((_, generation)) = installation(compiler) else {
+        return;
+    };
+    let selector = generation.with_file_name("current");
+    for (variable, name) in [
+        ("TERLC", "terlc"),
+        ("TERLAN_COMPILER", "terlc"),
+        ("TERLAN_VM_RUNNER", "terlan-vm"),
+        ("TERLAN_NATIVE_WORKER", "terlan-native-worker"),
+        ("TERLAN_STDLIB_ROOT", "share/terlan/std"),
+    ] {
+        let Some(configured) = env::var_os(variable).map(PathBuf::from) else {
+            continue;
+        };
+        let alias = selector.join(name);
+        if configured.is_absolute()
+            && (configured == alias || configured.read_link().is_ok_and(|target| target == alias))
+        {
+            env::set_var(variable, generation.join(name));
+        }
+    }
+}
+
 pub(crate) fn capture() -> io::Result<Arc<Generation>> {
     let compiler = env::current_exe()?;
+    #[cfg(unix)]
+    pin_public_aliases(&compiler);
     let mut runner = Program::open(
         env::var_os("TERLAN_VM_RUNNER")
             .map(PathBuf::from)

@@ -88,9 +88,6 @@ if [ "${TERLAN_INSTALL_DRY_RUN:-0}" = "1" ]; then
 fi
 
 USE_SUDO=0
-if ! mkdir -p "$INSTALL_DIR" "$SHARE_DIR" 2>/dev/null || [ ! -w "$INSTALL_DIR" ] || [ ! -w "$SHARE_DIR" ]; then
-  USE_SUDO=1
-fi
 as_root() {
   if [ "$USE_SUDO" = "1" ]; then
     sudo "$@"
@@ -98,6 +95,199 @@ as_root() {
     "$@"
   fi
 }
+# Each executable resolves through one selector. Keep old generations available
+# to processes which have already resolved their executable or installed share.
+replace_link() {
+  # Do not let mv follow a destination link to a directory. Use the actual host,
+  # not the target OS supplied to the release artifact selector.
+  case "$(uname -s)" in
+    Darwin) as_root mv -fh "$1" "$2" ;;
+    Linux) as_root mv -fT "$1" "$2" ;;
+    *) echo "unsupported publication host" >&2; exit 1 ;;
+  esac
+}
+
+finish() {
+  status=$?
+  trap - EXIT INT TERM
+  if [ -n "$LOCK" ]; then
+    # A signal can arrive after rename and before the next shell instruction.
+    # A selected generation must never be treated as abandoned staging.
+    if [ -n "$STAGE" ] && [ "$(readlink "$STORE/current" || :)" != "${STAGE##*/}" ]; then
+      as_root rm -rf "$STAGE"
+    fi
+    as_root rm -f "$LOCK/next"
+    as_root rmdir "$LOCK"
+  fi
+  rm -rf "$TMP_DIR"
+  exit "$status"
+}
+
+select_generation() {
+  as_root ln -s "${1##*/}" "$LOCK/next"
+  replace_link "$LOCK/next" "$STORE/current"
+}
+
+# Existing installations first get links to the old generation. Only after
+# every public name is ready does one rename expose the staged generation.
+public_link() {
+  target="$STORE/current/$1"
+  public=$2
+  if [ -L "$public" ] && [ "$(readlink "$public")" = "$target" ]; then return; fi
+  parent=$(dirname "$public")
+  temporary=$(as_root mktemp -d "$parent/.terlan-link.XXXXXXXX")
+  as_root ln -s "$target" "$temporary/link"
+  if [ -d "$public" ] && [ ! -L "$public" ]; then
+    case "$1" in
+      share/terlan/std|share/terlan/editors|share/terlan/tree-sitter-terlan|share/terlan/runtime|share/terlan/tests) ;;
+      *) echo "refusing to replace unrelated directory: $public" >&2; exit 1 ;;
+    esac
+    # POSIX rename cannot replace a real directory with a symlink. This is
+    # needed only once when adopting a legacy share directory.
+    as_root mv "$public" "$temporary/old"
+    if ! replace_link "$temporary/link" "$public"; then
+      as_root mv "$temporary/old" "$public"
+      as_root rm -f "$temporary/link"
+      as_root rmdir "$temporary"
+      return 1
+    fi
+    as_root rm -rf "$temporary/old"
+  else
+    replace_link "$temporary/link" "$public"
+  fi
+  as_root rmdir "$temporary"
+}
+
+publish() {
+  for destination in "$COMPILER" "$VM" "$WORKER" "$INSTALL_DIR/terlan-lsp"; do
+    if [ -d "$destination" ]; then echo "refusing directory as tool path: $destination" >&2; exit 1; fi
+  done
+  STORE="$INSTALL_DIR/.terlan-generations"
+  if [ -L "$STORE" ]; then echo "refusing linked toolchain store" >&2; exit 1; fi
+  as_root mkdir -p "$STORE"
+  if ! as_root mkdir "$STORE/publishing"; then
+    echo "cannot acquire toolchain publication lock in $STORE" >&2
+    exit 1
+  fi
+  LOCK="$STORE/publishing"
+  STAGE=$(as_root mktemp -d "$STORE/g.XXXXXXXX")
+  as_root chmod 0755 "$STAGE"
+  as_root mkdir -p "$STAGE/share/terlan"
+  for tool in terlc terlan-vm terlan-native-worker; do
+    as_root install -m 0755 "$PAYLOAD/$tool" "$STAGE/$tool"
+    "$STAGE/$tool" --version
+  done
+  if [ "$LOCAL" = 1 ]; then
+    as_root cp -R "$STD" "$STAGE/share/terlan/std"
+  else
+    as_root install -m 0755 "$PAYLOAD/terlan-lsp" "$STAGE/terlan-lsp"
+    as_root cp -R "$PAYLOAD/share/terlan/." "$STAGE/share/terlan/"
+    as_root cp "$PAYLOAD/terlan-release.json" "$PAYLOAD/SHA256SUMS" "$PAYLOAD/terlan-install-manifest.json" "$STAGE/share/terlan/"
+    "$STAGE/terlan-lsp" --help >/dev/null
+    "$STAGE/terlan-vm" validate-package "$STAGE/share/terlan"
+  fi
+
+  # A concurrent local rebuild must not mutate inputs while they are staged.
+  for tool in terlc terlan-vm terlan-native-worker; do
+    if ! cmp -s "$PAYLOAD/$tool" "$STAGE/$tool"; then
+      echo "toolchain changed during publication: $tool" >&2
+      exit 1
+    fi
+  done
+
+  if [ -L "$STORE/current" ]; then
+    selected=$(readlink "$STORE/current")
+    case "$selected" in
+      */*|*[!0-9A-Za-z.]*|'') echo "invalid generation selector" >&2; exit 1 ;;
+      g.*) test -d "$STORE/current" && test ! -L "$STORE/$selected" || exit 1 ;;
+      *) echo "invalid generation selector" >&2; exit 1 ;;
+    esac
+  elif [ -e "$STORE/current" ]; then
+    echo "invalid generation selector" >&2
+    exit 1
+  elif [ -f "$COMPILER" ] || [ -f "$VM" ] || [ -f "$WORKER" ] || [ -f "$INSTALL_DIR/terlan-lsp" ]; then
+    previous=$(as_root mktemp -d "$STORE/g.XXXXXXXX")
+    as_root chmod 0755 "$previous"
+    as_root mkdir -p "$previous/share/terlan"
+    for role in terlc terlan-vm terlan-native-worker terlan-lsp; do
+      case "$role" in
+        terlc) path=$COMPILER ;;
+        terlan-vm) path=$VM ;;
+        terlan-native-worker) path=$WORKER ;;
+        terlan-lsp) path=$INSTALL_DIR/terlan-lsp ;;
+      esac
+      if [ -f "$path" ]; then as_root install -m 0755 "$path" "$previous/$role"; fi
+    done
+    if [ -d "$SHARE_DIR" ]; then
+      for entry in "$STAGE"/share/terlan/*; do
+        original="$SHARE_DIR/${entry##*/}"
+        if [ -e "$original" ]; then as_root cp -R "$original" "$previous/share/terlan/"; fi
+      done
+    fi
+    select_generation "$previous"
+  fi
+  # A local build supplies only the three native tools and std. Retain the
+  # previously installed editor and release resources across a local upgrade.
+  if [ "$LOCAL" = 1 ] && [ -f "$STORE/current/terlan-lsp" ]; then
+    as_root install -m 0755 "$STORE/current/terlan-lsp" "$STAGE/terlan-lsp"
+    for entry in "$STORE"/current/share/terlan/*; do
+      if [ -e "$entry" ] && [ "${entry##*/}" != std ]; then
+        as_root cp -R "$entry" "$STAGE/share/terlan/"
+      fi
+    done
+  fi
+  if [ "$LOCAL" = 1 ] && [ -f "$STORE/current/share-path" ]; then
+    SHARE_DIR=$(cat "$STORE/current/share-path")
+  fi
+  printf '%s' "$SHARE_DIR" > "$TMP_DIR/share-path"
+  as_root install -m 0644 "$TMP_DIR/share-path" "$STAGE/share-path"
+  public_link terlan-vm "$VM"
+  public_link terlan-native-worker "$WORKER"
+  if [ "$LOCAL" = 0 ]; then
+    public_link terlan-lsp "$INSTALL_DIR/terlan-lsp"
+    for entry in "$STAGE"/share/terlan/*; do
+      public_link "share/terlan/${entry##*/}" "$SHARE_DIR/${entry##*/}"
+    done
+  fi
+  public_link terlc "$COMPILER"
+  select_generation "$STAGE"
+  STAGE=
+}
+
+LOCK=
+STAGE=
+TMP_DIR=$(mktemp -d)
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+LOCAL=0
+
+if [ "${1:-}" = --local ]; then
+  [ "$#" = 6 ] || { echo "expected build, std, compiler, VM and worker paths" >&2; exit 1; }
+  LOCAL=1
+  PAYLOAD=$(cd "$2" && pwd -P)
+  STD=$(cd "$3" && pwd -P)
+  destination() {
+    case "$1" in ''|*/|*/.|*/..) echo "invalid tool path: $1" >&2; return 1 ;; esac
+    mkdir -p "$(dirname "$1")"
+    printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")"
+  }
+  COMPILER=$(destination "$4")
+  VM=$(destination "$5")
+  WORKER=$(destination "$6")
+  INSTALL_DIR=$(dirname "$COMPILER")
+  SHARE_DIR=$(dirname "$INSTALL_DIR")/share/terlan
+  if [ "$COMPILER" = "$VM" ] || [ "$VM" = "$WORKER" ] || [ "$WORKER" = "$COMPILER" ]; then
+    echo "tool destinations must be distinct" >&2
+    exit 1
+  fi
+  publish
+  exit 0
+fi
+
+if ! mkdir -p "$INSTALL_DIR" "$SHARE_DIR" 2>/dev/null || [ ! -w "$INSTALL_DIR" ] || [ ! -w "$SHARE_DIR" ]; then
+  USE_SUDO=1
+fi
 as_root mkdir -p "$INSTALL_DIR" "$SHARE_DIR"
 INSTALL_DIR="$(cd "$INSTALL_DIR" && pwd -P)"
 SHARE_DIR="$(cd "$SHARE_DIR" && pwd -P)"
@@ -111,34 +301,6 @@ case "$INSTALL_DIR/" in
     exit 1
     ;;
 esac
-TMP_DIR="$(mktemp -d)"
-INSTALL_STARTED=0
-HAD_COMPILER=0
-HAD_VM=0
-HAD_NATIVE_WORKER=0
-HAD_LSP=0
-HAD_SHARE=0
-finish() {
-  status=$?
-  trap - EXIT INT TERM
-  if [ "$status" -ne 0 ] && [ "$INSTALL_STARTED" = "1" ]; then
-    as_root rm -f "$INSTALL_DIR/terlc" "$INSTALL_DIR/terlan-vm" "$INSTALL_DIR/terlan-native-worker" "$INSTALL_DIR/terlan-lsp"
-    as_root rm -rf "$SHARE_DIR"
-    if [ "$HAD_COMPILER" = "1" ]; then as_root cp "$TMP_DIR/backup/terlc" "$INSTALL_DIR/terlc"; fi
-    if [ "$HAD_VM" = "1" ]; then as_root cp "$TMP_DIR/backup/terlan-vm" "$INSTALL_DIR/terlan-vm"; fi
-    if [ "$HAD_NATIVE_WORKER" = "1" ]; then as_root cp "$TMP_DIR/backup/terlan-native-worker" "$INSTALL_DIR/terlan-native-worker"; fi
-    if [ "$HAD_LSP" = "1" ]; then as_root cp "$TMP_DIR/backup/terlan-lsp" "$INSTALL_DIR/terlan-lsp"; fi
-    if [ "$HAD_SHARE" = "1" ]; then
-      as_root mkdir -p "$SHARE_DIR"
-      as_root cp -R "$TMP_DIR/backup/share/." "$SHARE_DIR/"
-    fi
-    echo "Terlan install failed; previous installation restored." >&2
-  fi
-  rm -rf "$TMP_DIR"
-  exit "$status"
-}
-trap finish EXIT INT TERM
-
 cd "$TMP_DIR"
 fetch() {
   case "$1" in
@@ -313,30 +475,12 @@ for executable in terlc terlan-vm terlan-native-worker terlan-lsp; do
   fi
 done
 
-mkdir -p "$TMP_DIR/backup"
-if [ -f "$INSTALL_DIR/terlc" ]; then cp "$INSTALL_DIR/terlc" "$TMP_DIR/backup/terlc"; HAD_COMPILER=1; fi
-if [ -f "$INSTALL_DIR/terlan-vm" ]; then cp "$INSTALL_DIR/terlan-vm" "$TMP_DIR/backup/terlan-vm"; HAD_VM=1; fi
-if [ -f "$INSTALL_DIR/terlan-native-worker" ]; then cp "$INSTALL_DIR/terlan-native-worker" "$TMP_DIR/backup/terlan-native-worker"; HAD_NATIVE_WORKER=1; fi
-if [ -f "$INSTALL_DIR/terlan-lsp" ]; then cp "$INSTALL_DIR/terlan-lsp" "$TMP_DIR/backup/terlan-lsp"; HAD_LSP=1; fi
-if [ -d "$SHARE_DIR" ]; then cp -R "$SHARE_DIR" "$TMP_DIR/backup/share"; HAD_SHARE=1; fi
-
-as_root mkdir -p "$INSTALL_DIR" "$SHARE_DIR"
-INSTALL_STARTED=1
-as_root cp terlc "$INSTALL_DIR/terlc"
-as_root cp terlan-vm "$INSTALL_DIR/terlan-vm"
-as_root cp terlan-native-worker "$INSTALL_DIR/terlan-native-worker"
-as_root cp terlan-lsp "$INSTALL_DIR/terlan-lsp"
-as_root chmod 0755 "$INSTALL_DIR/terlc" "$INSTALL_DIR/terlan-vm" "$INSTALL_DIR/terlan-native-worker" "$INSTALL_DIR/terlan-lsp"
-as_root rm -rf "$SHARE_DIR/std" "$SHARE_DIR/editors" "$SHARE_DIR/tree-sitter-terlan"
-as_root cp -R share/terlan/. "$SHARE_DIR/"
-as_root cp terlan-release.json SHA256SUMS terlan-install-manifest.json "$SHARE_DIR/"
-
-"$INSTALL_DIR/terlc" --version
-"$INSTALL_DIR/terlan-vm" --version
-"$INSTALL_DIR/terlan-vm" validate-package "$SHARE_DIR"
-"$INSTALL_DIR/terlan-native-worker" --version
-"$INSTALL_DIR/terlan-lsp" --help >/dev/null
-INSTALL_STARTED=0
+# Publish only the validated package. A failed stage leaves current unchanged.
+PAYLOAD=$TMP_DIR
+COMPILER=$INSTALL_DIR/terlc
+VM=$INSTALL_DIR/terlan-vm
+WORKER=$INSTALL_DIR/terlan-native-worker
+publish
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) echo "Add $INSTALL_DIR to PATH to run terlc from your shell." ;;

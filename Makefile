@@ -1311,21 +1311,8 @@ LOCAL_TERLAN_NATIVE_WORKER ?= $(dir $(LOCAL_TERLC))terlan-native-worker
 # Builds and installs local terlc, terlan-vm, and terlan-native-worker binaries.
 upgrade-local:
 	$(CARGO) build --release -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker
-	@install_path="$(LOCAL_TERLC)"; \
-	vm_install_path="$(LOCAL_TERLAN_VM)"; \
-	worker_install_path="$(LOCAL_TERLAN_NATIVE_WORKER)"; \
-	mkdir -p "$$(dirname "$$install_path")"; \
-	mkdir -p "$$(dirname "$$vm_install_path")"; \
-	mkdir -p "$$(dirname "$$worker_install_path")"; \
-	install -m 0755 target/release/terlc "$$install_path"; \
-	install -m 0755 target/release/terlan-vm "$$vm_install_path"; \
-	install -m 0755 target/release/terlan-native-worker "$$worker_install_path"; \
-	echo "installed local terlc to $$install_path"; \
-	echo "installed local terlan-vm to $$vm_install_path"; \
-	echo "installed local terlan-native-worker to $$worker_install_path"; \
-	"$$install_path" --version; \
-	"$$vm_install_path" --version; \
-	"$$worker_install_path" --version
+	@sh install.sh --local "$${CARGO_TARGET_DIR:-target}/release" "$(CURDIR)/std" \
+		"$(LOCAL_TERLC)" "$(LOCAL_TERLAN_VM)" "$(LOCAL_TERLAN_NATIVE_WORKER)"
 
 
 # Upgrades the local compiler toolchain and validates editor extension updates.

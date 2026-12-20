@@ -15,6 +15,17 @@ pub(super) fn run(tag: &str) -> Result<(), UpdateError> {
 
 /// Preserves either supported installed share layout, using the prefix by default.
 pub(super) fn destinations(executable: &Path) -> Result<(PathBuf, PathBuf), UpdateError> {
+    #[cfg(unix)]
+    if let Some((bin, generation)) = crate::command_tools::installation(executable) {
+        use std::os::unix::ffi::OsStringExt;
+        let bytes = std::fs::read(generation.join("share-path"))
+            .map_err(|error| format!("cannot read installed share destination: {error}"))?;
+        let share = PathBuf::from(std::ffi::OsString::from_vec(bytes));
+        if !share.is_absolute() || share.parent().is_none() {
+            return Err("invalid installed share destination".into());
+        }
+        return Ok((bin.to_owned(), share));
+    }
     let bin = executable
         .parent()
         .ok_or("compiler has no installation directory")?;

@@ -15,9 +15,10 @@ const REQUIRED_INSTALL_SH_TERMS: &[&str] = &[
     "TERLAN_VERSION",
     "terlc-${TERLAN_OS}-${TERLAN_ARCH}.tar.gz",
     "terlan-vm",
-    "\"$INSTALL_DIR/terlc\" --version",
-    "\"$INSTALL_DIR/terlan-vm\" --version",
-    "\"$INSTALL_DIR/terlan-vm\" validate-package \"$SHARE_DIR\"",
+    "for tool in terlc terlan-vm terlan-native-worker",
+    "\"$STAGE/$tool\" --version",
+    "\"$STAGE/terlan-vm\" validate-package \"$STAGE/share/terlan\"",
+    "select_generation \"$STAGE\"",
     "runtime/release-self-test.tvm",
 ];
 
@@ -99,9 +100,8 @@ const REQUIRED_LOCAL_UPGRADE_TERMS: &[&str] = &[
     "upgrade-local:",
     "LOCAL_TERLAN_VM",
     "--bin terlc --bin terlan-vm",
-    "install -m 0755 target/release/terlc",
-    "install -m 0755 target/release/terlan-vm",
-    "\"$$vm_install_path\" --version",
+    "LOCAL_TERLAN_NATIVE_WORKER",
+    "sh install.sh --local",
 ];
 
 /// Runs the VM release/install validation gate.

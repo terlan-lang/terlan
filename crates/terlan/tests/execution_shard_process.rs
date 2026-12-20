@@ -353,21 +353,40 @@ fn native_test_keeps_its_generation_across_toolchain_publication() {
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
-    for explicit in [false, true] {
+    for mode in ["siblings", "explicit", "selector-switched"] {
         let compiler = Path::new(env!("CARGO_BIN_EXE_terlc"));
         let dir = tempfile::tempdir_in(compiler.parent().unwrap()).unwrap();
         let root = dir.path();
         let bin = root.join("bin");
         fs::create_dir(&bin).unwrap();
-        fs::hard_link(compiler, bin.join("terlc")).unwrap();
+        // Model the instant after exec has selected the first compiler but
+        // before that process can open any explicitly configured companions.
+        let original = if mode == "selector-switched" {
+            use std::os::unix::fs::symlink;
+            let store = bin.join(".terlan-generations");
+            let first = store.join("g.first");
+            let second = store.join("g.second");
+            fs::create_dir_all(&first).unwrap();
+            fs::create_dir(&second).unwrap();
+            fs::write(first.join("share-path"), b"/unused").unwrap();
+            symlink(&second, store.join("current")).unwrap();
+            for name in ["terlc", "terlan-vm", "terlan-native-worker"] {
+                script(&second.join(name), "exit 97");
+                symlink(store.join("current").join(name), bin.join(name)).unwrap();
+            }
+            first
+        } else {
+            bin.clone()
+        };
+        fs::hard_link(compiler, original.join("terlc")).unwrap();
         script(
-            &bin.join("terlan-vm"),
+            &original.join("terlan-vm"),
             r#"
 "$(dirname "$0")/terlan-native-worker"
 exec "$REAL_VM" "$@""#,
         );
         script(
-            &bin.join("terlan-native-worker"),
+            &original.join("terlan-native-worker"),
             r#"echo original >> "$ROOT/workers""#,
         );
         // Link is a deterministic barrier between tool selection and shard launch.
@@ -394,7 +413,7 @@ pub runs_after_publication(): Bool -> [41, 42].length() == 2.
 "#,
         )
         .unwrap();
-        let mut command = Command::new(bin.join("terlc"));
+        let mut command = Command::new(original.join("terlc"));
         command
             .current_dir(root)
             .env("ROOT", root)
@@ -404,7 +423,7 @@ pub runs_after_publication(): Bool -> [41, 42].length() == 2.
             .env("TERLAN_NATIVE_LINKER", bin.join("linker"))
             .env_remove("TERLAN_VM_RUNNER")
             .env_remove("TERLAN_NATIVE_WORKER");
-        if explicit {
+        if mode != "siblings" {
             command
                 .env("TERLAN_VM_RUNNER", bin.join("terlan-vm"))
                 .env("TERLAN_NATIVE_WORKER", bin.join("terlan-native-worker"));
@@ -421,7 +440,7 @@ pub runs_after_publication(): Bool -> [41, 42].length() == 2.
             .unwrap();
         assert!(
             result.status.success(),
-            "explicit={explicit}\n{}\n{}",
+            "mode={mode}\n{}\n{}",
             String::from_utf8_lossy(&result.stdout),
             String::from_utf8_lossy(&result.stderr)
         );

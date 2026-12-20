@@ -325,6 +325,95 @@ mod installer {
     }
 
     #[test]
+    fn local_upgrade_switches_all_public_tools_and_preserves_old_readers() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("prefix with spaces/bin");
+        let build = root.path().join("build");
+        let std = root.path().join("std");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir(&build).unwrap();
+        fs::create_dir(&std).unwrap();
+        let tools = ["terlc", "terlan-vm", "terlan-native-worker"];
+        let install = || {
+            let mut command = install::unix_command("v9.9.9", &bin, &root.path().join("share"));
+            command.arg("--local").arg(&build).arg(&std);
+            for name in tools {
+                command.arg(bin.join(name));
+            }
+            command.env("PUBLIC_BIN", &bin);
+            command.output().unwrap()
+        };
+        let version = |program: &Path| {
+            let result = Command::new(program).arg("--version").output().unwrap();
+            assert!(result.status.success());
+            String::from_utf8(result.stdout).unwrap().trim().to_owned()
+        };
+
+        for name in tools {
+            write_executable(&bin.join(name), "#!/bin/sh\necho original\n");
+        }
+        let mut old = None;
+        for (before, after) in [("original", "first"), ("first", "second")] {
+            fs::write(std.join("identity"), after).unwrap();
+            for name in tools {
+                write_executable(
+                    &build.join(name),
+                    &format!(
+                        r#"#!/bin/sh
+set -eu
+if [ "$1" = --version ] && [ -n "${{PUBLIC_BIN:-}}" ]; then
+    for name in terlc terlan-vm terlan-native-worker; do
+        test "$(PUBLIC_BIN= "$PUBLIC_BIN/$name" --version)" = {before}
+    done
+fi
+echo {after}
+"#
+                    ),
+                );
+            }
+            let result = install();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let compiler = bin.join("terlc").canonicalize().unwrap();
+            let generation = compiler.parent().unwrap();
+            assert_eq!(
+                install::destinations(&compiler).unwrap().0,
+                bin.canonicalize().unwrap()
+            );
+            for name in tools {
+                assert_eq!(
+                    bin.join(name).canonicalize().unwrap(),
+                    generation.join(name)
+                );
+                assert_eq!(version(&bin.join(name)), after);
+            }
+            if let Some(previous) = old {
+                for name in tools {
+                    assert_eq!(version(&Path::new(&previous).join(name)), before);
+                }
+                assert_eq!(
+                    fs::read_to_string(Path::new(&previous).join("share/terlan/std/identity"))
+                        .unwrap(),
+                    before
+                );
+            }
+            old = Some(generation.to_path_buf());
+        }
+
+        let selector = bin.join(".terlan-generations/current");
+        let current = selector.read_link().unwrap();
+        write_executable(&build.join("terlan-native-worker"), "#!/bin/sh\nexit 19\n");
+        assert!(!install().status.success());
+        assert_eq!(selector.read_link().unwrap(), current);
+        for name in tools {
+            assert_eq!(version(&bin.join(name)), "second");
+        }
+    }
+
+    #[test]
     fn updates_running_executable_and_rolls_back_validation_failure() {
         for (fail_validation, corrupt_checksum) in [(false, false), (true, false), (false, true)] {
             let root = tempfile::tempdir().unwrap();
